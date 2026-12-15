@@ -4511,7 +4511,12 @@ fn push_layer_items(
     group_cache: &mut std::collections::HashMap<String, Option<Option<std::sync::Arc<GroupAnim>>>>,
 ) {
     let theme = Some(&player.course().theme);
-    let layers_to_render: Vec<&coursecraft_course::Layer> = match forced_layers {
+    let active_dialog = if forced_layers.is_none() {
+        player.active_dialog_layer_id()
+    } else {
+        None
+    };
+    let mut layers_to_render: Vec<&coursecraft_course::Layer> = match forced_layers {
         None => player
             .state()
             .visible_layers
@@ -4524,11 +4529,21 @@ fn push_layer_items(
             .filter(|layer| requested.iter().any(|id| id == &layer.id))
             .collect(),
     };
-    let active_dialog = if forced_layers.is_none() {
-        player.active_dialog_layer_id()
-    } else {
-        None
-    };
+    if let Some(dialog_id) = active_dialog {
+        // Keep the active dialog layer (and its scrim) above every other visible
+        // layer, even standard layers authored after it in `slide.layers`.
+        let mut others = Vec::with_capacity(layers_to_render.len());
+        let mut dialog = Vec::new();
+        for layer in layers_to_render {
+            if layer.id == dialog_id {
+                dialog.push(layer);
+            } else {
+                others.push(layer);
+            }
+        }
+        others.extend(dialog);
+        layers_to_render = others;
+    }
     let (slide_w, slide_h) = finite_slide(
         player.course().slide_size.w as f32,
         player.course().slide_size.h as f32,
@@ -5301,21 +5316,51 @@ fn apply_panels(
     }
 
     // Open marker labels draw above every other object of their own layer: a base
-    // marker stays below the layers, a layer's marker above that layer.
-    let (mut head, mut base_open, mut tail, mut layer_open) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // marker stays below the layers, a layer's marker above that layer, and open
+    // markers from layers behind a dialog scrim stay below the scrim.
+    let scrim_at = items
+        .iter()
+        .position(|item| matches!(item.visual, Visual::DialogScrim { .. }));
+    let (
+        mut head,
+        mut base_open,
+        mut below_scrim,
+        mut below_scrim_open,
+        mut above_scrim,
+        mut above_scrim_open,
+    ) = (
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
     for (at, item) in items.drain(..).enumerate() {
         let open = matches!(&item.visual, Visual::Marker { open: true, .. });
-        match (at < layers_start, open) {
-            (true, true) => base_open.push(item),
-            (true, false) => head.push(item),
-            (false, true) => layer_open.push(item),
-            (false, false) => tail.push(item),
+        if at < layers_start {
+            if open {
+                base_open.push(item);
+            } else {
+                head.push(item);
+            }
+        } else if scrim_at.is_some_and(|scrim| at < scrim) {
+            if open {
+                below_scrim_open.push(item);
+            } else {
+                below_scrim.push(item);
+            }
+        } else if open {
+            above_scrim_open.push(item);
+        } else {
+            above_scrim.push(item);
         }
     }
     head.append(&mut base_open);
-    head.append(&mut tail);
-    head.append(&mut layer_open);
+    head.append(&mut below_scrim);
+    head.append(&mut below_scrim_open);
+    head.append(&mut above_scrim);
+    head.append(&mut above_scrim_open);
     *items = head;
 
     // A panel's scrollbar is chrome: draw a copy right above the panel's last child
@@ -5721,7 +5766,8 @@ pub fn compose_authoring_layers_with_override(
     // With the base hidden there is nothing to dim; masters stay. Editing a
     // dialog layer always dims what is not on it, whether or not `dim_others` is set.
     let dim_base = has_focus_layer && (dim_others || editing_dialog) && !hide_base;
-    let theme = Some(ov.theme.unwrap_or(&course.theme));
+    let resolved_theme = ov.theme.unwrap_or(&course.theme);
+    let theme = Some(resolved_theme);
 
     // 1. The slide's gradient or picture background, then the master objects, under
     // everything. They dim with the base objects when a layer is focused and never
@@ -5853,7 +5899,7 @@ pub fn compose_authoring_layers_with_override(
                 Hit::None,
                 egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(slide_w, slide_h)),
                 Visual::DialogScrim {
-                    color: crate::chrome::dialog_scrim_color(&course.theme.player),
+                    color: crate::chrome::dialog_scrim_color(&resolved_theme.player),
                 },
                 false,
             );

@@ -1,13 +1,20 @@
 //! M97 T1: dialog layer scrim, pointer blocking and authoring dimming.
 
-use coursecraft_course::{ChromeMode, Course, PlayerTheme};
+use coursecraft_course::{ChromeMode, Course, PlayerTheme, Theme};
 use coursecraft_logic::{Input, Player};
-use egui::{Color32, Pos2, Rect, vec2};
+use egui::{Color32, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect, vec2};
 use serde_json::{Value as Json, json};
 
-use crate::compose::{DrawItem, Hit, Visual, compose, compose_authoring_layers_opts};
+use crate::compose::{
+    AuthoringPreviewOverride, DrawItem, Hit, Visual, compose, compose_authoring_layers_opts,
+    compose_authoring_layers_with_override,
+};
 use crate::dialog_scrim_color;
-use crate::view::{blocked_by_modal_layer, hit_test, is_object_clickable, widget_inert};
+use crate::layout::SlideTransform;
+use crate::view::{
+    ItemDrag, PanelDrag, PointerState, ValueDrag, blocked_by_modal_layer, hit_test,
+    is_object_clickable, widget_inert,
+};
 
 fn course(slides: Json) -> Course {
     let raw = json!({
@@ -451,4 +458,478 @@ fn m97_t1_authoring_compose_dims_everything_outside_dialog_layer() {
     );
     assert_eq!(items[scrim_idx].hit, Hit::None);
     assert!(!items[dlg_idx].dimmed);
+}
+
+#[test]
+fn m97_t1_active_dialog_and_scrim_draw_above_visible_standard_layer_authored_after_it() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [shape("base_obj", 10.0, 10.0, "#111111")],
+        "layers": [
+            {
+                "id": "dlg",
+                "name": "Dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [shape("dlg_obj", 600.0, 20.0, "#333333")]
+            },
+            {
+                "id": "std_above",
+                "name": "Standard authored after dialog",
+                "hide_other_layers": false,
+                "objects": [
+                    shape("std_obj", 200.0, 20.0, "#222222"),
+                    {
+                        "id": "std_panel",
+                        "kind": { "type": "scroll_panel", "content_height": 600.0 },
+                        "frame": { "x": 200.0, "y": 150.0, "w": 220.0, "h": 180.0 }
+                    }
+                ]
+            }
+        ],
+        "triggers": [show_layer_trigger("dlg"), show_layer_trigger("std_above")]
+    }]));
+    let player = started(&course);
+    assert_eq!(player.state().visible_layers, vec!["dlg", "std_above"]);
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
+    assert!(player.layer_input_blocked(Some("std_above")));
+
+    let items = compose(&player);
+    let std_obj_idx = object_index(&items, "std_obj");
+    let std_panel_idx = object_index(&items, "std_panel");
+    let dlg_obj_idx = object_index(&items, "dlg_obj");
+    let scrims = scrim_indices(&items);
+    assert_eq!(scrims.len(), 1);
+    let scrim_idx = scrims[0];
+
+    assert!(
+        std_obj_idx < scrim_idx,
+        "standard layer authored after dialog draws before scrim"
+    );
+    assert!(
+        std_panel_idx < scrim_idx,
+        "standard layer scroll panel draws before scrim"
+    );
+    assert!(
+        scrim_idx < dlg_obj_idx,
+        "scrim draws directly beneath active dialog"
+    );
+
+    let std_obj_centre = Pos2::new(250.0, 45.0);
+    let std_panel_centre = Pos2::new(310.0, 240.0);
+    let dlg_obj_centre = Pos2::new(650.0, 45.0);
+    assert_eq!(hit_test(&items, std_obj_centre), None);
+    assert_eq!(hit_test(&items, std_panel_centre), None);
+    assert_eq!(
+        hit_test(&items, dlg_obj_centre),
+        Some(Hit::Object("dlg_obj".to_owned()))
+    );
+
+    let t = SlideTransform::fit(
+        Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+        course.slide_size,
+    )
+    .expect("transform");
+    let mut pointer = PointerState::new();
+    let mut out = Vec::new();
+    pointer.handle_event(
+        &Event::PointerMoved(std_panel_centre),
+        &t,
+        &items,
+        &|_| false,
+        &mut out,
+    );
+    pointer.handle_event(
+        &Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, -3.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        },
+        &t,
+        &items,
+        &|_| false,
+        &mut out,
+    );
+    pointer.handle_event(
+        &Event::PointerButton {
+            pos: std_panel_centre,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+        &t,
+        &items,
+        &|_| false,
+        &mut out,
+    );
+    assert!(
+        out.is_empty(),
+        "blocked scroll panel emits no inputs: {out:?}"
+    );
+    assert!(
+        pointer.panel_drag.is_none(),
+        "blocked scroll panel cannot start a drag"
+    );
+}
+
+#[test]
+fn m97_t1_open_marker_on_lower_layer_stays_below_dialog_scrim() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [],
+        "layers": [
+            {
+                "id": "lower",
+                "name": "Lower",
+                "hide_other_layers": false,
+                "objects": [{
+                    "id": "lower_marker",
+                    "kind": { "type": "marker", "title": "Note", "body": "Lower layer info" },
+                    "frame": { "x": 200.0, "y": 150.0, "w": 36.0, "h": 36.0 }
+                }]
+            },
+            {
+                "id": "dlg",
+                "name": "Dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [shape("dlg_obj", 600.0, 150.0, "#333333")]
+            }
+        ],
+        "triggers": [
+            show_layer_trigger("lower"),
+            {
+                "when": { "event": "timeline_reaches", "ms": 500 },
+                "action": { "action": "show_layer", "layer": "dlg" }
+            }
+        ]
+    }]));
+    let mut player = started(&course);
+    player.handle(&Input::MarkerToggled {
+        object: "lower_marker".to_owned(),
+    });
+    assert_eq!(player.marker_open(), Some("lower_marker"));
+
+    player.handle(&Input::Tick { ms: 500 });
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
+    assert_eq!(player.marker_open(), Some("lower_marker"));
+
+    let items = compose(&player);
+    let marker_idx = items
+        .iter()
+        .position(|item| {
+            item.hit == Hit::Object("lower_marker".to_owned())
+                && matches!(item.visual, Visual::Marker { open: true, .. })
+        })
+        .expect("open marker on lower layer");
+    let dlg_obj_idx = object_index(&items, "dlg_obj");
+    let scrims = scrim_indices(&items);
+    assert_eq!(scrims.len(), 1);
+    let scrim_idx = scrims[0];
+
+    assert!(
+        marker_idx < scrim_idx,
+        "open lower-layer marker stays below dialog scrim"
+    );
+    assert!(
+        scrim_idx < dlg_obj_idx,
+        "dialog scrim stays below dialog layer objects"
+    );
+    assert_eq!(hit_test(&items, items[marker_idx].rect.center()), None);
+}
+
+#[test]
+fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
+    let raw = json!({
+        "schema_version": 1,
+        "id": "m97-t1-pointer",
+        "title": "M97 T1 Pointer",
+        "slide_size": { "w": 1280, "h": 720 },
+        "variables": [
+            { "name": "base_val", "value": 0 },
+            { "name": "dlg_val", "value": 0 }
+        ],
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [
+                    shape("base_box", 40.0, 40.0, "#111111"),
+                    {
+                        "id": "base_slider",
+                        "kind": { "type": "slider", "variable": "base_val", "min": 0, "max": 100, "step": 10 },
+                        "frame": { "x": 40.0, "y": 140.0, "w": 200.0, "h": 30.0 }
+                    },
+                    {
+                        "id": "base_panel",
+                        "kind": { "type": "scroll_panel", "content_height": 600.0 },
+                        "frame": { "x": 40.0, "y": 220.0, "w": 200.0, "h": 150.0 }
+                    }
+                ],
+                "layers": [{
+                    "id": "dlg",
+                    "name": "Dialog",
+                    "presentation": "dialog",
+                    "hide_other_layers": false,
+                    "objects": [
+                        shape("dlg_box", 500.0, 40.0, "#333333"),
+                        {
+                            "id": "dlg_slider",
+                            "kind": { "type": "slider", "variable": "dlg_val", "min": 0, "max": 100, "step": 10 },
+                            "frame": { "x": 500.0, "y": 140.0, "w": 200.0, "h": 30.0 }
+                        },
+                        {
+                            "id": "dlg_panel",
+                            "kind": { "type": "scroll_panel", "content_height": 600.0 },
+                            "frame": { "x": 500.0, "y": 220.0, "w": 200.0, "h": 150.0 }
+                        }
+                    ]
+                }],
+                "triggers": [show_layer_trigger("dlg")]
+            }]
+        }]
+    });
+    let course = Course::from_json(&raw.to_string()).expect("valid course");
+    let player = started(&course);
+    let mut items = compose(&player);
+    assert_eq!(scrim_indices(&items).len(), 1);
+
+    // 1. prune_uncomposed clears hover, press, drag, value_drag and panel_drag pointing below scrim.
+    let mut behind = PointerState {
+        hovered: Some(Hit::Object("base_box".to_owned())),
+        pressed: Some(Hit::Object("base_box".to_owned())),
+        drag: Some(ItemDrag {
+            item: "base_box".to_owned(),
+            origin: Rect::from_min_size(Pos2::new(40.0, 40.0), vec2(100.0, 50.0)),
+            press: Pos2::new(90.0, 65.0),
+            current: Pos2::new(110.0, 65.0),
+            is_draggable_object: true,
+            targets: Vec::new(),
+            bounds: None,
+        }),
+        value_drag: Some(ValueDrag {
+            object: "base_slider".to_owned(),
+            last: 0.0,
+        }),
+        panel_drag: Some(PanelDrag {
+            object: "base_panel".to_owned(),
+            start_offset: 0.0,
+            start: Pos2::new(100.0, 260.0),
+            viewport: 150.0,
+            content_height: 600.0,
+            on_thumb: false,
+            ratio: 1.0,
+            moved: true,
+        }),
+        ..PointerState::new()
+    };
+    behind.prune_uncomposed(&items);
+    assert_eq!(behind.hovered, None);
+    assert_eq!(behind.pressed, None);
+    assert_eq!(behind.drag, None);
+    assert_eq!(behind.value_drag, None);
+    assert_eq!(behind.panel_drag, None);
+
+    // 2. prune_uncomposed preserves pointer state targeting items above the scrim.
+    let mut above = PointerState {
+        hovered: Some(Hit::Object("dlg_box".to_owned())),
+        pressed: Some(Hit::Object("dlg_box".to_owned())),
+        drag: Some(ItemDrag {
+            item: "dlg_box".to_owned(),
+            origin: Rect::from_min_size(Pos2::new(500.0, 40.0), vec2(100.0, 50.0)),
+            press: Pos2::new(550.0, 65.0),
+            current: Pos2::new(560.0, 65.0),
+            is_draggable_object: true,
+            targets: Vec::new(),
+            bounds: None,
+        }),
+        value_drag: Some(ValueDrag {
+            object: "dlg_slider".to_owned(),
+            last: 0.0,
+        }),
+        panel_drag: Some(PanelDrag {
+            object: "dlg_panel".to_owned(),
+            start_offset: 0.0,
+            start: Pos2::new(550.0, 260.0),
+            viewport: 150.0,
+            content_height: 600.0,
+            on_thumb: false,
+            ratio: 1.0,
+            moved: true,
+        }),
+        ..PointerState::new()
+    };
+    above.prune_uncomposed(&items);
+    assert!(above.hovered.is_some());
+    assert!(above.pressed.is_some());
+    assert!(above.drag.is_some());
+    assert!(above.value_drag.is_some());
+    assert!(above.panel_drag.is_some());
+
+    let t = SlideTransform::fit(
+        Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+        course.slide_size,
+    )
+    .expect("transform");
+
+    // 3. Shrinking-state hover hold does not retain hover on an item behind the scrim.
+    let base_idx = object_index(&items, "base_box");
+    items[base_idx].anim.state_scale = 0.5;
+    let mut shrink_hover = PointerState {
+        hovered: Some(Hit::Object("base_box".to_owned())),
+        ..PointerState::new()
+    };
+    let mut out = Vec::new();
+    shrink_hover.handle_event(
+        &Event::PointerMoved(items[base_idx].rect.center()),
+        &t,
+        &items,
+        &|_| false,
+        &mut out,
+    );
+    assert_eq!(
+        shrink_hover.hovered, None,
+        "shrinking item behind scrim drops hover"
+    );
+    assert!(
+        !out.iter()
+            .any(|input| matches!(input, Input::HoverStart { .. })),
+        "no HoverStart behind scrim: {out:?}"
+    );
+
+    // 4. Stale slider or panel drags behind the scrim emit no SetInputValue / PanelScrolled.
+    let mut slider_state = PointerState {
+        value_drag: Some(ValueDrag {
+            object: "base_slider".to_owned(),
+            last: 0.0,
+        }),
+        ..PointerState::new()
+    };
+    let mut slider_out = Vec::new();
+    slider_state.handle_event(
+        &Event::PointerMoved(Pos2::new(200.0, 155.0)),
+        &t,
+        &items,
+        &|_| false,
+        &mut slider_out,
+    );
+    assert!(
+        slider_out.is_empty(),
+        "slider drag behind scrim must not emit SetInputValue: {slider_out:?}"
+    );
+
+    let mut panel_state = PointerState {
+        panel_drag: Some(PanelDrag {
+            object: "base_panel".to_owned(),
+            start_offset: 0.0,
+            start: Pos2::new(100.0, 260.0),
+            viewport: 150.0,
+            content_height: 600.0,
+            on_thumb: false,
+            ratio: 1.0,
+            moved: true,
+        }),
+        ..PointerState::new()
+    };
+    let mut panel_out = Vec::new();
+    panel_state.handle_event(
+        &Event::PointerMoved(Pos2::new(100.0, 210.0)),
+        &t,
+        &items,
+        &|_| false,
+        &mut panel_out,
+    );
+    assert!(
+        panel_out.is_empty(),
+        "panel drag behind scrim must not emit PanelScrolled: {panel_out:?}"
+    );
+
+    // 5. Drag-drop release cannot snap to a drop target behind the scrim.
+    let mut drop_state = PointerState {
+        drag: Some(ItemDrag {
+            item: "drag_card".to_owned(),
+            origin: Rect::from_min_size(Pos2::new(500.0, 40.0), vec2(100.0, 50.0)),
+            press: Pos2::new(550.0, 65.0),
+            current: Pos2::new(90.0, 65.0),
+            is_draggable_object: false,
+            targets: vec!["base_box".to_owned()],
+            bounds: None,
+        }),
+        drop_targets: vec!["base_box".to_owned()],
+        ..PointerState::new()
+    };
+    let mut drop_out = Vec::new();
+    drop_state.handle_event(
+        &Event::PointerButton {
+            pos: Pos2::new(90.0, 65.0),
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+        &t,
+        &items,
+        &|_| false,
+        &mut drop_out,
+    );
+    assert!(
+        matches!(
+            drop_out.as_slice(),
+            [Input::DragDropped { target: None, .. }]
+        ),
+        "drop target behind scrim must not match: {drop_out:?}"
+    );
+}
+
+#[test]
+fn m97_t1_authoring_dialog_scrim_respects_theme_override() {
+    let mut course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [shape("base_obj", 10.0, 10.0, "#111111")],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "objects": [shape("dlg_obj", 400.0, 10.0, "#333333")]
+        }]
+    }]));
+    course.theme.player.mode = ChromeMode::Light;
+    let mut dark_theme = Theme::default();
+    dark_theme.player.mode = ChromeMode::Dark;
+
+    let slide = &course.scenes[0].slides[0];
+    let items = compose_authoring_layers_with_override(
+        &course,
+        slide,
+        Some("dlg"),
+        &[],
+        false,
+        true,
+        &AuthoringPreviewOverride {
+            theme: Some(&dark_theme),
+            ..AuthoringPreviewOverride::default()
+        },
+    );
+    let scrims = scrim_indices(&items);
+    assert_eq!(scrims.len(), 1);
+    assert_eq!(
+        items[scrims[0]].visual,
+        Visual::DialogScrim {
+            color: dialog_scrim_color(&dark_theme.player)
+        }
+    );
+    assert_ne!(
+        dialog_scrim_color(&dark_theme.player),
+        dialog_scrim_color(&course.theme.player)
+    );
 }

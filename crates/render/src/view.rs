@@ -143,6 +143,18 @@ fn video_window_close_rect(stage: Rect, video: Rect) -> Option<Rect> {
     lightbox_close_rect(video)
 }
 
+/// Items above the topmost visible dialog scrim, or all items when no dialog
+/// scrim is present. Everything behind the scrim is non-interactive.
+fn live_items(items: &[DrawItem]) -> &[DrawItem] {
+    match items
+        .iter()
+        .rposition(|item| matches!(item.visual, Visual::DialogScrim { .. }) && item.opacity > 0.0)
+    {
+        Some(scrim_idx) => items.get(scrim_idx + 1..).unwrap_or(&[]),
+        None => items,
+    }
+}
+
 /// The object whose hover a shrinking state keeps, if any.
 ///
 /// An object whose state scale is below 1 hit-tests at its smaller box. So that it does not lose
@@ -162,13 +174,14 @@ fn hover_held_object(
     if hit.as_ref() == Some(&Hit::Object(old.clone())) {
         return None;
     }
-    let held_idx = items.iter().rposition(|item| {
+    let live = live_items(items);
+    let held_idx = live.iter().rposition(|item| {
         !item.is_state_extra
             && item.opacity > 0.0
             && item.anim.state_scale < 1.0
             && item.hit == Hit::Object(old.clone())
     })?;
-    let item = &items[held_idx];
+    let item = live.get(held_idx)?;
     let scale = item.anim.state_scale.max(f32::MIN_POSITIVE);
     let hold = Rect::from_center_size(item.rect.center(), item.rect.size() / scale);
     let local = crate::compose::item_local_point(item, slide_pos);
@@ -177,7 +190,7 @@ fn hover_held_object(
     }
     let steals = match hit {
         None => false,
-        Some(other) => items
+        Some(other) => live
             .iter()
             .rposition(|candidate| candidate.hit != Hit::None && candidate.hit == *other)
             .is_some_and(|idx| idx > held_idx),
@@ -354,6 +367,7 @@ impl PointerState {
     /// When the active slide changes, old hover/pressed objects vanish from
     /// composition and are dropped silently without emitting [`Input::HoverEnd`].
     pub fn prune_uncomposed(&mut self, items: &[DrawItem]) {
+        let live = live_items(items);
         if let Some(Hit::Object(id)) = &self.hovered
             && self.hover_blocked(id)
         {
@@ -362,12 +376,12 @@ impl PointerState {
             self.hovered = None;
         }
         if let Some(ref hit) = self.hovered
-            && !items.iter().any(|item| &item.hit == hit)
+            && !live.iter().any(|item| &item.hit == hit)
         {
             self.hovered = None;
         }
         if let Some(ref hit) = self.pressed
-            && !items.iter().any(|item| &item.hit == hit)
+            && !live.iter().any(|item| &item.hit == hit)
         {
             self.pressed = None;
         }
@@ -375,14 +389,14 @@ impl PointerState {
         // change, the word placed or used up) must not stay picked up
         // for another slide's bank at the same index.
         if let Some(pick) = self.word_bank_pick
-            && !items
+            && !live
                 .iter()
                 .any(|item| matches!(&item.hit, Hit::WordBankWord(bank) if *bank == pick))
         {
             self.word_bank_pick = None;
         }
         if let Some(drag) = &self.drag {
-            let alive = items.iter().any(|item| {
+            let alive = live.iter().any(|item| {
                 if drag.is_draggable_object {
                     matches!(&item.hit, Hit::Object(id) if id == &drag.item)
                 } else {
@@ -400,7 +414,7 @@ impl PointerState {
             }
         }
         if let Some(drag) = &self.value_drag
-            && !items
+            && !live
                 .iter()
                 .any(|item| matches!(&item.hit, Hit::Object(id) if id == &drag.object))
         {
@@ -408,7 +422,7 @@ impl PointerState {
             self.pressed = None;
         }
         if let Some(drag) = &self.panel_drag
-            && !items
+            && !live
                 .iter()
                 .any(|item| matches!(&item.hit, Hit::Object(id) if id == &drag.object))
         {
@@ -470,7 +484,7 @@ impl PointerState {
                 if let Some(drag) = &mut self.value_drag {
                     if slide_pos.x.is_finite()
                         && slide_pos.y.is_finite()
-                        && let Some(item) = items.iter().find(|item| {
+                        && let Some(item) = live_items(items).iter().find(|item| {
                             !item.is_state_extra
                                 && matches!(&item.hit, Hit::Object(id) if id == &drag.object)
                         })
@@ -486,7 +500,10 @@ impl PointerState {
                     return;
                 }
                 if let Some(drag) = &mut self.panel_drag {
-                    if slide_pos.x.is_finite() && slide_pos.y.is_finite() {
+                    let panel_live = live_items(items)
+                        .iter()
+                        .any(|item| matches!(&item.hit, Hit::Object(id) if id == &drag.object));
+                    if panel_live && slide_pos.x.is_finite() && slide_pos.y.is_finite() {
                         let delta = slide_pos.y - drag.start.y;
                         if !drag.moved && delta.abs() > 3.0 {
                             drag.moved = true;
@@ -1178,7 +1195,7 @@ fn top_drop_target<'a>(
     if !centre.x.is_finite() || !centre.y.is_finite() {
         return None;
     }
-    items.iter().rev().find(|item| {
+    live_items(items).iter().rev().find(|item| {
         matches!(&item.hit, Hit::Object(id) if targets.iter().any(|target| target == id))
             && crate::compose::item_hit_test(item, centre)
     })
