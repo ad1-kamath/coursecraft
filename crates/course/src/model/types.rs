@@ -365,6 +365,28 @@ pub const BUILTIN_STATES: &[&str] = &[
     "normal", "hover", "down", "visited", "selected", "disabled", "hidden",
 ];
 
+/// Editable state names that the player applies automatically without a trigger:
+/// pointer states (`hover`, `down`), click states (`visited`, `selected`),
+/// interaction gate (`disabled`), and drag-and-drop states (`drop_correct`,
+/// `drop_incorrect`, `drag_over`). Kept separate from [`BUILTIN_STATES`] so
+/// `suspend_data` indices stay unchanged.
+pub const AUTO_BUILTIN_STATES: &[&str] = &[
+    "hover",
+    "down",
+    "visited",
+    "selected",
+    "disabled",
+    "drop_correct",
+    "drop_incorrect",
+    "drag_over",
+];
+
+/// Whether `name` is an editable built-in state that reacts automatically in the player.
+#[must_use]
+pub fn is_auto_builtin_state(name: &str) -> bool {
+    AUTO_BUILTIN_STATES.contains(&name)
+}
+
 /// Valid key names for [`Event::KeyPressed`](super::triggers::Event::KeyPressed).
 pub const VALID_TRIGGER_KEYS: &[&str] = &[
     "a",

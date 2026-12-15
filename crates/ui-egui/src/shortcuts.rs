@@ -591,6 +591,7 @@ impl Editor {
             || ui.timeline.pending_clear_cues.is_some()
             || ui.replace_crop.is_some()
             || ui.insert_slide_dialog.open
+            || ui.states.pending_builtin_rename.is_some()
     }
 
     /// The one guard for editor keys that change the course or the selection:

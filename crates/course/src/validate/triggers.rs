@@ -153,6 +153,7 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
                     if let Some(to) = to
                         && !o.has_state(to)
                         && !crate::BUILTIN_STATES.contains(&to.as_str())
+                        && !crate::is_auto_builtin_state(to)
                     {
                         cx.err(format!("state {to:?} is not defined on object {object:?}"));
                     }
@@ -161,6 +162,7 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
                     if let Some(to) = to
                         && !slide.group_has_state(&g.id, to)
                         && !crate::BUILTIN_STATES.contains(&to.as_str())
+                        && !crate::is_auto_builtin_state(to)
                     {
                         cx.err(format!(
                             "state {to:?} is not defined on interactive group {:?}",

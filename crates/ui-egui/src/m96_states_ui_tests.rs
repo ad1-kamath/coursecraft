@@ -878,3 +878,192 @@ fn m96_t6_preview_state_only_updates_when_target_object_is_selected() {
     assert_eq!(added_sel, 1);
     assert_eq!(h.editor.ui.preview_state.as_deref(), Some("selected"));
 }
+
+fn course_with_t7_states(states: serde_json::Value) -> Course {
+    Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t7",
+            "title": "M96 T7",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "btn1",
+                        "name": "Action Button",
+                        "frame": { "x": 120.0, "y": 120.0, "w": 220.0, "h": 60.0 },
+                        "kind": {
+                            "type": "button",
+                            "label": "Go",
+                            "fill": "#112233",
+                            "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                        },
+                        "states": states
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course")
+}
+
+fn setup_t7_states_panel(states: serde_json::Value) -> TestHarness {
+    let mut h = TestHarness::new(course_with_t7_states(states));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+    h
+}
+
+fn trigger_inline_rename_and_enter(h: &mut TestHarness, from: &str, to: &str) {
+    let card_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get(from)
+        .expect("state card rect");
+    let label_pos = h
+        .find_text_in(from, card_rect)
+        .expect("state card label position");
+    h.double_click_at(label_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.states.renaming_state.as_deref(),
+        Some(from),
+        "double-clicking state label should start inline rename"
+    );
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text(to);
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+}
+
+#[test]
+fn m96_t7_builtin_cards_show_auto_marker_and_custom_cards_do_not() {
+    let h = setup_t7_states_panel(serde_json::json!([
+        { "name": "hover", "fill": "#445566" },
+        { "name": "disabled", "fill": "#778899" },
+        { "name": "drop_correct", "fill": "#22AA44" },
+        { "name": "highlight", "fill": "#AA8822" }
+    ]));
+
+    let badges = &h.editor.ui.states.builtin_badge_rects;
+    assert!(badges.contains_key("hover"));
+    assert!(badges.contains_key("disabled"));
+    assert!(badges.contains_key("drop_correct"));
+    assert!(!badges.contains_key("normal"));
+    assert!(!badges.contains_key("highlight"));
+}
+
+#[test]
+fn m96_t7_rename_builtin_to_custom_prompts_cancel_and_confirm() {
+    let mut h = setup_t7_states_panel(serde_json::json!([
+        { "name": "hover", "fill": "#445566" }
+    ]));
+
+    trigger_inline_rename_and_enter(&mut h, "hover", "glow");
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_some());
+    assert!(h.editor.modal_dialog_open());
+    assert!(
+        h.find_text("This state will no longer change automatically.")
+            .is_some()
+    );
+
+    let cancel_pos = h.find_text_last("Cancel").expect("Cancel button");
+    h.click_at(cancel_pos);
+    h.idle_frame();
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    assert!(!h.editor.session.can_undo());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+
+    // Rename again and confirm.
+    h.advance_time(0.5);
+    trigger_inline_rename_and_enter(&mut h, "hover", "glow");
+    assert!(h.editor.ui.states.pending_builtin_rename.is_some());
+
+    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    h.click_at(rename_pos);
+    h.idle_frame();
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    assert!(h.editor.session.can_undo());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(!obj.has_state("hover"));
+    assert!(obj.has_state("glow"));
+
+    // One undo step restores "hover".
+    h.editor.session.undo().expect("undo");
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+}
+
+#[test]
+fn m96_t7_rename_custom_to_builtin_succeeds_without_modal_and_sets_notice() {
+    let mut h = setup_t7_states_panel(serde_json::json!([
+        { "name": "glow", "fill": "#445566" }
+    ]));
+
+    trigger_inline_rename_and_enter(&mut h, "glow", "visited");
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(!obj.has_state("glow"));
+    assert!(obj.has_state("visited"));
+
+    let status = h
+        .editor
+        .ui
+        .status_message
+        .as_ref()
+        .map(|(m, _)| m.as_str())
+        .unwrap_or("");
+    assert!(
+        status.contains("visited") && status.contains("react automatically"),
+        "expected automatic-reaction status notice, got {status:?}"
+    );
+}

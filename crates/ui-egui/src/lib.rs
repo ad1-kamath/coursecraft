@@ -5412,6 +5412,7 @@ impl Editor {
         timeline::show_cue_delete_confirm_window(self, ui.ctx());
         timeline_timing::show_timing_dialog(self, ui.ctx());
         timeline_menu::show_clear_cues_confirm(self, ui.ctx());
+        states::show_pending_rename_modal(self, ui.ctx());
 
         // Trigger Editor dialog window
         triggers::show_trigger_editor_window(self, ui.ctx());

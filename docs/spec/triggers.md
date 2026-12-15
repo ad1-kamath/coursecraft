@@ -123,6 +123,8 @@ These run **after** the click's triggers, and only if those triggers left the ob
 
 Built-in changes fire `state_changes` like any other state change.
 
+**Exact-name matching for automatic built-in states.** The player and renderer match automatic built-in states (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over` — `AUTO_BUILTIN_STATES`) by exact lowercase name. Renaming a built-in state to a custom name stops its automatic transitions (and the editor asks for confirmation before doing so), while renaming a custom state to one of those built-in names activates automatic transitions immediately.
+
 **Button sets (radio behaviour).** An object with `button_set: "<name>"` belongs to that set. The set is separate from the authoring `group`: `group` only moves objects together in the editor (or, for an interactive group, shares one state), and `expand_selection_groups` is an editor selection rule. Joining a button set in the editor (`object.set_button_set`) automatically adds a theme-derived `selected` state to any member that lacks one, while removing an object from a set leaves any existing `selected` state intact. A set is a runtime rule for the built-in `selected` toggle:
 
 1. The scope of a set is one slide and one owning layer. Members on the base layer form one set per name, and members on a slide layer form another, so two layers can reuse a name without touching each other. A name that is empty or only spaces counts as no set.

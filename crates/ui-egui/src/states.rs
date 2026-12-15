@@ -38,6 +38,15 @@ pub struct StateEditBuffer {
     pub preview_rect: Option<Rect>,
 }
 
+/// Pending confirmation to rename an automatic built-in state to a custom name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingBuiltinRename {
+    pub slide_id: String,
+    pub object_id: String,
+    pub from: String,
+    pub to: String,
+}
+
 /// Interaction and edit state for the States panel.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StatesState {
@@ -50,6 +59,7 @@ pub struct StatesState {
     pub renaming_state: Option<String>,
     pub rename_buffer: String,
     pub rename_just_started: bool,
+    pub pending_builtin_rename: Option<PendingBuiltinRename>,
     pub card_strip_focused: bool,
     pub edit_buffers: HashMap<String, StateEditBuffer>,
     pub delete_error: Option<(String, String)>,
@@ -60,6 +70,7 @@ pub struct StatesState {
     pub add_button_rect: Option<Rect>,
     pub add_from_pictures_rect: Option<Rect>,
     pub state_row_rects: HashMap<String, Rect>,
+    pub builtin_badge_rects: HashMap<String, Rect>,
 
     /// Composed state cards by (object id, state name): see [`ThumbCard`].
     pub thumb_cards: HashMap<(String, String), ThumbCard>,
@@ -372,6 +383,7 @@ pub(crate) fn state_delete_blocker(
 pub(crate) struct PendingEdits {
     actions: Vec<(&'static str, Json)>,
     renamed: Option<(String, String)>,
+    pending_builtin_rename: Option<PendingBuiltinRename>,
     clear_renaming: bool,
 }
 
@@ -387,6 +399,7 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
     let empty = PendingEdits {
         actions: Vec::new(),
         renamed: None,
+        pending_builtin_rename: None,
         clear_renaming: false,
     };
     if !editor.ui.states.last_synced_revision.is(expected_rev)
@@ -477,6 +490,7 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
 
     let clear_renaming = editor.ui.states.renaming_state.is_some();
     let mut renamed = None;
+    let mut pending_builtin_rename = None;
     if let Some(old_name) = editor.ui.states.renaming_state.as_ref() {
         let trimmed = editor.ui.states.rename_buffer.trim().to_owned();
         if !trimmed.is_empty()
@@ -490,16 +504,27 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 .cloned()
                 .collect();
             if validate_new_state_name(&trimmed, &other_states).is_ok() {
-                actions.push((
-                    "object.rename_state",
-                    serde_json::json!({
-                        "slide": prev_slide_id,
-                        "object": prev_obj_id,
-                        "from": old_name,
-                        "to": trimmed,
-                    }),
-                ));
-                renamed = Some((old_name.clone(), trimmed));
+                if coursecraft_course::is_auto_builtin_state(old_name)
+                    && !coursecraft_course::is_auto_builtin_state(&trimmed)
+                {
+                    pending_builtin_rename = Some(PendingBuiltinRename {
+                        slide_id: prev_slide_id,
+                        object_id: prev_obj_id,
+                        from: old_name.clone(),
+                        to: trimmed,
+                    });
+                } else {
+                    actions.push((
+                        "object.rename_state",
+                        serde_json::json!({
+                            "slide": prev_slide_id,
+                            "object": prev_obj_id,
+                            "from": old_name,
+                            "to": trimmed,
+                        }),
+                    ));
+                    renamed = Some((old_name.clone(), trimmed));
+                }
             }
         }
     }
@@ -507,6 +532,7 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
     PendingEdits {
         actions,
         renamed,
+        pending_builtin_rename,
         clear_renaming,
     }
 }
@@ -514,6 +540,9 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
 pub(crate) fn apply_pending_edits(editor: &mut Editor, mut pending: PendingEdits) {
     if pending.clear_renaming {
         editor.ui.states.renaming_state = None;
+    }
+    if let Some(req) = pending.pending_builtin_rename {
+        editor.ui.states.pending_builtin_rename = Some(req);
     }
     if !pending.actions.is_empty() {
         let rev_before = editor.session.revision;
@@ -544,10 +573,151 @@ pub(crate) fn apply_pending_edits(editor: &mut Editor, mut pending: PendingEdits
                 }
                 if let Some(mut buf) = editor.ui.states.edit_buffers.remove(&old_name) {
                     buf.name = new_name.clone();
-                    editor.ui.states.edit_buffers.insert(new_name, buf);
+                    editor.ui.states.edit_buffers.insert(new_name.clone(), buf);
+                }
+                if !coursecraft_course::is_auto_builtin_state(&old_name)
+                    && coursecraft_course::is_auto_builtin_state(&new_name)
+                {
+                    set_builtin_rename_notice(editor, &new_name);
                 }
             }
         }
+    }
+}
+
+fn set_builtin_rename_notice(editor: &mut Editor, new_name: &str) {
+    editor.set_status(craft_i18n::fmt(
+        crate::tl!("State \u{201c}{name}\u{201d} will now react automatically"),
+        &[("name", new_name)],
+    ));
+}
+
+fn try_commit_state_rename(
+    editor: &mut Editor,
+    actions: &mut Vec<(&'static str, Json)>,
+    slide_id: &str,
+    obj_id: &str,
+    from: &str,
+    to: &str,
+) {
+    if coursecraft_course::is_auto_builtin_state(from)
+        && !coursecraft_course::is_auto_builtin_state(to)
+    {
+        editor.ui.states.pending_builtin_rename = Some(PendingBuiltinRename {
+            slide_id: slide_id.to_owned(),
+            object_id: obj_id.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+        });
+        editor.ui.states.renaming_state = None;
+        editor.ui.states.rename_just_started = false;
+        return;
+    }
+
+    actions.push((
+        "object.rename_state",
+        serde_json::json!({
+            "slide": slide_id,
+            "object": obj_id,
+            "from": from,
+            "to": to,
+        }),
+    ));
+    if editor.ui.preview_state.as_deref() == Some(from) {
+        editor.ui.preview_state = Some(to.to_owned());
+    }
+    if let Some(session) = editor.ui.editing_state.as_mut()
+        && session.state_name == from
+    {
+        session.state_name = to.to_owned();
+    }
+    editor.ui.states.renaming_state = None;
+    editor.ui.states.rename_just_started = false;
+    if !coursecraft_course::is_auto_builtin_state(from)
+        && coursecraft_course::is_auto_builtin_state(to)
+    {
+        set_builtin_rename_notice(editor, to);
+    }
+}
+
+/// Modal confirmation shown when renaming an automatic built-in state to a custom name.
+pub(crate) fn show_pending_rename_modal(editor: &mut Editor, ctx: &egui::Context) {
+    let Some(req) = editor.ui.states.pending_builtin_rename.clone() else {
+        return;
+    };
+    let still_exists = editor
+        .session
+        .course
+        .slide(&req.slide_id)
+        .and_then(|s| s.object(&req.object_id))
+        .is_some_and(|(o, _)| o.has_state(&req.from));
+    if !still_exists {
+        editor.ui.states.pending_builtin_rename = None;
+        return;
+    }
+
+    let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let mut confirm = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+
+    let resp = egui::Modal::new(egui::Id::unique("confirm_builtin_state_rename"))
+        .backdrop_color(crate::modal_backdrop_color(coursecraft_render::theme_mode(
+            ctx,
+        )))
+        .show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.heading(crate::tl!("Rename built-in state?"));
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(crate::tl!(
+                    "This state will no longer change automatically."
+                ))
+                .wrap(),
+            );
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(crate::tl!("Rename")).clicked() {
+                        confirm = true;
+                    }
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        });
+
+    if resp.should_close() {
+        cancel = true;
+    }
+
+    if confirm {
+        let rev_before = editor.session.revision;
+        editor.run(
+            "object.rename_state",
+            serde_json::json!({
+                "slide": req.slide_id,
+                "object": req.object_id,
+                "from": req.from,
+                "to": req.to,
+            }),
+        );
+        if editor.session.revision != rev_before {
+            if editor.ui.preview_state.as_deref() == Some(req.from.as_str()) {
+                editor.ui.preview_state = Some(req.to.clone());
+            }
+            if let Some(session) = editor.ui.editing_state.as_mut()
+                && session.state_name == req.from
+            {
+                session.state_name = req.to.clone();
+            }
+            if let Some(mut buf) = editor.ui.states.edit_buffers.remove(&req.from) {
+                buf.name = req.to.clone();
+                editor.ui.states.edit_buffers.insert(req.to, buf);
+            }
+        }
+        editor.ui.states.pending_builtin_rename = None;
+    } else if cancel {
+        editor.ui.states.pending_builtin_rename = None;
     }
 }
 
@@ -1096,6 +1266,44 @@ fn show_state_card(
     if thumb_rect.intersects(ui.clip_rect()) {
         paint_state_thumbnail(editor, ui, slide, obj, state_name, thumb_rect);
     }
+    if coursecraft_course::is_auto_builtin_state(state_name) {
+        let badge_text = crate::tl!("Auto");
+        let font = FontId::proportional(9.5);
+        let galley = ui
+            .painter()
+            .layout_no_wrap(badge_text.to_owned(), font, p.accent_text);
+        let badge_size = vec2(galley.size().x + 8.0, galley.size().y + 2.0);
+        let badge_rect = Rect::from_min_size(
+            pos2(
+                thumb_rect.max.x - 4.0 - badge_size.x,
+                thumb_rect.min.y + 4.0,
+            ),
+            badge_size,
+        );
+        ui.painter().rect(
+            badge_rect,
+            CornerRadius::same(4),
+            p.accent_subtle,
+            Stroke::new(1.0, p.accent),
+            StrokeKind::Inside,
+        );
+        ui.painter().galley(
+            pos2(badge_rect.min.x + 4.0, badge_rect.min.y + 1.0),
+            galley,
+            p.accent_text,
+        );
+        ui.interact(
+            badge_rect,
+            ui.scope_id().with(("auto_state_badge", state_name)),
+            Sense::hover(),
+        )
+        .on_hover_text(crate::tl!("Built-in state — reacts automatically"));
+        editor
+            .ui
+            .states
+            .builtin_badge_rects
+            .insert(state_name.to_owned(), badge_rect);
+    }
 
     let footer_rect = Rect::from_min_max(
         pos2(card_rect.min.x + 8.0, thumb_rect.max.y + 6.0),
@@ -1136,24 +1344,9 @@ fn show_state_card(
                         .collect();
                     match validate_new_state_name(&trimmed, &other_states) {
                         Ok(()) => {
-                            actions.push((
-                                "object.rename_state",
-                                serde_json::json!({
-                                    "slide": slide.id,
-                                    "object": obj.id,
-                                    "from": state_name,
-                                    "to": trimmed,
-                                }),
-                            ));
-                            if editor.ui.preview_state.as_deref() == Some(state_name) {
-                                editor.ui.preview_state = Some(trimmed.clone());
-                            }
-                            if let Some(session) = editor.ui.editing_state.as_mut()
-                                && session.state_name == state_name
-                            {
-                                session.state_name = trimmed;
-                            }
-                            editor.ui.states.renaming_state = None;
+                            try_commit_state_rename(
+                                editor, actions, &slide.id, &obj.id, state_name, &trimmed,
+                            );
                         }
                         Err(err) => {
                             if enter {
@@ -1463,6 +1656,7 @@ fn show_states_tab_inner(
 ) {
     editor.ui.states.edit_toggle_rect = None;
     editor.ui.states.add_from_pictures_rect = None;
+    editor.ui.states.builtin_badge_rects.clear();
     if editor.ui.states.last_synced_selection.object.is_some()
         && editor.ui.states.last_synced_selection != editor.selection
     {

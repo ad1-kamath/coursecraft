@@ -197,7 +197,10 @@ fn m52_b03_states_rename_flush_preserves_edit_buffer_fill_and_text() {
     h.editor.ui.states.rename_buffer = "done".to_owned();
     h.editor.flush_pending_edits();
 
-    // Render another frame on the same object, then switch away to btn2.
+    // Render another frame on the same object, confirm the built-in rename modal,
+    // then switch away to btn2.
+    h.frame(vec![]);
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
     h.frame(vec![]);
     h.editor.selection.object = Some("btn2".to_owned());
     h.frame(vec![]);

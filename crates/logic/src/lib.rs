@@ -3579,6 +3579,8 @@ mod m92b_motion_tests;
 #[cfg(test)]
 mod m97_dialog_layer_tests;
 #[cfg(test)]
+mod m96_tests;
+#[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]
 mod s6_tests;
