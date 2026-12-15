@@ -131,6 +131,7 @@ impl<'c> Player<'c> {
         if self.object_state(item) == Some("disabled") {
             return;
         }
+        self.clear_drag_over(q, out);
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let x = x.clamp(0.0, slide_w.max(0.0));
@@ -340,6 +341,7 @@ impl<'c> Player<'c> {
         {
             return;
         }
+        self.clear_drag_over(q, out);
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let obj_w = frame.w.max(0.0);
@@ -416,5 +418,98 @@ impl<'c> Player<'c> {
             });
         }
         self.check_intersections(q);
+    }
+
+    pub(super) fn clear_drag_over(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
+        let Some((tid, prev)) = self.st.drag_over.take() else {
+            return;
+        };
+        if self.object_state(&tid) == Some("drag_over") {
+            self.set_state(&tid, &prev, q, out);
+        }
+    }
+
+    pub(super) fn clear_drag_over_silently(&mut self) {
+        let Some((tid, prev)) = self.st.drag_over.take() else {
+            return;
+        };
+        let Some(slide_id) = self.slide().map(|s| s.id.clone()) else {
+            return;
+        };
+        if let Some(states) = self.st.object_states.get_mut(&slide_id)
+            && states.get(&tid).map(String::as_str) == Some("drag_over")
+        {
+            states.insert(tid, prev);
+        }
+    }
+
+    fn drag_over_allowed_targets<'a>(
+        &'a self,
+        slide: &'a coursecraft_course::Slide,
+        item: &str,
+    ) -> Option<&'a [String]> {
+        if !self.object_is_live(item) || self.object_state(item) == Some("disabled") {
+            return None;
+        }
+        if let Some(question) = &slide.question
+            && question.kind == QuestionKind::DragDrop
+            && self.question_on_screen(question)
+            && !self.question_locked_on_slide(slide)
+            && !self.base_clicks_prevented_on(slide)
+            && question.drag_items.iter().any(|d| d.item == item)
+        {
+            return Some(&question.drop_targets);
+        }
+        if let Some((obj, layer)) = slide.object(item)
+            && let Some(spec) = &obj.drag
+            && !(layer.is_none() && self.base_clicks_prevented_on(slide))
+        {
+            return Some(&spec.targets);
+        }
+        None
+    }
+
+    pub(super) fn drag_over(
+        &mut self,
+        item: &str,
+        target: Option<&str>,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(tid) = target else {
+            self.clear_drag_over(q, out);
+            return;
+        };
+        let Some(slide) = self.slide() else { return };
+        let valid = self
+            .drag_over_allowed_targets(slide, item)
+            .is_some_and(|targets| targets.iter().any(|t| t == tid))
+            && slide.object(tid).is_some_and(|(obj, _)| {
+                obj.has_state("drag_over")
+                    && self.object_is_live(tid)
+                    && !matches!(self.object_state(tid), Some("disabled" | "hidden"))
+            });
+        if !valid {
+            self.clear_drag_over(q, out);
+            return;
+        }
+        if self
+            .st
+            .drag_over
+            .as_ref()
+            .is_some_and(|(cur, _)| cur == tid)
+        {
+            return;
+        }
+        self.clear_drag_over(q, out);
+        if matches!(
+            self.object_state(tid),
+            Some("drag_over" | "disabled" | "hidden")
+        ) {
+            return;
+        }
+        let prev = self.object_state(tid).unwrap_or("normal").to_owned();
+        self.st.drag_over = Some((tid.to_owned(), prev));
+        self.set_state(tid, "drag_over", q, out);
     }
 }

@@ -124,6 +124,7 @@ impl<'c> Player<'c> {
             self.st.visit_history.push(prev_slide.id.clone());
         }
         let already_visited = self.st.visited.contains(&slide.id);
+        self.clear_drag_over_silently();
         if self.entered {
             self.note_timeline_completed();
             self.save_current_slide();
@@ -337,6 +338,7 @@ impl<'c> Player<'c> {
                 warn(out, "cannot open a lightbox on the current slide");
                 return;
             }
+            self.clear_drag_over_silently();
             self.drop_video_window(false, out);
             // Pause the base media but remember that it was playing, so closing
             // can resume exactly those objects.
@@ -395,6 +397,7 @@ impl<'c> Player<'c> {
                 warn(out, "cannot open a lightbox on the slide under the box");
                 return;
             }
+            self.clear_drag_over_silently();
             self.drop_video_window(false, out);
             // Replacing: close the old box's media but keep the saved base.
             let old = self
@@ -548,6 +551,7 @@ impl<'c> Player<'c> {
         let Some(lb) = self.st.lightbox.take() else {
             return;
         };
+        self.clear_drag_over_silently();
         self.drop_video_window(false, out);
         // The slide inside the box exits: stop everything it was playing.
         for object in self.st.media_playback.keys().cloned().collect::<Vec<_>>() {

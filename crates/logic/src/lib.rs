@@ -595,6 +595,13 @@ pub enum Input {
         x: f32,
         y: f32,
     },
+    /// A dragged item or freeform draggable object is held over `target` (`None` when
+    /// it leaves all targets or the drag is cancelled). Drives the target's built-in
+    /// `drag_over` state.
+    DragOver {
+        item: String,
+        target: Option<String>,
+    },
     /// A draggable object was dropped. `x` and `y` are its new top-left in slide coordinates.
     ObjectDropped {
         object: String,
@@ -1162,6 +1169,10 @@ pub struct PlayerState {
     /// Runtime-only: resting offsets of moved objects.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_offsets: BTreeMap<String, (f32, f32)>,
+    /// Runtime-only: `(target_id, prior_state)` while a drag holds a drop target in its
+    /// built-in `drag_over` state. Never written to `suspend_data`.
+    #[serde(default, skip_serializing)]
+    pub drag_over: Option<(String, String)>,
     /// Runtime-only: rotation (degrees) a finished `orient` motion path left on an object.
     /// Cleared on slide entry, saved with the base slide while a lightbox is open, never in
     /// suspend data.
@@ -3578,6 +3589,8 @@ mod m92_video_controls_tests;
 mod m92b_motion_tests;
 #[cfg(test)]
 mod m97_dialog_layer_tests;
+#[cfg(test)]
+mod m96_drag_over_tests;
 #[cfg(test)]
 mod m96_tests;
 #[cfg(test)]

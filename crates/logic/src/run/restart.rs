@@ -12,6 +12,7 @@ impl Player<'_> {
     /// time spent, slides-viewed reporting and the draw seed), then enter the start slide.
     pub(crate) fn restart_course(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
         // 1. Lightbox and answer review.
+        self.clear_drag_over_silently();
         if self.st.lightbox.is_some() {
             self.close_lightbox(false, out);
         }

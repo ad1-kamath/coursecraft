@@ -1,0 +1,364 @@
+//! M96 T8: `drag_over` built-in state on drop targets for graded and freeform drags.
+
+use coursecraft_course::Course;
+use serde_json::json;
+
+use crate::{Effect, Input, Player};
+
+fn graded_drag_drop_course() -> Course {
+    let c = json!({
+        "schema_version": 1,
+        "id": "m96t8-graded",
+        "title": "T8 Graded",
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "revisit": "resume",
+                "objects": [
+                    {
+                        "id": "item1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+                        "frame": { "x": 20, "y": 20, "w": 60, "h": 40 },
+                        "states": [
+                            { "name": "drop_correct", "fill": "#11AA44" },
+                            { "name": "drop_incorrect", "fill": "#CC3333" }
+                        ],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                        "frame": { "x": 200, "y": 20, "w": 120, "h": 80 },
+                        "states": [
+                            { "name": "drag_over", "fill": "#DDEEFF" },
+                            { "name": "visited", "fill": "#CCCCCC" }
+                        ],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t2",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                        "frame": { "x": 400, "y": 20, "w": 120, "h": 80 },
+                        "states": [
+                            { "name": "drag_over", "fill": "#DDEEFF" }
+                        ],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t_no_state",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#EEEEEE" },
+                        "frame": { "x": 200, "y": 140, "w": 120, "h": 80 },
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t_disabled",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#EEEEEE" },
+                        "frame": { "x": 400, "y": 140, "w": 120, "h": 80 },
+                        "states": [
+                            { "name": "drag_over", "fill": "#DDEEFF" },
+                            { "name": "disabled", "fill": "#999999" }
+                        ],
+                        "initial_state": "disabled"
+                    },
+                    {
+                        "id": "t_hidden",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#EEEEEE" },
+                        "frame": { "x": 600, "y": 140, "w": 120, "h": 80 },
+                        "states": [
+                            { "name": "drag_over", "fill": "#DDEEFF" }
+                        ],
+                        "initial_state": "hidden"
+                    }
+                ],
+                "question": {
+                    "kind": "drag_drop",
+                    "prompt": "Match",
+                    "choices": [],
+                    "drag_items": [
+                        { "item": "item1", "target": "t1" }
+                    ],
+                    "drop_targets": ["t1", "t2", "t_no_state", "t_disabled", "t_hidden"]
+                },
+                "triggers": [{
+                    "when": { "event": "click", "object": "t1" },
+                    "action": { "action": "change_state", "object": "t1", "state": "visited" }
+                }]
+            }, {
+                "id": "s2",
+                "title": "Slide 2",
+                "objects": []
+            }]
+        }]
+    });
+    Course::from_json(&c.to_string()).expect("valid graded drag_drop course")
+}
+
+fn freeform_drag_course() -> Course {
+    let c = json!({
+        "schema_version": 1,
+        "id": "m96t8-freeform",
+        "title": "T8 Freeform",
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "objects": [
+                    {
+                        "id": "box",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+                        "frame": { "x": 20, "y": 20, "w": 60, "h": 40 },
+                        "drag": { "targets": ["t1", "t2"] }
+                    },
+                    {
+                        "id": "t1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                        "frame": { "x": 200, "y": 20, "w": 120, "h": 80 },
+                        "states": [{ "name": "drag_over", "fill": "#DDEEFF" }],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t2",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                        "frame": { "x": 400, "y": 20, "w": 120, "h": 80 },
+                        "states": [{ "name": "drag_over", "fill": "#DDEEFF" }],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "other",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
+                        "frame": { "x": 600, "y": 20, "w": 120, "h": 80 },
+                        "states": [{ "name": "drag_over", "fill": "#DDEEFF" }],
+                        "initial_state": "normal"
+                    }
+                ]
+            }]
+        }]
+    });
+    Course::from_json(&c.to_string()).expect("valid freeform drag course")
+}
+
+#[test]
+fn m96_t8_drag_over_enter_and_leave_graded() {
+    let course = graded_drag_drop_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    // Enter drag_over on t1 from normal.
+    let enter = p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert!(enter.iter().any(|e| matches!(
+        e,
+        Effect::StateChanged { object, state } if object == "t1" && state == "drag_over"
+    )));
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+
+    // Leave returns t1 to normal.
+    let leave = p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: None,
+    });
+    assert!(leave.iter().any(|e| matches!(
+        e,
+        Effect::StateChanged { object, state } if object == "t1" && state == "normal"
+    )));
+    assert_eq!(p.object_state("t1"), Some("normal"));
+
+    // Setting t1 to visited via click trigger, then dragging over and leaving restores visited.
+    p.handle(&Input::Click {
+        object: "t1".into(),
+    });
+    assert_eq!(p.object_state("t1"), Some("visited"));
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: None,
+    });
+    assert_eq!(p.object_state("t1"), Some("visited"));
+}
+
+#[test]
+fn m96_t8_drag_over_drop_restores_before_drop_correct_and_incorrect() {
+    let course = graded_drag_drop_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    // Correct target drop: t1 leaves drag_over BEFORE item1 becomes drop_correct.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+
+    let drop_correct = p.handle(&Input::DragDropped {
+        item: "item1".into(),
+        target: Some("t1".into()),
+        x: 220.0,
+        y: 30.0,
+    });
+    let state_changes: Vec<(&str, &str)> = drop_correct
+        .iter()
+        .filter_map(|e| match e {
+            Effect::StateChanged { object, state } => Some((object.as_str(), state.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        state_changes,
+        vec![("t1", "normal"), ("item1", "drop_correct")]
+    );
+    assert_eq!(p.object_state("t1"), Some("normal"));
+    assert_eq!(p.object_state("item1"), Some("drop_correct"));
+
+    // Incorrect target drop: t2 leaves drag_over BEFORE item1 becomes drop_incorrect.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t2".into()),
+    });
+    assert_eq!(p.object_state("t2"), Some("drag_over"));
+
+    let drop_incorrect = p.handle(&Input::DragDropped {
+        item: "item1".into(),
+        target: Some("t2".into()),
+        x: 420.0,
+        y: 30.0,
+    });
+    let state_changes: Vec<(&str, &str)> = drop_incorrect
+        .iter()
+        .filter_map(|e| match e {
+            Effect::StateChanged { object, state } => Some((object.as_str(), state.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        state_changes,
+        vec![("t2", "normal"), ("item1", "drop_incorrect")]
+    );
+    assert_eq!(p.object_state("t2"), Some("normal"));
+    assert_eq!(p.object_state("item1"), Some("drop_incorrect"));
+}
+
+#[test]
+fn m96_t8_drag_over_switches_between_two_targets() {
+    let course = graded_drag_drop_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    assert_eq!(p.object_state("t2"), Some("normal"));
+
+    let switch = p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t2".into()),
+    });
+    let state_changes: Vec<(&str, &str)> = switch
+        .iter()
+        .filter_map(|e| match e {
+            Effect::StateChanged { object, state } => Some((object.as_str(), state.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(state_changes, vec![("t1", "normal"), ("t2", "drag_over")]);
+    assert_eq!(p.object_state("t1"), Some("normal"));
+    assert_eq!(p.object_state("t2"), Some("drag_over"));
+
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: None,
+    });
+    assert_eq!(p.object_state("t2"), Some("normal"));
+}
+
+#[test]
+fn m96_t8_drag_over_freeform_draggable_object() {
+    let course = freeform_drag_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("t2".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("normal"));
+    assert_eq!(p.object_state("t2"), Some("drag_over"));
+
+    // Non-target is ignored and clears active drag_over.
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("other".into()),
+    });
+    assert_eq!(p.object_state("t2"), Some("normal"));
+    assert_eq!(p.object_state("other"), Some("normal"));
+
+    // Drag over t1 again and drop: t1 clears drag_over on ObjectDropped.
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    p.handle(&Input::ObjectDropped {
+        object: "box".into(),
+        x: 210.0,
+        y: 30.0,
+    });
+    assert_eq!(p.object_state("t1"), Some("normal"));
+}
+
+#[test]
+fn m96_t8_drag_over_skips_missing_state_disabled_hidden_and_clears_on_slide_change() {
+    let course = graded_drag_drop_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    // Target without drag_over state stays unchanged.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t_no_state".into()),
+    });
+    assert_eq!(p.object_state("t_no_state"), Some("normal"));
+
+    // Disabled target stays disabled.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t_disabled".into()),
+    });
+    assert_eq!(p.object_state("t_disabled"), Some("disabled"));
+
+    // Hidden target stays hidden.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t_hidden".into()),
+    });
+    assert_eq!(p.object_state("t_hidden"), Some("hidden"));
+
+    // Jump to another slide mid-drag clears drag_over silently so revisiting restores normal.
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    p.handle(&Input::Jump { slide: "s2".into() });
+    assert!(p.state().drag_over.is_none());
+    p.handle(&Input::Jump { slide: "s1".into() });
+    assert_eq!(p.object_state("t1"), Some("normal"));
+}

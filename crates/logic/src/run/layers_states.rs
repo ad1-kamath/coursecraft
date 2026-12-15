@@ -230,6 +230,7 @@ impl<'c> Player<'c> {
                 self.st.object_offsets.remove(item);
             }
             self.st.drops.clear();
+            self.clear_drag_over_silently();
             // Drag items leave their drop states with their targets.
             let slide_id = slide.id.clone();
             if let Some(states) = self.st.object_states.get_mut(&slide_id) {

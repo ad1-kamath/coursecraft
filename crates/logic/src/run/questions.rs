@@ -667,6 +667,7 @@ impl<'c> Player<'c> {
         self.st.word_bank_order.clear();
         self.st.hotspot_markers.clear();
         self.st.drops.clear();
+        self.clear_drag_over_silently();
         self.st.last_response = None;
         // BH-B6: a FillIn question bound to a text entry grades that object's
         // variable, so clearing the answer must also reset the variable to

@@ -856,6 +856,9 @@ impl<'c> Player<'c> {
             Input::DragDropped { item, target, x, y } => {
                 self.drag_dropped(item, target.as_deref(), *x, *y, &mut q, out);
             }
+            Input::DragOver { item, target } => {
+                self.drag_over(item, target.as_deref(), &mut q, out);
+            }
             Input::ObjectDropped { object, x, y } => {
                 self.object_dropped(object, *x, *y, &mut q, out);
             }
