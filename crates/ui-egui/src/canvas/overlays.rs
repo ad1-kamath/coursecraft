@@ -1261,6 +1261,7 @@ fn draw_motion_paths(
 }
 
 pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
+    editor.ui.edit_state_dim_toggle_rect = None;
     let Some(session) = editor.ui.editing_state.clone() else {
         return;
     };
@@ -1290,6 +1291,46 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
 
     let mut do_reset = false;
     let mut do_done = false;
+    let display_state = if session.is_normal() {
+        tl!("Normal")
+    } else {
+        session.state_name.as_str()
+    };
+    let banner_title = craft_i18n::fmt(
+        tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
+        &[("state", display_state), ("object", &object_label)],
+    );
+    let show_title = |ui: &mut Ui| {
+        ui.label(
+            RichText::new(
+                coursecraft_render::Icon::SlidersHorizontal
+                    .codepoint()
+                    .to_string(),
+            )
+            .font(FontId::new(15.0, egui::FontFamily::Name("phosphor".into())))
+            .color(p.accent),
+        );
+        ui.add(egui::Label::new(RichText::new(&banner_title).strong().color(p.text)).truncate());
+    };
+    let show_reset = |ui: &mut Ui, do_reset: &mut bool| {
+        let reset_btn = ui
+            .add_enabled(
+                has_overrides,
+                egui::Button::new(tl!("Reset overrides")).min_size(vec2(0.0, 24.0)),
+            )
+            .on_disabled_hover_text(tl!("No overrides to reset"));
+        if reset_btn.clicked() {
+            *do_reset = true;
+        }
+    };
+    let show_dim_toggle = |editor: &mut Editor, ui: &mut Ui| {
+        let dim_resp = ui.checkbox(
+            &mut editor.ui.dim_other_objects_in_edit_state,
+            tl!("Dim other objects"),
+        );
+        editor.ui.edit_state_dim_toggle_rect = Some(dim_resp.rect);
+    };
+
     egui::Frame::NONE
         .fill(p.accent.gamma_multiply(0.12))
         .stroke(Stroke::new(1.0, p.accent))
@@ -1298,6 +1339,7 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
             2,
         ))
         .show(ui, |ui| {
+            let narrow = ui.available_width() < 480.0;
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), 32.0),
                 egui::Layout::right_to_left(egui::Align::Center),
@@ -1307,44 +1349,21 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
                     {
                         do_done = true;
                     }
-                    let reset_btn = ui
-                        .add_enabled(
-                            has_overrides,
-                            egui::Button::new(tl!("Reset overrides")).min_size(vec2(0.0, 24.0)),
-                        )
-                        .on_disabled_hover_text(tl!("No overrides to reset"));
-                    if reset_btn.clicked() {
-                        do_reset = true;
+                    if !narrow {
+                        show_reset(ui, &mut do_reset);
+                        show_dim_toggle(editor, ui);
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(
-                                coursecraft_render::Icon::SlidersHorizontal
-                                    .codepoint()
-                                    .to_string(),
-                            )
-                            .font(FontId::new(15.0, egui::FontFamily::Name("phosphor".into())))
-                            .color(p.accent),
-                        );
-                        let display_state = if session.is_normal() {
-                            tl!("Normal")
-                        } else {
-                            session.state_name.as_str()
-                        };
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(craft_i18n::fmt(
-                                    tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
-                                    &[("state", display_state), ("object", &object_label)],
-                                ))
-                                .strong()
-                                .color(p.text),
-                            )
-                            .truncate(),
-                        );
+                        show_title(ui);
                     });
                 },
             );
+            if narrow {
+                ui.horizontal_wrapped(|ui| {
+                    show_dim_toggle(editor, ui);
+                    show_reset(ui, &mut do_reset);
+                });
+            }
         });
 
     if do_reset && session.is_custom() {

@@ -419,6 +419,7 @@ pub(crate) fn missing_images_as_placeholders(
 pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 0.0;
 
+    editor.ui.edit_state_dim_toggle_rect = None;
     if editor.ui.editing_state.is_some() {
         show_edit_state_banner(editor, ui);
     }
@@ -589,10 +590,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
             })
         });
-        let editing_state = editor
+        let eyedropper_active = crate::eyedropper::is_active(ui.ctx());
+        let dim_edit_object = editor
             .ui
             .editing_state
             .as_ref()
+            .filter(|_| editor.ui.dim_other_objects_in_edit_state && !eyedropper_active)
             .map(|session| session.object_id.as_str());
         let inline_edit_target =
             editor
@@ -660,7 +663,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             base_slide_view,
             selected_marker_id,
             preview_state,
-            editing_state,
+            dim_edit_object,
             inline_edit_target,
             media_fp,
             hover_preview_key.as_ref(),
@@ -741,7 +744,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 &editor.media,
                 Some(editor.media.index()),
             );
-            if let Some(edit_obj_id) = editing_state {
+            if let Some(edit_obj_id) = dim_edit_object {
                 for item in &mut composed {
                     item.dimmed = !matches!(&item.hit, Hit::Object(id) if id == edit_obj_id);
                 }
@@ -749,7 +752,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             let arc_items: std::sync::Arc<[DrawItem]> = std::sync::Arc::from(composed);
             let selected_marker_owned = selected_marker_id.map(str::to_owned);
             let preview_state_owned = preview_state.map(|(o, s)| (o.to_owned(), s.to_owned()));
-            let editing_state_owned = editing_state.map(str::to_owned);
+            let editing_state_owned = dim_edit_object.map(str::to_owned);
             let inline_edit_owned = inline_edit_target
                 .map(|target| (target.object.to_owned(), target.cell, target.is_extra));
             editor.ui.canvas_compose_cache.store(

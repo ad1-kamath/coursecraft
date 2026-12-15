@@ -89,11 +89,13 @@ pub(crate) fn start_pick(ctx: &Context, field: String) {
     }
     write(ctx, state);
     ctx.data_mut(|d| d.remove_temp::<Arc<ColorImage>>(screenshot_id()));
+    ctx.request_repaint();
 }
 
 pub(crate) fn cancel_pick(ctx: &Context) {
     write(ctx, PickState::default());
     ctx.data_mut(|d| d.remove_temp::<Arc<ColorImage>>(screenshot_id()));
+    ctx.request_repaint();
 }
 
 /// Store a screenshot. Called by the egui callback and by headless tests, which
@@ -213,6 +215,7 @@ pub(crate) fn process_frame_with_revision(ctx: &Context, revision: u64) {
                 },
             );
             ctx.data_mut(|d| d.remove_temp::<Arc<ColorImage>>(screenshot_id()));
+            ctx.request_repaint();
             return;
         }
         CancelKind::None => {}
@@ -275,6 +278,7 @@ fn apply_pick_at(ctx: &Context, pos: Pos2) {
     next.pending = Some((field, color));
     next.swallow_pointer = 2;
     write(ctx, next);
+    ctx.request_repaint();
 }
 
 /// Draw the crosshair cursor, the small swatch that follows the pointer, and a

@@ -987,6 +987,10 @@ pub struct UiState {
     pub crop_edit: Option<CropSession>,
     /// Active canvas edit-state session (`M29` Slice 2).
     pub editing_state: Option<StateEditSession>,
+    /// Whether objects outside the edited state draw dimmed in Edit-State Mode (session-remembered).
+    pub dim_other_objects_in_edit_state: bool,
+    /// Last rendered rect of the "Dim other objects" checkbox in the Edit-State Mode banner.
+    pub edit_state_dim_toggle_rect: Option<egui::Rect>,
     /// Live hover preview state for Themes, Theme fonts, Text styles, and Slide layouts.
     pub(crate) hover_preview: hover_preview::HoverPreviewState,
     /// Live drag preview state for property `DragValue` and `Slider` controls.
@@ -1065,6 +1069,8 @@ impl Default for UiState {
             anim_preview: anim_preview::PreviewState::default(),
             crop_edit: None,
             editing_state: None,
+            dim_other_objects_in_edit_state: true,
+            edit_state_dim_toggle_rect: None,
             hover_preview: hover_preview::HoverPreviewState::default(),
             drag_preview: crate::drag_preview::DragPreviewState::default(),
             inline_edit: None,
@@ -1098,6 +1104,7 @@ impl UiState {
             .set_hover_enabled(self.prefs.preview_choices_on_hover);
         self.crop_edit = None;
         self.editing_state = None;
+        self.edit_state_dim_toggle_rect = None;
         self.hover_preview.clear();
         self.drag_preview.clear();
         self.inline_edit = None;
