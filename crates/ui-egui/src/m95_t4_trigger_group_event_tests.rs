@@ -2,7 +2,8 @@
 
 use crate::BottomTab;
 use crate::test_harness::TestHarness;
-use coursecraft_course::Course;
+use coursecraft_course::{Action, Course, Event as CourseEvent};
+use egui::{Event, Modifiers, PointerButton, Pos2, Vec2};
 
 fn course_with_shared_events() -> Course {
     serde_json::from_value(serde_json::json!({
@@ -200,4 +201,185 @@ fn m95_t4_group_by_event_remembered_across_slide_switches() {
     h.idle_frame();
     assert!(h.editor.ui.triggers.group_by_event);
     assert_eq!(h.editor.ui.triggers.last_event_headers.len(), 3);
+}
+
+#[test]
+fn m95_t4_drag_reorder_within_event_group_works() {
+    let mut h = TestHarness::new_with_size(course_with_shared_events(), (1280.0, 1200.0));
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.layer = None;
+    h.editor.selection.object = None;
+    h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.idle_frame();
+    h.idle_frame();
+
+    let cb = h
+        .find_text("Group by event")
+        .expect("Group by event checkbox");
+    h.click_at(cb);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.last_display_order, vec![0, 2, 1, 3]);
+    assert_eq!(
+        h.editor.ui.triggers.last_display_groups,
+        vec![vec![0, 2], vec![1], vec![3]]
+    );
+
+    let triggers_before = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .expect("s1")
+        .triggers
+        .clone();
+    let rev_before = h.editor.session.revision;
+
+    // 1. Dragging trigger 0 only slightly past its own center (still above trigger 2's center)
+    // lands in a visual no-op slot within [0, 2] and must not shuffle triggers across groups.
+    let r0 = h.editor.ui.triggers.row_rects[&0];
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let start0 = Pos2::new(r0.min.x + 14.0, r0.center().y);
+    let noop_y = r0.max.y - 1.0;
+    assert!(noop_y > r0.center().y && noop_y < r2.center().y);
+    h.drag_by(
+        start0,
+        Vec2::new(0.0, noop_y - start0.y),
+        4,
+        Modifiers::NONE,
+    );
+    h.idle_frame();
+    assert_eq!(h.editor.session.revision, rev_before);
+    assert_eq!(
+        h.editor.session.course.slide("s1").expect("s1").triggers,
+        triggers_before
+    );
+
+    // 2. Dragging trigger 0 downward past trigger 2's center paints the drop line at the bottom
+    // of group 0 (r2.max.y, above the next group header) and swaps PauseTimeline after
+    // ResumeTimeline in one undo step.
+    let r0 = h.editor.ui.triggers.row_rects[&0];
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let r1 = h.editor.ui.triggers.row_rects[&1];
+    let start0 = Pos2::new(r0.min.x + 14.0, r0.center().y);
+    let target_pos = Pos2::new(start0.x, r2.max.y - 2.0);
+    assert!(target_pos.y > r2.center().y);
+    h.frame(vec![Event::PointerMoved(start0)]);
+    h.frame(vec![Event::PointerButton {
+        pos: start0,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    let shapes = h.frame_shapes(vec![Event::PointerMoved(target_pos)]);
+    let accent = coursecraft_render::palette(&h.ctx).accent;
+    let drop_line_at_group_end = shapes.iter().any(|cs| {
+        matches!(
+            &cs.shape,
+            egui::epaint::Shape::LineSegment { points, stroke }
+                if (stroke.width - 2.0).abs() < 0.01
+                    && stroke.color == accent
+                    && (points[0].y - r2.max.y).abs() < 1.0
+                    && points[0].y < r1.min.y
+        )
+    });
+    assert!(
+        drop_line_at_group_end,
+        "drop line should sit at row 2's bottom edge ({}), above row 1 ({})",
+        r2.max.y, r1.min.y
+    );
+    h.frame(vec![Event::PointerButton {
+        pos: target_pos,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.idle_frame();
+
+    let s1 = h.editor.session.course.slide("s1").expect("s1");
+    let btn1_actions: Vec<&'static str> = s1
+        .triggers
+        .iter()
+        .filter(|t| {
+            t.when
+                == CourseEvent::Click {
+                    object: "btn1".into(),
+                }
+        })
+        .map(|t| match &t.action {
+            Action::PauseTimeline { .. } => "pause",
+            Action::ResumeTimeline { .. } => "resume",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(btn1_actions, vec!["resume", "pause"]);
+
+    // One undo restores the original trigger order.
+    assert!(h.editor.session.undo().is_ok());
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slide("s1").expect("s1").triggers,
+        triggers_before
+    );
+
+    // 3. Selecting triggers from two different event groups (0 and 1) must not start a
+    // cross-group drag.
+    let list_rect = h.editor.ui.triggers.list_rect.expect("list_rect");
+    let r0 = h.editor.ui.triggers.row_rects[&0];
+    let p0 = Pos2::new(r0.min.x + 14.0, r0.center().y);
+    h.click_at(p0);
+    h.scroll_over(list_rect.center(), -80.0);
+    h.idle_frame();
+    let r1 = h.editor.ui.triggers.row_rects[&1];
+    let p1 = Pos2::new(r1.min.x + 14.0, r1.center().y);
+    assert!(
+        list_rect.contains(p1),
+        "expected row 1 ({r1:?}) to be visible inside list_rect ({list_rect:?})"
+    );
+    h.click_at_with(p1, Modifiers::COMMAND);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .triggers
+            .selected_rows
+            .iter()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+
+    h.scroll_over(list_rect.center(), 80.0);
+    h.idle_frame();
+    let r0 = h.editor.ui.triggers.row_rects[&0];
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let p0 = Pos2::new(r0.min.x + 14.0, r0.center().y);
+    let rev_cross = h.editor.session.revision;
+    h.frame(vec![Event::PointerMoved(p0)]);
+    h.frame(vec![Event::PointerButton {
+        pos: p0,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        h.editor.ui.triggers.active_row_drag.is_none(),
+        "cross-group selection must not start a drag"
+    );
+    let drag_end = Pos2::new(p0.x, r2.max.y - 2.0);
+    h.frame(vec![Event::PointerMoved(drag_end)]);
+    h.frame(vec![Event::PointerButton {
+        pos: drag_end,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.idle_frame();
+    assert_eq!(h.editor.session.revision, rev_cross);
+    assert_eq!(
+        h.editor.session.course.slide("s1").expect("s1").triggers,
+        triggers_before
+    );
 }

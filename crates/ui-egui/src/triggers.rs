@@ -702,6 +702,8 @@ pub struct TriggersState {
     pub list_focused: bool,
     /// Trigger indices in the visual order drawn on the last frame.
     pub last_display_order: Vec<usize>,
+    /// Trigger indices grouped in the visual order drawn on the last frame.
+    pub(crate) last_display_groups: Vec<Vec<usize>>,
     /// Row rects from the last frame.
     pub row_rects: std::collections::HashMap<usize, egui::Rect>,
     /// Row widget ids from the last frame.
@@ -743,6 +745,7 @@ impl TriggersState {
             self.list_focused = false;
             self.focus_cursor_row = false;
             self.last_display_order.clear();
+            self.last_display_groups.clear();
             self.row_rects.clear();
             self.row_ids.clear();
             self.focused_row_id = None;
@@ -751,6 +754,10 @@ impl TriggersState {
         }
         self.selected_rows.retain(|&idx| idx < count);
         self.last_display_order.retain(|&idx| idx < count);
+        for group in &mut self.last_display_groups {
+            group.retain(|&idx| idx < count);
+        }
+        self.last_display_groups.retain(|g| !g.is_empty());
         if self.selection_anchor.is_some_and(|idx| idx >= count) {
             self.selection_anchor = None;
         }
@@ -2228,6 +2235,14 @@ fn maybe_start_trigger_row_drag(
     } else {
         vec![idx]
     };
+    let same_group = !dragged.is_empty()
+        && triggers_state
+            .last_display_groups
+            .iter()
+            .any(|group| dragged.iter().all(|d| group.contains(d)));
+    if !same_group {
+        return;
+    }
     triggers_state.active_row_drag = Some(TriggerRowDrag {
         owner_key: owner_key.to_owned(),
         dragged,
@@ -2260,7 +2275,10 @@ fn handle_trigger_row_drag(
             i.pointer.interact_pos(),
         )
     });
-    let display = &triggers_state.last_display_order;
+    let group = triggers_state
+        .last_display_groups
+        .iter()
+        .find(|g| !drag.dragged.is_empty() && drag.dragged.iter().all(|d| g.contains(d)))?;
     let hit_rect = list_rect.expand2(egui::vec2(0.0, 12.0)).intersect(tab_rect);
     if let Some(pointer_pos) = pointer {
         if (pointer_pos.y - drag.start_pointer_y).abs() >= 4.0 {
@@ -2268,8 +2286,8 @@ fn handle_trigger_row_drag(
         }
         if drag.moved {
             drag.over_list = hit_rect.contains(pointer_pos);
-            if drag.over_list && !display.is_empty() {
-                drag.target_slot = display
+            if drag.over_list && !group.is_empty() {
+                drag.target_slot = group
                     .iter()
                     .position(|idx| {
                         triggers_state
@@ -2277,20 +2295,20 @@ fn handle_trigger_row_drag(
                             .get(idx)
                             .is_some_and(|r| r.center().y > pointer_pos.y)
                     })
-                    .unwrap_or(display.len());
+                    .unwrap_or(group.len());
             }
         }
     }
     if down {
         if drag.moved {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            if drag.over_list && !display.is_empty() {
-                let drop_y = if let Some(idx) = display.get(drag.target_slot)
+            if drag.over_list && !group.is_empty() {
+                let drop_y = if let Some(idx) = group.get(drag.target_slot)
                     && let Some(rect) = triggers_state.row_rects.get(idx)
                 {
                     Some(rect.min.y)
                 } else {
-                    display
+                    group
                         .last()
                         .and_then(|idx| triggers_state.row_rects.get(idx))
                         .map(|rect| rect.max.y)
@@ -2309,11 +2327,37 @@ fn handle_trigger_row_drag(
         triggers_state.active_row_drag = Some(drag);
         return None;
     }
-    if released && drag.moved && drag.over_list && !display.is_empty() {
-        let insert_before = if drag.target_slot < display.len() {
-            display[drag.target_slot]
+    if released && drag.moved && drag.over_list && !group.is_empty() {
+        let target_slot = drag.target_slot.min(group.len());
+        let dragged_in_group: Vec<usize> = group
+            .iter()
+            .copied()
+            .filter(|idx| drag.dragged.contains(idx))
+            .collect();
+        let remaining_in_group: Vec<usize> = group
+            .iter()
+            .copied()
+            .filter(|idx| !drag.dragged.contains(idx))
+            .collect();
+        let before_in_group = group
+            .iter()
+            .take(target_slot)
+            .filter(|idx| drag.dragged.contains(idx))
+            .count();
+        let adj_slot = target_slot
+            .saturating_sub(before_in_group)
+            .min(remaining_in_group.len());
+        let mut desired_group = Vec::with_capacity(group.len());
+        desired_group.extend(remaining_in_group.iter().take(adj_slot).copied());
+        desired_group.extend_from_slice(&dragged_in_group);
+        desired_group.extend(remaining_in_group.iter().skip(adj_slot).copied());
+        if desired_group == *group {
+            return None;
+        }
+        let insert_before = if let Some(&next_idx) = group.get(target_slot) {
+            next_idx
         } else {
-            display
+            group
                 .last()
                 .map_or(trigger_count, |&last| (last + 1).min(trigger_count))
         };
@@ -2545,6 +2589,7 @@ pub fn show_triggers_tab(
         editor_ui.triggers.row_rects.clear();
         editor_ui.triggers.row_ids.clear();
         editor_ui.triggers.last_display_order.clear();
+        editor_ui.triggers.last_display_groups.clear();
         editor_ui.triggers.last_event_headers.clear();
         editor_ui.triggers.inline_token_rects.clear();
         if editor_ui.trigger_form.is_some() {
@@ -2948,6 +2993,10 @@ pub fn show_triggers_tab(
                     .flat_map(|(_, rows)| rows.iter().map(|(idx, _, _)| *idx))
                     .collect();
                 editor_ui.triggers.last_display_order = display_order.clone();
+                editor_ui.triggers.last_display_groups = groups
+                    .iter()
+                    .map(|(_, rows)| rows.iter().map(|(idx, _, _)| *idx).collect())
+                    .collect();
 
                 for (group_header, rows) in groups {
                     if let Some((header, selected)) = group_header {
