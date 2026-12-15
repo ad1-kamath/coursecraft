@@ -125,7 +125,11 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
                 let _ = check_object_ref(cx, slide, object);
             }
         }
-        Event::Click { object } | Event::HoverStart { object, .. } | Event::HoverEnd { object } => {
+        Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
+        | Event::HoverStart { object, .. }
+        | Event::HoverEnd { object } => {
             let _ = check_object_or_interactive_group_ref(cx, slide, object);
         }
         Event::MarkerOpened { object } | Event::MarkerClosed { object } => {

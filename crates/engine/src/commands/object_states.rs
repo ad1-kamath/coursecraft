@@ -977,6 +977,8 @@ impl GoneRefs {
             Event::TimelineStarts { layer: l } | Event::TimelineEnds { layer: l } => layer(l),
             Event::TimelineReaches { layer: l, .. } => layer(l),
             Event::Click { object }
+            | Event::DoubleClick { object }
+            | Event::ClickOutside { object }
             | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::StateChanges { object, .. }

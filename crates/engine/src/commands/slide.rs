@@ -3799,6 +3799,8 @@ fn remap_event(event: &mut Event, r: &Remap<'_>) -> bool {
             None => true,
         },
         Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
         | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MarkerOpened { object }

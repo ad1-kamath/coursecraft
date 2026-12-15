@@ -58,6 +58,14 @@ pub enum Event {
     Click {
         object: String,
     },
+    /// Two clicks on the same object within 500 ms and 8 px.
+    DoubleClick {
+        object: String,
+    },
+    /// A click anywhere on the slide outside this object (or its group children) while visible.
+    ClickOutside {
+        object: String,
+    },
     HoverStart {
         object: String,
         /// Restore any object state changed by this trigger when hover ends,
@@ -140,6 +148,8 @@ impl Event {
     pub fn subject_object(&self) -> Option<&str> {
         match self {
             Self::Click { object }
+            | Self::DoubleClick { object }
+            | Self::ClickOutside { object }
             | Self::HoverStart { object, .. }
             | Self::HoverEnd { object }
             | Self::StateChanges { object, .. }

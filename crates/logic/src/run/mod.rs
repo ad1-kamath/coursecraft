@@ -256,6 +256,8 @@ impl<'c> Player<'c> {
                     }
                 }
                 Event::Click { object }
+                | Event::DoubleClick { object }
+                | Event::ClickOutside { object }
                 | Event::HoverStart { object, .. }
                 | Event::HoverEnd { object } => {
                     pointer_trigger_objects.insert(object.as_str());

@@ -57,6 +57,8 @@ pub struct WhyEntry {
 pub fn event_object_id(event: &Event) -> Option<String> {
     match event {
         Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
         | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::StateChanges { object, .. }
@@ -309,6 +311,14 @@ fn format_input_heading(
         Event::Click { object } => {
             let name = display_object_name(slide, object);
             translate_with("You clicked {name}.", &[("name", &name)])
+        }
+        Event::DoubleClick { object } => {
+            let name = display_object_name(slide, object);
+            translate_with("You double-clicked {name}.", &[("name", &name)])
+        }
+        Event::ClickOutside { object } => {
+            let name = display_object_name(slide, object);
+            translate_with("You clicked outside of {name}.", &[("name", &name)])
         }
         Event::KeyPressed { key, .. } => translate_with("You pressed {key}.", &[("key", key)]),
         Event::Submit => tl!("You clicked Submit.").to_owned(),

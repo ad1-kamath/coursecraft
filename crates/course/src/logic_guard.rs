@@ -177,6 +177,55 @@ pub(crate) fn check_slide_logic(
     check_unshown_layers(slide, prefix, issues);
     check_modal_layer_traps(slide, prefix, &layer_map, issues);
     check_variable_cycles(slide, prefix, issues);
+    check_double_click_keyboard(slide, prefix, issues);
+}
+
+pub(crate) fn has_double_click_keyboard_equivalent(
+    slide: &Slide,
+    object: &str,
+    action: &Action,
+) -> bool {
+    slide
+        .triggers
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+        .filter(|t| !t.disabled)
+        .any(|t| match &t.when {
+            Event::Click { object: o } => o == object,
+            Event::KeyPressed {
+                object: Some(o), ..
+            } => o == object,
+            Event::KeyPressed { object: None, .. } => t.action == *action,
+            _ => false,
+        })
+}
+
+fn check_double_click_keyboard(slide: &Slide, prefix: &str, issues: &mut Vec<Issue>) {
+    let slide_path = format!("{prefix}/triggers");
+    let lists = std::iter::once((&slide.triggers, slide_path)).chain(
+        slide
+            .layers
+            .iter()
+            .enumerate()
+            .map(|(ly, layer)| (&layer.triggers, format!("{prefix}/layers/{ly}/triggers"))),
+    );
+    for (triggers, list_path) in lists {
+        for (index, trigger) in triggers.iter().enumerate() {
+            if trigger.disabled {
+                continue;
+            }
+            if let Event::DoubleClick { object } = &trigger.when
+                && !has_double_click_keyboard_equivalent(slide, object, &trigger.action)
+            {
+                push_warning(
+                    issues,
+                    format!("{list_path}/{index}"),
+                    "Double-click has no keyboard equivalent; add a click or key trigger too."
+                        .to_owned(),
+                );
+            }
+        }
+    }
 }
 
 /// One `variable_changes` trigger that sets a variable again, as a graph edge.
@@ -479,6 +528,8 @@ fn event_reachable_while_modal(event: &Event, layer: &Layer) -> bool {
         | Event::StateChanges { .. }
         | Event::AnimationCompletes { .. } => true,
         Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
         | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MarkerOpened { object }
@@ -888,6 +939,8 @@ impl Hash for EventKey<'_> {
                 cue.hash(state);
             }
             Event::Click { object }
+            | Event::DoubleClick { object }
+            | Event::ClickOutside { object }
             | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::MediaEnds { object }

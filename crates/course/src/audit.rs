@@ -71,6 +71,7 @@ const FOCUS_ORDER: &str = "WCAG 2.4.3";
 const DECORATIVE_INTERACTIVE: &str = "WCAG 4.1.2";
 const HOTSPOT_ALTERNATIVE: &str = "WCAG 1.1.1 / 2.1.1";
 const TIMED_ADVANCE: &str = "WCAG 2.2.1";
+const DOUBLE_CLICK_KEYBOARD: &str = "2.1.1 Keyboard";
 
 /// Minimum slide-pixel size for body text (12 pt).
 pub const MIN_TEXT_PX: f32 = 16.0;
@@ -214,6 +215,31 @@ impl Audit<'_> {
         self.check_interactive_groups(slide);
         self.check_focus_order(slide);
         self.check_timed_advance(slide);
+        self.check_double_click_keyboard(slide);
+    }
+
+    fn check_double_click_keyboard(&mut self, slide: &Slide) {
+        let mut warned = std::collections::BTreeSet::new();
+        for trigger in all_triggers(slide) {
+            if let Event::DoubleClick { object } = &trigger.when
+                && !crate::logic_guard::has_double_click_keyboard_equivalent(
+                    slide,
+                    object,
+                    &trigger.action,
+                )
+                && warned.insert(object.as_str())
+            {
+                self.push(
+                    AuditSeverity::Warning,
+                    "double-click-keyboard",
+                    DOUBLE_CLICK_KEYBOARD,
+                    Some(slide),
+                    slide.object(object).map(|(o, _)| o),
+                    "Double-click has no keyboard equivalent; add a click or key trigger too.",
+                    "Add a click or key press trigger on the same object so keyboard users can reach it.",
+                );
+            }
+        }
     }
 
     fn check_timed_advance(&mut self, slide: &Slide) {
@@ -1408,9 +1434,10 @@ fn has_link_run(object: &Object) -> bool {
 
 fn has_pointer_trigger(slide: &Slide, id: &str) -> bool {
     all_triggers(slide).any(|trigger| match &trigger.when {
-        Event::Click { object } | Event::HoverStart { object, .. } | Event::HoverEnd { object } => {
-            object.as_str() == id
-        }
+        Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::HoverStart { object, .. }
+        | Event::HoverEnd { object } => object.as_str() == id,
         _ => false,
     })
 }

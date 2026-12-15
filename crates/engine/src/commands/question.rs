@@ -1692,6 +1692,8 @@ fn trigger_needs_question(t: &Trigger) -> bool {
 fn event_object(event: &Event) -> Option<&str> {
     match event {
         Event::Click { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
         | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MediaEnds { object }

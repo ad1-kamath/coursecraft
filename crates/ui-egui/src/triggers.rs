@@ -485,6 +485,18 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
         Event::Click { object } => {
             format!("the user clicks {}", target_display_name(slide, object))
         }
+        Event::DoubleClick { object } => {
+            format!(
+                "the user double-clicks {}",
+                target_display_name(slide, object)
+            )
+        }
+        Event::ClickOutside { object } => {
+            format!(
+                "the user clicks outside of {}",
+                target_display_name(slide, object)
+            )
+        }
         Event::HoverStart {
             object,
             restore_on_end,
@@ -1066,6 +1078,8 @@ pub enum JumpTargetTag {
 pub enum EventKindTag {
     #[default]
     Click,
+    DoubleClick,
+    ClickOutside,
     HoverStart,
     HoverEnd,
     TimelineStarts,
@@ -1092,6 +1106,8 @@ impl EventKindTag {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Click => "User clicks",
+            Self::DoubleClick => "User double-clicks",
+            Self::ClickOutside => "User clicks outside of",
             Self::HoverStart => "User hovers over",
             Self::HoverEnd => "User stops hovering",
             Self::TimelineStarts => "Timeline starts",
@@ -1114,8 +1130,10 @@ impl EventKindTag {
         }
     }
 
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Click,
+        Self::DoubleClick,
+        Self::ClickOutside,
         Self::HoverStart,
         Self::HoverEnd,
         Self::TimelineStarts,
@@ -1537,6 +1555,14 @@ impl TriggerFormState {
                 s.event_tag = EventKindTag::Click;
                 s.event_object = object.clone();
             }
+            Event::DoubleClick { object } => {
+                s.event_tag = EventKindTag::DoubleClick;
+                s.event_object = object.clone();
+            }
+            Event::ClickOutside { object } => {
+                s.event_tag = EventKindTag::ClickOutside;
+                s.event_object = object.clone();
+            }
             Event::HoverStart {
                 object,
                 restore_on_end,
@@ -1835,6 +1861,12 @@ impl TriggerFormState {
                 cue: self.event_timeline_cue.clone(),
             },
             EventKindTag::Click => Event::Click {
+                object: self.event_object.clone(),
+            },
+            EventKindTag::DoubleClick => Event::DoubleClick {
+                object: self.event_object.clone(),
+            },
+            EventKindTag::ClickOutside => Event::ClickOutside {
                 object: self.event_object.clone(),
             },
             EventKindTag::HoverStart => Event::HoverStart {
@@ -3920,7 +3952,11 @@ fn timeline_target_picker(
 
 fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, course: &Course) {
     match form.event_tag {
-        EventKindTag::Click | EventKindTag::HoverStart | EventKindTag::HoverEnd => {
+        EventKindTag::Click
+        | EventKindTag::DoubleClick
+        | EventKindTag::ClickOutside
+        | EventKindTag::HoverStart
+        | EventKindTag::HoverEnd => {
             trigger_row(ui, "Object", |ui| {
                 tall_combo(ui, "event_obj_combo")
                     .selected_text(object_label(slide, &form.event_object))
