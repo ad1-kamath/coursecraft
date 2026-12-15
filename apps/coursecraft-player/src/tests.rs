@@ -4887,3 +4887,337 @@ fn m93_t4_player_slide_view_and_access_tree_parity_with_state_frame() {
         .expect("btn access node");
     assert_eq!(node.rect, drawn_rect);
 }
+
+#[test]
+fn m97_t1_web_player_dialog_layer_end_to_end() {
+    use coursecraft_render::{
+        AccessRole, FocusTarget, Visual, build_access_tree, dialog_scrim_color,
+    };
+
+    let json = r#"{
+        "schema_version": 1,
+        "id": "m97-t1-web-player-dialog",
+        "title": "M97 T1 Web Player Dialog",
+        "slide_size": { "w": 960, "h": 540 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 60000,
+                    "objects": [
+                        {
+                            "id": "open",
+                            "kind": { "type": "button", "label": "Open dialog" },
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 60.0 }
+                        }
+                    ],
+                    "layers": [
+                        {
+                            "id": "dlg",
+                            "name": "Confirm action",
+                            "presentation": "dialog",
+                            "hide_other_layers": false,
+                            "dialog_label": "dlg_title",
+                            "dialog_description": "dlg_desc",
+                            "objects": [
+                                {
+                                    "id": "dlg_title",
+                                    "kind": { "type": "text", "text": "Are you sure?" },
+                                    "frame": { "x": 200.0, "y": 180.0, "w": 400.0, "h": 40.0 }
+                                },
+                                {
+                                    "id": "dlg_desc",
+                                    "kind": { "type": "text", "text": "This cannot be undone." },
+                                    "frame": { "x": 200.0, "y": 230.0, "w": 400.0, "h": 40.0 }
+                                },
+                                {
+                                    "id": "dlg_more",
+                                    "kind": { "type": "button", "label": "More" },
+                                    "frame": { "x": 200.0, "y": 300.0, "w": 120.0, "h": 50.0 }
+                                },
+                                {
+                                    "id": "dlg_close",
+                                    "kind": { "type": "button", "label": "OK" },
+                                    "frame": { "x": 340.0, "y": 300.0, "w": 120.0, "h": 50.0 }
+                                }
+                            ]
+                        },
+                        {
+                            "id": "dlg2",
+                            "name": "Second dialog",
+                            "presentation": "dialog",
+                            "hide_other_layers": false,
+                            "objects": [
+                                {
+                                    "id": "dlg2_btn",
+                                    "kind": { "type": "button", "label": "Done" },
+                                    "frame": { "x": 400.0, "y": 180.0, "w": 120.0, "h": 50.0 }
+                                }
+                            ]
+                        }
+                    ],
+                    "triggers": [
+                        {
+                            "when": { "event": "click", "object": "open" },
+                            "action": { "action": "show_layer", "layer": "dlg" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "dlg_more" },
+                            "action": { "action": "show_layer", "layer": "dlg2" }
+                        }
+                    ]
+                },
+                {
+                    "id": "s2",
+                    "title": "Slide 2",
+                    "duration_ms": 5000,
+                    "objects": []
+                }
+            ]
+        }]
+    }"#;
+    let course = Course::from_json(json).expect("valid course");
+    let mut playing = Playing::from_course(course, false).expect("valid playing");
+    playing.frame.awaiting_start = false;
+    playing.frame.reduced_motion = true;
+    playing.handle_input(&Input::Start, None);
+
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut style = (*ctx.global_style()).clone();
+    style.animation_time = 0.0;
+    ctx.set_global_style(style);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960.0, 540.0));
+    let mut time = 0.0_f64;
+
+    fn step(
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        time: &mut f64,
+        playing: &mut Playing,
+        events: Vec<egui::Event>,
+    ) {
+        *time += 1.0 / 60.0;
+        let raw_input = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(*time),
+            events,
+            ..Default::default()
+        };
+        let full = ctx.run_ui(raw_input, |ui| {
+            playing.show_ui(ui);
+        });
+        full.drop_without_applying_deltas();
+    }
+    fn to_screen(playing: &Playing, x: f32, y: f32) -> egui::Pos2 {
+        playing
+            .view
+            .last_transform()
+            .expect("transform")
+            .to_screen_pos(egui::pos2(x, y))
+    }
+    let pointer = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for _ in 0..4 {
+        step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    }
+
+    // Click the base button to open the dialog layer.
+    let open_pt = to_screen(&playing, 200.0, 130.0);
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![egui::Event::PointerMoved(open_pt)],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![pointer(open_pt, true)],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![pointer(open_pt, false)],
+    );
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    assert_eq!(playing.player.active_dialog_layer_id(), Some("dlg"));
+    assert!(playing.player.dialog_layer_open());
+
+    assert!(
+        playing.view.last_items().iter().any(|item| matches!(
+            item.visual,
+            Visual::DialogScrim { color }
+                if color == dialog_scrim_color(&playing.player.course().theme.player)
+        )),
+        "the active dialog draws a theme-aware scrim"
+    );
+    let tree = build_access_tree(
+        &playing.player,
+        &playing.frame,
+        playing.view.last_items(),
+        false,
+        false,
+    );
+    assert!(crate::a11y_dialog::tree_has_dialog(&tree));
+    let dialog = tree
+        .nodes
+        .iter()
+        .find(|node| node.role == AccessRole::Dialog)
+        .expect("dialog node");
+    assert_eq!(dialog.label, "Confirm action");
+    assert!(
+        dialog.labelled_by.is_some(),
+        "dialog title object supplies aria-labelledby"
+    );
+    assert!(
+        dialog.described_by.is_some(),
+        "dialog description object supplies aria-describedby"
+    );
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|node| node.key.starts_with("chrome:")),
+        "player chrome is disabled and absent from the modal tree"
+    );
+    assert_eq!(
+        playing.frame.focus().focused(),
+        Some(&FocusTarget::Object("dlg_more".into())),
+        "focus moves to the first focusable dialog object"
+    );
+
+    // Chrome navigation and touch swipes are ignored while the dialog is open.
+    playing.handle_input(&Input::Next, None);
+    assert_eq!(
+        playing.player.current_slide().map(|s| s.id.as_str()),
+        Some("s1")
+    );
+    let touch = |phase: egui::TouchPhase, pos: egui::Pos2| egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(1),
+        phase,
+        pos,
+        force: None,
+    };
+    let swipe_start = to_screen(&playing, 800.0, 400.0);
+    let swipe_end = to_screen(&playing, 120.0, 400.0);
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![
+            touch(egui::TouchPhase::Start, swipe_start),
+            pointer(swipe_start, true),
+        ],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![
+            touch(egui::TouchPhase::Move, swipe_end),
+            egui::Event::PointerMoved(swipe_end),
+        ],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![
+            touch(egui::TouchPhase::End, swipe_end),
+            pointer(swipe_end, false),
+        ],
+    );
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    assert_eq!(
+        playing.player.current_slide().map(|s| s.id.as_str()),
+        Some("s1"),
+        "a touch swipe must not navigate while a dialog layer is open"
+    );
+
+    // Stack a second dialog from inside the first.
+    let more_pt = to_screen(&playing, 260.0, 325.0);
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![egui::Event::PointerMoved(more_pt)],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![pointer(more_pt, true)],
+    );
+    step(
+        &ctx,
+        screen,
+        &mut time,
+        &mut playing,
+        vec![pointer(more_pt, false)],
+    );
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    assert_eq!(playing.player.active_dialog_layer_id(), Some("dlg2"));
+    assert_eq!(
+        playing.frame.focus().focused(),
+        Some(&FocusTarget::Object("dlg2_btn".into())),
+        "focus moves into the top dialog"
+    );
+
+    // Escape hides the top dialog and hands modality to the lower dialog.
+    let escape = || egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    step(&ctx, screen, &mut time, &mut playing, vec![escape()]);
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    assert_eq!(playing.player.active_dialog_layer_id(), Some("dlg"));
+    assert_eq!(
+        playing.frame.focus().focused(),
+        Some(&FocusTarget::Object("dlg_more".into())),
+        "closing the top dialog returns focus to the object that opened it"
+    );
+
+    // A second Escape closes the remaining dialog and returns focus to the base opener.
+    step(&ctx, screen, &mut time, &mut playing, vec![escape()]);
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    step(&ctx, screen, &mut time, &mut playing, Vec::new());
+    assert!(!playing.player.dialog_layer_open());
+    assert_eq!(
+        playing.frame.focus().focused(),
+        Some(&FocusTarget::Object("open".into())),
+        "closing the last dialog returns focus to the base button"
+    );
+    assert!(
+        !playing
+            .view
+            .last_items()
+            .iter()
+            .any(|item| matches!(item.visual, Visual::DialogScrim { .. })),
+        "the scrim disappears once the dialog closes"
+    );
+}

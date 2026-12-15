@@ -10,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use crate::a11y_dialog;
 use crate::a11y_radio::{radio_children, radio_children_need_rebuild, radio_key_stays_native};
 use coursecraft_logic::Player;
 use coursecraft_render::{
@@ -41,6 +42,9 @@ pub struct AccessLayer {
     root: HtmlElement,
     /// Managed children live here, below the live region.
     items: Element,
+    /// An open dialog layer's container lives here, as a sibling of `items`,
+    /// so all non-dialog content can be made inert while it is open.
+    dialog_host: Element,
     live: Element,
     /// Visually-hidden container for `aria-describedby` `<span>`s, outside
     /// `items` so `reorder()` never sees it and browse mode never double-reads hints.
@@ -114,6 +118,16 @@ impl AccessLayer {
             let _ = item_style.set_property("pointer-events", "none");
         }
 
+        let dialog_host = document.create_element("div").ok()?;
+        if let Some(host_style) = element_style(&dialog_host) {
+            let _ = host_style.set_property("position", "absolute");
+            let _ = host_style.set_property("left", "0");
+            let _ = host_style.set_property("top", "0");
+            let _ = host_style.set_property("width", "100%");
+            let _ = host_style.set_property("height", "100%");
+            let _ = host_style.set_property("pointer-events", "none");
+        }
+
         let live = document.create_element("div").ok()?;
         let _ = live.set_attribute("aria-live", "polite");
         let _ = live.set_attribute("aria-atomic", "true");
@@ -141,6 +155,7 @@ impl AccessLayer {
         root.append_child(&live).ok()?;
         root.append_child(&descriptions).ok()?;
         root.append_child(&items).ok()?;
+        root.append_child(&dialog_host).ok()?;
         body.append_child(&root).ok()?;
 
         document.set_title(title);
@@ -163,6 +178,7 @@ impl AccessLayer {
             document,
             root,
             items,
+            dialog_host,
             live,
             descriptions,
             canvas,
@@ -684,6 +700,15 @@ impl AccessLayer {
         self.reorder(tree);
         self.remove_extra(&desired);
         self.elements.retain(|key, _| desired.contains(key));
+        if a11y_dialog::tree_has_dialog(tree) {
+            if self.start_button.is_none() {
+                let _ = self.items.set_attribute("inert", "");
+                let _ = self.items.set_attribute("aria-hidden", "true");
+            }
+        } else if self.start_button.is_none() {
+            let _ = self.items.remove_attribute("inert");
+            let _ = self.items.remove_attribute("aria-hidden");
+        }
         if let Ok(mut map) = self.roles.try_borrow_mut() {
             *map = roles;
         }
@@ -692,9 +717,14 @@ impl AccessLayer {
 
     /// The parent a new node belongs under, resolved by [`dom_parent_key`].
     fn parent_element(&self, tree: &AccessTree, node: &AccessNode) -> Element {
-        dom_parent_key(tree, node)
-            .and_then(|key| self.elements.get(key).cloned())
-            .unwrap_or_else(|| self.items.clone())
+        if let Some(element) = dom_parent_key(tree, node).and_then(|key| self.elements.get(key)) {
+            return element.clone();
+        }
+        if node.role == AccessRole::Dialog {
+            self.dialog_host.clone()
+        } else {
+            self.items.clone()
+        }
     }
 
     fn create_element(&self, node: &AccessNode) -> Option<Element> {
@@ -737,7 +767,7 @@ impl AccessLayer {
             AccessRole::Dialog => {
                 let _ = element.set_attribute("role", "dialog");
                 let _ = element.set_attribute("aria-modal", "true");
-                let _ = element.set_attribute("aria-label", &node.label);
+                apply_dialog_attrs(&element, node);
             }
             AccessRole::Timer => {
                 let _ = element.set_attribute("role", "timer");
@@ -921,7 +951,9 @@ impl AccessLayer {
                 element.set_text_content(Some(&node.label));
             }
             AccessRole::Dialog => {
-                let _ = element.set_attribute("aria-label", &node.label);
+                let _ = element.set_attribute("role", "dialog");
+                let _ = element.set_attribute("aria-modal", "true");
+                apply_dialog_attrs(element, node);
             }
             AccessRole::Timer => {
                 element.set_text_content(Some(node.value.as_deref().unwrap_or_default()));
@@ -953,6 +985,13 @@ impl AccessLayer {
 
     fn update_description(&mut self, element: &Element, node: &AccessNode) {
         let _ = element.remove_attribute("aria-description");
+        if let Some(ref id) = node.described_by {
+            let _ = element.set_attribute("aria-describedby", id);
+            if let Some(span) = self.desc_elements.remove(&node.key) {
+                span.remove();
+            }
+            return;
+        }
         match access_aria_description(node.role, node.value.as_deref(), node.hint.as_deref()) {
             Some(description) => {
                 let id = dom_description_id(&node.key);
@@ -1055,17 +1094,22 @@ impl AccessLayer {
     }
 
     fn reorder(&self, tree: &AccessTree) {
-        let mut anchors: BTreeMap<String, Option<web_sys::Node>> = BTreeMap::new();
+        let mut anchors: BTreeMap<(u8, String), Option<web_sys::Node>> = BTreeMap::new();
         for node in &tree.nodes {
             let Some(element) = self.elements.get(&node.key) else {
                 continue;
             };
+            let top_bucket = if node.role == AccessRole::Dialog {
+                2
+            } else {
+                0
+            };
             let (parent, anchor_key) = match dom_parent_key(tree, node) {
                 Some(key) => match self.elements.get(key) {
-                    Some(parent) => (parent.clone(), key.to_owned()),
-                    None => (self.items.clone(), String::new()),
+                    Some(parent) => (parent.clone(), (1, key.to_owned())),
+                    None => (self.top_level_parent(node), (top_bucket, String::new())),
                 },
-                None => (self.items.clone(), String::new()),
+                None => (self.top_level_parent(node), (top_bucket, String::new())),
             };
             let anchor = anchors
                 .entry(anchor_key)
@@ -1079,6 +1123,14 @@ impl AccessLayer {
                 let _ = parent.insert_before(element, anchor.as_ref());
                 *anchor = element.next_sibling();
             }
+        }
+    }
+
+    fn top_level_parent(&self, node: &AccessNode) -> Element {
+        if node.role == AccessRole::Dialog {
+            self.dialog_host.clone()
+        } else {
+            self.items.clone()
         }
     }
 
@@ -1144,6 +1196,40 @@ impl AccessLayer {
             self.restore_focus = false;
         }
         self.last_focused = focused;
+    }
+}
+
+fn apply_dialog_attrs(element: &Element, node: &AccessNode) {
+    let attrs = a11y_dialog::dialog_dom_attrs(node);
+    match &attrs.aria_labelledby {
+        Some(id) => {
+            let _ = element.set_attribute("aria-labelledby", id);
+            let _ = element.remove_attribute("aria-label");
+        }
+        None => {
+            let _ = element.remove_attribute("aria-labelledby");
+            if let Some(label) = &attrs.aria_label {
+                let _ = element.set_attribute("aria-label", label);
+            } else {
+                let _ = element.remove_attribute("aria-label");
+            }
+        }
+    }
+    match &attrs.aria_describedby {
+        Some(id) => {
+            let _ = element.set_attribute("aria-describedby", id);
+        }
+        None => {
+            let _ = element.remove_attribute("aria-describedby");
+        }
+    }
+    match attrs.tabindex {
+        Some(tabindex) => {
+            let _ = element.set_attribute("tabindex", tabindex);
+        }
+        None => {
+            let _ = element.remove_attribute("tabindex");
+        }
     }
 }
 

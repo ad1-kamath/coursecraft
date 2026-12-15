@@ -65,6 +65,7 @@ struct WebFrameSpec {
     allow: Option<&'static str>,
     is_pdf: bool,
     card: Option<VideoCard>,
+    behind_dialog: bool,
 }
 
 /// One iframe per visible web object on the current slide, keyed by `(slide_id, object_id)`.
@@ -109,6 +110,7 @@ impl WebObjects {
             return;
         }
         let mut current: Vec<WebFrameSpec> = Vec::new();
+        let dialog_open = player.dialog_layer_open();
         if let Some(slide) = player.current_slide() {
             for object in slide
                 .objects
@@ -131,6 +133,8 @@ impl WebObjects {
                     let allow = crate::web_object_allow(source);
                     let is_pdf = crate::web_object_is_pdf(source);
                     let card = video_card(player.course(), &src);
+                    let behind_dialog = dialog_open
+                        && crate::a11y_dialog::object_outside_dialog(player, &object.id);
                     current.push(WebFrameSpec {
                         key: crate::web_object_key(&slide.id, &object.id),
                         src,
@@ -139,6 +143,7 @@ impl WebObjects {
                         allow,
                         is_pdf,
                         card,
+                        behind_dialog,
                     });
                 }
             }
@@ -184,6 +189,7 @@ impl WebObjects {
             allow,
             is_pdf,
             card,
+            behind_dialog,
         } in current
         {
             let needs_frame = self.frames.get(&key).is_none_or(|frame| {
@@ -200,15 +206,31 @@ impl WebObjects {
                         remove(&link);
                     }
                 }
+                if behind_dialog {
+                    continue;
+                }
                 if let Some(frame) = create_frame(&src, &title, sandbox, allow, is_pdf, card) {
                     self.frames.insert(key.clone(), frame);
                 } else {
                     continue;
                 }
+            } else if behind_dialog {
+                if let Some(frame) = self.frames.get(&key) {
+                    layout_frame(&frame.element, frame.pdf_link.as_ref(), None);
+                    set_inert_hidden(&frame.element, true);
+                    if let Some(link) = frame.pdf_link.as_ref() {
+                        set_inert_hidden(link, true);
+                    }
+                }
+                continue;
             }
             let Some(frame) = self.frames.get(&key) else {
                 continue;
             };
+            set_inert_hidden(&frame.element, false);
+            if let Some(link) = frame.pdf_link.as_ref() {
+                set_inert_hidden(link, false);
+            }
             let (_, ref object_id) = key;
             let rect = transform.filter(|_| !transitioning).and_then(|t| {
                 items.iter().find_map(|item| match &item.hit {
@@ -421,6 +443,16 @@ fn layout_frame(
 fn remove(element: &web_sys::HtmlElement) {
     if let Some(parent) = element.parent_node() {
         let _ = parent.remove_child(element);
+    }
+}
+
+fn set_inert_hidden(element: &web_sys::HtmlElement, hidden: bool) {
+    if hidden {
+        let _ = element.set_attribute("inert", "");
+        let _ = element.set_attribute("aria-hidden", "true");
+    } else {
+        let _ = element.remove_attribute("inert");
+        let _ = element.remove_attribute("aria-hidden");
     }
 }
 

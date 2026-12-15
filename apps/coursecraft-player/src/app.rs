@@ -732,6 +732,7 @@ impl Playing {
             || self.player.lightbox_open()
             || self.player.zoomed_object().is_some()
             || self.player.video_window_object().is_some()
+            || self.player.dialog_layer_open()
         {
             return true;
         }
@@ -778,7 +779,8 @@ impl Playing {
                 || self.frame.drawer_open()
                 || self.player.lightbox_open()
                 || self.player.zoomed_object().is_some()
-                || self.player.video_window_object().is_some())
+                || self.player.video_window_object().is_some()
+                || self.player.dialog_layer_open())
         {
             return None;
         }
@@ -1439,6 +1441,18 @@ impl Playing {
                     .map(|id| coursecraft_render::FocusTarget::Object(id.to_owned()));
                 self.frame.focus_mut().remember_lightbox_opener(opener);
             }
+            if let Some(new_id) = self.player.active_dialog_layer_id()
+                && self.frame.focus().active_dialog() != Some(new_id)
+                && !self.frame.focus().keyboard_mode()
+            {
+                let opener = self
+                    .view
+                    .last_clicked_object()
+                    .map(|id| coursecraft_render::FocusTarget::Object(id.to_owned()));
+                self.frame
+                    .focus_mut()
+                    .remember_dialog_opener(new_id, opener);
+            }
             self.frame.sync_focus(&self.player, show_nav, show_menu);
             let recomposed = coursecraft_render::compose(&self.player);
             layer.after_frame(
@@ -1533,16 +1547,24 @@ impl Playing {
     #[cfg(target_arch = "wasm32")]
     fn poll_video_controls_dom(&mut self, ctx: &egui::Context) {
         let hide_dom = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
-        self.view.set_external_hovered_video(if hide_dom {
-            None
-        } else {
-            crate::video_controls_dom::hovered_object()
+        let dialog_open = self.player.dialog_layer_open();
+        let hovered = crate::video_controls_dom::hovered_object().filter(|object| {
+            !(dialog_open && crate::a11y_dialog::object_outside_dialog(&self.player, object))
         });
+        self.view
+            .set_external_hovered_video(if hide_dom { None } else { hovered });
         let inputs = crate::video_controls_dom::take_inputs();
         if hide_dom {
             return;
         }
         for input in inputs {
+            if dialog_open
+                && video_input_object(&input).is_some_and(|object| {
+                    crate::a11y_dialog::object_outside_dialog(&self.player, object)
+                })
+            {
+                continue;
+            }
             let input = match input {
                 Input::VideoSeek {
                     object,
@@ -1673,7 +1695,18 @@ impl Playing {
         #[cfg(target_arch = "wasm32")]
         {
             let hide_dom = should_hide_dom_overlays(&playing.player, &playing.frame, playing.ended);
-            crate::video_controls_dom::sync(playing.view.last_video_bars(), hide_dom, ui.ctx());
+            let dialog_open = playing.player.dialog_layer_open();
+            let bars: Vec<_> = playing
+                .view
+                .last_video_bars()
+                .iter()
+                .filter(|bar| {
+                    !(dialog_open
+                        && crate::a11y_dialog::object_outside_dialog(&playing.player, &bar.object))
+                })
+                .cloned()
+                .collect();
+            crate::video_controls_dom::sync(&bars, hide_dom, ui.ctx());
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -1909,6 +1942,17 @@ pub(crate) fn sequence_input<'a>(
         }];
         forward_effects(player, &warning);
         let _ = handle_effects(player, &warning);
+    }
+}
+
+/// The object a per-video DOM control input targets, when it has one.
+#[cfg(target_arch = "wasm32")]
+fn video_input_object(input: &Input) -> Option<&str> {
+    match input {
+        Input::VideoSeek { object, .. }
+        | Input::VideoPlayPause { object }
+        | Input::VideoToggleMute { object } => Some(object.as_str()),
+        _ => None,
     }
 }
 

@@ -1375,6 +1375,7 @@ impl Preview {
         let mut frame_effects = Vec::new();
         let mut post_paint_dispatched = false;
         let drawer_was_open = self.frame.drawer_open();
+        let mut dialog_was_open = false;
         let text_edit_was_focused = self.had_text_focus || ctx.egui_wants_keyboard_input();
         let screen_rect = ctx.content_rect();
         let bounds = preview_bounds(screen_rect);
@@ -1878,6 +1879,7 @@ impl Preview {
                                                 None => None,
                                             };
                                             frame.layout_size = device.logical_size();
+                                            dialog_was_open = player.dialog_layer_open();
                                             let out: FrameOutput =
                                                 if *device == PreviewDevice::Desktop {
                                                     frame.show(ui, &player, view, media_arg)
@@ -2325,7 +2327,12 @@ impl Preview {
             && pos.is_some_and(|p| !rect.contains(p));
         if close_requested || backdrop_clicked {
             *open = false;
-        } else if escape && !drawer_was_open && !popup_was_open && !egui::Popup::is_any_open(ctx) {
+        } else if escape
+            && !drawer_was_open
+            && !dialog_was_open
+            && !popup_was_open
+            && !egui::Popup::is_any_open(ctx)
+        {
             if self.end_of_preview_popup {
                 self.end_of_preview_popup = false;
             } else if !text_edit_was_focused {
