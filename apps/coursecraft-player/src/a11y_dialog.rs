@@ -8,7 +8,9 @@
 //! cover them without a browser.
 
 use coursecraft_logic::Player;
-use coursecraft_render::{AccessNode, AccessRole, AccessTree};
+use coursecraft_render::{
+    AccessNode, AccessRole, AccessTree, FocusTarget, PlayerFrame, is_container_role,
+};
 
 /// The ARIA attributes a dialog layer container carries on the web.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +40,70 @@ pub(crate) fn tree_has_dialog(tree: &AccessTree) -> bool {
     tree.nodes
         .iter()
         .any(|node| node.role == AccessRole::Dialog)
+}
+
+/// Inertness for the two sibling DOM hosts (`items` and `dialog_host`) inside
+/// the hidden accessibility root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HostInertState {
+    pub items_inert: bool,
+    pub dialog_host_inert: bool,
+}
+
+/// Decide which DOM hosts should carry `inert` and `aria-hidden="true"`.
+///
+/// While the start gate is open, both hosts are hidden behind the gate so a
+/// resumed session with an already-open dialog cannot stay focusable behind it.
+/// Once the gate is gone, only `items` is inert while a modal dialog is open.
+pub(crate) fn host_inert_state(start_gate_open: bool, tree: &AccessTree) -> HostInertState {
+    if start_gate_open {
+        HostInertState {
+            items_inert: true,
+            dialog_host_inert: true,
+        }
+    } else {
+        HostInertState {
+            items_inert: tree_has_dialog(tree),
+            dialog_host_inert: false,
+        }
+    }
+}
+
+/// Whether a DOM element for `role` fills its overlay host (`left: 0; top: 0;
+/// width: 100%; height: 100%`) rather than taking a slide-transformed box.
+///
+/// Dialog containers wrap descendants whose own coordinates are already in
+/// viewport screen space; offsetting `<div role="dialog">` by the slide rect
+/// would double-shift every child when the slide does not start at `(0, 0)`.
+pub(crate) fn is_overlay_container_role(role: AccessRole) -> bool {
+    is_container_role(role) || role == AccessRole::Dialog
+}
+
+/// Synchronise focus and pointer opener tracking after inputs are dispatched at
+/// the end of a frame.
+///
+/// Running `sync_focus` before checking `dialog_opened_this_frame()` ensures a
+/// pointer click that closes an upper stacked dialog does not overwrite the
+/// lower dialog's saved return target.
+pub(crate) fn sync_post_dispatch_focus(
+    frame: &mut PlayerFrame,
+    player: &Player<'_>,
+    last_clicked_object: Option<&str>,
+    show_nav: bool,
+    show_menu: bool,
+) {
+    if player.lightbox_open() && !frame.focus().lightbox_open() && !frame.focus().keyboard_mode() {
+        let opener = last_clicked_object.map(|id| FocusTarget::Object(id.to_owned()));
+        frame.focus_mut().remember_lightbox_opener(opener);
+    }
+    frame.sync_focus(player, show_nav, show_menu);
+    if let Some(new_id) = player.active_dialog_layer_id()
+        && !frame.focus().keyboard_mode()
+        && frame.focus().dialog_opened_this_frame() == Some(new_id)
+    {
+        let opener = last_clicked_object.map(|id| FocusTarget::Object(id.to_owned()));
+        frame.focus_mut().remember_dialog_opener(new_id, opener);
+    }
 }
 
 /// Whether `object_id` lies outside the active dialog layer. False when no
@@ -209,6 +275,200 @@ mod tests {
         assert!(
             object_outside_dialog(&player, "missing"),
             "an unknown object is outside the dialog"
+        );
+    }
+
+    #[test]
+    fn m97_t1_host_inert_state_covers_start_gate_and_dialog_combinations() {
+        let dialog_tree = AccessTree {
+            title: String::new(),
+            nodes: vec![node(None, None, None)],
+            question_answer: None,
+        };
+        let plain_tree = AccessTree {
+            title: String::new(),
+            nodes: Vec::new(),
+            question_answer: None,
+        };
+        assert_eq!(
+            host_inert_state(true, &plain_tree),
+            HostInertState {
+                items_inert: true,
+                dialog_host_inert: true,
+            }
+        );
+        assert_eq!(
+            host_inert_state(true, &dialog_tree),
+            HostInertState {
+                items_inert: true,
+                dialog_host_inert: true,
+            }
+        );
+        assert_eq!(
+            host_inert_state(false, &dialog_tree),
+            HostInertState {
+                items_inert: true,
+                dialog_host_inert: false,
+            }
+        );
+        assert_eq!(
+            host_inert_state(false, &plain_tree),
+            HostInertState {
+                items_inert: false,
+                dialog_host_inert: false,
+            }
+        );
+    }
+
+    #[test]
+    fn m97_t1_overlay_container_role_includes_dialog() {
+        assert!(is_overlay_container_role(AccessRole::Dialog));
+        assert!(is_overlay_container_role(AccessRole::Group));
+        assert!(is_overlay_container_role(AccessRole::ChoiceRadioGroup));
+        assert!(is_overlay_container_role(AccessRole::TabList));
+        assert!(!is_overlay_container_role(AccessRole::Button));
+        assert!(!is_overlay_container_role(AccessRole::Text));
+    }
+
+    #[test]
+    fn m97_t1_sync_post_dispatch_focus_preserves_lower_dialog_opener_on_pointer_close() {
+        let raw = json!({
+            "schema_version": 1,
+            "id": "m97-t1-stacked-pointer-close",
+            "title": "M97 T1 Stacked Pointer Close",
+            "slide_size": { "w": 960, "h": 540 },
+            "scenes": [{
+                "id": "sc",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 10000,
+                    "objects": [
+                        {
+                            "id": "base_first",
+                            "kind": { "type": "button", "label": "First" },
+                            "frame": { "x": 20.0, "y": 20.0, "w": 100.0, "h": 40.0 }
+                        },
+                        {
+                            "id": "open",
+                            "kind": { "type": "button", "label": "Open" },
+                            "frame": { "x": 20.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                        }
+                    ],
+                    "layers": [
+                        {
+                            "id": "dlg1",
+                            "name": "First dialog",
+                            "presentation": "dialog",
+                            "hide_other_layers": false,
+                            "objects": [
+                                {
+                                    "id": "dlg1_first",
+                                    "kind": { "type": "button", "label": "Other" },
+                                    "frame": { "x": 200.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                                },
+                                {
+                                    "id": "dlg1_more",
+                                    "kind": { "type": "button", "label": "More" },
+                                    "frame": { "x": 320.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                                },
+                                {
+                                    "id": "dlg1_close",
+                                    "kind": { "type": "button", "label": "Close 1" },
+                                    "frame": { "x": 440.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                                }
+                            ]
+                        },
+                        {
+                            "id": "dlg2",
+                            "name": "Second dialog",
+                            "presentation": "dialog",
+                            "hide_other_layers": false,
+                            "objects": [
+                                {
+                                    "id": "dlg2_close",
+                                    "kind": { "type": "button", "label": "Close 2" },
+                                    "frame": { "x": 320.0, "y": 200.0, "w": 100.0, "h": 40.0 }
+                                }
+                            ]
+                        }
+                    ],
+                    "triggers": [
+                        {
+                            "when": { "event": "click", "object": "open" },
+                            "action": { "action": "show_layer", "layer": "dlg1" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "dlg1_more" },
+                            "action": { "action": "show_layer", "layer": "dlg2" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "dlg2_close" },
+                            "action": { "action": "hide_layer", "layer": "dlg2" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "dlg1_close" },
+                            "action": { "action": "hide_layer", "layer": "dlg1" }
+                        }
+                    ]
+                }]
+            }]
+        });
+        let course = Course::from_json(&raw.to_string()).expect("valid course");
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let mut frame = PlayerFrame::new();
+        sync_post_dispatch_focus(&mut frame, &player, None, false, false);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("base_first".into()))
+        );
+
+        // Pointer-click non-first base button "open" -> opens dlg1.
+        player.handle(&Input::Click {
+            object: "open".into(),
+        });
+        sync_post_dispatch_focus(&mut frame, &player, Some("open"), false, false);
+        assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("dlg1_first".into()))
+        );
+
+        // Pointer-click non-first dlg1 button "dlg1_more" -> opens dlg2.
+        player.handle(&Input::Click {
+            object: "dlg1_more".into(),
+        });
+        sync_post_dispatch_focus(&mut frame, &player, Some("dlg1_more"), false, false);
+        assert_eq!(player.active_dialog_layer_id(), Some("dlg2"));
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("dlg2_close".into()))
+        );
+
+        // Pointer-click "dlg2_close" -> closes dlg2; must return focus to
+        // "dlg1_more" and must not overwrite dlg1's saved opener ("open").
+        player.handle(&Input::Click {
+            object: "dlg2_close".into(),
+        });
+        sync_post_dispatch_focus(&mut frame, &player, Some("dlg2_close"), false, false);
+        assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("dlg1_more".into()))
+        );
+
+        // Pointer-click "dlg1_close" -> closes dlg1; focus must return to the
+        // original base opener "open", not fall back to "base_first".
+        player.handle(&Input::Click {
+            object: "dlg1_close".into(),
+        });
+        sync_post_dispatch_focus(&mut frame, &player, Some("dlg1_close"), false, false);
+        assert_eq!(player.active_dialog_layer_id(), None);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("open".into()))
         );
     }
 }

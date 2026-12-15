@@ -4909,6 +4909,11 @@ fn m97_t1_web_player_dialog_layer_end_to_end() {
                     "duration_ms": 60000,
                     "objects": [
                         {
+                            "id": "base_first",
+                            "kind": { "type": "button", "label": "First" },
+                            "frame": { "x": 100.0, "y": 20.0, "w": 200.0, "h": 50.0 }
+                        },
+                        {
                             "id": "open",
                             "kind": { "type": "button", "label": "Open dialog" },
                             "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 60.0 }
@@ -4932,6 +4937,11 @@ fn m97_t1_web_player_dialog_layer_end_to_end() {
                                     "id": "dlg_desc",
                                     "kind": { "type": "text", "text": "This cannot be undone." },
                                     "frame": { "x": 200.0, "y": 230.0, "w": 400.0, "h": 40.0 }
+                                },
+                                {
+                                    "id": "dlg_first",
+                                    "kind": { "type": "button", "label": "First in dialog" },
+                                    "frame": { "x": 60.0, "y": 300.0, "w": 120.0, "h": 50.0 }
                                 },
                                 {
                                     "id": "dlg_more",
@@ -5096,7 +5106,7 @@ fn m97_t1_web_player_dialog_layer_end_to_end() {
     );
     assert_eq!(
         playing.frame.focus().focused(),
-        Some(&FocusTarget::Object("dlg_more".into())),
+        Some(&FocusTarget::Object("dlg_first".into())),
         "focus moves to the first focusable dialog object"
     );
 

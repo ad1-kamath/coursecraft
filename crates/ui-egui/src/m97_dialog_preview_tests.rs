@@ -23,11 +23,18 @@ fn dialog_course() -> Course {
                 "id": "s1",
                 "title": "Slide 1",
                 "duration_ms": 60000,
-                "objects": [{
-                    "id": "open",
-                    "kind": { "type": "button", "label": "Open dialog" },
-                    "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 60.0 }
-                }],
+                "objects": [
+                    {
+                        "id": "base_first",
+                        "kind": { "type": "button", "label": "First" },
+                        "frame": { "x": 100.0, "y": 20.0, "w": 200.0, "h": 50.0 }
+                    },
+                    {
+                        "id": "open",
+                        "kind": { "type": "button", "label": "Open dialog" },
+                        "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 60.0 }
+                    }
+                ],
                 "layers": [{
                     "id": "dlg",
                     "name": "Confirm action",

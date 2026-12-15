@@ -16,8 +16,7 @@ use coursecraft_logic::Player;
 use coursecraft_render::{
     AccessNode, AccessRole, AccessTree, DrawItem, ExternalFocus, FocusManager, FocusTarget,
     PlayerFrame, SlideTransform, access_aria_description, access_aria_pressed, announcement,
-    build_access_tree, dom_description_id, dom_element_id, dom_parent_key, is_container_role,
-    is_range_slider,
+    build_access_tree, dom_description_id, dom_element_id, dom_parent_key, is_range_slider,
 };
 use coursecraft_render::{DomKeyAction, dom_key_action, drag_is_held, map_dom_key};
 use eframe::wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
@@ -245,8 +244,6 @@ impl AccessLayer {
                     self.focus_heading_after_gate = true;
                 }
                 button.remove();
-                let _ = self.items.remove_attribute("aria-hidden");
-                let _ = self.items.remove_attribute("inert");
             }
             return;
         };
@@ -276,8 +273,6 @@ impl AccessLayer {
             if self.root.append_child(&button).is_err() {
                 return;
             }
-            let _ = self.items.set_attribute("aria-hidden", "true");
-            let _ = self.items.set_attribute("inert", "");
             focus_without_scroll(&button);
             self.start_button = Some(button);
         }
@@ -337,6 +332,9 @@ impl AccessLayer {
             self.reconciling.set(false);
             self.last_transform = transform;
         }
+        let inert = a11y_dialog::host_inert_state(self.start_button.is_some(), &tree);
+        set_host_inert(&self.items, inert.items_inert);
+        set_host_inert(&self.dialog_host, inert.dialog_host_inert);
         if in_layer && !self.focus_in_layer() {
             self.restore_focus = true;
         }
@@ -700,15 +698,6 @@ impl AccessLayer {
         self.reorder(tree);
         self.remove_extra(&desired);
         self.elements.retain(|key, _| desired.contains(key));
-        if a11y_dialog::tree_has_dialog(tree) {
-            if self.start_button.is_none() {
-                let _ = self.items.set_attribute("inert", "");
-                let _ = self.items.set_attribute("aria-hidden", "true");
-            }
-        } else if self.start_button.is_none() {
-            let _ = self.items.remove_attribute("inert");
-            let _ = self.items.remove_attribute("aria-hidden");
-        }
         if let Ok(mut map) = self.roles.try_borrow_mut() {
             *map = roles;
         }
@@ -1364,6 +1353,24 @@ fn option_pairs(select: &HtmlSelectElement) -> Vec<(String, String)> {
     options
 }
 
+fn set_host_inert(element: &Element, inert: bool) {
+    if inert {
+        if !element.has_attribute("inert") {
+            let _ = element.set_attribute("inert", "");
+        }
+        if element.get_attribute("aria-hidden").as_deref() != Some("true") {
+            let _ = element.set_attribute("aria-hidden", "true");
+        }
+    } else {
+        if element.has_attribute("inert") {
+            let _ = element.remove_attribute("inert");
+        }
+        if element.has_attribute("aria-hidden") {
+            let _ = element.remove_attribute("aria-hidden");
+        }
+    }
+}
+
 fn apply_rect(element: &Element, node: &AccessNode, transform: Option<SlideTransform>) {
     let style = element_style(element);
     let Some(style) = style else {
@@ -1373,7 +1380,7 @@ fn apply_rect(element: &Element, node: &AccessNode, transform: Option<SlideTrans
     let _ = style.set_property("box-sizing", "border-box");
     let _ = style.set_property("margin", "0");
     let _ = style.set_property("padding", "0");
-    if is_container_role(node.role) {
+    if a11y_dialog::is_overlay_container_role(node.role) {
         let _ = style.set_property("left", "0");
         let _ = style.set_property("top", "0");
         let _ = style.set_property("width", "100%");

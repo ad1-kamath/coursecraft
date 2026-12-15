@@ -1431,29 +1431,13 @@ impl Playing {
             self.view.last_transform()
         };
         let tree_announced = if post_paint_dispatched {
-            if self.player.lightbox_open()
-                && !self.frame.focus().lightbox_open()
-                && !self.frame.focus().keyboard_mode()
-            {
-                let opener = self
-                    .view
-                    .last_clicked_object()
-                    .map(|id| coursecraft_render::FocusTarget::Object(id.to_owned()));
-                self.frame.focus_mut().remember_lightbox_opener(opener);
-            }
-            if let Some(new_id) = self.player.active_dialog_layer_id()
-                && self.frame.focus().active_dialog() != Some(new_id)
-                && !self.frame.focus().keyboard_mode()
-            {
-                let opener = self
-                    .view
-                    .last_clicked_object()
-                    .map(|id| coursecraft_render::FocusTarget::Object(id.to_owned()));
-                self.frame
-                    .focus_mut()
-                    .remember_dialog_opener(new_id, opener);
-            }
-            self.frame.sync_focus(&self.player, show_nav, show_menu);
+            crate::a11y_dialog::sync_post_dispatch_focus(
+                &mut self.frame,
+                &self.player,
+                self.view.last_clicked_object(),
+                show_nav,
+                show_menu,
+            );
             let recomposed = coursecraft_render::compose(&self.player);
             layer.after_frame(
                 &self.player,
