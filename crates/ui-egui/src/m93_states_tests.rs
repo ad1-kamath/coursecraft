@@ -1300,3 +1300,353 @@ fn m93_t2_leaving_mode_works_via_done_esc_select_other_and_change_slide() {
         h.idle_frame();
     }
 }
+
+#[test]
+fn m93_t2_edit_state_on_hidden_initial_or_preview_enters_normal() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2-hidden",
+            "title": "M93 T2 Hidden",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [{
+                        "id": "hid1",
+                        "name": "Hidden Box",
+                        "initial_state": "hidden",
+                        "frame": { "x": 80.0, "y": 80.0, "w": 220.0, "h": 60.0 },
+                        "kind": {
+                            "type": "button",
+                            "label": "NormalLabel",
+                            "fill": "#1166CC",
+                            "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                        },
+                        "states": []
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new_with_size(course, (1280.0, 1000.0));
+    h.editor.selection.set_many(["hid1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    // 1) initial_state == "hidden", preview_state == None -> clicking "Edit state" enters Normal.
+    let edit_pos = h.find_text("Edit state").expect("Edit state button");
+    h.click_at(edit_pos);
+    h.idle_frame();
+    let session = h
+        .editor
+        .ui
+        .editing_state
+        .as_ref()
+        .expect("clicking Edit state when initial_state == 'hidden' must enter Normal");
+    assert_eq!(session.object_id, "hid1");
+    assert_eq!(session.state_name, "normal");
+    assert_eq!(h.editor.ui.preview_state.as_deref(), Some("normal"));
+
+    // 2) preview_state == Some("hidden") -> clicking "Edit state" also enters Normal.
+    h.editor.exit_edit_state();
+    h.editor.ui.preview_state = Some("hidden".to_owned());
+    h.idle_frame();
+    let edit_pos2 = h.find_text("Edit state").expect("Edit state button");
+    h.click_at(edit_pos2);
+    h.idle_frame();
+    let session2 = h
+        .editor
+        .ui
+        .editing_state
+        .as_ref()
+        .expect("clicking Edit state when preview_state == Some('hidden') must enter Normal");
+    assert_eq!(session2.object_id, "hid1");
+    assert_eq!(session2.state_name, "normal");
+    assert_eq!(h.editor.ui.preview_state.as_deref(), Some("normal"));
+}
+
+#[test]
+fn m93_t2_clicking_card_in_edit_mode_keeps_delete_working() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2-del",
+            "title": "M93 T2 Delete",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [{
+                        "id": "btn1",
+                        "name": "Button 1",
+                        "frame": { "x": 80.0, "y": 80.0, "w": 220.0, "h": 60.0 },
+                        "kind": {
+                            "type": "button",
+                            "label": "NormalLabel",
+                            "fill": "#1166CC",
+                            "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                        },
+                        "states": [{
+                            "name": "hover",
+                            "text": "HoverLabel",
+                            "fill": "#2288EE",
+                            "extras": [{
+                                "id": "extra_1",
+                                "name": "Badge",
+                                "kind": {
+                                    "type": "shape",
+                                    "shape": "rectangle",
+                                    "fill": "#FF0000"
+                                },
+                                "frame": { "x": 20.0, "y": 10.0, "w": 40.0, "h": 30.0 }
+                            }]
+                        }]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new_with_size(course, (1280.0, 1000.0));
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.editor.enter_edit_state("s1", "btn1", "normal");
+    h.idle_frame();
+
+    let hover_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    h.click_at(hover_card.center());
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("hover")
+    );
+    assert!(
+        !h.editor.ui.states.card_strip_focused,
+        "clicking a state card in Edit-State Mode must not steal Delete focus to the card strip"
+    );
+
+    if let Some(session) = h.editor.ui.editing_state.as_mut() {
+        session.selected_extra = Some("extra_1".to_owned());
+    }
+    h.idle_frame();
+
+    h.press(egui::Key::Delete, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    assert!(
+        state_of(&h, "btn1", "hover").extras.is_empty(),
+        "Delete key must remove the selected state extra after clicking a state card"
+    );
+}
+
+#[test]
+fn m93_t2_normal_card_menu_and_double_click_enter_and_flush_edits() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2-card-entry",
+            "title": "M93 T2 Card Entry",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [
+                        {
+                            "id": "btn1",
+                            "name": "Button 1",
+                            "frame": { "x": 80.0, "y": 80.0, "w": 220.0, "h": 60.0 },
+                            "kind": {
+                                "type": "button",
+                                "label": "NormalLabel",
+                                "fill": "#1166CC",
+                                "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                            },
+                            "states": [
+                                { "name": "hover", "text": "HoverLabel", "fill": "#2288EE" }
+                            ]
+                        },
+                        {
+                            "id": "img1",
+                            "name": "Hero Image",
+                            "frame": { "x": 360.0, "y": 80.0, "w": 200.0, "h": 120.0 },
+                            "kind": {
+                                "type": "image",
+                                "src": "media/hero.png",
+                                "alt": "Hero"
+                            },
+                            "states": [
+                                { "name": "hover" }
+                            ]
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    let mut h = TestHarness::new_with_size(course, (1280.0, 1000.0));
+    h.editor
+        .media
+        .push("media/hero.png".to_owned(), std::sync::Arc::from(TINY_PNG));
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    // 1) Double-clicking the Normal card enters Edit-State Mode on Normal.
+    let normal_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("normal")
+        .expect("normal card rect");
+    let thumb_pt = egui::pos2(normal_card.center().x, normal_card.min.y + 30.0);
+    h.double_click_at(thumb_pt);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| (s.object_id.as_str(), s.state_name.as_str())),
+        Some(("btn1", "normal")),
+        "double-clicking the Normal card must enter Edit-State Mode on Normal"
+    );
+
+    // 2) Normal card `⋯ -> Edit state` switches from hover to Normal and flushes an active inline edit.
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    let normal_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("normal")
+        .expect("normal card rect");
+    let menu_pos = egui::pos2(normal_card.max.x - 18.0, normal_card.max.y - 16.0);
+    h.click_at(menu_pos);
+    h.idle_frame();
+    let edit_positions = h.find_texts("Edit state");
+    assert!(
+        edit_positions.len() >= 2,
+        "Normal card ⋯ menu must offer Edit state alongside header button"
+    );
+    let menu_edit_pos = edit_positions
+        .into_iter()
+        .min_by(|a, b| {
+            a.distance(menu_pos)
+                .partial_cmp(&b.distance(menu_pos))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("menu Edit state button");
+
+    // Start an uncommitted inline edit on hover right before clicking `⋯ -> Edit state`.
+    crate::canvas::start_inline_edit(&mut h.editor, "btn1");
+    if let Some(edit) = h.editor.ui.inline_edit.as_mut() {
+        edit.buffer = "HoverFlushed".to_owned();
+    }
+    h.click_at(menu_edit_pos);
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("normal"),
+        "Normal card ⋯ -> Edit state must switch editing to Normal"
+    );
+    assert!(
+        h.editor.ui.inline_edit.is_none(),
+        "inline edit must be committed and cleared"
+    );
+    assert_eq!(
+        state_of(&h, "btn1", "hover").text.as_deref(),
+        Some("HoverFlushed"),
+        "switching states via ⋯ -> Edit state must flush active inline edit to the previous state"
+    );
+
+    // 3) Switching states via `⋯ -> Edit state` clears an active image crop session.
+    h.editor.exit_edit_state();
+    h.editor.selection.set_many(["img1".to_owned()]);
+    h.editor.enter_edit_state("s1", "img1", "hover");
+    h.idle_frame();
+    assert!(h.editor.start_crop("img1"), "start_crop should succeed");
+    h.idle_frame();
+    assert!(h.editor.ui.crop_edit.is_some());
+
+    let normal_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("normal")
+        .expect("normal card rect");
+    let menu_pos = egui::pos2(normal_card.max.x - 18.0, normal_card.max.y - 16.0);
+    h.click_at(menu_pos);
+    h.idle_frame();
+    let menu_edit_pos = h
+        .find_texts("Edit state")
+        .into_iter()
+        .min_by(|a, b| {
+            a.distance(menu_pos)
+                .partial_cmp(&b.distance(menu_pos))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("menu Edit state button for img1");
+    h.click_at(menu_edit_pos);
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| (s.object_id.as_str(), s.state_name.as_str())),
+        Some(("img1", "normal"))
+    );
+    assert!(
+        h.editor.ui.crop_edit.is_none(),
+        "switching states via ⋯ -> Edit state must clear stale crop_edit"
+    );
+    assert!(
+        h.editor.ui.crop_drag.is_none(),
+        "switching states via ⋯ -> Edit state must clear stale crop_drag"
+    );
+}

@@ -933,6 +933,10 @@ pub(crate) fn state_has_overrides(state: &StateDef) -> bool {
         || state.scale.is_some()
 }
 
+fn is_editable_custom_state(obj: &Object, name: &str) -> bool {
+    name != "normal" && name != "hidden" && obj.states.iter().any(|s| s.name == name)
+}
+
 fn active_card_state(editor: &Editor, slide_id: &str, obj: &Object) -> String {
     if let Some(session) = editor
         .ui
@@ -942,16 +946,26 @@ fn active_card_state(editor: &Editor, slide_id: &str, obj: &Object) -> String {
     {
         return session.state_name.clone();
     }
-    if let Some(name) = editor.ui.preview_state.as_deref()
-        && (name == "normal" || obj.has_state(name))
-    {
-        return name.to_owned();
+    if let Some(name) = editor.ui.preview_state.as_deref() {
+        if name == "normal" {
+            return "normal".to_owned();
+        }
+        if is_editable_custom_state(obj, name) {
+            return name.to_owned();
+        }
     }
-    if obj.initial_state == "normal" || !obj.has_state(&obj.initial_state) {
-        "normal".to_owned()
-    } else {
+    if is_editable_custom_state(obj, &obj.initial_state) {
         obj.initial_state.clone()
+    } else {
+        "normal".to_owned()
     }
+}
+
+fn enter_card_edit_state(editor: &mut Editor, slide_id: &str, obj_id: &str, state_name: &str) {
+    editor.flush_pending_edits();
+    editor.ui.crop_edit = None;
+    editor.ui.crop_drag = None;
+    editor.enter_edit_state(slide_id, obj_id, state_name);
 }
 
 fn add_state_and_follow(
@@ -962,6 +976,7 @@ fn add_state_and_follow(
     name: &str,
 ) {
     if editor.ui.editing_state.is_some() {
+        editor.ui.states.card_strip_focused = false;
         editor.flush_pending_edits();
         push_add_state(actions, slide_id, &obj.id, &obj.kind, name);
         if let Some(session) = editor.ui.editing_state.as_mut() {
@@ -978,7 +993,6 @@ fn add_state_and_follow(
 }
 
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
-    editor.ui.states.card_strip_focused = true;
     let preview = if state_name == "normal" {
         if obj.initial_state != "normal" {
             Some("normal".to_owned())
@@ -989,6 +1003,7 @@ fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
         Some(state_name.to_owned())
     };
     if editor.ui.editing_state.is_some() {
+        editor.ui.states.card_strip_focused = false;
         editor.flush_pending_edits();
         if let Some(session) = editor.ui.editing_state.as_mut() {
             session.state_name = state_name.to_owned();
@@ -997,6 +1012,8 @@ fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
         editor.ui.canvas_drag = None;
         editor.ui.crop_edit = None;
         editor.ui.crop_drag = None;
+    } else {
+        editor.ui.states.card_strip_focused = true;
     }
     editor.ui.preview_state = preview;
 }
@@ -1169,7 +1186,7 @@ fn show_state_card(
                         |ui| {
                             menu_clicked = true;
                             if ui.button(crate::tl!("Edit state")).clicked() {
-                                editor.enter_edit_state(&slide.id, &obj.id, state_name);
+                                enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
                                 ui.close();
                             }
                             if is_custom && ui.button(crate::tl!("Duplicate")).clicked() {
@@ -1286,7 +1303,7 @@ fn show_state_card(
     });
 
     if card_resp.double_clicked() && !menu_clicked && !label_clicked {
-        editor.enter_edit_state(&slide.id, &obj.id, state_name);
+        enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
     } else if card_resp.clicked() && !menu_clicked && !label_clicked {
         select_card_state(editor, obj, state_name);
     }
@@ -1401,7 +1418,7 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     .clicked()
                 {
                     let state_name = active_card_state(editor, &slide.id, &obj);
-                    editor.enter_edit_state(&slide.id, &obj.id, &state_name);
+                    enter_card_edit_state(editor, &slide.id, &obj.id, &state_name);
                 }
             };
             let show_identity = |ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>| {
