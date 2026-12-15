@@ -3335,7 +3335,10 @@ fn hotspot_rect(player: &Player<'_>) -> Option<Rect> {
     }
     let id = question.hotspot_image.as_deref()?;
     let (object, _) = slide.object(id)?;
-    let mut rect = validate_frame(&object.frame)?;
+    let state = player
+        .object_state(id)
+        .unwrap_or_else(|| object.start_state());
+    let mut rect = validate_frame(&object.resolved_frame(state))?;
     if let Some(sample) = player.sample_object(id) {
         if sample.opacity <= 0.0 {
             return None;
@@ -3365,7 +3368,10 @@ fn clamp_point(rect: Rect, x: f32, y: f32) -> (f32, f32) {
 fn drop_position(player: &Player<'_>, item: &str, target: Option<&str>) -> Option<(f32, f32)> {
     let slide = player.current_slide()?;
     let (object, _) = slide.object(item)?;
-    let frame = object.frame;
+    let state = player
+        .object_state(item)
+        .unwrap_or_else(|| object.start_state());
+    let frame = object.resolved_frame(state);
     if !frame.x.is_finite() || !frame.y.is_finite() || !frame.w.is_finite() || !frame.h.is_finite()
     {
         return None;

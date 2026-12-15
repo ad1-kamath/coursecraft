@@ -1862,6 +1862,7 @@ struct ResolvedStateOverrides<'a> {
     flip_h: Option<bool>,
     flip_v: Option<bool>,
     scale: Option<f32>,
+    frame: Option<coursecraft_course::Rect>,
 }
 
 fn resolve_state_text_runs(
@@ -2139,6 +2140,9 @@ fn resolve_state_overrides<'a>(
         if let Some(scale) = state.scale {
             out.scale = Some(coursecraft_course::clamp_state_scale(scale));
         }
+        if let Some(frame) = state.frame {
+            out.frame = Some(coursecraft_course::clamp_state_frame(frame));
+        }
     };
     if current_state != "normal"
         && let Some(state) = object.states.iter().find(|s| s.name == current_state)
@@ -2408,8 +2412,9 @@ fn compose_object_opts(
     value: Option<&Value>,
     opts: ComposeOpts,
 ) -> Option<DrawItem> {
-    let rect = validate_frame(&object.frame)?;
     let state_overrides = resolve_state_overrides(object, current_state, opts.pointer);
+    let effective_frame = state_overrides.frame.unwrap_or(object.frame);
+    let rect = validate_frame(&effective_frame)?;
     let disabled = current_state == "disabled";
 
     let default_btn_color = theme
@@ -2970,6 +2975,12 @@ fn compose_object_items_opts(
         // animation sample comes later and is not part of the look, so an entrance does not
         // restart the blend every frame.
         let target = coursecraft_logic::state_tween::StateLook {
+            frame: coursecraft_course::Rect {
+                x: parent.rect.min.x,
+                y: parent.rect.min.y,
+                w: parent.rect.width(),
+                h: parent.rect.height(),
+            },
             scale: state_scale.unwrap_or(1.0),
             rotation: parent.rotation,
             opacity: parent.opacity,
@@ -2980,6 +2991,10 @@ fn compose_object_items_opts(
             target,
             coursecraft_course::clamp_state_transition_ms(object.state_transition_ms),
             ctx.now_ms,
+        );
+        parent.rect = egui::Rect::from_min_size(
+            egui::pos2(look.frame.x, look.frame.y),
+            egui::vec2(look.frame.w, look.frame.h),
         );
         parent.rotation = look.rotation;
         parent.opacity = look.opacity;

@@ -20137,3 +20137,60 @@ fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
     });
     assert_eq!(p.next_wake_ms_with(web_opts), None);
 }
+
+#[test]
+fn m93_t4_object_current_bounds_uses_state_frame_plus_motion_offset() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-t4",
+        "title": "M93 T4",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "objects": [{
+                    "id": "box",
+                    "name": "Box",
+                    "frame": { "x": 100, "y": 100, "w": 120, "h": 60 },
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                    "states": [{
+                        "name": "wide",
+                        "frame": { "x": 200, "y": 150, "w": 300, "h": 90 }
+                    }],
+                    "motion_paths": [{
+                        "id": "mp1",
+                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 50.0, "y": 25.0 }],
+                        "duration_ms": 100,
+                        "easing": "linear",
+                        "relative": true
+                    }]
+                }],
+                "triggers": [
+                    {
+                        "when": { "event": "timeline_starts" },
+                        "action": { "action": "change_state", "object": "box", "state": "wide" }
+                    },
+                    {
+                        "when": { "event": "timeline_starts" },
+                        "action": { "action": "move_on_path", "object": "box", "path": "mp1" }
+                    }
+                ]
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut p = Player::new(&course).expect("valid player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Tick { ms: 100 });
+
+    let bounds = p.object_current_bounds("box").expect("box bounds");
+    assert!((bounds.x - 250.0).abs() < 0.01, "x={}", bounds.x);
+    assert!((bounds.y - 175.0).abs() < 0.01, "y={}", bounds.y);
+    assert!((bounds.w - 300.0).abs() < 0.01, "w={}", bounds.w);
+    assert!((bounds.h - 90.0).abs() < 0.01, "h={}", bounds.h);
+}

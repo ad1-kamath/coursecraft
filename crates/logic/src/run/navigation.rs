@@ -262,9 +262,11 @@ impl<'c> Player<'c> {
                         if let (Some((obj, _)), Some((tobj, _))) =
                             (slide.object(&item), slide.object(&target))
                         {
+                            let obj_frame = self.effective_object_frame(obj);
+                            let tobj_frame = self.effective_object_frame(tobj);
                             let offset = (
-                                tobj.frame.x + tobj.frame.w * 0.5 - obj.frame.w * 0.5 - obj.frame.x,
-                                tobj.frame.y + tobj.frame.h * 0.5 - obj.frame.h * 0.5 - obj.frame.y,
+                                tobj_frame.x + tobj_frame.w * 0.5 - obj_frame.w * 0.5 - obj_frame.x,
+                                tobj_frame.y + tobj_frame.h * 0.5 - obj_frame.h * 0.5 - obj_frame.y,
                             );
                             if offset.0.is_finite() && offset.1.is_finite() {
                                 self.st.object_offsets.insert(item, offset);

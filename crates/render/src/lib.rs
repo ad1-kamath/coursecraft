@@ -115,6 +115,8 @@ mod m91_hotspot_tests;
 #[cfg(test)]
 mod m92_video_controls_tests;
 #[cfg(test)]
+mod m93_state_frame_tests;
+#[cfg(test)]
 mod m93_state_text_tests;
 #[cfg(test)]
 mod neon_render_tests;

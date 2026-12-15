@@ -4775,3 +4775,115 @@ fn assert_m93_t1_button_parity(
     assert_eq!(pts, lts);
     assert!(pts.as_ref().expect("preview btn style").bold);
 }
+
+#[test]
+fn m93_t4_player_slide_view_and_access_tree_parity_with_state_frame() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-t4-player",
+        "title": "M93 T4 Player",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "objects": [{
+                    "id": "btn",
+                    "name": "Button",
+                    "frame": { "x": 100, "y": 200, "w": 160, "h": 48 },
+                    "state_transition_ms": 200,
+                    "kind": { "type": "button", "label": "Go", "fill": "#2E6F9E" },
+                    "states": [{
+                        "name": "expanded",
+                        "frame": { "x": 300, "y": 240, "w": 200, "h": 80 },
+                        "scale": 1.5
+                    }]
+                }],
+                "triggers": [{
+                    "when": { "event": "click", "object": "btn" },
+                    "action": { "action": "change_state", "object": "btn", "state": "expanded" }
+                }]
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut player = coursecraft_logic::Player::new(&course).expect("valid player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = coursecraft_render::view::SlideView::new();
+
+    let run = |view: &mut coursecraft_render::view::SlideView,
+               player: &coursecraft_logic::Player<'_>,
+               pos: (f32, f32),
+               time: f64| {
+        let mut inputs = Vec::new();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 720.0),
+            )),
+            events: vec![egui::Event::PointerMoved(egui::pos2(pos.0, pos.1))],
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            inputs = view.show(ui, player, None);
+        });
+        out.textures_delta.clear();
+        inputs
+    };
+
+    // Initial frame at t=0.0
+    run(&mut view, &player, (10.0, 10.0), 0.0);
+
+    // Click button to enter "expanded" state (frame=(300, 240, 200, 80), scale=1.5 -> rect=(250, 220, 300, 120)).
+    player.handle(&Input::Click {
+        object: "btn".into(),
+    });
+    assert_eq!(player.object_state("btn"), Some("expanded"));
+
+    // Start blend at t=1.0, finish at t=1.2
+    run(&mut view, &player, (10.0, 10.0), 1.0);
+    run(&mut view, &player, (10.0, 10.0), 1.2);
+
+    let drawn_rect = {
+        let items = view.last_items();
+        let drawn = items
+            .iter()
+            .find(|i| i.hit == coursecraft_render::compose::Hit::Object("btn".into()))
+            .expect("btn item");
+        assert!((drawn.rect.min.x - 250.0).abs() < 0.01);
+        assert!((drawn.rect.min.y - 220.0).abs() < 0.01);
+        assert!((drawn.rect.width() - 300.0).abs() < 0.01);
+        assert!((drawn.rect.height() - 120.0).abs() < 0.01);
+        drawn.rect
+    };
+
+    // Hit box matches drawn rect: hovering at (260, 230) (inside scaled new frame, outside base) hits.
+    let hover = run(&mut view, &player, (260.0, 230.0), 1.3);
+    assert!(
+        hover
+            .iter()
+            .any(|i| matches!(i, Input::HoverStart { object } if object == "btn"))
+    );
+
+    // Access tree matches drawn rect.
+    let frame = coursecraft_render::player_frame::PlayerFrame::new();
+    let tree = coursecraft_render::access::build_access_tree(
+        &player,
+        &frame,
+        view.last_items(),
+        false,
+        false,
+    );
+    let node = tree
+        .nodes
+        .iter()
+        .find(|n| n.key == "object:s1:btn")
+        .expect("btn access node");
+    assert_eq!(node.rect, drawn_rect);
+}

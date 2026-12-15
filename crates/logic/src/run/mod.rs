@@ -4114,7 +4114,7 @@ impl<'c> Player<'c> {
 
         let mut completed = Vec::new();
         for (obj_id, running) in &mut self.st.running_paths {
-            let Some((obj, layer_id)) = slide.object(obj_id) else {
+            let Some((_obj, layer_id)) = slide.object(obj_id) else {
                 continue;
             };
             let is_paused = match layer_id {
@@ -4129,23 +4129,23 @@ impl<'c> Player<'c> {
             }
             running.elapsed_ms = running.elapsed_ms.saturating_add(dt);
             if running.elapsed_ms >= running.path.run_ms() {
-                let resting = resting_pose(
-                    &running.path,
-                    running.from,
-                    running.from_rotation,
-                    obj.frame,
-                );
                 completed.push((
                     obj_id.clone(),
                     running.path.id.clone(),
                     running.path.auto_reverse,
-                    resting,
                 ));
             }
         }
 
-        for (obj_id, path_id, auto_reverse, resting) in completed {
-            self.st.running_paths.remove(&obj_id);
+        for (obj_id, path_id, auto_reverse) in completed {
+            let Some(running) = self.st.running_paths.remove(&obj_id) else {
+                continue;
+            };
+            let Some((obj, _)) = slide.object(&obj_id) else {
+                continue;
+            };
+            let frame = self.effective_object_frame(obj);
+            let resting = resting_pose(&running.path, running.from, running.from_rotation, frame);
             if !auto_reverse {
                 self.st
                     .finished_paths

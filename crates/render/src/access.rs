@@ -1668,7 +1668,7 @@ fn content_node(
             disabled: false,
             current: false,
             target: None,
-            rect: object_rect(object),
+            rect: object_rect(player, object),
             screen: false,
         });
     }
@@ -2052,7 +2052,7 @@ fn input_access_node(
     target: &FocusTarget,
 ) -> Option<AccessNode> {
     let item = object_item(items, object);
-    let rect = item.map_or_else(|| object_rect(object), |i| i.rect);
+    let rect = item.map_or_else(|| object_rect(player, object), |i| i.rect);
     let mut node = AccessNode {
         key: format!("object:{}:{}", slide.id, object.id),
         role: AccessRole::Button,
@@ -2182,7 +2182,7 @@ fn push_marker_card(
         disabled: false,
         current: false,
         target: None,
-        rect: object_rect(object),
+        rect: object_rect(player, object),
         screen: false,
     });
 }
@@ -2209,7 +2209,7 @@ fn target_node(
             } else {
                 slide
                     .object(object)
-                    .map(|(obj, _)| object_rect(obj))
+                    .map(|(obj, _)| object_rect(player, obj))
                     .or_else(|| {
                         slide
                             .interactive_group(object)
@@ -2298,7 +2298,7 @@ fn target_node(
                     disabled: false,
                     current: false,
                     target: Some(target.clone()),
-                    rect: item.map_or_else(|| object_rect(object), |i| i.rect),
+                    rect: item.map_or_else(|| object_rect(player, object), |i| i.rect),
                     screen: false,
                 });
             }
@@ -2376,7 +2376,7 @@ fn target_node(
                 disabled: false,
                 current: false,
                 target: Some(target.clone()),
-                rect: item.map_or_else(|| object_rect(object), |i| i.rect),
+                rect: item.map_or_else(|| object_rect(player, object), |i| i.rect),
                 screen: false,
             })
         }
@@ -2851,7 +2851,7 @@ fn target_node(
                 disabled: false,
                 current: false,
                 target: Some(target.clone()),
-                rect: item.map_or_else(|| object_rect(object), |i| i.rect),
+                rect: item.map_or_else(|| object_rect(player, object), |i| i.rect),
                 screen: false,
             })
         }
@@ -3426,8 +3426,11 @@ fn item_alt(item: &DrawItem) -> Option<String> {
     }
 }
 
-fn object_rect(object: &Object) -> Rect {
-    validate_frame(&object.frame).unwrap_or(Rect::NOTHING)
+fn object_rect(player: &Player<'_>, object: &Object) -> Rect {
+    let state = player
+        .object_state(&object.id)
+        .unwrap_or_else(|| object.start_state());
+    validate_frame(&object.resolved_frame(state)).unwrap_or(Rect::NOTHING)
 }
 
 /// Add one accessible link node for every link on `object`, right after it.
@@ -3453,7 +3456,11 @@ fn push_link_nodes(
     }
     let fallback = item
         .map(|item| item.rect)
-        .or_else(|| slide.object(object_id).map(|(obj, _)| object_rect(obj)))
+        .or_else(|| {
+            slide
+                .object(object_id)
+                .map(|(obj, _)| object_rect(player, obj))
+        })
         .or_else(|| {
             slide
                 .interactive_group(object_id)
@@ -3619,7 +3626,7 @@ fn master_content_node(player: &Player<'_>, master: &Slide, object: &Object) -> 
         disabled: false,
         current: false,
         target: None,
-        rect: object_rect(object),
+        rect: object_rect(player, object),
         screen: false,
     })
 }

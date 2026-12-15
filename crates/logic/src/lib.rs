@@ -81,7 +81,15 @@ pub fn sample_timed_animation_reduced(
     slide_size: coursecraft_course::Size,
     reduced: bool,
 ) -> Option<ObjectSample> {
-    sample_timed_part(obj, clock_ms, duration_ms, slide_size, (0, 1), reduced)
+    sample_timed_part(
+        obj,
+        obj.frame,
+        clock_ms,
+        duration_ms,
+        slide_size,
+        (0, 1),
+        reduced,
+    )
 }
 
 /// Whether `obj`'s entrance or exit plays its text in parts (by paragraph or letter).
@@ -171,7 +179,17 @@ pub fn sample_timed_parts_reduced(
 ) -> Option<Vec<ObjectSample>> {
     let n = parts.clamp(1, MAX_SEQUENCE_PARTS);
     (0..n)
-        .map(|k| sample_timed_part(obj, clock_ms, duration_ms, slide_size, (k, n), reduced))
+        .map(|k| {
+            sample_timed_part(
+                obj,
+                obj.frame,
+                clock_ms,
+                duration_ms,
+                slide_size,
+                (k, n),
+                reduced,
+            )
+        })
         .collect()
 }
 
@@ -198,6 +216,7 @@ pub fn part_progress(seq: coursecraft_course::Sequence, (k, n): (usize, usize), 
 
 fn sample_timed_part(
     obj: &coursecraft_course::Object,
+    frame: coursecraft_course::Rect,
     clock_ms: u32,
     duration_ms: u32,
     slide_size: coursecraft_course::Size,
@@ -206,7 +225,7 @@ fn sample_timed_part(
 ) -> Option<ObjectSample> {
     sample_timed_anim_fields(
         obj.timing,
-        obj.frame,
+        frame,
         obj.entrance.as_ref(),
         obj.exit.as_ref(),
         &obj.emphasis,
@@ -2044,10 +2063,12 @@ impl<'c> Player<'c> {
             return true;
         };
         let offset = self.panel_offset(panel_id);
-        let top = obj.frame.y - offset;
-        let bottom = top + obj.frame.h;
-        let panel_bottom = panel.frame.y + panel.frame.h;
-        bottom > panel.frame.y && top < panel_bottom
+        let frame = self.effective_object_frame(obj);
+        let panel_frame = self.effective_object_frame(panel);
+        let top = frame.y - offset;
+        let bottom = top + frame.h;
+        let panel_bottom = panel_frame.y + panel_frame.h;
+        bottom > panel_frame.y && top < panel_bottom
     }
 
     /// Current sequence order (choice ids). Empty until a sequence slide is entered.
@@ -2689,7 +2710,7 @@ impl<'c> Player<'c> {
                 running.elapsed_ms,
                 running.from,
                 running.from_rotation,
-                obj.frame,
+                self.effective_object_frame(obj),
             );
         }
         if let Some(ret) = self.st.running_returns.get(&obj.id) {
@@ -2753,11 +2774,14 @@ impl<'c> Player<'c> {
             return None;
         }
 
-        let anim_sample = sample_timed_animation_reduced(
+        let effective_frame = self.effective_object_frame(obj);
+        let anim_sample = sample_timed_part(
             obj,
+            effective_frame,
             clock_ms,
             duration_ms,
             self.course.slide_size,
+            (0, 1),
             self.reduced_motion(),
         )?;
 
@@ -2812,7 +2836,7 @@ impl<'c> Player<'c> {
             &e.effect,
             raw,
             ease(e.easing, raw),
-            obj.frame,
+            self.effective_object_frame(obj),
         ))
     }
 
@@ -3030,11 +3054,14 @@ impl<'c> Player<'c> {
             }
         };
         let reduced = self.reduced_motion();
-        let own = sample_timed_animation_reduced(
+        let effective_frame = self.effective_object_frame(obj);
+        let own = sample_timed_part(
             obj,
+            effective_frame,
             clock_ms,
             duration_ms,
             self.course.slide_size,
+            (0, 1),
             reduced,
         )?;
         // Motion paths, drags and triggered emphasis move (and paths turn) every part alike.
@@ -3046,14 +3073,20 @@ impl<'c> Player<'c> {
             whole.offset.1 - own.offset.1 - emph_offset.1,
         );
         let turn = whole.rotation_deg - own.rotation_deg - emph_turn;
-        let parts = sample_timed_parts_reduced(
-            obj,
-            clock_ms,
-            duration_ms,
-            self.course.slide_size,
-            parts,
-            reduced,
-        )?;
+        let n = parts.clamp(1, MAX_SEQUENCE_PARTS);
+        let parts: Vec<ObjectSample> = (0..n)
+            .map(|k| {
+                sample_timed_part(
+                    obj,
+                    effective_frame,
+                    clock_ms,
+                    duration_ms,
+                    self.course.slide_size,
+                    (k, n),
+                    reduced,
+                )
+            })
+            .collect::<Option<Vec<_>>>()?;
         Some(
             parts
                 .into_iter()
@@ -3082,8 +3115,20 @@ impl<'c> Player<'c> {
             .unwrap_or((0.0, 0.0))
     }
 
+    /// Effective frame of `object` in slide coordinates, accounting for any active
+    /// `StateDef.frame` override.
+    pub(crate) fn effective_object_frame(
+        &self,
+        object: &coursecraft_course::Object,
+    ) -> coursecraft_course::Rect {
+        match self.object_state(&object.id) {
+            Some(state) => object.resolved_frame(state),
+            None => object.frame,
+        }
+    }
+
     /// Return the current bounding rectangle of `object_id` in slide coordinates,
-    /// taking into account its base frame, motion paths, and drag offset.
+    /// taking into account its resolved state frame, motion paths, and drag offset.
     ///
     /// Returns `None` if the object is not on the current slide, or if it is currently hidden.
     #[must_use]
@@ -3094,10 +3139,11 @@ impl<'c> Player<'c> {
             return None;
         }
         let sample = self.sample_object(object_id)?;
-        let cx = obj.frame.x + sample.offset.0 + obj.frame.w * 0.5;
-        let cy = obj.frame.y + sample.offset.1 + obj.frame.h * 0.5;
-        let w = (obj.frame.w * sample.scale.0).abs();
-        let h = (obj.frame.h * sample.scale.1).abs();
+        let frame = self.effective_object_frame(obj);
+        let cx = frame.x + sample.offset.0 + frame.w * 0.5;
+        let cy = frame.y + sample.offset.1 + frame.h * 0.5;
+        let w = (frame.w * sample.scale.0).abs();
+        let h = (frame.h * sample.scale.1).abs();
         Some(coursecraft_course::Rect {
             x: cx - w * 0.5,
             y: cy - h * 0.5,

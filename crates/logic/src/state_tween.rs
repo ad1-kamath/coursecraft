@@ -9,10 +9,12 @@
 
 use std::collections::HashMap;
 
-/// The look of an object that a state change blends: its size factor, turn, opacity and solid
-/// fill. Everything else switches at once.
+/// The look of an object that a state change blends: its frame, size factor, turn, opacity and
+/// solid fill. Everything else switches at once.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StateLook {
+    /// Resolved frame in slide coordinates.
+    pub frame: coursecraft_course::Rect,
     /// Size factor about the object's centre (1 = unchanged).
     pub scale: f32,
     /// Clockwise degrees, `0..360`.
@@ -49,6 +51,12 @@ impl StateLook {
             _ => to.fill,
         };
         Self {
+            frame: coursecraft_course::Rect {
+                x: mix(self.frame.x, to.frame.x),
+                y: mix(self.frame.y, to.frame.y),
+                w: mix(self.frame.w, to.frame.w).max(coursecraft_course::MIN_STATE_FRAME_SIZE),
+                h: mix(self.frame.h, to.frame.h).max(coursecraft_course::MIN_STATE_FRAME_SIZE),
+            },
             scale: mix(self.scale, to.scale),
             rotation: (self.rotation + delta * t).rem_euclid(360.0),
             opacity: mix(self.opacity, to.opacity).clamp(0.0, 1.0),
@@ -204,6 +212,12 @@ mod tests {
 
     fn look(scale: f32, rotation: f32, opacity: f32, fill: Option<[u8; 4]>) -> StateLook {
         StateLook {
+            frame: coursecraft_course::Rect {
+                x: 100.0,
+                y: 200.0,
+                w: 160.0,
+                h: 48.0,
+            },
             scale,
             rotation,
             opacity,
@@ -340,5 +354,47 @@ mod tests {
         let _ = t.blend("a", rest(), 200, -50.0);
         let _ = t.is_active(f64::INFINITY);
         let _ = t.progress("a", f64::NAN);
+    }
+
+    #[test]
+    fn m93_t4_state_tween_blends_frame_and_interrupts_smoothly() {
+        let mut t = StateTweens::new();
+        let from = StateLook {
+            frame: coursecraft_course::Rect {
+                x: 100.0,
+                y: 200.0,
+                w: 160.0,
+                h: 48.0,
+            },
+            scale: 1.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            fill: None,
+        };
+        let to = StateLook {
+            frame: coursecraft_course::Rect {
+                x: 300.0,
+                y: 120.0,
+                w: 320.0,
+                h: 96.0,
+            },
+            scale: 1.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            fill: None,
+        };
+        assert_eq!(t.blend("obj", from, 200, 0.0), from);
+        assert_eq!(t.blend("obj", to, 200, 1000.0), from);
+        // At 1100 ms (50% time), ease_out_cubic(0.5) == 0.875.
+        let mid = t.blend("obj", to, 200, 1100.0);
+        assert!((mid.frame.x - 275.0).abs() < 1e-3);
+        assert!((mid.frame.y - 130.0).abs() < 1e-3);
+        assert!((mid.frame.w - 300.0).abs() < 1e-3);
+        assert!((mid.frame.h - 90.0).abs() < 1e-3);
+        // Interrupt mid-blend back to `from`: no jump, and eases cleanly to `from`.
+        let interrupted = t.blend("obj", from, 200, 1100.0);
+        assert_eq!(interrupted, mid);
+        let done = t.blend("obj", from, 200, 1300.0);
+        assert_eq!(done, from);
     }
 }

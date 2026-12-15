@@ -383,6 +383,10 @@ trait Pose {
     fn hidden(&self, obj: &Object) -> bool;
     /// Group `id`'s own sample; `None` when it is off screen.
     fn group(&self, id: &str) -> Option<ObjectSample>;
+    /// `obj`'s resolved frame in slide coordinates.
+    fn frame(&self, obj: &Object) -> coursecraft_course::Rect {
+        obj.resolved_frame(obj.start_state())
+    }
 }
 
 impl Pose for Player<'_> {
@@ -396,6 +400,10 @@ impl Pose for Player<'_> {
 
     fn group(&self, id: &str) -> Option<ObjectSample> {
         self.sample_group(id)
+    }
+
+    fn frame(&self, obj: &Object) -> coursecraft_course::Rect {
+        self.effective_object_frame(obj)
     }
 }
 
@@ -493,7 +501,7 @@ fn holes_of(
             flip_v: obj.flip_v,
         });
         let placed = Placed {
-            frame: obj.frame,
+            frame: pose.frame(obj),
             offset: (0.0, 0.0),
             scale: (1.0, 1.0),
             rotation_deg: finite_or_zero(obj.rotation),
@@ -623,10 +631,11 @@ fn placed_object<'s>(
     id: &str,
 ) -> Option<(&'s Object, Placed)> {
     let (obj, owner) = slide.object(id)?;
+    let frame = pose.frame(obj);
     if owner != layer_id
         || obj.panel.is_some()
         || matches!(obj.kind, ObjectKind::Spotlight { .. })
-        || !usable(obj.frame)
+        || !usable(frame)
         || pose.hidden(obj)
     {
         return None;
@@ -635,7 +644,7 @@ fn placed_object<'s>(
     Some((
         obj,
         Placed {
-            frame: obj.frame,
+            frame,
             offset: s.offset,
             scale: s.scale,
             rotation_deg: finite_or_zero(obj.rotation) + s.rotation_deg,

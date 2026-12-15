@@ -114,7 +114,7 @@ impl<'c> Player<'c> {
             );
             return;
         }
-        let frame = object.frame;
+        let frame = self.effective_object_frame(object);
         if !frame.x.is_finite()
             || !frame.y.is_finite()
             || !frame.w.is_finite()
@@ -173,7 +173,7 @@ impl<'c> Player<'c> {
             );
             return;
         }
-        let target_frame = target_object.frame;
+        let target_frame = self.effective_object_frame(target_object);
         if !target_frame.x.is_finite()
             || !target_frame.y.is_finite()
             || !target_frame.w.is_finite()
@@ -314,7 +314,7 @@ impl<'c> Player<'c> {
             warn(out, "drop coordinates must be finite");
             return;
         }
-        let frame = obj.frame;
+        let frame = self.effective_object_frame(obj);
         if !frame.x.is_finite()
             || !frame.y.is_finite()
             || !frame.w.is_finite()

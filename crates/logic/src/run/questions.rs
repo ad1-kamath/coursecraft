@@ -270,7 +270,13 @@ impl<'c> Player<'c> {
             warn(out, "hotspot image is not on screen");
             return;
         };
-        if !point_in_sampled_frame(object.frame, sample.offset, sample.scale, x, y) {
+        if !point_in_sampled_frame(
+            self.effective_object_frame(object),
+            sample.offset,
+            sample.scale,
+            x,
+            y,
+        ) {
             warn(out, "click is outside the hotspot image");
             return;
         }
