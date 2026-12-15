@@ -329,7 +329,6 @@ pub fn focus_order_candidates(slide: &Slide) -> Vec<FocusCandidate> {
         match &trigger.when {
             coursecraft_course::Event::Click { object }
             | coursecraft_course::Event::DoubleClick { object }
-            | coursecraft_course::Event::ClickOutside { object }
             | coursecraft_course::Event::HoverStart { object, .. }
             | coursecraft_course::Event::HoverEnd { object } => {
                 pointer.insert(object.as_str());

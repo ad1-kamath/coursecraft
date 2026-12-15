@@ -235,7 +235,19 @@ fn m94_t3_logic_guard_warns_double_click_only_and_clears_with_click_or_key() {
 
 #[test]
 fn m94_t3_logic_guard_allows_dialog_layer_click_outside_escape() {
-    let course = course_with(
+    let modal_trap_warnings = |course: &Course| -> Vec<_> {
+        course
+            .validate()
+            .into_iter()
+            .filter(|i| {
+                i.severity == Severity::Warning
+                    && i.message
+                        .contains("blocks clicks on the slide and has no way to close or leave")
+            })
+            .collect()
+    };
+
+    let mut course = course_with(
         json!([]),
         json!({
             "id": "s1",
@@ -250,39 +262,69 @@ fn m94_t3_logic_guard_allows_dialog_layer_click_outside_escape() {
                 {
                     "when": { "event": "click", "object": "open_btn" },
                     "action": { "action": "show_layer", "layer": "dlg" }
-                },
-                {
-                    "when": { "event": "click", "object": "open_btn" },
-                    "action": { "action": "complete_course", "status": "completed" }
                 }
             ],
             "layers": [{
                 "id": "dlg",
-                "name": "Dialog",
+                "name": "Modal Overlay",
                 "duration_ms": 5000,
-                "presentation": "dialog",
-                "dialog_label": "dlg_title",
+                "prevent_base_clicks": true,
                 "objects": [{
                     "id": "dlg_title",
                     "kind": { "type": "text", "text": "Hello" },
                     "frame": { "x": 100, "y": 100, "w": 200, "h": 40 }
                 }],
-                "triggers": [{
-                    "when": { "event": "click_outside", "object": "dlg_title" },
-                    "action": { "action": "hide_layer" }
-                }]
+                "triggers": []
             }]
         }),
     );
 
-    let warnings: Vec<_> = course
-        .validate()
-        .into_iter()
-        .filter(|i| i.severity == Severity::Warning && i.message.contains("trap"))
-        .collect();
+    // Without any escape trigger, the modal overlay must be flagged as a trap.
+    let warnings = modal_trap_warnings(&course);
+    assert_eq!(
+        warnings.len(),
+        1,
+        "modal layer without escape trigger should warn: {warnings:?}"
+    );
+
+    // A slide-level ClickOutside targeting a base-layer object is blocked while modal,
+    // so the modal-trap warning must still fire.
+    course.scenes[0].slides[0].triggers.push(
+        serde_json::from_value(json!({
+            "when": { "event": "click_outside", "object": "open_btn" },
+            "action": { "action": "hide_layer", "layer": "dlg" }
+        }))
+        .unwrap(),
+    );
+    let warnings = modal_trap_warnings(&course);
+    assert_eq!(
+        warnings.len(),
+        1,
+        "ClickOutside on a base-layer object should not escape a modal layer: {warnings:?}"
+    );
+
+    // A slide-level ClickOutside targeting an object on the modal layer escapes the trap.
+    course.scenes[0].slides[0].triggers[1] = serde_json::from_value(json!({
+        "when": { "event": "click_outside", "object": "dlg_title" },
+        "action": { "action": "hide_layer", "layer": "dlg" }
+    }))
+    .unwrap();
+    let warnings = modal_trap_warnings(&course);
     assert!(
         warnings.is_empty(),
-        "dialog layer with ClickOutside hide_layer should not be flagged as modal trap: {warnings:?}"
+        "modal layer with slide-level ClickOutside hide_layer on layer object should not warn: {warnings:?}"
+    );
+
+    // A slide-level DoubleClick targeting an object on the modal layer also escapes the trap.
+    course.scenes[0].slides[0].triggers[1] = serde_json::from_value(json!({
+        "when": { "event": "double_click", "object": "dlg_title" },
+        "action": { "action": "hide_layer", "layer": "dlg" }
+    }))
+    .unwrap();
+    let warnings = modal_trap_warnings(&course);
+    assert!(
+        warnings.is_empty(),
+        "modal layer with slide-level DoubleClick hide_layer on layer object should not warn: {warnings:?}"
     );
 }
 

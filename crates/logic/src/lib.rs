@@ -3610,6 +3610,8 @@ mod m92b_motion_tests;
 #[cfg(test)]
 mod m94_t2_hover_restore_tests;
 #[cfg(test)]
+mod m94_t3_focus_tests;
+#[cfg(test)]
 mod m96_drag_over_tests;
 #[cfg(test)]
 mod m96_tests;

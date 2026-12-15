@@ -119,6 +119,8 @@ mod m93_state_frame_tests;
 #[cfg(test)]
 mod m93_state_text_tests;
 #[cfg(test)]
+mod m94_t3_focus_tests;
+#[cfg(test)]
 mod m96_drag_over_render_tests;
 #[cfg(test)]
 mod m97_dialog_focus_access_tests;
