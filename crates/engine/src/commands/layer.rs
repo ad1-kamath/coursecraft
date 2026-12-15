@@ -110,6 +110,9 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
         let mut deduped = Vec::with_capacity(ids.len());
         for id in ids {
             let id = text(C, id, "hidden_base_objects")?;
+            if id.trim().is_empty() {
+                return Err(bad(C, "hidden_base_objects entry is empty"));
+            }
             if seen.insert(id.clone()) {
                 deduped.push(id);
             }
@@ -433,12 +436,19 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
         || copy.triggers.len() > 1000
         || copy.groups.len() > 500
         || copy.cue_points.len() > 500
+        || copy.hidden_base_objects.len() > 500
     {
         return Err(bad(C, "clipboard payload is too large"));
     }
     copy.name = text(C, copy.name, "layer.name")?;
     if copy.name.trim().is_empty() {
         return Err(bad(C, "layer.name is empty"));
+    }
+    for id in &copy.hidden_base_objects {
+        let id = text(C, id.clone(), "layer.hidden_base_objects")?;
+        if id.trim().is_empty() {
+            return Err(bad(C, "layer.hidden_base_objects entry is empty"));
+        }
     }
     if copy.duration_ms > MAX_DURATION_MS {
         return Err(bad(C, "duration_ms exceeds maximum"));
