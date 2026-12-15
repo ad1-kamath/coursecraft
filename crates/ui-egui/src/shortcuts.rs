@@ -624,8 +624,8 @@ impl Editor {
     /// Nudge every selected object by `(dx, dy)` as one undo step.
     pub fn nudge_selection(&mut self, dx: f32, dy: f32) {
         if let Some(session) = self.editing_custom_state().cloned() {
-            if let Some(extra_id) = session.selected_extra
-                && let Some(frame) = self
+            if let Some(extra_id) = session.selected_extra {
+                if let Some(frame) = self
                     .session
                     .course
                     .slide(&session.slide_id)
@@ -633,23 +633,52 @@ impl Editor {
                     .and_then(|(o, _)| o.states.iter().find(|st| st.name == session.state_name))
                     .and_then(|st| st.extras.iter().find(|ex| ex.id == extra_id))
                     .map(|ex| ex.frame)
+                {
+                    let nx = frame.x + dx;
+                    let ny = frame.y + dy;
+                    if nx.is_finite() && ny.is_finite() {
+                        self.run(
+                            "object.state_update_extra",
+                            serde_json::json!({
+                                "slide": session.slide_id,
+                                "object": session.object_id,
+                                "state": session.state_name,
+                                "extra": extra_id,
+                                "patch": {
+                                    "frame": {
+                                        "x": nx,
+                                        "y": ny,
+                                        "w": frame.w,
+                                        "h": frame.h,
+                                    }
+                                }
+                            }),
+                        );
+                    }
+                }
+            } else if let Some((obj, _)) = self
+                .session
+                .course
+                .slide(&session.slide_id)
+                .and_then(|s| s.object(&session.object_id))
+                && !obj.locked
             {
-                let nx = frame.x + dx;
-                let ny = frame.y + dy;
-                if nx.is_finite() && ny.is_finite() {
+                let base = obj.resolved_frame(&session.state_name);
+                let nx = base.x + dx;
+                let ny = base.y + dy;
+                if nx.is_finite() && ny.is_finite() && base.w.is_finite() && base.h.is_finite() {
                     self.run(
-                        "object.state_update_extra",
+                        "object.patch_state",
                         serde_json::json!({
                             "slide": session.slide_id,
                             "object": session.object_id,
-                            "state": session.state_name,
-                            "extra": extra_id,
+                            "name": session.state_name,
                             "patch": {
                                 "frame": {
                                     "x": nx,
                                     "y": ny,
-                                    "w": frame.w,
-                                    "h": frame.h,
+                                    "w": base.w,
+                                    "h": base.h,
                                 }
                             }
                         }),

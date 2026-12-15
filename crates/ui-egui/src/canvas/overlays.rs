@@ -945,8 +945,7 @@ pub(super) fn draw_handles_and_outline(
             painter.circle_stroke(handle, 6.0, Stroke::new(1.5, accent_color));
         }
 
-        if !editor.is_editing_custom_state()
-            && editor.ui.canvas_drag.is_none()
+        if editor.ui.canvas_drag.is_none()
             && editor.ui.placement_tool.is_none()
             && editor.ui.format_painter.is_none()
             && let Some(pos) = current_pointer
@@ -963,20 +962,18 @@ pub(super) fn draw_handles_and_outline(
             }
         }
 
-        if !editor.is_editing_custom_state() {
-            for (h, c) in centers {
-                if handle_on_line(h, handle_frame) {
-                    continue;
-                }
-                let handle_rect = Rect::from_center_size(c, vec2(handle_size, handle_size));
-                painter.rect_filled(handle_rect, CornerRadius::ZERO, Color32::WHITE);
-                painter.rect_stroke(
-                    handle_rect,
-                    CornerRadius::ZERO,
-                    Stroke::new(1.0, accent_color),
-                    StrokeKind::Middle,
-                );
+        for (h, c) in centers {
+            if handle_on_line(h, handle_frame) {
+                continue;
             }
+            let handle_rect = Rect::from_center_size(c, vec2(handle_size, handle_size));
+            painter.rect_filled(handle_rect, CornerRadius::ZERO, Color32::WHITE);
+            painter.rect_stroke(
+                handle_rect,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, accent_color),
+                StrokeKind::Middle,
+            );
         }
     }
 

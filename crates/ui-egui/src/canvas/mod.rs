@@ -12,6 +12,8 @@ pub use drag_handles::{CanvasDrag, DragOp, PlacementDrag, ResizeHandle};
 pub(crate) use drag_handles::{CropDrag, CropXform, apply_rotate_preview, place_media_now};
 #[cfg(test)]
 pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
+#[cfg(test)]
+pub(crate) use hit_test::world_to_extra_frame;
 #[allow(unused_imports)]
 pub(crate) use hit_test::{
     HANDLE_HIT_PX, handle_cursor, pick_state_extra, settle_fresh_placeholder,

@@ -419,16 +419,11 @@ pub(crate) fn state_extra_world_geometry(
     state_name: &str,
     extra: &coursecraft_course::StateExtra,
 ) -> (Rect, f32) {
-    let parent_rect = Rect::from_min_size(
-        pos2(parent.frame.x, parent.frame.y),
-        vec2(parent.frame.w, parent.frame.h),
-    );
+    let pf = parent.resolved_frame(state_name);
+    let parent_rect = Rect::from_min_size(pos2(pf.x, pf.y), vec2(pf.w, pf.h));
     let (parent_rot, parent_flip_h, parent_flip_v) = resolved_parent_transform(parent, state_name);
     let unrotated = Rect::from_min_size(
-        pos2(
-            parent.frame.x + extra.frame.x,
-            parent.frame.y + extra.frame.y,
-        ),
+        pos2(pf.x + extra.frame.x, pf.y + extra.frame.y),
         vec2(extra.frame.w.max(1.0), extra.frame.h.max(1.0)),
     );
     let parent_center = parent_rect.center();
@@ -449,15 +444,13 @@ pub(crate) fn state_extra_world_geometry(
     (world_rect, world_rot)
 }
 
-pub(super) fn world_to_extra_frame(
+pub(crate) fn world_to_extra_frame(
     parent: &Object,
     state_name: &str,
     world_rect: Rect,
 ) -> coursecraft_course::Rect {
-    let parent_center = pos2(
-        parent.frame.x + parent.frame.w * 0.5,
-        parent.frame.y + parent.frame.h * 0.5,
-    );
+    let pf = parent.resolved_frame(state_name);
+    let parent_center = pos2(pf.x + pf.w * 0.5, pf.y + pf.h * 0.5);
     let (parent_rot, parent_flip_h, parent_flip_v) = resolved_parent_transform(parent, state_name);
     let unflipped = flip_point_2d(
         world_rect.center(),
@@ -469,8 +462,8 @@ pub(super) fn world_to_extra_frame(
     let w = world_rect.width().round().max(1.0);
     let h = world_rect.height().round().max(1.0);
     coursecraft_course::Rect {
-        x: (unrotated_center.x - w * 0.5 - parent.frame.x).round(),
-        y: (unrotated_center.y - h * 0.5 - parent.frame.y).round(),
+        x: (unrotated_center.x - w * 0.5 - pf.x).round(),
+        y: (unrotated_center.y - h * 0.5 - pf.y).round(),
         w,
         h,
     }

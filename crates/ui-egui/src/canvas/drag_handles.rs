@@ -195,6 +195,32 @@ fn resize_frame_rotated(
     Rect::from_min_size(raw.min + correction, raw.size())
 }
 
+fn custom_state_frame_and_scale(
+    editor: &Editor,
+    session: &crate::ui_state::StateEditSession,
+) -> Option<(Rect, f32)> {
+    let slide = editor.session.course.slide(&session.slide_id)?;
+    let (obj, _) = slide.object(&session.object_id)?;
+    let rf = obj.resolved_frame(&session.state_name);
+    let scale = obj
+        .states
+        .iter()
+        .find(|s| s.name == session.state_name)
+        .and_then(|s| s.scale)
+        .map_or(1.0, coursecraft_course::clamp_state_scale);
+    Some((
+        Rect::from_min_size(pos2(rf.x, rf.y), vec2(rf.w, rf.h)),
+        scale,
+    ))
+}
+
+fn scale_rect_around_center(rect: Rect, scale: f32) -> Rect {
+    if (scale - 1.0).abs() <= f32::EPSILON {
+        return rect;
+    }
+    Rect::from_center_size(rect.center(), rect.size() * scale)
+}
+
 pub(super) fn compute_drag_frame(
     drag: &CanvasDrag,
     curr_screen: Pos2,
@@ -1161,6 +1187,40 @@ pub(super) fn start_drag_if_pressed(
                     orig_frame: item.rect,
                     start_screen: start_pos,
                     frames: Vec::new(),
+                    alt_duplicate: false,
+                });
+                return;
+            }
+            let unscaled_state_frame = custom_state_frame_and_scale(editor, &session)
+                .map_or(item.rect, |(frame, _)| frame);
+            for (h, c) in rotated_handle_centers(screen_rect, item.rotation) {
+                if handle_on_line(h, unscaled_state_frame) {
+                    continue;
+                }
+                if Rect::from_center_size(c, vec2(HANDLE_HIT_PX, HANDLE_HIT_PX)).contains(start_pos)
+                {
+                    editor.ui.canvas_drag = Some(CanvasDrag {
+                        op: DragOp::Resize {
+                            handle: h,
+                            rotation: item.rotation,
+                        },
+                        object_id: session.object_id.clone(),
+                        orig_frame: unscaled_state_frame,
+                        start_screen: start_pos,
+                        frames: vec![(session.object_id.clone(), unscaled_state_frame)],
+                        alt_duplicate: false,
+                    });
+                    return;
+                }
+            }
+            let slide_pos = t.to_slide_pos(start_pos);
+            if finite_pos(slide_pos) && coursecraft_render::item_hit_test(item, slide_pos) {
+                editor.ui.canvas_drag = Some(CanvasDrag {
+                    op: DragOp::Move,
+                    object_id: session.object_id.clone(),
+                    orig_frame: unscaled_state_frame,
+                    start_screen: start_pos,
+                    frames: vec![(session.object_id.clone(), unscaled_state_frame)],
                     alt_duplicate: false,
                 });
             }
@@ -2273,13 +2333,37 @@ pub(super) fn process_active_drag(
         return;
     }
 
+    let custom_state_session = editor
+        .editing_custom_state()
+        .cloned()
+        .filter(|s| s.selected_extra.is_none());
+    let custom_state_scale = custom_state_session
+        .as_ref()
+        .and_then(|s| custom_state_frame_and_scale(editor, s))
+        .map_or(1.0, |(_, sc)| sc);
     let scale = t.scale();
     let is_resize = matches!(drag.op, DragOp::Resize { .. });
     let mut resize_bbox: Option<Rect> = None;
     let mut preview_frames: Vec<(String, Rect)> = if !is_move {
         drag.frames.clone()
     } else if is_resize {
-        let new_bbox = compute_drag_frame(&drag, curr_screen, shift_held, scale);
+        let new_bbox =
+            if custom_state_session.is_some() && (custom_state_scale - 1.0).abs() > f32::EPSILON {
+                let visual_drag = CanvasDrag {
+                    orig_frame: scale_rect_around_center(drag.orig_frame, custom_state_scale),
+                    ..drag.clone()
+                };
+                let new_visual = compute_drag_frame(&visual_drag, curr_screen, shift_held, scale);
+                let uw = (new_visual.width() / custom_state_scale).max(4.0);
+                let uh = (new_visual.height() / custom_state_scale).max(4.0);
+                if uw.is_finite() && uh.is_finite() && new_visual.center().is_finite() {
+                    Rect::from_center_size(new_visual.center(), vec2(uw, uh))
+                } else {
+                    drag.orig_frame
+                }
+            } else {
+                compute_drag_frame(&drag, curr_screen, shift_held, scale)
+            };
         resize_bbox = Some(new_bbox);
         scale_frames(drag.orig_frame, new_bbox, &drag.frames)
     } else {
@@ -2442,7 +2526,37 @@ pub(super) fn process_active_drag(
 
         if is_move {
             let slide = editor.selection.slide.clone();
-            if drag.alt_duplicate && matches!(drag.op, DragOp::Move) {
+            if let Some(session) = custom_state_session {
+                for ((id, orig), (_, preview)) in drag.frames.iter().zip(&preview_frames) {
+                    if id != &session.object_id {
+                        continue;
+                    }
+                    let fx = preview.min.x.round();
+                    let fy = preview.min.y.round();
+                    let fw = preview.width().round().max(1.0);
+                    let fh = preview.height().round().max(1.0);
+                    if !fx.is_finite() || !fy.is_finite() || !fw.is_finite() || !fh.is_finite() {
+                        continue;
+                    }
+                    if fx != orig.min.x
+                        || fy != orig.min.y
+                        || fw != orig.width()
+                        || fh != orig.height()
+                    {
+                        editor.run(
+                            "object.patch_state",
+                            serde_json::json!({
+                                "slide": session.slide_id,
+                                "object": session.object_id,
+                                "name": session.state_name,
+                                "patch": {
+                                    "frame": { "x": fx, "y": fy, "w": fw, "h": fh }
+                                }
+                            }),
+                        );
+                    }
+                }
+            } else if drag.alt_duplicate && matches!(drag.op, DragOp::Move) {
                 if let Some(((_, orig), (_, preview))) =
                     drag.frames.iter().zip(&preview_frames).next()
                 {
@@ -2506,10 +2620,28 @@ pub(super) fn process_active_drag(
             }
         }
     } else if is_move && !drag.alt_duplicate {
+        let custom_active = custom_state_session.is_some();
+        let orig_visual_min = if custom_active {
+            scale_rect_around_center(drag.orig_frame, custom_state_scale).min
+        } else {
+            drag.orig_frame.min
+        };
         for (id, preview) in &preview_frames {
+            let visual_preview = if custom_active {
+                scale_rect_around_center(*preview, custom_state_scale)
+            } else {
+                *preview
+            };
+            let delta = visual_preview.min - orig_visual_min;
             for it in items.iter_mut() {
                 if it.hit == Hit::Object(id.clone()) {
-                    it.rect = *preview;
+                    if it.is_state_extra {
+                        if custom_active {
+                            it.rect = it.rect.translate(delta);
+                        }
+                    } else {
+                        it.rect = visual_preview;
+                    }
                 }
             }
         }

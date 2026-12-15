@@ -2142,3 +2142,248 @@ fn m93_t3_states_header_reachable_at_three_window_sizes() {
         "Initial combo ({combo_rect:?}) must not collide with collapse button ({collapse_rect:?})"
     );
 }
+
+fn m93_t4_course() -> Course {
+    Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t4",
+            "title": "M93 T4",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "btn1",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 80.0 },
+                            "kind": {
+                                "type": "button",
+                                "label": "Click",
+                                "fill": "#1166CC"
+                            },
+                            "states": [
+                                {
+                                    "name": "hover",
+                                    "fill": "#2277DD",
+                                    "extras": [
+                                        {
+                                            "id": "ex1",
+                                            "frame": { "x": 10.0, "y": 20.0, "w": 30.0, "h": 15.0 },
+                                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" }
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid t4 course")
+}
+
+fn m93_t4_slide_to_screen(h: &mut TestHarness, x: f32, y: f32) -> egui::Pos2 {
+    if h.editor.ui.last_slide_rect.is_none() {
+        h.idle_frame();
+    }
+    let slide_rect = h.editor.ui.last_slide_rect.expect("slide_rect");
+    let scale = slide_rect.width() / h.editor.session.course.slide_size.w as f32;
+    egui::pos2(slide_rect.min.x + x * scale, slide_rect.min.y + y * scale)
+}
+
+#[test]
+fn m93_t4_canvas_drag_move_custom_state_writes_state_frame_and_undoes() {
+    let mut h = TestHarness::new(m93_t4_course());
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    h.idle_frame();
+
+    let start = m93_t4_slide_to_screen(&mut h, 200.0, 140.0);
+    let end = m93_t4_slide_to_screen(&mut h, 250.0, 170.0);
+    h.drag_by(start, end - start, 6, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(obj.frame.x, 100.0);
+    assert_eq!(obj.frame.y, 100.0);
+    assert_eq!(obj.frame.w, 200.0);
+    assert_eq!(obj.frame.h, 80.0);
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    let hover_frame = hover.frame.expect("hover.frame set after drag");
+    assert_eq!(hover_frame.x, 150.0);
+    assert_eq!(hover_frame.y, 130.0);
+    assert_eq!(hover_frame.w, 200.0);
+    assert_eq!(hover_frame.h, 80.0);
+
+    assert!(h.editor.session.undo().is_ok());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    assert_eq!(hover.frame, None, "one undo clears hover.frame");
+}
+
+#[test]
+fn m93_t4_canvas_resize_handle_custom_state_writes_state_frame_and_undoes() {
+    let mut h = TestHarness::new(m93_t4_course());
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    h.idle_frame();
+
+    // Bottom-right corner of btn1 is (300, 180).
+    let start = m93_t4_slide_to_screen(&mut h, 300.0, 180.0);
+    let end = m93_t4_slide_to_screen(&mut h, 360.0, 220.0);
+    h.drag_by(start, end - start, 6, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(obj.frame.w, 200.0);
+    assert_eq!(obj.frame.h, 80.0);
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    let hover_frame = hover.frame.expect("hover.frame set after resize");
+    assert_eq!(hover_frame.x, 100.0);
+    assert_eq!(hover_frame.y, 100.0);
+    assert_eq!(hover_frame.w, 260.0);
+    assert_eq!(hover_frame.h, 120.0);
+
+    assert!(h.editor.session.undo().is_ok());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    assert_eq!(hover.frame, None, "one undo restores hover.frame");
+}
+
+#[test]
+fn m93_t4_arrow_nudge_custom_state_vs_normal() {
+    let mut h = TestHarness::new(m93_t4_course());
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.editor.nudge_selection(10.0, 5.0);
+
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(obj.frame.x, 100.0);
+    assert_eq!(obj.frame.y, 100.0);
+    let hover_frame = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .and_then(|s| s.frame)
+        .expect("hover.frame after nudge");
+    assert_eq!(hover_frame.x, 110.0);
+    assert_eq!(hover_frame.y, 105.0);
+
+    assert!(h.editor.session.undo().is_ok());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(
+        obj.states
+            .iter()
+            .find(|s| s.name == "hover")
+            .and_then(|s| s.frame),
+        None
+    );
+
+    h.editor.enter_edit_state("s1", "btn1", "normal");
+    h.editor.nudge_selection(10.0, 5.0);
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(obj.frame.x, 110.0);
+    assert_eq!(obj.frame.y, 105.0);
+    assert_eq!(
+        obj.states
+            .iter()
+            .find(|s| s.name == "hover")
+            .and_then(|s| s.frame),
+        None
+    );
+}
+
+#[test]
+fn m93_t4_state_extra_geometry_tracks_state_frame_in_editor() {
+    let mut course = m93_t4_course();
+    let obj = &mut course.scenes[0].slides[0].objects[0];
+    obj.states[0].frame = Some(coursecraft_course::Rect {
+        x: 400.0,
+        y: 250.0,
+        w: 220.0,
+        h: 90.0,
+    });
+    let extra = &obj.states[0].extras[0];
+    let (world_rect, world_rot) = crate::canvas::state_extra_world_geometry(obj, "hover", extra);
+    assert_eq!(world_rot, 0.0);
+    assert_eq!(world_rect.min.x, 410.0);
+    assert_eq!(world_rect.min.y, 270.0);
+    assert_eq!(world_rect.width(), 30.0);
+    assert_eq!(world_rect.height(), 15.0);
+
+    let roundtrip = crate::canvas::world_to_extra_frame(obj, "hover", world_rect);
+    assert_eq!(roundtrip.x, 10.0);
+    assert_eq!(roundtrip.y, 20.0);
+    assert_eq!(roundtrip.w, 30.0);
+    assert_eq!(roundtrip.h, 15.0);
+}
