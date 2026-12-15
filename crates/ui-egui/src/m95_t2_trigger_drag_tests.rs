@@ -3,7 +3,7 @@
 use crate::BottomTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Action, Course, Trigger};
-use egui::{Event, Modifiers, PointerButton, Pos2, Vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Vec2};
 
 fn course_with_owners() -> Course {
     serde_json::from_value(serde_json::json!({
@@ -409,6 +409,260 @@ fn m95_t2_move_up_down_buttons_move_multi_selection_in_one_undo() {
     );
 
     // One undo restores [pause, resume, hidden, normal].
+    assert!(h.editor.session.undo().is_ok());
+    let s1 = h.editor.session.course.slide("s1").expect("s1");
+    assert_eq!(
+        action_tags(&s1.triggers),
+        vec!["pause", "resume", "hidden", "normal"]
+    );
+}
+
+#[test]
+fn m95_t2_scrolled_off_row_does_not_capture_drag_above_list() {
+    let mut course = course_with_owners();
+    // Add enough triggers so the Triggers list scrolls at 1280x720.
+    {
+        let s1 = course.slide_mut("s1").expect("s1");
+        let base = s1.triggers[0].clone();
+        for _ in 0..10 {
+            s1.triggers.push(base.clone());
+        }
+    }
+    let mut h = TestHarness::new_with_size(course, (1280.0, 720.0));
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.layer = None;
+    h.editor.selection.object = None;
+    h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.idle_frame();
+    h.idle_frame();
+
+    let list_rect = h.editor.ui.triggers.list_rect.expect("list_rect");
+    // Scroll down until row 0's unclipped rect lies above the visible scroll area.
+    h.scroll_over(list_rect.center(), -80.0);
+    h.idle_frame();
+    let r0 = h.editor.ui.triggers.row_rects[&0];
+    let list_rect = h.editor.ui.triggers.list_rect.expect("list_rect");
+    assert!(
+        r0.center().y < list_rect.min.y,
+        "expected row 0 ({r0:?}) to be scrolled above list_rect ({list_rect:?})"
+    );
+
+    let rev_before = h.editor.session.revision;
+    let before_tags = action_tags(&h.editor.session.course.slide("s1").expect("s1").triggers);
+
+    let hidden_pos = Pos2::new(r0.min.x + 80.0, r0.center().y);
+    h.frame(vec![Event::PointerMoved(hidden_pos)]);
+    h.frame(vec![Event::PointerButton {
+        pos: hidden_pos,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        h.editor.ui.triggers.active_row_drag.is_none(),
+        "scrolled-off row must not capture a press above the scroll clip rect"
+    );
+    let inside_pos = list_rect.center();
+    h.frame(vec![Event::PointerMoved(inside_pos)]);
+    h.frame(vec![Event::PointerButton {
+        pos: inside_pos,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.idle_frame();
+
+    assert!(h.editor.ui.triggers.active_row_drag.is_none());
+    assert_eq!(h.editor.session.revision, rev_before);
+    assert_eq!(
+        action_tags(&h.editor.session.course.slide("s1").expect("s1").triggers),
+        before_tags
+    );
+}
+
+#[test]
+fn m95_t2_same_frame_release_uses_release_pointer_and_tab_switch_cancels() {
+    let mut h = harness();
+    let list_rect = h.editor.ui.triggers.list_rect.expect("list_rect");
+    let rev_before = h.editor.session.revision;
+
+    // 1. Move outside list_rect and release in the SAME frame -> must cancel, not commit.
+    let p0 = row_drag_pos(&h, 0);
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let inside_drag = Pos2::new(p0.x, r2.center().y + 2.0);
+    h.frame(vec![Event::PointerMoved(p0)]);
+    h.frame(vec![Event::PointerButton {
+        pos: p0,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    let shapes = h.frame_shapes(vec![Event::PointerMoved(inside_drag)]);
+    let drag = h
+        .editor
+        .ui
+        .triggers
+        .active_row_drag
+        .as_ref()
+        .expect("active drag");
+    assert!(drag.moved && drag.over_list);
+    let accent = coursecraft_render::palette(&h.ctx).accent;
+    let has_clipped_drop_line = shapes.iter().any(|cs| {
+        let clipped_to_list = cs.clip_rect.min.y >= list_rect.min.y - 0.5
+            && cs.clip_rect.max.y <= list_rect.max.y + 0.5;
+        let matches_line = matches!(
+            &cs.shape,
+            egui::epaint::Shape::LineSegment { stroke, .. }
+                if (stroke.width - 2.0).abs() < 0.01 && stroke.color == accent
+        );
+        clipped_to_list && matches_line
+    });
+    assert!(
+        has_clipped_drop_line,
+        "drop line must be painted clipped to list_rect"
+    );
+
+    let outside_pos = Pos2::new(p0.x, list_rect.min.y - 120.0);
+    h.frame(vec![
+        Event::PointerMoved(outside_pos),
+        Event::PointerButton {
+            pos: outside_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    h.idle_frame();
+    assert!(h.editor.ui.triggers.active_row_drag.is_none());
+    assert_eq!(h.editor.session.revision, rev_before);
+    assert_eq!(
+        action_tags(&h.editor.session.course.slide("s1").expect("s1").triggers),
+        vec!["pause", "resume", "hidden", "normal"]
+    );
+
+    // 2. Cross threshold into slot 3 and release in the SAME frame -> commits to release slot.
+    let p0 = row_drag_pos(&h, 0);
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let release_slot_pos = Pos2::new(p0.x, r2.center().y + 2.0);
+    h.frame(vec![Event::PointerMoved(p0)]);
+    h.frame(vec![Event::PointerButton {
+        pos: p0,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.frame(vec![
+        Event::PointerMoved(release_slot_pos),
+        Event::PointerButton {
+            pos: release_slot_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    h.idle_frame();
+    assert_eq!(
+        action_tags(&h.editor.session.course.slide("s1").expect("s1").triggers),
+        vec!["resume", "hidden", "pause", "normal"]
+    );
+
+    // 3. Hiding the Triggers tab mid-drag and releasing elsewhere cancels cleanly on return.
+    let rev_mid = h.editor.session.revision;
+    let p0 = row_drag_pos(&h, 0);
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let inside_drag = Pos2::new(p0.x, r2.center().y + 2.0);
+    h.frame(vec![Event::PointerMoved(p0)]);
+    h.frame(vec![Event::PointerButton {
+        pos: p0,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.frame(vec![Event::PointerMoved(inside_drag)]);
+    assert!(
+        h.editor
+            .ui
+            .triggers
+            .active_row_drag
+            .as_ref()
+            .is_some_and(|d| d.moved && d.over_list)
+    );
+    h.editor.ui.bottom_tab = BottomTab::Timeline;
+    h.frame(vec![Event::PointerButton {
+        pos: inside_drag,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.idle_frame();
+    h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.idle_frame();
+    assert!(h.editor.ui.triggers.active_row_drag.is_none());
+    assert_eq!(h.editor.session.revision, rev_mid);
+    assert_eq!(
+        action_tags(&h.editor.session.course.slide("s1").expect("s1").triggers),
+        vec!["resume", "hidden", "pause", "normal"]
+    );
+}
+
+#[test]
+fn m95_t2_keyboard_multi_select_shows_move_buttons_and_moves_in_one_undo() {
+    let mut h = harness();
+    // Keep the pointer well away from the triggers list (no hover).
+    h.frame(vec![Event::PointerMoved(Pos2::new(5.0, 5.0))]);
+    h.idle_frame();
+
+    let row0_id = h.editor.ui.triggers.row_ids[&0];
+    h.ctx.memory_mut(|m| m.request_focus(row0_id));
+    h.idle_frame();
+
+    h.press(Key::ArrowDown, Modifiers::NONE);
+    h.idle_frame();
+    h.press(Key::ArrowDown, Modifiers::SHIFT);
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor
+            .ui
+            .triggers
+            .selected_rows
+            .iter()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert_eq!(h.editor.ui.triggers.selection_cursor, Some(2));
+
+    let r2 = h.editor.ui.triggers.row_rects[&2];
+    let up_glyph = coursecraft_render::Icon::ArrowUp.codepoint().to_string();
+    let down_glyph = coursecraft_render::Icon::ArrowDown.codepoint().to_string();
+    let up_pos = h
+        .find_text_in(&up_glyph, r2)
+        .expect("Move Up icon must be visible on cursor row during keyboard multi-selection");
+    assert!(
+        h.find_text_in(&down_glyph, r2).is_some(),
+        "Move Down icon must be visible on cursor row during keyboard multi-selection"
+    );
+
+    h.click_at(up_pos);
+    h.idle_frame();
+
+    let s1 = h.editor.session.course.slide("s1").expect("s1");
+    assert_eq!(
+        action_tags(&s1.triggers),
+        vec!["resume", "hidden", "pause", "normal"]
+    );
+    assert_eq!(
+        h.editor
+            .ui
+            .triggers
+            .selected_rows
+            .iter()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+
     assert!(h.editor.session.undo().is_ok());
     let s1 = h.editor.session.course.slide("s1").expect("s1");
     assert_eq!(

@@ -2210,7 +2210,8 @@ fn maybe_start_trigger_row_drag(
     let Some(pointer_pos) = ui.input(|i| i.pointer.interact_pos()) else {
         return;
     };
-    if !interact_rect.contains(pointer_pos) || !crate::widgets::pointer_reaches(ui, pointer_pos) {
+    let visible_rect = ui.clip_rect().intersect(interact_rect);
+    if !visible_rect.contains(pointer_pos) || !crate::widgets::pointer_reaches(ui, pointer_pos) {
         return;
     }
     let dragged: Vec<usize> = if triggers_state.selected_rows.contains(&idx) {
@@ -2243,54 +2244,63 @@ fn handle_trigger_row_drag(
     if drag.owner_key != owner_key || form_open {
         return None;
     }
-    let down = ui.input(|i| i.pointer.primary_down());
-    let pointer = ui.input(|i| i.pointer.interact_pos());
+    let (down, released, pointer) = ui.input(|i| {
+        (
+            i.pointer.primary_down(),
+            i.pointer.primary_released(),
+            i.pointer.interact_pos(),
+        )
+    });
     let display = &triggers_state.last_display_order;
-    if down {
-        if let Some(pointer_pos) = pointer {
-            if (pointer_pos.y - drag.start_pointer_y).abs() >= 4.0 {
-                drag.moved = true;
+    let hit_rect = list_rect.expand2(egui::vec2(0.0, 12.0)).intersect(tab_rect);
+    if let Some(pointer_pos) = pointer {
+        if (pointer_pos.y - drag.start_pointer_y).abs() >= 4.0 {
+            drag.moved = true;
+        }
+        if drag.moved {
+            drag.over_list = hit_rect.contains(pointer_pos);
+            if drag.over_list && !display.is_empty() {
+                drag.target_slot = display
+                    .iter()
+                    .position(|idx| {
+                        triggers_state
+                            .row_rects
+                            .get(idx)
+                            .is_some_and(|r| r.center().y > pointer_pos.y)
+                    })
+                    .unwrap_or(display.len());
             }
-            if drag.moved {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                let hit_rect = list_rect.expand2(egui::vec2(0.0, 12.0)).intersect(tab_rect);
-                drag.over_list = hit_rect.contains(pointer_pos);
-                if drag.over_list && !display.is_empty() {
-                    drag.target_slot = display
-                        .iter()
-                        .position(|idx| {
-                            triggers_state
-                                .row_rects
-                                .get(idx)
-                                .is_some_and(|r| r.center().y > pointer_pos.y)
-                        })
-                        .unwrap_or(display.len());
-                    let drop_y = if let Some(idx) = display.get(drag.target_slot)
-                        && let Some(rect) = triggers_state.row_rects.get(idx)
-                    {
-                        Some(rect.min.y)
-                    } else {
-                        display
-                            .last()
-                            .and_then(|idx| triggers_state.row_rects.get(idx))
-                            .map(|rect| rect.max.y)
-                    };
-                    if let Some(y) = drop_y {
-                        ui.painter().line_segment(
-                            [
-                                egui::pos2(list_rect.min.x, y),
-                                egui::pos2(list_rect.max.x, y),
-                            ],
-                            egui::Stroke::new(2.0, accent),
-                        );
-                    }
+        }
+    }
+    if down {
+        if drag.moved {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            if drag.over_list && !display.is_empty() {
+                let drop_y = if let Some(idx) = display.get(drag.target_slot)
+                    && let Some(rect) = triggers_state.row_rects.get(idx)
+                {
+                    Some(rect.min.y)
+                } else {
+                    display
+                        .last()
+                        .and_then(|idx| triggers_state.row_rects.get(idx))
+                        .map(|rect| rect.max.y)
+                };
+                if let Some(y) = drop_y {
+                    ui.painter_at(list_rect).line_segment(
+                        [
+                            egui::pos2(list_rect.min.x, y),
+                            egui::pos2(list_rect.max.x, y),
+                        ],
+                        egui::Stroke::new(2.0, accent),
+                    );
                 }
             }
         }
         triggers_state.active_row_drag = Some(drag);
         return None;
     }
-    if drag.moved && drag.over_list && !display.is_empty() {
+    if released && drag.moved && drag.over_list && !display.is_empty() {
         let insert_before = if drag.target_slot < display.len() {
             display[drag.target_slot]
         } else {
@@ -2930,7 +2940,9 @@ pub fn show_triggers_tab(
                         let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
                         let show_actions = hovered
                             || active_row == Some(idx)
-                            || (is_selected && editor_ui.triggers.selected_rows.len() == 1);
+                            || (is_selected
+                                && (editor_ui.triggers.selected_rows.len() == 1
+                                    || editor_ui.triggers.selection_cursor == Some(idx)));
                         let interact_rect = if show_actions {
                             egui::Rect::from_min_max(
                                 row_rect.min,
