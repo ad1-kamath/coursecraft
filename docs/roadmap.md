@@ -911,6 +911,7 @@ M92b ✅ (done, pending release — bug fix shipped with M92; plan `docs/testing
 
 Seen in SCORMCraft and worth a decision by the owner before they get a milestone:
 
+- **Web editor beta** (owner, 2026-12-15: keep, not planned yet): ship the browser build of the editor as a hosted page, so Chromebooks, tablets with a keyboard and locked-down PCs can use CourseCraft without installing it (and as the answer to requests like #40, Android). It already opens, saves (download) and publishes; still needed: autosave in browser storage and direct file saving where the browser allows it, a font upload flow, publish without desktop transcoding (as-is media, browser encoding later), large-media warnings, an audit of editor features that break in the browser, and hosting from the release workflow.
 - **Slide designs**: one slide's content (title, lead, items, buttons, media) laid out by any of
   several designs, switched without losing a word or an object id.
 - **Theme packs**: one file holding a course theme, colourways, fonts and slide templates, with
