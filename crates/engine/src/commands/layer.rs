@@ -533,10 +533,7 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
         slide.layers.len().saturating_sub(1)
     };
 
-    let missing_triggers = count_layer_trigger_issues(&s.course, &sid, new_layer_index);
-    if missing_triggers == 0 {
-        keep_valid(s, was_valid)?;
-    }
+    let missing_triggers = validate_pasted_layer(s, &sid, new_layer_index, was_valid)?;
 
     Ok(json!({
         "id": new_layer_id,
@@ -566,22 +563,38 @@ fn slide_path_prefix(course: &Course, slide_id: &str) -> Option<String> {
         })
 }
 
-fn count_layer_trigger_issues(course: &Course, slide_id: &str, layer_index: usize) -> usize {
-    let Some(slide_prefix) = slide_path_prefix(course, slide_id) else {
-        return 0;
-    };
-    let prefix = format!("{slide_prefix}/layers/{layer_index}/triggers/");
+fn validate_pasted_layer(
+    s: &mut Session,
+    slide_id: &str,
+    layer_index: usize,
+    was_valid: bool,
+) -> Result<usize> {
+    let trigger_prefix = slide_path_prefix(&s.course, slide_id)
+        .map(|slide_prefix| format!("{slide_prefix}/layers/{layer_index}/triggers/"));
     let mut bad_indices = BTreeSet::new();
-    for issue in course.validate() {
-        if let Some(rest) = issue.path.strip_prefix(&prefix)
+    for issue in s.course.validate() {
+        if issue.severity != coursecraft_course::Severity::Error {
+            continue;
+        }
+        if let Some(prefix) = &trigger_prefix
+            && let Some(rest) = issue.path.strip_prefix(prefix)
             && let Some(seg) = rest.split('/').next()
             && !seg.is_empty()
             && seg.bytes().all(|b| b.is_ascii_digit())
         {
             bad_indices.insert(seg.to_owned());
+        } else if was_valid {
+            return Err(EngineError::Invalid(format!(
+                "{} ({})",
+                issue.message, issue.path
+            )));
         }
     }
-    bad_indices.len()
+    let missing_triggers = bad_indices.len();
+    if was_valid && missing_triggers == 0 {
+        s.mark_validated_valid();
+    }
+    Ok(missing_triggers)
 }
 
 fn remap_id_in_place(id: &mut String, internal_objects: &BTreeMap<String, String>) {

@@ -1650,11 +1650,14 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
 /// Handle focused Copy/Paste keys while the Slide Layers panel owns focus.
 pub(crate) fn handle_focused_keys(editor: &mut Editor, ui: &mut Ui) {
     if !editor.layers_visible() {
+        editor.ui.layers.panel_focused = false;
         return;
     }
     if !editor.ui.layers.panel_focused
         || editor.ui.layers.rename.is_some()
-        || editor.modal_dialog_open()
+        || editor.edit_keys_blocked()
+        || editor.is_cropping()
+        || editor.ui.inline_edit.is_some()
         || editor.preview.is_some()
         || ui.ctx().egui_wants_keyboard_input()
     {

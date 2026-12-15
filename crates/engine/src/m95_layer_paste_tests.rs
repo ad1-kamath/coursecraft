@@ -1,4 +1,4 @@
-use coursecraft_course::{Action, Event, Layer, ObjectKind, Trigger};
+use coursecraft_course::{Action, Event, Layer, ObjectKind, Severity, Trigger};
 use serde_json::{Value as Json, json};
 
 use crate::Session;
@@ -324,4 +324,111 @@ fn m95_t5_layer_paste_rejects_master_and_hostile_payloads() {
     });
     assert!(s.execute("layer.paste", &bad_frame_json).is_err());
     assert_eq!(s.revision, rev_before);
+}
+
+#[test]
+fn m95_t5_layer_paste_ignores_trigger_warnings_in_missing_count() {
+    let mut s = Session::blank("LayerPasteWarningOnly");
+    let slide2 = ok(&mut s, "slide.add", json!({ "title": "Slide 2" }))["id"]
+        .as_str()
+        .expect("slide2 id")
+        .to_owned();
+    let layer1 = ok(
+        &mut s,
+        "layer.add",
+        json!({ "slide": "slide1", "name": "Timed" }),
+    )["id"]
+        .as_str()
+        .expect("layer1 id")
+        .to_owned();
+
+    // TimelineReaches past the 5000 ms layer duration emits a Warning (not an Error).
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": "slide1",
+            "layer": layer1,
+            "trigger": {
+                "when": Event::TimelineReaches {
+                    ms: 9000,
+                    layer: Some(layer1.clone()),
+                    cue: None,
+                },
+                "action": Action::HideLayer { layer: None },
+            },
+        }),
+    );
+
+    let copied_layer: Layer = s
+        .course
+        .slide("slide1")
+        .and_then(|slide| slide.layer(&layer1))
+        .cloned()
+        .expect("copied layer");
+
+    let res = ok(
+        &mut s,
+        "layer.paste",
+        json!({
+            "slide": slide2,
+            "layer": copied_layer,
+            "source_slide": "slide1",
+        }),
+    );
+    assert_eq!(res["missing_triggers"], 0);
+    assert!(s.course.is_playable());
+
+    let warnings: Vec<_> = s
+        .course
+        .validate()
+        .into_iter()
+        .filter(|issue| {
+            issue.severity == Severity::Warning
+                && issue
+                    .path
+                    .contains("/scenes/0/slides/1/layers/0/triggers/0")
+        })
+        .collect();
+    assert!(
+        !warnings.is_empty(),
+        "expected a trigger warning on the pasted layer to ensure warnings were tested"
+    );
+}
+
+#[test]
+fn m95_t5_layer_paste_rejects_non_trigger_errors_even_with_missing_triggers() {
+    let mut s = Session::blank("LayerPasteCorruptPayload");
+    assert!(s.course.is_playable());
+    let rev_before = s.revision;
+
+    let corrupt_payload = json!({
+        "slide": "slide1",
+        "layer": {
+            "id": "layer_corrupt",
+            "name": "Corrupt",
+            "objects": [{
+                "id": "obj_bad_color",
+                "name": "Bad Color",
+                "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 },
+                "kind": {
+                    "type": "shape",
+                    "shape": "rectangle",
+                    "fill": "#nothex"
+                }
+            }],
+            "triggers": [{
+                "when": Event::Click { object: "missing_btn".to_owned() },
+                "action": Action::HideLayer { layer: None },
+            }]
+        }
+    });
+
+    assert!(
+        s.execute("layer.paste", &corrupt_payload).is_err(),
+        "layer.paste must reject non-trigger validation errors even when missing_triggers > 0"
+    );
+    assert_eq!(s.revision, rev_before);
+    assert!(s.course.is_playable());
+    assert!(s.course.slide("slide1").expect("slide1").layers.is_empty());
 }

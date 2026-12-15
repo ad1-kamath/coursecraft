@@ -164,3 +164,121 @@ fn m95_t5_ui_copy_paste_layer_to_another_slide_flags_trigger_problems_and_status
             .is_empty()
     );
 }
+
+#[test]
+fn m95_t5_ui_layer_copy_paste_blocked_while_layer_settings_open() {
+    let mut h = TestHarness::new(course_with_two_slides_and_layer());
+    h.editor.ui.bottom_tab = BottomTab::Timeline;
+    h.editor.ui.dock.collapsed.bottom = false;
+    h.editor.selection.slide = "s1".to_owned();
+    h.idle_frame();
+
+    let row_center = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l1")
+        .expect("l1 row rect")
+        .center();
+    h.click_at(row_center);
+    h.idle_frame();
+    h.copy();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.layers.copied_layers.len(), 1);
+
+    // Clicking the gear icon keeps panel_focused true while opening Layer Settings.
+    let gear_center = h
+        .editor
+        .ui
+        .layers
+        .gear_rects
+        .get("l1")
+        .expect("l1 gear rect")
+        .center();
+    h.click_at(gear_center);
+    h.idle_frame();
+    assert!(h.editor.ui.layer_settings.is_open());
+    assert!(h.editor.ui.layers.panel_focused);
+
+    let layer_count_before = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .expect("s1")
+        .layers
+        .len();
+    h.paste_text("");
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .expect("s1")
+            .layers
+            .len(),
+        layer_count_before,
+        "layer paste must not run while Layer Settings is open"
+    );
+}
+
+#[test]
+fn m95_t5_ui_panel_focus_clears_when_layers_panel_hidden() {
+    let mut h = TestHarness::new(course_with_two_slides_and_layer());
+    h.editor.ui.bottom_tab = BottomTab::Timeline;
+    h.editor.ui.dock.collapsed.bottom = false;
+    h.editor.selection.slide = "s1".to_owned();
+    h.idle_frame();
+
+    let row_center = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l1")
+        .expect("l1 row rect")
+        .center();
+    h.click_at(row_center);
+    h.idle_frame();
+    assert!(h.editor.ui.layers.panel_focused);
+
+    h.copy();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.layers.copied_layers.len(), 1);
+
+    // Hiding the Slide Layers panel clears panel_focused.
+    h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.idle_frame();
+    assert!(
+        !h.editor.ui.layers.panel_focused,
+        "panel_focused must clear when Slide Layers is hidden"
+    );
+
+    // Returning to Timeline without clicking inside Slide Layers must not paste a layer.
+    h.editor.ui.bottom_tab = BottomTab::Timeline;
+    h.idle_frame();
+    assert!(!h.editor.ui.layers.panel_focused);
+    let layer_count_before = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .expect("s1")
+        .layers
+        .len();
+    h.paste_text("");
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .expect("s1")
+            .layers
+            .len(),
+        layer_count_before,
+        "paste must not hit Slide Layers after returning without focusing it"
+    );
+}
