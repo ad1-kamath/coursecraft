@@ -916,6 +916,12 @@ Any other name is a custom state you change with `change_state`.
 
 `Object.state_transition_ms` (omitted when 0, clamped `0..=2000` on load) is how long the object eases between looks when its state, hover or press changes; see "Smooth state changes" in `triggers.md`.
 
+Buttons placed in the editor start with four theme-derived `StateDef` entries (`coursecraft_course::default_button_states`) derived from `theme` and the button's base `fill` (falling back to `theme.accent` or `#2563EB` if invalid):
+- `hover`: `fill` blended 16 % toward `#FFFFFF` (or 12 % toward `#000000` if the base fill's relative luminance is above `0.85`).
+- `down`: `fill` blended 18 % toward `#000000` (or 18 % toward `#FFFFFF` if the base fill's relative luminance is below `0.08`).
+- `visited`: `fill` blended 10 % toward `theme.text` (or `#334155` if `theme.text` is invalid or has relative luminance above `0.85`).
+- `disabled`: `fill` blended 55 % toward `theme.background` (or `#FFFFFF` if invalid) with `opacity: 0.55`.
+
 Validation limits and warnings: an object may have at most 32 custom states (`MAX_STATES_PER_OBJECT`), and state names are trimmed, non-empty, and at most 64 characters (`MAX_STATE_NAME_CHARS`). Redefining `normal` is an error; a name with leading or trailing space (only possible in hand-edited JSON, since commands trim) is a warning because trigger targets compare names exactly; defining `hidden` as a `StateDef`, exceeding 32 states, exceeding 64 characters, or placing states on a master slide object produces a validation warning (so older courses still open), while authoring commands refuse to create them.
 
 ## Questions

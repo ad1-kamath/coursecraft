@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use super::{bad, find_object_mut, keep_valid, obj, opt, req, slide_mut};
 use crate::{EngineError, Result, Session};
 
-fn validate_state_name(cmd: &str, raw: &str) -> Result<String> {
+pub(super) fn validate_state_name(cmd: &str, raw: &str) -> Result<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(bad(cmd, "state name cannot be empty"));

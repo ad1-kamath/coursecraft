@@ -7,8 +7,8 @@ use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Effect3d, Event, FillStyle, Glow, Glue, Group,
     HotspotObjectShape, MediaCompression, MediaEdit, Object, ObjectKind, Outline, PATH_MAX_POINTS,
     PathPoint, PictureAdjust, PictureFrame, PlaceholderKind, RadioOption, Rect, Reflection, Shadow,
-    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, VideoControls, WebSource,
-    is_safe_media_path, shape_allows_text, validate_media_edits,
+    ShapeKind, Slide, StateDef, TextRun, TextStyle, Timing, Trigger, Trim, VideoControls,
+    WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -155,6 +155,26 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let name: Option<String> = opt(C, p, "name")?;
     let timing: Option<Timing> = opt(C, p, "timing")?;
     let id: Option<String> = opt(C, p, "id")?;
+    let mut states: Vec<StateDef> = opt(C, p, "states")?.unwrap_or_default();
+    if states.len() > coursecraft_course::MAX_STATES_PER_OBJECT {
+        return Err(bad(
+            C,
+            format!(
+                "an object may have at most {} states",
+                coursecraft_course::MAX_STATES_PER_OBJECT
+            ),
+        ));
+    }
+    {
+        let mut seen = BTreeSet::new();
+        for state in &mut states {
+            state.name = super::object_states::validate_state_name(C, &state.name)?;
+            if !seen.insert(state.name.clone()) {
+                return Err(bad(C, format!("duplicate state name {:?}", state.name)));
+            }
+            super::state_checks::validate_state_def(C, state)?;
+        }
+    }
     let linked = super::master_link_ids(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
     let mut timing = timing;
@@ -218,7 +238,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         exit: spotlight_defaults.then(super::spotlight::default_fade),
         motion_paths: Vec::new(),
         emphasis: Vec::new(),
-        states: Vec::new(),
+        states,
         initial_state: "normal".into(),
         state_transition_ms: 0,
         focus_order: None,

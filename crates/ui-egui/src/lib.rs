@@ -109,6 +109,8 @@ mod m90c_status_dialog_tests;
 #[cfg(test)]
 mod m93_states_tests;
 #[cfg(test)]
+mod m96_button_states_tests;
+#[cfg(test)]
 mod m96_regroup_ui_tests;
 pub mod media_library;
 mod media_store;

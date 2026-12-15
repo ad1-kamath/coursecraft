@@ -870,6 +870,13 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         });
     }
     match tool {
+        PlacementTool::Button => {
+            let states = coursecraft_course::default_button_states(
+                &editor.session.course.theme,
+                &editor.session.course.theme.accent,
+            );
+            params["states"] = serde_json::json!(states);
+        }
         PlacementTool::Shape(kind) => {
             params["name"] = serde_json::json!(next_shape_name(editor, *kind));
         }

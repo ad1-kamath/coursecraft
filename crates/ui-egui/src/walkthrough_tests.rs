@@ -572,7 +572,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
     harness.editor.ui.preview_state = Some("disabled".to_owned());
     harness.idle_frame();
 
-    let disabled_card = harness
+    let mut disabled_card = harness
         .editor
         .ui
         .states
@@ -580,9 +580,41 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .get("disabled")
         .copied()
         .expect("disabled card rect");
-    let menu_pos = harness
-        .find_text_in("⋯", disabled_card)
-        .expect("disabled ⋯ menu");
+    let mut menu_pos = harness.find_text_in("⋯", disabled_card);
+    if menu_pos.is_none()
+        && let Some(normal_card) = harness
+            .editor
+            .ui
+            .states
+            .state_row_rects
+            .get("normal")
+            .copied()
+    {
+        harness.frame(vec![Event::PointerMoved(normal_card.center())]);
+        for _ in 0..4 {
+            harness.frame(vec![Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(-200.0, 0.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: Modifiers::NONE,
+            }]);
+            harness.idle_frame();
+            disabled_card = harness
+                .editor
+                .ui
+                .states
+                .state_row_rects
+                .get("disabled")
+                .copied()
+                .expect("disabled card rect");
+            menu_pos = harness.find_text_in("⋯", disabled_card);
+            if menu_pos.is_some() {
+                break;
+            }
+        }
+    }
+    let menu_pos = menu_pos.expect("disabled ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
     let set_init = harness.find_text("Set as initial").expect("Set as initial");
@@ -1155,6 +1187,47 @@ fn build_results_slide(harness: &mut TestHarness) {
 // Assertions: Validation, Structure, Behaviour
 // ----------------------------------------------------------------------------
 
+fn assert_object_states_match(
+    slide_idx: usize,
+    bo: &coursecraft_course::Object,
+    eo: &coursecraft_course::Object,
+) {
+    if !matches!(bo.kind, ObjectKind::Button { .. }) {
+        assert_eq!(bo.states, eo.states, "slide {slide_idx} obj states");
+        return;
+    }
+    for expected_state in &eo.states {
+        let actual_state = bo
+            .states
+            .iter()
+            .find(|s| s.name == expected_state.name)
+            .unwrap_or_else(|| {
+                panic!(
+                    "slide {slide_idx} button {} missing state {}",
+                    bo.name, expected_state.name
+                )
+            });
+        let mut normalized = actual_state.clone();
+        if expected_state.name == "disabled" && expected_state.opacity.is_none() {
+            normalized.opacity = None;
+        }
+        assert_eq!(&normalized, expected_state, "slide {slide_idx} obj state");
+    }
+    for actual_state in &bo.states {
+        if !eo.states.iter().any(|s| s.name == actual_state.name) {
+            assert!(
+                matches!(
+                    actual_state.name.as_str(),
+                    "hover" | "down" | "visited" | "disabled"
+                ),
+                "slide {slide_idx} button {} unexpected extra state {}",
+                bo.name,
+                actual_state.name
+            );
+        }
+    }
+}
+
 fn assert_objects_match(
     slide_idx: usize,
     built_objects: &[coursecraft_course::Object],
@@ -1169,7 +1242,7 @@ fn assert_objects_match(
         assert_eq!(bo.name, eo.id, "slide {slide_idx} obj name vs id");
         assert_eq!(bo.frame, eo.frame, "slide {slide_idx} obj frame");
         assert_eq!(bo.timing, eo.timing, "slide {slide_idx} obj timing");
-        assert_eq!(bo.states, eo.states, "slide {slide_idx} obj states");
+        assert_object_states_match(slide_idx, bo, eo);
         assert_eq!(
             bo.initial_state, eo.initial_state,
             "slide {slide_idx} obj initial_state"

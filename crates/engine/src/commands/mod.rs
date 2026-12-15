@@ -953,7 +953,7 @@ static REGISTRY: &[Command] = &[
         label: "Insert object",
         menu: "",
         shortcut: None,
-        params: r#"{"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing, "placeholder"?: PlaceholderKind}"#,
+        params: r#"{"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing, "placeholder"?: PlaceholderKind, "states"?: StateDef[]}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,
