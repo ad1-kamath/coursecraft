@@ -1287,6 +1287,30 @@ impl EditorApp {
         }
     }
 
+    fn pick_state_pictures(&mut self, slide: &str, object: &str) {
+        let Some(paths) = files::pick_image_files() else {
+            return;
+        };
+        let mut loaded: Vec<(String, Vec<u8>)> = Vec::with_capacity(paths.len());
+        for path in paths {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("image.png")
+                .to_string();
+            match std::fs::read(&path) {
+                Ok(bytes) => loaded.push((name, bytes)),
+                Err(error) => {
+                    self.editor
+                        .set_status(format!("Couldn't read {name}: {error}"));
+                }
+            }
+        }
+        if !loaded.is_empty() {
+            self.editor.add_states_from_pictures(slide, object, &loaded);
+        }
+    }
+
     pub(crate) fn handle_request(&mut self, req: EditorRequest, ctx: &egui::Context) {
         // A manual save has the whole window; nothing else runs until it ends.
         if self.is_saving() || self.is_blocked_file_request(&req) {
@@ -1423,6 +1447,9 @@ impl EditorApp {
                         }
                     }
                 }
+            }
+            EditorRequest::PickStatePictures { slide, object } => {
+                self.pick_state_pictures(&slide, &object);
             }
             EditorRequest::PickFonts => self.pick_fonts(),
             EditorRequest::PickMediaFiles => self.import_media_files(),

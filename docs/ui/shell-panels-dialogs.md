@@ -84,7 +84,7 @@ Notes tab: per-slide text, background follows the player colours, optional learn
 (Player Properties › Notes) 🟡 — notes exist; check the player tab and the background.
 Rows restack by drag and groups expand with ▸ ✅ (verify group rows).
 
-States tab: leading `Edit state` / `Done` toggle at the start of the header (alongside the canvas banner's `Done editing` button), Initial state combo, one thumbnail per state, built-in markers ✅ (M29, M93, M96). Hovering a state card outside Edit-State Mode previews that state on the canvas without changing selection or history. Edit-State Mode works on `Normal` as well as custom states, and clicking another state card or adding a state while in Edit-State Mode switches editing to it without leaving the mode. The Edit-State Mode banner includes a **Dim other objects** toggle (on by default, remembered per session; the colour eyedropper always samples undimmed colours). Double-clicking an object while one of its custom states is showing enters Edit-State Mode for that state, so the typed text goes to the state (GitHub #33), and changing a state's wording preserves its formatting.
+States tab: leading `Edit state` / `Done` toggle at the start of the header (alongside the canvas banner's `Done editing` button), Initial state combo, one thumbnail per state, built-in markers, and **Add states from pictures…** for picture objects (imports multiple pictures in one undo step, automatically matching built-in state names such as `hover`, `down`, `visited`, `selected`, `disabled`, and drag states from file names) ✅ (M29, M93, M96). Hovering a state card outside Edit-State Mode previews that state on the canvas without changing selection or history. Edit-State Mode works on `Normal` as well as custom states, and clicking another state card or adding a state while in Edit-State Mode switches editing to it without leaving the mode. The Edit-State Mode banner includes a **Dim other objects** toggle (on by default, remembered per session; the colour eyedropper always samples undimmed colours). Double-clicking an object while one of its custom states is showing enters Edit-State Mode for that state, so the typed text goes to the state (GitHub #33), and changing a state's wording preserves its formatting.
 
 ### Right panel
 
@@ -110,7 +110,7 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 | Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
 | Drag and Drop ▸ | `object.set_drag` | ✅ |
 | Add new horizontal / vertical guide line | `view.guides.add` | ✅ |
-| Replace Picture ▸ / Export Picture ▸ | `object.update` / `ui:media.export` | ✅ |
+| Replace Picture ▸ / Add states from pictures… / Export Picture ▸ | `object.update` / `object.add_state` / `ui:media.export` | ✅ |
 | Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
 | Size and Position… | `UiAction::PanelAt(SizePosition, Size)` | ✅ (`size_panel.rs`, `show_object_row_menu`) |

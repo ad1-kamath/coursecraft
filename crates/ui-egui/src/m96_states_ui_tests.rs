@@ -459,3 +459,206 @@ fn m96_t5_edit_state_banner_fits_1280x720() {
         "toggle_rect {toggle_rect:?} overlaps or crosses done_pos {done_pos:?}"
     );
 }
+
+const TINY_PNG_T6: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+    0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+    0x42, 0x60, 0x82,
+];
+
+fn course_with_picture_button_and_shape() -> Course {
+    Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t6",
+            "title": "M96 T6",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "img1",
+                            "name": "Hero Photo",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 150.0 },
+                            "kind": {
+                                "type": "image",
+                                "src": "media/base.png",
+                                "alt": "Base"
+                            }
+                        },
+                        {
+                            "id": "btn1",
+                            "name": "Action Button",
+                            "frame": { "x": 360.0, "y": 100.0, "w": 180.0, "h": 60.0 },
+                            "kind": {
+                                "type": "button",
+                                "label": "Go",
+                                "fill": "#112233",
+                                "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                            }
+                        },
+                        {
+                            "id": "shp1",
+                            "name": "Box",
+                            "frame": { "x": 600.0, "y": 100.0, "w": 140.0, "h": 140.0 },
+                            "kind": {
+                                "type": "shape",
+                                "shape": "rectangle",
+                                "fill": "#334455"
+                            }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course")
+}
+
+#[test]
+fn m96_t6_state_name_from_file_name_cleans_matches_builtins_and_deduplicates() {
+    let mut taken = std::collections::BTreeSet::new();
+    assert_eq!(
+        crate::states::state_name_from_file_name("Hover.PNG", &mut taken),
+        "hover"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name("C:\\pics\\Disabled.jpg", &mut taken),
+        "disabled"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name("/tmp/Drop Correct.png", &mut taken),
+        "drop_correct"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name("happy_cat.png", &mut taken),
+        "happy_cat"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name("happy_cat.png", &mut taken),
+        "happy_cat 2"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name("normal.png", &mut taken),
+        "normal 2"
+    );
+    assert_eq!(
+        crate::states::state_name_from_file_name(".png", &mut taken),
+        "state"
+    );
+    let long = format!("{}.png", "a".repeat(80));
+    let long_name = crate::states::state_name_from_file_name(&long, &mut taken);
+    assert!(long_name.chars().count() <= coursecraft_course::MAX_STATE_NAME_CHARS);
+    assert_eq!(
+        long_name.chars().count(),
+        coursecraft_course::MAX_STATE_NAME_CHARS
+    );
+}
+
+#[test]
+fn m96_t6_add_states_from_pictures_adds_media_and_undoes_in_one_step() {
+    let mut h = TestHarness::new(course_with_picture_button_and_shape());
+    h.editor.media.push(
+        "media/base.png".to_owned(),
+        std::sync::Arc::from(TINY_PNG_T6),
+    );
+
+    let files = vec![
+        ("Hover.png".to_owned(), TINY_PNG_T6.to_vec()),
+        ("Selected.png".to_owned(), TINY_PNG_T6.to_vec()),
+        ("happy.png".to_owned(), TINY_PNG_T6.to_vec()),
+    ];
+    let added = h.editor.add_states_from_pictures("s1", "img1", &files);
+    assert_eq!(added, 3);
+
+    let (obj, _) = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("img1"))
+        .expect("img1");
+    let names: Vec<&str> = obj.states.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["hover", "selected", "happy"]);
+    for st in &obj.states {
+        let src = st.src.as_deref().expect("state src");
+        assert!(h.editor.media.contains(src), "missing media {src}");
+    }
+
+    h.editor
+        .run("edit.undo", serde_json::json!({}))
+        .expect("undo");
+    let (obj_after_undo, _) = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("img1"))
+        .expect("img1");
+    assert!(obj_after_undo.states.is_empty());
+
+    h.editor
+        .run("edit.redo", serde_json::json!({}))
+        .expect("redo");
+    let (obj_after_redo, _) = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("img1"))
+        .expect("img1");
+    assert_eq!(obj_after_redo.states.len(), 3);
+}
+
+#[test]
+fn m96_t6_button_shown_only_for_pictures_and_emits_request() {
+    let mut h = TestHarness::new(course_with_picture_button_and_shape());
+    h.editor.media.push(
+        "media/base.png".to_owned(),
+        std::sync::Arc::from(TINY_PNG_T6),
+    );
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["img1".to_owned()]);
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+
+    let btn_rect = h
+        .editor
+        .ui
+        .states
+        .add_from_pictures_rect
+        .expect("Add states from pictures button shown for Image");
+    let requests = h.click_at_requests(btn_rect.center());
+    assert!(
+        requests.contains(&crate::EditorRequest::PickStatePictures {
+            slide: "s1".to_owned(),
+            object: "img1".to_owned(),
+        }),
+        "expected PickStatePictures request, got {requests:?}"
+    );
+
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.states.add_from_pictures_rect.is_none(),
+        "Add states from pictures button must not appear on a Button"
+    );
+
+    h.editor.selection.set_many(["shp1".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.states.add_from_pictures_rect.is_none(),
+        "Add states from pictures button must not appear on a Shape"
+    );
+}

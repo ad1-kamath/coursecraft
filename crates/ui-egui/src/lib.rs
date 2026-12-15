@@ -2293,6 +2293,232 @@ impl Editor {
         true
     }
 
+    /// Validate and decode image bytes (including SVG and EMF/WMF metafiles),
+    /// storing the resulting media entry in `self.media` without mutating
+    /// `pending_image_pick` or arming placement.
+    fn decode_and_store_image(
+        &mut self,
+        file_name: &str,
+        bytes: &[u8],
+    ) -> Option<(String, (f32, f32))> {
+        if is_metafile_import(file_name, bytes) {
+            let fonts = CourseFonts {
+                faces: &self.session.course.fonts,
+                media: &self.media,
+            };
+            let converted = match coursecraft_media::metafile_to_svg(bytes, &fonts) {
+                Ok(converted) => converted,
+                Err(e) => {
+                    let msg = format!("Failed to import image '{file_name}': {e}");
+                    self.ui.last_error = Some((msg.clone(), self.ui.current_time));
+                    self.ui.error_history.push(msg);
+                    return None;
+                }
+            };
+            let svg_name = coursecraft_media::metafile_svg_name(file_name);
+            let (src, natural_size) = self.decode_and_store_image(&svg_name, &converted.svg)?;
+            let mut lost = Vec::new();
+            if converted.skipped_records > 0 {
+                lost.push(format!(
+                    "{} drawing records CourseCraft can't read",
+                    converted.skipped_records
+                ));
+            }
+            if converted.missing_glyphs > 0 {
+                lost.push(format!(
+                    "{} characters no font draws",
+                    converted.missing_glyphs
+                ));
+            }
+            if !lost.is_empty() {
+                let msg = format!(
+                    "Imported “{file_name}” as “{src}” without {}.",
+                    lost.join(" and ")
+                );
+                self.ui.error_history.push(msg.clone());
+                self.set_status(msg);
+            }
+            return Some((src, natural_size));
+        }
+
+        let lower = file_name.to_ascii_lowercase();
+        let is_svg = lower.ends_with(".svg") || lower.ends_with(".svgz");
+        let shrunk = (!is_svg)
+            .then(|| {
+                coursecraft_media::shrink_to_limits(bytes, &coursecraft_media::Limits::default())
+            })
+            .flatten();
+        let bytes: &[u8] = shrunk.as_ref().map_or(bytes, |s| &s.picture.bytes);
+        let (natural_width, natural_height) = if is_svg {
+            let Some((width, height)) = coursecraft_media::svg_natural_size(bytes) else {
+                let msg = format!("Failed to import image '{file_name}': invalid SVG");
+                self.ui.last_error = Some((msg.clone(), self.ui.current_time));
+                self.ui.error_history.push(msg);
+                return None;
+            };
+            let limits = coursecraft_media::Limits::default();
+            let target = coursecraft_media::fit_to_limits(
+                width.round().clamp(1.0, u32::MAX as f32) as u32,
+                height.round().clamp(1.0, u32::MAX as f32) as u32,
+                &limits,
+            );
+            if let Err(e) = coursecraft_media::decode_svg(bytes, target, &limits) {
+                let msg = format!("Failed to import image '{file_name}': {e}");
+                self.ui.last_error = Some((msg.clone(), self.ui.current_time));
+                self.ui.error_history.push(msg);
+                return None;
+            }
+            (width, height)
+        } else {
+            let decoded =
+                match coursecraft_media::decode_image(bytes, &coursecraft_media::Limits::default())
+                {
+                    Ok(img) => img,
+                    Err(e) => {
+                        let msg = format!("Failed to import image '{file_name}': {e}");
+                        self.ui.last_error = Some((msg.clone(), self.ui.current_time));
+                        self.ui.error_history.push(msg);
+                        return None;
+                    }
+                };
+            if (lower.ends_with(".gif") || lower.ends_with(".webp"))
+                && let Err(e) = coursecraft_media::decode_animation(
+                    bytes,
+                    &coursecraft_media::Limits::default(),
+                )
+            {
+                let msg =
+                    format!("Animated image “{file_name}” will show only its first frame: {e}");
+                self.ui.error_history.push(msg.clone());
+                self.set_status(msg);
+            }
+            (decoded.width as f32, decoded.height as f32)
+        };
+
+        let src = sanitize_media_src(file_name, &self.media);
+        let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
+        self.media.push(src.clone(), arc_bytes);
+
+        if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
+            self.set_status(
+                "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
+            );
+        }
+        if let Some(shrunk) = shrunk.as_ref() {
+            self.note_shrunk_picture(file_name, shrunk);
+        }
+
+        Some((src, (natural_width, natural_height)))
+    }
+
+    /// Add one state per picked picture file onto an existing image object in one undo step.
+    ///
+    /// Returns the number of states added.
+    pub fn add_states_from_pictures(
+        &mut self,
+        slide_id: &str,
+        object_id: &str,
+        files: &[(String, Vec<u8>)],
+    ) -> usize {
+        let Some((obj, _)) = self
+            .session
+            .course
+            .slide(slide_id)
+            .and_then(|s| s.object(object_id))
+        else {
+            self.set_status(crate::tl!("Select a picture to add states from pictures."));
+            return 0;
+        };
+        if !matches!(obj.kind, coursecraft_course::ObjectKind::Image { .. }) {
+            self.set_status(crate::tl!(
+                "States from pictures can only be added to a picture object."
+            ));
+            return 0;
+        }
+
+        let mut taken: std::collections::BTreeSet<String> =
+            obj.states.iter().map(|s| s.name.clone()).collect();
+        let remaining = coursecraft_course::MAX_STATES_PER_OBJECT.saturating_sub(obj.states.len());
+        if remaining == 0 {
+            self.set_status(craft_i18n::fmt(
+                crate::tl!("This object already has the maximum of {n} states."),
+                &[("n", &coursecraft_course::MAX_STATES_PER_OBJECT.to_string())],
+            ));
+            return 0;
+        }
+
+        let mut steps: Vec<(String, serde_json::Value)> = Vec::new();
+        let mut stored_srcs: Vec<String> = Vec::new();
+        let mut first_added: Option<String> = None;
+        let mut capped = false;
+
+        for (file_name, bytes) in files {
+            if steps.len() >= remaining {
+                capped = true;
+                break;
+            }
+            let Some((src, _)) = self.decode_and_store_image(file_name, bytes) else {
+                continue;
+            };
+            stored_srcs.push(src.clone());
+            let state_name = crate::states::state_name_from_file_name(file_name, &mut taken);
+            if first_added.is_none() {
+                first_added = Some(state_name.clone());
+            }
+            let state_def = coursecraft_course::StateDef {
+                name: state_name,
+                src: Some(src),
+                ..Default::default()
+            };
+            if let Ok(state_val) = serde_json::to_value(&state_def) {
+                steps.push((
+                    "object.add_state".to_owned(),
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "state": state_val,
+                    }),
+                ));
+            }
+        }
+
+        if steps.is_empty() {
+            return 0;
+        }
+
+        let added_count = steps.len();
+        if self.run_batch(&steps).is_none() {
+            self.media.retain(|(name, _)| !stored_srcs.contains(name));
+            return 0;
+        }
+
+        if self.ui.editing_state.is_none() {
+            self.ui.preview_state = first_added;
+        }
+
+        if capped {
+            self.set_status(craft_i18n::fmt(
+                crate::tl!("Added {n} states (reached the {max} state limit)."),
+                &[
+                    ("n", &added_count.to_string()),
+                    (
+                        "max",
+                        &coursecraft_course::MAX_STATES_PER_OBJECT.to_string(),
+                    ),
+                ],
+            ));
+        } else if added_count == 1 {
+            self.set_status(crate::tl!("Added 1 state from picture."));
+        } else {
+            self.set_status(craft_i18n::fmt(
+                crate::tl!("Added {n} states from pictures."),
+                &[("n", &added_count.to_string())],
+            ));
+        }
+
+        added_count
+    }
+
     /// Import an image from raw bytes, validating with the decoder and learning natural dimensions.
     ///
     /// Stores the bytes under a sanitized, unique `src` key. If an image object is queued for replacement,

@@ -1961,8 +1961,16 @@ fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
         )
         .clicked()
         {
-            editor.pending_image_pick = Some(crate::PendingImagePick::ReplaceObject(obj_id));
+            editor.pending_image_pick =
+                Some(crate::PendingImagePick::ReplaceObject(obj_id.clone()));
             editor.request(EditorRequest::PickImage);
+            ui.close();
+        }
+        if menu_button(ui, tl!("Add states from pictures…"), None, true, None).clicked() {
+            editor.request(EditorRequest::PickStatePictures {
+                slide: editor.selection.slide.clone(),
+                object: obj_id,
+            });
             ui.close();
         }
 

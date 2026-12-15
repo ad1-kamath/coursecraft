@@ -1252,6 +1252,35 @@ impl EditorApp {
                             ctx.request_repaint();
                         });
                     }
+                    EditorRequest::PickStatePictures { slide, object } => {
+                        let tx = self.import_tx.clone();
+                        let ctx = ui.ctx().clone();
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let files = rfd::AsyncFileDialog::new()
+                                .add_filter(
+                                    "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+                                    &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
+                                )
+                                .pick_files()
+                                .await;
+                            if let Some(files) = files {
+                                let mut loaded = Vec::with_capacity(files.len());
+                                for file in files {
+                                    let name = file.file_name();
+                                    let bytes = file.read().await;
+                                    loaded.push((name, bytes));
+                                }
+                                if !loaded.is_empty() {
+                                    let _ = tx.send(web_state::WebImportMsg::StatePictures {
+                                        slide,
+                                        object,
+                                        files: loaded,
+                                    });
+                                }
+                            }
+                            ctx.request_repaint();
+                        });
+                    }
                     EditorRequest::PickFonts => {
                         let tx = self.import_tx.clone();
                         let ctx = ui.ctx().clone();

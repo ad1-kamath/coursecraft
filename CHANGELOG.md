@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Regroup** (`Arrange › Regroup`, the canvas right-click menu, and the contextual Arrange and Align ribbon group) puts ungrouped objects back into their former group in one undo step, even when only one surviving former member is selected.
 
 **States**
+- Picture objects now offer **Add states from pictures…** in the States panel and picture right-click menu, importing multiple picture files as states in one undo step and matching built-in state names from file names.
 - The Edit-State Mode banner now has a **Dim other objects** toggle (on by default, remembered for the session); the colour eyedropper always samples undimmed colours even while dimming is on.
 - Hovering a state card in the States panel (outside Edit-State Mode) now previews that state on the canvas without changing selection or undo history.
 - Newly inserted buttons now start with theme-derived **Hover**, **Down**, **Visited** and **Disabled** states in one undo step.

@@ -1245,6 +1245,18 @@ pub fn pick_image_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Open a native file picker dialog to select one or more image files.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_image_files() -> Option<Vec<PathBuf>> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+            &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
+        )
+        .pick_files()
+}
+
 /// Open a native file picker dialog to select an audio file.
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]

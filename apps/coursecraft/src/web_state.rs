@@ -7,6 +7,12 @@ use coursecraft_ui_egui::{Editor, ExampleId, TemplateId};
 pub enum WebImportMsg {
     /// A file was picked or dropped with `(name, bytes)`.
     File(String, Vec<u8>),
+    /// Multiple picture files were picked to add as states on an image object.
+    StatePictures {
+        slide: String,
+        object: String,
+        files: Vec<(String, Vec<u8>)>,
+    },
     /// The file picker was cancelled by the user.
     Cancelled,
 }
@@ -18,12 +24,21 @@ pub fn should_warn_before_unload(dirty: bool, showing_welcome_without_course: bo
 }
 
 /// Resolve one [`WebImportMsg`]: clear any pending image/media replacement pick on
-/// cancellation, or return the picked/dropped `(name, bytes)` while leaving
-/// `pending_image_pick` intact for the importer to consume.
+/// cancellation, process a state-pictures batch directly, or return the
+/// picked/dropped `(name, bytes)` while leaving `pending_image_pick` intact for
+/// the importer to consume.
 pub fn resolve_web_import_msg(editor: &mut Editor, msg: WebImportMsg) -> Option<(String, Vec<u8>)> {
     match msg {
         WebImportMsg::Cancelled => {
             editor.pending_image_pick = None;
+            None
+        }
+        WebImportMsg::StatePictures {
+            slide,
+            object,
+            files,
+        } => {
+            editor.add_states_from_pictures(&slide, &object, &files);
             None
         }
         WebImportMsg::File(name, bytes) => Some((name, bytes)),
@@ -280,5 +295,68 @@ mod tests {
         assert!(!crate::wasm_app::should_prevent_browser_file_shortcut(
             true, true, false, "s"
         ));
+    }
+
+    #[test]
+    fn m96_t6_web_import_msg_state_pictures_round_trips() {
+        const TINY_PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        let course = Course::from_json(
+            &serde_json::json!({
+                "schema_version": 1,
+                "id": "c-web-t6",
+                "title": "Web T6",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{
+                    "id": "sc1",
+                    "title": "Scene",
+                    "slides": [{
+                        "id": "s1",
+                        "title": "Slide",
+                        "objects": [{
+                            "id": "img1",
+                            "name": "Photo",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 150.0 },
+                            "kind": { "type": "image", "src": "media/base.png", "alt": "" }
+                        }]
+                    }]
+                }]
+            })
+            .to_string(),
+        )
+        .expect("course parses");
+        let mut editor = Editor::new(course);
+        editor.pending_image_pick = Some(PendingImagePick::ReplaceObject("other".to_owned()));
+
+        let res = resolve_web_import_msg(
+            &mut editor,
+            WebImportMsg::StatePictures {
+                slide: "s1".to_owned(),
+                object: "img1".to_owned(),
+                files: vec![
+                    ("Hover.png".to_owned(), TINY_PNG.to_vec()),
+                    ("custom.png".to_owned(), TINY_PNG.to_vec()),
+                ],
+            },
+        );
+        assert!(res.is_none());
+        assert_eq!(
+            editor.pending_image_pick,
+            Some(PendingImagePick::ReplaceObject("other".to_owned())),
+            "StatePictures must leave pending_image_pick intact"
+        );
+        let (obj, _) = editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|s| s.object("img1"))
+            .expect("img1");
+        let names: Vec<&str> = obj.states.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["hover", "custom"]);
     }
 }

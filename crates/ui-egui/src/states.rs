@@ -58,6 +58,7 @@ pub struct StatesState {
     pub edit_toggle_rect: Option<Rect>,
     pub new_state_name_rect: Option<Rect>,
     pub add_button_rect: Option<Rect>,
+    pub add_from_pictures_rect: Option<Rect>,
     pub state_row_rects: HashMap<String, Rect>,
 
     /// Composed state cards by (object id, state name): see [`ThumbCard`].
@@ -1373,6 +1374,73 @@ fn show_state_card(
     card_rect
 }
 
+/// Derive a clean, unique state name from a picture's file name.
+///
+/// Matches built-in automatic state names case-insensitively (including spaces
+/// or hyphens like `"Drop Correct.png"` → `"drop_correct"`), avoids reserved
+/// implicit names (`"normal"`, `"hidden"`), and caps length at
+/// [`coursecraft_course::MAX_STATE_NAME_CHARS`].
+pub(crate) fn state_name_from_file_name(
+    file_name: &str,
+    taken: &mut std::collections::BTreeSet<String>,
+) -> String {
+    let basename = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let stem = match basename.rsplit_once('.') {
+        Some((s, _)) => s,
+        None => basename,
+    };
+    let cleaned_raw: String = stem
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let cleaned: String = cleaned_raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lookup_key: String = cleaned
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
+        .collect();
+    let matched_builtin = match lookup_key.as_str() {
+        "hover" => Some("hover"),
+        "down" => Some("down"),
+        "visited" => Some("visited"),
+        "selected" => Some("selected"),
+        "disabled" => Some("disabled"),
+        "drop_correct" => Some("drop_correct"),
+        "drop_incorrect" => Some("drop_incorrect"),
+        "drag_over" => Some("drag_over"),
+        _ => None,
+    };
+    let base = if let Some(builtin) = matched_builtin {
+        builtin.to_owned()
+    } else if cleaned.is_empty() {
+        "state".to_owned()
+    } else {
+        cleaned
+    };
+
+    let is_reserved = base.eq_ignore_ascii_case("normal") || base.eq_ignore_ascii_case("hidden");
+    let max_chars = coursecraft_course::MAX_STATE_NAME_CHARS;
+    let base_capped: String = base.chars().take(max_chars).collect();
+
+    if !is_reserved && !taken.contains(&base_capped) {
+        taken.insert(base_capped.clone());
+        return base_capped;
+    }
+
+    let mut n = 2usize;
+    loop {
+        let suffix = format!(" {n}");
+        let max_prefix = max_chars.saturating_sub(suffix.chars().count());
+        let prefix: String = base.chars().take(max_prefix).collect();
+        let candidate = format!("{}{}", prefix.trim_end(), suffix);
+        if !taken.contains(&candidate) {
+            taken.insert(candidate.clone());
+            return candidate;
+        }
+        n = n.saturating_add(1);
+    }
+}
+
 /// Render the `BottomTab::States` panel.
 pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
     let prev_hover = editor.ui.states.hovered_state_preview.clone();
@@ -1389,6 +1457,7 @@ fn show_states_tab_inner(
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     editor.ui.states.edit_toggle_rect = None;
+    editor.ui.states.add_from_pictures_rect = None;
     if editor.ui.states.last_synced_selection.object.is_some()
         && editor.ui.states.last_synced_selection != editor.selection
     {
@@ -1599,6 +1668,19 @@ fn show_states_tab_inner(
                     {
                         editor.ui.states.show_new_state_input =
                             !editor.ui.states.show_new_state_input;
+                    }
+                    if matches!(obj.kind, ObjectKind::Image { .. }) {
+                        let resp = ui.add(
+                            egui::Button::new(crate::tl!("Add states from pictures…"))
+                                .min_size(vec2(0.0, 24.0)),
+                        );
+                        editor.ui.states.add_from_pictures_rect = Some(resp.rect);
+                        if resp.clicked() {
+                            editor.request(crate::EditorRequest::PickStatePictures {
+                                slide: slide.id.clone(),
+                                object: obj.id.clone(),
+                            });
+                        }
                     }
                     ui.spacing_mut().button_padding.x = prev_pad_x;
                 };

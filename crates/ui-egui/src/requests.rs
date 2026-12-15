@@ -118,6 +118,11 @@ pub enum EditorRequest {
     },
     Quit,
     PickImage,
+    /// Choose one or more picture files to add as states on an image object.
+    PickStatePictures {
+        slide: String,
+        object: String,
+    },
     PickAudio,
     /// Choose the course-wide background audio track.
     PickBackgroundAudio,
