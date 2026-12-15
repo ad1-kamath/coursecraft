@@ -214,7 +214,7 @@ Shown when the Course Map view tab is active.
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
 | | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | Interactive Objects ↘ | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles; ↘ opens Triggers |
-| | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs` |
+| | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs`. The handle fits within the slider frame. |
 | | Dial | LS | `object.add` `{dial}` | ✅ | |
 | | Hotspot | LS | `object.add` `{hotspot}` | ✅ | split button (`PlacementTool::Hotspot`): Rectangle, Oval and Freeform (click vertices, Backspace removes last, double-click / Enter / click near start finishes with 3+ vertices); Format inspector edits shape and accessible name (`object.set_hotspot`) |
 | | Input | LS | `object.add` `{text_entry}` / `object.set_input` | ✅ | ▾ Text Entry, Checkbox, Radio Buttons |

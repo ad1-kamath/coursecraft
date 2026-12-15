@@ -5234,7 +5234,7 @@ fn m97_t1_web_player_dialog_layer_end_to_end() {
 
 #[test]
 fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
-    let run_leftward_touch = |handle_size: Option<f32>| {
+    let run_leftward_touch = |handle_size: Option<f32>, y: f32| {
         let handle_field = handle_size
             .map(|size| format!(r#", "handle_size": {size}"#))
             .unwrap_or_default();
@@ -5308,9 +5308,9 @@ fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
             .view
             .last_transform()
             .expect("slide transform after settle frames");
-        let start_slide = egui::pos2(200.0, 92.0);
+        let start_slide = egui::pos2(200.0, y);
         let handle = transform.to_screen_pos(start_slide);
-        let drag_to = transform.to_screen_pos(egui::pos2(100.0, 92.0));
+        let drag_to = transform.to_screen_pos(egui::pos2(100.0, y));
         assert!(
             (handle.x - drag_to.x) > crate::swipe::SWIPE_MIN_DISTANCE_PX,
             "leftward touch travel ({}) must exceed SWIPE_MIN_DISTANCE_PX ({})",
@@ -5362,12 +5362,13 @@ fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
         )
     };
 
-    // Enlarged 64 px handle covers (200, 92): owns the touch, updates the slider,
+    // The clamped handle covers (200, 101): owns the touch, updates the slider,
     // and blocks the leftward swipe to slide 2.
-    let (enlarged_interactive, enlarged_vol, enlarged_slide) = run_leftward_touch(Some(64.0));
+    let (enlarged_interactive, enlarged_vol, enlarged_slide) =
+        run_leftward_touch(Some(64.0), 101.0);
     assert!(
         enlarged_interactive,
-        "a touch on the protruding handle is owned by the slider, not a swipe"
+        "a touch inside the clamped handle belongs to the slider"
     );
     assert_eq!(
         enlarged_vol,
@@ -5380,23 +5381,13 @@ fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
         "the touch on the enlarged handle must not swipe to the next slide"
     );
 
-    // Control: with default handle_size (20 px), (200, 92) misses the slider so
-    // the exact same leftward touch swipes to slide 2 without changing `vol`.
-    let (default_interactive, default_vol, default_slide) = run_leftward_touch(None);
-    assert!(
-        !default_interactive,
-        "at default handle size, (200, 92) is outside the slider handle"
-    );
-    assert_eq!(
-        default_vol,
-        Some(coursecraft_course::Value::Number(50.0)),
-        "missing the default handle leaves the slider variable untouched"
-    );
-    assert_eq!(
-        default_slide.as_deref(),
-        Some("s2"),
-        "the same leftward touch swipes to s2 when not intercepted by an enlarged handle"
-    );
+    // Outside the frame, even a large handle leaves the swipe alone.
+    for size in [None, Some(64.0)] {
+        let (interactive, vol, slide) = run_leftward_touch(size, 92.0);
+        assert!(!interactive);
+        assert_eq!(vol, Some(coursecraft_course::Value::Number(50.0)));
+        assert_eq!(slide.as_deref(), Some("s2"));
+    }
 }
 
 #[test]

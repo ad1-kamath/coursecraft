@@ -307,20 +307,19 @@ pub(super) fn paint_review_outline(
 }
 
 /// How far a slider's track is inset so its thumb stays inside the frame.
-fn slider_inset(rect: Rect, orientation: coursecraft_course::Orientation) -> f32 {
-    match orientation {
-        coursecraft_course::Orientation::Horizontal => {
-            (rect.height() * 0.5).min(rect.width() * 0.5)
-        }
-        coursecraft_course::Orientation::Vertical => (rect.width() * 0.5).min(rect.height() * 0.5),
-    }
-    .max(0.0)
+fn slider_inset(rect: Rect) -> f32 {
+    rect.width().min(rect.height()).max(0.0) * 0.5
+}
+
+/// Cap the requested radius at the track inset, including at either stop.
+pub(crate) fn slider_thumb_radius(rect: Rect, handle_size: f32, scale: f32) -> f32 {
+    slider_handle_radius(handle_size, scale).min(slider_inset(rect))
 }
 
 /// The track line of a slider, inset from the frame for the thumb.
 #[must_use]
 pub fn slider_track_rect(rect: Rect, orientation: coursecraft_course::Orientation) -> Rect {
-    let inset = slider_inset(rect, orientation);
+    let inset = slider_inset(rect);
     match orientation {
         coursecraft_course::Orientation::Horizontal => Rect::from_min_max(
             pos2(rect.left() + inset, rect.center().y),
@@ -382,7 +381,7 @@ pub fn slider_thumb_center(
     }
 }
 
-/// Drawn radius of a slider thumb in screen pixels for `handle_size` (slide-pixel diameter).
+/// Requested radius of a slider thumb before fitting it to its frame, in screen pixels for `handle_size` (slide-pixel diameter).
 #[must_use]
 pub fn slider_handle_radius(handle_size: f32, scale: f32) -> f32 {
     let diameter = coursecraft_course::clamp_slider_handle_size(handle_size);
@@ -672,7 +671,7 @@ pub(super) fn paint_input_visual(
             };
             let radius = (thickness * 0.5).clamp(0.0, 255.0).round() as u8;
             painter.rect_filled(fill_band, CornerRadius::same(radius), accent);
-            let radius = slider_handle_radius(*handle_size, scale);
+            let radius = slider_thumb_radius(rect, *handle_size, scale);
             painter.circle_filled(
                 slider_thumb_center(rect, *orientation, fraction),
                 radius,

@@ -156,6 +156,17 @@ fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
 }
 
 fn slider_course(handle_size: Option<f32>, step: f64) -> Course {
+    slider_fixture(handle_size, step, 50.0, 200.0, 24.0, false)
+}
+
+fn slider_fixture(
+    handle_size: Option<f32>,
+    step: f64,
+    value: f64,
+    width: f32,
+    height: f32,
+    button: bool,
+) -> Course {
     let mut kind = json!({
         "type": "slider",
         "variable": "vol",
@@ -166,12 +177,12 @@ fn slider_course(handle_size: Option<f32>, step: f64) -> Course {
     if let Some(size) = handle_size {
         kind["handle_size"] = json!(size);
     }
-    let raw = json!({
+    let mut raw = json!({
         "schema_version": 1,
         "id": "m97-t2-slider",
         "title": "M97 T2 Slider",
         "slide_size": { "w": 1280, "h": 720 },
-        "variables": [{ "name": "vol", "value": 50 }],
+        "variables": [{ "name": "vol", "value": value }],
         "theme": { "accent": "#2F6FEB" },
         "scenes": [{
             "id": "sc",
@@ -183,11 +194,23 @@ fn slider_course(handle_size: Option<f32>, step: f64) -> Course {
                 "objects": [{
                     "id": "vol_slider",
                     "kind": kind,
-                    "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 24.0 }
+                    "frame": { "x": 100.0, "y": 100.0, "w": width, "h": height }
                 }]
             }]
         }]
     });
+    if button {
+        raw["scenes"][0]["slides"][0]["objects"]
+            .as_array_mut()
+            .unwrap()
+            .insert(
+                0,
+                json!({
+                    "id":"btn", "kind":{"type":"button","label":"OK"},
+                    "frame":{"x":100,"y":152,"w":200,"h":40}
+                }),
+            );
+    }
     Course::from_json(&raw.to_string()).expect("valid course")
 }
 
@@ -216,7 +239,7 @@ fn composed_slider_handle_size(course: &Course, player: &Player<'_>) -> f32 {
 }
 
 #[test]
-fn m97_t2_hit_box_grows_with_handle_size_and_supports_drag() {
+fn m97_t2_hit_box_stays_in_frame_and_supports_drag() {
     // Horizontal slider: 24 high, frame y 100..124, track centre y 112.
     let h_rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 24.0));
     let h_point = pos2(200.0, 92.0);
@@ -229,7 +252,7 @@ fn m97_t2_hit_box_grows_with_handle_size_and_supports_drag() {
     );
     let large = slider_item(h_rect, Orientation::Horizontal, 64.0, 0.0);
     assert!(!item_hit_test_scaled(&small, h_point, 1.0));
-    assert!(item_hit_test_scaled(&large, h_point, 1.0));
+    assert!(!item_hit_test_scaled(&large, h_point, 1.0));
 
     // Vertical slider: 24 wide, frame x 500..524, track centre x 512.
     let v_rect = Rect::from_min_size(pos2(500.0, 100.0), vec2(24.0, 200.0));
@@ -243,7 +266,7 @@ fn m97_t2_hit_box_grows_with_handle_size_and_supports_drag() {
     );
     let large = slider_item(v_rect, Orientation::Vertical, 64.0, 0.0);
     assert!(!item_hit_test_scaled(&small, v_point, 1.0));
-    assert!(item_hit_test_scaled(&large, v_point, 1.0));
+    assert!(!item_hit_test_scaled(&large, v_point, 1.0));
 
     // Rotated 45 degrees: the local point above the thumb turns with the item.
     let centre = h_rect.center();
@@ -256,51 +279,19 @@ fn m97_t2_hit_box_grows_with_handle_size_and_supports_drag() {
     );
     let large_rotated = slider_item(h_rect, Orientation::Horizontal, 64.0, 45.0);
     assert!(!item_hit_test_scaled(&small_rotated, rotated_point, 1.0));
-    assert!(item_hit_test_scaled(&large_rotated, rotated_point, 1.0));
+    assert!(!item_hit_test_scaled(&large_rotated, rotated_point, 1.0));
 
     // Press and drag from the enlarged handle in the shared view emits the new value.
     let drag_course = slider_course(Some(64.0), 1.0);
     let mut player = Player::new(&drag_course).expect("player");
     player.handle(&Input::Start);
-    let ctx = egui::Context::default();
-    let mut view = SlideView::new();
-    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
-    let mut inputs = Vec::new();
-    let mut show = |events: Vec<Event>, inputs: &mut Vec<Input>| {
-        let raw = egui::RawInput {
-            screen_rect: Some(screen),
-            events,
-            time: Some(0.1),
-            ..Default::default()
-        };
-        let out = ctx.run_ui(raw, |ui| {
-            *inputs = view.show(ui, &player, None);
-        });
-        out.drop_without_applying_deltas();
-    };
-    show(
-        vec![
-            Event::PointerMoved(h_point),
-            Event::PointerButton {
-                pos: h_point,
-                button: PointerButton::Primary,
-                pressed: true,
-                modifiers: Modifiers::NONE,
-            },
-        ],
-        &mut inputs,
-    );
+    let (inputs, [drag_inputs]) = gesture(&player, pos2(200.0, 101.0), [pos2(250.0, 92.0)]);
     assert!(
         inputs.iter().any(|input| matches!(
             input,
             Input::SetInputValue { object, .. } if object == "vol_slider"
         )),
         "pressing the enlarged handle grabs the slider: {inputs:?}"
-    );
-    let mut drag_inputs = Vec::new();
-    show(
-        vec![Event::PointerMoved(pos2(250.0, 92.0))],
-        &mut drag_inputs,
     );
     assert!(
         drag_inputs.iter().any(|input| matches!(
@@ -361,5 +352,81 @@ fn m97_t2_render_parity_between_default_authoring_and_player() {
     assert!(
         small_accent < default_accent,
         "8 px handle paints fewer accent pixels ({small_accent}) than default ({default_accent})"
+    );
+}
+
+fn gesture<const N: usize>(
+    player: &Player<'_>,
+    at: Pos2,
+    moves: [Pos2; N],
+) -> (Vec<Input>, [Vec<Input>; N]) {
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    let mut show = |events| {
+        let mut inputs = Vec::new();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(raw, |ui| {
+            inputs = view.show(ui, player, None);
+        })
+        .drop_without_applying_deltas();
+        inputs
+    };
+    let press = show(vec![
+        Event::PointerMoved(at),
+        Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    (press, moves.map(|pos| show(vec![Event::PointerMoved(pos)])))
+}
+
+#[test]
+fn oversized_slider_paints_inside_frame() {
+    let course = slider_fixture(Some(96.0), 1.0, 0.0, 360.0, 48.0, false);
+    let img = render_slide_rgba(
+        &course,
+        "s1",
+        &RenderOptions {
+            mode: crate::offscreen::RenderMode::Player,
+            ..Default::default()
+        },
+        &NoMedia,
+    )
+    .unwrap();
+    assert_eq!(img.width, 1280);
+    assert!(accent_pixels(&img) > 0);
+    for (index, pixel) in img.pixels.as_chunks::<4>().0.iter().enumerate() {
+        if pixel[..3] == [0x2F, 0x6F, 0xEB] {
+            let (x, y) = (index % 1280, index / 1280);
+            assert!(
+                (100..460).contains(&x) && (100..148).contains(&y),
+                "accent outside at {x}, {y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn oversized_slider_leaves_button_press_alone() {
+    let course = slider_fixture(Some(96.0), 1.0, 0.0, 360.0, 48.0, true);
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let at = pos2(130.0, 165.0);
+    assert_eq!(
+        crate::view::hit_test(&compose(&player), at),
+        Some(Hit::Object("btn".into()))
+    );
+    let (inputs, _) = gesture(&player, at, []);
+    assert!(
+        !inputs
+            .iter()
+            .any(|i| matches!(i, Input::SetInputValue { .. }))
     );
 }

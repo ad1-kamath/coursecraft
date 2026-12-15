@@ -297,7 +297,7 @@ JavaScript is not part of `PlayerState` or `suspend_data`. It runs only in the p
 The host commits at these moments:
 
 - **Text entry:** Enter on a single-line field, or when focus leaves the field (including multiline), whether by click, `Tab` or a screen-reader focus change. Typing alone does not commit.
-- **Slider and dial:** continuously while dragging, each time the snapped value changes, and on pointer press. Arrow keys move one step (Shift ten); Home and End jump to `min` and `max`. A vertical slider has `min` at the bottom. A dial's angle is measured clockwise from 12 o'clock between `start_angle` and `end_angle`.
+- **Slider and dial:** continuously while dragging, each time the snapped value changes, and on pointer press. Arrow keys move one step (Shift ten); Home and End jump to `min` and `max`. The slider handle and its press area stay within the object's frame. The handle radius is limited to half the shorter side, which is also the track inset. A vertical slider has `min` at the bottom. A dial's angle is measured clockwise from 12 o'clock between `start_angle` and `end_angle`.
 - **Checkbox:** a click, or Space/Enter while focused.
 - **Radio:** a click on an option, or Left/Up and Right/Down while the group is focused.
 

@@ -650,11 +650,17 @@ mod tests {
             },
         );
         slider.rect = Rect::from_min_size(pos2(100.0, 100.0), egui::vec2(200.0, 24.0));
-        let protruding = pos2(200.0, 92.0);
-        assert!(
-            starts_on_interactive(&[slider], protruding, &not_draggable),
-            "the touch must start on the enlarged slider handle, not swipe the slide"
-        );
+        let items = [slider];
+        assert!(starts_on_interactive(
+            &items,
+            pos2(200.0, 101.0),
+            &not_draggable
+        ));
+        assert!(!starts_on_interactive(
+            &items,
+            pos2(200.0, 92.0),
+            &not_draggable
+        ));
     }
 
     #[test]

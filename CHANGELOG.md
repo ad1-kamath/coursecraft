@@ -7,6 +7,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ### Fixes
 
 - When you edit text in a state, the text box appears at that state's position and wraps at its width.
+- Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
 
 ## 0.14.0
 
