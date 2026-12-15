@@ -4,11 +4,20 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+### New
+
+- **Paste triggers onto selected objects:** pasting triggers (from the Triggers panel or with Ctrl+V) while objects are selected on the canvas pastes one copy per selected object, rebinding references to the trigger's subject in one undo step.
+- **Restore hover state changes on leave:** "User hovers over" state-change triggers now have a **Restore when the mouse leaves** option that returns changed objects to their prior state unless something else changed them in the meantime (also for keyboard focus).
+- **Double-click and click-outside events:** new trigger events for double-clicking an object (within 500 ms and 8 px) and clicking outside a visible object (including clicking a dialog layer's dimmed backdrop without reaching underneath), with a keyboard-accessibility warning for double-click-only objects.
+- **Insert shortcuts:** press **Ctrl+T** (**Cmd+T** on macOS) to insert a text box at the pointer (or slide centre) and start typing, and **Ctrl+J** (**Cmd+J** on macOS) to insert a picture.
+
 ### Fixes
 
 - When you edit text in a state, the text box appears at that state's position and wraps at its width.
 - Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
 - Pressing a slider handle keeps its value steady, and clicking the track sets the value where you click.
+
+Thanks to nexariusol for the tutorial feedback that led to these improvements.
 
 ## 0.14.0
 

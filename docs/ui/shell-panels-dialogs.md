@@ -159,7 +159,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 
 ## Keyboard
 
-Keep the existing shortcuts (`shortcuts.rs`; `Ctrl+Alt+N` for New Course on web when no text field or modal has focus). Add: Ctrl+K / Cmd+K Command Search ✅, Ctrl+F1 collapse ribbon ✅, Alt key tips on
+Keep the existing shortcuts (`shortcuts.rs`; `Ctrl+Alt+N` for New Course on web when no text field or modal has focus; no existing shortcut changed). Add: Ctrl+K / Cmd+K Command Search ✅, Ctrl+F1 collapse ribbon ✅, Alt key tips on
 Windows ⛔, **C** add cue point while the timeline plays (verify), F12 preview slide ✅,
 Ctrl+F12 preview from here, Shift+F12 preview the whole course, Ctrl+T / Cmd+T insert text box at pointer or slide centre, Ctrl+J / Cmd+J insert picture, Ctrl+wheel zoom in Course Map and canvas, Shift+wheel zoom
 canvas ⛔. Pressing **Escape** during canvas inline text edit commits and keeps typed text in one undo step while keeping the object selected; a second **Escape** clears selection.
