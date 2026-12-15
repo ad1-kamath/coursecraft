@@ -63,6 +63,10 @@ pub struct LayersState {
 
     pub rename: Option<LayerRename>,
     pub active_row_drag: Option<LayerRowDrag>,
+    /// All selected layer ids on the current slide.
+    pub selected_layers: BTreeSet<String>,
+    /// Anchor layer id for Shift+click range selection.
+    pub selection_anchor: Option<String>,
 
     // Tracked rects for test interaction
     pub panel_rect: Option<Rect>,
@@ -74,6 +78,7 @@ pub struct LayersState {
     pub add_button_rect: Option<Rect>,
     pub duplicate_button_rect: Option<Rect>,
     pub delete_button_rect: Option<Rect>,
+    pub settings_button_rect: Option<Rect>,
     pub dim_rect: Option<Rect>,
     pub rename_edit_rect: Option<Rect>,
 }
@@ -90,6 +95,8 @@ impl Default for LayersState {
             panel_focused: false,
             rename: None,
             active_row_drag: None,
+            selected_layers: BTreeSet::new(),
+            selection_anchor: None,
             panel_rect: None,
             header_rect: None,
             base_row_rect: None,
@@ -99,6 +106,7 @@ impl Default for LayersState {
             add_button_rect: None,
             duplicate_button_rect: None,
             delete_button_rect: None,
+            settings_button_rect: None,
             dim_rect: None,
             rename_edit_rect: None,
         }
@@ -114,6 +122,10 @@ impl LayersState {
         let slide_changed = self.last_synced_selection.slide != selection.slide;
         self.last_synced_revision.set(revision);
         self.last_synced_selection = selection.clone();
+        if slide_changed {
+            self.selected_layers.clear();
+            self.selection_anchor = None;
+        }
         if slide_changed && self.eye_slide != selection.slide {
             self.shown_layers.clear();
             self.eye_slide = selection.slide.clone();
@@ -125,6 +137,35 @@ impl LayersState {
                 self.rename = None;
             }
             self.active_row_drag = None;
+        }
+
+        if let Some(slide) = course.slide(&selection.slide) {
+            self.selected_layers.retain(|id| slide.layer(id).is_some());
+            if self
+                .selection_anchor
+                .as_deref()
+                .is_some_and(|id| slide.layer(id).is_none())
+            {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.selected_layers.clear();
+            self.selection_anchor = None;
+        }
+        if let Some(ref lid) = selection.layer {
+            if self.selected_layers.is_empty()
+                && course
+                    .slide(&selection.slide)
+                    .is_some_and(|slide| slide.layer(lid).is_some())
+            {
+                self.selected_layers.insert(lid.clone());
+                if self.selection_anchor.is_none() {
+                    self.selection_anchor = Some(lid.clone());
+                }
+            }
+        } else {
+            self.selected_layers.clear();
+            self.selection_anchor = None;
         }
 
         if let Some(rename) = &self.rename {
@@ -145,6 +186,28 @@ impl LayersState {
                 self.active_row_drag = None;
             }
         }
+    }
+
+    /// All selected layer ids on `slide` in authored (`slide.layers`) order,
+    /// falling back to `[primary]` when `selected_layers` is empty.
+    #[must_use]
+    pub fn selected_layer_ids_in_authored_order(
+        &self,
+        slide: &Slide,
+        primary: Option<&str>,
+    ) -> Vec<String> {
+        if self.selected_layers.is_empty() {
+            return primary
+                .filter(|id| slide.layer(id).is_some())
+                .map(|id| vec![id.to_owned()])
+                .unwrap_or_default();
+        }
+        slide
+            .layers
+            .iter()
+            .filter(|layer| self.selected_layers.contains(&layer.id))
+            .map(|layer| layer.id.clone())
+            .collect()
     }
 
     /// Whether the author turned a layer's eye on. Off by default.
@@ -176,6 +239,7 @@ impl LayersState {
 pub struct LayerSettingsTarget {
     pub slide: String,
     pub layer: String,
+    pub layers: Vec<String>,
 }
 
 /// Buffers and tracked rects for the Layer Settings window.
@@ -210,6 +274,27 @@ pub struct LayerSettingsState {
     pub dialog_label: Option<String>,
     pub dialog_description: Option<String>,
 
+    // Multi-layer mixed/changed tracking
+    pub multi_duration_text: String,
+    pub multi_duration_mixed: bool,
+    pub multi_duration_changed: bool,
+    pub mixed_hide_other_layers: bool,
+    pub changed_hide_other_layers: bool,
+    pub mixed_hide_base_objects: bool,
+    pub changed_hide_base_objects: bool,
+    pub mixed_pause_base_timeline: bool,
+    pub changed_pause_base_timeline: bool,
+    pub mixed_prevent_base_clicks: bool,
+    pub changed_prevent_base_clicks: bool,
+    pub mixed_hide_when_timeline_ends: bool,
+    pub changed_hide_when_timeline_ends: bool,
+    pub mixed_allow_seek: bool,
+    pub changed_allow_seek: bool,
+    pub mixed_revisit: bool,
+    pub changed_revisit: bool,
+    pub mixed_presentation: bool,
+    pub changed_presentation: bool,
+
     // Tracked rects for test interaction
     pub name_rect: Option<Rect>,
     pub duration_rect: Option<Rect>,
@@ -237,6 +322,25 @@ impl LayerSettingsState {
         self.open = None;
         self.slide.clear();
         self.layer.clear();
+        self.multi_duration_text.clear();
+        self.multi_duration_mixed = false;
+        self.multi_duration_changed = false;
+        self.mixed_hide_other_layers = false;
+        self.changed_hide_other_layers = false;
+        self.mixed_hide_base_objects = false;
+        self.changed_hide_base_objects = false;
+        self.mixed_pause_base_timeline = false;
+        self.changed_pause_base_timeline = false;
+        self.mixed_prevent_base_clicks = false;
+        self.changed_prevent_base_clicks = false;
+        self.mixed_hide_when_timeline_ends = false;
+        self.changed_hide_when_timeline_ends = false;
+        self.mixed_allow_seek = false;
+        self.changed_allow_seek = false;
+        self.mixed_revisit = false;
+        self.changed_revisit = false;
+        self.mixed_presentation = false;
+        self.changed_presentation = false;
         self.name_rect = None;
         self.duration_rect = None;
         self.show_as_rect = None;
@@ -263,10 +367,30 @@ fn load_layer_settings(
     state.open = Some(LayerSettingsTarget {
         slide: slide.id.clone(),
         layer: layer.id.clone(),
+        layers: vec![layer.id.clone()],
     });
     state.slide = slide.id.clone();
     state.layer = layer.id.clone();
     state.opened_revision = revision;
+    state.multi_duration_text.clear();
+    state.multi_duration_mixed = false;
+    state.multi_duration_changed = false;
+    state.mixed_hide_other_layers = false;
+    state.changed_hide_other_layers = false;
+    state.mixed_hide_base_objects = false;
+    state.changed_hide_base_objects = false;
+    state.mixed_pause_base_timeline = false;
+    state.changed_pause_base_timeline = false;
+    state.mixed_prevent_base_clicks = false;
+    state.changed_prevent_base_clicks = false;
+    state.mixed_hide_when_timeline_ends = false;
+    state.changed_hide_when_timeline_ends = false;
+    state.mixed_allow_seek = false;
+    state.changed_allow_seek = false;
+    state.mixed_revisit = false;
+    state.changed_revisit = false;
+    state.mixed_presentation = false;
+    state.changed_presentation = false;
     state.original_name = layer.name.clone();
     state.original_duration_ms = layer.duration_ms;
     state.original_hide_other_layers = layer.hide_other_layers;
@@ -321,6 +445,88 @@ pub fn open_layer_settings(editor: &mut Editor, slide_id: &str, layer_id: &str) 
         layer,
         editor.session.revision,
     );
+}
+
+/// Open the Layer Settings window for one or more layers on `slide_id`.
+///
+/// Single-layer slices delegate to [`open_layer_settings`]. Multiple layers
+/// load shared settings and track mixed/indeterminate values.
+pub fn open_multi_layer_settings(editor: &mut Editor, slide_id: &str, layer_ids: &[String]) {
+    if layer_ids.is_empty() {
+        return;
+    }
+    if layer_ids.len() == 1 {
+        open_layer_settings(editor, slide_id, &layer_ids[0]);
+        return;
+    }
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return;
+    };
+    let layers: Vec<&Layer> = slide
+        .layers
+        .iter()
+        .filter(|layer| layer_ids.iter().any(|id| id == &layer.id))
+        .collect();
+    let Some(first) = layers.first().copied() else {
+        return;
+    };
+    if layers.len() == 1 {
+        load_layer_settings(
+            &mut editor.ui.layer_settings,
+            slide,
+            first,
+            editor.session.revision,
+        );
+        return;
+    }
+
+    let state = &mut editor.ui.layer_settings;
+    state.close();
+    state.open = Some(LayerSettingsTarget {
+        slide: slide.id.clone(),
+        layer: first.id.clone(),
+        layers: layers.iter().map(|l| l.id.clone()).collect(),
+    });
+    state.slide = slide.id.clone();
+    state.layer = first.id.clone();
+    state.opened_revision = editor.session.revision;
+
+    let same_duration = layers.iter().all(|l| l.duration_ms == first.duration_ms);
+    state.duration_ms = first.duration_ms;
+    state.multi_duration_mixed = !same_duration;
+    state.multi_duration_changed = false;
+    state.multi_duration_text = if same_duration {
+        format!("{:.1}", f64::from(first.duration_ms) / 1000.0)
+    } else {
+        String::new()
+    };
+
+    state.hide_other_layers = first.hide_other_layers;
+    state.mixed_hide_other_layers = !layers
+        .iter()
+        .all(|l| l.hide_other_layers == first.hide_other_layers);
+    state.hide_base_objects = first.hide_base_objects;
+    state.mixed_hide_base_objects = !layers
+        .iter()
+        .all(|l| l.hide_base_objects == first.hide_base_objects);
+    state.pause_base_timeline = first.pause_base_timeline;
+    state.mixed_pause_base_timeline = !layers
+        .iter()
+        .all(|l| l.pause_base_timeline == first.pause_base_timeline);
+    state.prevent_base_clicks = first.prevent_base_clicks;
+    state.mixed_prevent_base_clicks = !layers
+        .iter()
+        .all(|l| l.prevent_base_clicks == first.prevent_base_clicks);
+    state.hide_when_timeline_ends = first.hide_when_timeline_ends;
+    state.mixed_hide_when_timeline_ends = !layers
+        .iter()
+        .all(|l| l.hide_when_timeline_ends == first.hide_when_timeline_ends);
+    state.allow_seek = first.allow_seek;
+    state.mixed_allow_seek = !layers.iter().all(|l| l.allow_seek == first.allow_seek);
+    state.revisit = first.revisit;
+    state.mixed_revisit = !layers.iter().all(|l| l.revisit == first.revisit);
+    state.presentation = first.presentation;
+    state.mixed_presentation = !layers.iter().all(|l| l.presentation == first.presentation);
 }
 
 fn start_layer_rename(editor: &mut Editor, slide_id: &str, layer_id: &str) {
@@ -455,14 +661,17 @@ pub fn show_layers_panel(
             .auto_shrink([false, false])
             .show(&mut rows_ui, |ui| {
                 for (layer_id, layer_name) in &layers {
+                    let row_selected = editor.ui.layers.selected_layers.contains(layer_id)
+                        || selected_layer.as_deref() == Some(layer_id.as_str());
                     show_layer_row(
                         editor,
                         ui,
                         &slide_id,
                         layer_id,
                         layer_name,
+                        &layers,
                         rows_rect.width(),
-                        selected_layer.as_deref() == Some(layer_id.as_str()),
+                        row_selected,
                         actions,
                     );
                 }
@@ -578,6 +787,9 @@ fn show_base_row(
     crate::widgets::paint_focus_ring(ui, rect.shrink(2.0), CornerRadius::ZERO, &response);
     let response = crate::widgets::with_pointer(response, true);
     if response.clicked() {
+        editor.ui.layers.panel_focused = true;
+        editor.ui.layers.selected_layers.clear();
+        editor.ui.layers.selection_anchor = None;
         editor.selection.layer = None;
         editor.selection.repair(&editor.session.course);
     }
@@ -618,6 +830,91 @@ fn set_layer_row_cursor(ui: &Ui, over_eye: bool, over_gear: bool, focused: bool)
     }
 }
 
+fn handle_layer_row_click(
+    editor: &mut Editor,
+    layer_id: &str,
+    displayed_layers: &[(String, String)],
+    modifiers: Modifiers,
+) {
+    editor.ui.layers.panel_focused = true;
+    if modifiers.shift {
+        let anchor = editor
+            .ui
+            .layers
+            .selection_anchor
+            .clone()
+            .or_else(|| editor.selection.layer.clone())
+            .unwrap_or_else(|| layer_id.to_owned());
+        let anchor_idx = displayed_layers.iter().position(|(id, _)| id == &anchor);
+        let target_idx = displayed_layers.iter().position(|(id, _)| id == layer_id);
+        editor.ui.layers.selected_layers.clear();
+        if let (Some(a), Some(b)) = (anchor_idx, target_idx) {
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            for (id, _) in &displayed_layers[lo..=hi] {
+                editor.ui.layers.selected_layers.insert(id.clone());
+            }
+        } else {
+            editor.ui.layers.selected_layers.insert(layer_id.to_owned());
+        }
+        if editor.ui.layers.selection_anchor.is_none() {
+            editor.ui.layers.selection_anchor = Some(anchor);
+        }
+        editor.selection.layer = Some(layer_id.to_owned());
+    } else if modifiers.command {
+        if editor.ui.layers.selected_layers.contains(layer_id) {
+            editor.ui.layers.selected_layers.remove(layer_id);
+            if editor.selection.layer.as_deref() == Some(layer_id) {
+                editor.selection.layer = editor.ui.layers.selected_layers.iter().next().cloned();
+            }
+        } else {
+            editor.ui.layers.selected_layers.insert(layer_id.to_owned());
+            editor.ui.layers.selection_anchor = Some(layer_id.to_owned());
+            editor.selection.layer = Some(layer_id.to_owned());
+        }
+    } else {
+        editor.ui.layers.selected_layers.clear();
+        editor.ui.layers.selected_layers.insert(layer_id.to_owned());
+        editor.ui.layers.selection_anchor = Some(layer_id.to_owned());
+        editor.selection.layer = Some(layer_id.to_owned());
+    }
+    editor.selection.repair(&editor.session.course);
+}
+
+fn handle_layer_row_eye_or_gear(
+    editor: &mut Editor,
+    slide_id: &str,
+    layer_id: &str,
+    over_eye: bool,
+    over_gear: bool,
+    focused: bool,
+    shown: bool,
+) {
+    if over_gear {
+        let selected_ids = editor
+            .session
+            .course
+            .slide(slide_id)
+            .map(|slide| {
+                editor
+                    .ui
+                    .layers
+                    .selected_layer_ids_in_authored_order(slide, editor.selection.layer.as_deref())
+            })
+            .unwrap_or_default();
+        if selected_ids.len() > 1 && selected_ids.iter().any(|id| id == layer_id) {
+            open_multi_layer_settings(editor, slide_id, &selected_ids);
+        } else {
+            open_layer_settings(editor, slide_id, layer_id);
+        }
+    } else if over_eye && !focused {
+        if shown {
+            editor.ui.layers.shown_layers.remove(layer_id);
+        } else {
+            editor.ui.layers.shown_layers.insert(layer_id.to_owned());
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_layer_row(
     editor: &mut Editor,
@@ -625,6 +922,7 @@ fn show_layer_row(
     slide_id: &str,
     layer_id: &str,
     layer_name: &str,
+    displayed_layers: &[(String, String)],
     row_width: f32,
     selected: bool,
     actions: &mut Vec<(&'static str, Json)>,
@@ -724,26 +1022,26 @@ fn show_layer_row(
 
     // The eye and gear sit inside the row, so handle their presses here rather
     // than adding overlapping click widgets. The row only selects elsewhere.
+    let modifiers = ui.input(|input| input.modifiers);
     if primary_pressed {
-        if over_gear {
-            open_layer_settings(editor, slide_id, layer_id);
-        } else if over_eye && !focused {
-            if shown {
-                editor.ui.layers.shown_layers.remove(layer_id);
-            } else {
-                editor.ui.layers.shown_layers.insert(layer_id.to_owned());
-            }
-        }
+        handle_layer_row_eye_or_gear(
+            editor, slide_id, layer_id, over_eye, over_gear, focused, shown,
+        );
     }
 
     if !covered && !over_eye && !over_gear {
         if response.double_clicked() {
             start_layer_rename(editor, slide_id, layer_id);
         } else if response.clicked() {
-            editor.selection.layer = Some(layer_id.to_owned());
-            editor.selection.repair(&editor.session.course);
+            handle_layer_row_click(editor, layer_id, displayed_layers, modifiers);
         }
         if response.secondary_clicked() || response.container_secondary_clicked() {
+            editor.ui.layers.panel_focused = true;
+            if !editor.ui.layers.selected_layers.contains(layer_id) {
+                editor.ui.layers.selected_layers.clear();
+                editor.ui.layers.selected_layers.insert(layer_id.to_owned());
+                editor.ui.layers.selection_anchor = Some(layer_id.to_owned());
+            }
             editor.selection.layer = Some(layer_id.to_owned());
             editor.selection.repair(&editor.session.course);
         }
@@ -766,6 +1064,8 @@ fn show_layer_row(
     }
 
     if primary_pressed
+        && !modifiers.shift
+        && !modifiers.command
         && let Some(pos) = pointer
         && row_rect.contains(pos)
         && !over_eye
@@ -955,12 +1255,29 @@ fn show_layer_row_menu(
     layer_count: usize,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    let selected_ids = editor
+        .session
+        .course
+        .slide(slide_id)
+        .map(|slide| {
+            editor
+                .ui
+                .layers
+                .selected_layer_ids_in_authored_order(slide, editor.selection.layer.as_deref())
+        })
+        .unwrap_or_default();
+    let multi = selected_ids.len() > 1 && selected_ids.iter().any(|id| id == layer_id);
+
     if ui.button(crate::tl!("Rename")).clicked() {
         start_layer_rename(editor, slide_id, layer_id);
         ui.close();
     }
     if ui.button(crate::tl!("Layer settings…")).clicked() {
-        open_layer_settings(editor, slide_id, layer_id);
+        if multi {
+            open_multi_layer_settings(editor, slide_id, &selected_ids);
+        } else {
+            open_layer_settings(editor, slide_id, layer_id);
+        }
         ui.close();
     }
     if ui.button(crate::tl!("Duplicate")).clicked() {
@@ -971,7 +1288,11 @@ fn show_layer_row_menu(
         ui.close();
     }
     if ui.button(crate::tl!("Copy")).clicked() {
-        crate::clipboard::copy_layers(editor, slide_id, &[layer_id.to_owned()]);
+        if multi {
+            crate::clipboard::copy_layers(editor, slide_id, &selected_ids);
+        } else {
+            crate::clipboard::copy_layers(editor, slide_id, &[layer_id.to_owned()]);
+        }
         ui.close();
     }
     let has_copied = !editor.ui.layers.copied_layers.is_empty();
@@ -1016,11 +1337,35 @@ fn show_layer_row_menu(
         ui.close();
     }
     if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
-        actions.push((
-            "layer.delete",
-            serde_json::json!({ "slide": slide_id, "layer": layer_id }),
-        ));
+        if multi {
+            delete_layers_batch(editor, slide_id, &selected_ids);
+        } else {
+            actions.push((
+                "layer.delete",
+                serde_json::json!({ "slide": slide_id, "layer": layer_id }),
+            ));
+        }
         ui.close();
+    }
+}
+
+fn delete_layers_batch(editor: &mut Editor, slide_id: &str, layer_ids: &[String]) {
+    if layer_ids.is_empty() {
+        return;
+    }
+    let steps: Vec<(String, Json)> = layer_ids
+        .iter()
+        .map(|id| {
+            (
+                "layer.delete".to_owned(),
+                serde_json::json!({ "slide": slide_id, "layer": id }),
+            )
+        })
+        .collect();
+    if editor.run_batch(&steps).is_some() {
+        editor.ui.layers.selected_layers.clear();
+        editor.ui.layers.selection_anchor = None;
+        editor.selection.repair(&editor.session.course);
     }
 }
 
@@ -1069,44 +1414,85 @@ fn show_footer(
         actions.push(("layer.add", serde_json::json!({ "slide": slide_id })));
     }
 
+    let selected_ids = editor
+        .session
+        .course
+        .slide(slide_id)
+        .map(|slide| {
+            editor
+                .ui
+                .layers
+                .selected_layer_ids_in_authored_order(slide, selected_layer)
+        })
+        .unwrap_or_default();
+    let has_selection = !selected_ids.is_empty();
+
     let duplicate = crate::widgets::icon_button_enabled(
         &mut footer,
         coursecraft_render::Icon::Copy,
-        selected_layer.is_some(),
-        if selected_layer.is_some() {
+        has_selection,
+        if has_selection {
             "Duplicate layer"
         } else {
             "Select a layer to duplicate"
         },
     );
     editor.ui.layers.duplicate_button_rect = Some(duplicate.rect);
-    if duplicate.clicked()
-        && let Some(layer_id) = selected_layer
-    {
-        actions.push((
-            "layer.duplicate",
-            serde_json::json!({ "slide": slide_id, "layer": layer_id }),
-        ));
+    if duplicate.clicked() {
+        if selected_ids.len() > 1 {
+            let steps: Vec<(String, Json)> = selected_ids
+                .iter()
+                .map(|id| {
+                    (
+                        "layer.duplicate".to_owned(),
+                        serde_json::json!({ "slide": slide_id, "layer": id }),
+                    )
+                })
+                .collect();
+            editor.run_batch(&steps);
+        } else if let Some(layer_id) = selected_ids.first() {
+            actions.push((
+                "layer.duplicate",
+                serde_json::json!({ "slide": slide_id, "layer": layer_id }),
+            ));
+        }
     }
 
     let delete = crate::widgets::icon_button_danger(
         &mut footer,
         coursecraft_render::Icon::Trash,
-        selected_layer.is_some(),
-        if selected_layer.is_some() {
+        has_selection,
+        if has_selection {
             "Delete layer"
         } else {
             "Select a layer to delete"
         },
     );
     editor.ui.layers.delete_button_rect = Some(delete.rect);
-    if delete.clicked()
-        && let Some(layer_id) = selected_layer
-    {
-        actions.push((
-            "layer.delete",
-            serde_json::json!({ "slide": slide_id, "layer": layer_id }),
-        ));
+    if delete.clicked() {
+        if selected_ids.len() > 1 {
+            delete_layers_batch(editor, slide_id, &selected_ids);
+        } else if let Some(layer_id) = selected_ids.first() {
+            actions.push((
+                "layer.delete",
+                serde_json::json!({ "slide": slide_id, "layer": layer_id }),
+            ));
+        }
+    }
+
+    let settings = crate::widgets::icon_button_enabled(
+        &mut footer,
+        coursecraft_render::Icon::Gear,
+        has_selection,
+        if has_selection {
+            crate::tl!("Layer settings")
+        } else {
+            crate::tl!("Select a layer for settings")
+        },
+    );
+    editor.ui.layers.settings_button_rect = Some(settings.rect);
+    if settings.clicked() && has_selection {
+        open_multi_layer_settings(editor, slide_id, &selected_ids);
     }
 
     footer.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1317,6 +1703,35 @@ fn dialog_object_picker(
         .response
 }
 
+fn parse_duration_seconds_ms(text: &str) -> Option<u32> {
+    let secs: f64 = text.trim().parse().ok()?;
+    if !secs.is_finite() || !(0.1..=86_400.0).contains(&secs) {
+        return None;
+    }
+    Some((secs * 1000.0).round() as u32)
+}
+
+fn multi_checkbox(
+    ui: &mut Ui,
+    value: &mut bool,
+    mixed: &mut bool,
+    changed: &mut bool,
+    label: &str,
+) -> egui::Response {
+    let mut checked = if *mixed { false } else { *value };
+    let resp = ui.add(egui::Checkbox::new(&mut checked, label).indeterminate(*mixed));
+    if resp.clicked() {
+        if *mixed {
+            *mixed = false;
+            *value = true;
+        } else {
+            *value = checked;
+        }
+        *changed = true;
+    }
+    resp
+}
+
 /// Render the Layer Settings modal window.
 pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.layer_settings.is_open() {
@@ -1336,19 +1751,37 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
         editor.ui.layer_settings = state;
         return;
     }
-    let layer = editor
-        .session
-        .course
-        .slide(&target.slide)
-        .and_then(|slide| slide.layer(&target.layer));
-    let Some(layer) = layer else {
+
+    let is_multi = target.layers.len() > 1;
+    let Some(slide) = editor.session.course.slide(&target.slide) else {
         state.close();
         editor.ui.layer_settings = state;
         return;
     };
-    let text_objects = dialog_text_objects(layer);
+    let text_objects = if is_multi {
+        if !target.layers.iter().any(|id| slide.layer(id).is_some()) {
+            state.close();
+            editor.ui.layer_settings = state;
+            return;
+        }
+        Vec::new()
+    } else {
+        let Some(layer) = slide.layer(&target.layer) else {
+            state.close();
+            editor.ui.layer_settings = state;
+            return;
+        };
+        dialog_text_objects(layer)
+    };
 
-    let title = format!("Layer settings: {}", state.original_name);
+    let title = if is_multi {
+        craft_i18n::fmt(
+            crate::tl!("Layer settings ({n} layers)"),
+            &[("n", &target.layers.len().to_string())],
+        )
+    } else {
+        format!("Layer settings: {}", state.original_name)
+    };
     let mut open = true;
     let mut close = false;
     let mut commit = false;
@@ -1371,40 +1804,98 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ],
             );
             form.row(ui, crate::tl!("Name"), |ui, width| {
-                let name = ui.add(TextEdit::singleline(&mut state.name).desired_width(width));
-                state.name_rect = Some(name.rect);
+                if is_multi {
+                    let mut empty_name = String::new();
+                    let name = ui
+                        .add_enabled(
+                            false,
+                            TextEdit::singleline(&mut empty_name)
+                                .desired_width(width)
+                                .hint_text(crate::tl!("Multiple layers")),
+                        )
+                        .on_disabled_hover_text(crate::tl!("Select one layer to rename it"));
+                    state.name_rect = Some(name.rect);
+                } else {
+                    let name = ui.add(TextEdit::singleline(&mut state.name).desired_width(width));
+                    state.name_rect = Some(name.rect);
+                }
             });
 
-            form.row(ui, crate::tl!("Duration"), |ui, _| {
-                let duration = crate::properties::duration_ms_drag(
-                    ui,
-                    &mut state.duration_ms,
-                    100..=86_400_000,
-                    0.1,
-                );
-                state.duration_rect = Some(duration.rect);
+            form.row(ui, crate::tl!("Duration"), |ui, width| {
+                if is_multi {
+                    let duration = ui.add(
+                        TextEdit::singleline(&mut state.multi_duration_text)
+                            .desired_width(width)
+                            .hint_text(crate::tl!("Mixed")),
+                    );
+                    state.duration_rect = Some(duration.rect);
+                    if duration.changed() {
+                        state.multi_duration_mixed = false;
+                        if let Some(ms) = parse_duration_seconds_ms(&state.multi_duration_text) {
+                            state.duration_ms = ms;
+                            state.multi_duration_changed = true;
+                        } else if state.multi_duration_text.trim().is_empty() {
+                            state.multi_duration_changed = false;
+                        }
+                    }
+                } else {
+                    let duration = crate::properties::duration_ms_drag(
+                        ui,
+                        &mut state.duration_ms,
+                        100..=86_400_000,
+                        0.1,
+                    );
+                    state.duration_rect = Some(duration.rect);
+                }
             });
 
             form.row(ui, crate::tl!("Show as"), |ui, width| {
+                let selected_text = if is_multi && state.mixed_presentation {
+                    crate::tl!("Mixed")
+                } else {
+                    presentation_label(state.presentation)
+                };
+                let mut picked = false;
                 let combo = crate::widgets::styled_combo(ui, "layer_presentation", width)
-                    .selected_text(presentation_label(state.presentation))
+                    .selected_text(selected_text)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut state.presentation,
-                            LayerPresentation::Standard,
-                            crate::tl!("Standard layer"),
-                        );
-                        ui.selectable_value(
-                            &mut state.presentation,
-                            LayerPresentation::Dialog,
-                            crate::tl!("Dialog"),
-                        );
+                        if ui
+                            .selectable_value(
+                                &mut state.presentation,
+                                LayerPresentation::Standard,
+                                crate::tl!("Standard layer"),
+                            )
+                            .clicked()
+                        {
+                            picked = true;
+                        }
+                        if ui
+                            .selectable_value(
+                                &mut state.presentation,
+                                LayerPresentation::Dialog,
+                                crate::tl!("Dialog"),
+                            )
+                            .clicked()
+                        {
+                            picked = true;
+                        }
                     });
+                if is_multi && picked {
+                    state.mixed_presentation = false;
+                    state.changed_presentation = true;
+                }
                 state.show_as_rect = Some(combo.response.rect);
             });
 
-            let is_dialog = state.presentation == LayerPresentation::Dialog;
-            ui.add_enabled_ui(is_dialog, |ui| {
+            let is_dialog = (!is_multi || !state.mixed_presentation)
+                && state.presentation == LayerPresentation::Dialog;
+            let dialog_pickers_enabled = !is_multi && is_dialog;
+            let dialog_disabled_tip = if is_multi {
+                crate::tl!("Select one layer to set dialog title and description")
+            } else {
+                crate::tl!("Choose Dialog to set the title and description")
+            };
+            ui.add_enabled_ui(dialog_pickers_enabled, |ui| {
                 form.row(ui, crate::tl!("Dialog title"), |ui, width| {
                     let picker = dialog_object_picker(
                         ui,
@@ -1427,9 +1918,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 });
             })
             .response
-            .on_disabled_hover_text(crate::tl!(
-                "Choose Dialog to set the title and description"
-            ));
+            .on_disabled_hover_text(dialog_disabled_tip);
 
             ui.add_space(6.0);
             ui.separator();
@@ -1438,12 +1927,32 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            let hide = ui.checkbox(&mut state.hide_other_layers, crate::tl!("Hide other layers"));
+            let hide = if is_multi {
+                multi_checkbox(
+                    ui,
+                    &mut state.hide_other_layers,
+                    &mut state.mixed_hide_other_layers,
+                    &mut state.changed_hide_other_layers,
+                    crate::tl!("Hide other layers"),
+                )
+            } else {
+                ui.checkbox(&mut state.hide_other_layers, crate::tl!("Hide other layers"))
+            };
             state.hide_other_rect = Some(hide.rect);
-            let hide_base = ui.checkbox(
-                &mut state.hide_base_objects,
-                "Hide objects on the base layer",
-            );
+            let hide_base = if is_multi {
+                multi_checkbox(
+                    ui,
+                    &mut state.hide_base_objects,
+                    &mut state.mixed_hide_base_objects,
+                    &mut state.changed_hide_base_objects,
+                    "Hide objects on the base layer",
+                )
+            } else {
+                ui.checkbox(
+                    &mut state.hide_base_objects,
+                    "Hide objects on the base layer",
+                )
+            };
             state.hide_base_rect = Some(hide_base.rect);
             if is_dialog {
                 let mut implied = true;
@@ -1463,6 +1972,23 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                         ),
                     )
                     .on_disabled_hover_text(crate::tl!("Always on for a dialog layer"));
+                state.prevent_clicks_rect = Some(prevent.rect);
+            } else if is_multi {
+                let pause = multi_checkbox(
+                    ui,
+                    &mut state.pause_base_timeline,
+                    &mut state.mixed_pause_base_timeline,
+                    &mut state.changed_pause_base_timeline,
+                    crate::tl!("Pause the base timeline"),
+                );
+                state.pause_base_rect = Some(pause.rect);
+                let prevent = multi_checkbox(
+                    ui,
+                    &mut state.prevent_base_clicks,
+                    &mut state.mixed_prevent_base_clicks,
+                    &mut state.changed_prevent_base_clicks,
+                    crate::tl!("Block clicks on the base layer"),
+                );
                 state.prevent_clicks_rect = Some(prevent.rect);
             } else {
                 let pause = ui.checkbox(
@@ -1484,7 +2010,17 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            let ends = ui.checkbox(&mut state.hide_when_timeline_ends, crate::tl!("Hide this layer"));
+            let ends = if is_multi {
+                multi_checkbox(
+                    ui,
+                    &mut state.hide_when_timeline_ends,
+                    &mut state.mixed_hide_when_timeline_ends,
+                    &mut state.changed_hide_when_timeline_ends,
+                    crate::tl!("Hide this layer"),
+                )
+            } else {
+                ui.checkbox(&mut state.hide_when_timeline_ends, crate::tl!("Hide this layer"))
+            };
             state.hide_when_ends_rect = Some(ends.rect);
 
             ui.add_space(6.0);
@@ -1495,13 +2031,38 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
             form.row(ui, crate::tl!("Allow seeking"), |ui, width| {
+                let selected_text = if is_multi && state.mixed_allow_seek {
+                    crate::tl!("Mixed")
+                } else {
+                    seek_label(state.allow_seek)
+                };
+                let mut picked = false;
                 let combo = crate::widgets::styled_combo(ui, "layer_allow_seek", width)
-                    .selected_text(seek_label(state.allow_seek))
+                    .selected_text(selected_text)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut state.allow_seek, SeekMode::Auto, "Automatic");
-                        ui.selectable_value(&mut state.allow_seek, SeekMode::Yes, "Yes");
-                        ui.selectable_value(&mut state.allow_seek, SeekMode::No, "No");
+                        if ui
+                            .selectable_value(&mut state.allow_seek, SeekMode::Auto, "Automatic")
+                            .clicked()
+                        {
+                            picked = true;
+                        }
+                        if ui
+                            .selectable_value(&mut state.allow_seek, SeekMode::Yes, "Yes")
+                            .clicked()
+                        {
+                            picked = true;
+                        }
+                        if ui
+                            .selectable_value(&mut state.allow_seek, SeekMode::No, "No")
+                            .clicked()
+                        {
+                            picked = true;
+                        }
                     });
+                if is_multi && picked {
+                    state.mixed_allow_seek = false;
+                    state.changed_allow_seek = true;
+                }
                 state.allow_seek_rect = Some(combo.response.rect);
                 combo.response.on_hover_text(
                     crate::tl!("Automatic means the seekbar controls this layer only if it pauses the base timeline."),
@@ -1516,17 +2077,42 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
             form.row(ui, crate::tl!("When revisiting"), |ui, width| {
+                let selected_text = if is_multi && state.mixed_revisit {
+                    crate::tl!("Mixed")
+                } else {
+                    revisit_label(state.revisit)
+                };
+                let mut picked = false;
                 let combo = crate::widgets::styled_combo(ui, "layer_revisit", width)
-                    .selected_text(revisit_label(state.revisit))
+                    .selected_text(selected_text)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut state.revisit, RevisitMode::Auto, "Automatic");
-                        ui.selectable_value(&mut state.revisit, RevisitMode::Reset, "Start over");
-                        ui.selectable_value(
-                            &mut state.revisit,
-                            RevisitMode::Resume,
-                            "Resume where it left off",
-                        );
+                        if ui
+                            .selectable_value(&mut state.revisit, RevisitMode::Auto, "Automatic")
+                            .clicked()
+                        {
+                            picked = true;
+                        }
+                        if ui
+                            .selectable_value(&mut state.revisit, RevisitMode::Reset, "Start over")
+                            .clicked()
+                        {
+                            picked = true;
+                        }
+                        if ui
+                            .selectable_value(
+                                &mut state.revisit,
+                                RevisitMode::Resume,
+                                "Resume where it left off",
+                            )
+                            .clicked()
+                        {
+                            picked = true;
+                        }
                     });
+                if is_multi && picked {
+                    state.mixed_revisit = false;
+                    state.changed_revisit = true;
+                }
                 state.revisit_rect = Some(combo.response.rect);
             });
 
@@ -1539,9 +2125,19 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 if cancel.clicked() {
                     close = true;
                 }
-                let ok_enabled = !state.name.trim().is_empty();
+                let ok_enabled = if is_multi {
+                    state.multi_duration_text.trim().is_empty()
+                        || parse_duration_seconds_ms(&state.multi_duration_text).is_some()
+                } else {
+                    !state.name.trim().is_empty()
+                };
+                let disabled_tip = if is_multi {
+                    crate::tl!("Enter a duration from 0.1 to 86400 seconds")
+                } else {
+                    "Enter a layer name"
+                };
                 let ok =
-                    crate::primary_button_enabled(ui, "OK", ok_enabled, "Enter a layer name");
+                    crate::primary_button_enabled(ui, "OK", ok_enabled, disabled_tip);
                 state.ok_rect = Some(ok.rect);
                 if ok.clicked() {
                     commit = true;
@@ -1555,88 +2151,10 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
     }
 
     if commit {
-        let name = state.name.trim().to_owned();
-        let mut changes = Map::new();
-        if name != state.original_name {
-            changes.insert("name".to_owned(), Json::String(name));
-        }
-        if state.duration_ms != state.original_duration_ms {
-            changes.insert("duration_ms".to_owned(), Json::from(state.duration_ms));
-        }
-        if state.hide_other_layers != state.original_hide_other_layers {
-            changes.insert(
-                "hide_other_layers".to_owned(),
-                Json::Bool(state.hide_other_layers),
-            );
-        }
-        if state.pause_base_timeline != state.original_pause_base_timeline {
-            changes.insert(
-                "pause_base_timeline".to_owned(),
-                Json::Bool(state.pause_base_timeline),
-            );
-        }
-        if state.prevent_base_clicks != state.original_prevent_base_clicks {
-            changes.insert(
-                "prevent_base_clicks".to_owned(),
-                Json::Bool(state.prevent_base_clicks),
-            );
-        }
-        if state.hide_base_objects != state.original_hide_base_objects {
-            changes.insert(
-                "hide_base_objects".to_owned(),
-                Json::Bool(state.hide_base_objects),
-            );
-        }
-        if state.hide_when_timeline_ends != state.original_hide_when_timeline_ends {
-            changes.insert(
-                "hide_when_timeline_ends".to_owned(),
-                Json::Bool(state.hide_when_timeline_ends),
-            );
-        }
-        if state.allow_seek != state.original_allow_seek {
-            changes.insert(
-                "allow_seek".to_owned(),
-                Json::String(seek_value(state.allow_seek).to_owned()),
-            );
-        }
-        if state.revisit != state.original_revisit {
-            changes.insert(
-                "revisit".to_owned(),
-                Json::String(revisit_value(state.revisit).to_owned()),
-            );
-        }
-        if state.presentation != state.original_presentation {
-            changes.insert(
-                "presentation".to_owned(),
-                Json::String(
-                    if state.presentation == LayerPresentation::Dialog {
-                        "dialog"
-                    } else {
-                        "standard"
-                    }
-                    .to_owned(),
-                ),
-            );
-        }
-        if state.dialog_label != state.original_dialog_label {
-            changes.insert(
-                "dialog_label".to_owned(),
-                state.dialog_label.clone().map_or(Json::Null, Json::String),
-            );
-        }
-        if state.dialog_description != state.original_dialog_description {
-            changes.insert(
-                "dialog_description".to_owned(),
-                state
-                    .dialog_description
-                    .clone()
-                    .map_or(Json::Null, Json::String),
-            );
-        }
-        if !changes.is_empty() {
-            changes.insert("slide".to_owned(), Json::String(target.slide.clone()));
-            changes.insert("layer".to_owned(), Json::String(target.layer.clone()));
-            editor.run("layer.update", Json::Object(changes));
+        if is_multi {
+            commit_multi_layer_settings(editor, &target, &state);
+        } else {
+            commit_single_layer_settings(editor, &target, &state);
         }
         close = true;
     }
@@ -1645,6 +2163,175 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
         state.close();
     }
     editor.ui.layer_settings = state;
+}
+
+fn commit_multi_layer_settings(
+    editor: &mut crate::Editor,
+    target: &LayerSettingsTarget,
+    state: &LayerSettingsState,
+) {
+    let mut changes = Map::new();
+    if state.multi_duration_changed {
+        changes.insert("duration_ms".to_owned(), Json::from(state.duration_ms));
+    }
+    if state.changed_hide_other_layers {
+        changes.insert(
+            "hide_other_layers".to_owned(),
+            Json::Bool(state.hide_other_layers),
+        );
+    }
+    if state.changed_pause_base_timeline {
+        changes.insert(
+            "pause_base_timeline".to_owned(),
+            Json::Bool(state.pause_base_timeline),
+        );
+    }
+    if state.changed_prevent_base_clicks {
+        changes.insert(
+            "prevent_base_clicks".to_owned(),
+            Json::Bool(state.prevent_base_clicks),
+        );
+    }
+    if state.changed_hide_base_objects {
+        changes.insert(
+            "hide_base_objects".to_owned(),
+            Json::Bool(state.hide_base_objects),
+        );
+    }
+    if state.changed_hide_when_timeline_ends {
+        changes.insert(
+            "hide_when_timeline_ends".to_owned(),
+            Json::Bool(state.hide_when_timeline_ends),
+        );
+    }
+    if state.changed_allow_seek {
+        changes.insert(
+            "allow_seek".to_owned(),
+            Json::String(seek_value(state.allow_seek).to_owned()),
+        );
+    }
+    if state.changed_revisit {
+        changes.insert(
+            "revisit".to_owned(),
+            Json::String(revisit_value(state.revisit).to_owned()),
+        );
+    }
+    if state.changed_presentation {
+        changes.insert(
+            "presentation".to_owned(),
+            Json::String(
+                if state.presentation == LayerPresentation::Dialog {
+                    "dialog"
+                } else {
+                    "standard"
+                }
+                .to_owned(),
+            ),
+        );
+    }
+    if !changes.is_empty() {
+        let steps: Vec<(String, Json)> = target
+            .layers
+            .iter()
+            .map(|layer_id| {
+                let mut step = changes.clone();
+                step.insert("slide".to_owned(), Json::String(target.slide.clone()));
+                step.insert("layer".to_owned(), Json::String(layer_id.clone()));
+                ("layer.update".to_owned(), Json::Object(step))
+            })
+            .collect();
+        editor.run_batch(&steps);
+    }
+}
+
+fn commit_single_layer_settings(
+    editor: &mut crate::Editor,
+    target: &LayerSettingsTarget,
+    state: &LayerSettingsState,
+) {
+    let name = state.name.trim().to_owned();
+    let mut changes = Map::new();
+    if name != state.original_name {
+        changes.insert("name".to_owned(), Json::String(name));
+    }
+    if state.duration_ms != state.original_duration_ms {
+        changes.insert("duration_ms".to_owned(), Json::from(state.duration_ms));
+    }
+    if state.hide_other_layers != state.original_hide_other_layers {
+        changes.insert(
+            "hide_other_layers".to_owned(),
+            Json::Bool(state.hide_other_layers),
+        );
+    }
+    if state.pause_base_timeline != state.original_pause_base_timeline {
+        changes.insert(
+            "pause_base_timeline".to_owned(),
+            Json::Bool(state.pause_base_timeline),
+        );
+    }
+    if state.prevent_base_clicks != state.original_prevent_base_clicks {
+        changes.insert(
+            "prevent_base_clicks".to_owned(),
+            Json::Bool(state.prevent_base_clicks),
+        );
+    }
+    if state.hide_base_objects != state.original_hide_base_objects {
+        changes.insert(
+            "hide_base_objects".to_owned(),
+            Json::Bool(state.hide_base_objects),
+        );
+    }
+    if state.hide_when_timeline_ends != state.original_hide_when_timeline_ends {
+        changes.insert(
+            "hide_when_timeline_ends".to_owned(),
+            Json::Bool(state.hide_when_timeline_ends),
+        );
+    }
+    if state.allow_seek != state.original_allow_seek {
+        changes.insert(
+            "allow_seek".to_owned(),
+            Json::String(seek_value(state.allow_seek).to_owned()),
+        );
+    }
+    if state.revisit != state.original_revisit {
+        changes.insert(
+            "revisit".to_owned(),
+            Json::String(revisit_value(state.revisit).to_owned()),
+        );
+    }
+    if state.presentation != state.original_presentation {
+        changes.insert(
+            "presentation".to_owned(),
+            Json::String(
+                if state.presentation == LayerPresentation::Dialog {
+                    "dialog"
+                } else {
+                    "standard"
+                }
+                .to_owned(),
+            ),
+        );
+    }
+    if state.dialog_label != state.original_dialog_label {
+        changes.insert(
+            "dialog_label".to_owned(),
+            state.dialog_label.clone().map_or(Json::Null, Json::String),
+        );
+    }
+    if state.dialog_description != state.original_dialog_description {
+        changes.insert(
+            "dialog_description".to_owned(),
+            state
+                .dialog_description
+                .clone()
+                .map_or(Json::Null, Json::String),
+        );
+    }
+    if !changes.is_empty() {
+        changes.insert("slide".to_owned(), Json::String(target.slide.clone()));
+        changes.insert("layer".to_owned(), Json::String(target.layer.clone()));
+        editor.run("layer.update", Json::Object(changes));
+    }
 }
 
 /// Handle focused Copy/Paste keys while the Slide Layers panel owns focus.
@@ -1667,7 +2354,18 @@ pub(crate) fn handle_focused_keys(editor: &mut Editor, ui: &mut Ui) {
     if editor.session.course.slide(&slide_id).is_none() {
         return;
     }
-    let can_copy = editor.selection.layer.is_some();
+    let selected_ids = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .map(|slide| {
+            editor
+                .ui
+                .layers
+                .selected_layer_ids_in_authored_order(slide, editor.selection.layer.as_deref())
+        })
+        .unwrap_or_default();
+    let can_copy = !selected_ids.is_empty();
     let can_paste = !editor.ui.layers.copied_layers.is_empty();
     let mut copied_event = false;
     let mut paste_event = false;
@@ -1684,8 +2382,8 @@ pub(crate) fn handle_focused_keys(editor: &mut Editor, ui: &mut Ui) {
             _ => true,
         });
     });
-    if copied_event && let Some(layer_id) = editor.selection.layer.clone() {
-        crate::clipboard::copy_layers(editor, &slide_id, &[layer_id]);
+    if copied_event && !selected_ids.is_empty() {
+        crate::clipboard::copy_layers(editor, &slide_id, &selected_ids);
     } else if paste_event {
         crate::clipboard::paste_layers(editor, &slide_id);
     }

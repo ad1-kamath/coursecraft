@@ -901,6 +901,7 @@ fn d5_9_undo_while_crop_layer_settings_or_trigger_editor_open() {
     h.editor.ui.layer_settings.open = Some(crate::layers::LayerSettingsTarget {
         slide: "s1".to_owned(),
         layer: "l1".to_owned(),
+        layers: vec!["l1".to_owned()],
     });
     h.editor.ui.layer_settings.slide = "s1".to_owned();
     h.editor.ui.layer_settings.layer = "l1".to_owned();

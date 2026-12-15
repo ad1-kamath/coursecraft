@@ -453,6 +453,8 @@ mod m95_t4_trigger_group_event_tests;
 #[cfg(test)]
 mod m95_t5_layer_copy_paste_tests;
 #[cfg(test)]
+mod m95_t5_multi_layer_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
@@ -615,7 +617,7 @@ pub use kokoro_voice::{KokoroInstall, KokoroState, KokoroVoiceChoice};
 pub use layers::{
     LAYER_ROW_HEIGHT, LAYERS_PANEL_NARROW_BELOW, LAYERS_PANEL_NARROW_WIDTH, LAYERS_PANEL_WIDTH,
     LayerRename, LayerRowDrag, LayerSettingsState, LayerSettingsTarget, LayersState,
-    open_layer_settings, show_layer_settings_window, show_layers_panel,
+    open_layer_settings, open_multi_layer_settings, show_layer_settings_window, show_layers_panel,
 };
 pub use menu::{
     MenuRoute, adapter, adapter_reason, font_has_glyph, format_shortcut, menu_route,
