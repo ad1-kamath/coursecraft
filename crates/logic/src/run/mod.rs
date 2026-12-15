@@ -236,6 +236,8 @@ impl<'c> Player<'c> {
         };
         let mut watched_intersections: Vec<(&'c str, &'c str)> = Vec::new();
         let mut pointer_trigger_objects = std::collections::HashSet::new();
+        let mut has_double_click_triggers = false;
+        let mut has_click_outside_triggers = false;
         for t in slide
             .triggers
             .iter()
@@ -256,10 +258,16 @@ impl<'c> Player<'c> {
                     }
                 }
                 Event::Click { object }
-                | Event::DoubleClick { object }
                 | Event::HoverStart { object, .. }
                 | Event::HoverEnd { object } => {
                     pointer_trigger_objects.insert(object.as_str());
+                }
+                Event::DoubleClick { object } => {
+                    pointer_trigger_objects.insert(object.as_str());
+                    has_double_click_triggers = true;
+                }
+                Event::ClickOutside { .. } => {
+                    has_click_outside_triggers = true;
                 }
                 _ => {}
             }
@@ -284,6 +292,8 @@ impl<'c> Player<'c> {
         self.slide_cache = crate::SlideCache {
             watched_intersections,
             pointer_trigger_objects,
+            has_double_click_triggers,
+            has_click_outside_triggers,
             builtins,
             scene,
         };
@@ -511,47 +521,25 @@ impl<'c> Player<'c> {
                 self.click(object, out, trace);
                 return;
             }
+            Input::DoubleClick { object } => {
+                if self.zoomed_object().is_some() || self.video_window_object().is_some() {
+                    return;
+                }
+                self.double_click(object, out, trace);
+                return;
+            }
+            Input::SlideBackgroundClick => {
+                self.fire_click_outside(None, None, out, trace);
+                return;
+            }
             Input::LinkClicked { .. } | Input::HoverStart { .. } | Input::HoverEnd { .. }
                 if self.zoomed_object().is_some() || self.video_window_object().is_some() =>
             {
                 return;
             }
             Input::LinkClicked { object, link } => {
-                let check = self.click_check(object);
-                match check {
-                    ClickCheck::Reaches { .. } | ClickCheck::ReachesGroup { .. } => {}
-                    ClickCheck::Missing => {
-                        self.trace_click_block(object, &check, &mut trace);
-                        warn(out, format!("object {object:?} is not on this slide"));
-                        return;
-                    }
-                    ClickCheck::NotLive => {
-                        self.trace_click_block(object, &check, &mut trace);
-                        warn(out, format!("object {object:?} is not on screen"));
-                        return;
-                    }
-                    ClickCheck::Disabled | ClickCheck::Prevented => {
-                        self.trace_click_block(object, &check, &mut trace);
-                        return;
-                    }
-                }
-                match link {
-                    Link::Url { url } => {
-                        if is_valid_link_url(url) {
-                            out.push(Effect::OpenUrl { url: url.clone() });
-                        } else {
-                            warn(out, format!("link {url:?} is not a safe external URL"));
-                        }
-                        return;
-                    }
-                    Link::Slide { slide } => {
-                        if self.course.play_slide(slide).is_none() {
-                            warn(out, format!("link target slide {slide:?} does not exist"));
-                            return;
-                        }
-                        self.jump(&SlideTarget::Id(slide.clone()), &mut q, out);
-                    }
-                }
+                self.link_clicked(object, link, out, trace);
+                return;
             }
             Input::HoverStart { object } | Input::HoverEnd { object } => {
                 // Disabled objects (and disabled interactive groups) and base
@@ -745,7 +733,16 @@ impl<'c> Player<'c> {
                 });
                 return;
             }
-            Input::SelectChoice { choice } => self.select_choice(choice, &mut q, out),
+            Input::SelectChoice { choice } => {
+                let start_epoch = self.st.epoch;
+                let pre_live = self.live_click_outside_targets();
+                self.select_choice(choice, &mut q, out);
+                self.process_with_budget(&mut q, out, trace.as_deref_mut(), &mut budget);
+                if self.st.epoch == start_epoch && !self.st.exited {
+                    self.fire_click_outside(None, pre_live.as_deref(), out, trace);
+                }
+                return;
+            }
             Input::Submit => self.submit_input(&mut q, out),
             Input::Next | Input::Previous | Input::SwipeNext | Input::SwipePrevious => {
                 // A swipe is the same input as the button it stands in for,
@@ -824,7 +821,12 @@ impl<'c> Player<'c> {
                 return;
             }
             Input::HotspotClicked { x, y } => {
+                let start_epoch = self.st.epoch;
+                let pre_live = self.live_click_outside_targets();
                 self.hotspot_clicked(*x, *y, out);
+                if self.st.epoch == start_epoch && !self.st.exited {
+                    self.fire_click_outside(None, pre_live.as_deref(), out, trace);
+                }
                 return;
             }
             Input::HotspotMarkerRemoved { index } => {
@@ -844,7 +846,14 @@ impl<'c> Player<'c> {
                 self.set_input_value(object, value, &mut q, out);
             }
             Input::MarkerToggled { object } => {
-                self.marker_toggled(object, out, trace);
+                let start_epoch = self.st.epoch;
+                let pre_live = self.live_click_outside_targets();
+                if self.marker_toggled(object, out, trace.as_deref_mut())
+                    && self.st.epoch == start_epoch
+                    && !self.st.exited
+                {
+                    self.fire_click_outside(Some(object), pre_live.as_deref(), out, trace);
+                }
                 return;
             }
             Input::MarkersClosed => {
@@ -3049,45 +3058,46 @@ impl<'c> Player<'c> {
     }
 
     /// Toggle one marker's label. Opening any marker closes the other.
+    /// Returns `true` when the toggle reached the marker.
     fn marker_toggled(
         &mut self,
         object: &str,
         out: &mut Vec<Effect>,
         mut trace: Option<&mut TraceSink<'_>>,
-    ) {
+    ) -> bool {
         let Some(slide) = self.slide() else {
             warn(out, "no slide is showing");
-            return;
+            return false;
         };
         let Some((obj, owner)) = slide.object(object) else {
             warn(out, format!("object {object:?} is not on this slide"));
-            return;
+            return false;
         };
         if !matches!(obj.kind, ObjectKind::Marker { .. }) {
             warn(out, format!("object {object:?} is not a marker"));
-            return;
+            return false;
         }
         // A marker blocked by a modal or dialog layer ignores the toggle silently.
         if self.layer_input_blocked_on(slide, owner.and_then(|id| slide.layer(id))) {
-            return;
+            return false;
         }
         if !self.object_is_live(object) {
             warn(out, format!("marker {object:?} is not on screen"));
-            return;
+            return false;
         }
         if self.object_state(object) == Some("disabled") {
-            return;
+            return false;
         }
         if self.st.marker_open.as_deref() == Some(object) {
             self.close_marker(object, out, trace);
-            return;
+            return true;
         }
         if let Some(open) = self.st.marker_open.clone() {
             let epoch = self.st.epoch;
             self.close_marker(&open, out, trace.as_deref_mut());
             // A `marker_closed` trigger that jumped slides ends the input.
             if self.st.epoch != epoch || self.st.exited {
-                return;
+                return true;
             }
         }
         self.st.marker_open = Some(object.to_owned());
@@ -3102,6 +3112,7 @@ impl<'c> Player<'c> {
             },
         );
         self.process(&mut q, out, trace);
+        true
     }
 
     /// Close whichever marker label is open, if any.
@@ -3644,10 +3655,16 @@ impl<'c> Player<'c> {
         })
     }
 
-    fn click(&mut self, id: &str, out: &mut Vec<Effect>, trace: Option<&mut TraceSink<'_>>) {
+    fn click(&mut self, id: &str, out: &mut Vec<Effect>, mut trace: Option<&mut TraceSink<'_>>) {
         let epoch = self.st.epoch;
         let box_before = self.st.lightbox.as_ref().map(|lb| lb.slide);
-        self.click_inner(id, out, trace);
+        let pre_live = self.live_click_outside_targets();
+        if self.click_inner(id, out, trace.as_deref_mut())
+            && self.st.epoch == epoch
+            && !self.st.exited
+        {
+            self.fire_click_outside(Some(id), pre_live.as_deref(), out, trace);
+        }
         // A zoomable picture opens enlarged, and a new-window video opens in its
         // modal player, after its click's triggers and built-in states, if the
         // click stayed on the same slide and lightbox.
@@ -3849,7 +3866,7 @@ impl<'c> Player<'c> {
         id: &str,
         out: &mut Vec<Effect>,
         mut trace: Option<&mut TraceSink<'_>>,
-    ) {
+    ) -> bool {
         if let Some(open) = self.st.marker_open.clone()
             && open != id
         {
@@ -3857,7 +3874,7 @@ impl<'c> Player<'c> {
             self.close_marker(&open, out, trace.as_deref_mut());
             // A `marker_closed` trigger that jumped slides ends the click.
             if self.st.epoch != epoch || self.st.exited {
-                return;
+                return false;
             }
         }
         let check = self.click_check(id);
@@ -3929,7 +3946,7 @@ impl<'c> Player<'c> {
                     || self.st.exited
                     || self.object_state(&group_id).map(str::to_owned) != before
                 {
-                    return;
+                    return self.st.epoch == epoch && !self.st.exited;
                 }
                 let members = self.group_members(&group_id);
                 let has = |n: &str| members.iter().any(|m| m.states.iter().any(|s| s.name == n));
@@ -3955,21 +3972,21 @@ impl<'c> Player<'c> {
                 }
                 self.check_intersections(&mut q);
                 self.process(&mut q, out, trace);
-                return;
+                return self.st.epoch == epoch && !self.st.exited;
             }
             ClickCheck::Missing => {
                 self.trace_click_block(id, &check, &mut trace);
                 warn(out, format!("object {id:?} is not on this slide"));
-                return;
+                return false;
             }
             ClickCheck::NotLive => {
                 self.trace_click_block(id, &check, &mut trace);
                 warn(out, format!("object {id:?} is not on screen"));
-                return;
+                return false;
             }
             ClickCheck::Disabled | ClickCheck::Prevented => {
                 self.trace_click_block(id, &check, &mut trace);
-                return; // disabled objects swallow clicks silently
+                return false; // disabled objects swallow clicks silently
             }
         };
         let is_video = matches!(
@@ -4025,7 +4042,7 @@ impl<'c> Player<'c> {
             || self.st.exited
             || self.object_state(id).map(str::to_owned) != before
         {
-            return;
+            return self.st.epoch == epoch && !self.st.exited;
         }
         let has = |n: &str| obj.states.iter().any(|s| s.name == n);
         let in_set = self.in_button_set(id);
@@ -4049,6 +4066,244 @@ impl<'c> Player<'c> {
         }
         self.check_intersections(&mut q);
         self.process(&mut q, out, trace);
+        self.st.epoch == epoch && !self.st.exited
+    }
+
+    fn link_clicked(
+        &mut self,
+        object: &str,
+        link: &Link,
+        out: &mut Vec<Effect>,
+        mut trace: Option<&mut TraceSink<'_>>,
+    ) {
+        let start_epoch = self.st.epoch;
+        let pre_live = self.live_click_outside_targets();
+        let check = self.click_check(object);
+        match check {
+            ClickCheck::Reaches { .. } | ClickCheck::ReachesGroup { .. } => {}
+            ClickCheck::Missing => {
+                self.trace_click_block(object, &check, &mut trace);
+                warn(out, format!("object {object:?} is not on this slide"));
+                return;
+            }
+            ClickCheck::NotLive => {
+                self.trace_click_block(object, &check, &mut trace);
+                warn(out, format!("object {object:?} is not on screen"));
+                return;
+            }
+            ClickCheck::Disabled | ClickCheck::Prevented => {
+                self.trace_click_block(object, &check, &mut trace);
+                return;
+            }
+        }
+        let mut q = Queue::new();
+        let mut budget = MAX_EVENTS_PER_INPUT;
+        match link {
+            Link::Url { url } => {
+                if is_valid_link_url(url) {
+                    out.push(Effect::OpenUrl { url: url.clone() });
+                } else {
+                    warn(out, format!("link {url:?} is not a safe external URL"));
+                }
+            }
+            Link::Slide { slide } => {
+                if self.course.play_slide(slide).is_none() {
+                    warn(out, format!("link target slide {slide:?} does not exist"));
+                    return;
+                }
+                self.jump(&SlideTarget::Id(slide.clone()), &mut q, out);
+                self.process_with_budget(&mut q, out, trace.as_deref_mut(), &mut budget);
+            }
+        }
+        if self.st.epoch == start_epoch && !self.st.exited {
+            self.fire_click_outside(Some(object), pre_live.as_deref(), out, trace);
+        }
+    }
+
+    fn double_click(
+        &mut self,
+        id: &str,
+        out: &mut Vec<Effect>,
+        mut trace: Option<&mut TraceSink<'_>>,
+    ) {
+        let check = self.click_check(id);
+        match check {
+            ClickCheck::Disabled | ClickCheck::Prevented => {
+                self.trace_click_block(id, &check, &mut trace);
+            }
+            ClickCheck::Missing => {
+                self.trace_click_block(id, &check, &mut trace);
+                warn(out, format!("object {id:?} is not on this slide"));
+            }
+            ClickCheck::NotLive => {
+                self.trace_click_block(id, &check, &mut trace);
+                warn(out, format!("object {id:?} is not on screen"));
+            }
+            ClickCheck::ReachesGroup { group } => {
+                let group_id = group.id.clone();
+                let mut q = Queue::new();
+                self.push(
+                    &mut q,
+                    Event::DoubleClick {
+                        object: group_id.clone(),
+                    },
+                );
+                if let Some(slide) = self.slide() {
+                    let has_double_click_trigger = |target_id: &str| {
+                        slide
+                            .triggers
+                            .iter()
+                            .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+                            .any(|t| {
+                                !t.disabled
+                                    && matches!(
+                                        &t.when,
+                                        Event::DoubleClick { object } if object == target_id
+                                    )
+                            })
+                    };
+                    if id == group_id {
+                        for member in slide.group_members(&group_id) {
+                            if has_double_click_trigger(&member.id) {
+                                self.push(
+                                    &mut q,
+                                    Event::DoubleClick {
+                                        object: member.id.clone(),
+                                    },
+                                );
+                            }
+                        }
+                    } else if has_double_click_trigger(id) {
+                        self.push(
+                            &mut q,
+                            Event::DoubleClick {
+                                object: id.to_owned(),
+                            },
+                        );
+                    }
+                }
+                self.process(&mut q, out, trace);
+            }
+            ClickCheck::Reaches { .. } => {
+                let mut q = Queue::new();
+                self.push(
+                    &mut q,
+                    Event::DoubleClick {
+                        object: id.to_owned(),
+                    },
+                );
+                self.process(&mut q, out, trace);
+            }
+        }
+    }
+
+    fn live_click_outside_targets(&self) -> Option<Vec<String>> {
+        if !self.slide_cache.has_click_outside_triggers {
+            return None;
+        }
+        let slide = self.slide()?;
+        let mut seen = std::collections::HashSet::new();
+        let mut targets = Vec::new();
+        for trigger in slide.triggers.iter().chain(
+            self.st
+                .visible_layers
+                .iter()
+                .filter_map(|lid| slide.layer(lid))
+                .flat_map(|l| l.triggers.iter()),
+        ) {
+            if !trigger.disabled
+                && let Event::ClickOutside { object } = &trigger.when
+                && seen.insert(object.as_str())
+                && self.object_is_live(object)
+            {
+                targets.push(object.clone());
+            }
+        }
+        Some(targets)
+    }
+
+    fn fire_click_outside(
+        &mut self,
+        clicked: Option<&str>,
+        pre_live: Option<&[String]>,
+        out: &mut Vec<Effect>,
+        trace: Option<&mut TraceSink<'_>>,
+    ) {
+        if self.zoomed_object().is_some()
+            || self.video_window_object().is_some()
+            || self.st.exited
+            || !self.slide_cache.has_click_outside_triggers
+        {
+            return;
+        }
+        let Some(slide) = self.slide() else {
+            return;
+        };
+        let active_dialog = self.active_dialog_layer_id().map(str::to_owned);
+        let base_prevented = self.base_clicks_prevented();
+
+        let mut seen = std::collections::HashSet::new();
+        let mut targets: Vec<String> = Vec::new();
+        for trigger in slide.triggers.iter().chain(
+            self.st
+                .visible_layers
+                .iter()
+                .filter_map(|lid| slide.layer(lid))
+                .flat_map(|l| l.triggers.iter()),
+        ) {
+            if trigger.disabled {
+                continue;
+            }
+            if let Event::ClickOutside { object } = &trigger.when
+                && seen.insert(object.as_str())
+            {
+                targets.push(object.clone());
+            }
+        }
+
+        let clicked_group =
+            clicked.and_then(|cid| slide.object(cid).and_then(|(o, _)| o.group.as_deref()));
+
+        let mut q = Queue::new();
+        for target_id in targets {
+            if !self.object_is_live(&target_id) {
+                continue;
+            }
+            if let Some(pre) = pre_live
+                && !pre.iter().any(|id| id == &target_id)
+            {
+                continue;
+            }
+            if let Some(cid) = clicked
+                && (cid == target_id
+                    || clicked_group == Some(target_id.as_str())
+                    || slide
+                        .object(&target_id)
+                        .and_then(|(o, _)| o.group.as_deref())
+                        == Some(cid))
+            {
+                continue;
+            }
+            let owning_layer = slide
+                .object(&target_id)
+                .and_then(|(_, layer)| layer)
+                .or_else(|| {
+                    slide
+                        .interactive_group(&target_id)
+                        .and_then(|(_, layer)| layer)
+                });
+            if let Some(dlg_id) = active_dialog.as_deref() {
+                if owning_layer != Some(dlg_id) {
+                    continue;
+                }
+            } else if base_prevented && owning_layer.is_none() {
+                continue;
+            }
+            self.push(&mut q, Event::ClickOutside { object: target_id });
+        }
+        if !q.is_empty() {
+            self.process(&mut q, out, trace);
+        }
     }
 
     // ------------------------------------------------------------ timelines

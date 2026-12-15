@@ -121,6 +121,8 @@ mod web_object;
 mod web_resume;
 
 #[cfg(test)]
+mod m94_t3_player_tests;
+#[cfg(test)]
 mod tests;
 
 use app::PlayerApp;

@@ -203,6 +203,7 @@ fn display_slide_name(course: &Course, slide_id: &str) -> String {
 fn blocked_object_lead(input: &Input, name: &str) -> String {
     match input {
         Input::Click { .. } => translate_with("You clicked {name}", &[("name", name)]),
+        Input::DoubleClick { .. } => translate_with("You double-clicked {name}", &[("name", name)]),
         Input::HoverStart { .. } => translate_with("You hovered over {name}", &[("name", name)]),
         Input::HoverEnd { .. } => {
             translate_with("You stopped hovering over {name}", &[("name", name)])

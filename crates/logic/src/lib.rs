@@ -428,6 +428,61 @@ pub const MAX_EVENTS_PER_INPUT: usize = 1024;
 /// [`MAX_EVENTS_PER_INPUT`].
 pub const MAX_ACTIONS_PER_INPUT: usize = 4096;
 
+/// Maximum time in milliseconds between two clicks on the same object to count
+/// as a double-click.
+pub const DOUBLE_CLICK_MS: u64 = 500;
+
+/// Maximum distance in slide pixels between two clicks on the same object to
+/// count as a double-click.
+pub const DOUBLE_CLICK_MAX_DISTANCE_PX: f32 = 8.0;
+
+/// Pure detector for double-clicks on slide objects.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DoubleClickTracker {
+    last: Option<LastClick>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct LastClick {
+    object: String,
+    x: f32,
+    y: f32,
+    time_ms: u64,
+}
+
+impl DoubleClickTracker {
+    /// Record a primary click on `object` at slide coordinates `(x, y)` and
+    /// `time_ms`. Returns `true` when it completes a double-click within
+    /// [`DOUBLE_CLICK_MS`] and [`DOUBLE_CLICK_MAX_DISTANCE_PX`].
+    pub fn record_click(&mut self, object: &str, x: f32, y: f32, time_ms: u64) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            self.last = None;
+            return false;
+        }
+        if let Some(prev) = &self.last
+            && prev.object == object
+            && time_ms >= prev.time_ms
+            && time_ms - prev.time_ms <= DOUBLE_CLICK_MS
+            && (x - prev.x).hypot(y - prev.y) <= DOUBLE_CLICK_MAX_DISTANCE_PX
+        {
+            self.last = None;
+            return true;
+        }
+        self.last = Some(LastClick {
+            object: object.to_owned(),
+            x,
+            y,
+            time_ms,
+        });
+        false
+    }
+
+    /// Clear any stored first click.
+    pub fn reset(&mut self) {
+        self.last = None;
+    }
+}
+
 /// What the renderer reports.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "input", rename_all = "snake_case")]
@@ -449,6 +504,11 @@ pub enum Input {
     Click {
         object: String,
     },
+    DoubleClick {
+        object: String,
+    },
+    /// A primary click on empty slide space (or a dialog scrim), not on any object.
+    SlideBackgroundClick,
     /// The learner clicked a text link inside `object`. Runs the link without
     /// firing the object's own click triggers.
     LinkClicked {
@@ -1327,6 +1387,8 @@ pub(crate) enum SeekTarget {
 pub(crate) struct SlideCache<'c> {
     pub(crate) watched_intersections: Vec<(&'c str, &'c str)>,
     pub(crate) pointer_trigger_objects: std::collections::HashSet<&'c str>,
+    pub(crate) has_double_click_triggers: bool,
+    pub(crate) has_click_outside_triggers: bool,
     /// Built-ins a `variable_changes` trigger on this slide listens to, with the
     /// value last seen (`None` until the first look after entry).
     pub(crate) builtins: Vec<(coursecraft_course::Builtin, Option<Value>)>,
@@ -2763,6 +2825,20 @@ impl<'c> Player<'c> {
         self.active_dialog_layer().is_some()
     }
 
+    /// Whether any enabled trigger on the current slide or its layers listens
+    /// for [`Event::DoubleClick`].
+    #[must_use]
+    pub fn has_double_click_triggers(&self) -> bool {
+        self.slide_cache.has_double_click_triggers
+    }
+
+    /// Whether any enabled trigger on the current slide or its layers listens
+    /// for [`Event::ClickOutside`].
+    #[must_use]
+    pub fn has_click_outside_triggers(&self) -> bool {
+        self.slide_cache.has_click_outside_triggers
+    }
+
     /// Whether pointer and object interaction targeting `layer_id` (`None` is
     /// the base layer) is blocked right now. An open dialog layer owns
     /// modality, blocking the base and every other visible layer; otherwise
@@ -3611,6 +3687,8 @@ mod m92b_motion_tests;
 mod m94_t2_hover_restore_tests;
 #[cfg(test)]
 mod m94_t3_focus_tests;
+#[cfg(test)]
+mod m94_t3_runtime_tests;
 #[cfg(test)]
 mod m96_drag_over_tests;
 #[cfg(test)]

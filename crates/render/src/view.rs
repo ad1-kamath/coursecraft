@@ -345,6 +345,16 @@ pub struct PointerState {
     /// list (direct `PointerState` use in tests): then the prevented flag
     /// alone blocks object hover, as it already blocks question input.
     pub(crate) base_object_ids: Option<Vec<String>>,
+    /// Whether the current primary press started inside the uncovered slide rect.
+    pub(crate) pressed_on_slide: bool,
+    /// Double-click detector for slide objects.
+    pub(crate) double_click: coursecraft_logic::DoubleClickTracker,
+    /// Current frame time in milliseconds, used for double-click detection.
+    pub(crate) current_time_ms: u64,
+    /// Whether the active slide has any enabled `DoubleClick` trigger.
+    pub(crate) has_double_click_triggers: bool,
+    /// Whether the active slide has any enabled `ClickOutside` trigger.
+    pub(crate) has_click_outside_triggers: bool,
 }
 
 impl PointerState {
@@ -352,6 +362,11 @@ impl PointerState {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Set the current frame time in milliseconds (used in tests for double-click timing).
+    pub fn set_time_ms(&mut self, ms: u64) {
+        self.current_time_ms = ms;
     }
 
     /// Whether hover on `id` is blocked because a visible `prevent_base_clicks`
@@ -644,6 +659,7 @@ impl PointerState {
                 if *pressed {
                     let slide_pos = t.to_slide_pos(*pos);
                     self.pressed = hit.clone();
+                    self.pressed_on_slide = t.slide_rect().contains(*pos) && !covered(*pos);
                     self.cancel_drag(out);
                     self.value_drag = None;
                     self.panel_drag = None;
@@ -809,9 +825,11 @@ impl PointerState {
                     }
                 } else {
                     let was_pressed = self.pressed.take();
+                    let was_pressed_none = was_pressed.is_none();
+                    let was_pressed_on_slide = std::mem::take(&mut self.pressed_on_slide);
+                    let had_drag = self.drag.is_some() || self.value_drag.is_some();
                     let panel_moved = self.panel_drag.take().is_some_and(|drag| drag.moved);
-                    let background_click =
-                        self.markers_open && was_pressed.is_none() && hit.is_none();
+                    let background_click = self.markers_open && was_pressed_none && hit.is_none();
                     if let Some(drag) = self.drag.take() {
                         let is_draggable = drag.is_draggable_object;
                         let moved = (drag.current - drag.press).length() > 3.0;
@@ -823,7 +841,20 @@ impl PointerState {
                                     target: None,
                                 });
                             }
-                            out.push(Input::Click { object: drag.item });
+                            let slide_pos = t.to_slide_pos(*pos);
+                            let is_double = self.has_double_click_triggers
+                                && self.double_click.record_click(
+                                    &drag.item,
+                                    slide_pos.x,
+                                    slide_pos.y,
+                                    self.current_time_ms,
+                                );
+                            out.push(Input::Click {
+                                object: drag.item.clone(),
+                            });
+                            if is_double {
+                                out.push(Input::DoubleClick { object: drag.item });
+                            }
                         } else if is_draggable {
                             let mut drag = drag;
                             let slide_pos = t.to_slide_pos(*pos);
@@ -975,7 +1006,22 @@ impl PointerState {
                                     {
                                         out.push(Input::MarkerToggled { object })
                                     }
-                                    None => out.push(Input::Click { object }),
+                                    None => {
+                                        let slide_pos = t.to_slide_pos(*pos);
+                                        let is_double = self.has_double_click_triggers
+                                            && self.double_click.record_click(
+                                                &object,
+                                                slide_pos.x,
+                                                slide_pos.y,
+                                                self.current_time_ms,
+                                            );
+                                        out.push(Input::Click {
+                                            object: object.clone(),
+                                        });
+                                        if is_double {
+                                            out.push(Input::DoubleClick { object });
+                                        }
+                                    }
                                 }
                             }
                             Hit::TextLink { object, link } => {
@@ -1028,6 +1074,19 @@ impl PointerState {
                     if background_click {
                         out.push(Input::MarkersClosed);
                     }
+                    if was_pressed_on_slide
+                        && !had_drag
+                        && was_pressed_none
+                        && hit.is_none()
+                        && !panel_moved
+                        && t.slide_rect().contains(*pos)
+                        && !covered(*pos)
+                    {
+                        self.double_click.reset();
+                        if self.has_click_outside_triggers {
+                            out.push(Input::SlideBackgroundClick);
+                        }
+                    }
                 }
             }
             Event::Key {
@@ -1037,6 +1096,8 @@ impl PointerState {
             } => {
                 self.cancel_drag(out);
                 self.pressed = None;
+                self.pressed_on_slide = false;
+                self.double_click.reset();
                 self.word_bank_pick = None;
             }
             Event::PointerGone => {
@@ -1048,6 +1109,8 @@ impl PointerState {
                 }
                 self.hovered = None;
                 self.pressed = None;
+                self.pressed_on_slide = false;
+                self.double_click.reset();
                 self.cancel_drag(out);
                 self.value_drag = None;
                 self.panel_drag = None;
@@ -1710,6 +1773,8 @@ impl SlideView {
             && Some(prev_id) != current_id.as_ref()
             && !lightbox_open
         {
+            self.pointer.double_click.reset();
+            self.pointer.pressed_on_slide = false;
             // A new slide shows its objects' looks at once, not blended from the last slide's.
             self.state_tweens.borrow_mut().clear();
             // A slide without a transition also ends one still running.
@@ -1820,6 +1885,13 @@ impl SlideView {
         ));
         self.pointer.markers_open = player.marker_open().is_some();
         self.pointer.keyboard_hover = self.keyboard_hover.clone();
+        self.pointer.has_double_click_triggers = player.has_double_click_triggers();
+        self.pointer.has_click_outside_triggers = player.has_click_outside_triggers();
+        self.pointer.current_time_ms = if now.is_finite() && now > 0.0 {
+            (now * 1000.0).min(u64::MAX as f64) as u64
+        } else {
+            0
+        };
         // An enlarged picture or video window is modal: the slide under it takes no pointer events.
         let zoom = player
             .zoomed_object()
@@ -2418,7 +2490,12 @@ fn is_object_disabled_or_hidden(player: &Player<'_>, id: &str) -> bool {
 fn has_click_trigger(triggers: &[coursecraft_course::Trigger], id: &str) -> bool {
     triggers.iter().any(|t| {
         !t.disabled
-            && matches!(&t.when, coursecraft_course::Event::Click { object } if object == id)
+            && matches!(
+                &t.when,
+                coursecraft_course::Event::Click { object }
+                    | coursecraft_course::Event::DoubleClick { object }
+                    if object == id
+            )
     })
 }
 

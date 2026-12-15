@@ -1740,7 +1740,11 @@ impl Playing {
             if swipe.is_some()
                 && matches!(
                     input,
-                    Input::Click { .. } | Input::MarkerToggled { .. } | Input::MarkersClosed
+                    Input::Click { .. }
+                        | Input::DoubleClick { .. }
+                        | Input::SlideBackgroundClick
+                        | Input::MarkerToggled { .. }
+                        | Input::MarkersClosed
                 )
             {
                 continue;
