@@ -3229,7 +3229,10 @@ impl<'c> Player<'c> {
             .interactive_group(id)
             .or_else(|| slide.interactive_group_of_object(id))
         {
-            if layer.is_none() && self.base_objects_hidden() {
+            if layer.is_none()
+                && (self.base_objects_hidden()
+                    || (slide.object(id).is_some() && self.base_object_hidden(id)))
+            {
                 return false;
             }
             let (t, duration_ms) = match layer {
@@ -3245,15 +3248,15 @@ impl<'c> Player<'c> {
             if group_finished_exit(slide, group, layer, t, duration_ms) {
                 return false;
             }
-            return slide
-                .group_members(&group.id)
-                .into_iter()
-                .any(|m| object_in_timing_window(m, t, duration_ms));
+            return slide.group_members(&group.id).into_iter().any(|m| {
+                (layer.is_some() || !self.base_object_hidden(&m.id))
+                    && object_in_timing_window(m, t, duration_ms)
+            });
         }
         let Some((obj, layer)) = slide.object(id) else {
             return false;
         };
-        if layer.is_none() && self.base_objects_hidden() {
+        if layer.is_none() && self.base_object_hidden(&obj.id) {
             return false;
         }
         let (t, duration_ms) = match layer {
@@ -3485,7 +3488,14 @@ impl<'c> Player<'c> {
             .interactive_group(id)
             .or_else(|| slide.interactive_group_of_object(id))
         {
-            if layer.is_none() && self.base_objects_hidden() {
+            if layer.is_none()
+                && (self.base_objects_hidden()
+                    || (slide.object(id).is_some() && self.base_object_hidden(id))
+                    || slide
+                        .group_members(&group.id)
+                        .into_iter()
+                        .all(|m| self.base_object_hidden(&m.id)))
+            {
                 return crate::BlockReason::BaseHiddenByLayer {
                     object: id.to_owned(),
                 };
@@ -3518,7 +3528,11 @@ impl<'c> Player<'c> {
                     end_ms,
                 };
             }
-            let members = slide.group_members(&group.id);
+            let members: Vec<_> = slide
+                .group_members(&group.id)
+                .into_iter()
+                .filter(|m| layer.is_some() || !self.base_object_hidden(&m.id))
+                .collect();
             if let Some(min_start) = members.iter().map(|m| m.timing.start_ms).min()
                 && t < min_start
             {
@@ -3544,7 +3558,7 @@ impl<'c> Player<'c> {
                 object: id.to_owned(),
             };
         };
-        if layer.is_none() && self.base_objects_hidden() {
+        if layer.is_none() && self.base_object_hidden(&obj.id) {
             return crate::BlockReason::BaseHiddenByLayer {
                 object: id.to_owned(),
             };

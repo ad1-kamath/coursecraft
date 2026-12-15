@@ -4405,7 +4405,7 @@ fn push_base_items(
     player: &Player<'_>,
     slide: &Slide,
     base_hidden: bool,
-    ignore_player_base_hidden: bool,
+    forced_layers: Option<&[String]>,
     hovered: Option<&str>,
     pressed: Option<&str>,
     tween: Option<TweenCtx<'_>>,
@@ -4419,6 +4419,17 @@ fn push_base_items(
     let theme = Some(&player.course().theme);
     let base_clock_ms = player.state().base.ms;
     for obj in &slide.objects {
+        let hidden_by_layer = match forced_layers {
+            None => player.base_object_hidden(&obj.id),
+            Some(requested) => slide.layers.iter().any(|layer| {
+                requested.iter().any(|id| id == &layer.id) && layer.hides_base_object(&obj.id)
+            }),
+        };
+        if hidden_by_layer {
+            continue;
+        }
+        let bypass_player_base_hidden =
+            forced_layers.is_some() && player.base_object_hidden(&obj.id);
         if matches!(obj.kind, ObjectKind::Spotlight { .. }) {
             items.extend(spotlight_item(player, obj));
             continue;
@@ -4431,11 +4442,11 @@ fn push_base_items(
             continue;
         }
         let Some(ga) =
-            active_group_anim(player, slide, obj, ignore_player_base_hidden, group_cache)
+            active_group_anim(player, slide, obj, bypass_player_base_hidden, group_cache)
         else {
             continue;
         };
-        let Some(sample) = sample_base_object(player, slide, obj, ignore_player_base_hidden) else {
+        let Some(sample) = sample_base_object(player, slide, obj, bypass_player_base_hidden) else {
             continue;
         };
         if sample.opacity <= 0.0 {
@@ -4483,7 +4494,7 @@ fn push_base_items(
                         obj,
                         &sample,
                         n,
-                        ignore_player_base_hidden,
+                        bypass_player_base_hidden,
                     )
                 },
             );
@@ -4948,13 +4959,11 @@ fn compose_inner(
 
     // 2. Base objects
     let mut group_cache = std::collections::HashMap::new();
-    let ignore_player_base_hidden =
-        forced_layers.is_some() && !base_hidden && player.base_objects_hidden();
     push_base_items(
         player,
         slide,
         base_hidden,
-        ignore_player_base_hidden,
+        forced_layers,
         hovered,
         pressed,
         tween,
@@ -5790,6 +5799,9 @@ pub fn compose_authoring_layers_with_override(
     // 2. Base objects
     if !hide_base {
         for obj in &slide.objects {
+            if focused_layer.is_some_and(|layer| layer.hides_base_object(&obj.id)) {
+                continue;
+            }
             let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);
             for item in &mut obj_items {
                 item.dimmed = item.dimmed || dim_base || obj.initial_state == "hidden";

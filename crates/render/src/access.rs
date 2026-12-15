@@ -1328,6 +1328,9 @@ fn push_base_nodes(
 
     // Non-interactive base objects, bottom to top.
     for object in &slide.objects {
+        if player.base_object_hidden(&object.id) {
+            continue;
+        }
         if !player.object_in_panel_viewport(&object.id) {
             continue;
         }

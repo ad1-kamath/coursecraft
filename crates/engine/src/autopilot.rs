@@ -1189,7 +1189,7 @@ fn is_object_clickable(player: &Player<'_>, objects: &[Object], _elapsed: u32, i
     if let Some(obj) = objects.iter().find(|o| o.id == id) {
         return player.sample_object(&obj.id).is_some();
     }
-    true
+    player.object_is_live(id)
 }
 
 fn next_object_start_ms(slide: &Slide, elapsed: u32) -> Option<u32> {
@@ -1209,23 +1209,28 @@ fn pending_retry_wait_ms(
     if active.kind != LearnerKind::Fail || active.retried_quiz {
         return None;
     }
-    let check =
-        |triggers: &[Trigger], objects: &[Object], elapsed: u32, duration: u32| -> Option<u32> {
-            for trigger in triggers {
-                if trigger.disabled || !matches!(trigger.action, Action::RetryQuiz) {
-                    continue;
-                }
-                if let Event::Click { object } = &trigger.when
-                    && !matches!(player.object_state(object), Some("disabled" | "hidden"))
-                    && let Some(obj) = objects.iter().find(|o| o.id == *object)
-                    && obj.timing.start_ms > elapsed
-                    && obj.timing.start_ms <= duration
-                {
-                    return Some(obj.timing.start_ms.saturating_sub(elapsed));
-                }
+    let check = |triggers: &[Trigger],
+                 objects: &[Object],
+                 elapsed: u32,
+                 duration: u32,
+                 is_base: bool|
+     -> Option<u32> {
+        for trigger in triggers {
+            if trigger.disabled || !matches!(trigger.action, Action::RetryQuiz) {
+                continue;
             }
-            None
-        };
+            if let Event::Click { object } = &trigger.when
+                && !matches!(player.object_state(object), Some("disabled" | "hidden"))
+                && let Some(obj) = objects.iter().find(|o| o.id == *object)
+                && (!is_base || !player.base_object_hidden(&obj.id))
+                && obj.timing.start_ms > elapsed
+                && obj.timing.start_ms <= duration
+            {
+                return Some(obj.timing.start_ms.saturating_sub(elapsed));
+            }
+        }
+        None
+    };
     for layer_id in player.state().visible_layers.iter().rev() {
         if let Some(layer) = slide.layer(layer_id)
             && let Some(wait) = check(
@@ -1233,6 +1238,7 @@ fn pending_retry_wait_ms(
                 &layer.objects,
                 layer_elapsed_ms(player, layer_id),
                 layer.duration_ms,
+                false,
             )
         {
             return Some(wait);
@@ -1244,6 +1250,7 @@ fn pending_retry_wait_ms(
             &slide.objects,
             player.slide_elapsed_ms(),
             player.slide_duration_ms(),
+            true,
         );
     }
     None

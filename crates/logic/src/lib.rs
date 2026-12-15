@@ -2793,6 +2793,21 @@ impl<'c> Player<'c> {
             .any(|id| slide.layer(id).is_some_and(|layer| layer.hide_base_objects))
     }
 
+    /// Whether any visible layer hides the base-slide object `object_id`
+    /// (either via `hide_base_objects` or its `hidden_base_objects` list).
+    /// Lists from multiple visible layers add up; unknown ids are ignored.
+    #[must_use]
+    pub fn base_object_hidden(&self, object_id: &str) -> bool {
+        let Some(slide) = self.current_slide() else {
+            return false;
+        };
+        self.st.visible_layers.iter().any(|id| {
+            slide
+                .layer(id)
+                .is_some_and(|layer| layer.hides_base_object(object_id))
+        })
+    }
+
     /// Whether a visible layer with `prevent_base_clicks` blocks the base layer's
     /// clicks, inputs, question controls and drags.
     #[must_use]
@@ -2901,7 +2916,7 @@ impl<'c> Player<'c> {
 
         let (clock_ms, duration_ms) = match layer_id {
             None => {
-                if self.base_objects_hidden() {
+                if self.base_object_hidden(&obj.id) {
                     return None;
                 }
                 (self.st.base.ms, slide.duration_ms)
@@ -3013,7 +3028,12 @@ impl<'c> Player<'c> {
         let (group, layer_id) = slide.group(group_id)?;
         let (clock_ms, duration_ms) = match layer_id {
             None => {
-                if self.base_objects_hidden() {
+                if self.base_objects_hidden()
+                    || slide
+                        .group_members(group_id)
+                        .into_iter()
+                        .all(|m| self.base_object_hidden(&m.id))
+                {
                     return None;
                 }
                 (self.st.base.ms, slide.duration_ms)
@@ -3689,6 +3709,8 @@ mod m94_t2_hover_restore_tests;
 mod m94_t3_focus_tests;
 #[cfg(test)]
 mod m94_t3_runtime_tests;
+#[cfg(test)]
+mod m95_t6_hidden_base_logic_tests;
 #[cfg(test)]
 mod m96_drag_over_tests;
 #[cfg(test)]

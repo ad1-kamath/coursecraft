@@ -792,6 +792,9 @@ impl<'c> Player<'c> {
         if !matches!(obj.kind, ObjectKind::Spotlight { .. }) || !self.not_hidden(obj) {
             return None;
         }
+        if layer_id.is_none() && self.base_object_hidden(&obj.id) {
+            return None;
+        }
         let (clock_ms, duration_ms) = self.spotlight_clock(slide, layer_id)?;
         if slide
             .group_of_object(&obj.id)
