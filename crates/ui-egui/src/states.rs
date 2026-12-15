@@ -55,6 +55,7 @@ pub struct StatesState {
     pub delete_error: Option<(String, String)>,
 
     // Tracked rects for test interaction
+    pub edit_toggle_rect: Option<Rect>,
     pub new_state_name_rect: Option<Rect>,
     pub add_button_rect: Option<Rect>,
     pub state_row_rects: HashMap<String, Rect>,
@@ -1413,17 +1414,25 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
             ui.set_min_height(32.0);
             let wide_header = ui.available_width() >= 900.0;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
-                if ui
-                    .add(egui::Button::new(crate::tl!("Edit state")).min_size(vec2(0.0, 32.0)))
-                    .clicked()
-                {
-                    let state_name = active_card_state(editor, &slide.id, &obj);
-                    enter_card_edit_state(editor, &slide.id, &obj.id, &state_name);
+                let in_edit_mode = editor.ui.editing_state.is_some();
+                let resp = if in_edit_mode {
+                    crate::primary_button_sized(ui, crate::tl!("Done"), true, "", 28.0)
+                } else {
+                    ui.add(egui::Button::new(crate::tl!("Edit state")).min_size(vec2(0.0, 28.0)))
+                };
+                editor.ui.states.edit_toggle_rect = Some(resp.rect);
+                if resp.clicked() {
+                    if in_edit_mode {
+                        editor.exit_edit_state();
+                    } else {
+                        let state_name = active_card_state(editor, &slide.id, &obj);
+                        enter_card_edit_state(editor, &slide.id, &obj.id, &state_name);
+                    }
                 }
             };
             let show_identity = |ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>| {
                 ui.scope(|ui| {
-                    ui.set_max_width(140.0);
+                    ui.set_max_width(116.0);
                     ui.add(egui::Label::new(RichText::new(obj_display_name).strong()).truncate())
                         .on_hover_text(obj_display_name);
                 });
@@ -1438,7 +1447,7 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                         initial_choices.push(s.name.clone());
                     }
                 }
-                crate::widgets::styled_combo(ui, "states_tab_initial_combo", 104.0)
+                crate::widgets::styled_combo(ui, "states_tab_initial_combo", 92.0)
                     .selected_text(&initial)
                     .show_ui(ui, |ui| {
                         for choice in &initial_choices {
@@ -1503,25 +1512,28 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                 };
             if wide_header {
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    show_edit_btn(ui, editor);
+                    ui.separator();
                     show_identity(ui, actions);
                     ui.separator();
                     show_chips(ui, editor, actions);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if editor.ui.dock.enabled {
+                    if editor.ui.dock.enabled {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
-                        }
-                        show_edit_btn(ui, editor);
-                    });
+                        });
+                    }
                 });
             } else {
                 ui.horizontal(|ui| {
+                    show_edit_btn(ui, editor);
+                    ui.separator();
                     show_identity(ui, actions);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if editor.ui.dock.enabled {
+                    if editor.ui.dock.enabled {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
-                        }
-                        show_edit_btn(ui, editor);
-                    });
+                        });
+                    }
                 });
                 ui.horizontal(|ui| {
                     show_chips(ui, editor, actions);

@@ -84,10 +84,7 @@ Notes tab: per-slide text, background follows the player colours, optional learn
 (Player Properties › Notes) 🟡 — notes exist; check the player tab and the background.
 Rows restack by drag and groups expand with ▸ ✅ (verify group rows).
 
-States tab: Edit States button, Initial state combo, one thumbnail per state, built-in markers ✅
-(M29). Double-clicking an object while one of its custom states is showing enters Edit-State
-Mode for that state, so the typed text goes to the state (GitHub #33). The state's Text field keeps
-the text's formatting.
+States tab: leading `Edit state` / `Done` toggle at the start of the header (alongside the canvas banner's `Done editing` button), Initial state combo, one thumbnail per state, built-in markers ✅ (M29, M93). Edit-State Mode works on `Normal` as well as custom states, and clicking another state card or adding a state while in Edit-State Mode switches editing to it without leaving the mode. Double-clicking an object while one of its custom states is showing enters Edit-State Mode for that state, so the typed text goes to the state (GitHub #33), and changing a state's wording preserves its formatting.
 
 ### Right panel
 

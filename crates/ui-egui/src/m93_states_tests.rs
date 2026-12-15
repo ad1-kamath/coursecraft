@@ -1563,8 +1563,8 @@ fn m93_t2_normal_card_menu_and_double_click_enter_and_flush_edits() {
     h.idle_frame();
     let edit_positions = h.find_texts("Edit state");
     assert!(
-        edit_positions.len() >= 2,
-        "Normal card ⋯ menu must offer Edit state alongside header button"
+        !edit_positions.is_empty(),
+        "Normal card ⋯ menu must offer Edit state"
     );
     let menu_edit_pos = edit_positions
         .into_iter()
@@ -1649,4 +1649,173 @@ fn m93_t2_normal_card_menu_and_double_click_enter_and_flush_edits() {
         h.editor.ui.crop_drag.is_none(),
         "switching states via ⋯ -> Edit state must clear stale crop_drag"
     );
+}
+
+#[test]
+fn m93_t3_single_edit_done_button_at_header_start_toggles_in_place() {
+    let mut h = TestHarness::new_with_size(course_for_t2(), (1366.0, 768.0));
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    let edit_rect = h
+        .editor
+        .ui
+        .states
+        .edit_toggle_rect
+        .expect("edit_toggle_rect outside Edit-State Mode");
+    let initial_label_pos = h.find_text("Initial").expect("Initial label in header");
+    let obj_name_pos = h.find_text("btn1").expect("object name in header");
+    assert!(
+        edit_rect.max.x < obj_name_pos.x && edit_rect.max.x < initial_label_pos.x,
+        "Edit state button ({edit_rect:?}) must sit at the start (left) of the States header before object name ({obj_name_pos:?}) and Initial ({initial_label_pos:?})"
+    );
+    assert_eq!(
+        h.find_texts("Edit state").len(),
+        1,
+        "only one Edit state button should appear in the States header"
+    );
+    assert!(
+        h.find_text("Done").is_none(),
+        "Done button must not appear before entering Edit-State Mode"
+    );
+
+    // Click "Edit state" -> enters Edit-State Mode; same spot now reads "Done", banner shows "Done editing".
+    let toggle_center = edit_rect.center();
+    h.click_at(toggle_center);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.editing_state.is_some(),
+        "clicking Edit state must enter Edit-State Mode"
+    );
+    let done_rect = h
+        .editor
+        .ui
+        .states
+        .edit_toggle_rect
+        .expect("edit_toggle_rect inside Edit-State Mode");
+    assert!(
+        (done_rect.min.x - edit_rect.min.x).abs() < 1.0
+            && (done_rect.min.y - edit_rect.min.y).abs() < 1.0,
+        "Done button ({done_rect:?}) must occupy the exact same leading spot as Edit state ({edit_rect:?})"
+    );
+    let done_pos = h
+        .find_text("Done")
+        .expect("Done toggle button in States header");
+    assert!(
+        done_rect.contains(done_pos),
+        "Done text ({done_pos:?}) must be inside edit_toggle_rect ({done_rect:?})"
+    );
+    assert!(
+        h.find_text("Edit state").is_none(),
+        "Edit state button must be replaced by Done in Edit-State Mode"
+    );
+    assert!(
+        h.find_text("Done editing").is_some(),
+        "canvas banner must still show Done editing"
+    );
+
+    // Click "Done" at the exact same spot -> exits Edit-State Mode, returns to "Edit state".
+    h.click_at(toggle_center);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.editing_state.is_none(),
+        "clicking Done at the same spot must exit Edit-State Mode"
+    );
+    assert!(
+        h.find_text("Edit state").is_some(),
+        "button must return to Edit state after exiting"
+    );
+    assert!(
+        h.find_text("Done").is_none(),
+        "Done button must disappear after exiting Edit-State Mode"
+    );
+}
+
+#[test]
+fn m93_t3_states_header_reachable_at_three_window_sizes() {
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(course_for_t2(), (w, h_px));
+        h.editor.selection.set_many(["btn1".to_owned()]);
+        h.editor.ui.bottom_tab = crate::BottomTab::States;
+        h.idle_frame();
+
+        let win = h.screen_rect;
+        let check_header = |h: &mut TestHarness, mode_label: &str| {
+            let toggle_rect = h
+                .editor
+                .ui
+                .states
+                .edit_toggle_rect
+                .expect("edit_toggle_rect");
+            assert!(
+                toggle_rect.width() > 20.0 && toggle_rect.height() > 20.0,
+                "{w}x{h_px} ({mode_label}): toggle rect must be non-empty: {toggle_rect:?}"
+            );
+            assert!(
+                win.contains_rect(toggle_rect),
+                "{w}x{h_px} ({mode_label}): toggle rect {toggle_rect:?} must be inside {win:?}"
+            );
+
+            for label in ["Initial", "+ Hover", "+ New state"] {
+                let (pos, clip) = h
+                    .find_text_clipped(label)
+                    .unwrap_or_else(|| panic!("{w}x{h_px} ({mode_label}): missing '{label}'"));
+                assert!(
+                    win.contains(pos) && clip.contains(pos),
+                    "{w}x{h_px} ({mode_label}): '{label}' at {pos:?} must be visible inside clip {clip:?} and window {win:?}"
+                );
+                assert!(
+                    !toggle_rect.contains(pos),
+                    "{w}x{h_px} ({mode_label}): '{label}' at {pos:?} must not overlap toggle {toggle_rect:?}"
+                );
+            }
+
+            let normal_card = *h
+                .editor
+                .ui
+                .states
+                .state_row_rects
+                .get("normal")
+                .expect("normal card rect");
+            assert!(
+                normal_card.width() > 40.0 && normal_card.height() > 40.0,
+                "{w}x{h_px} ({mode_label}): normal card rect must be non-empty: {normal_card:?}"
+            );
+            assert!(
+                win.contains_rect(normal_card),
+                "{w}x{h_px} ({mode_label}): normal card {normal_card:?} must be inside {win:?}"
+            );
+            assert!(
+                !toggle_rect.intersects(normal_card),
+                "{w}x{h_px} ({mode_label}): toggle {toggle_rect:?} must not overlap normal card {normal_card:?}"
+            );
+        };
+
+        check_header(&mut h, "outside edit mode");
+
+        // Enter Edit-State Mode via the header toggle and verify reachability again.
+        let toggle_center = h
+            .editor
+            .ui
+            .states
+            .edit_toggle_rect
+            .expect("edit_toggle_rect")
+            .center();
+        h.click_at(toggle_center);
+        h.idle_frame();
+        assert!(h.editor.ui.editing_state.is_some());
+
+        check_header(&mut h, "inside edit mode");
+
+        let (done_editing_pos, done_editing_clip) = h
+            .find_text_clipped("Done editing")
+            .expect("Done editing in canvas banner");
+        assert!(
+            win.contains(done_editing_pos) && done_editing_clip.contains(done_editing_pos),
+            "{w}x{h_px}: banner 'Done editing' at {done_editing_pos:?} must be visible inside {done_editing_clip:?} and {win:?}"
+        );
+    }
 }
