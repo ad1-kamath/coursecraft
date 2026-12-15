@@ -1055,6 +1055,15 @@ pub(super) fn all_group_ids(slide: &Slide) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn all_former_group_ids(slide: &Slide) -> Vec<String> {
+    slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+        .filter_map(|object| object.former_group.clone())
+        .collect()
+}
+
 /// A plain group of one is no group: clear the id from a lone remaining member. A group with
 /// a record (an interactive group, which triggers may target) keeps its member. Returns each
 /// dissolved group id with its surviving member, so spotlights can follow the survivor.
@@ -1312,13 +1321,7 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         let insert_at = topmost.saturating_add(1).saturating_sub(member_ids.len());
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
-        taken.extend(
-            slide
-                .objects
-                .iter()
-                .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
-                .filter_map(|o| o.former_group.clone()),
-        );
+        taken.extend(all_former_group_ids(slide));
         let new_group = fresh_id_in("group", &taken);
         (layer, member_ids, insert_at, new_group, groups)
     };
@@ -1481,6 +1484,7 @@ pub(super) fn object_regroup(s: &mut Session, p: &Json) -> Result<Json> {
         let restored_id = if !taken.contains(&former_id) && is_valid_group_id(&former_id) {
             former_id
         } else {
+            taken.extend(all_former_group_ids(slide));
             fresh_id_in("group", &taken)
         };
         (layer, member_ids, insert_at, restored_id)
@@ -1597,6 +1601,7 @@ pub(super) fn group_set_interactive(s: &mut Session, p: &Json) -> Result<Json> {
             let (effective_id, rewrite_members) = if collides {
                 let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
                 taken.extend(all_group_ids(slide));
+                taken.extend(all_former_group_ids(slide));
                 (fresh_id_in("grp-", &taken), true)
             } else {
                 (group_id.clone(), false)
@@ -1858,6 +1863,7 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(all_former_group_ids(slide));
         taken.extend(super::master_link_ids(&s.course, &sid));
         let mut source_groups: BTreeMap<(Option<String>, String), Group> = BTreeMap::new();
         for g in &slide.groups {
@@ -2100,6 +2106,7 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(all_former_group_ids(slide));
         taken.extend(super::master_link_ids(&s.course, &sid));
         (
             taken,

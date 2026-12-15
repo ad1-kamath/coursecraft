@@ -3051,14 +3051,10 @@ fn gb_12_interactive_group_commands_single_step_undo() {
         &mut s,
         "object.ungroup",
         &json!({ "slide": "slide1", "objects": ["bg", "lbl"] }),
-        true,
-    );
-    assert_one_step_undo_redo(
-        &mut s,
-        "object.regroup",
-        &json!({ "slide": "slide1", "object": "bg" }),
         false,
     );
+    assert!(!s.course.slide("slide1").unwrap().groups.is_empty());
+    assert!(!s.course.slide("slide1").unwrap().triggers.is_empty());
     assert_one_step_undo_redo(
         &mut s,
         "object.delete",

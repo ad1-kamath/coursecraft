@@ -20,7 +20,9 @@ mod interaction;
 use interaction::{interaction_button, interaction_text, interaction_trigger};
 mod layer;
 mod object;
-use object::{all_group_ids, find_object_mut, objects_param, remove_empty_group_records};
+use object::{
+    all_former_group_ids, all_group_ids, find_object_mut, objects_param, remove_empty_group_records,
+};
 mod object_states;
 use object_states::remove_dangling_triggers;
 mod question;

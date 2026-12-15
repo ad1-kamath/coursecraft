@@ -6,8 +6,7 @@ use coursecraft_course::{Layer, LayerPresentation, RevisitMode, SeekMode, Slide}
 use serde_json::{Value as Json, json};
 
 use super::{
-    MAX_DURATION_MS, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid, kind_prefix, layer_mut,
-    obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id,
+    MAX_DURATION_MS, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid, kind_prefix, layer_mut, obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id, all_former_group_ids,
 };
 use crate::{EngineError, Result, Session};
 
@@ -278,6 +277,7 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
 
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(all_former_group_ids(slide));
         let new_layer_id = fresh_id_in("layer", &taken);
         taken.insert(new_layer_id.clone());
 
@@ -296,6 +296,7 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
             object_map.insert(object.id.clone(), new_id.clone());
             copied_map.insert(object.id.clone(), new_id.clone());
             object.id = new_id;
+            object.former_group = None;
             if let Some(old_group) = object.group.clone() {
                 let new_group = group_map.entry(old_group).or_insert_with(|| {
                     let fresh = fresh_id_in("group", &taken);
