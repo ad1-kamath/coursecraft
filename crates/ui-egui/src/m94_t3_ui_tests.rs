@@ -1,6 +1,7 @@
 //! M94 T3: Trigger Editor UI, Trigger Problems / audit warnings, and Preview parity
 //! tests for `DoubleClick` and `ClickOutside`.
 
+use crate::BottomTab;
 use crate::test_harness::TestHarness;
 use crate::triggers::{ActionTag, EventKindTag, TriggerFormState, describe, describe_with_course};
 use coursecraft_course::{
@@ -27,15 +28,28 @@ fn make_editor_course() -> Course {
                         "id": "btn-a",
                         "name": "Button A",
                         "kind": { "type": "button", "label": "Button A" },
-                        "frame": { "x": 100.0, "y": 100.0, "w": 160.0, "h": 60.0 }
+                        "frame": { "x": 100.0, "y": 100.0, "w": 160.0, "h": 60.0 },
+                        "states": [{ "name": "hover" }]
                     },
                     {
                         "id": "vid-1",
                         "name": "Intro Video",
                         "kind": { "type": "video", "src": "intro.mp4" },
                         "frame": { "x": 320.0, "y": 100.0, "w": 240.0, "h": 160.0 }
+                    },
+                    {
+                        "id": "card-bg",
+                        "name": "Card Background",
+                        "group": "grp-card",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2563EB" },
+                        "frame": { "x": 600.0, "y": 100.0, "w": 160.0, "h": 80.0 }
                     }
                 ],
+                "groups": [{
+                    "id": "grp-card",
+                    "name": "Card Group",
+                    "interactive": true
+                }],
                 "layers": [{
                     "id": "lay-1",
                     "name": "Popover",
@@ -57,6 +71,164 @@ fn make_editor_course() -> Course {
         }]
     }))
     .expect("valid course")
+}
+
+fn assert_editor_layout_clean_for_event(
+    size: (f32, f32),
+    tag: EventKindTag,
+    label: &str,
+    summary_phrase: &str,
+) {
+    let course = make_editor_course();
+    let mut h = TestHarness::new_with_size(course, size);
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.layer = None;
+    h.idle_frame();
+
+    let slide = h.editor.session.course.slide("s1").expect("s1").clone();
+    let mut form = TriggerFormState::new_for_owner(&slide, None, &h.editor.session.course);
+    // Pair with ChangeState + video object so both the hover-restore checkbox
+    // and the video click-to-pause note would render if not properly gated.
+    form.action_tag = ActionTag::ChangeState;
+    form.event_tag = tag;
+    form.event_object = "vid-1".to_owned();
+    h.editor.ui.trigger_form = Some(form);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.find_text(label).is_some(),
+        "{tag:?} label should render at {size:?}"
+    );
+    assert!(
+        h.find_text_containing(summary_phrase).is_some(),
+        "live summary should describe {tag:?} at {size:?}"
+    );
+    assert!(
+        h.find_text_containing("built-in click-to-pause").is_none(),
+        "video click-to-pause note must not show for {tag:?} at {size:?}"
+    );
+    assert!(
+        h.find_text("Restore when the mouse leaves").is_none(),
+        "hover-restore checkbox must not show for {tag:?} with ChangeState at {size:?}"
+    );
+
+    let report = h.layout_report(2);
+    assert!(
+        report.findings.is_empty(),
+        "Trigger Editor {tag:?} layout should be clean at {size:?}: {:?}",
+        report.findings
+    );
+}
+
+fn assert_object_picker_and_round_trip(
+    h: &mut TestHarness,
+    tag: EventKindTag,
+    pick_label: &str,
+    obj_id: &str,
+    expected_phrase: &str,
+) {
+    let slide = h.editor.session.course.slide("s1").expect("s1").clone();
+    let mut form = TriggerFormState::new_for_owner(&slide, None, &h.editor.session.course);
+    form.action_tag = ActionTag::HideLayer;
+    form.hide_layer_id = Some("lay-1".to_owned());
+    form.event_tag = tag;
+    form.event_object = "vid-1".to_owned();
+    h.editor.ui.trigger_form = Some(form);
+    h.idle_frame();
+    h.idle_frame();
+
+    // Open the Object picker combo and verify base, layer, and interactive-group entries.
+    let btn_a_before = h.find_texts("Button A").len();
+    assert!(
+        h.find_text("Popover Box (Popover)").is_none(),
+        "layer object label should not appear before opening Object picker"
+    );
+    assert!(
+        h.find_text("Card Group (button group)").is_none(),
+        "interactive group label should not appear before opening Object picker"
+    );
+    let combo_pos = h
+        .find_text_last("Intro Video")
+        .expect("Object picker combo showing Intro Video");
+    h.click_at(combo_pos);
+    h.idle_frame();
+
+    assert!(
+        h.find_texts("Button A").len() > btn_a_before,
+        "Object picker popup for {tag:?} must list base object Button A"
+    );
+    assert!(
+        h.find_text("Popover Box (Popover)").is_some(),
+        "Object picker popup for {tag:?} must list layer object Popover Box (Popover)"
+    );
+    assert!(
+        h.find_text("Card Group (button group)").is_some(),
+        "Object picker popup for {tag:?} must list interactive group Card Group (button group)"
+    );
+
+    let item_pos = h
+        .find_text_last(pick_label)
+        .unwrap_or_else(|| panic!("Object picker item {pick_label:?} for {tag:?}"));
+    h.click_at(item_pos);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor
+            .ui
+            .trigger_form
+            .as_ref()
+            .expect("form")
+            .event_object,
+        obj_id,
+        "picking {pick_label:?} should set event_object to {obj_id:?}"
+    );
+    assert!(
+        h.find_text_containing(expected_phrase).is_some(),
+        "live summary should contain {expected_phrase:?}"
+    );
+
+    let built = h
+        .editor
+        .ui
+        .trigger_form
+        .as_ref()
+        .expect("form")
+        .build_trigger(&h.editor.session.course)
+        .expect("build trigger");
+    assert!(
+        describe(&built, &slide).contains(expected_phrase),
+        "describe() should contain {expected_phrase:?}: {}",
+        describe(&built, &slide)
+    );
+    assert!(
+        describe_with_course(&built, &slide, &h.editor.session.course).contains(expected_phrase)
+    );
+
+    let ok_pos = h.find_text("OK").expect("OK button");
+    h.click_at(ok_pos);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.trigger_form.is_none(),
+        "OK should commit and close Trigger Editor"
+    );
+
+    let slide_after = h.editor.session.course.slide("s1").expect("s1");
+    let saved = slide_after.triggers.last().expect("saved trigger");
+    let reloaded = TriggerFormState::from_existing(
+        slide_after.triggers.len() - 1,
+        saved,
+        slide_after,
+        None,
+        &h.editor.session.course,
+    );
+    assert_eq!(reloaded.event_tag, tag);
+    assert_eq!(reloaded.event_object, obj_id);
+    let rebuilt = reloaded
+        .build_trigger(&h.editor.session.course)
+        .expect("rebuild");
+    assert_eq!(rebuilt.when, saved.when);
 }
 
 #[test]
@@ -83,126 +255,51 @@ fn m94_t3_editor_picker_lists_double_click_and_click_outside_and_round_trips() {
     assert_eq!(EventKindTag::ClickOutside.name(), "User clicks outside of");
 
     for size in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let course = make_editor_course();
-        let mut h = TestHarness::new_with_size(course, size);
-        h.editor.selection.slide = "s1".into();
-        h.editor.selection.layer = None;
-        h.idle_frame();
-
-        let slide = h.editor.session.course.slide("s1").expect("s1").clone();
-        let mut form = TriggerFormState::new_for_owner(&slide, None, &h.editor.session.course);
-        form.action_tag = ActionTag::JumpToSlide;
-        form.event_tag = EventKindTag::DoubleClick;
-        form.event_object = "vid-1".to_owned();
-        h.editor.ui.trigger_form = Some(form);
-        h.idle_frame();
-        h.idle_frame();
-
-        assert!(
-            h.find_text("User double-clicks").is_some(),
-            "DoubleClick label should render at {size:?}"
-        );
-        assert!(
-            h.find_text_containing("the user double-clicks Intro Video")
-                .is_some(),
-            "live summary should describe DoubleClick at {size:?}"
-        );
-        assert!(
-            h.find_text_containing("built-in click-to-pause").is_none(),
-            "video click-to-pause note must not show for DoubleClick"
-        );
-        assert!(
-            h.find_text("Restore when the mouse leaves").is_none(),
-            "hover-restore checkbox must not show for DoubleClick"
-        );
-
-        let report = h.layout_report(2);
-        assert!(
-            report.findings.is_empty(),
-            "Trigger Editor DoubleClick layout should be clean at {size:?}: {:?}",
-            report.findings
-        );
+        for (tag, label, summary_phrase) in [
+            (
+                EventKindTag::DoubleClick,
+                "User double-clicks",
+                "the user double-clicks Intro Video",
+            ),
+            (
+                EventKindTag::ClickOutside,
+                "User clicks outside of",
+                "the user clicks outside of Intro Video",
+            ),
+        ] {
+            assert_editor_layout_clean_for_event(size, tag, label, summary_phrase);
+        }
     }
 
-    // Full round-trip: pick DoubleClick and ClickOutside in the Trigger Editor, commit, and reload.
+    // Exercise the Object picker popup (base objects, layer objects, interactive groups),
+    // pick targets via UI for DoubleClick and ClickOutside, commit, and round-trip.
     let course = make_editor_course();
     let mut h = TestHarness::new_with_size(course, (1280.0, 720.0));
     h.editor.selection.slide = "s1".into();
     h.editor.selection.layer = None;
     h.idle_frame();
 
-    for (tag, obj_id, expected_phrase) in [
+    for (tag, pick_label, obj_id, expected_phrase) in [
         (
             EventKindTag::DoubleClick,
+            "Button A",
             "btn-a",
             "the user double-clicks Button A",
         ),
         (
             EventKindTag::ClickOutside,
+            "Popover Box (Popover)",
             "pop-box",
             "the user clicks outside of Popover Box",
         ),
+        (
+            EventKindTag::ClickOutside,
+            "Card Group (button group)",
+            "grp-card",
+            "the user clicks outside of Card Group",
+        ),
     ] {
-        let slide = h.editor.session.course.slide("s1").expect("s1").clone();
-        let mut form = TriggerFormState::new_for_owner(&slide, None, &h.editor.session.course);
-        form.action_tag = ActionTag::HideLayer;
-        form.hide_layer_id = Some("lay-1".to_owned());
-        form.event_tag = tag;
-        form.event_object = obj_id.to_owned();
-        h.editor.ui.trigger_form = Some(form);
-        h.idle_frame();
-        h.idle_frame();
-
-        assert!(
-            h.find_text_containing(expected_phrase).is_some(),
-            "live summary should contain {expected_phrase:?}"
-        );
-        assert!(
-            h.find_text("Restore when the mouse leaves").is_none(),
-            "hover-restore checkbox must not show for {tag:?}"
-        );
-
-        let built = h
-            .editor
-            .ui
-            .trigger_form
-            .as_ref()
-            .expect("form")
-            .build_trigger(&h.editor.session.course)
-            .expect("build trigger");
-        assert!(
-            describe(&built, &slide).contains(expected_phrase),
-            "describe() should contain {expected_phrase:?}: {}",
-            describe(&built, &slide)
-        );
-        assert!(
-            describe_with_course(&built, &slide, &h.editor.session.course)
-                .contains(expected_phrase)
-        );
-
-        let ok_pos = h.find_text("OK").expect("OK button");
-        h.click_at(ok_pos);
-        h.idle_frame();
-        assert!(
-            h.editor.ui.trigger_form.is_none(),
-            "OK should commit and close Trigger Editor"
-        );
-
-        let slide_after = h.editor.session.course.slide("s1").expect("s1");
-        let saved = slide_after.triggers.last().expect("saved trigger");
-        let reloaded = TriggerFormState::from_existing(
-            slide_after.triggers.len() - 1,
-            saved,
-            slide_after,
-            None,
-            &h.editor.session.course,
-        );
-        assert_eq!(reloaded.event_tag, tag);
-        assert_eq!(reloaded.event_object, obj_id);
-        let rebuilt = reloaded
-            .build_trigger(&h.editor.session.course)
-            .expect("rebuild");
-        assert_eq!(rebuilt.when, saved.when);
+        assert_object_picker_and_round_trip(&mut h, tag, pick_label, obj_id, expected_phrase);
     }
 }
 
@@ -245,32 +342,73 @@ fn m94_t3_problems_warns_on_double_click_only_and_clears_with_click_or_key() {
         audit.findings
     );
 
-    // Adding a Click trigger on the same object clears the warning.
-    course.scenes[0].slides[0].triggers.push(Trigger {
-        when: CourseEvent::Click {
-            object: "btn-a".to_owned(),
-        },
-        action: Action::JumpToSlide {
-            target: coursecraft_course::SlideTarget::Next,
-        },
-        condition: None,
-        disabled: false,
-    });
+    // Exercise the editor UI: Triggers tab attention banner + Check course dialog.
+    let mut h = TestHarness::new_with_size(course.clone(), (1280.0, 720.0));
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.layer = None;
+    h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.editor.refresh_validation();
+    h.editor.ui.show_validation_window = true;
+    h.idle_frame();
+    h.idle_frame();
+
     assert!(
-        !course
+        h.find_text("1 trigger on this slide needs attention")
+            .is_some(),
+        "Triggers tab should show attention banner for DoubleClick-only warning"
+    );
+    assert!(
+        h.find_text_containing(expected).is_some(),
+        "Check course dialog should render DoubleClick keyboard warning"
+    );
+
+    // Adding a Click trigger on the same object clears both UI warnings.
+    assert!(
+        h.editor
+            .run(
+                "trigger.add",
+                serde_json::json!({
+                    "slide": "s1",
+                    "trigger": {
+                        "when": { "event": "click", "object": "btn-a" },
+                        "action": { "action": "jump_to_slide", "target": "next" }
+                    }
+                }),
+            )
+            .is_some(),
+        "trigger.add Click should succeed"
+    );
+    h.editor.refresh_validation();
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.find_text_containing("needs attention").is_none(),
+        "Triggers tab attention banner should clear after adding Click trigger"
+    );
+    assert!(
+        h.find_text_containing(expected).is_none(),
+        "Check course dialog should clear DoubleClick warning after adding Click trigger"
+    );
+    assert!(
+        !h.editor
+            .session
+            .course
             .validate()
             .iter()
             .any(|i| i.message.contains(expected)),
         "Click trigger should clear validate() warning"
     );
     assert!(
-        !check_logic_guard(&course)
+        !check_logic_guard(&h.editor.session.course)
             .iter()
             .any(|i| i.message.contains(expected)),
         "Click trigger should clear check_logic_guard() warning"
     );
     assert!(
-        !course
+        !h.editor
+            .session
+            .course
             .audit()
             .findings
             .iter()
@@ -278,34 +416,72 @@ fn m94_t3_problems_warns_on_double_click_only_and_clears_with_click_or_key() {
         "Click trigger should clear audit() warning"
     );
 
-    // Replace Click with KeyPressed -> also clears the warning.
-    course.scenes[0].slides[0].triggers.pop();
-    course.scenes[0].slides[0].triggers.push(Trigger {
-        when: CourseEvent::KeyPressed {
-            key: "Enter".to_owned(),
-            object: Some("btn-a".to_owned()),
-        },
-        action: Action::JumpToSlide {
-            target: coursecraft_course::SlideTarget::Next,
-        },
-        condition: None,
-        disabled: false,
-    });
+    // Undo restores the DoubleClick-only warning in the UI.
     assert!(
-        !course
+        h.editor.run("edit.undo", serde_json::json!({})).is_some(),
+        "edit.undo should succeed"
+    );
+    h.editor.refresh_validation();
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.find_text("1 trigger on this slide needs attention")
+            .is_some(),
+        "undo should restore Triggers tab attention banner"
+    );
+    assert!(
+        h.find_text_containing(expected).is_some(),
+        "undo should restore Check course DoubleClick warning"
+    );
+
+    // Adding a KeyPressed trigger on the same object clears both UI warnings again.
+    assert!(
+        h.editor
+            .run(
+                "trigger.add",
+                serde_json::json!({
+                    "slide": "s1",
+                    "trigger": {
+                        "when": { "event": "key_pressed", "key": "k", "object": "btn-a" },
+                        "action": { "action": "jump_to_slide", "target": "next" }
+                    }
+                }),
+            )
+            .is_some(),
+        "trigger.add KeyPressed should succeed"
+    );
+    h.editor.refresh_validation();
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.find_text_containing("needs attention").is_none(),
+        "Triggers tab attention banner should clear after adding KeyPressed trigger"
+    );
+    assert!(
+        h.find_text_containing(expected).is_none(),
+        "Check course dialog should clear DoubleClick warning after adding KeyPressed trigger"
+    );
+    assert!(
+        !h.editor
+            .session
+            .course
             .validate()
             .iter()
             .any(|i| i.message.contains(expected)),
         "KeyPressed trigger should clear validate() warning"
     );
     assert!(
-        !check_logic_guard(&course)
+        !check_logic_guard(&h.editor.session.course)
             .iter()
             .any(|i| i.message.contains(expected)),
         "KeyPressed trigger should clear check_logic_guard() warning"
     );
     assert!(
-        !course
+        !h.editor
+            .session
+            .course
             .audit()
             .findings
             .iter()
