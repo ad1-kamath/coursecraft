@@ -293,6 +293,8 @@ pub struct ItemDrag {
 pub struct ValueDrag {
     pub object: String,
     pub last: f64,
+    /// Pointer relative to the thumb centre in the control's local slide coordinates.
+    pub grab_offset: egui::Vec2,
 }
 
 /// A scrolling panel being dragged. Render-only; the runtime hears `panel_scrolled`.
@@ -517,7 +519,8 @@ impl PointerState {
                             !item.is_state_extra
                                 && matches!(&item.hit, Hit::Object(id) if id == &drag.object)
                         })
-                        && let Some(Value::Number(number)) = input_value_at(item, slide_pos)
+                        && let Some(Value::Number(number)) =
+                            input_value_with_offset(item, slide_pos, drag.grab_offset)
                         && (number - drag.last).abs() > f64::EPSILON
                     {
                         drag.last = number;
@@ -743,13 +746,20 @@ impl PointerState {
                         && matches!(item.visual, Visual::Slider { .. } | Visual::Dial { .. })
                         && let Some(Value::Number(number)) = input_value_at(item, slide_pos)
                     {
-                        out.push(Input::SetInputValue {
-                            object: id.clone(),
-                            value: Value::Number(number),
-                        });
+                        let (last, grab_offset) =
+                            if let Some(grab) = slider_grab(item, slide_pos, t) {
+                                grab
+                            } else {
+                                out.push(Input::SetInputValue {
+                                    object: id.clone(),
+                                    value: Value::Number(number),
+                                });
+                                (number, egui::Vec2::ZERO)
+                            };
                         self.value_drag = Some(ValueDrag {
                             object: id.clone(),
-                            last: number,
+                            last,
+                            grab_offset,
                         });
                     }
                     let starts_control = match &hit {
@@ -1106,33 +1116,57 @@ fn panel_at(items: &[DrawItem], slide_pos: Pos2) -> Option<(String, f32, f32, f3
     None
 }
 
-/// The value a press at `slide_pos` would commit on an input item.
+/// Pressing the thumb captures it without writing to the bound variable.
+fn slider_grab(item: &DrawItem, slide_pos: Pos2, t: &SlideTransform) -> Option<(f64, egui::Vec2)> {
+    let Visual::Slider {
+        value,
+        min,
+        max,
+        orientation,
+        handle_size,
+        ..
+    } = &item.visual
+    else {
+        return None;
+    };
+    let fraction = paint::value_fraction(*value, *min, *max);
+    let center = paint::slider_thumb_center(item.rect, *orientation, fraction);
+    let offset = crate::compose::item_local_point(item, slide_pos) - center;
+    // Match the minimum screen radius used when painting at small scales.
+    let radius = paint::slider_thumb_radius(t.to_screen_rect(item.rect), *handle_size, t.scale())
+        / t.scale();
+    (offset.length() <= radius).then_some((*value, offset))
+}
+
+/// Value under the pointer when no thumb offset is held.
 fn input_value_at(item: &DrawItem, slide_pos: Pos2) -> Option<Value> {
+    input_value_with_offset(item, slide_pos, egui::Vec2::ZERO)
+}
+
+fn input_value_with_offset(item: &DrawItem, slide_pos: Pos2, offset: egui::Vec2) -> Option<Value> {
     if !slide_pos.x.is_finite() || !slide_pos.y.is_finite() {
         return None;
     }
     // The control is painted rotated and flipped, so measure along its own axes.
-    let slide_pos = crate::compose::item_local_point(item, slide_pos);
+    let slide_pos = crate::compose::item_local_point(item, slide_pos) - offset;
     match &item.visual {
         Visual::Slider {
             min,
             max,
             step,
             orientation,
+            value,
             ..
         } => {
-            let rect = item.rect;
-            if rect.width() <= 0.0 || rect.height() <= 0.0 {
-                return None;
-            }
-            let fraction = match orientation {
-                Orientation::Horizontal => {
-                    ((slide_pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0)
-                }
-                Orientation::Vertical => {
-                    (1.0 - (slide_pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0)
-                }
+            let track = paint::slider_track_rect(item.rect, *orientation);
+            let (distance, length) = match orientation {
+                Orientation::Horizontal => (slide_pos.x - track.left(), track.width()),
+                Orientation::Vertical => (track.bottom() - slide_pos.y, track.height()),
             };
+            if length <= 0.0 {
+                return Some(Value::Number(*value));
+            }
+            let fraction = (distance / length).clamp(0.0, 1.0);
             let raw = min + f64::from(fraction) * (max - min);
             Some(Value::Number(coursecraft_course::snap_to_step(
                 *min, *max, *step, raw,

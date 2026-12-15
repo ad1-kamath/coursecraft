@@ -8105,15 +8105,17 @@ fn pointer_drag_on_slider_and_dial_emits_snapped_values() {
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
     let t = SlideTransform::fit(screen, player.course().slide_size).expect("fit");
     let mut state = PointerState::default();
+    let press =
+        crate::paint::slider_thumb_center(rect, coursecraft_course::Orientation::Horizontal, 0.75);
     let events = vec![
         egui::Event::PointerButton {
-            pos: t.to_screen_pos(pos2(rect.left() + rect.width() * 0.75, rect.center().y)),
+            pos: t.to_screen_pos(press),
             button: egui::PointerButton::Primary,
             pressed: true,
             modifiers: egui::Modifiers::NONE,
         },
         egui::Event::PointerButton {
-            pos: t.to_screen_pos(pos2(rect.left() + rect.width() * 0.75, rect.center().y)),
+            pos: t.to_screen_pos(press),
             button: egui::PointerButton::Primary,
             pressed: false,
             modifiers: egui::Modifiers::NONE,

@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 - When you edit text in a state, the text box appears at that state's position and wraps at its width.
 - Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
+- Pressing a slider handle keeps its value steady, and clicking the track sets the value where you click.
 
 ## 0.14.0
 

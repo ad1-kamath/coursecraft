@@ -285,22 +285,10 @@ fn m97_t2_hit_box_stays_in_frame_and_supports_drag() {
     let drag_course = slider_course(Some(64.0), 1.0);
     let mut player = Player::new(&drag_course).expect("player");
     player.handle(&Input::Start);
-    let (inputs, [drag_inputs]) = gesture(&player, pos2(200.0, 101.0), [pos2(250.0, 92.0)]);
-    assert!(
-        inputs.iter().any(|input| matches!(
-            input,
-            Input::SetInputValue { object, .. } if object == "vol_slider"
-        )),
-        "pressing the enlarged handle grabs the slider: {inputs:?}"
-    );
-    assert!(
-        drag_inputs.iter().any(|input| matches!(
-            input,
-            Input::SetInputValue { object, value: coursecraft_course::Value::Number(n) }
-                if object == "vol_slider" && (n - 75.0).abs() < 1e-6
-        )),
-        "dragging from the enlarged handle updates the slider: {drag_inputs:?}"
-    );
+    let (inputs, [drag_inputs]) = gesture(&player, pos2(200.0, 101.0), [pos2(244.0, 92.0)]);
+    assert_eq!(slider_value(&inputs), None);
+    // Moving 44 px covers a quarter of the 176 px track.
+    assert_eq!(slider_value(&drag_inputs), Some(75.0));
 }
 
 fn render(course: &Course) -> RgbaImage {
@@ -429,4 +417,64 @@ fn oversized_slider_leaves_button_press_alone() {
             .iter()
             .any(|i| matches!(i, Input::SetInputValue { .. }))
     );
+}
+
+fn slider_value(inputs: &[Input]) -> Option<f64> {
+    inputs.iter().find_map(|input| match input {
+        Input::SetInputValue {
+            object,
+            value: coursecraft_course::Value::Number(n),
+        } if object == "vol_slider" => Some(*n),
+        _ => None,
+    })
+}
+
+#[test]
+fn slider_thumb_press_preserves_both_endpoints() {
+    for (value, x) in [(0.0, 124.0), (100.0, 436.0)] {
+        let course = slider_fixture(None, 1.0, value, 360.0, 48.0, false);
+        let mut player = Player::new(&course).unwrap();
+        player.handle(&Input::Start);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+        let transform = crate::layout::SlideTransform::fit(screen, course.slide_size).unwrap();
+        let tap = [true, false].map(|pressed| Event::PointerButton {
+            pos: pos2(x, 124.0),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        let inputs = crate::view::PointerState::default().handle_events(
+            &tap,
+            &transform,
+            &compose(&player),
+            &|_| false,
+        );
+        assert_eq!(slider_value(&inputs), None, "at {value}");
+    }
+}
+
+#[test]
+fn slider_thumb_drag_keeps_grab_offset_and_reaches_stops() {
+    // The full 96 px handle fits. The track runs from x=148 to x=412.
+    let course = slider_fixture(Some(96.0), 1.0, 50.0, 360.0, 96.0, false);
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let (press, [moved, high, low]) = gesture(
+        &player,
+        pos2(320.0, 148.0),
+        [pos2(356.0, 148.0), pos2(500.0, 148.0), pos2(80.0, 148.0)],
+    );
+    assert_eq!(slider_value(&press), None);
+    assert_eq!(slider_value(&moved), Some(64.0)); // 50 + 100 * 36 / 264
+    assert_eq!(slider_value(&high), Some(100.0));
+    assert_eq!(slider_value(&low), Some(0.0));
+}
+
+#[test]
+fn slider_bare_track_press_uses_inset_stops() {
+    let course = slider_fixture(Some(96.0), 1.0, 50.0, 360.0, 48.0, false);
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let (press, _) = gesture(&player, pos2(358.0, 124.0), []);
+    assert_eq!(slider_value(&press), Some(75.0));
 }

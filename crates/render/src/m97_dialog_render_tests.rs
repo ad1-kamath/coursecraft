@@ -718,6 +718,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             over_target: None,
         }),
         value_drag: Some(ValueDrag {
+            grab_offset: egui::Vec2::ZERO,
             object: "base_slider".to_owned(),
             last: 0.0,
         }),
@@ -755,6 +756,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             over_target: None,
         }),
         value_drag: Some(ValueDrag {
+            grab_offset: egui::Vec2::ZERO,
             object: "dlg_slider".to_owned(),
             last: 0.0,
         }),
@@ -811,6 +813,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
     // 4. Stale slider or panel drags behind the scrim emit no SetInputValue / PanelScrolled.
     let mut slider_state = PointerState {
         value_drag: Some(ValueDrag {
+            grab_offset: egui::Vec2::ZERO,
             object: "base_slider".to_owned(),
             last: 0.0,
         }),
