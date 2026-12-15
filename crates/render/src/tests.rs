@@ -8019,6 +8019,7 @@ fn paint_slider_checkbox_and_radio_use_the_accent() {
             max: 100.0,
             step: 1.0,
             orientation: coursecraft_course::Orientation::Horizontal,
+            handle_size: coursecraft_course::DEFAULT_SLIDER_HANDLE_SIZE,
         },
         Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 20.0)),
     );

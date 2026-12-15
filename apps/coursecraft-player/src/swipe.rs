@@ -587,6 +587,7 @@ mod tests {
                 max: 1.0,
                 step: 0.0,
                 orientation: coursecraft_course::Orientation::Horizontal,
+                handle_size: coursecraft_course::DEFAULT_SLIDER_HANDLE_SIZE,
             },
         )];
         assert!(starts_on_interactive(&slider, centre, &not_draggable));
@@ -632,6 +633,28 @@ mod tests {
             "a draggable object owns the gesture"
         );
         assert!(!starts_on_interactive(&button, centre, &not_draggable));
+    }
+
+    #[test]
+    fn m97_t2_enlarged_slider_handle_blocks_a_swipe() {
+        let not_draggable = |_: &str| false;
+        let mut slider = item(
+            Hit::Object("vol".into()),
+            Visual::Slider {
+                value: 50.0,
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                orientation: coursecraft_course::Orientation::Horizontal,
+                handle_size: 64.0,
+            },
+        );
+        slider.rect = Rect::from_min_size(pos2(100.0, 100.0), egui::vec2(200.0, 24.0));
+        let protruding = pos2(200.0, 92.0);
+        assert!(
+            starts_on_interactive(&[slider], protruding, &not_draggable),
+            "the touch must start on the enlarged slider handle, not swipe the slide"
+        );
     }
 
     #[test]

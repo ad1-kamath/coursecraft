@@ -1,0 +1,327 @@
+//! M97 T2: slider handle size drawing, hit testing and authoring/player parity.
+
+use coursecraft_course::{Course, DEFAULT_SLIDER_HANDLE_SIZE, Orientation};
+use coursecraft_logic::{Input, Player};
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
+use serde_json::json;
+
+use crate::compose::{
+    AnimLook, DrawItem, Hit, Visual, compose, compose_authoring, item_hit_test_scaled, rotate_point,
+};
+use crate::media::{MediaFetch, MediaSource};
+use crate::offscreen::{RenderOptions, RgbaImage, render_slide_rgba};
+use crate::paint::{
+    slider_fill_rect, slider_handle_radius, slider_thumb_center, slider_track_rect,
+};
+use crate::view::SlideView;
+
+struct NoMedia;
+impl MediaSource for NoMedia {
+    fn get(&self, _src: &str) -> MediaFetch {
+        MediaFetch::Missing
+    }
+}
+
+fn slider_item(rect: Rect, orientation: Orientation, handle_size: f32, rotation: f32) -> DrawItem {
+    DrawItem {
+        hit: Hit::Object("vol".into()),
+        rect,
+        visual: Visual::Slider {
+            value: 50.0,
+            min: 0.0,
+            max: 100.0,
+            step: 1.0,
+            orientation,
+            handle_size,
+        },
+        dimmed: false,
+        opacity: 1.0,
+        clip: None,
+        rotation,
+        flip_h: false,
+        flip_v: false,
+        shadow: None,
+        glow: None,
+        media_time_ms: None,
+        links: Vec::new(),
+        show_table_overflow: false,
+        clip_rect: None,
+        mark: None,
+        is_state_extra: false,
+        anim: AnimLook::IDENTITY,
+        group_anim: None,
+    }
+}
+
+#[test]
+fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
+    let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 24.0));
+    let sizes = [8.0, 20.0, 48.0, 96.0];
+    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        let mut geometry = Vec::new();
+        for size in sizes {
+            let item = slider_item(rect, orientation, size, 0.0);
+            let Visual::Slider {
+                value,
+                min,
+                max,
+                orientation,
+                ..
+            } = &item.visual
+            else {
+                panic!("expected slider visual");
+            };
+            let fraction = crate::paint::value_fraction(*value, *min, *max);
+            let tracks = (
+                slider_track_rect(item.rect, *orientation),
+                slider_fill_rect(item.rect, *orientation, fraction),
+                slider_thumb_center(item.rect, *orientation, fraction),
+            );
+            geometry.push((*orientation, tracks));
+        }
+        let first = &geometry[0].1;
+        for (index, (_, tracks)) in geometry.iter().enumerate() {
+            assert_eq!(
+                tracks, first,
+                "orientation {orientation:?}, handle size index {index} changed layout"
+            );
+        }
+        for fraction in [0.0_f32, 0.5, 1.0] {
+            let base = (
+                slider_track_rect(rect, orientation),
+                slider_fill_rect(rect, orientation, fraction),
+                slider_thumb_center(rect, orientation, fraction),
+            );
+            for size in sizes {
+                let item = slider_item(rect, orientation, size, 0.0);
+                let Visual::Slider {
+                    orientation: item_orientation,
+                    ..
+                } = &item.visual
+                else {
+                    panic!("expected slider visual");
+                };
+                assert_eq!(
+                    (
+                        slider_track_rect(item.rect, *item_orientation),
+                        slider_fill_rect(item.rect, *item_orientation, fraction),
+                        slider_thumb_center(item.rect, *item_orientation, fraction),
+                    ),
+                    base,
+                    "fraction {fraction} changed layout for handle size {size}"
+                );
+            }
+        }
+    }
+    assert_eq!(slider_handle_radius(20.0, 1.0), 10.0);
+    assert_eq!(slider_handle_radius(64.0, 1.0), 32.0);
+}
+
+fn slider_course(handle_size: Option<f32>, step: f64) -> Course {
+    let mut kind = json!({
+        "type": "slider",
+        "variable": "vol",
+        "min": 0,
+        "max": 100,
+        "step": step,
+    });
+    if let Some(size) = handle_size {
+        kind["handle_size"] = json!(size);
+    }
+    let raw = json!({
+        "schema_version": 1,
+        "id": "m97-t2-slider",
+        "title": "M97 T2 Slider",
+        "slide_size": { "w": 1280, "h": 720 },
+        "variables": [{ "name": "vol", "value": 50 }],
+        "theme": { "accent": "#2F6FEB" },
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vol_slider",
+                    "kind": kind,
+                    "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 24.0 }
+                }]
+            }]
+        }]
+    });
+    Course::from_json(&raw.to_string()).expect("valid course")
+}
+
+fn composed_slider_handle_size(course: &Course, player: &Player<'_>) -> f32 {
+    let player_items = compose(player);
+    let author_items = compose_authoring(course, &course.scenes[0].slides[0], None);
+    let from_player = player_items
+        .iter()
+        .find_map(|item| match item.visual {
+            Visual::Slider { handle_size, .. } => Some(handle_size),
+            _ => None,
+        })
+        .expect("player slider visual");
+    let from_author = author_items
+        .iter()
+        .find_map(|item| match item.visual {
+            Visual::Slider { handle_size, .. } => Some(handle_size),
+            _ => None,
+        })
+        .expect("authoring slider visual");
+    assert_eq!(
+        from_player, from_author,
+        "authoring and player sliders agree on handle_size"
+    );
+    from_player
+}
+
+#[test]
+fn m97_t2_hit_box_grows_with_handle_size_and_supports_drag() {
+    // Horizontal slider: 24 high, frame y 100..124, track centre y 112.
+    let h_rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 24.0));
+    let h_point = pos2(200.0, 92.0);
+    assert!(h_point.y < h_rect.top(), "point is outside the frame");
+    let small = slider_item(
+        h_rect,
+        Orientation::Horizontal,
+        DEFAULT_SLIDER_HANDLE_SIZE,
+        0.0,
+    );
+    let large = slider_item(h_rect, Orientation::Horizontal, 64.0, 0.0);
+    assert!(!item_hit_test_scaled(&small, h_point, 1.0));
+    assert!(item_hit_test_scaled(&large, h_point, 1.0));
+
+    // Vertical slider: 24 wide, frame x 500..524, track centre x 512.
+    let v_rect = Rect::from_min_size(pos2(500.0, 100.0), vec2(24.0, 200.0));
+    let v_point = pos2(492.0, 200.0);
+    assert!(v_point.x < v_rect.left(), "point is outside the frame");
+    let small = slider_item(
+        v_rect,
+        Orientation::Vertical,
+        DEFAULT_SLIDER_HANDLE_SIZE,
+        0.0,
+    );
+    let large = slider_item(v_rect, Orientation::Vertical, 64.0, 0.0);
+    assert!(!item_hit_test_scaled(&small, v_point, 1.0));
+    assert!(item_hit_test_scaled(&large, v_point, 1.0));
+
+    // Rotated 45 degrees: the local point above the thumb turns with the item.
+    let centre = h_rect.center();
+    let rotated_point = rotate_point(h_point, centre, 45.0);
+    let small_rotated = slider_item(
+        h_rect,
+        Orientation::Horizontal,
+        DEFAULT_SLIDER_HANDLE_SIZE,
+        45.0,
+    );
+    let large_rotated = slider_item(h_rect, Orientation::Horizontal, 64.0, 45.0);
+    assert!(!item_hit_test_scaled(&small_rotated, rotated_point, 1.0));
+    assert!(item_hit_test_scaled(&large_rotated, rotated_point, 1.0));
+
+    // Press and drag from the enlarged handle in the shared view emits the new value.
+    let drag_course = slider_course(Some(64.0), 1.0);
+    let mut player = Player::new(&drag_course).expect("player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let mut inputs = Vec::new();
+    let mut show = |events: Vec<Event>, inputs: &mut Vec<Input>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            time: Some(0.1),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(raw, |ui| {
+            *inputs = view.show(ui, &player, None);
+        });
+        out.drop_without_applying_deltas();
+    };
+    show(
+        vec![
+            Event::PointerMoved(h_point),
+            Event::PointerButton {
+                pos: h_point,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+        &mut inputs,
+    );
+    assert!(
+        inputs.iter().any(|input| matches!(
+            input,
+            Input::SetInputValue { object, .. } if object == "vol_slider"
+        )),
+        "pressing the enlarged handle grabs the slider: {inputs:?}"
+    );
+    let mut drag_inputs = Vec::new();
+    show(
+        vec![Event::PointerMoved(pos2(250.0, 92.0))],
+        &mut drag_inputs,
+    );
+    assert!(
+        drag_inputs.iter().any(|input| matches!(
+            input,
+            Input::SetInputValue { object, value: coursecraft_course::Value::Number(n) }
+                if object == "vol_slider" && (n - 75.0).abs() < 1e-6
+        )),
+        "dragging from the enlarged handle updates the slider: {drag_inputs:?}"
+    );
+}
+
+fn render(course: &Course) -> RgbaImage {
+    render_slide_rgba(course, "s1", &RenderOptions::default(), &NoMedia).expect("slide render")
+}
+
+fn accent_pixels(img: &RgbaImage) -> usize {
+    img.pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|&&px| px[0] == 0x2F && px[1] == 0x6F && px[2] == 0xEB)
+        .count()
+}
+
+#[test]
+fn m97_t2_render_parity_between_default_authoring_and_player() {
+    let default_course = slider_course(None, 1.0);
+    let explicit_course = slider_course(Some(DEFAULT_SLIDER_HANDLE_SIZE), 1.0);
+    let large_course = slider_course(Some(64.0), 1.0);
+    let small_course = slider_course(Some(8.0), 1.0);
+
+    let default_img = render(&default_course);
+    let explicit_img = render(&explicit_course);
+    assert_eq!(
+        default_img.pixels, explicit_img.pixels,
+        "omitted handle_size and explicit 20 render byte-identical"
+    );
+
+    for (course, expected) in [
+        (&default_course, DEFAULT_SLIDER_HANDLE_SIZE),
+        (&explicit_course, DEFAULT_SLIDER_HANDLE_SIZE),
+        (&large_course, 64.0),
+        (&small_course, 8.0),
+    ] {
+        let mut player = Player::new(course).expect("player");
+        player.handle(&Input::Start);
+        let handle_size = composed_slider_handle_size(course, &player);
+        assert!((handle_size - expected).abs() < f32::EPSILON);
+    }
+
+    let default_accent = accent_pixels(&default_img);
+    let large_accent = accent_pixels(&render(&large_course));
+    let small_accent = accent_pixels(&render(&small_course));
+    assert!(
+        large_accent > default_accent,
+        "64 px handle paints more accent pixels ({large_accent}) than default ({default_accent})"
+    );
+    assert!(
+        small_accent < default_accent,
+        "8 px handle paints fewer accent pixels ({small_accent}) than default ({default_accent})"
+    );
+}

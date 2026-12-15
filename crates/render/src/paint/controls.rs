@@ -382,6 +382,18 @@ pub fn slider_thumb_center(
     }
 }
 
+/// Drawn radius of a slider thumb in screen pixels for `handle_size` (slide-pixel diameter).
+#[must_use]
+pub fn slider_handle_radius(handle_size: f32, scale: f32) -> f32 {
+    let diameter = coursecraft_course::clamp_slider_handle_size(handle_size);
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    (diameter * 0.5 * scale).max(2.0)
+}
+
 /// Distance from the centre for an angle in degrees clockwise from 12 o'clock.
 #[must_use]
 pub fn dial_point(center: egui::Pos2, radius: f32, degrees: f32) -> egui::Pos2 {
@@ -628,6 +640,7 @@ pub(super) fn paint_input_visual(
             min,
             max,
             orientation,
+            handle_size,
             ..
         } => {
             let fraction = value_fraction(*value, *min, *max);
@@ -659,7 +672,7 @@ pub(super) fn paint_input_visual(
             };
             let radius = (thickness * 0.5).clamp(0.0, 255.0).round() as u8;
             painter.rect_filled(fill_band, CornerRadius::same(radius), accent);
-            let radius = (10.0 * scale).max(2.0);
+            let radius = slider_handle_radius(*handle_size, scale);
             painter.circle_filled(
                 slider_thumb_center(rect, *orientation, fraction),
                 radius,

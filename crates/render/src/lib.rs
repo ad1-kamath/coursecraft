@@ -123,6 +123,8 @@ mod m97_dialog_focus_access_tests;
 #[cfg(test)]
 mod m97_dialog_render_tests;
 #[cfg(test)]
+mod m97_slider_handle_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;
@@ -220,7 +222,7 @@ pub use offscreen::{
 pub use paint::{
     DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, clear_shape_mesh_cache,
     dial_point, paint, paint_hotspot_shape, paint_outline, paint_shape, set_shape_mesh_cache_limit,
-    slider_fill_rect, slider_thumb_center, slider_track_rect, value_fraction,
+    slider_fill_rect, slider_handle_radius, slider_thumb_center, slider_track_rect, value_fraction,
 };
 pub use path_geometry::{
     CONNECTOR_MIN_LEAD, PathMeshSpec, arc_points, connector_site, connector_site_direction,

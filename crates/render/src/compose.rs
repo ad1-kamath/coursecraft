@@ -540,6 +540,7 @@ pub enum Visual {
         max: f64,
         step: f64,
         orientation: Orientation,
+        handle_size: f32,
     },
     /// A knob. Angles are clockwise degrees from 12 o'clock.
     Dial {
@@ -1681,6 +1682,23 @@ pub fn item_hit_test_scaled(item: &DrawItem, point: egui::Pos2, scale: f32) -> b
     if let Visual::Hotspot { shape, points, .. } = &item.visual {
         return hotspot_hit_test(item.rect, *shape, points, point);
     }
+    if let Visual::Slider {
+        value,
+        min,
+        max,
+        orientation,
+        handle_size,
+        ..
+    } = &item.visual
+    {
+        if item_content_rect(item).contains(point) {
+            return true;
+        }
+        let fraction = crate::paint::value_fraction(*value, *min, *max);
+        let center = crate::paint::slider_thumb_center(item.rect, *orientation, fraction);
+        let radius = crate::paint::slider_handle_radius(*handle_size, 1.0);
+        return point.distance(center) <= radius;
+    }
     let Visual::Path(path) = &item.visual else {
         return item_content_rect(item).contains(point);
     };
@@ -2712,6 +2730,7 @@ fn compose_object_opts(
             max,
             step,
             orientation,
+            handle_size,
             ..
         } => Visual::Slider {
             value: match value {
@@ -2722,6 +2741,7 @@ fn compose_object_opts(
             max: *max,
             step: *step,
             orientation: *orientation,
+            handle_size: coursecraft_course::effective_slider_handle_size(*handle_size),
         },
         ObjectKind::Dial {
             min,
