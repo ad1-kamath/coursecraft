@@ -662,3 +662,219 @@ fn m96_t6_button_shown_only_for_pictures_and_emits_request() {
         "Add states from pictures button must not appear on a Shape"
     );
 }
+
+#[test]
+fn m96_t6_truncated_name_trims_trailing_space_and_avoids_batch_collision() {
+    let prefix63 = "a".repeat(63);
+    let spaced_file = format!("{prefix63} extra.png");
+    let exact_file = format!("{prefix63}.png");
+
+    let mut taken = std::collections::BTreeSet::new();
+    let first = crate::states::state_name_from_file_name(&spaced_file, &mut taken);
+    assert_eq!(first, prefix63);
+    assert_eq!(first, first.trim_end());
+    let second = crate::states::state_name_from_file_name(&exact_file, &mut taken);
+    assert_ne!(second, first);
+    assert_eq!(second, second.trim_end());
+    assert!(second.chars().count() <= coursecraft_course::MAX_STATE_NAME_CHARS);
+
+    // Importing both in a single batch must succeed without rolling back.
+    let mut h = TestHarness::new(course_with_picture_button_and_shape());
+    h.editor.media.push(
+        "media/base.png".to_owned(),
+        std::sync::Arc::from(TINY_PNG_T6),
+    );
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["img1".to_owned()]);
+
+    let added = h.editor.add_states_from_pictures(
+        "s1",
+        "img1",
+        &[
+            (spaced_file.clone(), TINY_PNG_T6.to_vec()),
+            (exact_file, TINY_PNG_T6.to_vec()),
+        ],
+    );
+    assert_eq!(added, 2);
+    assert_eq!(
+        h.editor.ui.preview_state.as_deref(),
+        Some(prefix63.as_str())
+    );
+
+    // Importing the spaced file again when the 63-char state already exists must deduplicate cleanly.
+    let added_again =
+        h.editor
+            .add_states_from_pictures("s1", "img1", &[(spaced_file, TINY_PNG_T6.to_vec())]);
+    assert_eq!(added_again, 1);
+    let (obj, _) = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("img1"))
+        .expect("img1");
+    assert_eq!(obj.states.len(), 3);
+    assert!(obj.states.iter().all(|s| s.name == s.name.trim()));
+}
+
+#[test]
+fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
+    for docked in [true, false] {
+        let layout_label = if docked { "docked+ribbon" } else { "fixed" };
+        for initial_hidden in [false, true] {
+            let init_label = if initial_hidden { "hidden" } else { "normal" };
+            for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+                let ctx_desc = format!("{w}x{h_px} {layout_label} initial={init_label}");
+                let mut course = course_with_picture_button_and_shape();
+                if initial_hidden
+                    && let Some(slide) = course.slide_mut("s1")
+                    && let Some(obj) = slide.objects.iter_mut().find(|o| o.id == "img1")
+                {
+                    obj.initial_state = "hidden".to_owned();
+                }
+                let mut h = TestHarness::new_with_size(course, (w, h_px));
+                h.editor.media.push(
+                    "media/base.png".to_owned(),
+                    std::sync::Arc::from(TINY_PNG_T6),
+                );
+                if docked {
+                    h.editor
+                        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+                    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+                } else {
+                    h.editor.ui.bottom_tab = crate::BottomTab::States;
+                }
+                h.editor.selection.slide = "s1".to_owned();
+                h.editor.selection.set_many(["img1".to_owned()]);
+                h.idle_frame();
+                h.idle_frame();
+
+                let win = h.screen_rect;
+                let container = if docked {
+                    h.editor
+                        .ui
+                        .dock
+                        .rect(crate::dock::Panel::States)
+                        .unwrap_or_else(|| panic!("{ctx_desc}: missing docked States rect"))
+                } else {
+                    win
+                };
+
+                let btn_rect = h
+                    .editor
+                    .ui
+                    .states
+                    .add_from_pictures_rect
+                    .unwrap_or_else(|| panic!("{ctx_desc}: missing add_from_pictures_rect"));
+                assert!(
+                    btn_rect.width() > 40.0 && btn_rect.height() >= 20.0,
+                    "{ctx_desc}: invalid add_from_pictures_rect {btn_rect:?}"
+                );
+                assert!(
+                    container.contains_rect(btn_rect) && win.contains_rect(btn_rect),
+                    "{ctx_desc}: add_from_pictures_rect {btn_rect:?} must fit inside container {container:?} and window {win:?}"
+                );
+
+                let (text_pos, text_clip) = h
+                    .find_texts_clipped("Add states from pictures…")
+                    .into_iter()
+                    .find(|(pos, _)| container.contains(*pos))
+                    .unwrap_or_else(|| {
+                        panic!("{ctx_desc}: missing 'Add states from pictures…' text inside {container:?}")
+                    });
+                assert!(
+                    win.contains(text_pos)
+                        && container.contains(text_pos)
+                        && text_clip.contains(text_pos)
+                        && text_clip.contains_rect(btn_rect.shrink(1.0)),
+                    "{ctx_desc}: button {btn_rect:?} / text {text_pos:?} clipped by {text_clip:?}"
+                );
+
+                let toggle_rect = h
+                    .editor
+                    .ui
+                    .states
+                    .edit_toggle_rect
+                    .unwrap_or_else(|| panic!("{ctx_desc}: missing edit_toggle_rect"));
+                assert!(
+                    !btn_rect.intersects(toggle_rect),
+                    "{ctx_desc}: button {btn_rect:?} must not overlap edit toggle {toggle_rect:?}"
+                );
+
+                if docked {
+                    let collapse_rect = h
+                        .last_widgets
+                        .iter()
+                        .find(|n| {
+                            n.role == egui::accesskit::Role::Button
+                                && n.label.as_deref() == Some("Collapse bottom panel")
+                                && container.contains_rect(n.bounds)
+                        })
+                        .map(|n| n.bounds)
+                        .unwrap_or_else(|| {
+                            panic!("{ctx_desc}: missing 'Collapse bottom panel' button inside {container:?}")
+                        });
+                    assert!(
+                        !btn_rect.intersects(collapse_rect),
+                        "{ctx_desc}: button {btn_rect:?} must not overlap collapse button {collapse_rect:?}"
+                    );
+                }
+
+                let normal_card = *h
+                    .editor
+                    .ui
+                    .states
+                    .state_row_rects
+                    .get("normal")
+                    .unwrap_or_else(|| panic!("{ctx_desc}: missing normal card rect"));
+                assert!(
+                    !btn_rect.intersects(normal_card),
+                    "{ctx_desc}: button {btn_rect:?} must not overlap normal card {normal_card:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn m96_t6_preview_state_only_updates_when_target_object_is_selected() {
+    let mut h = TestHarness::new(course_with_picture_button_and_shape());
+    h.editor.media.push(
+        "media/base.png".to_owned(),
+        std::sync::Arc::from(TINY_PNG_T6),
+    );
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.preview_state = None;
+
+    // Selection is on btn1: importing states onto img1 must not touch preview_state.
+    let added = h.editor.add_states_from_pictures(
+        "s1",
+        "img1",
+        &[("Hover.png".to_owned(), TINY_PNG_T6.to_vec())],
+    );
+    assert_eq!(added, 1);
+    assert_eq!(h.editor.ui.preview_state, None);
+
+    // Multi-selection including img1 must also not overwrite preview_state.
+    h.editor
+        .selection
+        .set_many(["img1".to_owned(), "btn1".to_owned()]);
+    let added_multi = h.editor.add_states_from_pictures(
+        "s1",
+        "img1",
+        &[("Down.png".to_owned(), TINY_PNG_T6.to_vec())],
+    );
+    assert_eq!(added_multi, 1);
+    assert_eq!(h.editor.ui.preview_state, None);
+
+    // Single selection on img1 updates preview_state to the first added state.
+    h.editor.selection.set_many(["img1".to_owned()]);
+    let added_sel = h.editor.add_states_from_pictures(
+        "s1",
+        "img1",
+        &[("Selected.png".to_owned(), TINY_PNG_T6.to_vec())],
+    );
+    assert_eq!(added_sel, 1);
+    assert_eq!(h.editor.ui.preview_state.as_deref(), Some("selected"));
+}

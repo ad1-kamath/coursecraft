@@ -1420,7 +1420,12 @@ pub(crate) fn state_name_from_file_name(
 
     let is_reserved = base.eq_ignore_ascii_case("normal") || base.eq_ignore_ascii_case("hidden");
     let max_chars = coursecraft_course::MAX_STATE_NAME_CHARS;
-    let base_capped: String = base.chars().take(max_chars).collect();
+    let base_capped: String = base
+        .chars()
+        .take(max_chars)
+        .collect::<String>()
+        .trim_end()
+        .to_owned();
 
     if !is_reserved && !taken.contains(&base_capped) {
         taken.insert(base_capped.clone());
@@ -1557,11 +1562,14 @@ fn show_states_tab_inner(
         .show(ui, |ui| {
             ui.set_min_height(32.0);
             let avail_w = ui.available_width();
-            let wide_threshold = if obj.initial_state == "hidden" {
+            let mut wide_threshold = if obj.initial_state == "hidden" {
                 1040.0
             } else {
                 940.0
             };
+            if matches!(obj.kind, ObjectKind::Image { .. }) {
+                wide_threshold += 200.0;
+            }
             let wide_header = avail_w >= wide_threshold;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
                 let in_edit_mode = editor.ui.editing_state.is_some();

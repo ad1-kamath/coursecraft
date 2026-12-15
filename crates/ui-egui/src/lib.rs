@@ -2492,7 +2492,11 @@ impl Editor {
             return 0;
         }
 
-        if self.ui.editing_state.is_none() {
+        if self.ui.editing_state.is_none()
+            && !self.selection.is_multi()
+            && self.selection.slide == slide_id
+            && self.selection.object.as_deref() == Some(object_id)
+        {
             self.ui.preview_state = first_added;
         }
 
