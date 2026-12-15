@@ -333,10 +333,10 @@ impl<'c> Player<'c> {
             );
             return;
         }
-        // A disabled object, or a base object under a `prevent_base_clicks` layer,
+        // A disabled object, or an object blocked by a modal or dialog layer,
         // ignores the drop silently, like a click.
         if self.object_state(object_id) == Some("disabled")
-            || (layer.is_none() && self.base_clicks_prevented_on(slide))
+            || self.layer_input_blocked_on(slide, layer.and_then(|id| slide.layer(id)))
         {
             return;
         }

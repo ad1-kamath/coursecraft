@@ -483,6 +483,20 @@ The target is chosen by taking visible layers **front to back** (the topmost fir
   - `resume`: the clock continues from where it was when the layer was last hidden. Object states are kept. Hiding the layer stops its media; showing it again mid-timeline resumes its autoplay media whose timing window contains the resumed clock, at the elapsed offset (`clock − timing.start_ms`, through the trimmed start when trimmed), and cues after the resumed position still cross normally on later ticks. `timeline_starts` fires only if the clock is at 0, so start triggers are not replayed. A layer whose saved clock had ended stays ended and never re-fires `timeline_ends` (and resumes no media), unless it has `hide_when_timeline_ends`: that one starts over from 0, or it would stay on screen for good. **[verify]**
 - Saved layer clocks are runtime-only, kept per layer id, and never encoded in `suspend_data`.
 
+### Dialog layers (`presentation: "dialog"`)
+
+A layer with `presentation: "dialog"` is presented as a modal dialog over the slide:
+
+- **Scrim.** A translucent scrim is drawn under the top dialog layer, above the base slide and every lower layer. Its colour follows the player chrome: `rgba(15, 23, 42, 0.45)` on light chrome and `rgba(0, 0, 0, 0.60)` on dark chrome.
+- **Input outside the dialog.** Pointer and object interaction outside the active dialog layer is blocked: the base slide and every other visible layer (including a lower dialog layer) take no clicks, hovers, input values, drops, marker toggles, scroll-panel moves, video-control inputs or question inputs. Objects and interactive groups on the blocked layers also leave `keyboard_objects()` and `link_objects()`. The topmost visible dialog layer is the only layer that accepts input.
+- **Player chrome.** While a dialog layer is visible, the player's own controls are disabled: Next, Previous, swipes, seeking, play/pause, the slide menu, resources, playback speed, Submit and leaving answer review are ignored, and their keyboard shortcuts do nothing. A refused navigation, menu, resource or Submit input warns. `can_swipe_next()` and `can_swipe_previous()` are false, `seek_target()` is refused and `seek_info().seek_allowed` is false. The controls work again once no dialog layer is visible.
+- **Base timeline.** A visible dialog layer holds the base timeline as if `pause_base_timeline` were on. Showing it pauses base media and hiding it resumes base media, unless a trigger changed the base timeline's pause state meanwhile. The base clock resumes when the last dialog layer closes.
+- **Implied layer behaviour.** A dialog layer implies both `pause_base_timeline` and `prevent_base_clicks`; setting or clearing those flags does not change the dialog layer's blocking or holding.
+- **Keyboard and focus.** When a dialog layer opens, keyboard focus moves to its first focusable object, or to the layer container itself when it has none. Tab and Shift+Tab wrap inside the dialog layer. Escape (or Esc) hides the topmost visible dialog layer and returns focus to the object that had it before. Escape closes a dialog layer inside a lightbox before it closes the lightbox.
+- **Stacked dialog layers.** The topmost visible dialog layer owns modality. Hiding it hands modality to the next visible dialog layer still open; the lower dialog layer then takes input again while the base and other layers stay blocked. Nothing returns to the base until every dialog layer is hidden.
+- **Non-pointer triggers stay live.** Timers, variable changes, timeline cues and other non-pointer triggers keep working while a dialog layer is open, and author actions such as `jump_to_slide`, `lightbox_slide`, `show_layer` and `hide_layer` are not blocked. Lightboxes continue to work as today.
+- **Accessible name and description.** `dialog_label` and `dialog_description` name objects on the same layer and map to `aria-labelledby` and `aria-describedby`. Invalid ids warn and are ignored; when no valid label is given, the layer name is exposed as `aria-label`.
+
 ## Slides
 
 On entry the runtime does the following:

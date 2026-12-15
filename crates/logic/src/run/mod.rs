@@ -455,6 +455,7 @@ impl<'c> Player<'c> {
         if !self.st.started
             || self.st.exited
             || self.st.lightbox.is_some()
+            || self.dialog_layer_open()
             || self.st.slide.saturating_add(1) >= self.slides.len()
         {
             return Vec::new();
@@ -494,11 +495,11 @@ impl<'c> Player<'c> {
                 self.tick(scaled, &mut q, out, trace.as_deref_mut(), &mut budget);
             }
             Input::OpenResource { resource } => {
-                self.open_resource(resource, out);
+                self.open_resource_input(resource, out);
                 return;
             }
             Input::SetSpeed { rate } => {
-                self.set_speed(*rate);
+                self.set_speed_input(*rate);
                 return;
             }
             Input::Click { object } => {
@@ -691,6 +692,12 @@ impl<'c> Player<'c> {
                     }
                     return;
                 }
+                if (key.eq_ignore_ascii_case("escape") || key.eq_ignore_ascii_case("esc"))
+                    && let Some(dialog_id) = self.active_dialog_layer_id().map(str::to_owned)
+                {
+                    self.hide_layer(&dialog_id, out);
+                    return;
+                }
                 if self.st.lightbox.is_some()
                     && (key.eq_ignore_ascii_case("escape") || key.eq_ignore_ascii_case("esc"))
                 {
@@ -722,7 +729,7 @@ impl<'c> Player<'c> {
                 return;
             }
             Input::SelectChoice { choice } => self.select_choice(choice, &mut q, out),
-            Input::Submit => self.push(&mut q, Event::Submit),
+            Input::Submit => self.submit_input(&mut q, out),
             Input::Next | Input::Previous | Input::SwipeNext | Input::SwipePrevious => {
                 // A swipe is the same input as the button it stands in for,
                 // plus its own on/off switch: every gate below (lightbox,
@@ -730,6 +737,13 @@ impl<'c> Player<'c> {
                 // the slide-entry triggers it fires) is the button's.
                 let forward = matches!(input, Input::Next | Input::SwipeNext);
                 let via_swipe = matches!(input, Input::SwipeNext | Input::SwipePrevious);
+                if self.dialog_layer_open() {
+                    warn(
+                        out,
+                        "player navigation is disabled while a dialog layer is open",
+                    );
+                    return;
+                }
                 if self.st.lightbox.is_some() {
                     self.trace_block(&mut trace, None, crate::BlockReason::LightboxBlocksNav);
                     warn(
@@ -846,15 +860,15 @@ impl<'c> Player<'c> {
                 self.object_dropped(object, *x, *y, &mut q, out);
             }
             Input::PlayerPause => {
-                self.set_player_paused(true, out);
+                self.player_pause_input(true, out);
                 return;
             }
             Input::PlayerResume => {
-                self.set_player_paused(false, out);
+                self.player_pause_input(false, out);
                 return;
             }
             Input::PlayerSeek { ms } => self.seek(*ms, &mut q, out, trace.as_deref_mut()),
-            Input::ExitReview => self.exit_review(&mut q, out),
+            Input::ExitReview => self.exit_review_input(&mut q, out),
         }
         self.process_with_budget(&mut q, out, trace, &mut budget);
     }
@@ -871,6 +885,13 @@ impl<'c> Player<'c> {
         out: &mut Vec<Effect>,
         trace: &mut Option<&mut TraceSink<'_>>,
     ) {
+        if self.dialog_layer_open() {
+            warn(
+                out,
+                "the slide menu is disabled while a dialog layer is open",
+            );
+            return;
+        }
         if !self.effective_player().menu_available() {
             if trace.is_some() {
                 let target = slide.to_owned();
@@ -1028,6 +1049,52 @@ impl<'c> Player<'c> {
             }
         }
         false
+    }
+
+    /// Open a resource from player chrome; refused while a dialog layer is open.
+    fn open_resource_input(&mut self, id: &str, out: &mut Vec<Effect>) {
+        if self.dialog_layer_open() {
+            warn(out, "resources are disabled while a dialog layer is open");
+            return;
+        }
+        self.open_resource(id, out);
+    }
+
+    /// Set playback speed from player chrome; ignored while a dialog layer is open.
+    fn set_speed_input(&mut self, rate: f32) {
+        if self.dialog_layer_open() {
+            return;
+        }
+        self.set_speed(rate);
+    }
+
+    /// Submit from player chrome; refused while a dialog layer is open.
+    fn submit_input(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
+        if self.dialog_layer_open() {
+            warn(out, "submit is disabled while a dialog layer is open");
+            return;
+        }
+        self.push(q, Event::Submit);
+    }
+
+    /// Pause or resume from player chrome; ignored while a dialog layer is open.
+    fn player_pause_input(&mut self, paused: bool, out: &mut Vec<Effect>) {
+        if self.dialog_layer_open() {
+            return;
+        }
+        self.set_player_paused(paused, out);
+    }
+
+    /// Leave answer review from player chrome; refused while a dialog layer is open.
+    fn exit_review_input(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
+        if self.dialog_layer_open() {
+            warn(
+                out,
+                "leaving answer review is disabled while a dialog layer is open",
+            );
+            return;
+        }
+        self.exit_review(q, out);
     }
 
     /// Open a resource: an external link, or a packaged file under `media/`.
@@ -2109,12 +2176,7 @@ impl<'c> Player<'c> {
         if in_video_window != Some(object)
             && (!self.object_is_live(object)
                 || self.object_state(object) == Some("disabled")
-                || (layer.is_none()
-                    && self
-                        .st
-                        .visible_layers
-                        .iter()
-                        .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))))
+                || self.layer_input_blocked_on(slide, layer.and_then(|id| slide.layer(id))))
         {
             return None;
         }
@@ -2587,7 +2649,8 @@ impl<'c> Player<'c> {
         self.st.base.paused || self.base_held_by_layer()
     }
 
-    /// Does a visible layer hold the base clock with `pause_base_timeline`?
+    /// Does a visible layer hold the base clock with `pause_base_timeline`
+    /// (or by being a dialog layer)?
     pub(crate) fn base_held_by_layer(&self) -> bool {
         let Some(slide) = self.slide() else {
             return false;
@@ -2595,7 +2658,7 @@ impl<'c> Player<'c> {
         self.st
             .visible_layers
             .iter()
-            .any(|id| slide.layer(id).is_some_and(|l| l.pause_base_timeline))
+            .any(|id| slide.layer(id).is_some_and(|l| l.pauses_base_timeline()))
     }
 
     pub(super) fn update_base_media_pause_state(
@@ -2801,8 +2864,8 @@ impl<'c> Player<'c> {
         if self.object_state(object) == Some("disabled") {
             return;
         }
-        // A base input under a `prevent_base_clicks` layer ignores it too.
-        if layer.is_none() && self.base_clicks_prevented_on(slide) {
+        // An input blocked by a modal or dialog layer ignores it too.
+        if self.layer_input_blocked_on(slide, layer.and_then(|id| slide.layer(id))) {
             return;
         }
         // The text entry a fill-in question is bound to stops taking typed
@@ -2919,8 +2982,8 @@ impl<'c> Player<'c> {
             warn(out, format!("object {object:?} is not a marker"));
             return;
         }
-        // A base marker under a `prevent_base_clicks` layer ignores the toggle silently.
-        if owner.is_none() && self.base_clicks_prevented_on(slide) {
+        // A marker blocked by a modal or dialog layer ignores the toggle silently.
+        if self.layer_input_blocked_on(slide, owner.and_then(|id| slide.layer(id))) {
             return;
         }
         if !self.object_is_live(object) {
@@ -2992,7 +3055,7 @@ impl<'c> Player<'c> {
             warn(out, "no slide is showing");
             return;
         };
-        let Some((obj, _)) = slide.object(object) else {
+        let Some((obj, layer)) = slide.object(object) else {
             warn(out, format!("object {object:?} is not on this slide"));
             return;
         };
@@ -3000,6 +3063,9 @@ impl<'c> Player<'c> {
             warn(out, format!("object {object:?} is not a scrolling panel"));
             return;
         };
+        if self.layer_input_blocked_on(slide, layer.and_then(|id| slide.layer(id))) {
+            return;
+        }
         if !self.object_is_live(object) {
             warn(out, format!("scrolling panel {object:?} is not on screen"));
             return;
@@ -3119,12 +3185,33 @@ impl<'c> Player<'c> {
             })
     }
 
-    /// Whether a visible layer with `prevent_base_clicks` blocks the base layer.
+    /// Whether a visible layer with `prevent_base_clicks` (or a dialog layer)
+    /// blocks the base layer.
     pub(super) fn base_clicks_prevented_on(&self, slide: &Slide) -> bool {
         self.st
             .visible_layers
             .iter()
-            .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))
+            .any(|l| slide.layer(l).is_some_and(|l| l.prevents_base_clicks()))
+    }
+
+    /// Whether interaction targeting `layer_id` on `slide` is blocked.
+    pub(super) fn layer_input_blocked_id_on(&self, slide: &Slide, layer_id: Option<&str>) -> bool {
+        if let Some(dialog) = self
+            .st
+            .visible_layers
+            .iter()
+            .rev()
+            .filter_map(|id| slide.layer(id))
+            .find(|layer| layer.is_dialog())
+        {
+            return layer_id != Some(dialog.id.as_str());
+        }
+        layer_id.is_none() && self.base_clicks_prevented_on(slide)
+    }
+
+    /// Whether interaction targeting `layer` on `slide` is blocked.
+    pub(super) fn layer_input_blocked_on(&self, slide: &Slide, layer: Option<&Layer>) -> bool {
+        self.layer_input_blocked_id_on(slide, layer.map(|layer| layer.id.as_str()))
     }
 
     /// Why a click on `id` would or would not reach the object or interactive group.
@@ -3142,13 +3229,7 @@ impl<'c> Player<'c> {
             if self.object_state(&group.id) == Some("disabled") {
                 return ClickCheck::Disabled;
             }
-            if layer.is_none()
-                && self
-                    .st
-                    .visible_layers
-                    .iter()
-                    .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))
-            {
+            if self.layer_input_blocked_id_on(slide, layer) {
                 return ClickCheck::Prevented;
             }
             return ClickCheck::ReachesGroup { group };
@@ -3162,13 +3243,7 @@ impl<'c> Player<'c> {
         if self.object_state(id) == Some("disabled") {
             return ClickCheck::Disabled;
         }
-        if layer.is_none()
-            && self
-                .st
-                .visible_layers
-                .iter()
-                .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))
-        {
+        if self.layer_input_blocked_id_on(slide, layer) {
             return ClickCheck::Prevented;
         }
         ClickCheck::Reaches { obj, layer }
@@ -3427,14 +3502,17 @@ impl<'c> Player<'c> {
             },
             ClickCheck::Prevented => {
                 let blocking_layer = self
-                    .slide()
-                    .and_then(|slide| {
-                        self.st
-                            .visible_layers
-                            .iter()
-                            .rev()
-                            .find(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))
-                            .cloned()
+                    .active_dialog_layer_id()
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        self.slide().and_then(|slide| {
+                            self.st
+                                .visible_layers
+                                .iter()
+                                .rev()
+                                .find(|l| slide.layer(l).is_some_and(|l| l.prevents_base_clicks()))
+                                .cloned()
+                        })
                     })
                     .unwrap_or_default();
                 crate::BlockReason::ModalLayerBlocked {
@@ -3914,7 +3992,7 @@ impl<'c> Player<'c> {
         let base_before = self.st.base.ms;
         let base_held = visible_layers_before
             .iter()
-            .any(|l| slide.layer(l).is_some_and(|l| l.pause_base_timeline));
+            .any(|l| slide.layer(l).is_some_and(|l| l.pauses_base_timeline()));
         if !base_held {
             let clock = self.st.base;
             let tl = Timeline {
@@ -4641,6 +4719,9 @@ impl<'c> Player<'c> {
 
     /// What `player_seek` and `seek_info` act on. See "Learner pause, resume and seek".
     pub(crate) fn seek_target(&self) -> SeekTarget {
+        if self.dialog_layer_open() {
+            return SeekTarget::Refused;
+        }
         let Some(slide) = self.slide() else {
             return SeekTarget::Refused;
         };

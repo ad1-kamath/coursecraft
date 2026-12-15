@@ -2286,7 +2286,11 @@ impl<'c> Player<'c> {
     /// is worth sending; the runtime re-checks every gate on the input.
     #[must_use]
     pub fn can_swipe_next(&self) -> bool {
-        if !self.st.started || self.st.exited || self.st.lightbox.is_some() {
+        if !self.st.started
+            || self.st.exited
+            || self.st.lightbox.is_some()
+            || self.dialog_layer_open()
+        {
             return false;
         }
         let settings = self.effective_player();
@@ -2300,7 +2304,11 @@ impl<'c> Player<'c> {
     /// [`Player::can_swipe_next`]; Previous has no Next-rule gate.
     #[must_use]
     pub fn can_swipe_previous(&self) -> bool {
-        if !self.st.started || self.st.exited || self.st.lightbox.is_some() {
+        if !self.st.started
+            || self.st.exited
+            || self.st.lightbox.is_some()
+            || self.dialog_layer_open()
+        {
             return false;
         }
         let settings = self.effective_player();
@@ -2698,6 +2706,42 @@ impl<'c> Player<'c> {
     pub fn base_clicks_prevented(&self) -> bool {
         self.current_slide()
             .is_some_and(|slide| self.base_clicks_prevented_on(slide))
+    }
+
+    /// The topmost visible dialog layer on the current slide, if any.
+    #[must_use]
+    pub fn active_dialog_layer(&self) -> Option<&'c coursecraft_course::Layer> {
+        let slide = self.current_slide()?;
+        self.st
+            .visible_layers
+            .iter()
+            .rev()
+            .filter_map(|id| slide.layer(id))
+            .find(|layer| layer.is_dialog())
+    }
+
+    /// The id of the topmost visible dialog layer on the current slide, if any.
+    #[must_use]
+    pub fn active_dialog_layer_id(&self) -> Option<&str> {
+        self.active_dialog_layer().map(|layer| layer.id.as_str())
+    }
+
+    /// Whether a dialog layer is visible on the current slide.
+    #[must_use]
+    pub fn dialog_layer_open(&self) -> bool {
+        self.active_dialog_layer().is_some()
+    }
+
+    /// Whether pointer and object interaction targeting `layer_id` (`None` is
+    /// the base layer) is blocked right now. An open dialog layer owns
+    /// modality, blocking the base and every other visible layer; otherwise
+    /// only `prevent_base_clicks` can block the base.
+    #[must_use]
+    pub fn layer_input_blocked(&self, layer_id: Option<&str>) -> bool {
+        if let Some(dialog) = self.active_dialog_layer() {
+            return layer_id != Some(dialog.id.as_str());
+        }
+        layer_id.is_none() && self.base_clicks_prevented()
     }
 
     /// Where motion paths put `obj`: the running path's pose, else the offset and rotation the
@@ -3532,6 +3576,8 @@ mod m91_t2_tests;
 mod m92_video_controls_tests;
 #[cfg(test)]
 mod m92b_motion_tests;
+#[cfg(test)]
+mod m97_dialog_layer_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]
