@@ -1010,3 +1010,293 @@ fn m93_t2_normal_edit_state_ignores_hostile_normal_entry_and_previews_non_normal
         "clicking disabled Reset overrides on Normal must not dispatch object.patch_state"
     );
 }
+
+fn course_for_t2() -> Course {
+    Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2",
+            "title": "M93 T2",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "objects": [
+                            {
+                                "id": "btn1",
+                                "name": "Button 1",
+                                "frame": { "x": 80.0, "y": 80.0, "w": 220.0, "h": 60.0 },
+                                "kind": {
+                                    "type": "button",
+                                    "label": "NormalLabel",
+                                    "fill": "#1166CC",
+                                    "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                                },
+                                "states": [
+                                    { "name": "hover", "text": "HoverLabel", "fill": "#2288EE" }
+                                ]
+                            },
+                            {
+                                "id": "plain1",
+                                "name": "Plain 1",
+                                "frame": { "x": 360.0, "y": 80.0, "w": 220.0, "h": 60.0 },
+                                "kind": {
+                                    "type": "button",
+                                    "label": "PlainLabel",
+                                    "fill": "#444444",
+                                    "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                                },
+                                "states": []
+                            }
+                        ]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Slide 2",
+                        "objects": []
+                    }
+                ]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course")
+}
+
+#[test]
+fn m93_t2_edit_state_enabled_on_normal_card_and_enters_mode() {
+    let mut h = TestHarness::new_with_size(course_for_t2(), (1280.0, 1000.0));
+    h.editor.selection.set_many(["plain1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    let edit_pos = h
+        .find_text("Edit state")
+        .expect("Edit state button must appear for Normal-only object");
+    h.click_at(edit_pos);
+    h.idle_frame();
+
+    let session = h
+        .editor
+        .ui
+        .editing_state
+        .as_ref()
+        .expect("clicking Edit state on Normal must enter StateEditSession");
+    assert_eq!(session.object_id, "plain1");
+    assert_eq!(session.state_name, "normal");
+    assert!(
+        h.find_text_containing("Editing state \u{201c}Normal\u{201d} of Plain 1")
+            .is_some(),
+        "canvas banner must name Normal"
+    );
+}
+
+#[test]
+fn m93_t2_clicking_state_cards_switches_edited_state_without_leaving() {
+    let mut h = TestHarness::new_with_size(course_for_t2(), (1280.0, 1000.0));
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    let edit_pos = h.find_text("Edit state").expect("Edit state button");
+    h.click_at(edit_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("normal")
+    );
+
+    let hover_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    h.click_at(hover_card.center());
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("hover"),
+        "clicking hover card must stay in Edit-State Mode and switch to hover"
+    );
+    assert_eq!(h.editor.ui.preview_state.as_deref(), Some("hover"));
+    let slide_rect = h.editor.ui.last_slide_rect.expect("slide rect");
+    assert!(
+        h.find_text_in("HoverLabel", slide_rect).is_some(),
+        "canvas must draw hover state immediately"
+    );
+
+    let normal_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("normal")
+        .expect("normal card rect");
+    h.click_at(normal_card.center());
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("normal"),
+        "clicking normal card must stay in Edit-State Mode and switch to normal"
+    );
+    assert_eq!(h.editor.ui.preview_state, None);
+    let slide_rect = h.editor.ui.last_slide_rect.expect("slide rect");
+    assert!(
+        h.find_text_in("NormalLabel", slide_rect).is_some(),
+        "canvas must draw Normal state immediately"
+    );
+}
+
+#[test]
+fn m93_t2_adding_preset_and_custom_state_while_editing_switches_to_it() {
+    let mut h = TestHarness::new_with_size(course_for_t2(), (1280.0, 1000.0));
+    h.editor.selection.set_many(["plain1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+
+    let edit_pos = h.find_text("Edit state").expect("Edit state button");
+    h.click_at(edit_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("normal")
+    );
+
+    // Click preset "+ Hover" chip while editing Normal.
+    let hover_chip = h.find_text("+ Hover").expect("+ Hover chip");
+    h.click_at(hover_chip);
+    h.idle_frame();
+    assert!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|s| s.object("plain1"))
+            .is_some_and(|(o, _)| o.has_state("hover")),
+        "hover state must be created"
+    );
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("hover"),
+        "adding preset state while editing must switch editing to it"
+    );
+
+    // Click "+ New state" while editing "hover", enter "active", click Add.
+    let new_chip = h.find_text("+ New state").expect("+ New state button");
+    h.click_at(new_chip);
+    h.idle_frame();
+
+    let input_rect = h
+        .editor
+        .ui
+        .states
+        .new_state_name_rect
+        .expect("new state name input");
+    h.click_at(input_rect.center());
+    h.type_text("active");
+    h.idle_frame();
+
+    let add_rect = h.editor.ui.states.add_button_rect.expect("Add button");
+    h.click_at(add_rect.center());
+    h.idle_frame();
+
+    assert!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|s| s.object("plain1"))
+            .is_some_and(|(o, _)| o.has_state("active")),
+        "custom state 'active' must be created"
+    );
+    assert_eq!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .map(|s| s.state_name.as_str()),
+        Some("active"),
+        "adding custom state while editing must switch editing to it"
+    );
+}
+
+#[test]
+fn m93_t2_leaving_mode_works_via_done_esc_select_other_and_change_slide() {
+    let mut h = TestHarness::new_with_size(course_for_t2(), (1280.0, 1000.0));
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+
+    for state_name in ["normal", "hover"] {
+        // 1) Done editing button
+        h.editor.enter_edit_state("s1", "btn1", state_name);
+        h.idle_frame();
+        assert!(h.editor.ui.editing_state.is_some());
+        let done_pos = h.find_text("Done editing").expect("Done editing button");
+        h.click_at(done_pos);
+        h.idle_frame();
+        assert!(
+            h.editor.ui.editing_state.is_none(),
+            "Done editing must exit from {state_name}"
+        );
+
+        // 2) Esc key
+        h.editor.enter_edit_state("s1", "btn1", state_name);
+        h.idle_frame();
+        assert!(h.editor.ui.editing_state.is_some());
+        h.press(egui::Key::Escape, egui::Modifiers::NONE);
+        h.idle_frame();
+        assert!(
+            h.editor.ui.editing_state.is_none(),
+            "Esc must exit from {state_name}"
+        );
+
+        // 3) Select another object
+        h.editor.enter_edit_state("s1", "btn1", state_name);
+        h.idle_frame();
+        assert!(h.editor.ui.editing_state.is_some());
+        h.editor.selection.set_many(["plain1".to_owned()]);
+        h.idle_frame();
+        assert!(
+            h.editor.ui.editing_state.is_none(),
+            "selecting another object must exit from {state_name}"
+        );
+
+        // 4) Change slide
+        h.editor.enter_edit_state("s1", "btn1", state_name);
+        h.idle_frame();
+        assert!(h.editor.ui.editing_state.is_some());
+        h.editor.selection.slide = "s2".to_owned();
+        h.idle_frame();
+        assert!(
+            h.editor.ui.editing_state.is_none(),
+            "changing slide must exit from {state_name}"
+        );
+        h.editor.selection.slide = "s1".to_owned();
+        h.idle_frame();
+    }
+}

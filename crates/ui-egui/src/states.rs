@@ -933,22 +933,72 @@ pub(crate) fn state_has_overrides(state: &StateDef) -> bool {
         || state.scale.is_some()
 }
 
+fn active_card_state(editor: &Editor, slide_id: &str, obj: &Object) -> String {
+    if let Some(session) = editor
+        .ui
+        .editing_state
+        .as_ref()
+        .filter(|s| s.slide_id == slide_id && s.object_id == obj.id)
+    {
+        return session.state_name.clone();
+    }
+    if let Some(name) = editor.ui.preview_state.as_deref()
+        && (name == "normal" || obj.has_state(name))
+    {
+        return name.to_owned();
+    }
+    if obj.initial_state == "normal" || !obj.has_state(&obj.initial_state) {
+        "normal".to_owned()
+    } else {
+        obj.initial_state.clone()
+    }
+}
+
+fn add_state_and_follow(
+    editor: &mut Editor,
+    actions: &mut Vec<(&'static str, Json)>,
+    slide_id: &str,
+    obj: &Object,
+    name: &str,
+) {
+    if editor.ui.editing_state.is_some() {
+        editor.flush_pending_edits();
+        push_add_state(actions, slide_id, &obj.id, &obj.kind, name);
+        if let Some(session) = editor.ui.editing_state.as_mut() {
+            session.state_name = name.to_owned();
+            session.selected_extra = None;
+        }
+        editor.ui.canvas_drag = None;
+        editor.ui.crop_edit = None;
+        editor.ui.crop_drag = None;
+    } else {
+        push_add_state(actions, slide_id, &obj.id, &obj.kind, name);
+    }
+    editor.ui.preview_state = Some(name.to_owned());
+}
+
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
     editor.ui.states.card_strip_focused = true;
-    if state_name == "normal" {
-        editor.exit_edit_state();
-        editor.ui.preview_state = if obj.initial_state != "normal" {
+    let preview = if state_name == "normal" {
+        if obj.initial_state != "normal" {
             Some("normal".to_owned())
         } else {
             None
-        };
+        }
     } else {
+        Some(state_name.to_owned())
+    };
+    if editor.ui.editing_state.is_some() {
+        editor.flush_pending_edits();
         if let Some(session) = editor.ui.editing_state.as_mut() {
             session.state_name = state_name.to_owned();
             session.selected_extra = None;
         }
-        editor.ui.preview_state = Some(state_name.to_owned());
+        editor.ui.canvas_drag = None;
+        editor.ui.crop_edit = None;
+        editor.ui.crop_drag = None;
     }
+    editor.ui.preview_state = preview;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1118,7 +1168,7 @@ fn show_state_card(
                         RichText::new("⋯").size(coursecraft_render::SIZE_BODY),
                         |ui| {
                             menu_clicked = true;
-                            if is_custom && ui.button(crate::tl!("Edit state")).clicked() {
+                            if ui.button(crate::tl!("Edit state")).clicked() {
                                 editor.enter_edit_state(&slide.id, &obj.id, state_name);
                                 ui.close();
                             }
@@ -1235,7 +1285,7 @@ fn show_state_card(
         });
     });
 
-    if is_custom && card_resp.double_clicked() && !menu_clicked && !label_clicked {
+    if card_resp.double_clicked() && !menu_clicked && !label_clicked {
         editor.enter_edit_state(&slide.id, &obj.id, state_name);
     } else if card_resp.clicked() && !menu_clicked && !label_clicked {
         select_card_state(editor, obj, state_name);
@@ -1346,23 +1396,11 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
             ui.set_min_height(32.0);
             let wide_header = ui.available_width() >= 900.0;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
-                let custom_active = editor
-                    .ui
-                    .preview_state
-                    .as_deref()
-                    .is_some_and(|s| s != "normal");
                 if ui
-                    .add_enabled(
-                        custom_active,
-                        egui::Button::new(crate::tl!("Edit state")).min_size(vec2(0.0, 32.0)),
-                    )
-                    .on_disabled_hover_text(crate::tl!(
-                        "Select a custom state to edit its overrides"
-                    ))
+                    .add(egui::Button::new(crate::tl!("Edit state")).min_size(vec2(0.0, 32.0)))
                     .clicked()
-                    && let Some(state_name) =
-                        editor.ui.preview_state.clone().filter(|s| s != "normal")
                 {
+                    let state_name = active_card_state(editor, &slide.id, &obj);
                     editor.enter_edit_state(&slide.id, &obj.id, &state_name);
                 }
             };
@@ -1435,8 +1473,7 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             .on_disabled_hover_text(crate::tl!("Already added"))
                             .clicked()
                         {
-                            push_add_state(actions, &slide.id, &obj.id, &obj.kind, state_name);
-                            editor.ui.preview_state = Some(state_name.to_owned());
+                            add_state_and_follow(editor, actions, &slide.id, &obj, state_name);
                         }
                     }
                     if ui
@@ -1512,8 +1549,7 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     if esc {
                         editor.ui.states.show_new_state_input = false;
                     } else if (add_btn.clicked() || enter) && is_valid {
-                        push_add_state(actions, &slide.id, &obj.id, &obj.kind, &trimmed);
-                        editor.ui.preview_state = Some(trimmed);
+                        add_state_and_follow(editor, actions, &slide.id, &obj, &trimmed);
                         editor.ui.states.new_state_name.clear();
                         editor.ui.states.show_new_state_input = false;
                     } else if enter && let Err(err) = validation {
@@ -1568,10 +1604,20 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.add_space(coursecraft_render::PANEL_MARGIN);
-                            let normal_active = match editor.ui.preview_state.as_deref() {
-                                Some("normal") => true,
-                                Some(_) => false,
-                                None => obj.initial_state == "normal",
+                            let editing_name = editor
+                                .ui
+                                .editing_state
+                                .as_ref()
+                                .filter(|s| s.slide_id == slide.id && s.object_id == obj.id)
+                                .map(|s| s.state_name.clone());
+                            let normal_active = if let Some(ed) = editing_name.as_deref() {
+                                ed == "normal"
+                            } else {
+                                match editor.ui.preview_state.as_deref() {
+                                    Some("normal") => true,
+                                    Some(_) => false,
+                                    None => obj.initial_state == "normal",
+                                }
                             };
                             let normal_rect = show_state_card(
                                 editor,
@@ -1594,8 +1640,11 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
 
                             let total_custom = obj.states.len();
                             for (idx, state) in obj.states.iter().enumerate() {
-                                let is_active =
-                                    editor.ui.preview_state.as_deref() == Some(&state.name);
+                                let is_active = if let Some(ed) = editing_name.as_deref() {
+                                    ed == state.name
+                                } else {
+                                    editor.ui.preview_state.as_deref() == Some(&state.name)
+                                };
                                 let rect = show_state_card(
                                     editor,
                                     ui,
