@@ -193,6 +193,21 @@ impl Object {
     pub fn is_placeholder(&self) -> bool {
         self.placeholder.is_some()
     }
+
+    /// The object's slide-space frame in `state_name` (`StateDef.frame` if set, else `self.frame`).
+    #[must_use]
+    pub fn resolved_frame(&self, state_name: &str) -> Rect {
+        if state_name != "normal"
+            && let Some(frame) = self
+                .states
+                .iter()
+                .find(|s| s.name == state_name)
+                .and_then(|s| s.frame)
+        {
+            return clamp_state_frame(frame);
+        }
+        self.frame
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -4599,6 +4614,13 @@ pub struct StateDef {
         skip_serializing_if = "Option::is_none"
     )]
     pub scale: Option<f32>,
+    /// Slide-space bounding box override while this state is active (`None` = object's frame).
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_state_frame",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub frame: Option<Rect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<StateExtra>,
 }
@@ -4642,6 +4664,44 @@ where
     Ok(Option::<f32>::deserialize(deserializer)?
         .filter(|v| v.is_finite())
         .map(clamp_state_scale))
+}
+
+/// Smallest width or height for a state frame override.
+pub const MIN_STATE_FRAME_SIZE: f32 = 1.0;
+
+/// Clamp a state frame override to finite coordinates within `±MAX_OBJECT_FRAME_SIZE`
+/// and dimensions within [`MIN_STATE_FRAME_SIZE`]`..=`[`MAX_OBJECT_FRAME_SIZE`].
+#[must_use]
+pub fn clamp_state_frame(frame: Rect) -> Rect {
+    Rect {
+        x: if frame.x.is_finite() {
+            frame.x.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        } else {
+            0.0
+        },
+        y: if frame.y.is_finite() {
+            frame.y.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        } else {
+            0.0
+        },
+        w: if frame.w.is_finite() {
+            frame.w.clamp(MIN_STATE_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        } else {
+            MIN_STATE_FRAME_SIZE
+        },
+        h: if frame.h.is_finite() {
+            frame.h.clamp(MIN_STATE_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        } else {
+            MIN_STATE_FRAME_SIZE
+        },
+    }
+}
+
+fn deserialize_opt_state_frame<'de, D>(deserializer: D) -> Result<Option<Rect>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<Rect>::deserialize(deserializer)?.map(clamp_state_frame))
 }
 
 /// Visual-only child item rendered relative to the parent object while a state is active.

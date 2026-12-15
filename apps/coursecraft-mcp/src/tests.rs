@@ -956,3 +956,87 @@ fn m54_i16_attached_editor_reports_control_json_parse_error() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn m93_t4_mcp_command_run_patches_state_frame() {
+    let mut host = HeadlessHost::new(Session::blank("MCP State Frame"), None);
+    let messages = vec![
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "command_run",
+                "arguments": {
+                    "id": "object.add",
+                    "params": {
+                        "slide": "slide1",
+                        "id": "btn-mcp",
+                        "kind": { "type": "button", "label": "Go" },
+                        "frame": { "x": 40, "y": 40, "w": 120, "h": 40 }
+                    }
+                }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "command_run",
+                "arguments": {
+                    "id": "object.add_state",
+                    "params": {
+                        "slide": "slide1",
+                        "object": "btn-mcp",
+                        "state": { "name": "expanded" }
+                    }
+                }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "command_run",
+                "arguments": {
+                    "id": "object.patch_state",
+                    "params": {
+                        "slide": "slide1",
+                        "object": "btn-mcp",
+                        "name": "expanded",
+                        "patch": { "frame": { "x": 80, "y": 70, "w": 260, "h": 100 } }
+                    }
+                }
+            }
+        }),
+    ];
+
+    let responses = run_mcp_exchange(&messages, &mut host);
+    assert_eq!(responses.len(), 3);
+    for res in &responses {
+        let r = &res["result"];
+        assert!(
+            r["isError"].is_null() || r["isError"] == false,
+            "unexpected MCP error: {res}"
+        );
+    }
+
+    let (obj, _) = host
+        .session
+        .course
+        .slide("slide1")
+        .expect("slide1")
+        .object("btn-mcp")
+        .expect("btn-mcp");
+    assert_eq!(
+        obj.states[0].frame,
+        Some(coursecraft_course::Rect {
+            x: 80.0,
+            y: 70.0,
+            w: 260.0,
+            h: 100.0,
+        })
+    );
+}

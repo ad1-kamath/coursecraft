@@ -2348,6 +2348,21 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
             "scale must be a finite number in 0.1..=5 (1 = unchanged)",
         );
     }
+    if let Some(f) = s.frame {
+        let size_range = crate::MIN_STATE_FRAME_SIZE..=crate::MAX_OBJECT_FRAME_SIZE;
+        if !coord_ok(f.x)
+            || !coord_ok(f.y)
+            || !f.w.is_finite()
+            || !f.h.is_finite()
+            || !size_range.contains(&f.w)
+            || !size_range.contains(&f.h)
+        {
+            cx.err_at(
+                "frame",
+                "state frame must be finite, x and y within ±100000, w and h in 1..=100000",
+            );
+        }
+    }
 }
 
 fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::StateExtraKind) {

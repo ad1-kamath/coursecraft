@@ -1456,3 +1456,240 @@ fn m87_set_state_transition_clamps_and_undoes() {
         .is_err()
     );
 }
+
+#[test]
+fn m93_t4_patch_state_sets_clamps_resets_and_undoes_frame() {
+    let mut s = Session::blank("Frame State");
+    add_button(&mut s, "btn");
+    ok(
+        &mut s,
+        "object.add_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "state": {
+                "name": "expanded",
+                "extras": [{
+                    "id": "badge",
+                    "kind": { "type": "shape", "shape": "ellipse", "fill": "#FF0000" },
+                    "frame": { "x": 0, "y": 0, "w": 16, "h": 16 }
+                }]
+            }
+        }),
+    );
+    let frame_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states[0]
+            .frame
+    };
+
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "name": "expanded",
+            "patch": { "frame": { "x": 80.0, "y": 60.0, "w": 300.0, "h": 120.0 } }
+        }),
+    );
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 80.0,
+            y: 60.0,
+            w: 300.0,
+            h: 120.0,
+        })
+    );
+
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "name": "expanded",
+            "patch": { "frame": { "x": 10.0, "y": 20.0, "w": 0.0, "h": -5.0 } }
+        }),
+    );
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 10.0,
+            y: 20.0,
+            w: coursecraft_course::MIN_STATE_FRAME_SIZE,
+            h: coursecraft_course::MIN_STATE_FRAME_SIZE,
+        })
+    );
+
+    s.undo().unwrap();
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 80.0,
+            y: 60.0,
+            w: 300.0,
+            h: 120.0,
+        })
+    );
+    s.redo().unwrap();
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 10.0,
+            y: 20.0,
+            w: coursecraft_course::MIN_STATE_FRAME_SIZE,
+            h: coursecraft_course::MIN_STATE_FRAME_SIZE,
+        })
+    );
+
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "name": "expanded",
+            "patch": { "frame": null }
+        }),
+    );
+    assert_eq!(frame_of(&s), None);
+
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "name": "expanded",
+            "patch": { "frame": { "x": 12.0, "y": 24.0, "w": 200.0, "h": 80.0 } }
+        }),
+    );
+    assert!(frame_of(&s).is_some());
+
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "name": "expanded",
+            "reset_all": true
+        }),
+    );
+    assert_eq!(frame_of(&s), None);
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states[0]
+            .extras
+            .len(),
+        1
+    );
+
+    assert!(
+        s.execute(
+            "object.patch_state",
+            &json!({
+                "slide": "slide1",
+                "object": "btn",
+                "name": "expanded",
+                "patch": { "frame": "invalid" }
+            }),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn m93_t4_add_and_update_state_with_frame() {
+    let mut s = Session::blank("Add Update Frame");
+    add_button(&mut s, "btn");
+    ok(
+        &mut s,
+        "object.add_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "state": {
+                "name": "tall",
+                "frame": { "x": 40.0, "y": 40.0, "w": 160.0, "h": 120.0 }
+            }
+        }),
+    );
+    let frame_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states[0]
+            .frame
+    };
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 40.0,
+            y: 40.0,
+            w: 160.0,
+            h: 120.0,
+        })
+    );
+
+    ok(
+        &mut s,
+        "object.update_state",
+        json!({
+            "slide": "slide1",
+            "object": "btn",
+            "state": {
+                "name": "tall",
+                "frame": { "x": 50.0, "y": 70.0, "w": 220.0, "h": 90.0 }
+            }
+        }),
+    );
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 50.0,
+            y: 70.0,
+            w: 220.0,
+            h: 90.0,
+        })
+    );
+
+    assert!(
+        s.execute(
+            "object.update_state",
+            &json!({
+                "slide": "slide1",
+                "object": "btn",
+                "state": {
+                    "name": "tall",
+                    "frame": { "x": "bad", "y": 0, "w": 100, "h": 50 }
+                }
+            }),
+        )
+        .is_err()
+    );
+    assert_eq!(
+        frame_of(&s),
+        Some(coursecraft_course::Rect {
+            x: 50.0,
+            y: 70.0,
+            w: 220.0,
+            h: 90.0,
+        })
+    );
+}

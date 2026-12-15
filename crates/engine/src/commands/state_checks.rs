@@ -126,6 +126,18 @@ pub(super) fn validate_state_def(cmd: &str, s: &StateDef) -> Result<()> {
     if let Some(r) = s.rotation {
         check_rotation(cmd, r)?;
     }
+    if let Some(f) = s.frame {
+        let coord = |v: f32| v.is_finite() && v.abs() <= LIMIT;
+        let extent = |v: f32| {
+            v.is_finite() && (coursecraft_course::MIN_STATE_FRAME_SIZE..=LIMIT).contains(&v)
+        };
+        if !coord(f.x) || !coord(f.y) || !extent(f.w) || !extent(f.h) {
+            return Err(bad(
+                cmd,
+                "state frame must be finite, x and y within ±100000, w and h in 1..=100000",
+            ));
+        }
+    }
     if s.extras.len() > coursecraft_course::MAX_STATE_EXTRAS {
         return Err(bad(
             cmd,

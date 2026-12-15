@@ -1334,3 +1334,126 @@ fn m87_state_scale_is_clamped_on_load_and_validation_rejects_out_of_range() {
             .any(|i| i.severity == Severity::Error && i.path.ends_with("/scale"))
     );
 }
+
+#[test]
+fn m93_t4_state_frame_round_trip_and_omitted_when_none() {
+    let legacy: crate::StateDef =
+        serde_json::from_value(serde_json::json!({ "name": "hover" })).unwrap();
+    assert_eq!(legacy.frame, None);
+    let legacy_json = serde_json::to_string(&legacy).unwrap();
+    assert!(
+        !legacy_json.contains("frame"),
+        "frame: None must omit \"frame\" from JSON: {legacy_json}"
+    );
+
+    let with_frame: crate::StateDef = serde_json::from_value(serde_json::json!({
+        "name": "expanded",
+        "frame": { "x": 120.5, "y": 80.0, "w": 420.0, "h": 160.0 }
+    }))
+    .unwrap();
+    let expected = crate::Rect {
+        x: 120.5,
+        y: 80.0,
+        w: 420.0,
+        h: 160.0,
+    };
+    assert_eq!(with_frame.frame, Some(expected));
+    let round_trip: crate::StateDef =
+        serde_json::from_str(&serde_json::to_string(&with_frame).unwrap()).unwrap();
+    assert_eq!(round_trip.frame, Some(expected));
+
+    let course = course_with_slide_object(serde_json::json!({
+        "id": "btn-1",
+        "name": "Button 1",
+        "frame": { "x": 100, "y": 100, "w": 200, "h": 60 },
+        "kind": { "type": "button", "label": "Next" },
+        "states": [{
+            "name": "expanded",
+            "frame": { "x": 120.5, "y": 80.0, "w": 420.0, "h": 160.0 }
+        }]
+    }));
+    let obj = &course.scenes[0].slides[0].objects[0];
+    assert_eq!(obj.resolved_frame("normal"), obj.frame);
+    assert_eq!(obj.resolved_frame("expanded"), expected);
+    assert_eq!(obj.resolved_frame("missing"), obj.frame);
+}
+
+#[test]
+fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
+    let hostile: crate::StateDef = serde_json::from_value(serde_json::json!({
+        "name": "hover",
+        "frame": { "x": -999_999.0, "y": 999_999.0, "w": -50.0, "h": 999_999.0 }
+    }))
+    .unwrap();
+    assert_eq!(
+        hostile.frame,
+        Some(crate::Rect {
+            x: -crate::MAX_OBJECT_FRAME_SIZE,
+            y: crate::MAX_OBJECT_FRAME_SIZE,
+            w: crate::MIN_STATE_FRAME_SIZE,
+            h: crate::MAX_OBJECT_FRAME_SIZE,
+        })
+    );
+
+    let zero_size: crate::StateDef = serde_json::from_value(serde_json::json!({
+        "name": "hover",
+        "frame": { "x": 10.0, "y": 20.0, "w": 0.0, "h": 0.0 }
+    }))
+    .unwrap();
+    assert_eq!(
+        zero_size.frame,
+        Some(crate::Rect {
+            x: 10.0,
+            y: 20.0,
+            w: crate::MIN_STATE_FRAME_SIZE,
+            h: crate::MIN_STATE_FRAME_SIZE,
+        })
+    );
+
+    let mut course = course_with_slide_object(serde_json::json!({
+        "id": "btn-1",
+        "name": "Button 1",
+        "frame": { "x": 100, "y": 100, "w": 200, "h": 60 },
+        "kind": { "type": "button", "label": "Next" },
+        "states": [{ "name": "hover" }]
+    }));
+
+    course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
+        x: f32::NAN,
+        y: 10.0,
+        w: 100.0,
+        h: 50.0,
+    });
+    assert!(
+        course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame"))
+    );
+
+    course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
+        x: 10.0,
+        y: 10.0,
+        w: 0.0,
+        h: 50.0,
+    });
+    assert!(
+        course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame"))
+    );
+
+    course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
+        x: 10.0,
+        y: 10.0,
+        w: 100.0,
+        h: 50.0,
+    });
+    assert!(
+        !course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame"))
+    );
+}

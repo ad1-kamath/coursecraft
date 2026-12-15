@@ -3519,3 +3519,53 @@ fn m89_t2_import_scorm_into_a_folder_writes_course_json_and_media() {
     let text = std::fs::read_to_string(out.join("course.json")).expect("read");
     Course::from_json(&text).expect("valid course.json");
 }
+
+#[test]
+fn m93_t4_cli_run_patch_state_frame_and_commands_lists_patch_state() {
+    assert!(
+        coursecraft_engine::registry()
+            .iter()
+            .any(|cmd| cmd.id == "object.patch_state"),
+        "commands registry must include object.patch_state"
+    );
+
+    let dir = scratch_dir("m93-t4-cli-patch-state-frame");
+    let script = dir.join("script.json");
+    std::fs::write(
+        &script,
+        r#"[
+            {"command":"object.add","params":{"slide":"s-intro","id":"btn-frame","kind":{"type":"button","label":"Go"},"frame":{"x":40,"y":40,"w":120,"h":40}}},
+            {"command":"object.add_state","params":{"slide":"s-intro","object":"btn-frame","state":{"name":"expanded"}}},
+            {"command":"object.patch_state","params":{"slide":"s-intro","object":"btn-frame","name":"expanded","patch":{"frame":{"x":60,"y":50,"w":240,"h":90}}}}
+        ]"#,
+    )
+    .expect("write script");
+    let out = dir.join("course.json");
+    let code = run(Cli {
+        cmd: Cmd::Run {
+            course: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/hello-course/course.json"),
+            script,
+            out: out.clone(),
+        },
+    })
+    .expect("run object.patch_state frame script");
+    assert_eq!(code, ExitCode::SUCCESS);
+
+    let course = Course::from_json(&std::fs::read_to_string(&out).expect("read course"))
+        .expect("parse course");
+    let (obj, _) = course
+        .slide("s-intro")
+        .expect("slide")
+        .object("btn-frame")
+        .expect("btn-frame");
+    assert_eq!(
+        obj.states[0].frame,
+        Some(coursecraft_course::Rect {
+            x: 60.0,
+            y: 50.0,
+            w: 240.0,
+            h: 90.0,
+        })
+    );
+}

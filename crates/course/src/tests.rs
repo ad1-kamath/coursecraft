@@ -8070,6 +8070,7 @@ fn pt_01_point_text_true_roundtrips() {
         flip_h: None,
         flip_v: None,
         scale: None,
+        frame: None,
         extras: vec![
             crate::StateExtra {
                 id: "extra-pt".into(),
@@ -8444,6 +8445,7 @@ fn make_state_def(name: &str) -> crate::StateDef {
         flip_h: None,
         flip_v: None,
         scale: None,
+        frame: None,
         extras: Vec::new(),
     }
 }

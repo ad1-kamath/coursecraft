@@ -228,6 +228,7 @@ pub(super) fn object_patch_state(s: &mut Session, p: &Json) -> Result<Json> {
         "flip_h",
         "flip_v",
         "scale",
+        "frame",
     ];
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
@@ -357,6 +358,21 @@ pub(super) fn object_patch_state(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(EngineError::Invalid(format!("{C}: scale must be finite")));
         }
         target.scale = Some(coursecraft_course::clamp_state_scale(scale));
+    }
+    patch_opt(C, patch_map, "frame", &mut target.frame)?;
+    if patch_map.get("frame").is_some_and(|v| !v.is_null())
+        && let Some(frame) = target.frame
+    {
+        if !frame.x.is_finite()
+            || !frame.y.is_finite()
+            || !frame.w.is_finite()
+            || !frame.h.is_finite()
+        {
+            return Err(EngineError::Invalid(format!(
+                "{C}: frame values must be finite"
+            )));
+        }
+        target.frame = Some(coursecraft_course::clamp_state_frame(frame));
     }
 
     keep_valid(s, was_valid)?;
