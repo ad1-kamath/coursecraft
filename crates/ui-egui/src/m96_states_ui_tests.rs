@@ -175,3 +175,162 @@ fn m96_t4_hover_card_in_edit_state_mode_does_not_override_canvas() {
     assert_eq!(h.editor.ui.states.hovered_state_preview, None);
     assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#445566"));
 }
+
+#[test]
+fn m96_t4_switching_away_from_states_panel_clears_hover_preview() {
+    let mut h = setup_states_panel();
+    let hover_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover state card rect");
+    h.hover_at(hover_rect.center());
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor.ui.states.hovered_state_preview.as_deref(),
+        Some("hover")
+    );
+    assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#445566"));
+
+    // Switch away from the States panel so show_states_tab stops running.
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::Timeline);
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(h.editor.ui.states.hovered_state_preview, None);
+    assert_eq!(h.editor.ui.states.hovered_state_pass, None);
+    assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#112233"));
+}
+
+fn course_with_two_buttons() -> Course {
+    Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t4-two",
+            "title": "M96 T4 Two Buttons",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "btn1",
+                            "name": "Button One",
+                            "frame": { "x": 120.0, "y": 120.0, "w": 220.0, "h": 60.0 },
+                            "kind": {
+                                "type": "button",
+                                "label": "One",
+                                "fill": "#112233",
+                                "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                            },
+                            "states": [
+                                { "name": "hover", "fill": "#445566" }
+                            ]
+                        },
+                        {
+                            "id": "btn2",
+                            "name": "Button Two",
+                            "frame": { "x": 420.0, "y": 120.0, "w": 220.0, "h": 60.0 },
+                            "kind": {
+                                "type": "button",
+                                "label": "Two",
+                                "fill": "#224466",
+                                "style": { "font": "Inter", "size": 18.0, "color": "#FFFFFF" }
+                            },
+                            "states": [
+                                { "name": "hover", "fill": "#88AA22" }
+                            ]
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course")
+}
+
+#[test]
+fn m96_t4_multi_selection_and_selection_change_clear_hover_preview() {
+    let mut h = TestHarness::new(course_with_two_buttons());
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+
+    let hover_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover state card rect");
+    h.hover_at(hover_rect.center());
+    h.idle_frame();
+    assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#445566"));
+
+    // Multi-selection keeps `btn1` as primary object, so hover preview must clear and not render.
+    h.editor
+        .selection
+        .set_many(["btn1".to_owned(), "btn2".to_owned()]);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.states.hovered_state_preview, None);
+    assert_eq!(h.editor.ui.states.hovered_state_pass, None);
+    assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#112233"));
+
+    // Re-select btn1 and hover its "hover" card again.
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.idle_frame();
+    let hover_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover state card rect");
+    h.hover_at(hover_rect.center());
+    h.idle_frame();
+    assert_eq!(composed_button_fill(&h, "btn1"), color_hex("#445566"));
+
+    // Switch selection to btn2 while switching away from States panel: btn2 must never show its hover fill.
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::Timeline);
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.editor.selection.set_many(["btn2".to_owned()]);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.states.hovered_state_preview, None);
+    assert_eq!(h.editor.ui.states.hovered_state_pass, None);
+    assert_eq!(composed_button_fill(&h, "btn2"), color_hex("#224466"));
+    h.idle_frame();
+    assert_eq!(composed_button_fill(&h, "btn2"), color_hex("#224466"));
+}
+
+#[test]
+fn m96_t4_course_reload_clears_hover_preview() {
+    let mut h = setup_states_panel();
+    let hover_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover state card rect");
+    h.hover_at(hover_rect.center());
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.states.hovered_state_preview.as_deref(),
+        Some("hover")
+    );
+
+    h.editor.replace_course(course_with_button_states());
+    assert_eq!(h.editor.ui.states.hovered_state_preview, None);
+    assert_eq!(h.editor.ui.states.hovered_state_pass, None);
+}

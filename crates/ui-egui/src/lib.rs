@@ -3522,7 +3522,7 @@ impl Editor {
         self.ui.canvas_drag = None;
         self.ui.group_focus = None;
         self.ui.states.card_strip_focused = false;
-        self.ui.states.hovered_state_preview = None;
+        self.ui.states.clear_hovered_state_preview();
     }
 
     /// Flush any in-progress panel edits (Inspector/Notes, Question, States)
@@ -4768,6 +4768,7 @@ impl Editor {
         // Auto-switch inspector tab on selection change
         if self.selection.object != self.ui.last_selected_object {
             self.ui.preview_state = None;
+            self.ui.states.clear_hovered_state_preview();
             match (&self.selection.object, &self.ui.inspector_tab) {
                 (Some(_), InspectorTab::Slide | InspectorTab::Course) => {
                     self.ui.inspector_tab = InspectorTab::Format;
@@ -4784,6 +4785,13 @@ impl Editor {
 
         if self.selection.object.is_none() {
             self.ui.preview_state = None;
+            self.ui.states.clear_hovered_state_preview();
+        }
+        if self.selection.is_multi()
+            || (self.ui.states.hovered_state_preview.is_some()
+                && self.selection.slide != self.ui.states.last_synced_selection.slide)
+        {
+            self.ui.states.clear_hovered_state_preview();
         }
 
         // F12 previews this slide, Ctrl+F12 (Cmd+F12 on macOS) previews from here,
@@ -4858,6 +4866,7 @@ impl Editor {
             layers::show_layer_settings_window(self, ui.ctx());
             preferences::show_preferences_window(self, ui.ctx(), &mut requests);
 
+            self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             eyedropper::paint_overlay(ui.ctx());
             requests.append(&mut self.pending_requests);
             return requests;
@@ -4868,6 +4877,7 @@ impl Editor {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(p.app))
                 .show(ui, |ui| file_page::show(self, ui, &mut requests));
+            self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             requests.append(&mut self.pending_requests);
             return requests;
         }
@@ -4925,6 +4935,7 @@ impl Editor {
                     any_popup_open,
                 );
             });
+            self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             widgets::end_press_guard(ui.ctx());
             requests.append(&mut self.pending_requests);
             return requests;
@@ -5132,6 +5143,7 @@ impl Editor {
                 .show(ui, |ui| self.canvas_body(ui));
         }
         self.ui.hover_preview.end_pass(ui.ctx());
+        self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
         self.sync_drag_preview(ui.ctx());
 
         // Insert menu's shape gallery (search needs a real text field).

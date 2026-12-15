@@ -1110,6 +1110,7 @@ impl UiState {
         self.feedback_layout_kind = coursecraft_course::FeedbackKind::Correct;
         self.path_edit = None;
         self.preview_state = None;
+        self.states.clear_hovered_state_preview();
         self.properties = PropertiesState::default();
         self.properties_lists = PropertiesListCache::default();
         self.ribbon.last_media_volume.clear();

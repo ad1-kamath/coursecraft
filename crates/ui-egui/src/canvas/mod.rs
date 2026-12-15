@@ -622,7 +622,14 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             crate::hover_preview::HoverTarget::Transition(_) => None,
             other => Some(other.key()),
         });
-        let hovered_state = if editor.ui.editing_state.is_none() {
+        let hovered_state = if editor.ui.editing_state.is_none()
+            && !editor.selection.is_multi()
+            && editor
+                .ui
+                .states
+                .hovered_state_pass
+                .is_some_and(|p| p.saturating_add(1) >= pass)
+        {
             editor
                 .ui
                 .states

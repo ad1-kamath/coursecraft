@@ -65,9 +65,29 @@ pub struct StatesState {
 
     /// State card currently hovered outside Edit-State Mode (ephemeral, never saved).
     pub hovered_state_preview: Option<String>,
+    /// `egui::Context::cumulative_pass_nr()` when `hovered_state_preview` was last refreshed.
+    pub hovered_state_pass: Option<u64>,
 }
 
 impl StatesState {
+    /// Clear any ephemeral state-card hover preview.
+    pub fn clear_hovered_state_preview(&mut self) {
+        self.hovered_state_preview = None;
+        self.hovered_state_pass = None;
+    }
+
+    /// Clear a stale hover preview after all panels have rendered on this pass
+    /// (for example when the States panel was hidden, collapsed, or switched away),
+    /// requesting a repaint so the canvas restores immediately.
+    pub fn clear_stale_hovered_state_preview(&mut self, ctx: &egui::Context) {
+        if self.hovered_state_preview.is_some()
+            && self.hovered_state_pass != Some(ctx.cumulative_pass_nr())
+        {
+            self.clear_hovered_state_preview();
+            ctx.request_repaint();
+        }
+    }
+
     /// Re-sync edit buffers with current course data if selection or revision changed.
     pub fn sync(&mut self, course: &Course, selection: &crate::Selection, revision: u64) {
         if self.last_synced_revision.is(revision) && &self.last_synced_selection == selection {
@@ -1341,6 +1361,7 @@ fn show_state_card(
         && (card_resp.hovered() || ui.rect_contains_pointer(card_rect))
     {
         editor.ui.states.hovered_state_preview = Some(state_name.to_owned());
+        editor.ui.states.hovered_state_pass = Some(ui.ctx().cumulative_pass_nr());
     }
 
     if card_resp.double_clicked() && !menu_clicked && !label_clicked {
@@ -1355,7 +1376,7 @@ fn show_state_card(
 /// Render the `BottomTab::States` panel.
 pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
     let prev_hover = editor.ui.states.hovered_state_preview.clone();
-    editor.ui.states.hovered_state_preview = None;
+    editor.ui.states.clear_hovered_state_preview();
     show_states_tab_inner(editor, ui, actions);
     if editor.ui.states.hovered_state_preview != prev_hover {
         ui.ctx().request_repaint();
