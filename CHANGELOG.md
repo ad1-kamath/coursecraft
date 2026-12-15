@@ -11,6 +11,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Custom states can now override an object's size and position, using canvas drag and resize, arrow-key nudging, the Size and Position panel, the Format inspector, or the contextual ribbon fields, with **Reset size and position** in each state's `⋯` menu.
 - Thanks to nexariusol.
 
+**Layers**
+- **Dialog layers:** Layer settings has a **Show as** choice (Standard layer or Dialog) and **Dialog title** / **Dialog description** pickers for the layer's text objects; choosing Dialog checks and disables **Pause the base timeline** and **Block clicks on the base layer**, and editing a dialog layer dims the canvas outside it.
+
 ## 0.13.0
 
 A feature release that fills the everyday gaps left in the editor. You can now draw clickable hotspots anywhere on a slide. Audio and video can fade in and out, and audio can loop. Every settings panel works, nothing in them is greyed out any more, and text has new formatting options. Built in two milestones (M91 and M92).

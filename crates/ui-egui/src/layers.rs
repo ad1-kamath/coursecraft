@@ -3,7 +3,9 @@
 
 use crate::Editor;
 use crate::dialog::Dialog;
-use coursecraft_course::{Course, Layer, RevisitMode, SeekMode, Slide};
+use coursecraft_course::{
+    Course, Layer, LayerPresentation, ObjectKind, RevisitMode, SeekMode, Slide,
+};
 use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Key, Modifiers, Rect, RichText,
     Sense, Stroke, TextEdit, Ui, pos2, vec2,
@@ -185,6 +187,9 @@ pub struct LayerSettingsState {
     pub original_hide_when_timeline_ends: bool,
     pub original_allow_seek: SeekMode,
     pub original_revisit: RevisitMode,
+    pub original_presentation: LayerPresentation,
+    pub original_dialog_label: Option<String>,
+    pub original_dialog_description: Option<String>,
     pub name: String,
     pub duration_ms: u32,
     pub hide_other_layers: bool,
@@ -194,10 +199,16 @@ pub struct LayerSettingsState {
     pub hide_when_timeline_ends: bool,
     pub allow_seek: SeekMode,
     pub revisit: RevisitMode,
+    pub presentation: LayerPresentation,
+    pub dialog_label: Option<String>,
+    pub dialog_description: Option<String>,
 
     // Tracked rects for test interaction
     pub name_rect: Option<Rect>,
     pub duration_rect: Option<Rect>,
+    pub show_as_rect: Option<Rect>,
+    pub dialog_title_rect: Option<Rect>,
+    pub dialog_description_rect: Option<Rect>,
     pub hide_other_rect: Option<Rect>,
     pub pause_base_rect: Option<Rect>,
     pub prevent_clicks_rect: Option<Rect>,
@@ -221,6 +232,9 @@ impl LayerSettingsState {
         self.layer.clear();
         self.name_rect = None;
         self.duration_rect = None;
+        self.show_as_rect = None;
+        self.dialog_title_rect = None;
+        self.dialog_description_rect = None;
         self.hide_other_rect = None;
         self.pause_base_rect = None;
         self.prevent_clicks_rect = None;
@@ -255,6 +269,9 @@ fn load_layer_settings(
     state.original_hide_when_timeline_ends = layer.hide_when_timeline_ends;
     state.original_allow_seek = layer.allow_seek;
     state.original_revisit = layer.revisit;
+    state.original_presentation = layer.presentation;
+    state.original_dialog_label = layer.dialog_label.clone();
+    state.original_dialog_description = layer.dialog_description.clone();
     state.name = layer.name.clone();
     state.duration_ms = layer.duration_ms;
     state.hide_other_layers = layer.hide_other_layers;
@@ -264,8 +281,14 @@ fn load_layer_settings(
     state.hide_when_timeline_ends = layer.hide_when_timeline_ends;
     state.allow_seek = layer.allow_seek;
     state.revisit = layer.revisit;
+    state.presentation = layer.presentation;
+    state.dialog_label = layer.dialog_label.clone();
+    state.dialog_description = layer.dialog_description.clone();
     state.name_rect = None;
     state.duration_rect = None;
+    state.show_as_rect = None;
+    state.dialog_title_rect = None;
+    state.dialog_description_rect = None;
     state.hide_other_rect = None;
     state.pause_base_rect = None;
     state.prevent_clicks_rect = None;
@@ -1159,6 +1182,81 @@ fn revisit_value(mode: RevisitMode) -> &'static str {
     }
 }
 
+fn presentation_label(mode: LayerPresentation) -> &'static str {
+    match mode {
+        LayerPresentation::Standard => crate::tl!("Standard layer"),
+        LayerPresentation::Dialog => crate::tl!("Dialog"),
+    }
+}
+
+fn truncate_dialog_label(text: &str) -> String {
+    const MAX_CHARS: usize = 32;
+    if text.chars().count() > MAX_CHARS {
+        let mut cut: String = text.chars().take(MAX_CHARS).collect();
+        cut.push('…');
+        cut
+    } else {
+        text.to_owned()
+    }
+}
+
+/// Text objects on `layer` that can name or describe a dialog.
+fn dialog_text_objects(layer: &Layer) -> Vec<(String, String)> {
+    layer
+        .objects
+        .iter()
+        .filter_map(|object| {
+            let ObjectKind::Text { text, .. } = &object.kind else {
+                return None;
+            };
+            let name = object.name.trim();
+            let label = if !name.is_empty() {
+                name.to_owned()
+            } else {
+                let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if collapsed.is_empty() {
+                    object.id.clone()
+                } else {
+                    truncate_dialog_label(&collapsed)
+                }
+            };
+            Some((object.id.clone(), label))
+        })
+        .collect()
+}
+
+fn dialog_choice_label(selected: &Option<String>, text_objects: &[(String, String)]) -> String {
+    match selected {
+        None => crate::tl!("None").to_owned(),
+        Some(id) => text_objects
+            .iter()
+            .find(|(object_id, _)| object_id == id)
+            .map_or_else(
+                || crate::tl!("Missing object").to_owned(),
+                |(_, label)| label.clone(),
+            ),
+    }
+}
+
+fn dialog_object_picker(
+    ui: &mut Ui,
+    id_salt: &str,
+    width: f32,
+    selected: &mut Option<String>,
+    text_objects: &[(String, String)],
+) -> egui::Response {
+    let current = dialog_choice_label(selected, text_objects);
+    crate::widgets::styled_combo(ui, id_salt, width)
+        .selected_text(current)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(selected, None, crate::tl!("None"));
+            for (id, label) in text_objects {
+                ui.selectable_value(selected, Some(id.clone()), label.as_str());
+            }
+        })
+        .response
+}
+
 /// Render the Layer Settings modal window.
 pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.layer_settings.is_open() {
@@ -1183,11 +1281,12 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
         .course
         .slide(&target.slide)
         .and_then(|slide| slide.layer(&target.layer));
-    if layer.is_none() {
+    let Some(layer) = layer else {
         state.close();
         editor.ui.layer_settings = state;
         return;
-    }
+    };
+    let text_objects = dialog_text_objects(layer);
 
     let title = format!("Layer settings: {}", state.original_name);
     let mut open = true;
@@ -1201,7 +1300,15 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.body(|ui| {
             let form = crate::dialog::Form::new(
                 ui,
-                &[crate::tl!("Name"), crate::tl!("Duration"), crate::tl!("Allow seeking"), crate::tl!("When revisiting")],
+                &[
+                    crate::tl!("Name"),
+                    crate::tl!("Duration"),
+                    crate::tl!("Show as"),
+                    crate::tl!("Dialog title"),
+                    crate::tl!("Dialog description"),
+                    crate::tl!("Allow seeking"),
+                    crate::tl!("When revisiting"),
+                ],
             );
             form.row(ui, crate::tl!("Name"), |ui, width| {
                 let name = ui.add(TextEdit::singleline(&mut state.name).desired_width(width));
@@ -1218,6 +1325,52 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 state.duration_rect = Some(duration.rect);
             });
 
+            form.row(ui, crate::tl!("Show as"), |ui, width| {
+                let combo = crate::widgets::styled_combo(ui, "layer_presentation", width)
+                    .selected_text(presentation_label(state.presentation))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut state.presentation,
+                            LayerPresentation::Standard,
+                            crate::tl!("Standard layer"),
+                        );
+                        ui.selectable_value(
+                            &mut state.presentation,
+                            LayerPresentation::Dialog,
+                            crate::tl!("Dialog"),
+                        );
+                    });
+                state.show_as_rect = Some(combo.response.rect);
+            });
+
+            let is_dialog = state.presentation == LayerPresentation::Dialog;
+            ui.add_enabled_ui(is_dialog, |ui| {
+                form.row(ui, crate::tl!("Dialog title"), |ui, width| {
+                    let picker = dialog_object_picker(
+                        ui,
+                        "layer_dialog_label",
+                        width,
+                        &mut state.dialog_label,
+                        &text_objects,
+                    );
+                    state.dialog_title_rect = Some(picker.rect);
+                });
+                form.row(ui, crate::tl!("Dialog description"), |ui, width| {
+                    let picker = dialog_object_picker(
+                        ui,
+                        "layer_dialog_description",
+                        width,
+                        &mut state.dialog_description,
+                        &text_objects,
+                    );
+                    state.dialog_description_rect = Some(picker.rect);
+                });
+            })
+            .response
+            .on_disabled_hover_text(crate::tl!(
+                "Choose Dialog to set the title and description"
+            ));
+
             ui.add_space(6.0);
             ui.separator();
             ui.label(
@@ -1232,10 +1385,37 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 "Hide objects on the base layer",
             );
             state.hide_base_rect = Some(hide_base.rect);
-            let pause = ui.checkbox(&mut state.pause_base_timeline, crate::tl!("Pause the base timeline"));
-            state.pause_base_rect = Some(pause.rect);
-            let prevent = ui.checkbox(&mut state.prevent_base_clicks, crate::tl!("Block clicks on the base layer"));
-            state.prevent_clicks_rect = Some(prevent.rect);
+            if is_dialog {
+                let mut implied = true;
+                let pause = ui
+                    .add_enabled(
+                        false,
+                        egui::Checkbox::new(&mut implied, crate::tl!("Pause the base timeline")),
+                    )
+                    .on_disabled_hover_text(crate::tl!("Always on for a dialog layer"));
+                state.pause_base_rect = Some(pause.rect);
+                let prevent = ui
+                    .add_enabled(
+                        false,
+                        egui::Checkbox::new(
+                            &mut implied,
+                            crate::tl!("Block clicks on the base layer"),
+                        ),
+                    )
+                    .on_disabled_hover_text(crate::tl!("Always on for a dialog layer"));
+                state.prevent_clicks_rect = Some(prevent.rect);
+            } else {
+                let pause = ui.checkbox(
+                    &mut state.pause_base_timeline,
+                    crate::tl!("Pause the base timeline"),
+                );
+                state.pause_base_rect = Some(pause.rect);
+                let prevent = ui.checkbox(
+                    &mut state.prevent_base_clicks,
+                    crate::tl!("Block clicks on the base layer"),
+                );
+                state.prevent_clicks_rect = Some(prevent.rect);
+            }
 
             ui.add_space(6.0);
             ui.separator();
@@ -1363,6 +1543,34 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             changes.insert(
                 "revisit".to_owned(),
                 Json::String(revisit_value(state.revisit).to_owned()),
+            );
+        }
+        if state.presentation != state.original_presentation {
+            changes.insert(
+                "presentation".to_owned(),
+                Json::String(
+                    if state.presentation == LayerPresentation::Dialog {
+                        "dialog"
+                    } else {
+                        "standard"
+                    }
+                    .to_owned(),
+                ),
+            );
+        }
+        if state.dialog_label != state.original_dialog_label {
+            changes.insert(
+                "dialog_label".to_owned(),
+                state.dialog_label.clone().map_or(Json::Null, Json::String),
+            );
+        }
+        if state.dialog_description != state.original_dialog_description {
+            changes.insert(
+                "dialog_description".to_owned(),
+                state
+                    .dialog_description
+                    .clone()
+                    .map_or(Json::Null, Json::String),
             );
         }
         if !changes.is_empty() {
