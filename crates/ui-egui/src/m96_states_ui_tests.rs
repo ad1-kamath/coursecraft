@@ -1067,3 +1067,194 @@ fn m96_t7_rename_custom_to_builtin_succeeds_without_modal_and_sets_notice() {
         "expected automatic-reaction status notice, got {status:?}"
     );
 }
+
+#[test]
+fn m96_t7_inline_rename_consumes_enter_without_auto_confirming_modal() {
+    let mut h = setup_t7_states_panel(serde_json::json!([
+        { "name": "hover", "fill": "#445566" }
+    ]));
+
+    // Enter Edit-State Mode so `card_strip_focused` is false before renaming.
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    assert!(!h.editor.ui.states.card_strip_focused);
+
+    let card_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    let menu_pos = h
+        .find_text_in("⋯", card_rect)
+        .expect("hover card overflow button");
+    h.click_at(menu_pos);
+    h.idle_frame();
+    let rename_pos = h.find_text_last("Rename…").expect("Rename… menu item");
+    h.click_at(rename_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.states.renaming_state.as_deref(), Some("hover"));
+    assert!(!h.editor.ui.states.card_strip_focused);
+
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("glow");
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.states.pending_builtin_rename.is_some(),
+        "Enter in inline rename must open the confirmation modal rather than auto-confirming it"
+    );
+    assert!(h.editor.modal_dialog_open());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+}
+
+#[test]
+fn m96_t7_rename_modal_keyboard_escape_and_enter_not_stolen_by_card_strip() {
+    let mut h = setup_t7_states_panel(serde_json::json!([
+        { "name": "hover", "fill": "#445566" }
+    ]));
+
+    // Double-clicking the card label focuses the card strip.
+    trigger_inline_rename_and_enter(&mut h, "hover", "glow");
+    assert!(h.editor.ui.states.card_strip_focused);
+    assert!(h.editor.ui.states.pending_builtin_rename.is_some());
+    assert!(h.editor.modal_dialog_open());
+
+    // Hovering a card behind the open modal must not activate hover preview.
+    let hover_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    h.hover_at(hover_rect.center());
+    h.idle_frame();
+    assert_eq!(h.editor.ui.states.hovered_state_preview, None);
+
+    // Escape cancels the modal instead of being eaten by card-strip shortcuts.
+    h.press(egui::Key::Escape, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+
+    // Rename again and press Enter to confirm via keyboard.
+    h.advance_time(0.5);
+    trigger_inline_rename_and_enter(&mut h, "hover", "glow");
+    assert!(h.editor.ui.states.card_strip_focused);
+    assert!(h.editor.ui.states.pending_builtin_rename.is_some());
+
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(!obj.has_state("hover"));
+    assert!(obj.has_state("glow"));
+
+    h.editor.session.undo().expect("undo");
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+}
+
+#[test]
+fn m96_t7_confirm_modal_after_selection_switch_preserves_other_object_preview() {
+    let mut h = TestHarness::new(course_with_two_buttons());
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+
+    // Start renaming btn1's "hover" to "glow" without pressing Enter.
+    let card_rect = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    let label_pos = h
+        .find_text_in("hover", card_rect)
+        .expect("hover label position");
+    h.double_click_at(label_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.states.renaming_state.as_deref(), Some("hover"));
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("glow");
+    h.idle_frame();
+
+    // Switch selection to btn2 (which also has "hover"); flushing queues the modal for btn1.
+    h.editor.selection.set_many(["btn2".to_owned()]);
+    h.idle_frame();
+    let req = h
+        .editor
+        .ui
+        .states
+        .pending_builtin_rename
+        .as_ref()
+        .expect("flushing rename should queue confirmation modal for btn1");
+    assert_eq!(req.object_id, "btn1");
+    assert_eq!(req.from, "hover");
+    assert_eq!(req.to, "glow");
+
+    // Simulate btn2 previewing its own "hover" state while confirming btn1's rename.
+    h.editor.ui.preview_state = Some("hover".to_owned());
+    assert!(h.editor.ui.states.edit_buffers.contains_key("hover"));
+
+    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    h.click_at(rename_pos);
+    h.idle_frame();
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    let (btn1, _) = slide.object("btn1").expect("btn1");
+    let (btn2, _) = slide.object("btn2").expect("btn2");
+    assert!(!btn1.has_state("hover"));
+    assert!(btn1.has_state("glow"));
+    assert!(btn2.has_state("hover"));
+    assert_eq!(
+        h.editor.ui.preview_state.as_deref(),
+        Some("hover"),
+        "confirming btn1's rename must not overwrite btn2's preview_state"
+    );
+    assert!(h.editor.ui.states.edit_buffers.contains_key("hover"));
+    assert!(!h.editor.ui.states.edit_buffers.contains_key("glow"));
+}

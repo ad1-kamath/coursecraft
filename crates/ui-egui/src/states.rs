@@ -702,15 +702,20 @@ pub(crate) fn show_pending_rename_modal(editor: &mut Editor, ctx: &egui::Context
             }),
         );
         if editor.session.revision != rev_before {
-            if editor.ui.preview_state.as_deref() == Some(req.from.as_str()) {
+            let same_selected = editor.selection.slide == req.slide_id
+                && editor.selection.object.as_deref() == Some(req.object_id.as_str());
+            if same_selected && editor.ui.preview_state.as_deref() == Some(req.from.as_str()) {
                 editor.ui.preview_state = Some(req.to.clone());
             }
             if let Some(session) = editor.ui.editing_state.as_mut()
+                && session.slide_id == req.slide_id
+                && session.object_id == req.object_id
                 && session.state_name == req.from
             {
                 session.state_name = req.to.clone();
             }
-            if let Some(mut buf) = editor.ui.states.edit_buffers.remove(&req.from) {
+            if same_selected && let Some(mut buf) = editor.ui.states.edit_buffers.remove(&req.from)
+            {
                 buf.name = req.to.clone();
                 editor.ui.states.edit_buffers.insert(req.to, buf);
             }
@@ -1326,7 +1331,7 @@ fn show_state_card(
                 editor.ui.states.rename_just_started = false;
             }
             let esc = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-            let enter = r_rename.has_focus()
+            let enter = (r_rename.has_focus() || r_rename.lost_focus())
                 && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             if esc {
                 editor.ui.states.renaming_state = None;
@@ -1550,6 +1555,7 @@ fn show_state_card(
     });
 
     if editor.ui.editing_state.is_none()
+        && !editor.modal_dialog_open()
         && !egui::Popup::is_any_open(ui.ctx())
         && editor.ui.states.renaming_state.is_none()
         && (card_resp.hovered() || ui.rect_contains_pointer(card_rect))
@@ -2438,6 +2444,7 @@ fn show_states_tab_inner(
 
     // Keyboard navigation when focus is inside the card strip
     if editor.ui.states.card_strip_focused
+        && !editor.modal_dialog_open()
         && editor.ui.states.renaming_state.is_none()
         && !editor.ui.states.show_new_state_input
         && editor.ui.inline_edit.is_none()
