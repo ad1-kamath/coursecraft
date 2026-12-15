@@ -2641,6 +2641,13 @@ fn paint_single_item(
                 }
             }
         }
+        Visual::DialogScrim { color } => {
+            item_painter.rect_filled(
+                screen_rect,
+                CornerRadius::ZERO,
+                apply_dim(*color, item.dimmed, op),
+            );
+        }
     }
 
     if let Some(mark) = item.mark {

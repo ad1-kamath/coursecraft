@@ -3410,6 +3410,7 @@ fn item_text(item: &DrawItem) -> Option<String> {
         | Visual::ScrollPanel { .. }
         | Visual::HotspotMarker
         | Visual::Spotlight { .. }
+        | Visual::DialogScrim { .. }
         | Visual::RegionOutline { .. }
         | Visual::Path(_)
         | Visual::Icon(_) => None,

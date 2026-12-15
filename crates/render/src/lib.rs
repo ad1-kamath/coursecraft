@@ -119,6 +119,8 @@ mod m93_state_frame_tests;
 #[cfg(test)]
 mod m93_state_text_tests;
 #[cfg(test)]
+mod m97_dialog_render_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;
@@ -148,7 +150,8 @@ pub use access::{
     drag_is_held, is_container_role, is_range_slider, map_dom_key, returned_item_announcement,
 };
 pub use chrome::{
-    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, format_ms, nav_limits, progress_fraction,
+    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, dialog_scrim_color, format_ms, nav_limits,
+    progress_fraction,
 };
 pub use color::parse_color;
 pub use compose::{

@@ -707,6 +707,11 @@ pub enum Visual {
         label: String,
         authoring: bool,
     },
+    /// A translucent scrim over the whole slide under the top dialog layer (play)
+    /// or a focused dialog layer (authoring). Takes no hits.
+    DialogScrim {
+        color: egui::Color32,
+    },
 }
 
 /// A single item ready for drawing, positioned in slide coordinates.
@@ -4519,7 +4524,27 @@ fn push_layer_items(
             .filter(|layer| requested.iter().any(|id| id == &layer.id))
             .collect(),
     };
+    let active_dialog = if forced_layers.is_none() {
+        player.active_dialog_layer_id()
+    } else {
+        None
+    };
+    let (slide_w, slide_h) = finite_slide(
+        player.course().slide_size.w as f32,
+        player.course().slide_size.h as f32,
+    );
     for layer in layers_to_render {
+        if active_dialog == Some(layer.id.as_str()) {
+            push_item(
+                items,
+                Hit::None,
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(slide_w, slide_h)),
+                Visual::DialogScrim {
+                    color: crate::chrome::dialog_scrim_color(&player.course().theme.player),
+                },
+                false,
+            );
+        }
         let is_visible = player.state().visible_layers.contains(&layer.id);
         let layer_clock_ms = player.state().layer_clocks.get(&layer.id).map_or_else(
             || {
@@ -5529,7 +5554,8 @@ pub fn compose_authoring(
 /// the focused layer in its own place. Ids in `extra_layers` draw dimmed and take
 /// no hits, so authors can line a layer up against the others without selecting
 /// their objects. `dim_others` false leaves the base, master and question
-/// undimmed while a layer is focused.
+/// undimmed while a standard layer is focused; editing a dialog layer always
+/// dims everything outside it under a scrim.
 #[must_use]
 pub fn compose_authoring_layers(
     course: &Course,
@@ -5690,9 +5716,11 @@ pub fn compose_authoring_layers_with_override(
     let mut items = Vec::new();
     let focused_layer = focus_layer.and_then(|id| slide.layer(id));
     let has_focus_layer = focused_layer.is_some();
+    let editing_dialog = focused_layer.is_some_and(coursecraft_course::Layer::is_dialog);
     let hide_base = !show_base || focused_layer.is_some_and(|layer| layer.hide_base_objects);
-    // With the base hidden there is nothing to dim; masters stay.
-    let dim_base = has_focus_layer && dim_others && !hide_base;
+    // With the base hidden there is nothing to dim; masters stay. Editing a
+    // dialog layer always dims what is not on it, whether or not `dim_others` is set.
+    let dim_base = has_focus_layer && (dim_others || editing_dialog) && !hide_base;
     let theme = Some(ov.theme.unwrap_or(&course.theme));
 
     // 1. The slide's gradient or picture background, then the master objects, under
@@ -5786,13 +5814,49 @@ pub fn compose_authoring_layers_with_override(
         );
     }
 
-    // 3. Layers in authored order, with the focused layer taking hits.
-    for layer in &slide.layers {
-        let is_focused = focused_layer.is_some_and(|focused| focused.id == layer.id);
-        let is_extra =
-            has_focus_layer && !is_focused && extra_layers.iter().any(|id| id == &layer.id);
-        if !is_focused && !is_extra {
-            continue;
+    // 3. Layers in authored order, with the focused layer taking hits. While
+    // editing a dialog layer every extra layer draws under the scrim (dimmed and
+    // taking no hits), even one authored above the dialog layer.
+    let layer_order: Vec<(&coursecraft_course::Layer, bool, bool)> = if editing_dialog {
+        let focused: Vec<_> = focused_layer
+            .iter()
+            .map(|layer| (*layer, true, false))
+            .collect();
+        let extras: Vec<_> = slide
+            .layers
+            .iter()
+            .filter_map(|layer| {
+                let is_focused = focused_layer.is_some_and(|focused| focused.id == layer.id);
+                (has_focus_layer && !is_focused && extra_layers.iter().any(|id| id == &layer.id))
+                    .then_some((layer, false, true))
+            })
+            .collect();
+        extras.into_iter().chain(focused).collect()
+    } else {
+        slide
+            .layers
+            .iter()
+            .filter_map(|layer| {
+                let is_focused = focused_layer.is_some_and(|focused| focused.id == layer.id);
+                let is_extra =
+                    has_focus_layer && !is_focused && extra_layers.iter().any(|id| id == &layer.id);
+                (is_focused || is_extra).then_some((layer, is_focused, is_extra))
+            })
+            .collect()
+    };
+    for (layer, is_focused, is_extra) in layer_order {
+        if is_focused && editing_dialog {
+            let (slide_w, slide_h) =
+                finite_slide(course.slide_size.w as f32, course.slide_size.h as f32);
+            push_item(
+                &mut items,
+                Hit::None,
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(slide_w, slide_h)),
+                Visual::DialogScrim {
+                    color: crate::chrome::dialog_scrim_color(&course.theme.player),
+                },
+                false,
+            );
         }
         for obj in &layer.objects {
             let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);

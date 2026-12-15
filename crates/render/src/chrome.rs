@@ -12,6 +12,22 @@ pub const DEFAULT_BAR_COLOR: egui::Color32 = egui::Color32::from_rgb(0x1B, 0x1B,
 /// Default text colour of the player control strip (#FFFFFF).
 pub const DEFAULT_BAR_TEXT_COLOR: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xFF, 0xFF);
 
+/// Translucent scrim drawn under the top dialog layer, matching the player chrome.
+///
+/// Light chrome uses a slate veil (`rgba(15, 23, 42, 0.45)`); dark chrome uses
+/// black at 60% (`rgba(0, 0, 0, 0.60)`).
+#[must_use]
+pub fn dialog_scrim_color(theme: &coursecraft_course::PlayerTheme) -> egui::Color32 {
+    match theme.mode {
+        coursecraft_course::ChromeMode::Light => {
+            egui::Color32::from_rgba_unmultiplied(0x0F, 0x17, 0x2A, 0x73)
+        }
+        coursecraft_course::ChromeMode::Dark => {
+            egui::Color32::from_rgba_unmultiplied(0x00, 0x00, 0x00, 0x99)
+        }
+    }
+}
+
 /// Whether the current slide's clock has reached its end.
 #[must_use]
 pub fn at_slide_end(player: &Player<'_>) -> bool {

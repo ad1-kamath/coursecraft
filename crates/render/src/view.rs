@@ -199,6 +199,9 @@ pub fn hit_test(items: &[DrawItem], slide_pos: Pos2) -> Option<Hit> {
         if item.opacity <= 0.0 {
             continue;
         }
+        if matches!(item.visual, Visual::DialogScrim { .. }) && item.opacity > 0.0 {
+            return None;
+        }
         if let Some(link) = crate::compose::item_link_at(item, slide_pos)
             && let Hit::Object(object) = &item.hit
         {
@@ -1013,6 +1016,9 @@ fn panel_at(items: &[DrawItem], slide_pos: Pos2) -> Option<(String, f32, f32, f3
         return None;
     }
     for item in items.iter().rev() {
+        if matches!(item.visual, Visual::DialogScrim { .. }) && item.opacity > 0.0 {
+            return None;
+        }
         let Visual::ScrollPanel {
             content_height,
             offset,
@@ -1282,7 +1288,7 @@ fn open_draggable_specs(player: &Player<'_>) -> Vec<(String, Vec<String>)> {
         if let Some(layer) = slide.layers.iter().find(|l| &l.id == layer_id) {
             for object in &layer.objects {
                 if let Some(drag) = &object.drag
-                    && !is_object_disabled_or_hidden(player, &object.id)
+                    && !blocked(&object.id)
                 {
                     specs.push((object.id.clone(), drag.targets.clone()));
                 }
@@ -2267,19 +2273,20 @@ fn has_click_trigger(triggers: &[coursecraft_course::Trigger], id: &str) -> bool
     })
 }
 
-/// Whether a visible `prevent_base_clicks` layer blocks `id`, a base or master object.
-fn blocked_by_modal_layer(player: &Player<'_>, id: &str) -> bool {
+/// Whether an open dialog layer or a visible `prevent_base_clicks` layer blocks
+/// input on the owning layer of `id`.
+pub(crate) fn blocked_by_modal_layer(player: &Player<'_>, id: &str) -> bool {
     let Some(slide) = player.current_slide() else {
         return false;
     };
-    if slide.object(id).is_some_and(|(_, layer)| layer.is_some()) {
-        return false;
-    }
-    player
-        .state()
-        .visible_layers
-        .iter()
-        .any(|lid| slide.layer(lid).is_some_and(|l| l.prevent_base_clicks))
+    let layer_id = if let Some((_, layer_id)) = slide.object(id) {
+        layer_id
+    } else if let Some((_, layer_id)) = slide.interactive_group(id) {
+        layer_id
+    } else {
+        None
+    };
+    player.layer_input_blocked(layer_id)
 }
 
 fn is_zoomable_picture(obj: &coursecraft_course::Object) -> bool {
@@ -2290,7 +2297,7 @@ fn is_zoomable_picture(obj: &coursecraft_course::Object) -> bool {
         )
 }
 
-fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
+pub(crate) fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
     let Some(slide) = player.current_slide() else {
         return false;
     };
@@ -2298,45 +2305,34 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
         if is_object_disabled_or_hidden(player, id) {
             return false;
         }
-        if let Some(layer_id) = owner {
-            if !player
+        if let Some(layer_id) = owner
+            && !player
                 .state()
                 .visible_layers
                 .iter()
                 .any(|lid| lid == layer_id)
-            {
-                return false;
-            }
-        } else if player
-            .state()
-            .visible_layers
-            .iter()
-            .any(|lid| slide.layer(lid).is_some_and(|l| l.prevent_base_clicks))
         {
+            return false;
+        }
+        if player.layer_input_blocked(owner) {
             return false;
         }
         return true;
     }
     let masters = player.course().slide_masters(slide);
-    let (obj, on_base) = if let Some((obj, layer_id)) = slide.object(id) {
-        (obj, layer_id.is_none())
+    let (obj, owner) = if let Some((obj, layer_id)) = slide.object(id) {
+        (obj, layer_id)
     } else if let Some(obj) = masters
         .iter()
         .rev()
         .find_map(|m| m.objects.iter().find(|o| o.id == id))
     {
-        (obj, true)
+        (obj, None)
     } else {
         return false;
     };
 
-    if on_base
-        && player
-            .state()
-            .visible_layers
-            .iter()
-            .any(|lid| slide.layer(lid).is_some_and(|l| l.prevent_base_clicks))
-    {
+    if player.layer_input_blocked(owner) {
         return false;
     }
 
@@ -2740,10 +2736,11 @@ fn blank_live_widget_text<'a>(
     std::borrow::Cow::Owned(out)
 }
 
-/// Whether `item`'s live widget must not be drawn: a modal layer (`prevent_base_clicks`)
-/// blocks the base slide, or a visible layer object overlaps it and would sit under the
-/// widget. The painter then draws the item's own text, below the layer.
-fn widget_inert(player: &Player<'_>, items: &[DrawItem], item: &DrawItem) -> bool {
+/// Whether `item`'s live widget must not be drawn: an open dialog layer blocks every
+/// widget outside the top dialog layer, a `prevent_base_clicks` layer blocks the base
+/// slide, or a visible layer object overlaps it and would sit under the widget. The
+/// painter then draws the item's own text, below the layer.
+pub(crate) fn widget_inert(player: &Player<'_>, items: &[DrawItem], item: &DrawItem) -> bool {
     if !matches!(
         item.visual,
         Visual::FillIn { .. } | Visual::MatchRow { .. } | Visual::TextEntry { .. }
@@ -2757,12 +2754,19 @@ fn widget_inert(player: &Player<'_>, items: &[DrawItem], item: &DrawItem) -> boo
         Hit::Object(id) => slide.object(id).is_some_and(|(_, layer)| layer.is_some()),
         _ => false,
     };
+    if let Some(dialog_id) = player.active_dialog_layer_id() {
+        let on_dialog = matches!(&item.hit, Hit::Object(id) if slide
+            .object(id)
+            .and_then(|(_, layer)| layer)
+            .is_some_and(|layer| layer == dialog_id));
+        return !on_dialog;
+    }
     if !on_layer(&item.hit)
         && player
             .state()
             .visible_layers
             .iter()
-            .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))
+            .any(|l| slide.layer(l).is_some_and(|l| l.prevents_base_clicks()))
     {
         return true;
     }
