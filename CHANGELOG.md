@@ -4,6 +4,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+**Groups**
+- **Regroup** (`Arrange › Regroup`, the canvas right-click menu, and the contextual Arrange and Align ribbon group) puts ungrouped objects back into their former group in one undo step, even when only one surviving former member is selected.
+
 **States**
 - Fixes: changing the wording of a state in the States panel, Format inspector, or on the canvas now keeps its text formatting (bold, italic, underline, colour, font and size), including in older courses that stored plain state text without runs.
 - **Edit state** now works on `Normal` as well as custom states, and clicking another state card or adding a new state while in Edit-State Mode switches to editing that state without leaving the mode.

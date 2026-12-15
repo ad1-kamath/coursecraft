@@ -112,7 +112,7 @@ Counted from the tables below; recount when a row changes.
 | Outline, joins | `object.update` | ✅ | — |
 | Quick styles / shape styles | `object.apply_style` | ✅ | — |
 | Shadow, glow | `object.set_shadow`, `object.set_glow` | ✅ | — |
-| Arrange, group, interactive button groups, align, distribute, match size | `object.*`, `group.set_interactive`, `group.update` (Home › Arrange, contextual Arrange and Align, Format inspector, Timeline Button pill) | ✅ | — |
+| Arrange, group, regroup, interactive button groups, align, distribute, match size | `object.*`, `object.regroup`, `group.set_interactive`, `group.update` (Home › Arrange, contextual Arrange and Align, Format inspector, Timeline Button pill) | ✅ | — |
 | Rotate, flip | `object.set_rotation`, `object.flip` | ✅ | — |
 | X, Y, width, height | `object.update` | ✅ | — |
 | Smart guides, grid, guides, rulers | `snap.rs`, `rulers.rs`; the Grid and Guides panel (`grid_panel.rs`) sets the grid spacing and lists the guides | ✅ | — |

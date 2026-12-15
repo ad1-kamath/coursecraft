@@ -526,6 +526,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "ctx.ungroup",
         "Break the selected group back into individual objects.",
     ),
+    (
+        "ctx.regroup",
+        "Put ungrouped objects back into their former group.",
+    ),
     ("ctx.rotate", "Rotate or flip the selected objects."),
     (
         "ctx.x",

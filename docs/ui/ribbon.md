@@ -178,7 +178,7 @@ Shown when the Course Map view tab is active.
 | | Wrap Text | S | `text.set_paragraph` `{wrap}` | ✅ | CourseCraft extra; turning Wrap on converts point text to fixed-width area text |
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |
 | | ↘ Paragraph | — | `UiAction::PanelAt(Text, Paragraph)` | ✅ | opens the Text settings panel at Paragraph |
-| Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
+| Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `object.regroup`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Regroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
 | | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens the Shape Style panel at Outline |

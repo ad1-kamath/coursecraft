@@ -2816,6 +2816,13 @@ const ARRANGE_AND_ALIGN: Group = Group {
             Small,
             Command("object.ungroup"),
         ),
+        item(
+            "ctx.regroup",
+            "Regroup",
+            Icon::SquaresFour,
+            Small,
+            Command("object.regroup"),
+        ),
         helped(
             item(
                 "ctx.group_button",

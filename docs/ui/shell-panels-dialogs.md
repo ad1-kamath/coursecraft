@@ -105,7 +105,7 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 |---|---|---|
 | Cut, Copy | `ui:edit.*` | ✅ |
 | Paste Options (3), Paste Special… | `object.paste` | ✅ |
-| Group ▸ Group / Ungroup | `object.group`, `object.ungroup` | ✅ |
+| Group ▸ Group / Ungroup / Regroup | `object.group`, `object.ungroup`, `object.regroup` | ✅ |
 | Bring to Front ▸ / Send to Back ▸ | `object.reorder` | ✅ |
 | Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
 | Drag and Drop ▸ | `object.set_drag` | ✅ |

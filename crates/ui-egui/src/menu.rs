@@ -402,6 +402,65 @@ pub(crate) fn can_ungroup(editor: &Editor) -> bool {
     })
 }
 
+/// Whether the current selection can be put back into its former group.
+///
+/// Every selected object must be ungrouped, share one `former_group` id on the
+/// same layer, and have at least two surviving ungrouped former members on that
+/// layer.
+#[must_use]
+pub(crate) fn can_regroup(editor: &Editor) -> bool {
+    if editor.is_editing_custom_state() || editor.selection.slide.is_empty() {
+        return false;
+    }
+    let ids = editor.selection.ids();
+    if ids.is_empty() {
+        return false;
+    }
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return false;
+    };
+    let mut layer: Option<Option<&str>> = None;
+    let mut former_id: Option<&str> = None;
+    for id in &ids {
+        let Some((object, owner)) = slide.object(id) else {
+            return false;
+        };
+        if object.group.is_some() {
+            return false;
+        }
+        let Some(fg) = object.former_group.as_deref() else {
+            return false;
+        };
+        match (layer, former_id) {
+            (None, None) => {
+                layer = Some(owner);
+                former_id = Some(fg);
+            }
+            (Some(expected_layer), Some(expected_fg)) => {
+                if owner != expected_layer || fg != expected_fg {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    let (Some(layer), Some(former_id)) = (layer, former_id) else {
+        return false;
+    };
+    let layer_objects = match layer {
+        Some(lid) => slide
+            .layer(lid)
+            .map(|l| l.objects.as_slice())
+            .unwrap_or(&[]),
+        None => slide.objects.as_slice(),
+    };
+    layer_objects
+        .iter()
+        .filter(|o| o.group.is_none() && o.former_group.as_deref() == Some(former_id))
+        .count()
+        >= 2
+}
+
 /// Build parameters for the given command id from the current editor selection.
 ///
 /// Returns `None` if the command has no adapter, or if the current selection is invalid
@@ -542,6 +601,15 @@ pub fn adapter(editor: &Editor, id: &str) -> Option<Json> {
                 "objects": editor.selection.ids(),
             }))
         }
+        "object.regroup" => {
+            if !can_regroup(editor) {
+                return None;
+            }
+            Some(serde_json::json!({
+                "slide": editor.selection.slide,
+                "objects": editor.selection.ids(),
+            }))
+        }
         "group.set_interactive" => {
             if editor.is_editing_custom_state() {
                 return None;
@@ -640,6 +708,15 @@ pub fn adapter_reason(editor: &Editor, id: &str) -> &'static str {
                 "This object isn't in a group"
             } else {
                 ""
+            }
+        }
+        "object.regroup" => {
+            if editor.is_editing_custom_state() {
+                crate::STATE_LOCK_TOOLTIP
+            } else if editor.selection.object.is_none() {
+                "Select an object first"
+            } else {
+                "Select a former group member with at least one other former member on this layer"
             }
         }
         "group.set_interactive" => {
@@ -1979,6 +2056,25 @@ fn render_group_ungroup_items(editor: &mut Editor, ui: &mut Ui, shortcuts: bool)
     {
         if let Some(params) = ungroup_params {
             editor.run("object.ungroup", params);
+        }
+        ui.close();
+    }
+
+    let regroup_params = adapter(editor, "object.regroup");
+    let regroup_sc = shortcuts
+        .then(|| shortcut_for_command("object.regroup"))
+        .flatten();
+    if menu_button(
+        ui,
+        tl!("Regroup"),
+        regroup_sc,
+        regroup_params.is_some(),
+        Some(tl!(adapter_reason(editor, "object.regroup"))),
+    )
+    .clicked()
+    {
+        if let Some(params) = regroup_params {
+            editor.run("object.regroup", params);
         }
         ui.close();
     }
