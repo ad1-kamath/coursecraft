@@ -3083,6 +3083,7 @@ fn describe_covers_all_action_and_event_variants() {
         (
             CourseEvent::HoverStart {
                 object: "btn-start".into(),
+                restore_on_end: false,
             },
             "the user hovers over btn-start",
         ),

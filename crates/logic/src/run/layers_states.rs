@@ -56,9 +56,15 @@ impl<'c> Player<'c> {
                     .map(|g| (g.id.clone(), slide.group_start_state(g).to_owned())),
             )
             .collect();
+        let mut changed = Vec::new();
         let states = self.st.object_states.entry(slide.id.clone()).or_default();
         for (id, state) in initial {
-            states.insert(id, state);
+            if states.insert(id.clone(), state.clone()).as_deref() != Some(state.as_str()) {
+                changed.push(id);
+            }
+        }
+        for id in changed {
+            self.invalidate_hover_restore(&id);
         }
     }
 
@@ -240,12 +246,15 @@ impl<'c> Player<'c> {
                     .map(|(o, _)| o.clone())
                     .collect();
                 reset.sort();
-                for object in reset {
+                for object in reset.iter().cloned() {
                     states.insert(object.clone(), "normal".to_owned());
                     out.push(Effect::StateChanged {
                         object,
                         state: "normal".to_owned(),
                     });
+                }
+                for object in reset {
+                    self.invalidate_hover_restore(&object);
                 }
             }
         }
@@ -294,6 +303,7 @@ impl<'c> Player<'c> {
                 return;
             }
             states.insert(group_id.clone(), state.to_owned());
+            self.invalidate_hover_restore(&group_id);
             self.clear_stale_marker(out);
             out.push(Effect::StateChanged {
                 object: group_id.clone(),
@@ -321,6 +331,7 @@ impl<'c> Player<'c> {
             return;
         }
         states.insert(object.to_owned(), state.to_owned());
+        self.invalidate_hover_restore(object);
         self.clear_stale_marker(out);
         out.push(Effect::StateChanged {
             object: object.to_owned(),

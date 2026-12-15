@@ -33,6 +33,7 @@ fn events() -> Vec<Event> {
         },
         Event::HoverStart {
             object: "title".into(),
+            restore_on_end: false,
         },
         Event::HoverEnd {
             object: "title".into(),

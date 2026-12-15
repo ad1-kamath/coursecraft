@@ -60,6 +60,10 @@ pub enum Event {
     },
     HoverStart {
         object: String,
+        /// Restore any object state changed by this trigger when hover ends,
+        /// unless something else changed that object's state in the meantime.
+        #[serde(default, skip_serializing_if = "is_false")]
+        restore_on_end: bool,
     },
     HoverEnd {
         object: String,
@@ -136,7 +140,7 @@ impl Event {
     pub fn subject_object(&self) -> Option<&str> {
         match self {
             Self::Click { object }
-            | Self::HoverStart { object }
+            | Self::HoverStart { object, .. }
             | Self::HoverEnd { object }
             | Self::StateChanges { object, .. }
             | Self::MediaEnds { object }

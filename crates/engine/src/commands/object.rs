@@ -1173,7 +1173,7 @@ fn cleanup_empty_groups_and_triggers(s: &mut Session, sid: &str) -> Result<usize
 fn event_references_target(event: &Event, target_id: &str) -> bool {
     match event {
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::StateChanges { object, .. }
         | Event::MediaEnds { object }

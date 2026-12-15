@@ -11,7 +11,8 @@ fn m94_t1_subject_object_matches_expected_events() {
     );
     assert_eq!(
         Event::HoverStart {
-            object: "card-1".into()
+            object: "card-1".into(),
+            restore_on_end: false,
         }
         .subject_object(),
         Some("card-1")

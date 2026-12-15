@@ -247,7 +247,7 @@ impl Clipboard {
 fn event_object_ref(event: &Event) -> Option<&str> {
     match event {
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MediaEnds { object }
         | Event::MarkerOpened { object }

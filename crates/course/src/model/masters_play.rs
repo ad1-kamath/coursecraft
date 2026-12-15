@@ -60,7 +60,7 @@ fn collect_condition<'a>(c: &'a Condition, out: &mut BTreeSet<&'a str>) {
 fn collect_trigger_refs<'a>(t: &'a Trigger, out: &mut BTreeSet<&'a str>) {
     match &t.when {
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::StateChanges { object, .. }
         | Event::MediaEnds { object }
@@ -157,7 +157,7 @@ fn rename_condition(c: &mut Condition, map: &BTreeMap<String, String>) {
 pub(crate) fn rename_trigger_refs(t: &mut Trigger, map: &BTreeMap<String, String>) {
     match &mut t.when {
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::StateChanges { object, .. }
         | Event::MediaEnds { object }

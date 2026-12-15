@@ -641,6 +641,7 @@ fn d1_4_bug_d1_move_up_down_with_filter_and_selected_object_sort() {
         make_trig(
             CourseEvent::HoverStart {
                 object: "shape-1".to_owned(),
+                restore_on_end: false,
             },
             Action::HideLayer {
                 layer: Some("l1".to_owned()),
@@ -663,6 +664,7 @@ fn d1_4_bug_d1_move_up_down_with_filter_and_selected_object_sort() {
         make_trig(
             CourseEvent::HoverStart {
                 object: "btn-start".to_owned(),
+                restore_on_end: false,
             },
             Action::ExitCourse,
         ),

@@ -115,6 +115,8 @@ An object is clickable when all of these hold:
 
 **Hover.** `hover_start` / `hover_end` follow the same gates for `disabled` and `prevent_base_clicks`: a disabled object (or a disabled interactive group) and a base-layer object under a visible `prevent_base_clicks` layer swallow `HoverStart` / `HoverEnd` silently — no warning, no triggers, exactly like a click. The player view likewise emits no `HoverStart` for a base object under such a layer (a layer's own objects still hover), so base hover highlighting does not start there either.
 
+**Restore on hover end.** When a `hover_start` trigger has `restore_on_end: true`, any object or interactive group whose state that trigger's `change_state` action changed returns to the state it had when the hover began once `hover_end` arrives for that object, **unless** something else changed that target's state in the meantime (including an A -> B -> A change, which still cancels the restore). Pending restores clear on slide change and course restart. Because keyboard focus sends `hover_start` / `hover_end` under Hover parity, keyboard focus restores the same way.
+
 ### Built-in states after a click
 
 These run **after** the click's triggers, and only if those triggers left the object's state unchanged and stayed on the slide. **[verify]**

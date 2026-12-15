@@ -443,7 +443,8 @@ impl<'c> Player<'c> {
         if let Some(states) = self.st.object_states.get_mut(&slide_id)
             && states.get(&state_key).map(String::as_str) == Some("drag_over")
         {
-            states.insert(state_key, prev);
+            states.insert(state_key.clone(), prev);
+            self.invalidate_hover_restore(&state_key);
         }
     }
 

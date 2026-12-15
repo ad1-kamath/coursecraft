@@ -3799,7 +3799,7 @@ fn remap_event(event: &mut Event, r: &Remap<'_>) -> bool {
             None => true,
         },
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MarkerOpened { object }
         | Event::MarkerClosed { object } => remap_object(object, r),

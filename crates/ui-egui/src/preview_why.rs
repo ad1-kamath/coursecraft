@@ -57,7 +57,7 @@ pub struct WhyEntry {
 pub fn event_object_id(event: &Event) -> Option<String> {
     match event {
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::StateChanges { object, .. }
         | Event::MediaEnds { object }
@@ -312,7 +312,7 @@ fn format_input_heading(
         }
         Event::KeyPressed { key, .. } => translate_with("You pressed {key}.", &[("key", key)]),
         Event::Submit => tl!("You clicked Submit.").to_owned(),
-        Event::HoverStart { object } => {
+        Event::HoverStart { object, .. } => {
             let name = display_object_name(slide, object);
             translate_with("You hovered over {name}.", &[("name", &name)])
         }

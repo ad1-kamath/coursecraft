@@ -361,7 +361,7 @@ fn check_decorative_triggers(cx: &mut Ctx<'_>, slide: &Slide) {
     {
         let target = match &trigger.when {
             Event::Click { object }
-            | Event::HoverStart { object }
+            | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::KeyPressed {
                 object: Some(object),

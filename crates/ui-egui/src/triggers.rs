@@ -485,7 +485,7 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
         Event::Click { object } => {
             format!("the user clicks {}", target_display_name(slide, object))
         }
-        Event::HoverStart { object } => {
+        Event::HoverStart { object, .. } => {
             format!(
                 "the user hovers over {}",
                 target_display_name(slide, object)
@@ -1525,7 +1525,7 @@ impl TriggerFormState {
                 s.event_tag = EventKindTag::Click;
                 s.event_object = object.clone();
             }
-            Event::HoverStart { object } => {
+            Event::HoverStart { object, .. } => {
                 s.event_tag = EventKindTag::HoverStart;
                 s.event_object = object.clone();
             }
@@ -1823,6 +1823,7 @@ impl TriggerFormState {
             },
             EventKindTag::HoverStart => Event::HoverStart {
                 object: self.event_object.clone(),
+                restore_on_end: false,
             },
             EventKindTag::HoverEnd => Event::HoverEnd {
                 object: self.event_object.clone(),

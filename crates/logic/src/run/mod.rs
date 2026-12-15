@@ -256,7 +256,7 @@ impl<'c> Player<'c> {
                     }
                 }
                 Event::Click { object }
-                | Event::HoverStart { object }
+                | Event::HoverStart { object, .. }
                 | Event::HoverEnd { object } => {
                     pointer_trigger_objects.insert(object.as_str());
                 }
@@ -292,6 +292,7 @@ impl<'c> Player<'c> {
 /// Does a trigger's `when` match a fired event?
 fn matches(pattern: &Event, fired: &Event) -> bool {
     match (pattern, fired) {
+        (Event::HoverStart { object: a, .. }, Event::HoverStart { object: b, .. }) => a == b,
         (
             Event::StateChanges {
                 object: a,
@@ -579,12 +580,18 @@ impl<'c> Player<'c> {
                     }
                     let make_event = |target: String| {
                         if is_start {
-                            Event::HoverStart { object: target }
+                            Event::HoverStart {
+                                object: target,
+                                restore_on_end: false,
+                            }
                         } else {
                             Event::HoverEnd { object: target }
                         }
                     };
                     let has_hover_trigger = |target_id: &str| {
+                        if !is_start && self.hover_restores.contains_key(target_id) {
+                            return true;
+                        }
                         slide
                             .triggers
                             .iter()
@@ -592,9 +599,17 @@ impl<'c> Player<'c> {
                             .any(|t| {
                                 !t.disabled
                                     && if is_start {
-                                        matches!(&t.when, Event::HoverStart { object } if object == target_id)
+                                        matches!(&t.when, Event::HoverStart { object, .. } if object == target_id)
                                     } else {
-                                        matches!(&t.when, Event::HoverEnd { object } if object == target_id)
+                                        matches!(
+                                            &t.when,
+                                            Event::HoverEnd { object }
+                                                | Event::HoverStart {
+                                                    object,
+                                                    restore_on_end: true,
+                                                }
+                                            if object == target_id
+                                        )
                                     }
                             })
                     };
@@ -620,6 +635,7 @@ impl<'c> Player<'c> {
                     let event = if is_start {
                         Event::HoverStart {
                             object: object.clone(),
+                            restore_on_end: false,
                         }
                     } else {
                         Event::HoverEnd {
@@ -1420,7 +1436,61 @@ impl<'c> Player<'c> {
                 }
                 self.actions_left -= 1;
                 let before_effects = out.len();
+                let hover_restore_ctx = match (&fired.event, &t.when, &t.action) {
+                    (
+                        Event::HoverStart {
+                            object: hover_obj, ..
+                        },
+                        Event::HoverStart {
+                            restore_on_end: true,
+                            ..
+                        },
+                        Action::ChangeState {
+                            object: target_raw, ..
+                        },
+                    ) => {
+                        let target_id = self
+                            .slide()
+                            .and_then(|slide| {
+                                slide
+                                    .interactive_group(target_raw)
+                                    .or_else(|| slide.interactive_group_of_object(target_raw))
+                                    .map(|(g, _)| g.id.clone())
+                            })
+                            .unwrap_or_else(|| target_raw.clone());
+                        let state_before_act =
+                            self.object_state(&target_id).unwrap_or("normal").to_owned();
+                        let earliest_before = self
+                            .hover_restores
+                            .get(hover_obj)
+                            .and_then(|entries| entries.iter().find(|e| e.target == target_id))
+                            .map_or_else(|| state_before_act.clone(), |e| e.before.clone());
+                        Some((
+                            hover_obj.clone(),
+                            target_id,
+                            state_before_act,
+                            earliest_before,
+                        ))
+                    }
+                    _ => None,
+                };
                 self.act(&t.action, &fired.event, owner, q, out);
+                if let Some((hover_obj, target_id, state_before_act, earliest_before)) =
+                    hover_restore_ctx
+                    && self.st.epoch == fired.epoch
+                    && !self.st.exited
+                {
+                    let after = self.object_state(&target_id).unwrap_or("normal").to_owned();
+                    if state_before_act != after && earliest_before != after {
+                        self.hover_restores.entry(hover_obj).or_default().push(
+                            crate::HoverRestore {
+                                target: target_id,
+                                before: earliest_before,
+                                after,
+                            },
+                        );
+                    }
+                }
                 if let Some(traces) = trigger_traces.as_mut() {
                     traces.push(crate::TriggerTrace {
                         slide_id: slide_id.to_owned(),
@@ -1434,6 +1504,17 @@ impl<'c> Player<'c> {
                     if (self.st.epoch != fired.epoch || self.st.exited) && stopped_by.is_none() {
                         stopped_by = Some((owner.map(str::to_owned), idx));
                     }
+                }
+            }
+        }
+        if self.st.epoch == fired.epoch
+            && !self.st.exited
+            && let Event::HoverEnd { object } = &fired.event
+            && let Some(entries) = self.hover_restores.remove(object)
+        {
+            for entry in entries {
+                if self.object_state(&entry.target) == Some(entry.after.as_str()) {
+                    self.set_state(&entry.target, &entry.before, q, out);
                 }
             }
         }

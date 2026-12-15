@@ -3439,6 +3439,7 @@ fn motion_path_pausing_and_timeline_end_and_reset() {
         action: Action::ResumeTimeline { timeline: None },
         when: Event::HoverStart {
             object: "title".into(),
+            restore_on_end: false,
         },
         condition: None,
         disabled: false,
@@ -13423,6 +13424,7 @@ fn gb_03_course() -> Course {
                 },
                 when: Event::HoverStart {
                     object: "g-btn".into(),
+                    restore_on_end: false,
                 },
                 condition: None,
                 disabled: false,
@@ -13447,6 +13449,7 @@ fn gb_03_course() -> Course {
                 },
                 when: Event::HoverStart {
                     object: "m-bg".into(),
+                    restore_on_end: false,
                 },
                 condition: None,
                 disabled: false,

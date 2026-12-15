@@ -61,6 +61,7 @@ impl Player<'_> {
             ..PlayerState::default()
         };
         self.entered = false;
+        self.hover_restores.clear();
         q.clear();
         // 4. Enter the start slide as at launch.
         self.enter_slide_inner(start, false, q, out);

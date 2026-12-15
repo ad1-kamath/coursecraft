@@ -8981,6 +8981,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         slide.triggers.push(Trigger {
             when: Event::HoverStart {
                 object: "g-plain-rec".into(),
+                restore_on_end: false,
             },
             action: crate::Action::ChangeState {
                 object: "g-inter".into(),
@@ -9242,6 +9243,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
         Trigger {
             when: Event::HoverStart {
                 object: "g-btn".into(),
+                restore_on_end: false,
             },
             action: crate::Action::PauseTimeline { timeline: None },
             condition: None,

@@ -188,6 +188,7 @@ impl<'c> Player<'c> {
         self.st.finished_paths.clear();
         self.st.object_positions.clear();
         self.st.intersecting_pairs.clear();
+        self.hover_restores.clear();
         if slide.revisit == RevisitMode::Reset {
             // Reset also forgets any saved layer clocks for this slide.
             self.st.saved_slides.remove(&slide.id);
@@ -505,6 +506,7 @@ impl<'c> Player<'c> {
         self.st.finished_paths.clear();
         self.st.object_positions.clear();
         self.st.intersecting_pairs.clear();
+        self.hover_restores.clear();
         self.st.media_playback.clear();
         self.st.media_clocks.clear();
         self.st.media_pending_seek.clear();

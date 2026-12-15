@@ -1350,6 +1350,13 @@ enum SlideLoc {
     Bank(usize, usize),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HoverRestore {
+    pub(crate) target: String,
+    pub(crate) before: String,
+    pub(crate) after: String,
+}
+
 /// A running course.
 pub struct Player<'c> {
     course: &'c Course,
@@ -1374,6 +1381,9 @@ pub struct Player<'c> {
     actions_left: usize,
     /// Whether the action cap already warned for the current input.
     actions_warned: bool,
+    /// Pending state restores for `HoverStart { restore_on_end: true }` triggers,
+    /// keyed by the hovered object/group id. Cleared on slide change and restart.
+    hover_restores: BTreeMap<String, Vec<HoverRestore>>,
 }
 
 impl<'c> Player<'c> {
@@ -1492,6 +1502,7 @@ impl<'c> Player<'c> {
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
+            hover_restores: BTreeMap::new(),
         };
         p.refresh_slide_cache();
         Ok(p)
@@ -1523,6 +1534,7 @@ impl<'c> Player<'c> {
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
+            hover_restores: BTreeMap::new(),
         };
         p.refresh_slide_cache();
         p
@@ -1655,6 +1667,7 @@ impl<'c> Player<'c> {
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
+            hover_restores: BTreeMap::new(),
         };
         // Saved states can list visible layers in a different order. Put them back
         // into `slide.layers` order (back to front), dropping nothing.
@@ -2386,6 +2399,13 @@ impl<'c> Player<'c> {
         self.current_slide()
             .map(|slide| slide.group_members(group_id))
             .unwrap_or_default()
+    }
+
+    pub(crate) fn invalidate_hover_restore(&mut self, target: &str) {
+        self.hover_restores.retain(|_, entries| {
+            entries.retain(|entry| entry.target != target);
+            !entries.is_empty()
+        });
     }
 
     #[must_use]
@@ -3587,6 +3607,8 @@ mod m91_t2_tests;
 mod m92_video_controls_tests;
 #[cfg(test)]
 mod m92b_motion_tests;
+#[cfg(test)]
+mod m94_t2_hover_restore_tests;
 #[cfg(test)]
 mod m96_drag_over_tests;
 #[cfg(test)]

@@ -479,7 +479,7 @@ fn event_reachable_while_modal(event: &Event, layer: &Layer) -> bool {
         | Event::StateChanges { .. }
         | Event::AnimationCompletes { .. } => true,
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MarkerOpened { object }
         | Event::MarkerClosed { object }
@@ -859,6 +859,9 @@ impl PartialEq for EventKey<'_> {
                     object: o2,
                 },
             ) => k1.eq_ignore_ascii_case(k2) && o1 == o2,
+            (Event::HoverStart { object: o1, .. }, Event::HoverStart { object: o2, .. }) => {
+                o1 == o2
+            }
             (
                 Event::ObjectsIntersect { a: a1, b: b1 },
                 Event::ObjectsIntersect { a: a2, b: b2 },
@@ -885,7 +888,7 @@ impl Hash for EventKey<'_> {
                 cue.hash(state);
             }
             Event::Click { object }
-            | Event::HoverStart { object }
+            | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::MediaEnds { object }
             | Event::MarkerOpened { object }

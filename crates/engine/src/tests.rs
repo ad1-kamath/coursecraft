@@ -5147,7 +5147,10 @@ fn object_paste_rewrites_every_object_reference() {
         }),
         coursecraft_course::Trigger {
             action: coursecraft_course::Action::PlayMedia { object: id.clone() },
-            when: coursecraft_course::Event::HoverStart { object: id.clone() },
+            when: coursecraft_course::Event::HoverStart {
+                object: id.clone(),
+                restore_on_end: false,
+            },
             condition: None,
             disabled: false,
         },
