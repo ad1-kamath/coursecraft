@@ -40,7 +40,7 @@ pub fn object_name(slide: &Slide, obj_id: &str) -> String {
 }
 
 /// Every object on the slide, base layer first then layers in authored order.
-fn all_objects(slide: &Slide) -> Vec<&coursecraft_course::Object> {
+pub(crate) fn all_objects(slide: &Slide) -> Vec<&coursecraft_course::Object> {
     slide
         .objects
         .iter()
@@ -48,7 +48,7 @@ fn all_objects(slide: &Slide) -> Vec<&coursecraft_course::Object> {
         .collect()
 }
 
-fn is_media_object(obj: &coursecraft_course::Object) -> bool {
+pub(crate) fn is_media_object(obj: &coursecraft_course::Object) -> bool {
     matches!(
         obj.kind,
         coursecraft_course::ObjectKind::Audio { .. }
@@ -77,7 +77,7 @@ fn is_valid_media_target(slide: &Slide, course: &Course, id: &str) -> bool {
             .any(|obj| obj.id == id && is_media_object(obj))
 }
 
-fn is_marker_object(obj: &coursecraft_course::Object) -> bool {
+pub(crate) fn is_marker_object(obj: &coursecraft_course::Object) -> bool {
     matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
 }
 
@@ -94,7 +94,7 @@ fn is_valid_marker_target(slide: &Slide, id: &str) -> bool {
         .any(|obj| obj.id == id && is_marker_object(obj))
 }
 
-fn slide_timer_remaining_vars(slide: &Slide) -> Vec<String> {
+pub(crate) fn slide_timer_remaining_vars(slide: &Slide) -> Vec<String> {
     all_objects(slide)
         .into_iter()
         .filter(|obj| matches!(obj.kind, coursecraft_course::ObjectKind::Timer { .. }))
@@ -102,7 +102,7 @@ fn slide_timer_remaining_vars(slide: &Slide) -> Vec<String> {
         .collect()
 }
 
-fn resolve_var_kind(var_name: &str, slide: &Slide, course: &Course) -> ValueKind {
+pub(crate) fn resolve_var_kind(var_name: &str, slide: &Slide, course: &Course) -> ValueKind {
     coursecraft_course::builtin_variable_kind(var_name)
         .or_else(|| {
             slide_timer_remaining_vars(slide)
@@ -115,7 +115,7 @@ fn resolve_var_kind(var_name: &str, slide: &Slide, course: &Course) -> ValueKind
 }
 
 /// Every interactive group on the slide, base layer first then layers in authored order.
-fn all_interactive_groups(slide: &Slide) -> Vec<&coursecraft_course::Group> {
+pub(crate) fn all_interactive_groups(slide: &Slide) -> Vec<&coursecraft_course::Group> {
     slide
         .groups
         .iter()
@@ -145,7 +145,7 @@ pub(crate) fn default_trigger_target(
 }
 
 /// States available for a trigger target (object or interactive group).
-fn available_states_for_target(slide: &Slide, target_id: &str) -> Vec<String> {
+pub(crate) fn available_states_for_target(slide: &Slide, target_id: &str) -> Vec<String> {
     if slide.interactive_group(target_id).is_some() {
         let mut states = vec![
             "normal".to_owned(),
@@ -177,7 +177,7 @@ fn available_states_for_target(slide: &Slide, target_id: &str) -> Vec<String> {
 
 /// Display name used inside readable trigger descriptions: uses `object_label`
 /// for interactive groups so button groups stay distinct from plain objects.
-fn target_display_name(slide: &Slide, target_id: &str) -> String {
+pub(crate) fn target_display_name(slide: &Slide, target_id: &str) -> String {
     if slide.interactive_group(target_id).is_some() {
         object_label(slide, target_id)
     } else {
@@ -257,7 +257,7 @@ fn timeline_name(slide: &Slide, timeline: &Option<coursecraft_course::TimelineTa
     }
 }
 
-fn media_object_name(slide: &Slide, obj_id: &str) -> String {
+pub(crate) fn media_object_name(slide: &Slide, obj_id: &str) -> String {
     if obj_id == BACKGROUND_AUDIO_ID {
         "background audio".to_owned()
     } else {
@@ -275,7 +275,7 @@ pub fn slide_label(course: &Course, slide_id: &str) -> String {
 }
 
 /// Display title of a slide, falling back to `slide_id` if missing or blank.
-fn slide_title_or_id(course: &Course, slide_id: &str) -> String {
+pub(crate) fn slide_title_or_id(course: &Course, slide_id: &str) -> String {
     match course.slide(slide_id) {
         Some(sl) if !sl.title.trim().is_empty() => sl.title.clone(),
         _ => slide_id.to_owned(),
@@ -283,7 +283,7 @@ fn slide_title_or_id(course: &Course, slide_id: &str) -> String {
 }
 
 /// Display title of a scene, falling back to `scene_id` if missing or blank.
-fn scene_title_or_id(course: &Course, scene_id: &str) -> String {
+pub(crate) fn scene_title_or_id(course: &Course, scene_id: &str) -> String {
     course
         .scenes
         .iter()
@@ -711,6 +711,10 @@ pub struct TriggersState {
     pub(crate) focused_row_id: Option<egui::Id>,
     /// Active pointer drag state for reordering triggers in the Triggers list.
     pub active_row_drag: Option<TriggerRowDrag>,
+    /// Open anchored inline value picker in the Triggers list (M95 T3).
+    pub inline_picker: Option<crate::triggers_inline::InlinePickerState>,
+    /// Clickable inline value token rects from the last frame (`(trigger_idx, slot_index)`).
+    pub inline_token_rects: std::collections::HashMap<(usize, usize), egui::Rect>,
 }
 
 /// Active pointer drag state for reordering triggers in the Triggers list.
@@ -2536,6 +2540,10 @@ pub fn show_triggers_tab(
         editor_ui.triggers.row_rects.clear();
         editor_ui.triggers.row_ids.clear();
         editor_ui.triggers.last_display_order.clear();
+        editor_ui.triggers.inline_token_rects.clear();
+        if editor_ui.trigger_form.is_some() {
+            editor_ui.triggers.inline_picker = None;
+        }
         if editor_ui.trigger_form.is_some()
             || (editor_ui.triggers.active_row_drag.is_some()
                 && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
@@ -3182,18 +3190,32 @@ pub fn show_triggers_tab(
                                 } else {
                                     ui.available_width().max(80.0)
                                 };
+                                let mut open_editor_for_row = false;
+                                let desc_max_w = if trig.disabled {
+                                    (text_max_w - 32.0).max(60.0)
+                                } else {
+                                    text_max_w
+                                };
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(text_max_w, TRIGGER_ROW_HEIGHT),
                                     egui::Layout::left_to_right(egui::Align::Center),
                                     |ui| {
+                                        crate::triggers_inline::render_trigger_description(
+                                            ui,
+                                            &mut editor_ui.triggers,
+                                            &owner_key,
+                                            idx,
+                                            trig,
+                                            slide,
+                                            &session.course,
+                                            &desc,
+                                            desc_max_w,
+                                            form_open,
+                                            drag_moved_now,
+                                            &p,
+                                            &mut open_editor_for_row,
+                                        );
                                         if trig.disabled {
-                                            ui.add(
-                                                egui::Label::new(
-                                                    RichText::new(&desc).color(p.text_tertiary),
-                                                )
-                                                .truncate()
-                                                .selectable(false),
-                                            );
                                             ui.add(
                                                 egui::Label::new(
                                                     coursecraft_render::small(tl!("Off"))
@@ -3201,15 +3223,19 @@ pub fn show_triggers_tab(
                                                 )
                                                 .selectable(false),
                                             );
-                                        } else {
-                                            ui.add(
-                                                egui::Label::new(RichText::new(&desc).strong())
-                                                    .truncate()
-                                                    .selectable(false),
-                                            );
                                         }
                                     },
                                 );
+                                if open_editor_for_row {
+                                    new_active_row = Some(idx);
+                                    editor_ui.trigger_form = Some(TriggerFormState::from_existing(
+                                        idx,
+                                        trig,
+                                        slide,
+                                        selected_layer.as_deref(),
+                                        &session.course,
+                                    ));
+                                }
 
                                 if !show_actions {
                                     return;
@@ -3374,6 +3400,16 @@ pub fn show_triggers_tab(
         ) {
             pending_move_batch = Some(batch);
         }
+        crate::triggers_inline::show_inline_picker(
+            ui.ctx(),
+            &mut editor_ui.triggers,
+            &owner_key,
+            slide,
+            &session.course,
+            triggers,
+            selected_layer.as_deref(),
+            actions,
+        );
         if ui.input(|i| i.pointer.primary_pressed())
             && ui
                 .input(|i| i.pointer.interact_pos())
@@ -3459,7 +3495,7 @@ fn trigger_list_path_prefix(
 }
 
 /// Parameters for `trigger.add` (with `insert_at`) or `trigger.update` (with `index`).
-fn trigger_params(
+pub(crate) fn trigger_params(
     slide: &str,
     layer: Option<&str>,
     trigger: &Trigger,

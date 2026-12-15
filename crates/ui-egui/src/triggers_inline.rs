@@ -1,0 +1,1509 @@
+//! Inline value editing in the Triggers panel list (M95 T3).
+//!
+//! Renders each trigger row's description as a single `LayoutJob` so existing
+//! `find_text` queries match verbatim, while making each value token clickable
+//! to open an anchored inline picker that dispatches `trigger.update` in one
+//! undo step.
+
+use crate::triggers::{
+    TriggersState, all_interactive_groups, all_objects, available_states_for_target,
+    describe_value, is_marker_object, is_media_object, layer_name, media_object_label,
+    media_object_name, object_label, object_name, resolve_var_kind, scene_title_or_id, slide_label,
+    slide_timer_remaining_vars, slide_title_or_id, target_display_name, trigger_params,
+};
+use coursecraft_course::{
+    Action, BACKGROUND_AUDIO_ID, BUILTINS, Course, Event, ObjectKind, Slide, SlideTarget,
+    TimelineTarget, Trigger, Value, ValueKind, ValueSource, VarOp,
+};
+use egui::text::{CCursor, LayoutJob, TextFormat, TextWrapping};
+use egui::{
+    CornerRadius, CursorIcon, Frame, Id, Key, Margin, Order, Pos2, Rect, ScrollArea, Sense, Stroke,
+    TextEdit, Ui,
+};
+use serde_json::Value as Json;
+use std::ops::Range;
+
+/// Which slot in a trigger a clickable inline token represents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InlineSlotKind {
+    ActionObject,
+    EventObject,
+    EventSecondObject,
+    ActionState,
+    EventState,
+    ActionLayer,
+    EventLayer,
+    ActionSlide,
+    ActionVariable,
+    EventVariable,
+    ActionValue,
+}
+
+/// A clickable value span inside a trigger's rendered description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineSpan {
+    pub slot_index: usize,
+    pub kind: InlineSlotKind,
+    /// Character range (Unicode scalar indices for `CCursor::new`) inside `desc`.
+    pub char_range: Range<usize>,
+    /// Byte range inside `desc` for slicing.
+    pub byte_range: Range<usize>,
+    pub missing: bool,
+    pub current_label: String,
+}
+
+/// State of the open anchored inline picker popup.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InlinePickerState {
+    pub owner_key: String,
+    pub trigger_index: usize,
+    pub slot: InlineSlotKind,
+    pub anchor: Rect,
+    pub text_buf: String,
+    pub num_buf: String,
+    pub error: Option<String>,
+    pub just_opened: bool,
+}
+
+fn is_valid_timer_target(slide: &Slide, id: &str) -> bool {
+    all_objects(slide)
+        .into_iter()
+        .any(|o| o.id == id && matches!(o.kind, ObjectKind::Timer { .. }))
+}
+
+fn is_valid_media_target(slide: &Slide, course: &Course, id: &str) -> bool {
+    (id == BACKGROUND_AUDIO_ID && course.background_audio.is_some())
+        || all_objects(slide)
+            .into_iter()
+            .any(|o| o.id == id && is_media_object(o))
+}
+
+fn is_valid_marker_target(slide: &Slide, id: &str) -> bool {
+    all_objects(slide)
+        .into_iter()
+        .any(|o| o.id == id && is_marker_object(o))
+}
+
+fn is_valid_object_or_group(slide: &Slide, id: &str) -> bool {
+    slide.object(id).is_some() || slide.interactive_group(id).is_some()
+}
+
+fn find_span_in_range(
+    desc: &str,
+    search_start: usize,
+    search_end: usize,
+    needle: &str,
+    slot_index: usize,
+    kind: InlineSlotKind,
+    missing: bool,
+) -> Option<(InlineSpan, usize)> {
+    if needle.is_empty() || search_start > search_end || search_end > desc.len() {
+        return None;
+    }
+    let slice = desc.get(search_start..search_end)?;
+    let rel = slice.find(needle)?;
+    let byte_start = search_start + rel;
+    let byte_end = byte_start + needle.len();
+    let char_start = desc.get(..byte_start)?.chars().count();
+    let char_end = char_start + needle.chars().count();
+    Some((
+        InlineSpan {
+            slot_index,
+            kind,
+            char_range: char_start..char_end,
+            byte_range: byte_start..byte_end,
+            missing,
+            current_label: needle.to_owned(),
+        },
+        byte_end,
+    ))
+}
+
+/// Extract clickable inline value spans from `desc` for `trigger`.
+#[must_use]
+pub fn extract_inline_spans(
+    trigger: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    desc: &str,
+) -> Vec<InlineSpan> {
+    let mut spans = Vec::new();
+    let mut slot_index = 0usize;
+
+    let when_sep = desc.find(" when ");
+    let act_end = when_sep.unwrap_or(desc.len());
+    let mut act_cursor = 0usize;
+
+    let mut push_act = |needle: &str, kind: InlineSlotKind, missing: bool| {
+        if let Some((span, next)) =
+            find_span_in_range(desc, act_cursor, act_end, needle, slot_index, kind, missing)
+        {
+            slot_index += 1;
+            act_cursor = next;
+            spans.push(span);
+        }
+    };
+
+    match &trigger.action {
+        Action::ChangeState { object, state } => {
+            let obj_str = target_display_name(slide, object);
+            push_act(
+                &obj_str,
+                InlineSlotKind::ActionObject,
+                !is_valid_object_or_group(slide, object),
+            );
+            let state_missing = !available_states_for_target(slide, object)
+                .iter()
+                .any(|s| s == state);
+            push_act(state, InlineSlotKind::ActionState, state_missing);
+        }
+        Action::PlayMedia { object }
+        | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
+        | Action::StopMedia { object } => {
+            let name = media_object_name(slide, object);
+            push_act(
+                &name,
+                InlineSlotKind::ActionObject,
+                !is_valid_media_target(slide, course, object),
+            );
+        }
+        Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
+        | Action::Emphasize { object, .. } => {
+            let name = object_name(slide, object);
+            push_act(
+                &name,
+                InlineSlotKind::ActionObject,
+                slide.object(object).is_none(),
+            );
+        }
+        Action::StartTimer { timer }
+        | Action::PauseTimer { timer }
+        | Action::ResetTimer { timer } => {
+            let name = object_name(slide, timer);
+            push_act(
+                &name,
+                InlineSlotKind::ActionObject,
+                !is_valid_timer_target(slide, timer),
+            );
+        }
+        Action::ShowLayer { layer } => {
+            let name = layer_name(slide, layer);
+            push_act(
+                &name,
+                InlineSlotKind::ActionLayer,
+                slide.layer(layer).is_none(),
+            );
+        }
+        Action::HideLayer { layer } => match layer {
+            Some(l) => {
+                let name = layer_name(slide, l);
+                push_act(&name, InlineSlotKind::ActionLayer, slide.layer(l).is_none());
+            }
+            None => {
+                push_act("this layer", InlineSlotKind::ActionLayer, false);
+            }
+        },
+        Action::PauseTimeline { timeline } | Action::ResumeTimeline { timeline } => {
+            match timeline {
+                Some(TimelineTarget::Layer(l)) => {
+                    let name = layer_name(slide, l);
+                    push_act(&name, InlineSlotKind::ActionLayer, slide.layer(l).is_none());
+                }
+                Some(TimelineTarget::Slide) => {
+                    push_act("slide timeline", InlineSlotKind::ActionLayer, false);
+                }
+                None => {
+                    push_act("timeline", InlineSlotKind::ActionLayer, false);
+                }
+            }
+        }
+        Action::JumpToSlide { target } => match target {
+            SlideTarget::Next => push_act("next slide", InlineSlotKind::ActionSlide, false),
+            SlideTarget::Previous => {
+                push_act("previous slide", InlineSlotKind::ActionSlide, false);
+            }
+            SlideTarget::LastVisited => {
+                push_act("last visited slide", InlineSlotKind::ActionSlide, false);
+            }
+            SlideTarget::Id(sid) => {
+                let name = slide_title_or_id(course, sid);
+                push_act(
+                    &name,
+                    InlineSlotKind::ActionSlide,
+                    course.slide(sid).is_none(),
+                );
+            }
+            SlideTarget::Scene(sid) => {
+                let name = scene_title_or_id(course, sid);
+                push_act(
+                    &name,
+                    InlineSlotKind::ActionSlide,
+                    !course.scenes.iter().any(|s| s.id == *sid),
+                );
+            }
+        },
+        Action::LightboxSlide { slide: target } => {
+            let name = slide_title_or_id(course, target);
+            push_act(
+                &name,
+                InlineSlotKind::ActionSlide,
+                course.slide(target).is_none(),
+            );
+        }
+        Action::SetVariable {
+            variable,
+            op,
+            value,
+        } => {
+            push_act(
+                variable,
+                InlineSlotKind::ActionVariable,
+                course.variable(variable).is_none(),
+            );
+            if *op != VarOp::Toggle {
+                match value {
+                    Some(ValueSource::Constant(v)) => {
+                        let val_str = describe_value(v);
+                        push_act(&val_str, InlineSlotKind::ActionValue, false);
+                    }
+                    None if *op != VarOp::Assign => {
+                        push_act("1", InlineSlotKind::ActionValue, false);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+
+    if let Some(w_idx) = when_sep {
+        let mut evt_cursor = w_idx + 6; // after " when "
+        let evt_end = desc[evt_cursor..]
+            .find(" if ")
+            .map_or(desc.len(), |rel| evt_cursor + rel);
+
+        let mut push_evt = |needle: &str, kind: InlineSlotKind, missing: bool| {
+            if let Some((span, next)) =
+                find_span_in_range(desc, evt_cursor, evt_end, needle, slot_index, kind, missing)
+            {
+                slot_index += 1;
+                evt_cursor = next;
+                spans.push(span);
+            }
+        };
+
+        match &trigger.when {
+            Event::Click { object } | Event::HoverStart { object } | Event::HoverEnd { object } => {
+                let name = target_display_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_object_or_group(slide, object),
+                );
+            }
+            Event::StateChanges { object, to } => {
+                let name = target_display_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_object_or_group(slide, object),
+                );
+                if let Some(st) = to {
+                    let state_missing = !available_states_for_target(slide, object)
+                        .iter()
+                        .any(|s| s == st);
+                    push_evt(st, InlineSlotKind::EventState, state_missing);
+                }
+            }
+            Event::MediaEnds { object } => {
+                let name = media_object_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_media_target(slide, course, object),
+                );
+            }
+            Event::CueReached { object, .. } => {
+                let name = object_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_media_target(slide, course, object),
+                );
+            }
+            Event::KeyPressed {
+                object: Some(obj), ..
+            } => {
+                let name = target_display_name(slide, obj);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_object_or_group(slide, obj),
+                );
+            }
+            Event::DroppedOn { object, target } => {
+                let obj_name = object_name(slide, object);
+                let obj_missing = slide.object(object).is_none_or(|(o, _)| o.drag.is_none());
+                push_evt(&obj_name, InlineSlotKind::EventObject, obj_missing);
+                let tgt_name = object_name(slide, target);
+                push_evt(
+                    &tgt_name,
+                    InlineSlotKind::EventSecondObject,
+                    slide.object(target).is_none(),
+                );
+            }
+            Event::ObjectsIntersect { a, b } | Event::ObjectsStopIntersecting { a, b } => {
+                let a_name = object_name(slide, a);
+                push_evt(
+                    &a_name,
+                    InlineSlotKind::EventObject,
+                    slide.object(a).is_none(),
+                );
+                let b_name = object_name(slide, b);
+                push_evt(
+                    &b_name,
+                    InlineSlotKind::EventSecondObject,
+                    slide.object(b).is_none(),
+                );
+            }
+            Event::AnimationCompletes { object, .. } => {
+                let name = object_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    slide.object(object).is_none(),
+                );
+            }
+            Event::MarkerOpened { object } | Event::MarkerClosed { object } => {
+                let name = object_name(slide, object);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_marker_target(slide, object),
+                );
+            }
+            Event::TimerEnds { timer } => {
+                let name = object_name(slide, timer);
+                push_evt(
+                    &name,
+                    InlineSlotKind::EventObject,
+                    !is_valid_timer_target(slide, timer),
+                );
+            }
+            Event::TimelineStarts { layer }
+            | Event::TimelineEnds { layer }
+            | Event::TimelineReaches { layer, .. } => match layer {
+                Some(l) => {
+                    let name = layer_name(slide, l);
+                    push_evt(&name, InlineSlotKind::EventLayer, slide.layer(l).is_none());
+                }
+                None => {
+                    push_evt("timeline", InlineSlotKind::EventLayer, false);
+                }
+            },
+            Event::VariableChanges { variable } => {
+                let missing = course.variable(variable).is_none()
+                    && coursecraft_course::builtin_variable_kind(variable).is_none()
+                    && !slide_timer_remaining_vars(slide)
+                        .iter()
+                        .any(|v| v == variable);
+                push_evt(variable, InlineSlotKind::EventVariable, missing);
+            }
+            _ => {}
+        }
+    }
+
+    spans
+}
+
+/// Render a trigger row's description as one single `LayoutJob` (`Galley`),
+/// paint clickable value spans with `accent` / `danger` + underline, and
+/// handle single-click to open the inline picker (preserving Shift/Ctrl
+/// multi-select and double-click to open the Trigger Editor).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_trigger_description(
+    ui: &mut Ui,
+    triggers_state: &mut TriggersState,
+    owner_key: &str,
+    idx: usize,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    desc: &str,
+    text_max_w: f32,
+    form_open: bool,
+    drag_moved_now: bool,
+    p: &coursecraft_render::Palette,
+    open_editor_for_row: &mut bool,
+) {
+    let spans = extract_inline_spans(trig, slide, course, desc);
+    let font_id = egui::TextStyle::Body.resolve(ui.style());
+    let base_color = if trig.disabled {
+        p.text_tertiary
+    } else {
+        ui.visuals().strong_text_color()
+    };
+
+    let mut job = LayoutJob {
+        wrap: TextWrapping::truncate_at_width(text_max_w),
+        ..Default::default()
+    };
+    let mut byte_cursor = 0usize;
+    for span in &spans {
+        if span.byte_range.start > byte_cursor
+            && let Some(plain) = desc.get(byte_cursor..span.byte_range.start)
+        {
+            job.append(
+                plain,
+                0.0,
+                TextFormat {
+                    font_id: font_id.clone(),
+                    color: base_color,
+                    ..Default::default()
+                },
+            );
+        }
+        if let Some(tok) = desc.get(span.byte_range.clone()) {
+            let color = if span.missing {
+                p.danger
+            } else if trig.disabled {
+                p.text_secondary
+            } else {
+                p.accent
+            };
+            let underline_color = if span.missing {
+                p.danger
+            } else {
+                color.gamma_multiply(0.55)
+            };
+            job.append(
+                tok,
+                0.0,
+                TextFormat {
+                    font_id: font_id.clone(),
+                    color,
+                    underline: Stroke::new(1.0, underline_color),
+                    ..Default::default()
+                },
+            );
+        }
+        byte_cursor = span.byte_range.end;
+    }
+    if byte_cursor < desc.len()
+        && let Some(tail) = desc.get(byte_cursor..)
+    {
+        job.append(
+            tail,
+            0.0,
+            TextFormat {
+                font_id: font_id.clone(),
+                color: base_color,
+                ..Default::default()
+            },
+        );
+    }
+
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let desired_size = egui::vec2(galley.size().x.min(text_max_w), galley.size().y);
+    let (galley_rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
+    ui.painter()
+        .galley(galley_rect.min, galley.clone(), base_color);
+
+    let no_mod_keys = ui.input(|i| !i.modifiers.shift && !i.modifiers.command);
+    let clip_right = galley_rect.min.x + text_max_w;
+
+    for span in &spans {
+        let start_pos = galley.pos_from_cursor(CCursor::new(span.char_range.start));
+        let end_pos = galley.pos_from_cursor(CCursor::new(span.char_range.end));
+        let left = galley_rect.min.x + start_pos.left();
+        let right = (galley_rect.min.x + end_pos.right()).min(clip_right);
+        if right - left < 3.0 || left >= clip_right - 4.0 {
+            continue;
+        }
+        let token_rect = Rect::from_min_max(
+            Pos2::new(left, galley_rect.min.y),
+            Pos2::new(right, galley_rect.max.y),
+        );
+        triggers_state
+            .inline_token_rects
+            .insert((idx, span.slot_index), token_rect);
+
+        if !no_mod_keys {
+            continue;
+        }
+
+        let token_id = ui.scope_id().with(("inline_tok", idx, span.slot_index));
+        let token_resp = ui
+            .interact(token_rect, token_id, Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+
+        if token_resp.hovered() {
+            let line_y = token_rect.max.y - 1.0;
+            let stroke_color = if span.missing { p.danger } else { p.accent };
+            ui.painter().line_segment(
+                [
+                    Pos2::new(token_rect.min.x, line_y),
+                    Pos2::new(token_rect.max.x, line_y),
+                ],
+                Stroke::new(1.5, stroke_color),
+            );
+        }
+        if span.missing {
+            token_resp
+                .clone()
+                .on_hover_text(crate::tl!("Missing target — click to choose a valid one"));
+        }
+
+        if token_resp.double_clicked() {
+            triggers_state.inline_picker = None;
+            *open_editor_for_row = true;
+        } else if token_resp.clicked() && !form_open && !drag_moved_now {
+            triggers_state.list_focused = true;
+            triggers_state.selected_rows.clear();
+            triggers_state.selected_rows.insert(idx);
+            triggers_state.selection_anchor = Some(idx);
+            triggers_state.selection_cursor = Some(idx);
+
+            let (text_buf, num_buf) = initial_value_buffers(trig);
+            triggers_state.inline_picker = Some(InlinePickerState {
+                owner_key: owner_key.to_owned(),
+                trigger_index: idx,
+                slot: span.kind,
+                anchor: token_rect,
+                text_buf,
+                num_buf,
+                error: None,
+                just_opened: true,
+            });
+        }
+    }
+}
+
+fn initial_value_buffers(trig: &Trigger) -> (String, String) {
+    if let Action::SetVariable {
+        value: Some(ValueSource::Constant(v)),
+        ..
+    } = &trig.action
+    {
+        match v {
+            Value::Text(t) => return (t.clone(), String::new()),
+            Value::Number(n) => {
+                let s = if n.fract() == 0.0 && n.abs() < 1e15 {
+                    format!("{}", *n as i64)
+                } else {
+                    format!("{n}")
+                };
+                return (String::new(), s);
+            }
+            Value::Bool(_) => {}
+        }
+    }
+    (String::new(), "1".to_owned())
+}
+
+/// Draw the anchored inline picker popup if open, and dispatch `trigger.update`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_inline_picker(
+    ctx: &egui::Context,
+    triggers_state: &mut TriggersState,
+    owner_key: &str,
+    slide: &Slide,
+    course: &Course,
+    triggers: &[Trigger],
+    selected_layer: Option<&str>,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let Some(mut picker) = triggers_state.inline_picker.take() else {
+        return;
+    };
+    if picker.owner_key != owner_key || picker.trigger_index >= triggers.len() {
+        return;
+    }
+    if ctx.input(|i| i.key_pressed(Key::Escape)) {
+        return;
+    }
+
+    let trig = &triggers[picker.trigger_index];
+    let p = coursecraft_render::palette(ctx);
+    let frame = Frame::new()
+        .fill(p.raised)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(CornerRadius::same(coursecraft_render::RADIUS_MD as u8))
+        .inner_margin(Margin::same(coursecraft_render::SPACE_SM as i8))
+        .shadow(ctx.global_style().visuals.popup_shadow);
+
+    let max_h = (ctx.content_rect().height() * 0.5).clamp(160.0, 320.0);
+    let mut updated_trigger: Option<Trigger> = None;
+    let mut close_picker = false;
+
+    let screen = ctx.content_rect();
+    let space_below = screen.max.y - picker.anchor.max.y;
+    let space_above = picker.anchor.min.y - screen.min.y;
+    let open_above = space_below < max_h.min(220.0) && space_above > space_below;
+    let (pivot, fixed_pos) = if open_above {
+        (
+            egui::Align2::LEFT_BOTTOM,
+            picker.anchor.left_top() - egui::vec2(0.0, 2.0),
+        )
+    } else {
+        (
+            egui::Align2::LEFT_TOP,
+            picker.anchor.left_bottom() + egui::vec2(0.0, 2.0),
+        )
+    };
+
+    if picker.just_opened {
+        ctx.request_repaint();
+    }
+    let area_id = Id::NULL.with(("trigger_inline_picker", picker.trigger_index, picker.slot));
+    let scroll_salt = (
+        "trigger_inline_picker_scroll",
+        picker.trigger_index,
+        picker.slot,
+    );
+
+    let area_resp = egui::Area::new(area_id)
+        .order(Order::Foreground)
+        .pivot(pivot)
+        .fixed_pos(fixed_pos)
+        .constrain(true)
+        .show(ctx, |ui| {
+            frame.show(ui, |ui| {
+                ui.set_min_width(200.0);
+                ui.set_max_width(340.0);
+                ScrollArea::vertical()
+                    .id_salt(scroll_salt)
+                    .max_height(max_h)
+                    .show(ui, |ui| {
+                        render_picker_contents(
+                            ui,
+                            &mut picker,
+                            trig,
+                            slide,
+                            course,
+                            selected_layer,
+                            &p,
+                            &mut updated_trigger,
+                            &mut close_picker,
+                        );
+                    });
+            });
+        });
+
+    if let Some(updated) = updated_trigger {
+        actions.push((
+            "trigger.update",
+            trigger_params(
+                &slide.id,
+                selected_layer,
+                &updated,
+                None,
+                Some(picker.trigger_index),
+            ),
+        ));
+        return;
+    }
+    if close_picker {
+        return;
+    }
+
+    let clicked_outside = !picker.just_opened
+        && ctx.input(|i| i.pointer.primary_pressed())
+        && ctx.input(|i| i.pointer.interact_pos()).is_some_and(|pos| {
+            !area_resp.response.rect.contains(pos) && !picker.anchor.contains(pos)
+        });
+    if clicked_outside {
+        return;
+    }
+
+    picker.just_opened = false;
+    triggers_state.inline_picker = Some(picker);
+}
+
+fn missing_header(ui: &mut Ui, label: &str, p: &coursecraft_render::Palette) {
+    let msg = craft_i18n::fmt(crate::tl!("{name} (missing)"), &[("name", label)]);
+    ui.label(coursecraft_render::small(msg).color(p.danger));
+    ui.separator();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_picker_contents(
+    ui: &mut Ui,
+    picker: &mut InlinePickerState,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    selected_layer: Option<&str>,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+    close_picker: &mut bool,
+) {
+    match picker.slot {
+        InlineSlotKind::ActionObject
+        | InlineSlotKind::EventObject
+        | InlineSlotKind::EventSecondObject => {
+            render_object_picker(ui, picker.slot, trig, slide, course, p, updated_trigger);
+        }
+        InlineSlotKind::ActionState => {
+            render_action_state_picker(ui, trig, slide, p, updated_trigger);
+        }
+        InlineSlotKind::EventState => {
+            render_event_state_picker(ui, trig, slide, p, updated_trigger);
+        }
+        InlineSlotKind::ActionLayer => {
+            render_action_layer_picker(ui, trig, slide, selected_layer, p, updated_trigger);
+        }
+        InlineSlotKind::EventLayer => {
+            render_event_layer_picker(ui, trig, slide, p, updated_trigger);
+        }
+        InlineSlotKind::ActionSlide => {
+            render_slide_picker(ui, trig, course, p, updated_trigger);
+        }
+        InlineSlotKind::ActionVariable => {
+            render_action_variable_picker(ui, trig, slide, course, p, updated_trigger);
+        }
+        InlineSlotKind::EventVariable => {
+            render_event_variable_picker(ui, trig, slide, course, p, updated_trigger);
+        }
+        InlineSlotKind::ActionValue => {
+            render_value_picker(
+                ui,
+                picker,
+                trig,
+                slide,
+                course,
+                p,
+                updated_trigger,
+                close_picker,
+            );
+        }
+    }
+}
+
+fn render_action_state_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    if let Action::ChangeState { object, state } = &trig.action {
+        let states = available_states_for_target(slide, object);
+        if !states.iter().any(|s| s == state) {
+            missing_header(ui, state, p);
+        }
+        for s in states {
+            if ui.selectable_label(*state == s, &s).clicked() {
+                let mut next = trig.clone();
+                next.action = Action::ChangeState {
+                    object: object.clone(),
+                    state: s,
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+    }
+}
+
+fn render_event_state_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    if let Event::StateChanges { object, to } = &trig.when {
+        let states = available_states_for_target(slide, object);
+        if let Some(st) = to
+            && !states.iter().any(|s| s == st)
+        {
+            missing_header(ui, st, p);
+        }
+        if ui
+            .selectable_label(to.is_none(), crate::tl!("Any state"))
+            .clicked()
+        {
+            let mut next = trig.clone();
+            next.when = Event::StateChanges {
+                object: object.clone(),
+                to: None,
+            };
+            *updated_trigger = Some(next);
+        }
+        for s in states {
+            if ui
+                .selectable_label(to.as_deref() == Some(s.as_str()), &s)
+                .clicked()
+            {
+                let mut next = trig.clone();
+                next.when = Event::StateChanges {
+                    object: object.clone(),
+                    to: Some(s),
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+    }
+}
+
+fn render_action_variable_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    if let Action::SetVariable {
+        variable,
+        op,
+        value,
+    } = &trig.action
+    {
+        if course.variable(variable).is_none() {
+            missing_header(ui, variable, p);
+        }
+        if course.variables.is_empty() {
+            ui.label(
+                coursecraft_render::small(crate::tl!("No variables defined"))
+                    .color(p.text_secondary),
+            );
+        }
+        for v in &course.variables {
+            if ui.selectable_label(*variable == v.name, &v.name).clicked() {
+                let old_kind = resolve_var_kind(variable, slide, course);
+                let new_kind = v.value.kind();
+                let mut next = trig.clone();
+                let (next_op, next_val) = if old_kind == new_kind {
+                    (*op, value.clone())
+                } else {
+                    let coerced = match new_kind {
+                        ValueKind::Bool => Value::Bool(false),
+                        ValueKind::Number => Value::Number(0.0),
+                        ValueKind::Text => Value::Text(String::new()),
+                    };
+                    (VarOp::Assign, Some(ValueSource::Constant(coerced)))
+                };
+                next.action = Action::SetVariable {
+                    variable: v.name.clone(),
+                    op: next_op,
+                    value: next_val,
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+    }
+}
+
+fn render_event_variable_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    if let Event::VariableChanges { variable } = &trig.when {
+        let timer_vars = slide_timer_remaining_vars(slide);
+        let exists = course.variable(variable).is_some()
+            || coursecraft_course::builtin_variable_kind(variable).is_some()
+            || timer_vars.iter().any(|v| v == variable);
+        if !exists {
+            missing_header(ui, variable, p);
+        }
+        for v in &course.variables {
+            if ui.selectable_label(*variable == v.name, &v.name).clicked() {
+                let mut next = trig.clone();
+                next.when = Event::VariableChanges {
+                    variable: v.name.clone(),
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+        for tv in &timer_vars {
+            if ui.selectable_label(variable == tv, tv).clicked() {
+                let mut next = trig.clone();
+                next.when = Event::VariableChanges {
+                    variable: tv.clone(),
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+        for b in BUILTINS {
+            let b_name = b.name();
+            if ui.selectable_label(variable == b_name, b_name).clicked() {
+                let mut next = trig.clone();
+                next.when = Event::VariableChanges {
+                    variable: b_name.to_owned(),
+                };
+                *updated_trigger = Some(next);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ObjectFilter {
+    AllWithGroups,
+    ObjectsOnly,
+    MediaWithBackground,
+    MediaObjectsOnly,
+    MarkerOnly,
+    TimerOnly,
+    DraggableOnly,
+}
+
+fn collect_object_choices(
+    slide: &Slide,
+    course: &Course,
+    filter: ObjectFilter,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    match filter {
+        ObjectFilter::AllWithGroups => {
+            for obj in all_objects(slide) {
+                out.push((obj.id.clone(), object_label(slide, &obj.id)));
+            }
+            for grp in all_interactive_groups(slide) {
+                out.push((grp.id.clone(), object_label(slide, &grp.id)));
+            }
+        }
+        ObjectFilter::ObjectsOnly => {
+            for obj in all_objects(slide) {
+                out.push((obj.id.clone(), object_label(slide, &obj.id)));
+            }
+        }
+        ObjectFilter::MediaWithBackground => {
+            for obj in all_objects(slide) {
+                if is_media_object(obj) {
+                    out.push((obj.id.clone(), media_object_label(slide, &obj.id)));
+                }
+            }
+            if course.background_audio.is_some() {
+                out.push((
+                    BACKGROUND_AUDIO_ID.to_owned(),
+                    media_object_label(slide, BACKGROUND_AUDIO_ID),
+                ));
+            }
+        }
+        ObjectFilter::MediaObjectsOnly => {
+            for obj in all_objects(slide) {
+                if is_media_object(obj) {
+                    out.push((obj.id.clone(), media_object_label(slide, &obj.id)));
+                }
+            }
+        }
+        ObjectFilter::MarkerOnly => {
+            for obj in all_objects(slide) {
+                if is_marker_object(obj) {
+                    out.push((obj.id.clone(), object_label(slide, &obj.id)));
+                }
+            }
+        }
+        ObjectFilter::TimerOnly => {
+            for obj in all_objects(slide) {
+                if matches!(obj.kind, ObjectKind::Timer { .. }) {
+                    out.push((obj.id.clone(), object_label(slide, &obj.id)));
+                }
+            }
+        }
+        ObjectFilter::DraggableOnly => {
+            for obj in all_objects(slide) {
+                if obj.drag.is_some() {
+                    out.push((obj.id.clone(), object_label(slide, &obj.id)));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn render_object_picker(
+    ui: &mut Ui,
+    slot: InlineSlotKind,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    let (current_id, filter): (&str, ObjectFilter) = match slot {
+        InlineSlotKind::ActionObject => match &trig.action {
+            Action::ChangeState { object, .. } => (object, ObjectFilter::AllWithGroups),
+            Action::PlayMedia { object }
+            | Action::PauseMedia { object }
+            | Action::ToggleMedia { object }
+            | Action::StopMedia { object } => (object, ObjectFilter::MediaWithBackground),
+            Action::MoveOnPath { object, .. }
+            | Action::MoveToStart { object, .. }
+            | Action::Emphasize { object, .. } => (object, ObjectFilter::ObjectsOnly),
+            Action::StartTimer { timer }
+            | Action::PauseTimer { timer }
+            | Action::ResetTimer { timer } => (timer, ObjectFilter::TimerOnly),
+            _ => return,
+        },
+        InlineSlotKind::EventObject => match &trig.when {
+            Event::Click { object }
+            | Event::HoverStart { object }
+            | Event::HoverEnd { object }
+            | Event::StateChanges { object, .. } => (object, ObjectFilter::AllWithGroups),
+            Event::KeyPressed {
+                object: Some(obj), ..
+            } => (obj, ObjectFilter::AllWithGroups),
+            Event::MediaEnds { object } => (object, ObjectFilter::MediaWithBackground),
+            Event::CueReached { object, .. } => (object, ObjectFilter::MediaObjectsOnly),
+            Event::DroppedOn { object, .. } => (object, ObjectFilter::DraggableOnly),
+            Event::ObjectsIntersect { a, .. } | Event::ObjectsStopIntersecting { a, .. } => {
+                (a, ObjectFilter::ObjectsOnly)
+            }
+            Event::AnimationCompletes { object, .. } => (object, ObjectFilter::ObjectsOnly),
+            Event::MarkerOpened { object } | Event::MarkerClosed { object } => {
+                (object, ObjectFilter::MarkerOnly)
+            }
+            Event::TimerEnds { timer } => (timer, ObjectFilter::TimerOnly),
+            _ => return,
+        },
+        InlineSlotKind::EventSecondObject => match &trig.when {
+            Event::DroppedOn { target, .. } => (target, ObjectFilter::ObjectsOnly),
+            Event::ObjectsIntersect { b, .. } | Event::ObjectsStopIntersecting { b, .. } => {
+                (b, ObjectFilter::ObjectsOnly)
+            }
+            _ => return,
+        },
+        _ => return,
+    };
+
+    let choices = collect_object_choices(slide, course, filter);
+    if !choices.iter().any(|(id, _)| id == current_id) {
+        let missing_label = if matches!(
+            filter,
+            ObjectFilter::MediaWithBackground | ObjectFilter::MediaObjectsOnly
+        ) {
+            media_object_name(slide, current_id)
+        } else {
+            object_name(slide, current_id)
+        };
+        missing_header(ui, &missing_label, p);
+    }
+    if choices.is_empty() {
+        ui.label(
+            coursecraft_render::small(crate::tl!("No matching objects on this slide"))
+                .color(p.text_secondary),
+        );
+        return;
+    }
+
+    for (id, label) in choices {
+        if ui.selectable_label(current_id == id, &label).clicked() {
+            let mut next = trig.clone();
+            match slot {
+                InlineSlotKind::ActionObject => match &mut next.action {
+                    Action::ChangeState { object, state } => {
+                        *object = id.clone();
+                        if !available_states_for_target(slide, &id)
+                            .iter()
+                            .any(|s| s == state)
+                        {
+                            *state = "normal".to_owned();
+                        }
+                    }
+                    Action::PlayMedia { object }
+                    | Action::PauseMedia { object }
+                    | Action::ToggleMedia { object }
+                    | Action::StopMedia { object }
+                    | Action::MoveOnPath { object, .. }
+                    | Action::MoveToStart { object, .. }
+                    | Action::Emphasize { object, .. } => *object = id,
+                    Action::StartTimer { timer }
+                    | Action::PauseTimer { timer }
+                    | Action::ResetTimer { timer } => *timer = id,
+                    _ => {}
+                },
+                InlineSlotKind::EventObject => match &mut next.when {
+                    Event::Click { object }
+                    | Event::HoverStart { object }
+                    | Event::HoverEnd { object }
+                    | Event::MediaEnds { object }
+                    | Event::CueReached { object, .. }
+                    | Event::DroppedOn { object, .. }
+                    | Event::AnimationCompletes { object, .. }
+                    | Event::MarkerOpened { object }
+                    | Event::MarkerClosed { object } => *object = id,
+                    Event::StateChanges { object, to } => {
+                        *object = id.clone();
+                        if let Some(st) = to.as_deref()
+                            && !available_states_for_target(slide, &id)
+                                .iter()
+                                .any(|s| s == st)
+                        {
+                            *to = None;
+                        }
+                    }
+                    Event::KeyPressed { object, .. } => *object = Some(id),
+                    Event::ObjectsIntersect { a, .. }
+                    | Event::ObjectsStopIntersecting { a, .. } => *a = id,
+                    Event::TimerEnds { timer } => *timer = id,
+                    _ => {}
+                },
+                InlineSlotKind::EventSecondObject => match &mut next.when {
+                    Event::DroppedOn { target, .. } => *target = id,
+                    Event::ObjectsIntersect { b, .. }
+                    | Event::ObjectsStopIntersecting { b, .. } => *b = id,
+                    _ => {}
+                },
+                _ => {}
+            }
+            *updated_trigger = Some(next);
+        }
+    }
+}
+
+fn render_action_layer_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    selected_layer: Option<&str>,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    match &trig.action {
+        Action::ShowLayer { layer } => {
+            if slide.layer(layer).is_none() {
+                missing_header(ui, &layer_name(slide, layer), p);
+            }
+            if slide.layers.is_empty() {
+                ui.label(
+                    coursecraft_render::small(crate::tl!("No layers on this slide"))
+                        .color(p.text_secondary),
+                );
+            }
+            for l in &slide.layers {
+                if ui
+                    .selectable_label(*layer == l.id, layer_name(slide, &l.id))
+                    .clicked()
+                {
+                    let mut next = trig.clone();
+                    next.action = Action::ShowLayer {
+                        layer: l.id.clone(),
+                    };
+                    *updated_trigger = Some(next);
+                }
+            }
+        }
+        Action::HideLayer { layer } => {
+            if let Some(l) = layer
+                && slide.layer(l).is_none()
+            {
+                missing_header(ui, &layer_name(slide, l), p);
+            }
+            if selected_layer.is_some()
+                && ui
+                    .selectable_label(layer.is_none(), crate::tl!("This layer"))
+                    .clicked()
+            {
+                let mut next = trig.clone();
+                next.action = Action::HideLayer { layer: None };
+                *updated_trigger = Some(next);
+            }
+            for l in &slide.layers {
+                if ui
+                    .selectable_label(
+                        layer.as_deref() == Some(l.id.as_str()),
+                        layer_name(slide, &l.id),
+                    )
+                    .clicked()
+                {
+                    let mut next = trig.clone();
+                    next.action = Action::HideLayer {
+                        layer: Some(l.id.clone()),
+                    };
+                    *updated_trigger = Some(next);
+                }
+            }
+        }
+        Action::PauseTimeline { timeline } | Action::ResumeTimeline { timeline } => {
+            let is_pause = matches!(trig.action, Action::PauseTimeline { .. });
+            if let Some(TimelineTarget::Layer(l)) = timeline
+                && slide.layer(l).is_none()
+            {
+                missing_header(ui, &layer_name(slide, l), p);
+            }
+            if ui
+                .selectable_label(
+                    matches!(timeline, None | Some(TimelineTarget::Slide)),
+                    crate::tl!("Base slide"),
+                )
+                .clicked()
+            {
+                let mut next = trig.clone();
+                let t = Some(TimelineTarget::Slide);
+                next.action = if is_pause {
+                    Action::PauseTimeline { timeline: t }
+                } else {
+                    Action::ResumeTimeline { timeline: t }
+                };
+                *updated_trigger = Some(next);
+            }
+            for l in &slide.layers {
+                let selected = matches!(timeline, Some(TimelineTarget::Layer(id)) if id == &l.id);
+                if ui
+                    .selectable_label(selected, layer_name(slide, &l.id))
+                    .clicked()
+                {
+                    let mut next = trig.clone();
+                    let t = Some(TimelineTarget::Layer(l.id.clone()));
+                    next.action = if is_pause {
+                        Action::PauseTimeline { timeline: t }
+                    } else {
+                        Action::ResumeTimeline { timeline: t }
+                    };
+                    *updated_trigger = Some(next);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn render_event_layer_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    slide: &Slide,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    let current_layer = match &trig.when {
+        Event::TimelineStarts { layer }
+        | Event::TimelineEnds { layer }
+        | Event::TimelineReaches { layer, .. } => layer.as_deref(),
+        _ => return,
+    };
+    if let Some(l) = current_layer
+        && slide.layer(l).is_none()
+    {
+        missing_header(ui, &layer_name(slide, l), p);
+    }
+    if ui
+        .selectable_label(current_layer.is_none(), crate::tl!("Base slide"))
+        .clicked()
+    {
+        let mut next = trig.clone();
+        match &mut next.when {
+            Event::TimelineStarts { layer }
+            | Event::TimelineEnds { layer }
+            | Event::TimelineReaches { layer, .. } => *layer = None,
+            _ => {}
+        }
+        *updated_trigger = Some(next);
+    }
+    for l in &slide.layers {
+        if ui
+            .selectable_label(
+                current_layer == Some(l.id.as_str()),
+                layer_name(slide, &l.id),
+            )
+            .clicked()
+        {
+            let mut next = trig.clone();
+            match &mut next.when {
+                Event::TimelineStarts { layer }
+                | Event::TimelineEnds { layer }
+                | Event::TimelineReaches { layer, .. } => *layer = Some(l.id.clone()),
+                _ => {}
+            }
+            *updated_trigger = Some(next);
+        }
+    }
+}
+
+fn render_slide_picker(
+    ui: &mut Ui,
+    trig: &Trigger,
+    course: &Course,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+) {
+    match &trig.action {
+        Action::JumpToSlide { target } => {
+            match target {
+                SlideTarget::Id(sid) if course.slide(sid).is_none() => {
+                    missing_header(ui, &slide_title_or_id(course, sid), p);
+                }
+                SlideTarget::Scene(sid) if !course.scenes.iter().any(|s| s.id == *sid) => {
+                    missing_header(ui, &scene_title_or_id(course, sid), p);
+                }
+                _ => {}
+            }
+            for (rel_target, label) in [
+                (SlideTarget::Next, crate::tl!("Next slide")),
+                (SlideTarget::Previous, crate::tl!("Previous slide")),
+                (SlideTarget::LastVisited, crate::tl!("Last visited slide")),
+            ] {
+                if ui.selectable_label(*target == rel_target, label).clicked() {
+                    let mut next = trig.clone();
+                    next.action = Action::JumpToSlide { target: rel_target };
+                    *updated_trigger = Some(next);
+                }
+            }
+            ui.separator();
+            for scene in &course.scenes {
+                for sl in &scene.slides {
+                    let selected = matches!(target, SlideTarget::Id(id) if id == &sl.id);
+                    if ui
+                        .selectable_label(selected, slide_label(course, &sl.id))
+                        .clicked()
+                    {
+                        let mut next = trig.clone();
+                        next.action = Action::JumpToSlide {
+                            target: SlideTarget::Id(sl.id.clone()),
+                        };
+                        *updated_trigger = Some(next);
+                    }
+                }
+            }
+            if !course.scenes.is_empty() {
+                ui.separator();
+                for scene in &course.scenes {
+                    let selected = matches!(target, SlideTarget::Scene(id) if id == &scene.id);
+                    let label = craft_i18n::fmt(
+                        crate::tl!("Scene: {title}"),
+                        &[("title", scene_title_or_id(course, &scene.id).as_str())],
+                    );
+                    if ui.selectable_label(selected, label).clicked() {
+                        let mut next = trig.clone();
+                        next.action = Action::JumpToSlide {
+                            target: SlideTarget::Scene(scene.id.clone()),
+                        };
+                        *updated_trigger = Some(next);
+                    }
+                }
+            }
+        }
+        Action::LightboxSlide { slide: target } => {
+            if course.slide(target).is_none() {
+                missing_header(ui, &slide_title_or_id(course, target), p);
+            }
+            for scene in &course.scenes {
+                for sl in &scene.slides {
+                    if ui
+                        .selectable_label(*target == sl.id, slide_label(course, &sl.id))
+                        .clicked()
+                    {
+                        let mut next = trig.clone();
+                        next.action = Action::LightboxSlide {
+                            slide: sl.id.clone(),
+                        };
+                        *updated_trigger = Some(next);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_value_picker(
+    ui: &mut Ui,
+    picker: &mut InlinePickerState,
+    trig: &Trigger,
+    slide: &Slide,
+    course: &Course,
+    p: &coursecraft_render::Palette,
+    updated_trigger: &mut Option<Trigger>,
+    close_picker: &mut bool,
+) {
+    let Action::SetVariable {
+        variable,
+        op,
+        value,
+    } = &trig.action
+    else {
+        return;
+    };
+    let kind = resolve_var_kind(variable, slide, course);
+    match kind {
+        ValueKind::Bool => {
+            let cur = matches!(value, Some(ValueSource::Constant(Value::Bool(true))));
+            let cur_false = matches!(value, Some(ValueSource::Constant(Value::Bool(false))));
+            for (val, label, is_cur) in [
+                (true, crate::tl!("True"), cur),
+                (false, crate::tl!("False"), cur_false),
+            ] {
+                if ui.selectable_label(is_cur, label).clicked() {
+                    let mut next = trig.clone();
+                    next.action = Action::SetVariable {
+                        variable: variable.clone(),
+                        op: *op,
+                        value: Some(ValueSource::Constant(Value::Bool(val))),
+                    };
+                    *updated_trigger = Some(next);
+                }
+            }
+        }
+        ValueKind::Number => {
+            ui.label(coursecraft_render::small(crate::tl!("Number value")).color(p.text_secondary));
+            let resp = ui.add(
+                TextEdit::singleline(&mut picker.num_buf)
+                    .desired_width(160.0)
+                    .id_salt("inline_num_edit"),
+            );
+            if picker.just_opened {
+                resp.request_focus();
+            }
+            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            ui.horizontal(|ui| {
+                if ui.button(crate::tl!("Apply")).clicked() || enter {
+                    match picker.num_buf.trim().parse::<f64>() {
+                        Ok(n) if n.is_finite() => {
+                            let mut next = trig.clone();
+                            next.action = Action::SetVariable {
+                                variable: variable.clone(),
+                                op: *op,
+                                value: Some(ValueSource::Constant(Value::Number(n))),
+                            };
+                            *updated_trigger = Some(next);
+                        }
+                        _ => {
+                            picker.error = Some(crate::tl!("Enter a valid number").to_owned());
+                        }
+                    }
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    *close_picker = true;
+                }
+            });
+            if let Some(err) = &picker.error {
+                ui.label(coursecraft_render::small(err).color(p.danger));
+            }
+        }
+        ValueKind::Text => {
+            ui.label(coursecraft_render::small(crate::tl!("Text value")).color(p.text_secondary));
+            let resp = ui.add(
+                TextEdit::singleline(&mut picker.text_buf)
+                    .desired_width(180.0)
+                    .id_salt("inline_text_edit"),
+            );
+            if picker.just_opened {
+                resp.request_focus();
+            }
+            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            ui.horizontal(|ui| {
+                if ui.button(crate::tl!("Apply")).clicked() || enter {
+                    let mut next = trig.clone();
+                    next.action = Action::SetVariable {
+                        variable: variable.clone(),
+                        op: *op,
+                        value: Some(ValueSource::Constant(Value::Text(picker.text_buf.clone()))),
+                    };
+                    *updated_trigger = Some(next);
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    *close_picker = true;
+                }
+            });
+        }
+    }
+}

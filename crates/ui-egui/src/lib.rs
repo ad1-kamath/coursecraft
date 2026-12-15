@@ -179,6 +179,7 @@ pub mod tracking_ui;
 pub mod translate_ai;
 pub mod translation;
 pub mod triggers;
+pub(crate) mod triggers_inline;
 pub mod variables;
 pub mod version_history;
 pub mod web_insert;
@@ -445,6 +446,8 @@ mod m90c_drag_preview_tests;
 mod m95_t1_trigger_select_tests;
 #[cfg(test)]
 mod m95_t2_trigger_drag_tests;
+#[cfg(test)]
+mod m95_t3_trigger_inline_tests;
 #[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
