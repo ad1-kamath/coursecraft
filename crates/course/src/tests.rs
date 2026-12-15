@@ -4672,6 +4672,7 @@ fn input_objects_validate_variable_kinds_and_ranges() {
         max: 10.0,
         step: 1.0,
         orientation: crate::Orientation::Horizontal,
+        handle_size: None,
     };
     assert!(errors(&c).iter().any(|e| e.contains("does not exist")));
 
@@ -4704,6 +4705,7 @@ fn slider_dial_and_text_entry_ranges_are_checked() {
         max: 10.0,
         step: -1.0,
         orientation: crate::Orientation::Vertical,
+        handle_size: None,
     };
     let e = errors(&c);
     assert!(e.iter().any(|m| m.contains("min must be less")), "{e:?}");
@@ -5038,6 +5040,83 @@ fn dial_angles_and_slider_numbers_are_repaired_on_load() {
     assert_eq!(crate::snap_to_step(0.0, 10.0, 0.0, 7.4), 7.4);
     assert_eq!(crate::snap_to_step(0.0, 10.0, 2.0, 99.0), 10.0);
     assert_eq!(crate::snap_to_step(0.0, 10.0, 2.0, -99.0), 0.0);
+}
+
+#[test]
+fn m97_t2_slider_handle_size_round_trip_and_default_omission() {
+    use crate::ObjectKind;
+
+    let slider = |handle_size| ObjectKind::Slider {
+        variable: "n".into(),
+        min: 0.0,
+        max: 10.0,
+        step: 1.0,
+        orientation: crate::Orientation::Horizontal,
+        handle_size,
+    };
+
+    for kind in [slider(None), slider(Some(20.0))] {
+        let saved = serde_json::to_string(&kind).expect("serialize");
+        assert!(
+            !saved.contains("handle_size"),
+            "default handle_size must be omitted: {saved}"
+        );
+    }
+
+    let saved = serde_json::to_string(&slider(Some(44.0))).expect("serialize");
+    assert!(saved.contains("\"handle_size\":44.0"), "{saved}");
+    let again: ObjectKind = serde_json::from_str(&saved).expect("deserialize");
+    assert_eq!(again, slider(Some(44.0)));
+
+    let legacy: ObjectKind =
+        serde_json::from_str(r#"{"type":"slider","variable":"n","min":0,"max":10,"step":1}"#)
+            .expect("legacy slider");
+    let ObjectKind::Slider { handle_size, .. } = legacy else {
+        panic!("slider");
+    };
+    assert_eq!(handle_size, None);
+    assert_eq!(crate::effective_slider_handle_size(handle_size), 20.0);
+    assert_eq!(crate::DEFAULT_SLIDER_HANDLE_SIZE, 20.0);
+    assert_eq!(crate::MIN_SLIDER_HANDLE_SIZE, 8.0);
+    assert_eq!(crate::MAX_SLIDER_HANDLE_SIZE, 96.0);
+    assert_eq!(crate::clamp_slider_handle_size(f32::NAN), 20.0);
+}
+
+#[test]
+fn m97_t2_slider_handle_size_clamps_on_deserialize_and_validates_hostile_values() {
+    use crate::{ObjectKind, Value, VariableDef};
+
+    for (raw, expected) in [("2.0", 8.0), ("200.0", 96.0)] {
+        let json = format!(
+            r#"{{"type":"slider","variable":"n","min":0,"max":10,"step":1,"handle_size":{raw}}}"#
+        );
+        let kind: ObjectKind = serde_json::from_str(&json).expect("slider");
+        let ObjectKind::Slider { handle_size, .. } = kind else {
+            panic!("slider");
+        };
+        assert_eq!(handle_size, Some(expected));
+    }
+
+    for hostile in [f32::NAN, 200.0, f32::INFINITY] {
+        let mut c = Course::from_json(HELLO).expect("hello");
+        c.variables.push(VariableDef {
+            name: "input_number".into(),
+            value: Value::Number(0.0),
+        });
+        c.scenes[0].slides[0].objects[0].kind = ObjectKind::Slider {
+            variable: "input_number".into(),
+            min: 0.0,
+            max: 10.0,
+            step: 1.0,
+            orientation: crate::Orientation::Horizontal,
+            handle_size: Some(hostile),
+        };
+        let errors = errors(&c);
+        assert!(
+            errors.iter().any(|e| e.contains("kind/handle_size")),
+            "hostile handle_size {hostile} must fail validation: {errors:?}"
+        );
+    }
 }
 
 #[test]
@@ -8565,6 +8644,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 max: 100.0,
                 step: 1.0,
                 orientation: crate::Orientation::Horizontal,
+                handle_size: None,
             },
         ),
         (

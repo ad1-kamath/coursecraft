@@ -1194,6 +1194,43 @@ fn is_default_speed(value: &f32) -> bool {
     !value.is_finite() || (*value - 1.0).abs() <= f32::EPSILON
 }
 
+/// Default slider thumb diameter in slide pixels.
+pub const DEFAULT_SLIDER_HANDLE_SIZE: f32 = 20.0;
+/// Smallest slider thumb diameter in slide pixels.
+pub const MIN_SLIDER_HANDLE_SIZE: f32 = 8.0;
+/// Largest slider thumb diameter in slide pixels.
+pub const MAX_SLIDER_HANDLE_SIZE: f32 = 96.0;
+
+/// Clamp a slider handle size into `8..=96`, repairing non-finite input.
+#[must_use]
+pub fn clamp_slider_handle_size(value: f32) -> f32 {
+    if !value.is_finite() {
+        DEFAULT_SLIDER_HANDLE_SIZE
+    } else {
+        value.clamp(MIN_SLIDER_HANDLE_SIZE, MAX_SLIDER_HANDLE_SIZE)
+    }
+}
+
+/// The thumb diameter a slider draws and hit-tests with.
+#[must_use]
+pub fn effective_slider_handle_size(handle_size: Option<f32>) -> f32 {
+    handle_size.map_or(DEFAULT_SLIDER_HANDLE_SIZE, clamp_slider_handle_size)
+}
+
+fn deserialize_slider_handle_size<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<f32>::deserialize(deserializer)?.map(clamp_slider_handle_size))
+}
+
+fn is_default_slider_handle_size(value: &Option<f32>) -> bool {
+    value.is_none()
+        || value.is_some_and(|v| {
+            !v.is_finite() || (v - DEFAULT_SLIDER_HANDLE_SIZE).abs() <= f32::EPSILON
+        })
+}
+
 pub fn d1000() -> u32 {
     1000
 }
@@ -2651,6 +2688,13 @@ pub enum ObjectKind {
         step: f64,
         #[serde(default, skip_serializing_if = "is_default_orientation")]
         orientation: Orientation,
+        /// Thumb diameter in slide pixels; omitted when the default 20.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_slider_handle_size",
+            skip_serializing_if = "is_default_slider_handle_size"
+        )]
+        handle_size: Option<f32>,
     },
     /// A knob writing a number variable. Angles are clockwise degrees from 12 o'clock.
     Dial {

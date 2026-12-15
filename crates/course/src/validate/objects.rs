@@ -1230,6 +1230,23 @@ fn check_input_object(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
                     "slider/dial step must be finite and at least 0",
                 );
             }
+            if let ObjectKind::Slider {
+                handle_size: Some(sz),
+                ..
+            } = kind
+                && (!sz.is_finite()
+                    || !(crate::MIN_SLIDER_HANDLE_SIZE..=crate::MAX_SLIDER_HANDLE_SIZE)
+                        .contains(sz))
+            {
+                cx.err_at(
+                    "kind/handle_size",
+                    format!(
+                        "slider handle_size must be finite and within {}..={}",
+                        crate::MIN_SLIDER_HANDLE_SIZE,
+                        crate::MAX_SLIDER_HANDLE_SIZE
+                    ),
+                );
+            }
             if let ObjectKind::Dial {
                 start_angle,
                 end_angle,

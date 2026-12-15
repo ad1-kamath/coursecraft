@@ -1168,6 +1168,7 @@ impl PropertiesState {
                     max,
                     step,
                     orientation,
+                    handle_size: _,
                 } => {
                     self.input_variable = variable.clone();
                     self.input_min = *min;

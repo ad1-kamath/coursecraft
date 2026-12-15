@@ -7709,6 +7709,100 @@ fn object_set_input_rejects_an_invalid_range() {
 }
 
 #[test]
+fn m97_t2_object_set_input_sets_clamps_clears_and_undoes_handle_size() {
+    let mut s = Session::blank("Handle size");
+    let slide = ok(&mut s, "slide.add", json!({ "title": "Slider" }))["id"]
+        .as_str()
+        .expect("slide id")
+        .to_owned();
+    ok(&mut s, "variable.add", json!({ "name": "n", "value": 0 }));
+    let slider = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide,
+            "kind": { "type": "slider", "variable": "n", "min": 0, "max": 10, "step": 1 },
+            "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 40.0 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("slider id")
+        .to_owned();
+    let handle_size = |session: &Session| match &session
+        .course
+        .slide(&slide)
+        .and_then(|sl| sl.object(&slider))
+        .expect("slider")
+        .0
+        .kind
+    {
+        ObjectKind::Slider { handle_size, .. } => *handle_size,
+        other => panic!("not a slider: {other:?}"),
+    };
+    let set = |session: &mut Session, patch: Json| {
+        session.execute(
+            "object.set_input",
+            &json!({ "slide": slide, "object": slider, "patch": patch }),
+        )
+    };
+
+    assert_eq!(handle_size(&s), None);
+    let before = s.undo_len();
+    ok(
+        &mut s,
+        "object.set_input",
+        json!({ "slide": slide, "object": slider, "patch": { "handle_size": 48 } }),
+    );
+    assert_eq!(handle_size(&s), Some(48.0));
+    assert_eq!(s.undo_len(), before + 1, "one undo step");
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(handle_size(&s), None);
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(handle_size(&s), Some(48.0));
+
+    for (raw, expected) in [(json!(150), Some(96.0)), (json!(1), Some(8.0))] {
+        ok(
+            &mut s,
+            "object.set_input",
+            json!({ "slide": slide, "object": slider, "patch": { "handle_size": raw } }),
+        );
+        assert_eq!(handle_size(&s), expected);
+    }
+    let clamped_before = s.undo_len();
+    ok(
+        &mut s,
+        "object.set_input",
+        json!({ "slide": slide, "object": slider, "patch": { "handle_size": 20 } }),
+    );
+    assert_eq!(handle_size(&s), None, "default normalizes to None");
+    assert_eq!(s.undo_len(), clamped_before + 1);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(handle_size(&s), Some(8.0));
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(handle_size(&s), None);
+
+    ok(
+        &mut s,
+        "object.set_input",
+        json!({ "slide": slide, "object": slider, "patch": { "handle_size": 44 } }),
+    );
+    assert_eq!(handle_size(&s), Some(44.0));
+    ok(
+        &mut s,
+        "object.set_input",
+        json!({ "slide": slide, "object": slider, "patch": { "handle_size": null } }),
+    );
+    assert_eq!(handle_size(&s), None, "null clears to default");
+
+    let before_bad = s.course.clone();
+    for bad_value in [json!("big"), json!(1e39)] {
+        let result = set(&mut s, json!({ "handle_size": bad_value }));
+        assert!(result.is_err(), "hostile handle_size {bad_value} must fail");
+        assert_eq!(s.course, before_bad, "failed patch must not change course");
+    }
+}
+
+#[test]
 fn marker_and_panel_commands_undo_and_deleting_a_panel_releases_children() {
     let mut s = Session::blank("Interactions");
     let slide = ok(&mut s, "slide.add", json!({ "title": "Interactions" }))["id"]
@@ -14182,10 +14276,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 36_957, "registry golden table byte length");
+    assert_eq!(table.len(), 36_971, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        13_326_634_458_139_855_387,
+        13_731_725_110_563_841_628,
         "registry golden table FNV-1a hash"
     );
 }

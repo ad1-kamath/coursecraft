@@ -110,6 +110,7 @@ pub fn insert_slider(editor: &mut Editor) -> Option<String> {
             max: 100.0,
             step: 1.0,
             orientation: Orientation::Horizontal,
+            handle_size: None,
         },
     )
 }

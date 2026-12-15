@@ -1443,6 +1443,7 @@ fn m54_i17_input_widgets_and_draggables_checked_as_interactive() {
                     max: 10.0,
                     step: 1.0,
                     orientation: crate::Orientation::Horizontal,
+                    handle_size: None,
                 },
                 (0.0, 0.0, 20.0, 20.0),
             ),

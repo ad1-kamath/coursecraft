@@ -1391,7 +1391,7 @@ static REGISTRY: &[Command] = &[
         label: "Set input",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "patch": {variable?, placeholder?, multiline?, max_chars?, min?, max?, step?, orientation?, start_angle?, end_angle?, label?, options?}}"#,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "patch": {variable?, placeholder?, multiline?, max_chars?, min?, max?, step?, orientation?, handle_size?, start_angle?, end_angle?, label?, options?}}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

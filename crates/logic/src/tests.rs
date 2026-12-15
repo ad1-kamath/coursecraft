@@ -3836,6 +3836,7 @@ fn freeform_course(attempts: u32) -> Course {
         max: 10.0,
         step: 1.0,
         orientation: coursecraft_course::Orientation::Horizontal,
+        handle_size: None,
     });
     let slide = c.slide_mut("s-intro").expect("question slide");
     for (id, name) in [("ff-correct", "Correct"), ("ff-incorrect", "Incorrect")] {
@@ -6897,6 +6898,7 @@ fn slider_and_dial_clamp_and_snap_numbers() {
             max: 10.0,
             step: 2.0,
             orientation: coursecraft_course::Orientation::Horizontal,
+            handle_size: None,
         },
         coursecraft_course::ObjectKind::Dial {
             variable: "input_number".into(),
@@ -7004,6 +7006,7 @@ fn disabled_and_wrong_value_kinds_are_rejected() {
         max: 10.0,
         step: 1.0,
         orientation: coursecraft_course::Orientation::Horizontal,
+        handle_size: None,
     });
     c.slide_mut("s-intro")
         .unwrap()

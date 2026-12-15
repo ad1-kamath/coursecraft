@@ -97,7 +97,7 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
 | `text_entry` | `variable`, `placeholder?`, `multiline?`, `max_chars?` (default 0 = no limit, at most 10000) |
-| `slider` | `variable`, `min`, `max`, `step` (0 = continuous), `orientation?` (`horizontal` default, `vertical`) |
+| `slider` | `variable`, `min`, `max`, `step` (0 = continuous), `orientation?` (`horizontal` default, `vertical`), `handle_size?` (thumb diameter in slide px, default 20, omitted when default, clamped to 8..=96) |
 | `dial` | `variable`, `min`, `max`, `step`, `start_angle?` (default -135), `end_angle?` (default 135) |
 | `checkbox` | `variable`, `label?` |
 | `radio_group` | `variable`, `options [{label, value}]` (2..=20 unique non-empty values) |
@@ -251,12 +251,12 @@ An input object writes a learner's change into a course variable. Every input na
 | Kind | Variable type | Writes |
 |---|---|---|
 | `text_entry { variable, placeholder?, multiline?, max_chars? }` | text | the typed text, truncated to `max_chars` characters when non-zero |
-| `slider { variable, min, max, step?, orientation? }` | number | the chosen number, clamped to `min..=max` and snapped to `step` from `min` |
+| `slider { variable, min, max, step?, orientation?, handle_size? }` | number | the chosen number, clamped to `min..=max` and snapped to `step` from `min` |
 | `dial { variable, min, max, step?, start_angle?, end_angle? }` | number | the same, chosen by the pointer angle |
 | `checkbox { variable, label? }` | true/false | the checked state |
 | `radio_group { variable, options }` | text | the selected option's `value` |
 
-- `placeholder`, `multiline`, `max_chars`, and all numeric fields are omitted when default. `step` of zero means continuous. `orientation` is `horizontal` (default) or `vertical`; vertical sliders put `min` at the bottom.
+- `placeholder`, `multiline`, `max_chars`, and all numeric fields are omitted when default. `step` of zero means continuous. `orientation` is `horizontal` (default) or `vertical`; vertical sliders put `min` at the bottom. A slider's optional `handle_size` is the thumb diameter in slide pixels, default `20`, omitted when default, and clamped to `8..=96` when loaded; the track and stops keep their layout.
 - Dial angles are clockwise degrees from 12 o'clock. They must be finite, within `-360..=360`, and `start_angle < end_angle`. Defaults are -135 and 135. Non-finite loaded angles become their defaults; non-finite `min`/`max`/`step` become 0, 100 and 0.
 - `min` and `max` are finite and `min < max`; `step` is finite and at least zero. A text entry's `max_chars` is at most 10000. A radio group has 2 to 20 options whose values are non-empty and unique.
 - A missing variable, or one of the wrong kind, is a validation error. `disabled` is the built-in state: a disabled input ignores changes and draws dimmed.

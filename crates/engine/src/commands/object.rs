@@ -3104,6 +3104,7 @@ pub(super) fn object_set_input(s: &mut Session, p: &Json) -> Result<Json> {
                     max,
                     step,
                     orientation,
+                    handle_size,
                 } => {
                     if let Some(value) = parse("variable")? {
                         *variable = serde_json::from_value(value)
@@ -3124,6 +3125,26 @@ pub(super) fn object_set_input(s: &mut Session, p: &Json) -> Result<Json> {
                     if let Some(value) = parse("orientation")? {
                         *orientation = serde_json::from_value(value)
                             .map_err(|e| bad(C, format!("patch.orientation: {e}")))?;
+                    }
+                    if let Some(value) = parse("handle_size")? {
+                        if value.is_null() {
+                            *handle_size = None;
+                        } else {
+                            let raw: f32 = serde_json::from_value(value)
+                                .map_err(|e| bad(C, format!("patch.handle_size: {e}")))?;
+                            if !raw.is_finite() {
+                                return Err(bad(C, "patch.handle_size must be finite"));
+                            }
+                            let clamped = coursecraft_course::clamp_slider_handle_size(raw);
+                            *handle_size =
+                                if (clamped - coursecraft_course::DEFAULT_SLIDER_HANDLE_SIZE).abs()
+                                    <= f32::EPSILON
+                                {
+                                    None
+                                } else {
+                                    Some(clamped)
+                                };
+                        }
                     }
                 }
                 ObjectKind::Dial {
