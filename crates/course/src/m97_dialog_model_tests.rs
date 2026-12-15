@@ -138,6 +138,7 @@ fn m97_t1_standard_layer_omits_dialog_fields_on_serialize() {
         pause_base_timeline: false,
         prevent_base_clicks: false,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: crate::SeekMode::Auto,
         revisit: crate::RevisitMode::Auto,

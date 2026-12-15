@@ -856,6 +856,7 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
         slide.objects.retain(|o| &o.id != oid);
         for l in &mut slide.layers {
             l.objects.retain(|o| &o.id != oid);
+            l.hidden_base_objects.retain(|h| h != oid);
             if l.dialog_label.as_deref() == Some(oid.as_str()) {
                 l.dialog_label = None;
             }

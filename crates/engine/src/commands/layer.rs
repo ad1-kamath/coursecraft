@@ -52,6 +52,7 @@ pub(super) fn layer_add(s: &mut Session, p: &Json) -> Result<Json> {
         pause_base_timeline: false,
         prevent_base_clicks: false,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: SeekMode::Auto,
         revisit: RevisitMode::Auto,
@@ -92,6 +93,7 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     let pause_base_timeline: Option<bool> = opt(C, p, "pause_base_timeline")?;
     let prevent_base_clicks: Option<bool> = opt(C, p, "prevent_base_clicks")?;
     let hide_base_objects: Option<bool> = opt(C, p, "hide_base_objects")?;
+    let hidden_base_objects: Option<Vec<String>> = opt(C, p, "hidden_base_objects")?;
     let hide_when_timeline_ends: Option<bool> = opt(C, p, "hide_when_timeline_ends")?;
     let allow_seek: Option<SeekMode> = opt(C, p, "allow_seek")?;
     let revisit: Option<RevisitMode> = opt(C, p, "revisit")?;
@@ -99,6 +101,23 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     let map = obj(C, p)?;
     let dialog_label = optional_nullable_id(C, map, "dialog_label")?;
     let dialog_description = optional_nullable_id(C, map, "dialog_description")?;
+
+    let hidden_base_objects = if let Some(ids) = hidden_base_objects {
+        if ids.len() > 500 {
+            return Err(bad(C, "hidden_base_objects has more than 500 entries"));
+        }
+        let mut seen = BTreeSet::new();
+        let mut deduped = Vec::with_capacity(ids.len());
+        for id in ids {
+            let id = text(C, id, "hidden_base_objects")?;
+            if seen.insert(id.clone()) {
+                deduped.push(id);
+            }
+        }
+        Some(deduped)
+    } else {
+        None
+    };
 
     let slide = slide_mut(s, &sid)?;
     let layer = layer_mut(slide, &lid)?;
@@ -126,6 +145,9 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(v) = hide_base_objects {
         layer.hide_base_objects = v;
+    }
+    if let Some(v) = hidden_base_objects {
+        layer.hidden_base_objects = v;
     }
     if let Some(v) = hide_when_timeline_ends {
         layer.hide_when_timeline_ends = v;

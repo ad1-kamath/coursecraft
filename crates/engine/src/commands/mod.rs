@@ -909,7 +909,7 @@ static REGISTRY: &[Command] = &[
         label: "Layer properties",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "layer": id, "name"?: string, "duration_ms"?: u32, "hide_other_layers"?: bool, "pause_base_timeline"?: bool, "prevent_base_clicks"?: bool, "hide_base_objects"?: bool, "hide_when_timeline_ends"?: bool, "allow_seek"?: "auto"|"yes"|"no", "revisit"?: "auto"|"reset"|"resume", "presentation"?: "standard"|"dialog", "dialog_label"?: id|null, "dialog_description"?: id|null}"#,
+        params: r#"{"slide": id, "layer": id, "name"?: string, "duration_ms"?: u32, "hide_other_layers"?: bool, "pause_base_timeline"?: bool, "prevent_base_clicks"?: bool, "hide_base_objects"?: bool, "hidden_base_objects"?: id[], "hide_when_timeline_ends"?: bool, "allow_seek"?: "auto"|"yes"|"no", "revisit"?: "auto"|"reset"|"resume", "presentation"?: "standard"|"dialog", "dialog_label"?: id|null, "dialog_description"?: id|null}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

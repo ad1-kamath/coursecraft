@@ -1623,6 +1623,7 @@ fn find_object_with_below<'a>(
                 slide
                     .objects
                     .iter()
+                    .filter(|o| !layer.hides_base_object(&o.id))
                     .chain(layer.objects[..idx].iter())
                     .collect()
             };

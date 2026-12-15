@@ -1359,6 +1359,8 @@ mod m94_t2_model_tests;
 #[cfg(test)]
 mod m94_t3_model_tests;
 #[cfg(test)]
+mod m95_t6_hidden_base_model_tests;
+#[cfg(test)]
 mod m97_dialog_model_tests;
 #[cfg(test)]
 mod outline_tests;

@@ -56,7 +56,8 @@ Course
       ├─ groups[]?      {id, name?, interactive?, initial_state?="normal", focus_order?, description?} (omitted when empty)
       ├─ layers[] {id, name, duration_ms, hide_other_layers=true,   (back → front)
       │            pause_base_timeline=false, prevent_base_clicks=false,
-      │            hide_base_objects=false, hide_when_timeline_ends=false,
+      │            hide_base_objects=false, hidden_base_objects[]?,
+      │            hide_when_timeline_ends=false,
       │            allow_seek=auto, revisit=auto,
       │            presentation=standard (standard|dialog; omitted when standard),
       │            dialog_label?, dialog_description?}
@@ -584,6 +585,7 @@ Every object may also carry three optional fields. They are omitted from JSON wh
 Layer options beyond the basic flags are omitted from JSON when default, so existing courses stay byte-identical:
 
 - `hide_base_objects` (default false) stops base-layer objects being drawn, clicked, focused or read while the layer is visible. Master items stay.
+- `hidden_base_objects` (default empty, omitted when empty) lists base-slide object ids hidden while the layer is visible. Unknown ids produce a validation warning and are ignored. `hide_base_objects: true` still wins when set.
 - `hide_when_timeline_ends` (default false) hides the layer after its `timeline_ends` triggers run. A zero duration does not auto-hide.
 - `allow_seek` is `auto` (default), `yes` or `no`, and decides whether the learner's seekbar moves this layer's clock.
 - `revisit` is `auto` (default), `reset` or `resume`, and decides what showing the layer again does to its clock and object states.

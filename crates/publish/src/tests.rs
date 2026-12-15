@@ -2291,6 +2291,7 @@ fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_no
         pause_base_timeline: false,
         prevent_base_clicks: false,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: coursecraft_course::SeekMode::Auto,
         revisit: coursecraft_course::RevisitMode::Auto,

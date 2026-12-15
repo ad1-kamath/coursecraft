@@ -1720,6 +1720,10 @@ pub struct Layer {
     /// layer is visible. Master items stay.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_base_objects: bool,
+    /// Ids of base-slide objects hidden while this layer is visible.
+    /// Omitted when empty. Unknown ids warn and are ignored; `hide_base_objects` still wins when true.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_base_objects: Vec<String>,
     /// Hide this layer when its clock reaches its duration.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_when_timeline_ends: bool,
@@ -1765,6 +1769,12 @@ impl Layer {
     #[must_use]
     pub fn prevents_base_clicks(&self) -> bool {
         self.prevent_base_clicks || self.is_dialog()
+    }
+
+    /// Whether this layer hides base-slide object `object_id` while visible.
+    #[must_use]
+    pub fn hides_base_object(&self, object_id: &str) -> bool {
+        self.hide_base_objects || self.hidden_base_objects.iter().any(|id| id == object_id)
     }
 }
 

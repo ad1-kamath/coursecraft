@@ -425,6 +425,17 @@ fn check_slide_layers<'a>(
                             ),
                         );
                     }
+                    for id in &layer.hidden_base_objects {
+                        if !slide.objects.iter().any(|o| o.id == *id) {
+                            cx.warn_at(
+                                "hidden_base_objects",
+                                format!(
+                                    "hidden_base_objects entry {id:?} does not name a base object on slide {:?}",
+                                    slide.id
+                                ),
+                            );
+                        }
+                    }
                 }
                 if !cx.should_stop() && !layer.objects.is_empty() {
                     cx.with_field("objects", |cx| {

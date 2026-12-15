@@ -212,6 +212,7 @@ pub(super) fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: 
         pause_base_timeline: false,
         prevent_base_clicks: true,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: SeekMode::Auto,
         revisit: RevisitMode::Auto,

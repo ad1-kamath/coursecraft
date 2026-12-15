@@ -394,6 +394,7 @@ pub(super) fn video_add_question_cue(s: &mut Session, p: &Json) -> Result<Json> 
         prevent_base_clicks: true,
         // The video element draws above the canvas, so it must hide or it covers the question.
         hide_base_objects: true,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: SeekMode::Auto,
         revisit: RevisitMode::Auto,

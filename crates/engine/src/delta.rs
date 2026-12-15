@@ -614,7 +614,7 @@ fn slide_objects_mut(slide: &mut Slide, layer: Option<usize>) -> Result<&mut Vec
     }
 }
 
-/// Check whether two [`Layer`] values are identical in all 16 non-`objects` fields.
+/// Check whether two [`Layer`] values are identical in all 17 non-`objects` fields.
 /// Destructures [`Layer`] exhaustively without `..`.
 fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
     let Layer {
@@ -627,6 +627,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         pause_base_timeline: b_pause_base_timeline,
         prevent_base_clicks: b_prevent_base_clicks,
         hide_base_objects: b_hide_base_objects,
+        hidden_base_objects: b_hidden_base_objects,
         hide_when_timeline_ends: b_hide_when_timeline_ends,
         allow_seek: b_allow_seek,
         revisit: b_revisit,
@@ -646,6 +647,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         pause_base_timeline: a_pause_base_timeline,
         prevent_base_clicks: a_prevent_base_clicks,
         hide_base_objects: a_hide_base_objects,
+        hidden_base_objects: a_hidden_base_objects,
         hide_when_timeline_ends: a_hide_when_timeline_ends,
         allow_seek: a_allow_seek,
         revisit: a_revisit,
@@ -663,6 +665,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         && b_pause_base_timeline == a_pause_base_timeline
         && b_prevent_base_clicks == a_prevent_base_clicks
         && b_hide_base_objects == a_hide_base_objects
+        && b_hidden_base_objects == a_hidden_base_objects
         && b_hide_when_timeline_ends == a_hide_when_timeline_ends
         && b_allow_seek == a_allow_seek
         && b_revisit == a_revisit
@@ -3256,6 +3259,7 @@ mod tests {
             pause_base_timeline: false,
             prevent_base_clicks: false,
             hide_base_objects: false,
+            hidden_base_objects: Vec::new(),
             hide_when_timeline_ends: false,
             allow_seek: SeekMode::Auto,
             revisit: RevisitMode::Auto,

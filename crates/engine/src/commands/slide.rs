@@ -4194,6 +4194,11 @@ fn copy_slide(
             .dialog_description
             .take()
             .and_then(|id| layer_objects.get(&id).cloned());
+        layer.hidden_base_objects = layer
+            .hidden_base_objects
+            .iter()
+            .filter_map(|id| object_map.get(id).cloned())
+            .collect();
     }
 
     let (trigger_targets, group_map) =
@@ -4470,6 +4475,7 @@ fn results_layer(
         pause_base_timeline: false,
         prevent_base_clicks: false,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: SeekMode::Auto,
         revisit: RevisitMode::Auto,

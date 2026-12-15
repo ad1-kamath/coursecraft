@@ -3277,6 +3277,7 @@ fn master_with_layers_question_or_draw_is_still_an_error() {
         pause_base_timeline: false,
         prevent_base_clicks: false,
         hide_base_objects: false,
+        hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
         allow_seek: crate::SeekMode::Auto,
         revisit: crate::RevisitMode::Auto,

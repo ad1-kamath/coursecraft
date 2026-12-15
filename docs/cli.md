@@ -323,7 +323,7 @@ template.save        -                        -          {"slide": id, "title"?:
 template.add_slide   -                        -          {"template": id, "after"?: slide id, "scene"?: id}
 template.delete      -                        -          {"template": id}
 layer.add            Insert/New layer         -          {"id"?: id, "slide": id, "name"?: string}
-layer.update         -                        -          {"slide": id, "layer": id, "name"?: string, "duration_ms"?: u32, "hide_other_layers"?: bool, "pause_base_timeline"?: bool, "prevent_base_clicks"?: bool, "hide_base_objects"?: bool, "hide_when_timeline_ends"?: bool, "allow_seek"?: "auto"|"yes"|"no", "revisit"?: "auto"|"reset"|"resume", "presentation"?: "standard"|"dialog", "dialog_label"?: id|null, "dialog_description"?: id|null}
+layer.update         -                        -          {"slide": id, "layer": id, "name"?: string, "duration_ms"?: u32, "hide_other_layers"?: bool, "pause_base_timeline"?: bool, "prevent_base_clicks"?: bool, "hide_base_objects"?: bool, "hidden_base_objects"?: id[], "hide_when_timeline_ends"?: bool, "allow_seek"?: "auto"|"yes"|"no", "revisit"?: "auto"|"reset"|"resume", "presentation"?: "standard"|"dialog", "dialog_label"?: id|null, "dialog_description"?: id|null}
 layer.delete         Edit/Delete layer        -          {"slide": id, "layer": id}
 layer.move           -                        -          {"slide": id, "layer": id, "to": usize}
 layer.duplicate      -                        -          {"slide": id, "layer": id}
