@@ -446,3 +446,152 @@ fn m94_t3_click_outside_on_dialog_scrim_fires_only_for_dialog_layer_objects() {
     );
     assert_eq!(player.active_dialog_layer_id(), None);
 }
+
+#[test]
+fn m94_t3_click_outside_fires_on_disabled_and_prevented_base_objects() {
+    let course = course_from(json!({
+        "schema_version": coursecraft_course::SCHEMA_VERSION,
+        "id": "m94-t3-co-disabled-prevented",
+        "title": "ClickOutside Disabled & Prevented",
+        "slide_size": { "w": 1280, "h": 720 },
+        "variables": [
+            { "name": "panel_outside", "value": 0 },
+            { "name": "disabled_clicks", "value": 0 },
+            { "name": "bg_clicks", "value": 0 },
+            { "name": "popup_outside", "value": 0 }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide",
+                "duration_ms": 5000,
+                "objects": [
+                    {
+                        "id": "panel",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#225588" },
+                        "frame": { "x": 40, "y": 40, "w": 200, "h": 150 }
+                    },
+                    {
+                        "id": "btn_disabled",
+                        "kind": { "type": "button", "label": "Disabled" },
+                        "frame": { "x": 300, "y": 40, "w": 120, "h": 48 },
+                        "states": [{ "name": "disabled" }],
+                        "initial_state": "disabled"
+                    },
+                    {
+                        "id": "bg",
+                        "kind": { "type": "image", "src": "bg.png", "alt": "Background", "zoomable": true },
+                        "frame": { "x": 500, "y": 40, "w": 200, "h": 150 }
+                    },
+                    {
+                        "id": "open_modal",
+                        "kind": { "type": "button", "label": "Open modal" },
+                        "frame": { "x": 300, "y": 120, "w": 120, "h": 48 }
+                    },
+                    {
+                        "id": "disabled_marker",
+                        "kind": { "type": "marker", "title": "M", "body": "Info" },
+                        "frame": { "x": 760, "y": 40, "w": 40, "h": 40 },
+                        "states": [{ "name": "disabled" }],
+                        "initial_state": "disabled"
+                    }
+                ],
+                "triggers": [
+                    {
+                        "when": { "event": "click_outside", "object": "panel" },
+                        "action": { "action": "set_variable", "variable": "panel_outside", "op": "add", "value": 1 }
+                    },
+                    {
+                        "when": { "event": "click", "object": "btn_disabled" },
+                        "action": { "action": "set_variable", "variable": "disabled_clicks", "op": "add", "value": 1 }
+                    },
+                    {
+                        "when": { "event": "click", "object": "bg" },
+                        "action": { "action": "set_variable", "variable": "bg_clicks", "op": "add", "value": 1 }
+                    },
+                    {
+                        "when": { "event": "click", "object": "open_modal" },
+                        "action": { "action": "show_layer", "layer": "modal" }
+                    }
+                ],
+                "layers": [{
+                    "id": "modal",
+                    "name": "Modal overlay",
+                    "presentation": "standard",
+                    "prevent_base_clicks": true,
+                    "objects": [{
+                        "id": "popup",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FFFFFF" },
+                        "frame": { "x": 400, "y": 240, "w": 360, "h": 200 }
+                    }],
+                    "triggers": [
+                        {
+                            "when": { "event": "click_outside", "object": "popup" },
+                            "action": { "action": "set_variable", "variable": "popup_outside", "op": "add", "value": 1 }
+                        },
+                        {
+                            "when": { "event": "click_outside", "object": "popup" },
+                            "action": { "action": "hide_layer", "layer": "modal" }
+                        }
+                    ]
+                }]
+            }]
+        }]
+    }));
+
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+
+    // 1. Clicking a disabled object fires ClickOutside on live sibling `panel`,
+    //    without firing `btn_disabled`'s own Click trigger.
+    player.handle(&Input::Click {
+        object: "btn_disabled".to_owned(),
+    });
+    assert_eq!(
+        player.state().variables.get("disabled_clicks"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        player.state().variables.get("panel_outside"),
+        Some(&Value::Number(1.0))
+    );
+
+    // Disabled marker toggle also fires ClickOutside on `panel` without opening the marker.
+    player.handle(&Input::MarkerToggled {
+        object: "disabled_marker".to_owned(),
+    });
+    assert_eq!(player.state().marker_open, None);
+    assert_eq!(
+        player.state().variables.get("panel_outside"),
+        Some(&Value::Number(2.0))
+    );
+
+    // 2. Show non-dialog modal layer (`prevent_base_clicks: true`), then click base object `bg`.
+    //    `bg`'s Click and `panel`'s ClickOutside must stay blocked, `bg` must not open zoom,
+    //    and `popup`'s ClickOutside must fire and hide `modal`.
+    player.handle(&Input::Click {
+        object: "open_modal".to_owned(),
+    });
+    assert!(player.state().visible_layers.iter().any(|l| l == "modal"));
+    let panel_before = player.state().variables.get("panel_outside").cloned();
+
+    player.handle(&Input::Click {
+        object: "bg".to_owned(),
+    });
+    assert_eq!(
+        player.state().variables.get("bg_clicks"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        player.state().variables.get("panel_outside"),
+        panel_before.as_ref()
+    );
+    assert_eq!(player.zoomed_object(), None);
+    assert_eq!(
+        player.state().variables.get("popup_outside"),
+        Some(&Value::Number(1.0))
+    );
+    assert!(!player.state().visible_layers.iter().any(|l| l == "modal"));
+}

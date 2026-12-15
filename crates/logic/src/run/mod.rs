@@ -113,6 +113,18 @@ enum ClickCheck<'a> {
     Prevented,
 }
 
+enum ClickOutcome {
+    Reached,
+    BlockedOnScreen,
+    Ignored,
+}
+
+impl ClickOutcome {
+    const fn reached_if(stayed: bool) -> Self {
+        if stayed { Self::Reached } else { Self::Ignored }
+    }
+}
+
 fn object_in_timing_window(obj: &coursecraft_course::Object, t: u32, duration_ms: u32) -> bool {
     let end_ms = obj.timing.end_ms.unwrap_or(duration_ms);
     let exited = obj.exit.is_some() && t >= end_ms;
@@ -3058,7 +3070,9 @@ impl<'c> Player<'c> {
     }
 
     /// Toggle one marker's label. Opening any marker closes the other.
-    /// Returns `true` when the toggle reached the marker.
+    /// Returns `true` when the click landed on a live marker (including one
+    /// disabled or blocked by a modal layer, so live `ClickOutside` targets
+    /// still fire).
     fn marker_toggled(
         &mut self,
         object: &str,
@@ -3077,16 +3091,17 @@ impl<'c> Player<'c> {
             warn(out, format!("object {object:?} is not a marker"));
             return false;
         }
-        // A marker blocked by a modal or dialog layer ignores the toggle silently.
+        // A marker blocked by a modal or dialog layer ignores the toggle silently,
+        // but a click on a live marker still counts for `ClickOutside`.
         if self.layer_input_blocked_on(slide, owner.and_then(|id| slide.layer(id))) {
-            return false;
+            return self.object_is_live(object);
         }
         if !self.object_is_live(object) {
             warn(out, format!("marker {object:?} is not on screen"));
             return false;
         }
         if self.object_state(object) == Some("disabled") {
-            return false;
+            return true;
         }
         if self.st.marker_open.as_deref() == Some(object) {
             self.close_marker(object, out, trace);
@@ -3659,16 +3674,20 @@ impl<'c> Player<'c> {
         let epoch = self.st.epoch;
         let box_before = self.st.lightbox.as_ref().map(|lb| lb.slide);
         let pre_live = self.live_click_outside_targets();
-        if self.click_inner(id, out, trace.as_deref_mut())
-            && self.st.epoch == epoch
+        let outcome = self.click_inner(id, out, trace.as_deref_mut());
+        if matches!(
+            outcome,
+            ClickOutcome::Reached | ClickOutcome::BlockedOnScreen
+        ) && self.st.epoch == epoch
             && !self.st.exited
         {
             self.fire_click_outside(Some(id), pre_live.as_deref(), out, trace);
         }
         // A zoomable picture opens enlarged, and a new-window video opens in its
         // modal player, after its click's triggers and built-in states, if the
-        // click stayed on the same slide and lightbox.
-        if self.st.epoch == epoch
+        // click reached the object and stayed on the same slide and lightbox.
+        if matches!(outcome, ClickOutcome::Reached)
+            && self.st.epoch == epoch
             && !self.st.exited
             && self.st.lightbox.as_ref().map(|lb| lb.slide) == box_before
         {
@@ -3866,7 +3885,7 @@ impl<'c> Player<'c> {
         id: &str,
         out: &mut Vec<Effect>,
         mut trace: Option<&mut TraceSink<'_>>,
-    ) -> bool {
+    ) -> ClickOutcome {
         if let Some(open) = self.st.marker_open.clone()
             && open != id
         {
@@ -3874,7 +3893,7 @@ impl<'c> Player<'c> {
             self.close_marker(&open, out, trace.as_deref_mut());
             // A `marker_closed` trigger that jumped slides ends the click.
             if self.st.epoch != epoch || self.st.exited {
-                return false;
+                return ClickOutcome::Ignored;
             }
         }
         let check = self.click_check(id);
@@ -3946,7 +3965,7 @@ impl<'c> Player<'c> {
                     || self.st.exited
                     || self.object_state(&group_id).map(str::to_owned) != before
                 {
-                    return self.st.epoch == epoch && !self.st.exited;
+                    return ClickOutcome::reached_if(self.st.epoch == epoch && !self.st.exited);
                 }
                 let members = self.group_members(&group_id);
                 let has = |n: &str| members.iter().any(|m| m.states.iter().any(|s| s.name == n));
@@ -3972,21 +3991,21 @@ impl<'c> Player<'c> {
                 }
                 self.check_intersections(&mut q);
                 self.process(&mut q, out, trace);
-                return self.st.epoch == epoch && !self.st.exited;
+                return ClickOutcome::reached_if(self.st.epoch == epoch && !self.st.exited);
             }
             ClickCheck::Missing => {
                 self.trace_click_block(id, &check, &mut trace);
                 warn(out, format!("object {id:?} is not on this slide"));
-                return false;
+                return ClickOutcome::Ignored;
             }
             ClickCheck::NotLive => {
                 self.trace_click_block(id, &check, &mut trace);
                 warn(out, format!("object {id:?} is not on screen"));
-                return false;
+                return ClickOutcome::Ignored;
             }
             ClickCheck::Disabled | ClickCheck::Prevented => {
                 self.trace_click_block(id, &check, &mut trace);
-                return false; // disabled objects swallow clicks silently
+                return ClickOutcome::BlockedOnScreen; // disabled/blocked objects swallow their own click, while the on-screen click still counts for ClickOutside
             }
         };
         let is_video = matches!(
@@ -4042,7 +4061,7 @@ impl<'c> Player<'c> {
             || self.st.exited
             || self.object_state(id).map(str::to_owned) != before
         {
-            return self.st.epoch == epoch && !self.st.exited;
+            return ClickOutcome::reached_if(self.st.epoch == epoch && !self.st.exited);
         }
         let has = |n: &str| obj.states.iter().any(|s| s.name == n);
         let in_set = self.in_button_set(id);
@@ -4066,7 +4085,7 @@ impl<'c> Player<'c> {
         }
         self.check_intersections(&mut q);
         self.process(&mut q, out, trace);
-        self.st.epoch == epoch && !self.st.exited
+        ClickOutcome::reached_if(self.st.epoch == epoch && !self.st.exited)
     }
 
     fn link_clicked(
@@ -4093,6 +4112,9 @@ impl<'c> Player<'c> {
             }
             ClickCheck::Disabled | ClickCheck::Prevented => {
                 self.trace_click_block(object, &check, &mut trace);
+                if self.st.epoch == start_epoch && !self.st.exited {
+                    self.fire_click_outside(Some(object), pre_live.as_deref(), out, trace);
+                }
                 return;
             }
         }

@@ -1738,6 +1738,8 @@ impl SlideView {
                 self.current_slide_id = None;
                 self.active_transition = None;
                 self.last_bg = None;
+                self.pointer.double_click.reset();
+                self.pointer.pressed_on_slide = false;
                 return Vec::new();
             }
         };
@@ -1751,6 +1753,13 @@ impl SlideView {
         // Opening the lightbox freezes the last painted base frame; closing
         // drops it. Replacing the box slide keeps the same base frame.
         let lightbox_open = player.lightbox_open();
+        let lightbox_toggled = lightbox_open != self.lightbox_opened_at.is_some();
+        if lightbox_toggled
+            || (self.current_slide_id.is_some() && self.current_slide_id != current_id)
+        {
+            self.pointer.double_click.reset();
+            self.pointer.pressed_on_slide = false;
+        }
         if lightbox_open {
             if self.lightbox_opened_at.is_none() {
                 self.lightbox_base_items = self.last_items.clone();
@@ -1773,8 +1782,6 @@ impl SlideView {
             && Some(prev_id) != current_id.as_ref()
             && !lightbox_open
         {
-            self.pointer.double_click.reset();
-            self.pointer.pressed_on_slide = false;
             // A new slide shows its objects' looks at once, not blended from the last slide's.
             self.state_tweens.borrow_mut().clear();
             // A slide without a transition also ends one still running.

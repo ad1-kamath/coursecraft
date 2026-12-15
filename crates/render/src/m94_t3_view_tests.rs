@@ -215,63 +215,6 @@ fn m94_t3_view_dialog_scrim_click_closes_dialog_without_hitting_base() {
                     "kind": { "type": "button", "label": "Base" },
                     "frame": { "x": 50, "y": 50, "w": 160, "h": 60 }
                 }],
-                "triggers": [{
-                    "when": { "event": "click", "object": "base_btn" },
-                    "action": { "action": "set_variable", "variable": "base_clicked", "op": "add", "value": 1 }
-                }],
-                "layers": [{
-                    "id": "dlg",
-                    "name": "Dialog",
-                    "presentation": "dialog",
-                    "objects": [{
-                        "id": "dlg_box",
-                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FFFFFF" },
-                        "frame": { "x": 400, "y": 200, "w": 400, "h": 240 }
-                    }],
-                    "triggers": [
-                        {
-                            "when": { "event": "click_outside", "object": "dlg_box" },
-                            "action": { "action": "set_variable", "variable": "dlg_outside", "op": "add", "value": 1 }
-                        },
-                        {
-                            "when": { "event": "click_outside", "object": "dlg_box" },
-                            "action": { "action": "hide_layer", "layer": "dlg" }
-                        }
-                    ]
-                }]
-            }]
-        }]
-    }))
-    .unwrap();
-    let mut player = Player::new(&course).unwrap();
-    player.handle(&Input::Start);
-    player.handle(&Input::Jump {
-        slide: "s1".to_owned(),
-    });
-    // Show dialog layer via a click or direct trigger? Let's use a trigger on timeline_starts or add a button.
-    // Wait: let's add a trigger on timeline_starts? Or just test with show_layer? Let's check:
-    // Actually we can just test with a button or timeline_starts. Let's re-parse with timeline_starts!
-    let course2: Course = serde_json::from_value(json!({
-        "schema_version": coursecraft_course::SCHEMA_VERSION,
-        "id": "m94-t3-view-scrim",
-        "title": "View Scrim",
-        "slide_size": { "w": 1280, "h": 720 },
-        "variables": [
-            { "name": "base_clicked", "value": 0 },
-            { "name": "dlg_outside", "value": 0 }
-        ],
-        "scenes": [{
-            "id": "sc1",
-            "title": "Scene",
-            "slides": [{
-                "id": "s1",
-                "title": "Slide",
-                "duration_ms": 5000,
-                "objects": [{
-                    "id": "base_btn",
-                    "kind": { "type": "button", "label": "Base" },
-                    "frame": { "x": 50, "y": 50, "w": 160, "h": 60 }
-                }],
                 "triggers": [
                     {
                         "when": { "event": "timeline_starts", "layer": null },
@@ -306,7 +249,7 @@ fn m94_t3_view_dialog_scrim_click_closes_dialog_without_hitting_base() {
         }]
     }))
     .unwrap();
-    let mut player = Player::new(&course2).unwrap();
+    let mut player = Player::new(&course).unwrap();
     player.handle(&Input::Start);
     assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
 
@@ -394,4 +337,94 @@ fn m94_t3_view_double_click_object_shows_pointing_hand_cursor() {
         0.2,
     );
     assert_eq!(co_cursor, CursorIcon::Default);
+}
+
+#[test]
+fn m94_t3_view_lightbox_transition_resets_double_click_tracker() {
+    let course: Course = serde_json::from_value(json!({
+        "schema_version": coursecraft_course::SCHEMA_VERSION,
+        "id": "m94-t3-view-lb-dc",
+        "title": "View Lightbox DC",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Base",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "card",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#225588" },
+                        "frame": { "x": 400, "y": 200, "w": 480, "h": 320 }
+                    }],
+                    "triggers": [
+                        {
+                            "when": { "event": "click", "object": "card" },
+                            "action": { "action": "lightbox_slide", "slide": "lb" }
+                        },
+                        {
+                            "when": { "event": "double_click", "object": "card" },
+                            "action": { "action": "complete_course", "status": "completed" }
+                        }
+                    ]
+                },
+                {
+                    "id": "lb",
+                    "title": "Lightbox",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "card",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+                        "frame": { "x": 400, "y": 200, "w": 480, "h": 320 }
+                    }],
+                    "triggers": [{
+                        "when": { "event": "double_click", "object": "card" },
+                        "action": { "action": "complete_course", "status": "completed" }
+                    }]
+                }
+            ]
+        }]
+    }))
+    .unwrap();
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+
+    // Click `card` at slide center (640, 360) on `s1` at t=1.0s, which opens lightbox `lb`.
+    let (in1, _) = run_frame(&ctx, &mut view, &player, click_events(640.0, 360.0), 1.0);
+    assert!(in1.contains(&Input::Click {
+        object: "card".to_owned()
+    }));
+    for input in &in1 {
+        player.handle(input);
+    }
+    assert!(player.lightbox_open());
+
+    // Click `card` at the same slide coordinates inside `lb` 200ms later:
+    // opening the lightbox must reset the double-click tracker, so only Click fires.
+    let (in2, _) = run_frame(&ctx, &mut view, &player, click_events(640.0, 360.0), 1.2);
+    assert!(in2.contains(&Input::Click {
+        object: "card".to_owned()
+    }));
+    assert!(
+        !in2.iter().any(|i| matches!(i, Input::DoubleClick { .. })),
+        "opening a lightbox must reset double-click tracking: {in2:?}"
+    );
+
+    // Close the lightbox and click `card` on `s1` 200ms later:
+    // closing the lightbox must also reset the double-click tracker.
+    player.handle(&Input::CloseLightbox);
+    assert!(!player.lightbox_open());
+    let (in3, _) = run_frame(&ctx, &mut view, &player, click_events(640.0, 360.0), 1.4);
+    assert!(in3.contains(&Input::Click {
+        object: "card".to_owned()
+    }));
+    assert!(
+        !in3.iter().any(|i| matches!(i, Input::DoubleClick { .. })),
+        "closing a lightbox must reset double-click tracking: {in3:?}"
+    );
 }
