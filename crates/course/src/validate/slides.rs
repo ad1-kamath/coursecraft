@@ -401,6 +401,30 @@ fn check_slide_layers<'a>(
                         ),
                     );
                 }
+                if !cx.skip_warnings && !cx.should_stop() {
+                    if let Some(ref id) = layer.dialog_label
+                        && !layer.objects.iter().any(|o| o.id == *id)
+                    {
+                        cx.warn_at(
+                            "dialog_label",
+                            format!(
+                                "dialog_label {id:?} does not name an object on layer {:?}",
+                                layer.id
+                            ),
+                        );
+                    }
+                    if let Some(ref id) = layer.dialog_description
+                        && !layer.objects.iter().any(|o| o.id == *id)
+                    {
+                        cx.warn_at(
+                            "dialog_description",
+                            format!(
+                                "dialog_description {id:?} does not name an object on layer {:?}",
+                                layer.id
+                            ),
+                        );
+                    }
+                }
                 if !cx.should_stop() && !layer.objects.is_empty() {
                     cx.with_field("objects", |cx| {
                         for (i, o) in layer.objects.iter().enumerate() {

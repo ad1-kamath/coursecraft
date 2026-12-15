@@ -109,9 +109,9 @@ pub use model::{
     GradientStop, Group, Guide, HotspotObjectShape, HotspotRegion, HotspotShape, ICON_MAX_NAME,
     ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle,
     InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED,
-    Layer, LineEnd, LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_3D_DEPTH,
-    MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE, MAX_CELL_MARGIN, MAX_COLUMN_GAP, MAX_CUES,
-    MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
+    Layer, LayerPresentation, LineEnd, LineHeight, LineJoin, Link, ListKind, LmsStatus,
+    MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE, MAX_CELL_MARGIN, MAX_COLUMN_GAP,
+    MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
     MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
     MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
     MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT,
@@ -1347,6 +1347,8 @@ mod m88_effect_3d_tests;
 mod m88_shape_effects_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
+#[cfg(test)]
+mod m97_dialog_model_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

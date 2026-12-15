@@ -1,8 +1,8 @@
 //! Video and slide timeline cue point commands.
 
 use coursecraft_course::{
-    Action, Cue, Event, Layer, MAX_CUES, Object, ObjectKind, Rect, RevisitMode, SeekMode, Slide,
-    SlideCue, Trigger,
+    Action, Cue, Event, Layer, LayerPresentation, MAX_CUES, Object, ObjectKind, Rect, RevisitMode,
+    SeekMode, Slide, SlideCue, Trigger,
 };
 use serde_json::{Value as Json, json};
 
@@ -399,6 +399,9 @@ pub(super) fn video_add_question_cue(s: &mut Session, p: &Json) -> Result<Json> 
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     };
     slide.layers.push(layer);
     slide.triggers.push(interaction_trigger(

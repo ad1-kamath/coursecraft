@@ -3717,7 +3717,7 @@ fn true_false_course() -> Course {
 
 #[test]
 fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
-    use coursecraft_course::{Layer, Object, ObjectKind, Rect, Timing};
+    use coursecraft_course::{Layer, LayerPresentation, Object, ObjectKind, Rect, Timing};
 
     let mut c = true_false_course();
     {
@@ -3784,6 +3784,9 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                 revisit: coursecraft_course::RevisitMode::Auto,
                 cue_points: Vec::new(),
                 groups: Vec::new(),
+                presentation: LayerPresentation::Standard,
+                dialog_label: None,
+                dialog_description: None,
             });
         }
         let question = slide.question.as_mut().expect("question");
@@ -3825,7 +3828,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
 }
 
 fn freeform_course(attempts: u32) -> Course {
-    use coursecraft_course::{Layer, ObjectKind};
+    use coursecraft_course::{Layer, LayerPresentation, ObjectKind};
 
     let mut c = input_course(ObjectKind::Slider {
         variable: "input_number".into(),
@@ -3851,6 +3854,9 @@ fn freeform_course(attempts: u32) -> Course {
             revisit: RevisitMode::Auto,
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         });
     }
     slide.question = Some(
@@ -11018,8 +11024,8 @@ fn timed_animation_follows_entrance_timing_and_exit() {
 
 fn hello_with_try_again() -> Course {
     use coursecraft_course::{
-        Action, Color, Event, Layer, Object, ObjectKind, Rect, RevisitMode, SeekMode, Timing,
-        Trigger,
+        Action, Color, Event, Layer, LayerPresentation, Object, ObjectKind, Rect, RevisitMode,
+        SeekMode, Timing, Trigger,
     };
     let mut c = Course::from_json(HELLO).expect("hello");
     let slide = c.slide_mut("s-quiz").expect("quiz slide");
@@ -11089,6 +11095,9 @@ fn hello_with_try_again() -> Course {
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     let q = slide.question.as_mut().expect("question");
     q.attempts = 2;
@@ -13693,7 +13702,7 @@ fn gb_03_interactive_group_states_triggers_and_member_triggers() {
 #[test]
 fn gb_04_interactive_group_keyboard_objects_and_focus() {
     use coursecraft_course::{
-        Color, Group, Layer, Rect, Scene, ScrollBar, ShapeKind, StateDef, Timing,
+        Color, Group, Layer, LayerPresentation, Rect, Scene, ScrollBar, ShapeKind, StateDef, Timing,
     };
 
     let shape = |id: &str, group: Option<&str>, y: f32, panel: Option<&str>| Object {
@@ -13826,6 +13835,9 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
                 revisit: RevisitMode::Auto,
                 cue_points: Vec::new(),
                 groups: Vec::new(),
+                presentation: LayerPresentation::Standard,
+                dialog_label: None,
+                dialog_description: None,
             },
             Layer {
                 id: "l-hide".into(),
@@ -13855,6 +13867,9 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
                     exit: None,
                     emphasis: Vec::new(),
                 }],
+                presentation: LayerPresentation::Standard,
+                dialog_label: None,
+                dialog_description: None,
             },
         ],
         groups: vec![
@@ -14098,7 +14113,9 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
 
 #[test]
 fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
-    use coursecraft_course::{Color, Group, Layer, Rect, Scene, ShapeKind, StateDef, Timing};
+    use coursecraft_course::{
+        Color, Group, Layer, LayerPresentation, Rect, Scene, ShapeKind, StateDef, Timing,
+    };
 
     // 1. Pre-M37 golden compatibility: course with zero interactive groups is byte-identical.
     let hello = course();
@@ -14223,6 +14240,9 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
                 exit: None,
                 emphasis: Vec::new(),
             }],
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         }],
         groups: vec![
             Group {

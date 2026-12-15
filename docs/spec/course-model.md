@@ -57,7 +57,9 @@ Course
       ├─ layers[] {id, name, duration_ms, hide_other_layers=true,   (back → front)
       │            pause_base_timeline=false, prevent_base_clicks=false,
       │            hide_base_objects=false, hide_when_timeline_ends=false,
-      │            allow_seek=auto, revisit=auto}
+      │            allow_seek=auto, revisit=auto,
+      │            presentation=standard (standard|dialog; omitted when standard),
+      │            dialog_label?, dialog_description?}
       │   ├─ objects[]
       │   ├─ groups[]?
       │   └─ triggers[]
@@ -583,6 +585,10 @@ Layer options beyond the basic flags are omitted from JSON when default, so exis
 - `hide_when_timeline_ends` (default false) hides the layer after its `timeline_ends` triggers run. A zero duration does not auto-hide.
 - `allow_seek` is `auto` (default), `yes` or `no`, and decides whether the learner's seekbar moves this layer's clock.
 - `revisit` is `auto` (default), `reset` or `resume`, and decides what showing the layer again does to its clock and object states.
+- `presentation` is `standard` (default, omitted when default) or `dialog`. A dialog layer is presented as a modal dialog: it pauses the base timeline and blocks clicks on the base layer and other layers (see `triggers.md` for the runtime rules).
+- `dialog_label` is an optional id of an object on the same layer, used as the dialog's accessible name; omitted when unset.
+- `dialog_description` is an optional id of an object on the same layer, used as the dialog's accessible description; omitted when unset.
+- If `dialog_label` or `dialog_description` does not name an object on the same layer (a missing id, a base-slide object, or an object on another layer), validation reports a warning and the id is ignored at play time; it is never an error and never stops play or publish.
 
 `Slide.player` is an optional struct of per-slide player overrides, omitted when unset. Its `next_requires` (same shape as `player.next_requires`) replaces the course rule on that slide. Its `show_bar`, `show_nav`, `show_seekbar`, `show_menu`, `swipe_prev` and `swipe_next` (each true, false or unset) replace the course flags of the same name on that slide. `player.swipe_prev` / `player.swipe_next` default to true and are omitted when true, so old files load with swipe navigation on and stay byte-identical; `course.set_player {swipe_to_navigate}` sets both. A swipe still needs the navigation availability and the Next rule, exactly like the buttons (see `triggers.md`). On a draw slide they also apply to every question it draws; a bank slide's own overrides win over them. A `variable` rule must name a true/false variable. `PlayerSettings::for_slide` is the one resolver of these overrides; `course.clear_slide_player_overrides` removes one (or all) on every slide. See "Player navigation modes" in `triggers.md`.
 

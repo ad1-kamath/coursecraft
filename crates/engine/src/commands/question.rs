@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use coursecraft_course::{
     Action, Autofit, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion,
-    HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question,
-    QuestionKind, Rect, RevisitMode, SeekMode, Size, Slide, Theme, Timing, Trigger, Value,
+    HotspotShape, Layer, LayerPresentation, MatchPair, NumericAnswer, NumericCondition, Object,
+    ObjectKind, Question, QuestionKind, Rect, RevisitMode, SeekMode, Size, Slide, Theme, Timing,
+    Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -214,6 +215,9 @@ pub(super) fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: 
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     if let Some(question) = slide.question.as_mut() {
         question.try_again_layer = Some(layer_id.clone());

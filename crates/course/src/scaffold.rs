@@ -3,9 +3,9 @@
 
 use crate::{
     Action, Align, Autofit, Choice, CmpOp, Color, Condition, DragItem, Event, FeedbackKind,
-    HotspotRegion, HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object,
-    ObjectKind, Question, QuestionKind, Rect, RevisitMode, Scoring, SeekMode, ShapeKind, Size,
-    Slide, Theme, Timing, Trigger, VAlign, Value,
+    HotspotRegion, HotspotShape, Layer, LayerPresentation, MatchPair, NumericAnswer,
+    NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect, RevisitMode, Scoring,
+    SeekMode, ShapeKind, Size, Slide, Theme, Timing, Trigger, VAlign, Value,
 };
 
 /// The first `prefix<N>` not in `taken`.
@@ -539,6 +539,9 @@ fn make_feedback_layer(
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     layer_id
 }

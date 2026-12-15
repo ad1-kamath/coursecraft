@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use coursecraft_course::{Layer, RevisitMode, SeekMode, Slide};
+use coursecraft_course::{Layer, LayerPresentation, RevisitMode, SeekMode, Slide};
 use serde_json::{Value as Json, json};
 
 use super::{
@@ -53,6 +53,9 @@ pub(super) fn layer_add(s: &mut Session, p: &Json) -> Result<Json> {
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))

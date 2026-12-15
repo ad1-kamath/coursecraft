@@ -3412,6 +3412,9 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
         revisit: coursecraft_course::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: coursecraft_course::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     intro.layers.push(Layer {
         id: "incorrect".to_owned(),
@@ -3428,6 +3431,9 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
         revisit: coursecraft_course::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: coursecraft_course::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
 
     let mut harness = TestHarness::new(course);

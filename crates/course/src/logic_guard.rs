@@ -434,6 +434,9 @@ fn is_modal_layer_escapable(
     layer: &Layer,
     layer_map: &HashMap<&str, &Layer>,
 ) -> bool {
+    if layer.is_dialog() {
+        return true;
+    }
     if layer.hide_when_timeline_ends && layer.duration_ms > 0 {
         return true;
     }
@@ -457,14 +460,14 @@ fn is_modal_layer_escapable(
 fn event_reachable_while_modal(event: &Event, layer: &Layer) -> bool {
     match event {
         Event::TimelineEnds { layer: target } => match target.as_deref() {
-            None => !layer.pause_base_timeline,
+            None => !layer.pauses_base_timeline(),
             Some(id) if id == layer.id => layer.duration_ms > 0,
             Some(_) => true,
         },
         Event::TimelineReaches {
             layer: target, cue, ..
         } => match target.as_deref() {
-            None => !layer.pause_base_timeline,
+            None => !layer.pauses_base_timeline(),
             Some(id) if id == layer.id => layer.duration_ms > 0 || cue.is_some(),
             Some(_) => true,
         },

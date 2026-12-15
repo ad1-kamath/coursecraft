@@ -2279,6 +2279,9 @@ fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_no
         revisit: coursecraft_course::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: coursecraft_course::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     }];
     course.feedback_layouts = Some(layouts);
     let course_json = course.to_json().expect("serialise");

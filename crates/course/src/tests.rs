@@ -3280,6 +3280,9 @@ fn master_with_layers_question_or_draw_is_still_an_error() {
         revisit: crate::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: crate::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
     assert!(
         errors(&c)

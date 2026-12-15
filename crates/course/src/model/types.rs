@@ -1663,6 +1663,17 @@ fn default_duration() -> u32 {
     5000
 }
 
+/// How a slide layer is presented to the learner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerPresentation {
+    /// Regular slide layer.
+    #[default]
+    Standard,
+    /// Modal dialog layer with scrim, focus trap, and disabled player chrome.
+    Dialog,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
@@ -1703,6 +1714,40 @@ pub struct Layer {
     /// Omitted when empty so existing courses stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Group>,
+    /// How this layer is presented to the learner.
+    #[serde(default, skip_serializing_if = "is_default_presentation")]
+    pub presentation: LayerPresentation,
+    /// Object on this layer used as the dialog's accessible name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialog_label: Option<String>,
+    /// Object on this layer used as the dialog's accessible description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialog_description: Option<String>,
+}
+
+impl Layer {
+    /// Whether this layer is presented as a modal dialog.
+    #[must_use]
+    pub fn is_dialog(&self) -> bool {
+        self.presentation == LayerPresentation::Dialog
+    }
+
+    /// Whether the base timeline pauses while this layer is visible.
+    #[must_use]
+    pub fn pauses_base_timeline(&self) -> bool {
+        self.pause_base_timeline || self.is_dialog()
+    }
+
+    /// Whether clicks on the base layer and other layers are intercepted while
+    /// this layer is visible.
+    #[must_use]
+    pub fn prevents_base_clicks(&self) -> bool {
+        self.prevent_base_clicks || self.is_dialog()
+    }
+}
+
+fn is_default_presentation(mode: &LayerPresentation) -> bool {
+    *mode == LayerPresentation::Standard
 }
 
 /// How the learner's seekbar treats a visible layer.

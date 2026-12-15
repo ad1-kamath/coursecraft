@@ -831,6 +831,9 @@ fn a_pause_trigger_on_a_layer_also_counts() {
         revisit: crate::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: crate::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     };
     layer.duration_ms = 5000;
     slide(&mut course).layers.push(layer);
@@ -2472,6 +2475,9 @@ fn m91_t3_contrast_check_button_fill_style_hide_base_layer_and_marker_runs() {
         revisit: crate::RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: crate::LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     });
 
     let s_ref = &course.scenes[0].slides[0];

@@ -7,12 +7,12 @@ use std::collections::HashSet;
 
 use coursecraft_course::{
     Action, BackgroundAudio, BankDraw, Choice, Color, Course, Cue, DragItem, Event, FontFace,
-    FontStyle, GlossaryEntry, Group, Guide, HotspotRegion, HotspotShape, Layer, MatchPair,
-    MotionPath, NamedTextStyle, NumericAnswer, NumericCondition, Object, ObjectKind, Outline,
-    PaletteColor, Path, PathPoint, Point, Question, QuestionBank, QuestionKind, Rect, Resource,
-    ResourceTarget, Scene, Scoring, Severity, ShapeKind, Slide, SlideCue, StateDef, StateExtra,
-    StateExtraKind, TableBorders, TableCell, TableRow, TextStyle, Timing, Trigger, Value,
-    VariableDef,
+    FontStyle, GlossaryEntry, Group, Guide, HotspotRegion, HotspotShape, Layer, LayerPresentation,
+    MatchPair, MotionPath, NamedTextStyle, NumericAnswer, NumericCondition, Object, ObjectKind,
+    Outline, PaletteColor, Path, PathPoint, Point, Question, QuestionBank, QuestionKind, Rect,
+    Resource, ResourceTarget, Scene, Scoring, Severity, ShapeKind, Slide, SlideCue, StateDef,
+    StateExtra, StateExtraKind, TableBorders, TableCell, TableRow, TextStyle, Timing, Trigger,
+    Value, VariableDef,
 };
 use serde_json::{Value as Json, json};
 
@@ -912,6 +912,9 @@ fn fixture_session() -> Session {
             triggers: Vec::new(),
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         },
         Layer {
             id: "layer2".into(),
@@ -928,6 +931,9 @@ fn fixture_session() -> Session {
             triggers: Vec::new(),
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         },
     ];
     s1.cue_points = vec![SlideCue {

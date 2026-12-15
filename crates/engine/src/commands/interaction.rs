@@ -1,9 +1,9 @@
 //! Built-in interaction template insertion commands.
 
 use coursecraft_course::{
-    Action, Align, Autofit, CmpOp, Color, Condition, DashStyle, Event, Layer, Object, ObjectKind,
-    Outline, Rect, RevisitMode, SeekMode, ShapeKind, ShapeText, Slide, StateDef, TextStyle, Theme,
-    Timing, Trigger, VAlign, Value, VarOp, VariableDef,
+    Action, Align, Autofit, CmpOp, Color, Condition, DashStyle, Event, Layer, LayerPresentation,
+    Object, ObjectKind, Outline, Rect, RevisitMode, SeekMode, ShapeKind, ShapeText, Slide,
+    StateDef, TextStyle, Theme, Timing, Trigger, VAlign, Value, VarOp, VariableDef,
 };
 use serde_json::{Value as Json, json};
 
@@ -359,6 +359,9 @@ fn interaction_callout_layer(
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     }
 }
 
@@ -579,6 +582,9 @@ fn insert_tabs(ctx: &mut InteractionCtx<'_>) {
             revisit: RevisitMode::Auto,
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         });
     }
     // Clicking a tab shows its layer and moves the selected state.
@@ -681,6 +687,9 @@ fn insert_accordion(ctx: &mut InteractionCtx<'_>) {
             revisit: RevisitMode::Auto,
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         };
         let mut layer_headers = Vec::new();
         for (i, base) in base_headers.iter().copied().enumerate() {

@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Align, Autofit, BankDraw, Choice, CmpOp, Color, Condition, Course, CourseOutline,
-    DashStyle, Event, FillStyle, Glue, Layer, Link, Object, ObjectKind, Outline, OutlineProblem,
-    OutlineQuestion, OutlineSlide, PlaceholderKind, Question, QuestionBank, QuestionKind,
-    QuizSettings, Rect, RevisitMode, Scene, SeekMode, ShapeKind, Size, Slide, SlideTarget, TextRun,
-    TextStyle, Theme, TimelineTarget, Timing, Transition, Trigger, VAlign, Value,
+    DashStyle, Event, FillStyle, Glue, Layer, LayerPresentation, Link, Object, ObjectKind, Outline,
+    OutlineProblem, OutlineQuestion, OutlineSlide, PlaceholderKind, Question, QuestionBank,
+    QuestionKind, QuizSettings, Rect, RevisitMode, Scene, SeekMode, ShapeKind, Size, Slide,
+    SlideTarget, TextRun, TextStyle, Theme, TimelineTarget, Timing, Transition, Trigger, VAlign,
+    Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -4457,6 +4458,9 @@ fn results_layer(
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        presentation: LayerPresentation::Standard,
+        dialog_label: None,
+        dialog_description: None,
     }
 }
 

@@ -614,7 +614,7 @@ fn slide_objects_mut(slide: &mut Slide, layer: Option<usize>) -> Result<&mut Vec
     }
 }
 
-/// Check whether two [`Layer`] values are identical in all 13 non-`objects` fields.
+/// Check whether two [`Layer`] values are identical in all 16 non-`objects` fields.
 /// Destructures [`Layer`] exhaustively without `..`.
 fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
     let Layer {
@@ -632,6 +632,9 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         revisit: b_revisit,
         cue_points: b_cue_points,
         groups: b_groups,
+        presentation: b_presentation,
+        dialog_label: b_dialog_label,
+        dialog_description: b_dialog_description,
     } = before;
     let Layer {
         id: a_id,
@@ -648,6 +651,9 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         revisit: a_revisit,
         cue_points: a_cue_points,
         groups: a_groups,
+        presentation: a_presentation,
+        dialog_label: a_dialog_label,
+        dialog_description: a_dialog_description,
     } = after;
     b_id == a_id
         && b_name == a_name
@@ -662,6 +668,9 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         && b_revisit == a_revisit
         && b_cue_points == a_cue_points
         && b_groups == a_groups
+        && b_presentation == a_presentation
+        && b_dialog_label == a_dialog_label
+        && b_dialog_description == a_dialog_description
 }
 
 /// If exactly one layer differs and only in its `objects` vec, try to produce a
@@ -3162,8 +3171,9 @@ mod tests {
     use super::*;
     use crate::Session;
     use coursecraft_course::{
-        Action, Autofit, Choice, Event, FontStyle, Guide, QuestionKind, Rect, ResourceTarget,
-        Scoring, SeekMode, ShapeKind, SlideTarget, TextStyle, Timing, TransitionEffect, Value,
+        Action, Autofit, Choice, Event, FontStyle, Guide, LayerPresentation, QuestionKind, Rect,
+        ResourceTarget, Scoring, SeekMode, ShapeKind, SlideTarget, TextStyle, Timing,
+        TransitionEffect, Value,
     };
 
     #[test]
@@ -3250,6 +3260,9 @@ mod tests {
             revisit: RevisitMode::Auto,
             cue_points: Vec::new(),
             groups: Vec::new(),
+            presentation: LayerPresentation::Standard,
+            dialog_label: None,
+            dialog_description: None,
         }
     }
 
