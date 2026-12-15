@@ -451,6 +451,8 @@ mod m95_t3_trigger_inline_tests;
 #[cfg(test)]
 mod m95_t4_trigger_group_event_tests;
 #[cfg(test)]
+mod m95_t5_layer_copy_paste_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
@@ -4931,6 +4933,20 @@ impl Editor {
         }
     }
 
+    /// Whether the Slide Layers panel is on screen: its own panel when docked,
+    /// or beside the Timeline when undocked (outside master view).
+    #[must_use]
+    pub(crate) fn layers_visible(&self) -> bool {
+        if self.ui.master_view {
+            return false;
+        }
+        if self.ui.dock.enabled {
+            self.ui.dock.rect(dock::Panel::Layers).is_some()
+        } else {
+            !self.ui.dock.collapsed.bottom && self.ui.bottom_tab == BottomTab::Timeline
+        }
+    }
+
     /// The timeline's contents; its edits run as commands.
     pub(crate) fn timeline_body(&mut self, ui: &mut Ui) {
         let mut actions = Vec::new();
@@ -5016,6 +5032,7 @@ impl Editor {
 
         let mut requests = Vec::new();
         triggers::handle_focused_keys(self, ui);
+        layers::handle_focused_keys(self, ui);
         self.handle_shortcuts(ui, &mut requests);
 
         // The layer eyes follow the slide even while the Slide Layers panel is closed, so a

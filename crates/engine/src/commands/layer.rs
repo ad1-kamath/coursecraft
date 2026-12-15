@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use coursecraft_course::{Layer, LayerPresentation, RevisitMode, SeekMode, Slide};
+use coursecraft_course::{
+    Action, Condition, Course, Event, Layer, LayerPresentation, RevisitMode, SeekMode, Slide,
+    TimelineTarget, Trigger, ValueSource,
+};
 use serde_json::{Value as Json, json};
 
 use super::{
@@ -385,4 +388,342 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
     slide.layers.insert(at, copy);
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": new_id }))
+}
+
+/// Paste a copied layer onto a target slide with fresh ids, keeping any triggers
+/// that point at objects not on the target slide so Trigger Problems flags them.
+pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "layer.paste";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let mut copy: Layer = req(C, p, "layer")?;
+    let _source_slide: Option<String> = opt(C, p, "source_slide")?;
+
+    if s.course.master(&sid).is_some() {
+        return Err(bad(C, "a master has no layers"));
+    }
+    if s.course.slide(&sid).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "slide {sid:?} does not exist"
+        )));
+    }
+    if copy.objects.len() > 500
+        || copy.triggers.len() > 1000
+        || copy.groups.len() > 500
+        || copy.cue_points.len() > 500
+    {
+        return Err(bad(C, "clipboard payload is too large"));
+    }
+    copy.name = text(C, copy.name, "layer.name")?;
+    if copy.name.trim().is_empty() {
+        return Err(bad(C, "layer.name is empty"));
+    }
+    if copy.duration_ms > MAX_DURATION_MS {
+        return Err(bad(C, "duration_ms exceeds maximum"));
+    }
+    for object in &copy.objects {
+        let frame = object.frame;
+        if ![frame.x, frame.y, frame.w, frame.h]
+            .iter()
+            .all(|value| value.is_finite())
+            || frame.w <= 0.0
+            || frame.h <= 0.0
+            || frame.x.abs() > 100_000.0
+            || frame.y.abs() > 100_000.0
+            || frame.w > 100_000.0
+            || frame.h > 100_000.0
+        {
+            return Err(bad(
+                C,
+                "object frame values must be finite, positive and within ±100000",
+            ));
+        }
+        if object.placeholder.is_some() {
+            return Err(bad(C, "placeholders cannot be pasted onto a layer"));
+        }
+    }
+
+    let (new_layer_id, name, copied_map, group_map, internal_objects) = {
+        let slide = s
+            .course
+            .slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
+        taken.extend(all_group_ids(slide));
+        taken.extend(all_former_group_ids(slide));
+        taken.extend(super::master_link_ids(&s.course, &sid));
+        taken.insert(copy.id.clone());
+        taken.extend(copy.objects.iter().map(|object| object.id.clone()));
+        taken.extend(
+            copy.objects
+                .iter()
+                .filter_map(|object| object.group.clone()),
+        );
+        taken.extend(copy.groups.iter().map(|group| group.id.clone()));
+
+        let new_layer_id = fresh_id_in("layer", &taken);
+        taken.insert(new_layer_id.clone());
+
+        let mut copied_map: BTreeMap<String, String> = BTreeMap::new();
+        let mut group_map: BTreeMap<String, String> = BTreeMap::new();
+        let mut internal_objects: BTreeMap<String, String> = BTreeMap::new();
+
+        for object in &mut copy.objects {
+            let new_id = fresh_id_in(kind_prefix(&object.kind), &taken);
+            taken.insert(new_id.clone());
+            copied_map.insert(object.id.clone(), new_id.clone());
+            internal_objects.insert(object.id.clone(), new_id.clone());
+            object.id = new_id;
+            object.former_group = None;
+            if let Some(old_group) = object.group.clone() {
+                let new_group = group_map.entry(old_group).or_insert_with(|| {
+                    let fresh = fresh_id_in("group", &taken);
+                    taken.insert(fresh.clone());
+                    fresh
+                });
+                object.group = Some(new_group.clone());
+            }
+        }
+        for record in &mut copy.groups {
+            let new_group = group_map
+                .entry(record.id.clone())
+                .or_insert_with(|| {
+                    let fresh = fresh_id_in("group", &taken);
+                    taken.insert(fresh.clone());
+                    fresh
+                })
+                .clone();
+            internal_objects.insert(record.id.clone(), new_group.clone());
+            record.id = new_group;
+        }
+        for object in &mut copy.objects {
+            super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
+                copied_map
+                    .get(target)
+                    .or_else(|| group_map.get(target))
+                    .cloned()
+            });
+        }
+        let name = if slide.layers.iter().any(|layer| layer.name == copy.name) {
+            copied_layer_name(slide, &copy.name)
+        } else {
+            copy.name.clone()
+        };
+        (new_layer_id, name, copied_map, group_map, internal_objects)
+    };
+
+    let _ = &group_map;
+    remap_object_glues(&mut copy.objects, &copied_map);
+    let old_layer_id = copy.id.clone();
+    for trigger in &mut copy.triggers {
+        remap_pasted_layer_trigger(trigger, &internal_objects, &old_layer_id, &new_layer_id);
+    }
+    copy.dialog_label = copy
+        .dialog_label
+        .map(|id| copied_map.get(&id).cloned().unwrap_or(id));
+    copy.dialog_description = copy
+        .dialog_description
+        .map(|id| copied_map.get(&id).cloned().unwrap_or(id));
+    copy.id = new_layer_id.clone();
+    copy.name = name;
+
+    let new_layer_index = {
+        let slide = slide_mut(s, &sid)?;
+        slide.layers.push(copy);
+        slide.layers.len().saturating_sub(1)
+    };
+
+    let missing_triggers = count_layer_trigger_issues(&s.course, &sid, new_layer_index);
+    if missing_triggers == 0 {
+        keep_valid(s, was_valid)?;
+    }
+
+    Ok(json!({
+        "id": new_layer_id,
+        "missing_triggers": missing_triggers,
+    }))
+}
+
+fn slide_path_prefix(course: &Course, slide_id: &str) -> Option<String> {
+    course
+        .scenes
+        .iter()
+        .enumerate()
+        .find_map(|(si, scene)| {
+            scene
+                .slides
+                .iter()
+                .position(|s| s.id == slide_id)
+                .map(|li| format!("/scenes/{si}/slides/{li}"))
+        })
+        .or_else(|| {
+            course.banks.iter().enumerate().find_map(|(bi, bank)| {
+                bank.slides
+                    .iter()
+                    .position(|s| s.id == slide_id)
+                    .map(|si| format!("/banks/{bi}/slides/{si}"))
+            })
+        })
+}
+
+fn count_layer_trigger_issues(course: &Course, slide_id: &str, layer_index: usize) -> usize {
+    let Some(slide_prefix) = slide_path_prefix(course, slide_id) else {
+        return 0;
+    };
+    let prefix = format!("{slide_prefix}/layers/{layer_index}/triggers/");
+    let mut bad_indices = BTreeSet::new();
+    for issue in course.validate() {
+        if let Some(rest) = issue.path.strip_prefix(&prefix)
+            && let Some(seg) = rest.split('/').next()
+            && !seg.is_empty()
+            && seg.bytes().all(|b| b.is_ascii_digit())
+        {
+            bad_indices.insert(seg.to_owned());
+        }
+    }
+    bad_indices.len()
+}
+
+fn remap_id_in_place(id: &mut String, internal_objects: &BTreeMap<String, String>) {
+    if let Some(new_id) = internal_objects.get(id.as_str()) {
+        *id = new_id.clone();
+    }
+}
+
+fn remap_layer_id_in_place(id: &mut String, old_layer_id: &str, new_layer_id: &str) {
+    if id == old_layer_id {
+        *id = new_layer_id.to_owned();
+    }
+}
+
+fn remap_timer_variable_in_place(name: &mut String, internal_objects: &BTreeMap<String, String>) {
+    if let Some(timer) = coursecraft_course::timer_id_for_remaining_variable(name)
+        && let Some(new_id) = internal_objects.get(timer)
+    {
+        *name = coursecraft_course::timer_remaining_variable(new_id);
+    }
+}
+
+fn remap_pasted_condition(condition: &mut Condition, internal_objects: &BTreeMap<String, String>) {
+    match condition {
+        Condition::All(list) | Condition::Any(list) => {
+            for inner in list {
+                remap_pasted_condition(inner, internal_objects);
+            }
+        }
+        Condition::Not(inner) => remap_pasted_condition(inner, internal_objects),
+        Condition::Compare {
+            variable, value, ..
+        } => {
+            remap_timer_variable_in_place(variable, internal_objects);
+            if let ValueSource::Variable { variable } = value {
+                remap_timer_variable_in_place(variable, internal_objects);
+            }
+        }
+        Condition::ObjectState { object, .. } => remap_id_in_place(object, internal_objects),
+    }
+}
+
+/// Remap internal object/group/layer references on a pasted layer's trigger
+/// without dropping references to objects or layers outside the pasted layer.
+fn remap_pasted_layer_trigger(
+    trigger: &mut Trigger,
+    internal_objects: &BTreeMap<String, String>,
+    old_layer_id: &str,
+    new_layer_id: &str,
+) {
+    match &mut trigger.when {
+        Event::TimelineStarts { layer }
+        | Event::TimelineEnds { layer }
+        | Event::TimelineReaches { layer, .. } => {
+            if let Some(id) = layer {
+                remap_layer_id_in_place(id, old_layer_id, new_layer_id);
+            }
+        }
+        Event::Click { object }
+        | Event::HoverStart { object }
+        | Event::HoverEnd { object }
+        | Event::MarkerOpened { object }
+        | Event::MarkerClosed { object }
+        | Event::MediaEnds { object }
+        | Event::CueReached { object, .. }
+        | Event::StateChanges { object, .. }
+        | Event::AnimationCompletes { object, .. } => {
+            remap_id_in_place(object, internal_objects);
+        }
+        Event::VariableChanges { variable } => {
+            remap_timer_variable_in_place(variable, internal_objects);
+        }
+        Event::KeyPressed {
+            object: Some(object),
+            ..
+        } => remap_id_in_place(object, internal_objects),
+        Event::DroppedOn { object, target } => {
+            remap_id_in_place(object, internal_objects);
+            remap_id_in_place(target, internal_objects);
+        }
+        Event::ObjectsIntersect { a, b } | Event::ObjectsStopIntersecting { a, b } => {
+            remap_id_in_place(a, internal_objects);
+            remap_id_in_place(b, internal_objects);
+        }
+        Event::TimerEnds { timer } => remap_id_in_place(timer, internal_objects),
+        Event::KeyPressed { object: None, .. } | Event::Submit | Event::ChoiceSelected { .. } => {}
+    }
+
+    match &mut trigger.action {
+        Action::ShowLayer { layer } => remap_layer_id_in_place(layer, old_layer_id, new_layer_id),
+        Action::HideLayer { layer: Some(id) } => {
+            remap_layer_id_in_place(id, old_layer_id, new_layer_id);
+        }
+        Action::PlayMedia { object }
+        | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
+        | Action::StopMedia { object }
+        | Action::ChangeState { object, .. }
+        | Action::StartTimer { timer: object }
+        | Action::PauseTimer { timer: object }
+        | Action::ResetTimer { timer: object }
+        | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
+        | Action::Emphasize { object, .. } => remap_id_in_place(object, internal_objects),
+        Action::SetVariable {
+            variable, value, ..
+        } => {
+            remap_timer_variable_in_place(variable, internal_objects);
+            if let Some(ValueSource::Variable { variable }) = value {
+                remap_timer_variable_in_place(variable, internal_objects);
+            }
+        }
+        Action::PauseTimeline {
+            timeline: Some(TimelineTarget::Layer(id)),
+        }
+        | Action::ResumeTimeline {
+            timeline: Some(TimelineTarget::Layer(id)),
+        } => remap_layer_id_in_place(id, old_layer_id, new_layer_id),
+        Action::HideLayer { layer: None }
+        | Action::PauseTimeline {
+            timeline: None | Some(TimelineTarget::Slide),
+        }
+        | Action::ResumeTimeline {
+            timeline: None | Some(TimelineTarget::Slide),
+        }
+        | Action::JumpToSlide { .. }
+        | Action::SubmitQuestion
+        | Action::SubmitResults
+        | Action::RetryQuiz
+        | Action::ReviewQuiz
+        | Action::ExitReview
+        | Action::PrintSlide
+        | Action::CompleteCourse { .. }
+        | Action::ExitCourse
+        | Action::RestartCourse
+        | Action::OpenUrl { .. }
+        | Action::RunJavaScript { .. }
+        | Action::LightboxSlide { .. }
+        | Action::CloseLightbox => {}
+    }
+
+    if let Some(condition) = &mut trigger.condition {
+        remap_pasted_condition(condition, internal_objects);
+    }
 }

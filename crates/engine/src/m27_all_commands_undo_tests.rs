@@ -1479,6 +1479,13 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "layer": "layer1" }),
         ),
         (
+            "layer.paste",
+            json!({
+                "slide": "slide1",
+                "layer": { "id": "layer_copy", "name": "Copied Layer" },
+            }),
+        ),
+        (
             "object.add",
             json!({
                 "slide": "slide1",

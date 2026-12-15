@@ -56,6 +56,11 @@ pub struct LayersState {
     /// The slide the eye states belong to; changing slide clears them.
     eye_slide: String,
 
+    /// Copied layers (source slide id + layer) kept across slide switches.
+    pub copied_layers: Vec<(String, Layer)>,
+    /// True while the Slide Layers panel has keyboard focus.
+    pub panel_focused: bool,
+
     pub rename: Option<LayerRename>,
     pub active_row_drag: Option<LayerRowDrag>,
 
@@ -81,6 +86,8 @@ impl Default for LayersState {
             shown_layers: BTreeSet::new(),
             dim_other_layers: true,
             eye_slide: String::new(),
+            copied_layers: Vec::new(),
+            panel_focused: false,
             rename: None,
             active_row_drag: None,
             panel_rect: None,
@@ -371,6 +378,15 @@ pub fn show_layers_panel(
     let p = coursecraft_render::palette(ui.ctx());
     let panel_rect = ui.available_rect_before_wrap();
     editor.ui.layers.panel_rect = Some(panel_rect);
+    if ui.input(|i| i.pointer.primary_pressed())
+        && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+    {
+        if panel_rect.contains(pos) && crate::widgets::pointer_reaches(ui, pos) {
+            editor.ui.layers.panel_focused = true;
+        } else if !panel_rect.contains(pos) {
+            editor.ui.layers.panel_focused = false;
+        }
+    }
     editor.ui.layers.layer_row_rects.clear();
     editor.ui.layers.eye_rects.clear();
     editor.ui.layers.gear_rects.clear();
@@ -450,12 +466,27 @@ pub fn show_layers_panel(
                         actions,
                     );
                 }
+                let remaining_h = ui.available_height();
+                if remaining_h > 0.0 {
+                    let empty_resp =
+                        ui.allocate_response(vec2(rows_rect.width(), remaining_h), Sense::click());
+                    empty_resp.context_menu(|ui| {
+                        show_paste_layer_menu_item(editor, ui, &slide_id);
+                    });
+                }
             });
     }
 
     handle_row_drag(editor, ui, &layers, rows_rect, actions);
 
-    show_base_row(editor, ui, base_row_rect, selected_layer.is_none(), &p);
+    show_base_row(
+        editor,
+        ui,
+        &slide_id,
+        base_row_rect,
+        selected_layer.is_none(),
+        &p,
+    );
 
     let mut footer_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -487,9 +518,22 @@ fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
     );
 }
 
+fn show_paste_layer_menu_item(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
+    let has_copied = !editor.ui.layers.copied_layers.is_empty();
+    if ui
+        .add_enabled(has_copied, egui::Button::new(crate::tl!("Paste layer")))
+        .on_disabled_hover_text(crate::tl!("Copy a layer first"))
+        .clicked()
+    {
+        crate::clipboard::paste_layers(editor, slide_id);
+        ui.close();
+    }
+}
+
 fn show_base_row(
     editor: &mut Editor,
     ui: &mut Ui,
+    slide_id: &str,
     rect: Rect,
     selected: bool,
     p: &coursecraft_render::Palette,
@@ -537,6 +581,9 @@ fn show_base_row(
         editor.selection.layer = None;
         editor.selection.repair(&editor.session.course);
     }
+    response.context_menu(|ui| {
+        show_paste_layer_menu_item(editor, ui, slide_id);
+    });
 }
 
 /// The fill behind a layer row: hover while dragged, the selection wash (deeper under the
@@ -921,6 +968,19 @@ fn show_layer_row_menu(
             "layer.duplicate",
             serde_json::json!({ "slide": slide_id, "layer": layer_id }),
         ));
+        ui.close();
+    }
+    if ui.button(crate::tl!("Copy")).clicked() {
+        crate::clipboard::copy_layers(editor, slide_id, &[layer_id.to_owned()]);
+        ui.close();
+    }
+    let has_copied = !editor.ui.layers.copied_layers.is_empty();
+    if ui
+        .add_enabled(has_copied, egui::Button::new(crate::tl!("Paste")))
+        .on_disabled_hover_text(crate::tl!("Copy a layer first"))
+        .clicked()
+    {
+        crate::clipboard::paste_layers(editor, slide_id);
         ui.close();
     }
     let can_forward = index.saturating_add(1) < layer_count;
@@ -1585,4 +1645,45 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
         state.close();
     }
     editor.ui.layer_settings = state;
+}
+
+/// Handle focused Copy/Paste keys while the Slide Layers panel owns focus.
+pub(crate) fn handle_focused_keys(editor: &mut Editor, ui: &mut Ui) {
+    if !editor.layers_visible() {
+        return;
+    }
+    if !editor.ui.layers.panel_focused
+        || editor.ui.layers.rename.is_some()
+        || editor.modal_dialog_open()
+        || editor.preview.is_some()
+        || ui.ctx().egui_wants_keyboard_input()
+    {
+        return;
+    }
+    let slide_id = editor.selection.slide.clone();
+    if editor.session.course.slide(&slide_id).is_none() {
+        return;
+    }
+    let can_copy = editor.selection.layer.is_some();
+    let can_paste = !editor.ui.layers.copied_layers.is_empty();
+    let mut copied_event = false;
+    let mut paste_event = false;
+    ui.input_mut(|i| {
+        i.events.retain(|event| match event {
+            egui::Event::Copy if can_copy => {
+                copied_event = true;
+                false
+            }
+            egui::Event::Paste(_) if can_paste => {
+                paste_event = true;
+                false
+            }
+            _ => true,
+        });
+    });
+    if copied_event && let Some(layer_id) = editor.selection.layer.clone() {
+        crate::clipboard::copy_layers(editor, &slide_id, &[layer_id]);
+    } else if paste_event {
+        crate::clipboard::paste_layers(editor, &slide_id);
+    }
 }

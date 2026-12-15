@@ -949,6 +949,17 @@ static REGISTRY: &[Command] = &[
         run: layer::layer_duplicate,
     },
     Command {
+        id: "layer.paste",
+        label: "Paste layer",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "layer": Layer, "source_slide"?: id}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: false,
+        run: layer::layer_paste,
+    },
+    Command {
         id: "object.add",
         label: "Insert object",
         menu: "",

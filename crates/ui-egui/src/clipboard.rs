@@ -1402,3 +1402,94 @@ mod tests {
         assert_eq!(delta, Some((-60.0, 260.0)));
     }
 }
+
+/// Copy the named layers from `slide_id` (in authored order) into the editor's
+/// layer clipboard.
+#[allow(clippy::items_after_test_module)]
+pub fn copy_layers(editor: &mut Editor, slide_id: &str, layer_ids: &[String]) {
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return;
+    };
+    let copied: Vec<(String, coursecraft_course::Layer)> = slide
+        .layers
+        .iter()
+        .filter(|layer| layer_ids.iter().any(|id| id == &layer.id))
+        .map(|layer| (slide_id.to_owned(), layer.clone()))
+        .collect();
+    if copied.is_empty() {
+        return;
+    }
+    let count = copied.len();
+    editor.ui.layers.copied_layers = copied;
+    if count == 1 {
+        editor.set_status(tl!("Copied layer"));
+    } else {
+        editor.set_status(craft_i18n::fmt(
+            tl!("Copied {n} layers"),
+            &[("n", &count.to_string())],
+        ));
+    }
+}
+
+/// Paste the copied layers onto `target_slide_id` in one undo step, returning
+/// the new layer ids.
+#[allow(clippy::items_after_test_module)]
+pub fn paste_layers(editor: &mut Editor, target_slide_id: &str) -> Vec<String> {
+    if editor.ui.layers.copied_layers.is_empty()
+        || editor.session.course.slide(target_slide_id).is_none()
+    {
+        return Vec::new();
+    }
+    let steps: Vec<(String, serde_json::Value)> = editor
+        .ui
+        .layers
+        .copied_layers
+        .iter()
+        .map(|(source_slide, layer)| {
+            (
+                "layer.paste".to_owned(),
+                serde_json::json!({
+                    "slide": target_slide_id,
+                    "layer": layer,
+                    "source_slide": source_slide,
+                }),
+            )
+        })
+        .collect();
+    let Some(results) = editor.run_batch(&steps) else {
+        return Vec::new();
+    };
+    let pasted_ids: Vec<String> = results
+        .iter()
+        .filter_map(|res| res.get("id").and_then(serde_json::Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    let missing_triggers: u64 = results
+        .iter()
+        .filter_map(|res| {
+            res.get("missing_triggers")
+                .and_then(serde_json::Value::as_u64)
+        })
+        .sum();
+    if let Some(last_id) = pasted_ids.last() {
+        editor.selection.layer = Some(last_id.clone());
+        editor.selection.clear_objects();
+        editor.selection.repair(&editor.session.course);
+    }
+    if missing_triggers == 1 {
+        editor.set_status(tl!("1 trigger points at objects not on this slide"));
+    } else if missing_triggers > 1 {
+        editor.set_status(craft_i18n::fmt(
+            tl!("{n} triggers point at objects not on this slide"),
+            &[("n", &missing_triggers.to_string())],
+        ));
+    } else if pasted_ids.len() == 1 {
+        editor.set_status(tl!("Pasted layer"));
+    } else if !pasted_ids.is_empty() {
+        editor.set_status(craft_i18n::fmt(
+            tl!("Pasted {n} layers"),
+            &[("n", &pasted_ids.len().to_string())],
+        ));
+    }
+    pasted_ids
+}
