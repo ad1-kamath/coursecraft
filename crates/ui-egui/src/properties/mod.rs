@@ -900,10 +900,13 @@ impl PropertiesState {
                 .and_then(|name| obj.states.iter().find(|s| s.name == name));
             self.sync_object_visual_fields(obj, edit_state);
             self.name = obj.name.clone();
-            self.frame_x = obj.frame.x;
-            self.frame_y = obj.frame.y;
-            self.frame_w = obj.frame.w;
-            self.frame_h = obj.frame.h;
+            let eff_frame = active_state_name
+                .as_deref()
+                .map_or(obj.frame, |name| obj.resolved_frame(name));
+            self.frame_x = eff_frame.x;
+            self.frame_y = eff_frame.y;
+            self.frame_w = eff_frame.w;
+            self.frame_h = eff_frame.h;
             self.drag_enabled = obj.drag.is_some();
             self.drag_toggle_rect = None;
             if let Some(drag) = &obj.drag {
@@ -6925,8 +6928,15 @@ fn show_object_properties(
     inspector_section_header(ui, "Frame");
     let mut frame_committed = false;
     let mut frame_preview_id: Option<egui::Id> = None;
+    let eff_frame = state_ctx_ref.map_or(obj.frame, |ctx| obj.resolved_frame(ctx.state_name));
+    let frame_locked = obj.locked || (state_edit_locked && state_ctx_ref.is_none());
+    let frame_lock_tip = if obj.locked {
+        crate::size_panel::LOCKED_TOOLTIP
+    } else {
+        crate::STATE_LOCK_TOOLTIP
+    };
 
-    ui.add_enabled_ui(!state_edit_locked, |ui| {
+    ui.add_enabled_ui(!frame_locked, |ui| {
         let ((rx, _enter_x), (ry, _enter_y)) = show_paired_numeric_row(
             ui,
             "Position",
@@ -6938,12 +6948,12 @@ fn show_object_properties(
             1.0,
         );
         props.frame_x_rect = Some(rx.rect);
-        match crate::drag_preview::track_drag_value(ui, &rx, &mut props.frame_x, obj.frame.x) {
+        match crate::drag_preview::track_drag_value(ui, &rx, &mut props.frame_x, eff_frame.x) {
             crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rx.id),
             crate::drag_preview::DragPhase::Commit => frame_committed = true,
             _ => {}
         }
-        match crate::drag_preview::track_drag_value(ui, &ry, &mut props.frame_y, obj.frame.y) {
+        match crate::drag_preview::track_drag_value(ui, &ry, &mut props.frame_y, eff_frame.y) {
             crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(ry.id),
             crate::drag_preview::DragPhase::Commit => frame_committed = true,
             _ => {}
@@ -6959,19 +6969,19 @@ fn show_object_properties(
             &mut props.frame_h,
             1.0,
         );
-        match crate::drag_preview::track_drag_value(ui, &rw, &mut props.frame_w, obj.frame.w) {
+        match crate::drag_preview::track_drag_value(ui, &rw, &mut props.frame_w, eff_frame.w) {
             crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rw.id),
             crate::drag_preview::DragPhase::Commit => frame_committed = true,
             _ => {}
         }
-        match crate::drag_preview::track_drag_value(ui, &rh, &mut props.frame_h, obj.frame.h) {
+        match crate::drag_preview::track_drag_value(ui, &rh, &mut props.frame_h, eff_frame.h) {
             crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rh.id),
             crate::drag_preview::DragPhase::Commit => frame_committed = true,
             _ => {}
         }
     })
     .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+    .on_disabled_hover_text(tl!(frame_lock_tip));
 
     let fx = props.frame_x.round();
     let fy = props.frame_y.round();
@@ -6981,35 +6991,30 @@ fn show_object_properties(
         && fy.is_finite()
         && fw.is_finite()
         && fh.is_finite()
-        && (fx != obj.frame.x || fy != obj.frame.y || fw != obj.frame.w || fh != obj.frame.h);
+        && (fx != eff_frame.x || fy != eff_frame.y || fw != eff_frame.w || fh != eff_frame.h);
+    let build_frame_cmd = || {
+        let frame_json = serde_json::json!({ "x": fx, "y": fy, "w": fw, "h": fh });
+        match state_ctx_ref {
+            Some(ctx) => patch_state_action(ctx, serde_json::json!({ "frame": frame_json })),
+            None => (
+                "object.set_frame",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "frame": frame_json,
+                }),
+            ),
+        }
+    };
     if let Some(wid) = frame_preview_id {
         if frame_valid_changed {
-            crate::drag_preview::submit_preview(
-                ui.ctx(),
-                wid,
-                &slide.id,
-                vec![(
-                    "object.set_frame",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "object": obj.id,
-                        "frame": { "x": fx, "y": fy, "w": fw, "h": fh },
-                    }),
-                )],
-            );
+            crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![build_frame_cmd()]);
         } else {
             crate::drag_preview::clear_preview_for(ui.ctx(), wid);
         }
     }
     if frame_committed && frame_valid_changed {
-        action_to_run = Some((
-            "object.set_frame",
-            serde_json::json!({
-                "slide": slide.id,
-                "object": obj.id,
-                "frame": { "x": fx, "y": fy, "w": fw, "h": fh },
-            }),
-        ));
+        action_to_run = Some(build_frame_cmd());
     }
 
     let mut hovered_text_style: Option<String> = None;

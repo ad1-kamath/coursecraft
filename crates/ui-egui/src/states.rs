@@ -932,6 +932,7 @@ pub(crate) fn state_has_overrides(state: &StateDef) -> bool {
         || state.flip_h.is_some()
         || state.flip_v.is_some()
         || state.scale.is_some()
+        || state.frame.is_some()
 }
 
 fn is_editable_custom_state(obj: &Object, name: &str) -> bool {
@@ -1204,6 +1205,33 @@ fn show_state_card(
                             if is_custom && ui.button(crate::tl!("Rename…")).clicked() {
                                 start_inline_rename(editor, state_name);
                                 ui.close();
+                            }
+                            if is_custom {
+                                let has_frame_override = obj
+                                    .states
+                                    .iter()
+                                    .any(|s| s.name == state_name && s.frame.is_some());
+                                if ui
+                                    .add_enabled(
+                                        has_frame_override,
+                                        egui::Button::new(crate::tl!("Reset size and position")),
+                                    )
+                                    .on_disabled_hover_text(crate::tl!(
+                                        "Size and position match Normal"
+                                    ))
+                                    .clicked()
+                                {
+                                    actions.push((
+                                        "object.patch_state",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "name": state_name,
+                                            "patch": { "frame": null },
+                                        }),
+                                    ));
+                                    ui.close();
+                                }
                             }
                             if ui
                                 .add_enabled(

@@ -58,9 +58,10 @@ struct Target {
     state: Option<StateOverrides>,
 }
 
-/// The rotation and flips the edited state overrides (`N92`).
+/// The overrides the edited state carries (`N92`, `M93`).
 struct StateOverrides {
     name: String,
+    frame: Option<Rect>,
     rotation: Option<f32>,
     flip_h: Option<bool>,
     flip_v: Option<bool>,
@@ -98,10 +99,28 @@ fn target(editor: &Editor) -> Option<Target> {
     if ids.is_empty() {
         return None;
     }
+    let state = editor
+        .editing_custom_state()
+        .filter(|s| s.slide_id == slide.id && ids.len() == 1 && s.object_id == ids[0])
+        .and_then(|s| {
+            let (object, _) = slide.object(&s.object_id)?;
+            let def = object.states.iter().find(|st| st.name == s.state_name)?;
+            Some(StateOverrides {
+                name: def.name.clone(),
+                frame: def.frame,
+                rotation: def.rotation,
+                flip_h: def.flip_h,
+                flip_v: def.flip_v,
+                scale: def.scale,
+            })
+        });
     let one = (ids.len() == 1)
         .then(|| slide.object(&ids[0]))
         .flatten()
-        .map(|(o, _)| (o.frame, o.rotation, o.flip_h, o.flip_v, o.locked));
+        .map(|(o, _)| {
+            let frame = state.as_ref().and_then(|s| s.frame).unwrap_or(o.frame);
+            (frame, o.rotation, o.flip_h, o.flip_v, o.locked)
+        });
     let all_locked = ids
         .iter()
         .all(|id| slide.object(id).is_some_and(|(o, _)| o.locked));
@@ -127,20 +146,6 @@ fn target(editor: &Editor) -> Option<Target> {
         .collect();
     let rotation = rotations.first().copied().unwrap_or(0.0);
     let mixed_rotation = rotations.iter().any(|r| (*r - rotation).abs() > 1e-3);
-    let state = editor
-        .editing_custom_state()
-        .filter(|s| s.slide_id == slide.id && ids.len() == 1 && s.object_id == ids[0])
-        .and_then(|s| {
-            let (object, _) = slide.object(&s.object_id)?;
-            let def = object.states.iter().find(|st| st.name == s.state_name)?;
-            Some(StateOverrides {
-                name: def.name.clone(),
-                rotation: def.rotation,
-                flip_h: def.flip_h,
-                flip_v: def.flip_v,
-                scale: def.scale,
-            })
-        });
     Some(Target {
         slide: slide.id.clone(),
         ids,
@@ -297,22 +302,27 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
 
     section_header(&mut editor.ui.panels, ui, Section::Size);
     let state_locked = t.state.is_some();
-    // Locked objects keep their size where it is (BH-B7); in Edit-State Mode
-    // the base size is shared across states, so it is off limits either way.
-    let size_tip = if t.any_locked && !state_locked {
-        LOCKED_TOOLTIP
-    } else {
-        crate::STATE_LOCK_TOOLTIP
+    let set_frame_cmd = |frame: Rect| match &t.state {
+        Some(st) => (
+            "object.patch_state",
+            json!({
+                "slide": t.slide,
+                "object": t.ids[0],
+                "name": st.name,
+                "patch": { "frame": frame },
+            }),
+        ),
+        None => (
+            "object.set_frame",
+            json!({ "slide": t.slide, "object": t.ids[0], "frame": frame }),
+        ),
     };
-    gated_with_tip(ui, state_locked || t.any_locked, size_tip, |ui| {
+    // Locked objects keep their size and position where they are (BH-B7).
+    // In Edit-State Mode, custom states can override their own frame (M93).
+    gated_with_tip(ui, t.any_locked, LOCKED_TOOLTIP, |ui| {
         match t.one {
             Some((frame, ..)) => {
-                let set_frame = |frame: Rect| {
-                    (
-                        "object.set_frame",
-                        json!({ "slide": t.slide, "object": t.ids[0], "frame": frame }),
-                    )
-                };
+                let set_frame = set_frame_cmd;
                 inspector_row(ui, tl!("Width"), |ui| {
                     let build_w = |w: f32| {
                         let h = if lock_aspect && frame.w > 0.0 {
@@ -405,6 +415,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                         if let Some(f) = cmd
                             .1
                             .get("frame")
+                            .or_else(|| cmd.1.pointer("/patch/frame"))
                             .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
                         {
                             keep_base(ui, f);
@@ -425,6 +436,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                         if let Some(f) = cmd
                             .1
                             .get("frame")
+                            .or_else(|| cmd.1.pointer("/patch/frame"))
                             .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
                         {
                             keep_base(ui, f);
@@ -622,7 +634,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
 
     inspector_separator(ui);
     section_header(&mut editor.ui.panels, ui, Section::Position);
-    gated_with_tip(ui, state_locked || t.any_locked, size_tip, |ui| {
+    gated_with_tip(ui, t.any_locked, LOCKED_TOOLTIP, |ui| {
         if let Some((frame, ..)) = t.one {
             inspector_row(ui, tl!("From"), |ui| {
                 egui::ComboBox::from_id_salt("size_panel_origin_combo")
@@ -639,12 +651,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                 Origin::TopLeft => (0.0, 0.0),
                 Origin::Centre => (frame.w / 2.0, frame.h / 2.0),
             };
-            let set_pos = |x: f32, y: f32| {
-                (
-                    "object.set_frame",
-                    json!({ "slide": t.slide, "object": t.ids[0], "frame": Rect { x, y, ..frame } }),
-                )
-            };
+            let set_pos = |x: f32, y: f32| set_frame_cmd(Rect { x, y, ..frame });
             inspector_row(ui, tl!("Horizontal"), |ui| {
                 if let Some(cmd) = crate::drag_preview::live_committed_value(
                     ui,
@@ -747,7 +754,7 @@ mod neon_tests {
         let t = target(&h.editor).expect("target");
         let state = t.state.expect("the edited state");
         assert_eq!(state.name, "hover");
-        // The panel draws without error and offers nothing to change the base frame.
+        // The panel draws without error and targets the edited state's frame overrides.
         h.idle_frame();
     }
 }

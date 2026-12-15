@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**States**
+- Fixes: changing the wording of a state in the States panel, Format inspector, or on the canvas now keeps its text formatting (bold, italic, underline, colour, font and size), including in older courses that stored plain state text without runs.
+- **Edit state** now works on `Normal` as well as custom states, and clicking another state card or adding a new state while in Edit-State Mode switches to editing that state without leaving the mode.
+- The States panel header now leads with a single **Edit state** / **Done** toggle button next to the state cards.
+- Custom states can now override an object's size and position, using canvas drag and resize, arrow-key nudging, the Size and Position panel, the Format inspector, or the contextual ribbon fields, with **Reset size and position** in each state's `⋯` menu.
+- Thanks to nexariusol.
+
 ## 0.13.0
 
 A feature release that fills the everyday gaps left in the editor. You can now draw clickable hotspots anywhere on a slide. Audio and video can fade in and out, and audio can loop. Every settings panel works, nothing in them is greyed out any more, and text has new formatting options. Built in two milestones (M91 and M92).

@@ -2555,3 +2555,368 @@ fn m93_t4_canvas_linked_spotlight_cannot_drag_or_resize_custom_state() {
         "linked spotlight must not allow rotating its custom state"
     );
 }
+
+#[test]
+fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t4-size-panel",
+            "title": "M93 T4 Size Panel",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "btn1",
+                        "frame": { "x": 100.0, "y": 120.0, "w": 200.0, "h": 80.0 },
+                        "kind": { "type": "button", "label": "Click", "fill": "#1166CC" },
+                        "states": [
+                            {
+                                "name": "hover",
+                                "frame": { "x": 150.0, "y": 160.0, "w": 260.0, "h": 110.0 }
+                            }
+                        ]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        ribbon: true,
+        docked: true,
+        workspace: None,
+        collapsed: crate::dock::CollapsedEdges::default(),
+        quick_access: Vec::new(),
+    });
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::SizePosition,
+        Some(crate::panels::Section::Size),
+    );
+    h.idle_frame();
+    h.idle_frame();
+
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::SizePosition)
+        .expect("SizePosition panel drawn");
+    let width_pos = h
+        .find_text_containing("260")
+        .filter(|p| panel_rect.contains(*p))
+        .expect("hover width 260 shown in Size panel");
+    assert!(
+        h.find_text_containing("150")
+            .is_some_and(|p| panel_rect.contains(p)),
+        "hover x 150 shown in Size panel"
+    );
+
+    h.set_field(width_pos, "310");
+    h.idle_frame();
+
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(
+        obj.frame,
+        coursecraft_course::Rect {
+            x: 100.0,
+            y: 120.0,
+            w: 200.0,
+            h: 80.0,
+        },
+        "base frame must stay unchanged when editing hover in Size panel"
+    );
+    assert_eq!(
+        state_of(&h, "btn1", "hover").frame,
+        Some(coursecraft_course::Rect {
+            x: 150.0,
+            y: 160.0,
+            w: 310.0,
+            h: 110.0,
+        })
+    );
+
+    assert!(h.editor.session.undo().is_ok());
+    assert_eq!(
+        state_of(&h, "btn1", "hover").frame,
+        Some(coursecraft_course::Rect {
+            x: 150.0,
+            y: 160.0,
+            w: 260.0,
+            h: 110.0,
+        }),
+        "one undo restores hover.frame"
+    );
+
+    // Switching to Normal shows and edits the base object frame.
+    h.editor.enter_edit_state("s1", "btn1", "normal");
+    h.idle_frame();
+    h.idle_frame();
+
+    let normal_width_pos = h
+        .find_text_containing("200")
+        .filter(|p| panel_rect.contains(*p))
+        .expect("normal width 200 shown in Size panel");
+    h.set_field(normal_width_pos, "240");
+    h.idle_frame();
+
+    let obj_after = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(obj_after.frame.w, 240.0);
+    assert_eq!(
+        state_of(&h, "btn1", "hover").frame,
+        Some(coursecraft_course::Rect {
+            x: 150.0,
+            y: 160.0,
+            w: 260.0,
+            h: 110.0,
+        })
+    );
+}
+
+#[test]
+fn m93_t4_state_menu_reset_size_and_position_clears_state_frame() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t4-menu-reset",
+            "title": "M93 T4 Menu Reset",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "btn1",
+                        "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 80.0 },
+                        "kind": { "type": "button", "label": "Click", "fill": "#1166CC" },
+                        "states": [
+                            {
+                                "name": "hover",
+                                "frame": { "x": 140.0, "y": 150.0, "w": 250.0, "h": 100.0 }
+                            }
+                        ]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        ribbon: true,
+        docked: true,
+        workspace: None,
+        collapsed: crate::dock::CollapsedEdges::default(),
+        quick_access: Vec::new(),
+    });
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+
+    let hover_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("hover")
+        .expect("hover card rect");
+    let menu_pos = egui::pos2(hover_card.max.x - 18.0, hover_card.max.y - 16.0);
+    h.click_at(menu_pos);
+    h.idle_frame();
+
+    let reset_pos = h
+        .find_texts("Reset size and position")
+        .into_iter()
+        .min_by(|a, b| {
+            a.distance(menu_pos)
+                .partial_cmp(&b.distance(menu_pos))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("Reset size and position menu item");
+    h.click_at(reset_pos);
+    h.idle_frame();
+
+    assert_eq!(state_of(&h, "btn1", "hover").frame, None);
+
+    // Re-open the menu: the item is now disabled and clicking it does not push an undo step.
+    let undo_before = h.editor.session.undo_len();
+    h.click_at(menu_pos);
+    h.idle_frame();
+    let reset_pos_disabled = h
+        .find_texts("Reset size and position")
+        .into_iter()
+        .min_by(|a, b| {
+            a.distance(menu_pos)
+                .partial_cmp(&b.distance(menu_pos))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("disabled Reset size and position menu item");
+    h.click_at(reset_pos_disabled);
+    h.idle_frame();
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+
+    // Undo restores the state's frame override.
+    assert!(h.editor.session.undo().is_ok());
+    assert_eq!(
+        state_of(&h, "btn1", "hover").frame,
+        Some(coursecraft_course::Rect {
+            x: 140.0,
+            y: 150.0,
+            w: 250.0,
+            h: 100.0,
+        })
+    );
+}
+
+#[test]
+fn m93_t4_preview_and_canvas_agree_on_state_frame_and_text_formatting() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t4-preview-parity",
+            "title": "M93 T4 Preview Parity",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "btn1",
+                        "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 80.0 },
+                        "kind": { "type": "button", "label": "Normal", "fill": "#1166CC" },
+                        "states": [
+                            {
+                                "name": "hover",
+                                "frame": { "x": 180.0, "y": 140.0, "w": 280.0, "h": 120.0 },
+                                "text": "Hover Bold",
+                                "runs": [{ "text": "Hover Bold", "bold": true }]
+                            }
+                        ]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        ribbon: true,
+        docked: true,
+        workspace: None,
+        collapsed: crate::dock::CollapsedEdges::default(),
+        quick_access: Vec::new(),
+    });
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.editor.ui.preview_state = Some("hover".to_owned());
+    h.idle_frame();
+
+    // 1. Canvas authoring composition for hover state (matching canvas/mod.rs).
+    let canvas_items = {
+        let obj = h
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|s| s.object("btn1"))
+            .expect("btn1")
+            .0;
+        coursecraft_render::compose_object_items(
+            obj,
+            "hover",
+            Some(&h.editor.session.course.theme),
+            None,
+        )
+    };
+    let canvas_btn = canvas_items
+        .iter()
+        .find(|it| matches!(&it.hit, coursecraft_render::Hit::Object(id) if id == "btn1"))
+        .expect("canvas btn1");
+
+    // 2. Direct render compose_with_pointer for hover state.
+    let pointer_items = {
+        let player = coursecraft_logic::Player::new(&h.editor.session.course).expect("player");
+        coursecraft_render::compose_with_pointer(&player, Some("btn1"), None)
+    };
+    let pointer_btn = pointer_items
+        .iter()
+        .find(|it| matches!(&it.hit, coursecraft_render::Hit::Object(id) if id == "btn1"))
+        .expect("pointer btn1");
+
+    // 3. In-editor Preview: open Preview and hover over btn1 to trigger its hover state.
+    h.editor.open_preview();
+    h.idle_frame();
+    h.idle_frame();
+
+    let btn_label_pos = h
+        .find_text("Normal")
+        .expect("btn1 label visible in Preview");
+    h.hover_at(btn_label_pos);
+    h.idle_frame();
+    h.idle_frame();
+
+    let preview = h.editor.preview.as_ref().expect("preview open");
+    let preview_btn = preview
+        .view
+        .last_items()
+        .iter()
+        .find(|it| matches!(&it.hit, coursecraft_render::Hit::Object(id) if id == "btn1"))
+        .expect("preview btn1");
+
+    let expected_rect =
+        egui::Rect::from_min_size(egui::pos2(180.0, 140.0), egui::vec2(280.0, 120.0));
+    assert_eq!(canvas_btn.rect, expected_rect);
+    assert_eq!(pointer_btn.rect, expected_rect);
+    assert_eq!(preview_btn.rect, expected_rect);
+
+    let extract_bold_text = |item: &coursecraft_render::DrawItem| match &item.visual {
+        coursecraft_render::Visual::Button { label, runs, .. } => (
+            label.clone(),
+            runs.iter()
+                .map(|r| (r.text.clone(), r.bold))
+                .collect::<Vec<_>>(),
+        ),
+        other => panic!("expected Button visual, got {other:?}"),
+    };
+    let (c_text, c_runs) = extract_bold_text(canvas_btn);
+    let (p_text, p_runs) = extract_bold_text(pointer_btn);
+    let (v_text, v_runs) = extract_bold_text(preview_btn);
+    assert_eq!(c_text, "Hover Bold");
+    assert_eq!(p_text, "Hover Bold");
+    assert_eq!(v_text, "Hover Bold");
+    assert_eq!(c_runs, vec![("Hover Bold".to_owned(), true)]);
+    assert_eq!(p_runs, c_runs);
+    assert_eq!(v_runs, c_runs);
+}

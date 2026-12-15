@@ -136,8 +136,21 @@ fn media_src(object: &coursecraft_course::Object) -> Option<&str> {
 
 /// Whether `op` can run now, with the reason when it cannot.
 pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
-    if editor.is_editing_custom_state() && !matches!(op, ContextOp::QuestionPanel) {
-        return Err(super::STATE);
+    if let Some(session) = editor.editing_custom_state() {
+        if matches!(op, ContextOp::Frame(_)) && session.selected_extra.is_none() {
+            if let Some((s, o)) = one(editor)
+                && s.id == session.slide_id
+                && o.id == session.object_id
+            {
+                if o.locked {
+                    return Err(crate::size_panel::LOCKED_TOOLTIP);
+                }
+            } else {
+                return Err(super::STATE);
+            }
+        } else if !matches!(op, ContextOp::QuestionPanel) {
+            return Err(super::STATE);
+        }
     }
     let kind = one(editor).map(|(_, o)| &o.kind);
     let need = |ok: bool, reason: &'static str| if ok { Ok(()) } else { Err(reason) };
@@ -1465,8 +1478,9 @@ fn reset_picture(editor: &mut Editor) {
 /// Largest offset or size the ribbon's number fields offer, in slide pixels.
 const MAX_SPAN: f32 = 20_000.0;
 
-/// A label and a number field of the selected object's frame; a committed
-/// edit runs `object.set_frame` once.
+/// A label and a number field of the selected object's frame (or the edited
+/// custom state's frame in Edit-State Mode); a committed edit runs
+/// `object.set_frame` or `object.patch_state` once.
 pub fn number_field(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -1475,7 +1489,20 @@ pub fn number_field(
     width: f32,
     enabled: bool,
 ) -> Response {
-    let target = one(editor).map(|(s, o)| (s.id.clone(), o.id.clone(), o.frame));
+    let edit_state = editor.editing_custom_state().and_then(|session| {
+        let (s, o) = one(editor)?;
+        (s.id == session.slide_id
+            && o.id == session.object_id
+            && session.selected_extra.is_none()
+            && !o.locked)
+            .then(|| session.state_name.clone())
+    });
+    let target = one(editor).map(|(s, o)| {
+        let frame = edit_state
+            .as_deref()
+            .map_or(o.frame, |name| o.resolved_frame(name));
+        (s.id.clone(), o.id.clone(), frame)
+    });
     let inner = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let p = coursecraft_render::palette(ui.ctx());
@@ -1499,10 +1526,22 @@ pub fn number_field(
                         FrameField::Width => Rect { w: value, ..*frame },
                         FrameField::Height => Rect { h: value, ..*frame },
                     };
-                    (
-                        "object.set_frame",
-                        json!({ "slide": slide, "object": object, "frame": frame }),
-                    )
+                    if let Some(state_name) = &edit_state {
+                        (
+                            "object.patch_state",
+                            json!({
+                                "slide": slide,
+                                "object": object,
+                                "name": state_name,
+                                "patch": { "frame": frame },
+                            }),
+                        )
+                    } else {
+                        (
+                            "object.set_frame",
+                            json!({ "slide": slide, "object": object, "frame": frame }),
+                        )
+                    }
                 })
             } else {
                 let _ = crate::grid_panel::committed_value(ui, id, current, range);

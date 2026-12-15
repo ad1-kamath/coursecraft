@@ -280,7 +280,8 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
         "parent frame must remain locked during edit-state mode, got {frame:?}"
     );
 
-    // Check Format tab locked controls (Name, X/Y/W/H, Timing, Arrange) have explanatory tooltip.
+    // Check Format tab: Position X/Y is now unlocked for per-state frame overrides (M93),
+    // while Name and Animate tab remain disabled with the shared-across-states tooltip.
     let right_rect = h.right_panel_rect();
     let x_pos = h
         .find_text_in("Position", right_rect)
@@ -288,8 +289,8 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
     let tip = h.probe_tooltip(x_pos + vec2(80.0, 0.0));
     assert_eq!(
         tip.as_deref(),
-        Some("Shared across all states — exit state editing to change"),
-        "Position X/Y must be disabled with shared-across-states tooltip"
+        None,
+        "Position X/Y must be enabled in edit-state mode for per-state frame overrides"
     );
 
     let name_pos = h
