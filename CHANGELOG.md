@@ -16,7 +16,7 @@ A release about object states, groups and dialogs. Buttons now come with their s
   - A **Dim other objects** switch in the editing banner (on by default). The eyedropper always picks the real, undimmed colours.
 - **A state can move and resize its object.** Drag or resize it on the canvas, nudge it with the arrow keys, or type values in the Size and Position panel. **Reset size and position** is in each state's `⋯` menu.
 - **Hover a state card** to preview that state on the slide, without selecting anything or adding to undo.
-- **Add states from pictures:** pick several picture files and each becomes a state in one step. A file named like a built-in state (for example `hover.png`) becomes that state.
+- **Add states from pictures:** on a picture, pick several picture files and each becomes a state in one step. A file named like a built-in state (for example `hover.png`) becomes that state.
 - **Drag over**, a new automatic state for drop targets, shows while something is dragged over them, with the mouse or the keyboard. Add it with the **+ Drag over** chip.
 - Automatic states (Hover, Down, Visited, Selected, Disabled, Drop correct, Drop incorrect, Drag over) carry an **Auto** badge. Renaming one asks first, because a custom name stops it from switching on by itself.
 - Thanks to nexariusol.
@@ -28,7 +28,7 @@ A release about object states, groups and dialogs. Buttons now come with their s
 - Any slide layer can open as a **dialog**: in Layer settings, choose **Show as › Dialog**, with an optional title and description.
   - The rest of the slide dims and can't be clicked, the player's buttons pause, and the slide's timeline waits.
   - Keyboard focus stays inside the dialog, and Esc closes it.
-  - Screen readers announce it as a dialog with its title and description.
+  - In the web player, screen readers announce it as a dialog with its title and description.
   - While you edit a dialog layer, the canvas outside it is dimmed.
 
 **Sliders**
