@@ -2,25 +2,55 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.13.0
 
-**Editor**
-- Fixed: scrolling the slide list no longer jitters or jumps. The scroll bar kept changing size because the list's height depended on which scene header was on screen, and a trackpad scroll to the end bounced back a few slides; the masters list had the same fault.
-- Fixes: starting a Relative motion path again—mid-trip or after it ends—no longer drifts off the slide; paths now start from their starting spot on that slide visit and default to **Stay at the end**, with a **Start over** option under **When started again** in the Animate panel. Thanks to yudark.
-- New trigger action **Move back to start** (`move_to_start`): glides or jumps an object back to its starting spot before motion paths moved it and clears finished path marks so hover-in / hover-out trigger pairs work cleanly.
-- Per-video player controls: choose `None`, `On hover`, or `Always` for each video from Media › Video, the Format inspector, or Video Tools › Video Controls, with play/pause, seek bar (with elapsed/total time), and mute controls in preview, desktop player, and web player.
-- Table style options: live `Total row`, `First column`, `Last column`, and `Banded columns` options in the Table panel's Style section, rendered across all 9 table presets, included in WCAG contrast checks, and imported from PowerPoint.
-- Per-picture publish compression: override the course's output quality per picture (`Course setting`, `Original`, `High`, `Standard`, `Light`) from the Media panel's Picture section, honoured in publish and package size estimates.
-- Hotspot objects: draw invisible clickable Rectangle, Oval, or Freeform areas from Insert › Interactive › Hotspot, with real-shape hit-testing, keyboard focus ring, and accessible name.
-- Ribbon Volume split buttons: Video Tools › Volume and Audio Tools › Audio Volume toggle mute/restore on main click, offer 0%–100% presets and a Media panel shortcut in the dropdown, and update their speaker icon dynamically.
-- Audio and video fades and audio loop: non-destructive fade-in and fade-out on Audio and Video objects and loop playback on Audio, applied consistently across desktop player, web player, and editor preview.
-- Media settings panel: unified Picture (scale %, reset to original size, numeric crop, replace/crop), Video (volume, fades, trim, autoplay, new window, captions, compression), and Audio (volume, fades, loop, autoplay, trim, captions, compression) panel opened from Picture Adjust ↘, Video Options ↘, and Audio Options ↘.
-- Table settings panel: Style, Layout, and Borders panel with banded rows, style presets, row/column size and distribute, cell margins and vertical alignment, merge right/down and split cell, and border presets, opened from Table Tools ↘ launchers, Format › Table ↘, or editing a table cell.
-- Accessibility settings panel: edit alt text, accessible name, description, decorative flag, slide tab/focus order, and check WCAG AA text contrast in one dockable panel opened from the object context menu or Format › Accessibility ↘.
-- Slide Properties, Theme, and Course and Player settings panels: dockable panels for slide background/options/player overrides, course theme colours/fonts, and course/player/labels/quiz settings, opened from Slides › Slide ↘, Design ↘ launchers, the Slide inspector ↘, and the status bar theme pill.
-- Shape Style and workspace launchers: Shape Style now supports buttons (including picture fills and state edits) and pictures (frame, shape, adjustments, border, and effects) with picture-fill picking wired; added ↘ launchers for Triggers and Question, ribbon and Triggers header jump to Variables, auto-reveal of States in Edit-State Mode, and `Size and Position…` in the object context menu.
-- Text formatting: added display-only All caps and Small caps, 6 underline styles (Single, Double, Dotted, Dashed, Thick, Wavy) with optional underline colour, per-paragraph tab stops (Left, Centre, Right, Decimal) with default tab interval and Tab key insertion in the inline text editor, 1–3 text columns with gap, Format › Text ↘ launcher, and PowerPoint import for caps, underline styles/colours, tab stops, and columns.
-- Variables table: proportional column widths with truncated names and hover tooltips, plus a `"⋯"` actions overflow menu in narrow panels so actions stay reachable without sideways scrolling.
+A feature release that fills the everyday gaps left in the editor. You can now draw clickable hotspots anywhere on a slide. Audio and video can fade in and out, and audio can loop. Every settings panel works, nothing in them is greyed out any more, and text has new formatting options. Built in two milestones (M91 and M92).
+
+**New on the slide**
+- **Hotspots:** draw an invisible clickable area anywhere, as a rectangle, an oval or a freeform shape (Insert › Interactive › Hotspot), and give it triggers like a button.
+  - Clicks only count inside the real shape.
+  - Learners see it only as a focus ring when they reach it with the keyboard.
+  - Screen readers read its name.
+- **Player controls on a video:** choose None, On hover or Always.
+  - The bar has play/pause, a seek bar with elapsed and total time, and mute.
+  - It works in the preview, the desktop player and the web player, and it can be used with the keyboard and screen readers.
+
+**Audio and video**
+- **Fades and loop:** fade in and fade out on audio and video, and Loop on audio. They sound the same in the preview, the desktop player and the web player.
+- **Volume buttons on the ribbon** (Video Tools › Volume, Audio Tools › Audio Volume). Click to mute or unmute; the menu has 0–100% and a shortcut to the Media panel.
+
+**Settings panels**
+- **Media:** Picture, Video and Audio in one panel.
+  - Picture has scale, reset size, crop and, new, **compression per picture**.
+  - Video and Audio have volume, fades, loop, trim, autoplay, captions and compression.
+- **Table:** style, banded rows, and new **Total row, First column, Last column and Banded columns** in every table style.
+  - Also row and column sizes, cell margins, merge and split, and borders.
+  - PowerPoint import keeps all of these.
+- **Accessibility:** alt text, accessible name, decorative, focus order, and a live WCAG AA contrast check.
+- **Slide Properties, Theme, and Course and Player** as dockable panels. Also Shape Style for buttons and pictures, and quick ↘ launchers for Triggers, Variables, Question and States.
+
+**Text**
+- All caps and Small caps. The text itself is unchanged, so Find, translation and screen readers still see it as typed.
+- Six underline styles with an optional underline colour.
+- Tab stops (left, centre, right, decimal), and the Tab key types a tab.
+- One to three columns.
+- PowerPoint import keeps all of these.
+
+**Motion paths that don't drift**
+- A motion path started again no longer creeps further each time. This happened mid-trip or after it ended, for example on every hover.
+  - A path now always starts from its own starting spot, and stays where it ends.
+  - The new **Start over** option replays the whole path each time instead.
+  - Thanks to yudark.
+- New trigger action **Move back to start**: glides an object back to where it started, with a duration and easing you can set.
+  - For example, "hover ends → Move back to start".
+
+**Fixes**
+- Scrolling the slide list is smooth again. The scroll bar no longer changes size, the list no longer jumps, and a trackpad scroll to the end no longer bounces back.
+
+**Smaller things**
+- The Variables table fits narrow panels. Long names are cut short and shown in full on hover. When the panel gets narrow, the row actions move into a "⋯" menu.
+
+**Size:** the web player is about 1% bigger than in 0.12.2 (10.69 MiB). Editor speed tests are unchanged.
 
 ## 0.12.2
 
