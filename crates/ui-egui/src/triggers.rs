@@ -485,11 +485,21 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
         Event::Click { object } => {
             format!("the user clicks {}", target_display_name(slide, object))
         }
-        Event::HoverStart { object, .. } => {
-            format!(
-                "the user hovers over {}",
-                target_display_name(slide, object)
-            )
+        Event::HoverStart {
+            object,
+            restore_on_end,
+        } => {
+            if *restore_on_end {
+                format!(
+                    "the user hovers over {} (restore when the mouse leaves)",
+                    target_display_name(slide, object)
+                )
+            } else {
+                format!(
+                    "the user hovers over {}",
+                    target_display_name(slide, object)
+                )
+            }
         }
         Event::HoverEnd { object } => {
             format!(
@@ -1190,6 +1200,7 @@ pub struct TriggerFormState {
     pub event_ms: u32,
     pub event_timeline_cue: Option<String>,
     pub event_object: String,
+    pub event_hover_restore: bool,
     pub event_cue: String,
     pub event_var: String,
     pub event_state_to: Option<String>,
@@ -1314,6 +1325,7 @@ impl TriggerFormState {
             event_ms: 0,
             event_timeline_cue: None,
             event_object: first_obj_id.clone(),
+            event_hover_restore: false,
             event_cue: first_cue,
             event_var: first_var,
             event_state_to: None,
@@ -1525,9 +1537,13 @@ impl TriggerFormState {
                 s.event_tag = EventKindTag::Click;
                 s.event_object = object.clone();
             }
-            Event::HoverStart { object, .. } => {
+            Event::HoverStart {
+                object,
+                restore_on_end,
+            } => {
                 s.event_tag = EventKindTag::HoverStart;
                 s.event_object = object.clone();
+                s.event_hover_restore = *restore_on_end;
             }
             Event::HoverEnd { object } => {
                 s.event_tag = EventKindTag::HoverEnd;
@@ -1823,7 +1839,8 @@ impl TriggerFormState {
             },
             EventKindTag::HoverStart => Event::HoverStart {
                 object: self.event_object.clone(),
-                restore_on_end: false,
+                restore_on_end: self.event_hover_restore
+                    && self.action_tag == ActionTag::ChangeState,
             },
             EventKindTag::HoverEnd => Event::HoverEnd {
                 object: self.event_object.clone(),
@@ -3924,6 +3941,14 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         }
                     });
             });
+            if form.event_tag == EventKindTag::HoverStart
+                && form.action_tag == ActionTag::ChangeState
+            {
+                ui.checkbox(
+                    &mut form.event_hover_restore,
+                    tl!("Restore when the mouse leaves"),
+                );
+            }
             if form.event_tag == EventKindTag::Click
                 && slide.object(&form.event_object).is_some_and(|(obj, _)| {
                     matches!(obj.kind, coursecraft_course::ObjectKind::Video { .. })
