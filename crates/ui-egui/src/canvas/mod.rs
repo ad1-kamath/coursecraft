@@ -9,7 +9,10 @@ pub(crate) mod question_items;
 
 pub use drag_handles::{CanvasDrag, DragOp, PlacementDrag, ResizeHandle};
 #[allow(unused_imports)]
-pub(crate) use drag_handles::{CropDrag, CropXform, apply_rotate_preview, place_media_now};
+pub(crate) use drag_handles::{
+    CropDrag, CropXform, apply_rotate_preview, insert_text_box_at_pointer_or_center,
+    place_media_now,
+};
 #[cfg(test)]
 pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
 #[cfg(test)]
@@ -541,6 +544,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         }
 
         editor.ui.last_slide_rect = Some(t.slide_rect());
+        editor.ui.last_canvas_rect = Some(canvas_rect);
         crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), t.slide_rect());
         editor.ui.last_zoom_hud_rect = Some(zoom_hud_rect);
 

@@ -799,12 +799,17 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
 
     // Text tool
     let text_active = editor.ui.placement_tool == Some(PlacementTool::TextBox);
+    let text_tooltip = crate::menu::tooltip_with_shortcut(
+        center_ui.ctx(),
+        tl!("Insert text box"),
+        Some(shortcut_for_action(ShortcutAction::InsertTextBox)),
+    );
     if widgets::toolbar_toggle(
         &mut center_ui,
         Icon::TextT,
         "Text",
         text_active,
-        "Insert text box",
+        &text_tooltip,
     )
     .clicked()
     {
@@ -847,7 +852,12 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
         });
 
     // Image button
-    if widgets::toolbar_button(&mut center_ui, Icon::Image, "Image", "Insert image").clicked() {
+    let image_tooltip = crate::menu::tooltip_with_shortcut(
+        center_ui.ctx(),
+        tl!("Insert image"),
+        Some(shortcut_for_action(ShortcutAction::InsertPicture)),
+    );
+    if widgets::toolbar_button(&mut center_ui, Icon::Image, "Image", &image_tooltip).clicked() {
         insert_image(editor, requests);
     }
 

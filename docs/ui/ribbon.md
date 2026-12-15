@@ -199,7 +199,7 @@ Shown when the Course Map view tab is active.
 | | Illustrations | L | — | 🚫 | |
 | | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
 | | Videos | L | — | 🚫 | |
-| Media | Picture | LS | `object.add` `{image}` | ✅ | ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
+| Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
 | | 360° Image | LS | — | 🚫 | Not planned: 360° images |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
 | | Caption | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
@@ -207,7 +207,7 @@ Shown when the Course Map view tab is active.
 | | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
 | | Web Object | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
 | | Animation (Lottie) | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
-| Text | Text Box | LS | `object.add` `{text}` | ✅ | |
+| Text | Text Box | LS | `object.add` `{text}` | ✅ | `Ctrl+T` / `Cmd+T` inserts a text box at the canvas pointer (or slide centre) and starts typing |
 | | Table | LS | `object.add` `{table}` | ✅ | grid picker on ▾ |
 | | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
 | | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |

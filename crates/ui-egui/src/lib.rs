@@ -115,6 +115,8 @@ mod m94_t2_editor_tests;
 #[cfg(test)]
 mod m94_t3_ui_tests;
 #[cfg(test)]
+mod m94_t4_shortcuts_tests;
+#[cfg(test)]
 mod m96_button_states_tests;
 #[cfg(test)]
 mod m96_regroup_ui_tests;

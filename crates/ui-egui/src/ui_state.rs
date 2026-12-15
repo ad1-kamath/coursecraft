@@ -646,6 +646,7 @@ pub struct CourseUiState {
     pub zoom: canvas::ZoomLevel,
     pub show_shortcuts_dialog: bool,
     pub last_slide_rect: Option<egui::Rect>,
+    pub last_canvas_rect: Option<egui::Rect>,
     pub last_zoom_hud_rect: Option<egui::Rect>,
     /// Slide point under the pointer when the canvas context menu opened.
     pub canvas_context_pos: Option<egui::Pos2>,
@@ -851,6 +852,7 @@ impl Default for CourseUiState {
             zoom: canvas::ZoomLevel::Fit,
             show_shortcuts_dialog: false,
             last_slide_rect: None,
+            last_canvas_rect: None,
             last_zoom_hud_rect: None,
             canvas_context_pos: None,
             last_active_area: ActiveArea::Canvas,

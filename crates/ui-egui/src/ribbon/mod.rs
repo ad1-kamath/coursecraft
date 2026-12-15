@@ -2309,6 +2309,8 @@ pub(crate) fn shortcut_of(action: Action) -> Option<&'static str> {
             UiAction::ZoomIn => S::ZoomIn,
             UiAction::ZoomOut => S::ZoomOut,
             UiAction::Shortcuts => S::KeyboardShortcuts,
+            UiAction::TextBox => S::InsertTextBox,
+            UiAction::Picture => S::InsertPicture,
             _ => return None,
         },
         _ => return None,

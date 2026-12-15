@@ -744,6 +744,46 @@ fn point_text_click_frame(editor: &Editor, ctx: &egui::Context, slide_pos: Pos2)
     Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
 
+/// Insert a point text box at the mouse pointer (when over the canvas) or at
+/// the centre of the slide, then start typing in it immediately.
+pub(crate) fn insert_text_box_at_pointer_or_center(editor: &mut Editor, ctx: &egui::Context) {
+    if editor.selection.slide.is_empty() || editor.ui.story_view {
+        return;
+    }
+    editor.ui.placement_tool = None;
+    let pointer = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()));
+    let frame = if let Some(p) = pointer
+        && let Some(canvas_rect) = editor.ui.last_canvas_rect
+        && canvas_rect.contains(p)
+        && let Some(slide_rect) = editor.ui.last_slide_rect
+        && let Some(t) = SlideTransform::fit(slide_rect, editor.session.course.slide_size)
+    {
+        let slide_pos = t.to_slide_pos(p);
+        point_text_click_frame(editor, ctx, slide_pos)
+    } else {
+        let slide_size = editor.session.course.slide_size;
+        let slide_w = slide_size.w.max(1) as f32;
+        let slide_h = slide_size.h.max(1) as f32;
+        let size = point_text_click_frame(editor, ctx, pos2(0.0, 0.0)).size();
+        let x = if size.x <= slide_w {
+            (slide_w * 0.5 - size.x * 0.5)
+                .round()
+                .clamp(0.0, slide_w - size.x)
+        } else {
+            0.0
+        };
+        let y = if size.y <= slide_h {
+            (slide_h * 0.5 - size.y * 0.5)
+                .round()
+                .clamp(0.0, slide_h - size.y)
+        } else {
+            0.0
+        };
+        Rect::from_min_size(pos2(x, y), size)
+    };
+    place_object(editor, &PlacementTool::TextBox, frame, true);
+}
+
 /// Create the object with `frame` through the same command a click uses.
 fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click: bool) {
     let is_point_text = is_click && matches!(tool, PlacementTool::TextBox);

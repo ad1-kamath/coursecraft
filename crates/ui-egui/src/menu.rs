@@ -2677,7 +2677,15 @@ fn render_extra_category_items(
         let state_locked = editor.is_editing_custom_state();
         let state_tip = "Not available inside a state";
         ui.separator();
-        if ui.button("Text box").clicked() {
+        if menu_button(
+            ui,
+            tl!("Text box"),
+            Some(shortcut_for_action(ShortcutAction::InsertTextBox)),
+            true,
+            None,
+        )
+        .clicked()
+        {
             crate::toolbar::insert_text_box(editor);
             ui.close();
         }
@@ -2708,7 +2716,15 @@ fn render_extra_category_items(
             editor.ui.show_shape_gallery_window = true;
             ui.close();
         }
-        if ui.button("Image").clicked() {
+        if menu_button(
+            ui,
+            tl!("Image"),
+            Some(shortcut_for_action(ShortcutAction::InsertPicture)),
+            true,
+            None,
+        )
+        .clicked()
+        {
             crate::toolbar::insert_image(editor, requests);
             ui.close();
         }

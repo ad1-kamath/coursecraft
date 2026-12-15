@@ -53,6 +53,8 @@ pub enum ShortcutAction {
     Bold,
     Italic,
     Underline,
+    InsertTextBox,
+    InsertPicture,
 }
 
 /// Return the canonical raw shortcut string for a non-registry editor or shell action.
@@ -91,6 +93,8 @@ pub const fn shortcut_for_action(action: ShortcutAction) -> &'static str {
         ShortcutAction::Bold => "Ctrl+B",
         ShortcutAction::Italic => "Ctrl+I",
         ShortcutAction::Underline => "Ctrl+U",
+        ShortcutAction::InsertTextBox => "Ctrl+T",
+        ShortcutAction::InsertPicture => "Ctrl+J",
     }
 }
 
@@ -372,10 +376,16 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::CheckSpelling)),
         },
     ];
-    let mut slide_items = vec![ShortcutRow {
-        action: tl!("Rename slide or state"),
-        shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::RenameSlide)),
-    }];
+    let mut slide_items = vec![
+        ShortcutRow {
+            action: tl!("Rename slide or state"),
+            shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::RenameSlide)),
+        },
+        ShortcutRow {
+            action: tl!("Insert text box / picture"),
+            shortcut: join_actions(&[ShortcutAction::InsertTextBox, ShortcutAction::InsertPicture]),
+        },
+    ];
     let mut arrange_items = Vec::new();
 
     for cmd in registry() {
@@ -419,15 +429,12 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed("Space + Drag"),
         },
         ShortcutRow {
-            action: tl!("Preview this slide / from here"),
+            action: tl!("Preview slide / from here / course"),
             shortcut: join_actions(&[
                 ShortcutAction::PreviewThisSlide,
                 ShortcutAction::PreviewFromHere,
+                ShortcutAction::PreviewWholeCourse,
             ]),
-        },
-        ShortcutRow {
-            action: tl!("Preview whole course"),
-            shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::PreviewWholeCourse)),
         },
     ];
 
@@ -789,6 +796,29 @@ impl Editor {
         self.handle_file_shortcuts(ui, preview_has_focus, requests);
         self.handle_dialog_and_global_shortcuts(ui, preview_has_focus, text_focus);
         self.handle_registry_shortcuts(ui, preview_has_focus, text_focus);
+
+        // Ctrl+T inserts a text box at the pointer (or slide centre) and starts typing;
+        // Ctrl+J opens the picture picker. Neither fires while typing in a text box or field.
+        if !preview_has_focus
+            && !text_focus
+            && self.ui.inline_edit.is_none()
+            && !self.is_cropping()
+            && !self.edit_keys_blocked()
+            && !self.ui.story_view
+            && !self.ui.ai.open
+            && !self.ui.document.open
+            && !self.ui.alt.open
+            && !self.ui.translate.open
+            && !self.soft_dialog_open()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && !ui.memory(|m| m.focused().is_some())
+        {
+            if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::T)) {
+                crate::canvas::insert_text_box_at_pointer_or_center(self, ui.ctx());
+            } else if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::J)) {
+                crate::toolbar::insert_image(self, requests);
+            }
+        }
 
         // Publish is a shell action, not an engine command, so it has its own binding.
         if !preview_has_focus
