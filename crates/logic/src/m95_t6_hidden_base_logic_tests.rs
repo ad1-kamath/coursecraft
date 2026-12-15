@@ -1,4 +1,4 @@
-use coursecraft_course::{Course, Value};
+use coursecraft_course::{Course, Link, Value};
 use serde_json::{Value as Json, json};
 
 use crate::{BlockReason, Input, Player, Trace, TraceOutcome};
@@ -270,4 +270,233 @@ fn m95_t6_hide_base_objects_all_switch_still_wins_and_unknown_id_ignored() {
     assert!(player.sample_object("b1").is_some());
     assert!(player.sample_object("b2").is_some());
     assert_eq!(player.marker_open(), None);
+}
+
+#[test]
+fn m95_t6_interactive_group_member_hidden_blocks_click_hover_and_links() {
+    let doc = json!({
+        "schema_version": 1,
+        "id": "m95-t6-group-hidden",
+        "title": "M95 T6 Group Hidden",
+        "variables": [
+            { "name": "clicked", "value": "" },
+            { "name": "hovered", "value": "" }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "groups": [
+                    { "id": "g1", "interactive": true }
+                ],
+                "objects": [
+                    {
+                        "id": "m1",
+                        "group": "g1",
+                        "kind": {
+                            "type": "text",
+                            "text": "Go",
+                            "runs": [{
+                                "text": "Go",
+                                "link": { "type": "slide", "slide": "s2" }
+                            }]
+                        },
+                        "frame": { "x": 40.0, "y": 40.0, "w": 120.0, "h": 40.0 }
+                    },
+                    {
+                        "id": "m2",
+                        "group": "g1",
+                        "kind": { "type": "button", "label": "M2", "fill": "#224466" },
+                        "frame": { "x": 180.0, "y": 40.0, "w": 120.0, "h": 40.0 }
+                    },
+                    shape_json("show-l1", 40.0, 120.0, 120.0, 40.0),
+                    shape_json("show-l2", 180.0, 120.0, 120.0, 40.0)
+                ],
+                "triggers": [
+                    click_set_var("t-g1", "g1", "clicked", "g1"),
+                    click_set_var("t-m1", "m1", "clicked", "m1"),
+                    click_set_var("t-m2", "m2", "clicked", "m2"),
+                    {
+                        "when": { "event": "hover_start", "object": "g1" },
+                        "action": { "action": "set_variable", "variable": "hovered", "value": "g1" }
+                    },
+                    {
+                        "when": { "event": "hover_start", "object": "m1" },
+                        "action": { "action": "set_variable", "variable": "hovered", "value": "m1" }
+                    },
+                    {
+                        "when": { "event": "hover_end", "object": "m1" },
+                        "action": { "action": "set_variable", "variable": "hovered", "value": "m1-end" }
+                    },
+                    click_show_layer("t-show-l1", "show-l1", "l1"),
+                    click_show_layer("t-show-l2", "show-l2", "l2")
+                ],
+                "layers": [
+                    {
+                        "id": "l1",
+                        "name": "L1",
+                        "hide_other_layers": false,
+                        "hidden_base_objects": ["m1"]
+                    },
+                    {
+                        "id": "l2",
+                        "name": "L2",
+                        "hide_other_layers": false,
+                        "hidden_base_objects": ["m2"]
+                    }
+                ]
+            }, {
+                "id": "s2",
+                "title": "Slide 2"
+            }]
+        }]
+    });
+    let course = Course::from_json(&doc.to_string()).expect("valid course");
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+
+    // An empty base interactive group (e.g. via new_unvalidated preview) with no
+    // visible layers must not be misdiagnosed as BaseHiddenByLayer.
+    let empty_group_doc = json!({
+        "schema_version": 1,
+        "id": "m95-t6-empty-group",
+        "title": "M95 T6 Empty Group",
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "groups": [{ "id": "g-empty", "interactive": true }]
+            }]
+        }]
+    });
+    let empty_group_course = Course::from_json(&empty_group_doc.to_string()).expect("parses");
+    let mut empty_player = Player::new_unvalidated(&empty_group_course);
+    empty_player.handle(&Input::Start);
+    let mut empty_trace = Trace::new();
+    let _ = empty_player.handle_traced(
+        &Input::Click {
+            object: "g-empty".to_owned(),
+        },
+        &mut empty_trace,
+    );
+    assert!(!empty_trace.entries.iter().any(|entry| matches!(
+        &entry.outcome,
+        TraceOutcome::InputBlocked {
+            reason: BlockReason::BaseHiddenByLayer { .. },
+            ..
+        }
+    )));
+
+    // Before showing l1, m1's link is exposed.
+    assert!(player.link_objects().iter().any(|(id, _)| id == "m1"));
+
+    // Show l1, which hides only m1 while sibling m2 remains live.
+    player.handle(&Input::Click {
+        object: "show-l1".to_owned(),
+    });
+    assert!(!player.link_objects().iter().any(|(id, _)| id == "m1"));
+
+    // Clicking hidden member m1 is blocked with BaseHiddenByLayer and fires no triggers.
+    let mut click_m1_trace = Trace::new();
+    let _ = player.handle_traced(
+        &Input::Click {
+            object: "m1".to_owned(),
+        },
+        &mut click_m1_trace,
+    );
+    assert!(click_m1_trace.entries.iter().any(|entry| matches!(
+        &entry.outcome,
+        TraceOutcome::InputBlocked {
+            reason: BlockReason::BaseHiddenByLayer { object },
+            ..
+        } if object == "m1"
+    )));
+    assert_eq!(
+        player.variable("clicked"),
+        Some(&Value::Text(String::new()))
+    );
+
+    // Hovering hidden member m1 (start and end) is blocked with BaseHiddenByLayer.
+    for hover_input in [
+        Input::HoverStart {
+            object: "m1".to_owned(),
+        },
+        Input::HoverEnd {
+            object: "m1".to_owned(),
+        },
+    ] {
+        let mut hover_trace = Trace::new();
+        let _ = player.handle_traced(&hover_input, &mut hover_trace);
+        assert!(hover_trace.entries.iter().any(|entry| matches!(
+            &entry.outcome,
+            TraceOutcome::InputBlocked {
+                reason: BlockReason::BaseHiddenByLayer { object },
+                ..
+            } if object == "m1"
+        )));
+    }
+    assert_eq!(
+        player.variable("hovered"),
+        Some(&Value::Text(String::new()))
+    );
+
+    // Clicking a link on hidden member m1 is blocked and does not jump slides.
+    let mut link_trace = Trace::new();
+    let _ = player.handle_traced(
+        &Input::LinkClicked {
+            object: "m1".to_owned(),
+            link: Link::Slide {
+                slide: "s2".to_owned(),
+            },
+        },
+        &mut link_trace,
+    );
+    assert!(link_trace.entries.iter().any(|entry| matches!(
+        &entry.outcome,
+        TraceOutcome::InputBlocked {
+            reason: BlockReason::BaseHiddenByLayer { object },
+            ..
+        } if object == "m1"
+    )));
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s1"));
+
+    // Unhidden member m2 and the group g1 itself remain clickable.
+    player.handle(&Input::Click {
+        object: "m2".to_owned(),
+    });
+    assert_eq!(
+        player.variable("clicked"),
+        Some(&Value::Text("m2".to_owned()))
+    );
+
+    player.handle(&Input::Click {
+        object: "g1".to_owned(),
+    });
+    assert_ne!(
+        player.variable("clicked"),
+        Some(&Value::Text(String::new()))
+    );
+
+    // Showing l2 hides m2 as well; now all members of g1 are hidden so g1 is blocked.
+    player.handle(&Input::Click {
+        object: "show-l2".to_owned(),
+    });
+    let mut click_g1_trace = Trace::new();
+    let _ = player.handle_traced(
+        &Input::Click {
+            object: "g1".to_owned(),
+        },
+        &mut click_g1_trace,
+    );
+    assert!(click_g1_trace.entries.iter().any(|entry| matches!(
+        &entry.outcome,
+        TraceOutcome::InputBlocked {
+            reason: BlockReason::BaseHiddenByLayer { object },
+            ..
+        } if object == "g1"
+    )));
 }

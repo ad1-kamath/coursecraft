@@ -571,7 +571,7 @@ impl<'c> Player<'c> {
                         .or_else(|| slide.interactive_group_of_object(object))
                 {
                     let group_id = group.id.clone();
-                    if !self.object_is_live(&group_id) {
+                    if !self.object_is_live(object) {
                         if trace.is_some() {
                             let reason = self.diagnose_not_live(object);
                             self.trace_block(&mut trace, Some(object.clone()), reason);
@@ -3337,7 +3337,7 @@ impl<'c> Player<'c> {
             .interactive_group(id)
             .or_else(|| slide.interactive_group_of_object(id))
         {
-            if !self.object_is_live(&group.id) {
+            if !self.object_is_live(id) {
                 return ClickCheck::NotLive;
             }
             if self.object_state(&group.id) == Some("disabled") {
@@ -3488,17 +3488,17 @@ impl<'c> Player<'c> {
             .interactive_group(id)
             .or_else(|| slide.interactive_group_of_object(id))
         {
-            if layer.is_none()
-                && (self.base_objects_hidden()
+            if layer.is_none() {
+                let members = slide.group_members(&group.id);
+                if self.base_objects_hidden()
                     || (slide.object(id).is_some() && self.base_object_hidden(id))
-                    || slide
-                        .group_members(&group.id)
-                        .into_iter()
-                        .all(|m| self.base_object_hidden(&m.id)))
-            {
-                return crate::BlockReason::BaseHiddenByLayer {
-                    object: id.to_owned(),
-                };
+                    || (!members.is_empty()
+                        && members.iter().all(|m| self.base_object_hidden(&m.id)))
+                {
+                    return crate::BlockReason::BaseHiddenByLayer {
+                        object: id.to_owned(),
+                    };
+                }
             }
             let (t, duration_ms) = match layer {
                 None => (self.st.base.ms, slide.duration_ms),

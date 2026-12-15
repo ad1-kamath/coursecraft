@@ -3,8 +3,8 @@ use coursecraft_logic::{Input, Player};
 use serde_json::{Value as Json, json};
 
 use crate::{
-    AuthoringPreviewOverride, Hit, PlayerFrame, build_access_tree, compose,
-    compose_authoring_layers_with_override, hit_test,
+    AuthoringPreviewOverride, FocusTarget, Hit, PlayerFrame, build_access_tree, compose,
+    compose_authoring_layers_with_override, focus, hit_test,
 };
 
 fn shape_json(id: &str, x: f32, y: f32, w: f32, h: f32) -> Json {
@@ -39,7 +39,29 @@ fn m95_t6_render_focus_access_and_authoring_hide_chosen_base_objects() {
                 "objects": [
                     shape_json("b1", 40.0, 40.0, 120.0, 60.0),
                     shape_json("b2", 200.0, 40.0, 120.0, 60.0),
-                    shape_json("show-l1", 40.0, 140.0, 120.0, 60.0)
+                    shape_json("show-l1", 40.0, 140.0, 120.0, 60.0),
+                    {
+                        "id": "t1",
+                        "kind": { "type": "text", "text": "Hidden base note" },
+                        "frame": { "x": 40.0, "y": 220.0, "w": 180.0, "h": 40.0 }
+                    },
+                    {
+                        "id": "t2",
+                        "kind": { "type": "text", "text": "Visible base note" },
+                        "frame": { "x": 240.0, "y": 220.0, "w": 180.0, "h": 40.0 }
+                    },
+                    {
+                        "id": "a1",
+                        "kind": { "type": "audio", "src": "a1.mp3", "autoplay": false },
+                        "frame": { "x": 40.0, "y": 280.0, "w": 40.0, "h": 40.0 },
+                        "description": "Hidden narration"
+                    },
+                    {
+                        "id": "a2",
+                        "kind": { "type": "audio", "src": "a2.mp3", "autoplay": false },
+                        "frame": { "x": 100.0, "y": 280.0, "w": 40.0, "h": 40.0 },
+                        "description": "Visible narration"
+                    }
                 ],
                 "triggers": [
                     click_set_var("t-b1", "b1", "b1"),
@@ -52,7 +74,7 @@ fn m95_t6_render_focus_access_and_authoring_hide_chosen_base_objects() {
                 "layers": [{
                     "id": "l1",
                     "name": "Layer 1",
-                    "hidden_base_objects": ["b1"],
+                    "hidden_base_objects": ["b1", "t1", "a1"],
                     "objects": [shape_json("l1-obj", 400.0, 40.0, 120.0, 60.0)]
                 }]
             }]
@@ -62,14 +84,24 @@ fn m95_t6_render_focus_access_and_authoring_hide_chosen_base_objects() {
 
     let mut player = Player::new(&course).expect("player");
     player.handle(&Input::Start);
+
+    // Before showing l1, non-interactive base content (t1, a1) is in the access tree.
+    let frame = PlayerFrame::default();
+    let base_items = compose(&player);
+    let base_tree = build_access_tree(&player, &frame, &base_items, false, false);
+    assert!(base_tree.nodes.iter().any(|n| n.key.ends_with(":t1")));
+    assert!(base_tree.nodes.iter().any(|n| n.key.ends_with(":a1")));
+
     player.handle(&Input::Click {
         object: "show-l1".to_owned(),
     });
 
-    // Runtime composition & hit_test omit b1, keep b2 and l1-obj.
+    // Runtime composition & hit_test omit b1 and t1, keep b2, t2 and l1-obj.
     let items = compose(&player);
     assert!(!items.iter().any(|i| i.hit == Hit::Object("b1".to_owned())));
     assert!(items.iter().any(|i| i.hit == Hit::Object("b2".to_owned())));
+    assert!(!items.iter().any(|i| i.hit == Hit::Object("t1".to_owned())));
+    assert!(items.iter().any(|i| i.hit == Hit::Object("t2".to_owned())));
     assert!(
         items
             .iter()
@@ -82,15 +114,18 @@ fn m95_t6_render_focus_access_and_authoring_hide_chosen_base_objects() {
         Some(Hit::Object("b2".to_owned()))
     );
 
-    // Focus list & access tree omit b1, keep b2.
-    let kbd = player.keyboard_objects();
-    assert!(!kbd.iter().any(|id| id == "b1"));
-    assert!(kbd.iter().any(|id| id == "b2"));
+    // Renderer focus list & access tree omit hidden base interactive and content objects.
+    let focus_list = focus::build_list(&player, false, false, false);
+    assert!(!focus_list.contains(&FocusTarget::Object("b1".to_owned())));
+    assert!(focus_list.contains(&FocusTarget::Object("b2".to_owned())));
 
-    let frame = PlayerFrame::default();
     let tree = build_access_tree(&player, &frame, &items, false, false);
     assert!(!tree.nodes.iter().any(|n| n.key.ends_with(":b1")));
     assert!(tree.nodes.iter().any(|n| n.key.ends_with(":b2")));
+    assert!(!tree.nodes.iter().any(|n| n.key.ends_with(":t1")));
+    assert!(tree.nodes.iter().any(|n| n.key.ends_with(":t2")));
+    assert!(!tree.nodes.iter().any(|n| n.key.ends_with(":a1")));
+    assert!(tree.nodes.iter().any(|n| n.key.ends_with(":a2")));
 
     // Authoring composition omits b1 when focusing l1, shows both on base view.
     let auth_layer = compose_authoring_layers_with_override(
