@@ -1168,6 +1168,7 @@ pub(super) fn start_drag_if_pressed(
             }
         }
         if session.selected_extra.is_none()
+            && !is_linked_spotlight(editor, &session.object_id)
             && let Some(item) = items.iter().find(|item| {
                 !item.is_state_extra && item.hit == Hit::Object(session.object_id.clone())
             })
@@ -2432,9 +2433,12 @@ pub(super) fn process_active_drag(
             editor.ui.spacing_guides.clear();
             // Snapping moves edges on their own, which would break Shift's proportions.
             if let (Some(raw), &DragOp::Resize { handle, rotation }) = (resize_bbox, &drag.op) {
-                if rotation != 0.0 && rotation.is_finite() {
-                    // A rotated object's resize is anchored in its own axes;
-                    // snapping its axis-aligned raw frame would move that anchor.
+                let scaled_custom_state = custom_state_session.is_some()
+                    && (custom_state_scale - 1.0).abs() > f32::EPSILON;
+                if (rotation != 0.0 && rotation.is_finite()) || scaled_custom_state {
+                    // A rotated object's resize is anchored in its own axes, and a
+                    // scaled custom state's unscaled raw frame does not match its
+                    // visual edges; snapping `raw` directly would move the anchor.
                     editor.ui.snap_guides.clear();
                 } else {
                     let moves_left = matches!(

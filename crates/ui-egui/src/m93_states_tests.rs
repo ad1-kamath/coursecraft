@@ -2387,3 +2387,171 @@ fn m93_t4_state_extra_geometry_tracks_state_frame_in_editor() {
     assert_eq!(roundtrip.w, 30.0);
     assert_eq!(roundtrip.h, 15.0);
 }
+
+#[test]
+fn m93_t4_canvas_resize_scaled_custom_state_divides_by_scale_and_keeps_anchor() {
+    let mut course = m93_t4_course();
+    let obj = &mut course.scenes[0].slides[0].objects[0];
+    obj.frame = coursecraft_course::Rect {
+        x: 400.0,
+        y: 200.0,
+        w: 200.0,
+        h: 100.0,
+    };
+    obj.states[0].scale = Some(2.0);
+
+    let mut h = TestHarness::new(course);
+    assert!(
+        h.editor.ui.snap_to_guides,
+        "test requires default snap_to_guides: true"
+    );
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    h.idle_frame();
+
+    // At scale 2.0 around centre (500, 250), visual rect is [300..700, 150..350].
+    // Dragging the visual bottom-right handle (700, 350) to (748, 350) yields
+    // unscaled [412..636, 200..300], whose right edge (636) is within snap
+    // threshold of the 1280px slide centre (640) and must not falsely snap.
+    let start = m93_t4_slide_to_screen(&mut h, 700.0, 350.0);
+    let end = m93_t4_slide_to_screen(&mut h, 748.0, 350.0);
+    h.drag_by(start, end - start, 6, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    assert_eq!(
+        obj.frame,
+        coursecraft_course::Rect {
+            x: 400.0,
+            y: 200.0,
+            w: 200.0,
+            h: 100.0,
+        }
+    );
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    assert_eq!(
+        hover.frame,
+        Some(coursecraft_course::Rect {
+            x: 412.0,
+            y: 200.0,
+            w: 224.0,
+            h: 100.0,
+        }),
+        "scaled custom-state resize should divide by scale and preserve anchored left edge (300.0)"
+    );
+
+    assert!(h.editor.session.undo().is_ok());
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0;
+    let hover = obj
+        .states
+        .iter()
+        .find(|s| s.name == "hover")
+        .expect("hover");
+    assert_eq!(hover.frame, None, "one undo restores hover.frame");
+}
+
+#[test]
+fn m93_t4_canvas_linked_spotlight_cannot_drag_or_resize_custom_state() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t4-spot",
+            "title": "M93 T4 Spotlight",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "btn1",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 80.0 },
+                            "kind": { "type": "button", "label": "Target", "fill": "#1166CC" }
+                        },
+                        {
+                            "id": "sp1",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 80.0 },
+                            "kind": { "type": "spotlight", "targets": ["btn1"], "padding": 10.0 },
+                            "states": [
+                                { "name": "hover", "opacity": 0.7 }
+                            ]
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid linked spotlight course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.enter_edit_state("s1", "sp1", "hover");
+    h.idle_frame();
+    h.idle_frame();
+
+    let has_spotlight = {
+        let slide = h.editor.session.course.slide("s1").expect("s1");
+        let items = coursecraft_render::compose_authoring(&h.editor.session.course, slide, None);
+        items.iter().any(|it| {
+            matches!(
+                &it.visual,
+                coursecraft_render::Visual::Spotlight { object, .. } if object == "sp1"
+            )
+        })
+    };
+    assert!(has_spotlight, "linked spotlight should compose on slide");
+
+    // Drag over the spotlight's frame body centre (200, 140) and bottom-right corner (300, 180).
+    let body_start = m93_t4_slide_to_screen(&mut h, 200.0, 140.0);
+    let body_end = m93_t4_slide_to_screen(&mut h, 260.0, 180.0);
+    h.drag_by(body_start, body_end - body_start, 6, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    let corner_start = m93_t4_slide_to_screen(&mut h, 300.0, 180.0);
+    let corner_end = m93_t4_slide_to_screen(&mut h, 360.0, 220.0);
+    h.drag_by(
+        corner_start,
+        corner_end - corner_start,
+        6,
+        egui::Modifiers::NONE,
+    );
+    h.idle_frame();
+
+    let sp = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("sp1"))
+        .expect("sp1")
+        .0;
+    let hover = sp.states.iter().find(|s| s.name == "hover").expect("hover");
+    assert_eq!(
+        hover.frame, None,
+        "linked spotlight must not allow dragging or resizing its custom state frame"
+    );
+    assert_eq!(
+        hover.rotation, None,
+        "linked spotlight must not allow rotating its custom state"
+    );
+}
