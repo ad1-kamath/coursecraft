@@ -4658,11 +4658,12 @@ fn m93_t1_player_and_preview_render_parity() {
     let mut player = coursecraft_logic::Player::new(&course).expect("player");
     let _ = player.handle(&Input::Start);
 
-    // Compare preview/compositor output from compose_with_pointer against SlideView playback.
+    // Compare preview/compositor output from compose_with_pointer against PlayerFrame/SlideView playback.
     let preview_items = coursecraft_render::compose_with_pointer(&player, None, None);
 
     let ctx = egui::Context::default();
     coursecraft_render::install_fonts(&ctx);
+    let mut frame = coursecraft_render::PlayerFrame::new();
     let mut view = coursecraft_render::SlideView::new();
     let raw_input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
@@ -4672,11 +4673,11 @@ fn m93_t1_player_and_preview_render_parity() {
         ..Default::default()
     };
     let full = ctx.run_ui(raw_input, |ui| {
-        let _ = view.show(ui, &player, None);
+        let _ = frame.show(ui, &player, &mut view, None);
     });
     full.drop_without_applying_deltas();
 
-    let player_items = coursecraft_render::compose(&player);
+    let player_items = view.last_items();
     assert_eq!(preview_items.len(), player_items.len());
 
     let find_item = |items: &[coursecraft_render::DrawItem], id: &str| {
@@ -4687,56 +4688,90 @@ fn m93_t1_player_and_preview_render_parity() {
             .clone()
     };
 
-    for id in ["txt-legacy", "shp-runs", "btn-bold"] {
-        let prev = find_item(&preview_items, id);
-        let play = find_item(&player_items, id);
-        match (&prev.visual, &play.visual) {
-            (
-                coursecraft_render::Visual::Text { runs: pr, .. },
-                coursecraft_render::Visual::Text { runs: pl, .. },
-            ) => {
-                assert_eq!(pr.len(), 1);
-                assert_eq!(pr.len(), pl.len());
-                assert_eq!(pr[0].text, "Legacy state text");
-                assert_eq!(pr[0].text, pl[0].text);
-                assert!(pr[0].bold);
-                assert_eq!(pr[0].bold, pl[0].bold);
-                assert_eq!(pr[0].color, pl[0].color);
-            }
-            (
-                coursecraft_render::Visual::Shape { text: Some(pt), .. },
-                coursecraft_render::Visual::Shape { text: Some(lt), .. },
-            ) => {
-                assert_eq!(pt.runs.len(), 2);
-                assert_eq!(pt.runs.len(), lt.runs.len());
-                assert_eq!(pt.runs[0].text, "Part A ");
-                assert!(pt.runs[0].bold);
-                assert!(!pt.runs[1].bold);
-                assert_eq!(pt.runs[0].bold, lt.runs[0].bold);
-                assert_eq!(pt.runs[1].bold, lt.runs[1].bold);
-            }
-            (
-                coursecraft_render::Visual::Button {
-                    label: plabel,
-                    runs: pruns,
-                    text_style: pts,
-                    ..
-                },
-                coursecraft_render::Visual::Button {
-                    label: llabel,
-                    runs: lruns,
-                    text_style: lts,
-                    ..
-                },
-            ) => {
-                assert_eq!(plabel, "Updated Go");
-                assert_eq!(plabel, llabel);
-                assert!(pruns.is_empty());
-                assert!(lruns.is_empty());
-                assert!(pts.as_ref().expect("preview btn style").bold);
-                assert!(lts.as_ref().expect("player btn style").bold);
-            }
-            other => panic!("unexpected visuals for {id}: {other:?}"),
-        }
+    assert_m93_t1_text_parity(
+        &find_item(&preview_items, "txt-legacy"),
+        &find_item(player_items, "txt-legacy"),
+    );
+    assert_m93_t1_shape_parity(
+        &find_item(&preview_items, "shp-runs"),
+        &find_item(player_items, "shp-runs"),
+    );
+    assert_m93_t1_button_parity(
+        &find_item(&preview_items, "btn-bold"),
+        &find_item(player_items, "btn-bold"),
+    );
+}
+
+fn assert_m93_t1_text_parity(
+    prev: &coursecraft_render::DrawItem,
+    play: &coursecraft_render::DrawItem,
+) {
+    let (
+        coursecraft_render::Visual::Text { runs: pr, .. },
+        coursecraft_render::Visual::Text { runs: pl, .. },
+    ) = (&prev.visual, &play.visual)
+    else {
+        panic!("expected Visual::Text for txt-legacy");
+    };
+    assert_eq!(pr.len(), 1);
+    assert_eq!(pr, pl);
+    assert_eq!(pr[0].text, "Legacy state text");
+    assert!(pr[0].bold);
+    assert_eq!(pr[0].color, egui::Color32::from_rgb(0xAA, 0x22, 0x00));
+    assert!((pr[0].size - 18.0).abs() < 0.01);
+    assert_eq!(pr[0].font.as_deref(), Some("Inter"));
+    assert!(pr[0].link.is_none());
+}
+
+fn assert_m93_t1_shape_parity(
+    prev: &coursecraft_render::DrawItem,
+    play: &coursecraft_render::DrawItem,
+) {
+    let (
+        coursecraft_render::Visual::Shape { text: Some(pt), .. },
+        coursecraft_render::Visual::Shape { text: Some(lt), .. },
+    ) = (&prev.visual, &play.visual)
+    else {
+        panic!("expected Visual::Shape with text for shp-runs");
+    };
+    assert_eq!(pt.runs.len(), 2);
+    assert_eq!(pt.runs, lt.runs);
+    let expected = [("Part A ", true), ("Part B", false)];
+    for (run, (text, bold)) in pt.runs.iter().zip(expected) {
+        assert_eq!(run.text, text);
+        assert_eq!(run.bold, bold);
+        assert_eq!(run.color, egui::Color32::WHITE);
+        assert!((run.size - 18.0).abs() < 0.01);
+        assert_eq!(run.font.as_deref(), Some("Inter"));
+        assert!(run.link.is_none());
     }
+}
+
+fn assert_m93_t1_button_parity(
+    prev: &coursecraft_render::DrawItem,
+    play: &coursecraft_render::DrawItem,
+) {
+    let (
+        coursecraft_render::Visual::Button {
+            label: plabel,
+            runs: pruns,
+            text_style: pts,
+            ..
+        },
+        coursecraft_render::Visual::Button {
+            label: llabel,
+            runs: lruns,
+            text_style: lts,
+            ..
+        },
+    ) = (&prev.visual, &play.visual)
+    else {
+        panic!("expected Visual::Button for btn-bold");
+    };
+    assert_eq!(plabel, "Updated Go");
+    assert_eq!(plabel, llabel);
+    assert!(pruns.is_empty());
+    assert_eq!(pruns, lruns);
+    assert_eq!(pts, lts);
+    assert!(pts.as_ref().expect("preview btn style").bold);
 }

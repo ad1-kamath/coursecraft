@@ -119,6 +119,69 @@ fn m93_t1_text_state_override_without_runs_inherits_base_run_formatting() {
 }
 
 #[test]
+fn m93_t1_text_state_override_drops_base_run_link_and_link_color() {
+    // Linked base run without explicit colour: state text override must drop the link
+    // and fall back to base style colour (not theme accent / link_color), while keeping bold.
+    let linked_course = single_object_course(serde_json::json!({
+        "id": "txt-linked",
+        "name": "Txt Linked",
+        "frame": { "x": 50, "y": 50, "w": 300, "h": 100 },
+        "kind": {
+            "type": "text",
+            "text": "Visit site",
+            "style": { "color": "#111111", "size": 16.0, "bold": false },
+            "runs": [
+                {
+                    "text": "Visit site",
+                    "bold": true,
+                    "link": { "type": "url", "url": "https://example.com" }
+                }
+            ]
+        },
+        "states": [
+            {
+                "name": "edited",
+                "text": "Plain replacement"
+            }
+        ]
+    }));
+    let obj = &linked_course.scenes[0].slides[0].objects[0];
+    let normal =
+        compose_object_with_theme(obj, "Normal", Some(&linked_course.theme)).expect("Normal");
+    match &normal.visual {
+        Visual::Text { runs, .. } => {
+            assert_eq!(runs.len(), 1);
+            assert!(runs[0].link.is_some(), "Normal state should keep the link");
+            assert_eq!(
+                runs[0].color,
+                Color32::from_rgb(0x2E, 0x6F, 0x9E),
+                "Normal linked run without explicit colour should use theme accent"
+            );
+        }
+        other => panic!("expected Visual::Text, got {other:?}"),
+    }
+    let edited =
+        compose_object_with_theme(obj, "edited", Some(&linked_course.theme)).expect("edited");
+    match &edited.visual {
+        Visual::Text { runs, .. } => {
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0].text, "Plain replacement");
+            assert!(runs[0].bold, "expected bold inherited from linked base run");
+            assert!(
+                runs[0].link.is_none(),
+                "replaced state text must not carry base run link"
+            );
+            assert_eq!(
+                runs[0].color,
+                Color32::from_rgb(0x11, 0x11, 0x11),
+                "replaced state text without explicit colour must use base style colour, not link_color"
+            );
+        }
+        other => panic!("expected Visual::Text, got {other:?}"),
+    }
+}
+
+#[test]
 fn m93_t1_shape_state_override_without_runs_inherits_base_run_formatting() {
     // Whole-text formatting in ShapeText base runs
     let whole_course = single_object_course(serde_json::json!({
