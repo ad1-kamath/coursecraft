@@ -87,6 +87,7 @@ pub(crate) fn fake_player() -> Vec<PackageFile> {
 
 fn web_object(id: &str, path: &str, entry: &str) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: "Site".into(),
@@ -510,6 +511,7 @@ fn hello_course_packaged_with_fake_player() {
 fn course_with_image_packaged_under_media() {
     let mut course = minimal_course("Image Course");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img1".into(),
         name: "Picture".into(),
@@ -597,6 +599,7 @@ fn course_with_image_packaged_under_media() {
 fn course_with_svg_image_packaged_under_media() {
     let mut course = minimal_course("SVG Course");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "svg1".into(),
         name: "Vector".into(),
@@ -726,6 +729,7 @@ fn course_fonts_ship_as_media() {
 fn missing_media_errors() {
     let mut course = minimal_course("Missing Media");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img-missing".into(),
         name: "Missing Pic".into(),
@@ -818,6 +822,7 @@ fn each_unsafe_path_case_errors() {
     for unsafe_src in unsafe_cases {
         let mut course = minimal_course("Unsafe Path");
         course.scenes[0].slides[0].objects.push(Object {
+            former_group: None,
             button_set: None,
             id: "bad-obj".into(),
             name: "Bad".into(),
@@ -1007,6 +1012,7 @@ fn deterministic_zip() {
 fn dedupes_identical_media_sources() {
     let mut course = minimal_course("Dedupe");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img1".into(),
         name: "Pic 1".into(),
@@ -1061,6 +1067,7 @@ fn dedupes_identical_media_sources() {
         placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img2".into(),
         name: "Pic 2".into(),
@@ -1148,6 +1155,7 @@ fn dedupes_identical_media_sources() {
 fn skips_remote_http_and_https_sources() {
     let mut course = minimal_course("Remote Media");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "audio1".into(),
         name: "Remote Audio".into(),
@@ -1193,6 +1201,7 @@ fn skips_remote_http_and_https_sources() {
         placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "video1".into(),
         name: "Remote Video".into(),
@@ -1297,6 +1306,7 @@ fn distinct_sources_never_collide_in_package() {
     let mut course = minimal_course("No Collide");
     for (id, src) in [("i1", "a.png"), ("i2", "media/a.png")] {
         course.scenes[0].slides[0].objects.push(Object {
+            former_group: None,
             button_set: None,
             id: id.into(),
             name: id.into(),
@@ -1372,6 +1382,7 @@ fn distinct_sources_never_collide_in_package() {
 fn editor_saved_project_roundtrips_to_publish_package() {
     let mut course = minimal_course("Editor Saved");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img1".into(),
         name: "img1".into(),
@@ -1459,6 +1470,7 @@ fn editor_saved_project_roundtrips_to_publish_package() {
 fn course_with_audio_and_video_packaged_under_media() {
     let mut course = minimal_course("Audio and Video Course");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "aud1".into(),
         name: "Audio".into(),
@@ -1504,6 +1516,7 @@ fn course_with_audio_and_video_packaged_under_media() {
         placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "vid1".into(),
         name: "Video".into(),
@@ -1601,6 +1614,7 @@ fn course_with_audio_and_video_packaged_under_media() {
 fn course_with_a_lottie_animation_packages_its_file() {
     let mut course = minimal_course("Lottie Course");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "lot1".into(),
         name: "Animation".into(),
@@ -1961,6 +1975,7 @@ fn scorm2004_package_adds_marker_and_2004_manifest() {
 
 fn media_object(id: &str, kind: ObjectKind) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -2118,6 +2133,7 @@ fn caption_files_are_packaged_under_media_for_audio_and_video() {
 fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
     let mut course = minimal_course("Masters");
     let image = |id: &str, src: &str| Object {
+        former_group: None,
         button_set: None,
         id: id.to_owned(),
         name: String::new(),
@@ -2222,6 +2238,7 @@ fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_no
         name: "Correct".into(),
         duration_ms: 5000,
         objects: vec![Object {
+            former_group: None,
             button_set: None,
             id: "li".into(),
             name: String::new(),
@@ -2334,6 +2351,7 @@ fn a_course_without_templates_publishes_the_same_course_json_bytes() {
 fn a_picture_shape_fill_is_packaged_as_media() {
     let mut course = minimal_course("Picture Fill Course");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "shape1".into(),
         name: "Photo shape".into(),
@@ -2441,6 +2459,7 @@ fn media_used_only_on_a_bank_slide_is_packaged() {
     let mut bank_slide = course.scenes[0].slides[0].clone();
     bank_slide.id = "bank-slide".into();
     bank_slide.objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "bank-img".into(),
         name: "Bank image".into(),
@@ -3191,6 +3210,7 @@ fn collect_used_font_faces_includes_fonts_used_only_in_state_extra_text() {
 fn m31_12_empty_state_src_builds_and_zips_with_base_image() {
     let mut course = minimal_course("Empty state src");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img1".into(),
         name: "Photo".into(),
@@ -3356,6 +3376,7 @@ fn m31_20_package_zipper_matches_zip_package_across_chunk_sizes() {
 fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
     let mut course = minimal_course("Zero Copy Shared");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "img1".into(),
         name: "Hero".into(),
@@ -3914,6 +3935,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
 
     let mut base_empty = minimal_course("Empty checks");
     let make_obj = |id: &str, kind: ObjectKind| Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -4170,6 +4192,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
 fn r2_01_shared_package_zipper_matches_zip_package_across_chunk_sizes() {
     let mut course = minimal_course("Shared Zipper Parity");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "hero-img".into(),
         name: "Hero".into(),
@@ -5014,6 +5037,7 @@ fn m66_publish_collects_button_only_font_face() {
     course.scenes[0].slides[0]
         .objects
         .push(coursecraft_course::Object {
+            former_group: None,
             button_set: None,
             id: "b1".into(),
             name: "Button".into(),

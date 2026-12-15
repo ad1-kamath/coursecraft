@@ -32,6 +32,7 @@ const CSV_QUESTIONS: &str = include_str!("../../../examples/questions.csv");
 
 fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -515,8 +516,10 @@ fn fixture_session() -> Session {
     }];
     obj_shape.emphasis = vec![coursecraft_course::Emphasis::new("pulse", 0)];
 
-    let obj_shape2 = make_shape_obj("obj_shape2", 200.0, 40.0, 100.0, 60.0, "#445566");
-    let obj_shape3 = make_shape_obj("obj_shape3", 360.0, 40.0, 100.0, 60.0, "#445566");
+    let mut obj_shape2 = make_shape_obj("obj_shape2", 200.0, 40.0, 100.0, 60.0, "#445566");
+    obj_shape2.former_group = Some("grp_former".into());
+    let mut obj_shape3 = make_shape_obj("obj_shape3", 360.0, 40.0, 100.0, 60.0, "#445566");
+    obj_shape3.former_group = Some("grp_former".into());
 
     let mut obj_g1 = make_shape_obj("obj_g1", 500.0, 40.0, 60.0, 60.0, "#AABBCC");
     obj_g1.group = Some("grp1".into());
@@ -1518,6 +1521,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.ungroup",
             json!({ "slide": "slide1", "objects": ["obj_g1", "obj_g2"] }),
+        ),
+        (
+            "object.regroup",
+            json!({ "slide": "slide1", "object": "obj_shape2" }),
         ),
         (
             "group.set_interactive",
@@ -3044,6 +3051,12 @@ fn gb_12_interactive_group_commands_single_step_undo() {
         &mut s,
         "object.ungroup",
         &json!({ "slide": "slide1", "objects": ["bg", "lbl"] }),
+        true,
+    );
+    assert_one_step_undo_redo(
+        &mut s,
+        "object.regroup",
+        &json!({ "slide": "slide1", "object": "bg" }),
         false,
     );
     assert_one_step_undo_redo(

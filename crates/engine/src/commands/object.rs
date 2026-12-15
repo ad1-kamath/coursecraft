@@ -207,6 +207,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         ),
     };
     let o = Object {
+        former_group: None,
         button_set: None,
         id: id.clone(),
         name: text(C, name.unwrap_or_default(), "name")?,
@@ -1311,6 +1312,13 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         let insert_at = topmost.saturating_add(1).saturating_sub(member_ids.len());
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(
+            slide
+                .objects
+                .iter()
+                .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+                .filter_map(|o| o.former_group.clone()),
+        );
         let new_group = fresh_id_in("group", &taken);
         (layer, member_ids, insert_at, new_group, groups)
     };
@@ -1330,6 +1338,7 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         }
         for object in &mut extracted {
             object.group = Some(new_group.clone());
+            object.former_group = None;
         }
         let count = extracted.len();
         let at = insert_at.min(layer_objects.len());
@@ -1386,8 +1395,12 @@ pub(super) fn object_ungroup(s: &mut Session, p: &Json) -> Result<Json> {
                 .flat_map(|layer| layer.objects.iter_mut()),
         ) {
             if let Some(group) = object.group.clone().filter(|group| groups.contains(group)) {
-                released.entry(group).or_default().push(object.id.clone());
+                released
+                    .entry(group.clone())
+                    .or_default()
+                    .push(object.id.clone());
                 object.group = None;
+                object.former_group = Some(group);
                 count = count.saturating_add(1);
             }
         }
@@ -1397,6 +1410,109 @@ pub(super) fn object_ungroup(s: &mut Session, p: &Json) -> Result<Json> {
     let _ = cleanup_empty_groups_and_triggers(s, &sid)?;
     keep_valid(s, was_valid)?;
     Ok(json!({ "objects": count }))
+}
+
+fn is_valid_group_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+pub(super) fn object_regroup(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.regroup";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let objects = object_or_objects_param(C, p)?;
+
+    let (layer, member_ids, insert_at, restored_id) = {
+        let slide = s
+            .course
+            .slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        let mut layer: Option<String> = None;
+        let mut former_id: Option<String> = None;
+        for (index, id) in objects.iter().enumerate() {
+            let (object, owner) = slide.object(id).ok_or_else(|| {
+                EngineError::NotFound(format!("object {id:?} is not on slide {sid:?}"))
+            })?;
+            if object.group.is_some() {
+                return Err(bad(C, "object is already in a group"));
+            }
+            let fg = object
+                .former_group
+                .as_ref()
+                .ok_or_else(|| bad(C, "object has no former group to regroup"))?;
+            let owner = owner.map(str::to_owned);
+            if index == 0 {
+                layer = owner;
+                former_id = Some(fg.clone());
+            } else {
+                if layer != owner {
+                    return Err(bad(C, "all objects must be on the same layer"));
+                }
+                if former_id.as_deref() != Some(fg.as_str()) {
+                    return Err(bad(C, "all objects must share the same former group"));
+                }
+            }
+        }
+        let former_id = former_id.ok_or_else(|| bad(C, "need at least one object"))?;
+        let layer_objects = layer_objects_ref(slide, layer.as_deref())?;
+        let member_ids: Vec<String> = layer_objects
+            .iter()
+            .filter(|o| o.group.is_none() && o.former_group.as_deref() == Some(former_id.as_str()))
+            .map(|o| o.id.clone())
+            .collect();
+        if member_ids.len() < 2 {
+            return Err(bad(
+                C,
+                "regroup needs at least 2 former members on this layer",
+            ));
+        }
+        let topmost = member_ids
+            .iter()
+            .filter_map(|id| layer_objects.iter().position(|object| &object.id == id))
+            .max()
+            .ok_or_else(|| bad(C, "former group members are not on this layer"))?;
+        let insert_at = topmost.saturating_add(1).saturating_sub(member_ids.len());
+        let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
+        taken.extend(all_group_ids(slide));
+        let restored_id = if !taken.contains(&former_id) && is_valid_group_id(&former_id) {
+            former_id
+        } else {
+            fresh_id_in("group", &taken)
+        };
+        (layer, member_ids, insert_at, restored_id)
+    };
+
+    let member_set: BTreeSet<&str> = member_ids.iter().map(String::as_str).collect();
+    let count = {
+        let slide = slide_mut(s, &sid)?;
+        let layer_objects = objects_vec_mut(slide, layer.as_deref())?;
+        let mut extracted: Vec<Object> = Vec::new();
+        let mut index = 0usize;
+        while index < layer_objects.len() {
+            if member_set.contains(layer_objects[index].id.as_str()) {
+                extracted.push(layer_objects.remove(index));
+            } else {
+                index = index.saturating_add(1);
+            }
+        }
+        for object in &mut extracted {
+            object.group = Some(restored_id.clone());
+            object.former_group = None;
+        }
+        let count = extracted.len();
+        let at = insert_at.min(layer_objects.len());
+        for (offset, object) in extracted.into_iter().enumerate() {
+            layer_objects.insert(at.saturating_add(offset), object);
+        }
+        count
+    };
+    super::spotlight::sync_frames(slide_mut(s, &sid)?);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "group": restored_id, "objects": count }))
 }
 
 pub(super) fn group_set_interactive(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1789,6 +1905,7 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         object.id = new_id.clone();
         object.frame.x += dx;
         object.frame.y += dy;
+        object.former_group = None;
         if let Some(old_group) = object.group.clone() {
             let key = (layer.clone(), old_group);
             if member_counts.get(&key).copied().unwrap_or(0) < 2 {
@@ -2028,6 +2145,7 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     for object in &mut pasted {
+        object.former_group = None;
         if let Some(old_group) = object.group.clone() {
             if member_counts.get(&old_group).copied().unwrap_or(0) < 2 {
                 object.group = None;

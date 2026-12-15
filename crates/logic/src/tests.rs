@@ -3731,6 +3731,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                 name: name.into(),
                 duration_ms: 5000,
                 objects: vec![Object {
+                    former_group: None,
                     button_set: None,
                     id: format!("{id}-text"),
                     name: format!("{name} feedback"),
@@ -6623,6 +6624,7 @@ fn input_course(kind: coursecraft_course::ObjectKind) -> Course {
     });
     let slide = c.slide_mut("s-intro").expect("slide");
     slide.objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "input".into(),
         name: "Input".into(),
@@ -7311,6 +7313,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
         let slide = course.slide_mut("s-base").expect("base");
         // Keep the object a real button so the click reaches the trigger.
         slide.objects.push(coursecraft_course::Object {
+            former_group: None,
             button_set: None,
             id: "btn-self".into(),
             name: "Self".into(),
@@ -11037,6 +11040,7 @@ fn hello_with_try_again() -> Course {
         name: "Try Again".into(),
         duration_ms: 5000,
         objects: vec![Object {
+            former_group: None,
             button_set: None,
             id: "btn-try-again-layer".into(),
             name: "Try Again".into(),
@@ -13268,6 +13272,7 @@ fn gb_03_course() -> Course {
     };
 
     let make_obj = |id: &str, group: Option<&str>, states: Vec<StateDef>| Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -13709,6 +13714,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     };
 
     let shape = |id: &str, group: Option<&str>, y: f32, panel: Option<&str>| Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -14134,6 +14140,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
 
     // 2. Interactive group states (selected, visited, disabled, custom) round-trip cleanly.
     let make_obj = |id: &str, group: Option<&str>, states: Vec<StateDef>| Object {
+        former_group: None,
         button_set: None,
         id: id.into(),
         name: id.into(),

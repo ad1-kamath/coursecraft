@@ -604,6 +604,7 @@ fn big_slide_reroutes_quickly() {
         let y = (index / 50) as f32 * 18.0;
         let target = index < 200;
         slide.objects.push(Object {
+            former_group: None,
             button_set: None,
             id: format!("object{index}"),
             name: String::new(),
@@ -676,6 +677,7 @@ fn big_slide_reroutes_quickly() {
         let target = format!("object{index}");
         slide.objects[index].frame.x += 3.0;
         let connector = Object {
+            former_group: None,
             button_set: None,
             id: format!("connector{index}"),
             name: String::new(),

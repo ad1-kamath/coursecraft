@@ -1195,6 +1195,8 @@ mod m91_hotspot_tests;
 #[cfg(test)]
 mod m97_dialog_commands_tests;
 #[cfg(test)]
+mod m96_regroup_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod slide_uid_tests;

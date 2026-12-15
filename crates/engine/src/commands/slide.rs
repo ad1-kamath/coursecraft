@@ -1389,6 +1389,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
 
 fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: String) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         placeholder: Some(kind),
         id,
@@ -1777,6 +1778,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     };
     let slide = slide_mut(s, &sid)?;
     slide.objects.push(Object {
+        former_group: None,
         button_set: None,
         placeholder: None,
         id: phid.clone(),
@@ -2950,6 +2952,7 @@ fn layout_text(
     heading: bool,
 ) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name: name.to_owned(),
@@ -3110,6 +3113,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
         .into_iter()
         .map(|p| match p.role {
             LayoutRole::Media => Object {
+                former_group: None,
                 button_set: None,
                 id: next(p.prefix),
                 name: p.name.to_owned(),
@@ -4375,6 +4379,7 @@ fn insert_slide_after(
 /// A button with `label`, filled with the theme accent.
 pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name: label.to_owned(),
@@ -4686,6 +4691,7 @@ fn certificate_text(
     theme: &Theme,
 ) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name: name.to_owned(),
@@ -4772,6 +4778,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
 
     let border_id = fresh_id("border", slide.local_ids());
     slide.objects.push(Object {
+        former_group: None,
         button_set: None,
         id: border_id,
         name: "Border".to_owned(),

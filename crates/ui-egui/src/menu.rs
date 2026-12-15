@@ -373,8 +373,8 @@ pub fn menu_route(id: &str) -> Option<MenuRoute> {
         "edit.history" => Some(MenuRoute::OpenHistory),
         "course.validate" | "edit.undo" | "edit.redo" | "scene.add" | "slide.add"
         | "slide.delete" | "layer.add" | "layer.delete" | "object.duplicate" | "object.delete"
-        | "object.group" | "object.ungroup" | "question.insert" | "question.delete"
-        | "results.insert" | "certificate.insert" => Some(MenuRoute::Action),
+        | "object.group" | "object.ungroup" | "object.regroup" | "question.insert"
+        | "question.delete" | "results.insert" | "certificate.insert" => Some(MenuRoute::Action),
         _ => None,
     }
 }

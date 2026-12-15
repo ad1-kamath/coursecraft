@@ -461,6 +461,7 @@ mod tests {
 
     fn object(id: &str) -> Object {
         Object {
+            former_group: None,
             button_set: None,
             id: id.into(),
             name: id.into(),

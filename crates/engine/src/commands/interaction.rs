@@ -19,6 +19,7 @@ pub(super) fn interaction_text(
     theme: &Theme,
 ) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name,
@@ -75,6 +76,7 @@ pub(super) fn interaction_button(
     // Button labels are white, so the unselected fill must stay dark enough to read.
     let normal = tint(theme.text.clone(), 0x88);
     Object {
+        former_group: None,
         button_set: None,
         id,
         name,
@@ -169,6 +171,7 @@ fn interaction_shape(
     theme: &Theme,
 ) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name,
@@ -233,6 +236,7 @@ fn interaction_plain_button(
     theme: &Theme,
 ) -> Object {
     Object {
+        former_group: None,
         button_set: None,
         id,
         name,

@@ -82,7 +82,9 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 
 ## Objects
 
-`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", state_transition_ms?, group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?, placeholder?}`
+`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", state_transition_ms?, group?, former_group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?, placeholder?}`
+
+`former_group` (`Option<String>`, omitted when unset) is authoring-only memory written by `object.ungroup` and consumed by `object.regroup` so surviving ungrouped members on the same slide and layer can be put back into a group. Logic, render and publish ignore it.
 
 `button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`.
 

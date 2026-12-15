@@ -1124,6 +1124,7 @@ fn animation_and_transition_serialization_and_validation() {
     });
     // Add audio object so PlayMedia is valid
     s.objects.push(crate::Object {
+        former_group: None,
         button_set: None,
         id: "audio-welcome".into(),
         name: "Audio Welcome".into(),
@@ -2315,6 +2316,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];
     slide.objects.push(crate::Object {
+        former_group: None,
         button_set: None,
         id: "media1".into(),
         name: "Media".into(),
@@ -3736,6 +3738,7 @@ fn shape_with_outline_and_text() -> crate::ObjectKind {
 fn shape_outline_and_text_round_trip() {
     let mut c = Course::from_json(HELLO).unwrap();
     c.scenes[0].slides[0].objects.push(crate::Object {
+        former_group: None,
         button_set: None,
         id: "outlined".to_owned(),
         name: "Outlined".to_owned(),
@@ -3835,6 +3838,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         outline.width = 51.0;
     }
     c.scenes[0].slides[0].objects.push(crate::Object {
+        former_group: None,
         button_set: None,
         id: "bad-outline".to_owned(),
         name: String::new(),
@@ -4931,6 +4935,7 @@ fn panel_membership_and_nesting_are_validated() {
         slide.objects.clear();
         slide.triggers.clear();
         slide.objects.push(crate::Object {
+            former_group: None,
             button_set: None,
             id: "panel".into(),
             name: String::new(),
@@ -12436,4 +12441,39 @@ fn m92b_t2_move_to_start_defaults_and_validation() {
             .any(|i| i.severity == crate::Severity::Error && i.message.contains("missing")),
         "expected missing object error"
     );
+}
+
+#[test]
+fn m96_t1_former_group_round_trips_and_omits_when_none() {
+    let mut obj = make_obj(
+        "o1",
+        crate::ObjectKind::Shape {
+            shape: crate::ShapeKind::Rectangle,
+            fill: crate::Color("#112233".into()),
+            fill_style: None,
+            outline: None,
+            text: None,
+            adjust: vec![],
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+        },
+        None,
+    );
+
+    let json_without = serde_json::to_value(&obj).expect("serialize object without former_group");
+    assert!(
+        json_without.get("former_group").is_none(),
+        "former_group should be omitted when None: {json_without}"
+    );
+    let back_without: crate::Object =
+        serde_json::from_value(json_without).expect("deserialize legacy");
+    assert_eq!(back_without.former_group, None);
+
+    obj.former_group = Some("group_7".into());
+    let json_with = serde_json::to_value(&obj).expect("serialize object with former_group");
+    assert_eq!(json_with["former_group"], "group_7");
+    let back_with: crate::Object =
+        serde_json::from_value(json_with).expect("deserialize former_group");
+    assert_eq!(back_with.former_group.as_deref(), Some("group_7"));
 }

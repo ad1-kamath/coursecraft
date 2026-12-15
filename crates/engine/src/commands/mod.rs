@@ -1057,6 +1057,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_ungroup,
     },
     Command {
+        id: "object.regroup",
+        label: "Regroup",
+        menu: "Arrange/Regroup",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[]}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::object_regroup,
+    },
+    Command {
         id: "group.set_interactive",
         label: "Toggle button group",
         menu: "",

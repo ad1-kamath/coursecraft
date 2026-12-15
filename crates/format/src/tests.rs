@@ -476,6 +476,7 @@ fn random_garbage_bytes_never_panic() {
 fn lottie_animation_survives_a_ccraft_round_trip() {
     let mut course = minimal_course("Lottie");
     course.scenes[0].slides[0].objects.push(Object {
+        former_group: None,
         button_set: None,
         id: "lot1".into(),
         name: "Animation".into(),
@@ -570,6 +571,7 @@ fn caption_files_survive_a_ccraft_round_trip_for_audio_and_video() {
     ] {
         let mut course = minimal_course("Captions");
         course.scenes[0].slides[0].objects.push(Object {
+            former_group: None,
             button_set: None,
             id: id.into(),
             name: id.into(),

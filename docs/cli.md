@@ -337,6 +337,7 @@ object.group         Arrange/Group            Ctrl+G     {"slide": id, "objects"
 spotlight.set_targets -                        -          {"slide": id, "object": id, "targets": id[]}
 spotlight.set_style  -                        -          {"slide": id, "object": id, "veil"?: color, "opacity"?: f32, "padding"?: f32, "hole"?: "match"|"rectangle"|"rounded"|"ellipse"}
 object.ungroup       Arrange/Ungroup          Ctrl+Shift+G {"slide": id, "objects": id[]}
+object.regroup       Arrange/Regroup          -          {"slide": id, "object"?: id, "objects"?: id[]}
 group.set_interactive -                        -          {"slide": id, "group": id, "interactive": bool, "name"?: string}
 group.update         -                        -          {"slide": id, "group": id, "name"?: string, "initial_state"?: string, "focus_order"?: u32|null, "description"?: string|null}
 object.duplicate     Edit/Duplicate           Ctrl+D     {"slide": id, "object"?: id, "objects"?: id[]}

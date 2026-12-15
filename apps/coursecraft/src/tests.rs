@@ -1152,6 +1152,7 @@ fn course_with_image() -> Course {
         .expect("slide")
         .objects
         .push(Object {
+            former_group: None,
             button_set: None,
             id: "photo".to_string(),
             name: String::new(),

@@ -58,6 +58,10 @@ pub struct Object {
     /// Omitted when the object is not grouped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Former group id remembered by `object.ungroup` so `object.regroup` can put
+    /// surviving members on the same slide and layer back together. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub former_group: Option<String>,
     /// Id of the scrolling panel this object scrolls inside. Omitted when the
     /// object is not in a panel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
