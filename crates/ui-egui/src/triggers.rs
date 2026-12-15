@@ -700,6 +700,8 @@ pub struct TriggersState {
     pub last_display_order: Vec<usize>,
     /// Row rects from the last frame.
     pub row_rects: std::collections::HashMap<usize, egui::Rect>,
+    /// Row widget ids from the last frame.
+    pub(crate) row_ids: std::collections::HashMap<usize, egui::Id>,
     /// Outer rect of the triggers scroll list from the last frame.
     pub list_rect: Option<egui::Rect>,
     /// Set when keyboard navigation moves `selection_cursor` so the row requests egui focus.
@@ -719,8 +721,13 @@ impl TriggersState {
             self.selection_cursor = None;
             self.list_focused = false;
             self.focus_cursor_row = false;
+            self.last_display_order.clear();
+            self.row_rects.clear();
+            self.row_ids.clear();
+            self.focused_row_id = None;
         }
         self.selected_rows.retain(|&idx| idx < count);
+        self.last_display_order.retain(|&idx| idx < count);
         if self.selection_anchor.is_some_and(|idx| idx >= count) {
             self.selection_anchor = None;
         }
@@ -2127,6 +2134,7 @@ pub fn show_triggers_tab(
             .triggers
             .sync_selection(&owner_key, triggers.len());
         editor_ui.triggers.row_rects.clear();
+        editor_ui.triggers.row_ids.clear();
         editor_ui.triggers.last_display_order.clear();
 
         let trigger_prefix =
@@ -2206,6 +2214,7 @@ pub fn show_triggers_tab(
                 .and_then(|(k, i)| (k == owner_key).then_some(i))
         });
         let mut new_active_row: Option<usize> = None;
+        let mut clear_active_row = false;
 
         if !problem_indices.is_empty() {
             let has_error = problem_indices.iter().any(|&idx| {
@@ -2257,6 +2266,8 @@ pub fn show_triggers_tab(
             });
         }
 
+        type TriggerRow<'a> = (usize, &'a Trigger, String);
+        let mut visible: Vec<TriggerRow<'_>> = Vec::new();
         if !triggers.is_empty() {
             ui.horizontal(|ui| {
                 let filter_w = (ui.available_width() - 180.0).clamp(140.0, 220.0);
@@ -2279,6 +2290,42 @@ pub fn show_triggers_tab(
                     &mut editor_ui.triggers.group_by_object,
                     tl!("Group by object"),
                 );
+
+                let filter_lower = editor_ui.triggers.filter.trim().to_ascii_lowercase();
+                visible = triggers
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, trig)| {
+                        let desc = describe_with_course(trig, slide, &session.course);
+                        if filter_lower.is_empty()
+                            || desc.to_ascii_lowercase().contains(&filter_lower)
+                        {
+                            Some((idx, trig, desc))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                if !filter_lower.is_empty() {
+                    editor_ui
+                        .triggers
+                        .selected_rows
+                        .retain(|idx| visible.iter().any(|(v_idx, _, _)| v_idx == idx));
+                    if editor_ui
+                        .triggers
+                        .selection_anchor
+                        .is_some_and(|a| !visible.iter().any(|(v_idx, _, _)| *v_idx == a))
+                    {
+                        editor_ui.triggers.selection_anchor = None;
+                    }
+                    if editor_ui
+                        .triggers
+                        .selection_cursor
+                        .is_some_and(|c| !visible.iter().any(|(v_idx, _, _)| *v_idx == c))
+                    {
+                        editor_ui.triggers.selection_cursor = None;
+                    }
+                }
 
                 let sel_count = editor_ui.triggers.selected_rows.len();
                 if sel_count > 0 {
@@ -2354,24 +2401,10 @@ pub fn show_triggers_tab(
                     return;
                 }
 
-                type TriggerRow<'a> = (usize, &'a Trigger, String);
-                let filter_lower = editor_ui.triggers.filter.trim().to_ascii_lowercase();
-                let visible: Vec<TriggerRow<'_>> = triggers
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(idx, trig)| {
-                        let desc = describe_with_course(trig, slide, &session.course);
-                        if filter_lower.is_empty()
-                            || desc.to_ascii_lowercase().contains(&filter_lower)
-                        {
-                            Some((idx, trig, desc))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-
                 if visible.is_empty() {
+                    editor_ui.triggers.selected_rows.clear();
+                    editor_ui.triggers.selection_anchor = None;
+                    editor_ui.triggers.selection_cursor = None;
                     ui.vertical_centered(|ui| {
                         ui.add_space(16.0);
                         ui.label(
@@ -2495,15 +2528,9 @@ pub fn show_triggers_tab(
                                 && crate::widgets::pointer_reaches(ui, pos)
                         });
                         let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
-                        let is_active = if editor_ui.triggers.selected_rows.is_empty() {
-                            active_row == Some(idx)
-                        } else {
-                            is_selected
-                        };
                         let show_actions = hovered
-                            || (is_active
-                                && (active_row == Some(idx)
-                                    || editor_ui.triggers.selected_rows.len() <= 1));
+                            || active_row == Some(idx)
+                            || (is_selected && editor_ui.triggers.selected_rows.len() == 1);
                         let interact_rect = if show_actions {
                             egui::Rect::from_min_max(
                                 row_rect.min,
@@ -2521,6 +2548,7 @@ pub fn show_triggers_tab(
                             ui.scope_id().with(("trigger_row", idx)),
                             egui::Sense::click(),
                         );
+                        editor_ui.triggers.row_ids.insert(idx, row_resp.id);
                         let row_label = if desc.trim().chars().count() >= 3 {
                             desc.clone()
                         } else {
@@ -2545,18 +2573,41 @@ pub fn show_triggers_tab(
                             egui::WidgetInfo::selected(
                                 egui::Role::Button,
                                 true,
-                                is_active,
+                                is_selected,
                                 a11y_label.clone(),
                             )
                         });
                         let row_resp = crate::widgets::with_pointer(row_resp, true);
-                        if row_resp.has_focus() {
-                            editor_ui.triggers.list_focused = true;
+                        if editor_ui.triggers.focus_cursor_row
+                            && editor_ui.triggers.selection_cursor == Some(idx)
+                        {
+                            editor_ui.triggers.focus_cursor_row = false;
+                            row_resp.request_focus();
                             editor_ui.triggers.focused_row_id = Some(row_resp.id);
+                        } else if row_resp.has_focus() {
+                            editor_ui.triggers.list_focused = true;
+                            if editor_ui.triggers.focused_row_id != Some(row_resp.id) {
+                                editor_ui.triggers.focused_row_id = Some(row_resp.id);
+                                editor_ui.triggers.selection_cursor = Some(idx);
+                            }
+                            ui.memory_mut(|m| {
+                                m.set_focus_lock_filter(
+                                    row_resp.id,
+                                    egui::EventFilter {
+                                        vertical_arrows: true,
+                                        ..Default::default()
+                                    },
+                                );
+                            });
                         }
                         if row_resp.clicked() {
+                            if let Some(old_id) = editor_ui.triggers.focused_row_id
+                                && old_id != row_resp.id
+                            {
+                                ui.memory_mut(|m| m.surrender_focus(old_id));
+                                editor_ui.triggers.focused_row_id = None;
+                            }
                             editor_ui.triggers.list_focused = true;
-                            new_active_row = Some(idx);
                             let modifiers = ui.input(|i| i.modifiers);
                             if modifiers.shift {
                                 let anchor = editor_ui.triggers.selection_anchor.unwrap_or(idx);
@@ -2568,11 +2619,12 @@ pub fn show_triggers_tab(
                                     let hi = a_pos.max(b_pos);
                                     editor_ui.triggers.selected_rows =
                                         display_order[lo..=hi].iter().copied().collect();
+                                    editor_ui.triggers.selection_anchor = Some(anchor);
                                 } else {
                                     editor_ui.triggers.selected_rows.clear();
                                     editor_ui.triggers.selected_rows.insert(idx);
+                                    editor_ui.triggers.selection_anchor = Some(idx);
                                 }
-                                editor_ui.triggers.selection_anchor = Some(anchor);
                                 editor_ui.triggers.selection_cursor = Some(idx);
                             } else if modifiers.command {
                                 if editor_ui.triggers.selected_rows.contains(&idx) {
@@ -2588,6 +2640,13 @@ pub fn show_triggers_tab(
                                 editor_ui.triggers.selection_anchor = Some(idx);
                                 editor_ui.triggers.selection_cursor = Some(idx);
                             }
+                            if editor_ui.triggers.selected_rows.contains(&idx) {
+                                new_active_row = Some(idx);
+                            } else if editor_ui.triggers.selected_rows.is_empty()
+                                || active_row == Some(idx)
+                            {
+                                clear_active_row = true;
+                            }
                         }
                         if row_resp.double_clicked() {
                             new_active_row = Some(idx);
@@ -2600,14 +2659,14 @@ pub fn show_triggers_tab(
                             ));
                         }
                         let pressed = row_resp.is_pointer_button_down_on();
-                        if pressed || is_active || hovered {
+                        if pressed || is_selected || hovered {
                             ui.painter().rect_filled(
                                 row_rect,
                                 egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
                                 if pressed {
                                     p.pressed
                                 } else {
-                                    match (is_active, hovered) {
+                                    match (is_selected, hovered) {
                                         (true, true) => crate::widgets::selected_hover_fill(&p),
                                         (true, false) => p.accent_subtle,
                                         _ => crate::widgets::hover_fill(ui, &p),
@@ -2621,7 +2680,7 @@ pub fn show_triggers_tab(
                             editor_ui.triggers.row_highlights.insert(idx, kind);
                             match kind {
                                 RowHighlight::Own => {
-                                    if !pressed && !is_active && !hovered {
+                                    if !pressed && !is_selected && !hovered {
                                         ui.painter().rect_filled(
                                             row_rect,
                                             egui::CornerRadius::same(
@@ -2640,7 +2699,7 @@ pub fn show_triggers_tab(
                                     );
                                 }
                                 RowHighlight::Related => {
-                                    if !pressed && !is_active && !hovered {
+                                    if !pressed && !is_selected && !hovered {
                                         ui.painter().rect_filled(
                                             row_rect,
                                             egui::CornerRadius::same(
@@ -2937,6 +2996,7 @@ pub fn show_triggers_tab(
                     }
                 }
             });
+        editor_ui.triggers.focus_cursor_row = false;
         editor_ui.triggers.list_rect = Some(scroll_out.inner_rect);
         if ui.input(|i| i.pointer.primary_pressed())
             && ui
@@ -2948,6 +3008,8 @@ pub fn show_triggers_tab(
 
         if let Some(idx) = new_active_row {
             ui.data_mut(|d| d.insert_temp(active_id, (owner_key, idx)));
+        } else if clear_active_row {
+            ui.data_mut(|d| d.remove::<(String, usize)>(active_id));
         }
     }
     if paste_clicked {
@@ -3286,10 +3348,11 @@ pub(crate) fn delete_selected_triggers(editor: &mut crate::Editor) -> bool {
         editor.ui.triggers.selected_rows.insert(next_idx);
         editor.ui.triggers.selection_anchor = Some(next_idx);
         editor.ui.triggers.selection_cursor = Some(next_idx);
-        editor.ui.triggers.focus_cursor_row = true;
     } else {
         editor.ui.triggers.selection_anchor = None;
         editor.ui.triggers.selection_cursor = None;
+        editor.ui.triggers.focus_cursor_row = false;
+        editor.ui.triggers.focused_row_id = None;
     }
     editor.ui.triggers.list_focused = true;
     true
@@ -3302,8 +3365,8 @@ pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
     let text_input_active = ui.ctx().egui_wants_keyboard_input() && !focused_is_row;
     if !editor.triggers_visible()
         || !editor.ui.triggers.list_focused
-        || editor.modal_dialog_open()
-        || editor.ui.trigger_form.is_some()
+        || editor.edit_keys_blocked()
+        || editor.is_cropping()
         || editor.preview.is_some()
         || text_input_active
         || editor.ui.inline_edit.is_some()
@@ -3325,14 +3388,22 @@ pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
         })
         .unwrap_or(0);
     editor.ui.triggers.sync_selection(&owner_key, count);
+    if !editor.ui.triggers.list_focused {
+        return;
+    }
 
-    let del_pressed = !editor.ui.triggers.selected_rows.is_empty()
-        && ui.input_mut(|i| {
-            i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
-                || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
-        });
+    let del_pressed = ui.input_mut(|i| {
+        i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+            || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+    });
     if del_pressed {
-        delete_selected_triggers(editor);
+        if !editor.ui.triggers.selected_rows.is_empty()
+            && delete_selected_triggers(editor)
+            && focused_is_row
+            && editor.ui.triggers.selection_cursor.is_some()
+        {
+            editor.ui.triggers.focus_cursor_row = true;
+        }
         return;
     }
 
@@ -3372,6 +3443,9 @@ pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
     });
     if dir == 0 {
         return;
+    }
+    if focused_is_row {
+        ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     }
     let order = &editor.ui.triggers.last_display_order;
     let cur_pos = editor
@@ -3417,7 +3491,9 @@ pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
         editor.ui.triggers.selection_anchor = Some(next_idx);
         editor.ui.triggers.selection_cursor = Some(next_idx);
     }
-    editor.ui.triggers.focus_cursor_row = true;
+    if focused_is_row {
+        editor.ui.triggers.focus_cursor_row = true;
+    }
 }
 
 /// Event object id for grouping and prioritizing triggers in the list, if any.
