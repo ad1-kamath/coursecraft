@@ -112,6 +112,42 @@ fn m94_t4_ctrl_t_with_pointer_outside_canvas_places_at_slide_center() {
 }
 
 #[test]
+fn m94_t4_ctrl_t_zoomed_in_pointer_over_inspector_places_at_slide_center() {
+    let mut h = TestHarness::new_with_size(make_course(), (1280.0, 720.0));
+    h.editor.ui.zoom = crate::canvas::ZoomLevel::Percent200;
+    h.idle_frame();
+    h.idle_frame();
+
+    let inspector_pos = pos2(1240.0, 360.0);
+    let canvas_rect = h.editor.ui.last_canvas_rect.expect("canvas_rect");
+    assert!(
+        !canvas_rect.contains(inspector_pos),
+        "clipped canvas_rect {canvas_rect:?} must not overlap right inspector at {inspector_pos:?}"
+    );
+
+    h.hover_at(inspector_pos);
+    let _ = press_cmd(&mut h, Key::T);
+
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    assert_eq!(slide.objects.len(), 1);
+    let obj = &slide.objects[0];
+    let center_x = obj.frame.x + obj.frame.w * 0.5;
+    let center_y = obj.frame.y + obj.frame.h * 0.5;
+    assert!(
+        (center_x - 640.0).abs() <= 2.0,
+        "expected horizontal centre near 640, got {center_x}"
+    );
+    assert!(
+        (center_y - 360.0).abs() <= 2.0,
+        "expected vertical centre near 360, got {center_y}"
+    );
+    assert!(
+        h.editor.ui.inline_edit.is_some(),
+        "inline edit should start immediately"
+    );
+}
+
+#[test]
 fn m94_t4_ctrl_j_opens_picture_picker() {
     let mut h = TestHarness::new_with_size(make_course(), (1280.0, 720.0));
     h.idle_frame();
@@ -150,19 +186,35 @@ fn m94_t4_shortcuts_ignored_while_typing_in_inline_text_or_text_field() {
         "Ctrl+J must not open picture picker during inline edit"
     );
 
-    // Commit inline edit, then open Slide Properties and focus a text field.
+    // Commit inline edit, then focus the non-modal Slide title field in the inspector
+    // (no modal or soft dialog open) and verify Ctrl+T / Ctrl+J are ignored.
     h.press(Key::Escape, Modifiers::NONE);
     assert!(h.editor.ui.inline_edit.is_none());
 
-    // Open Command Search (which focuses a text field) and verify Ctrl+T / Ctrl+J are ignored.
-    h.editor.ui.command_search.open_fresh();
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
     h.idle_frame();
+    let title_field = h
+        .find_text("Slide title")
+        .map(|p| p + egui::vec2(110.0, 0.0))
+        .expect("Slide title field");
+    h.click_at(title_field);
+    h.idle_frame();
+    assert!(
+        h.ctx.egui_wants_keyboard_input(),
+        "Slide title field should own keyboard focus"
+    );
+    assert!(
+        !h.editor.edit_keys_blocked() && !h.editor.soft_dialog_open(),
+        "no modal or soft dialog should be open when testing text-field focus guard"
+    );
+
     let count_before = h.editor.session.course.slide("s1").unwrap().objects.len();
     let _ = press_cmd(&mut h, Key::T);
     let reqs_j2 = press_cmd(&mut h, Key::J);
     assert_eq!(
         h.editor.session.course.slide("s1").unwrap().objects.len(),
-        count_before
+        count_before,
+        "Ctrl+T must not insert a text box while a text field has focus"
     );
     assert!(
         !reqs_j2
