@@ -433,13 +433,17 @@ impl<'c> Player<'c> {
         let Some((tid, prev)) = self.st.drag_over.take() else {
             return;
         };
-        let Some(slide_id) = self.slide().map(|s| s.id.clone()) else {
+        let Some(slide) = self.slide() else {
             return;
         };
+        let slide_id = slide.id.clone();
+        let state_key = slide
+            .interactive_group_of_object(&tid)
+            .map_or(tid, |(g, _)| g.id.clone());
         if let Some(states) = self.st.object_states.get_mut(&slide_id)
-            && states.get(&tid).map(String::as_str) == Some("drag_over")
+            && states.get(&state_key).map(String::as_str) == Some("drag_over")
         {
-            states.insert(tid, prev);
+            states.insert(state_key, prev);
         }
     }
 

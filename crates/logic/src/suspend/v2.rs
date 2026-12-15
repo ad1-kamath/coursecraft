@@ -42,9 +42,10 @@ use std::collections::BTreeMap;
 use coursecraft_course::{Course, Question, Slide, Value};
 
 use super::{
-    Cursor, SUSPEND_PREFIX, SuspendError, decode_base64url, encode_base64url, encode_varint,
-    group_state_list, group_state_to_index, index_to_group_state, index_to_state,
-    rebuild_initial_states, slide_interactive_groups, slide_objects, state_to_index,
+    Cursor, SUSPEND_PREFIX, SuspendError, decode_base64url, drag_over_override,
+    durable_object_state, encode_base64url, encode_varint, group_state_list, group_state_to_index,
+    index_to_group_state, index_to_state, rebuild_initial_states, slide_interactive_groups,
+    slide_objects, state_to_index,
 };
 use crate::{Answer, PlayerState};
 
@@ -297,11 +298,12 @@ pub(super) fn encode(course: &Course, st: &PlayerState) -> String {
         let Some(slide_states) = st.object_states.get(&slide.id) else {
             continue;
         };
+        let drag_override = drag_over_override(slide, slide_idx, st);
         let mut diffs = Vec::new();
         let mut obj_len: usize = 0;
         for (obj_idx, obj) in slide_objects(slide).enumerate() {
             obj_len = obj_idx.saturating_add(1);
-            if let Some(cur) = slide_states.get(&obj.id)
+            if let Some(cur) = durable_object_state(slide_states, &obj.id, drag_override)
                 && cur != obj.start_state()
                 && let Some(state_idx) = state_to_index(obj, cur)
             {
@@ -309,7 +311,7 @@ pub(super) fn encode(course: &Course, st: &PlayerState) -> String {
             }
         }
         for (g_idx, group) in slide_interactive_groups(slide).into_iter().enumerate() {
-            if let Some(cur) = slide_states.get(&group.id)
+            if let Some(cur) = durable_object_state(slide_states, &group.id, drag_override)
                 && cur != slide.group_start_state(group)
                 && let Some(state_idx) = group_state_to_index(slide, &group.id, cur)
                 && let Some(slot) = obj_len.checked_add(g_idx)

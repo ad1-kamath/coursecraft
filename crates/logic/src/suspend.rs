@@ -419,6 +419,36 @@ fn rebuild_initial_states(slide: &Slide) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Transient `drag_over` state is never written to `suspend_data`: while a drag
+/// holds a target in `drag_over` on the active slide, substitute its prior
+/// durable state during encoding.
+fn drag_over_override<'a>(
+    slide: &'a Slide,
+    slide_idx: usize,
+    st: &'a PlayerState,
+) -> Option<(&'a str, &'a str)> {
+    if slide_idx != st.slide {
+        return None;
+    }
+    let (tid, prev) = st.drag_over.as_ref()?;
+    let key = slide
+        .interactive_group_of_object(tid)
+        .map_or(tid.as_str(), |(g, _)| g.id.as_str());
+    Some((key, prev.as_str()))
+}
+
+fn durable_object_state<'a>(
+    slide_states: &'a BTreeMap<String, String>,
+    key: &str,
+    drag_override: Option<(&str, &'a str)>,
+) -> Option<&'a str> {
+    let cur = slide_states.get(key)?.as_str();
+    match drag_override {
+        Some((over_key, prev)) if over_key == key && cur == "drag_over" => Some(prev),
+        _ => Some(cur),
+    }
+}
+
 /// Encode durable player state into a compact `cc2:` suspend string.
 #[must_use]
 pub fn encode_suspend(course: &Course, st: &PlayerState) -> String {
@@ -465,11 +495,12 @@ pub(crate) fn encode_suspend_v1(course: &Course, st: &PlayerState) -> String {
     let mut modified_slides = Vec::new();
     for (slide_idx, slide) in slides.iter().enumerate() {
         if let Some(slide_states) = st.object_states.get(&slide.id) {
+            let drag_override = drag_over_override(slide, slide_idx, st);
             let mut diffs = Vec::new();
             let mut obj_len: usize = 0;
             for (obj_idx, obj) in slide_objects(slide).enumerate() {
                 obj_len = obj_idx.saturating_add(1);
-                if let Some(cur_state) = slide_states.get(&obj.id)
+                if let Some(cur_state) = durable_object_state(slide_states, &obj.id, drag_override)
                     && cur_state != obj.start_state()
                     && let Some(state_idx) = state_to_index(obj, cur_state)
                 {
@@ -477,7 +508,8 @@ pub(crate) fn encode_suspend_v1(course: &Course, st: &PlayerState) -> String {
                 }
             }
             for (g_idx, group) in slide_interactive_groups(slide).into_iter().enumerate() {
-                if let Some(cur_state) = slide_states.get(&group.id)
+                if let Some(cur_state) =
+                    durable_object_state(slide_states, &group.id, drag_override)
                     && cur_state != slide.group_start_state(group)
                     && let Some(state_idx) = group_state_to_index(slide, &group.id, cur_state)
                     && let Some(slot) = obj_len.checked_add(g_idx)

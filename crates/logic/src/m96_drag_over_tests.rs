@@ -3,7 +3,7 @@
 use coursecraft_course::Course;
 use serde_json::json;
 
-use crate::{Effect, Input, Player};
+use crate::{Effect, Input, Player, decode_suspend, encode_suspend};
 
 fn graded_drag_drop_course() -> Course {
     let c = json!({
@@ -361,4 +361,142 @@ fn m96_t8_drag_over_skips_missing_state_disabled_hidden_and_clears_on_slide_chan
     assert!(p.state().drag_over.is_none());
     p.handle(&Input::Jump { slide: "s1".into() });
     assert_eq!(p.object_state("t1"), Some("normal"));
+}
+
+#[test]
+fn m96_t8_drag_over_never_written_to_suspend_data() {
+    let course = graded_drag_drop_course();
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    // Mid-drag from normal: suspend_data matches pre-drag save and decodes to normal.
+    let before = encode_suspend(&course, p.state());
+    let before_v1 = crate::suspend::encode_suspend_v1(&course, p.state());
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    let mid = encode_suspend(&course, p.state());
+    let mid_v1 = crate::suspend::encode_suspend_v1(&course, p.state());
+    assert_eq!(mid, before);
+    assert_eq!(mid_v1, before_v1);
+    let restored = decode_suspend(&course, &mid).expect("decode mid-drag");
+    assert_eq!(
+        restored
+            .object_states
+            .get("s1")
+            .and_then(|m| m.get("t1"))
+            .map(String::as_str),
+        Some("normal")
+    );
+
+    // Leave, move t1 to durable "visited", then drag over t1: suspend_data preserves "visited".
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: None,
+    });
+    p.handle(&Input::Click {
+        object: "t1".into(),
+    });
+    assert_eq!(p.object_state("t1"), Some("visited"));
+    let visited_save = encode_suspend(&course, p.state());
+    let visited_save_v1 = crate::suspend::encode_suspend_v1(&course, p.state());
+
+    p.handle(&Input::DragOver {
+        item: "item1".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    let mid_visited = encode_suspend(&course, p.state());
+    let mid_visited_v1 = crate::suspend::encode_suspend_v1(&course, p.state());
+    assert_eq!(mid_visited, visited_save);
+    assert_eq!(mid_visited_v1, visited_save_v1);
+
+    let restored_visited = decode_suspend(&course, &mid_visited).expect("decode mid-drag visited");
+    assert_eq!(
+        restored_visited
+            .object_states
+            .get("s1")
+            .and_then(|m| m.get("t1"))
+            .map(String::as_str),
+        Some("visited")
+    );
+}
+
+#[test]
+fn m96_t8_drag_over_freeform_interactive_group_target_clears_on_slide_change_and_suspend() {
+    let c = json!({
+        "schema_version": 1,
+        "id": "m96t8-group-target",
+        "title": "T8 Group Target",
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "revisit": "resume",
+                "groups": [{ "id": "g1", "interactive": true }],
+                "objects": [
+                    {
+                        "id": "box",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+                        "frame": { "x": 20, "y": 20, "w": 60, "h": 40 },
+                        "drag": { "targets": ["t1"] }
+                    },
+                    {
+                        "id": "t1",
+                        "group": "g1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                        "frame": { "x": 200, "y": 20, "w": 120, "h": 80 },
+                        "states": [{ "name": "drag_over", "fill": "#DDEEFF" }],
+                        "initial_state": "normal"
+                    },
+                    {
+                        "id": "t1_label",
+                        "group": "g1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
+                        "frame": { "x": 210, "y": 30, "w": 80, "h": 30 },
+                        "initial_state": "normal"
+                    }
+                ]
+            }, {
+                "id": "s2",
+                "title": "Slide 2",
+                "objects": []
+            }]
+        }]
+    });
+    let course = Course::from_json(&c.to_string()).expect("valid group target course");
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    let before = encode_suspend(&course, p.state());
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+    assert_eq!(p.object_state("g1"), Some("drag_over"));
+
+    // Suspend while dragging over an interactive-group target must not encode drag_over.
+    let mid = encode_suspend(&course, p.state());
+    assert_eq!(mid, before);
+    let restored = decode_suspend(&course, &mid).expect("decode mid-drag group");
+    assert_eq!(
+        restored
+            .object_states
+            .get("s1")
+            .and_then(|m| m.get("g1"))
+            .map(String::as_str),
+        Some("normal")
+    );
+
+    // Leaving the slide mid-drag clears the group's drag_over silently so revisiting restores normal.
+    p.handle(&Input::Jump { slide: "s2".into() });
+    assert!(p.state().drag_over.is_none());
+    p.handle(&Input::Jump { slide: "s1".into() });
+    assert_eq!(p.object_state("t1"), Some("normal"));
+    assert_eq!(p.object_state("g1"), Some("normal"));
 }
