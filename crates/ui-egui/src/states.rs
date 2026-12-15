@@ -1314,6 +1314,7 @@ fn show_state_card(
 
 /// Render the `BottomTab::States` panel.
 pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
+    editor.ui.states.edit_toggle_rect = None;
     if editor.ui.states.last_synced_selection.object.is_some()
         && editor.ui.states.last_synced_selection != editor.selection
     {
@@ -1412,7 +1413,13 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
         ))
         .show(ui, |ui| {
             ui.set_min_height(32.0);
-            let wide_header = ui.available_width() >= 900.0;
+            let avail_w = ui.available_width();
+            let wide_threshold = if obj.initial_state == "hidden" {
+                1040.0
+            } else {
+                940.0
+            };
+            let wide_header = avail_w >= wide_threshold;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
                 let in_edit_mode = editor.ui.editing_state.is_some();
                 let resp = if in_edit_mode {
@@ -1430,9 +1437,27 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     }
                 }
             };
-            let show_identity = |ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>| {
+            let show_hidden_badge = |ui: &mut Ui| {
+                if obj.initial_state == "hidden" {
+                    egui::Frame::new()
+                        .fill(p.hover)
+                        .corner_radius(CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(crate::tl!("Starts hidden"))
+                                    .size(coursecraft_render::SIZE_BODY)
+                                    .color(p.text_secondary),
+                            );
+                        });
+                }
+            };
+            let show_identity = |ui: &mut Ui,
+                                 actions: &mut Vec<(&'static str, Json)>,
+                                 max_name_w: f32,
+                                 include_hidden_badge: bool| {
                 ui.scope(|ui| {
-                    ui.set_max_width(116.0);
+                    ui.set_max_width(max_name_w);
                     ui.add(egui::Label::new(RichText::new(obj_display_name).strong()).truncate())
                         .on_hover_text(obj_display_name);
                 });
@@ -1467,22 +1492,14 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             }
                         }
                     });
-                if obj.initial_state == "hidden" {
-                    egui::Frame::new()
-                        .fill(p.hover)
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(egui::Margin::symmetric(6, 2))
-                        .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(crate::tl!("Starts hidden"))
-                                    .size(coursecraft_render::SIZE_BODY)
-                                    .color(p.text_secondary),
-                            );
-                        });
+                if include_hidden_badge {
+                    show_hidden_badge(ui);
                 }
             };
             let show_chips =
                 |ui: &mut Ui, editor: &mut Editor, actions: &mut Vec<(&'static str, Json)>| {
+                    let prev_pad_x = ui.spacing().button_padding.x;
+                    ui.spacing_mut().button_padding.x = 4.0;
                     for (state_name, button_label) in [
                         ("hover", crate::tl!("+ Hover")),
                         ("down", crate::tl!("+ Down")),
@@ -1509,13 +1526,14 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                         editor.ui.states.show_new_state_input =
                             !editor.ui.states.show_new_state_input;
                     }
+                    ui.spacing_mut().button_padding.x = prev_pad_x;
                 };
             if wide_header {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     show_edit_btn(ui, editor);
                     ui.separator();
-                    show_identity(ui, actions);
+                    show_identity(ui, actions, 116.0, true);
                     ui.separator();
                     show_chips(ui, editor, actions);
                     if editor.ui.dock.enabled {
@@ -1525,17 +1543,21 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     }
                 });
             } else {
+                let max_name_w = if avail_w < 540.0 { 72.0 } else { 116.0 };
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     show_edit_btn(ui, editor);
                     ui.separator();
-                    show_identity(ui, actions);
+                    show_identity(ui, actions, max_name_w, false);
                     if editor.ui.dock.enabled {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
                         });
                     }
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    show_hidden_badge(ui);
                     show_chips(ui, editor, actions);
                 });
             }

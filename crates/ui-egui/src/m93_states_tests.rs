@@ -1664,10 +1664,19 @@ fn m93_t3_single_edit_done_button_at_header_start_toggles_in_place() {
         .states
         .edit_toggle_rect
         .expect("edit_toggle_rect outside Edit-State Mode");
-    let initial_label_pos = h.find_text("Initial").expect("Initial label in header");
-    let obj_name_pos = h.find_text("btn1").expect("object name in header");
+    let on_header_row = |pos: egui::Pos2| pos.y >= edit_rect.min.y && pos.y <= edit_rect.max.y;
+    let obj_name_pos = h
+        .find_texts("Button 1")
+        .into_iter()
+        .find(|&p| on_header_row(p))
+        .expect("object display name 'Button 1' on the States header row");
+    let initial_label_pos = h
+        .find_texts("Initial")
+        .into_iter()
+        .find(|&p| on_header_row(p))
+        .expect("Initial label on the States header row");
     assert!(
-        edit_rect.max.x < obj_name_pos.x && edit_rect.max.x < initial_label_pos.x,
+        edit_rect.max.x < obj_name_pos.x && obj_name_pos.x < initial_label_pos.x,
         "Edit state button ({edit_rect:?}) must sit at the start (left) of the States header before object name ({obj_name_pos:?}) and Initial ({initial_label_pos:?})"
     );
     assert_eq!(
@@ -1697,8 +1706,9 @@ fn m93_t3_single_edit_done_button_at_header_start_toggles_in_place() {
         .expect("edit_toggle_rect inside Edit-State Mode");
     assert!(
         (done_rect.min.x - edit_rect.min.x).abs() < 1.0
-            && (done_rect.min.y - edit_rect.min.y).abs() < 1.0,
-        "Done button ({done_rect:?}) must occupy the exact same leading spot as Edit state ({edit_rect:?})"
+            && (done_rect.min.y - edit_rect.min.y).abs() < 1.0
+            && (done_rect.height() - edit_rect.height()).abs() < 1.0,
+        "Done button ({done_rect:?}) must occupy the exact same leading spot and height as Edit state ({edit_rect:?})"
     );
     let done_pos = h
         .find_text("Done")
@@ -1732,90 +1742,403 @@ fn m93_t3_single_edit_done_button_at_header_start_toggles_in_place() {
         h.find_text("Done").is_none(),
         "Done button must disappear after exiting Edit-State Mode"
     );
+
+    // Re-enter Edit-State Mode and exit via the canvas banner's "Done editing" button.
+    h.click_at(toggle_center);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.editing_state.is_some(),
+        "re-entering Edit-State Mode via header toggle must succeed"
+    );
+    let banner_done_pos = h
+        .find_text("Done editing")
+        .expect("Done editing button in canvas banner");
+    h.click_at(banner_done_pos);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.editing_state.is_none(),
+        "clicking canvas banner 'Done editing' must exit Edit-State Mode"
+    );
+    assert!(
+        h.find_text("Done editing").is_none(),
+        "canvas banner must disappear after clicking Done editing"
+    );
+    assert!(
+        h.find_text("Edit state").is_some() && h.find_text("Done").is_none(),
+        "States header toggle must flip back to Edit state after banner exit"
+    );
+
+    // Deselecting all objects must clear edit_toggle_rect rather than keeping a stale rect.
+    h.editor.selection.clear_objects();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.states.edit_toggle_rect.is_none(),
+        "edit_toggle_rect must be cleared when no object is selected"
+    );
+}
+
+fn assert_header_chips_and_card(
+    h: &mut TestHarness,
+    ctx_desc: &str,
+    docked: bool,
+    container: egui::Rect,
+    toggle_rect: egui::Rect,
+    header_rects: &mut Vec<(String, egui::Rect)>,
+) {
+    let win = h.screen_rect;
+    let mut chip_rects = Vec::new();
+    for chip_label in [
+        "+ Hover",
+        "+ Down",
+        "+ Selected",
+        "+ Visited",
+        "+ Disabled",
+        "+ New state",
+    ] {
+        let (pos, clip) = h
+            .find_texts_clipped(chip_label)
+            .into_iter()
+            .find(|(pos, _)| container.contains(*pos))
+            .unwrap_or_else(|| panic!("{ctx_desc}: missing chip '{chip_label}'"));
+        assert!(
+            win.contains(pos) && clip.contains(pos) && container.contains(pos),
+            "{ctx_desc}: '{chip_label}' at {pos:?} must be visible inside clip {clip:?}, container {container:?}, window {win:?}"
+        );
+        let chip_rect = h
+            .last_widgets
+            .iter()
+            .find(|n| {
+                n.role == egui::accesskit::Role::Button
+                    && n.label.as_deref() == Some(chip_label)
+                    && n.bounds.contains(pos)
+            })
+            .map(|n| n.bounds)
+            .unwrap_or_else(|| panic!("{ctx_desc}: missing Button widget node for '{chip_label}'"));
+        assert!(
+            container.contains_rect(chip_rect)
+                && win.contains_rect(chip_rect)
+                && clip.contains_rect(chip_rect.shrink(1.0)),
+            "{ctx_desc}: chip '{chip_label}' rect {chip_rect:?} must fit inside clip {clip:?}, container {container:?}, window {win:?}"
+        );
+        chip_rects.push(chip_rect);
+        header_rects.push((chip_label.to_owned(), chip_rect));
+    }
+
+    let first_chip_y = chip_rects[0].center().y;
+    for rect in &chip_rects[1..] {
+        assert!(
+            (rect.center().y - first_chip_y).abs() < 4.0,
+            "{ctx_desc}: chips should sit on a single row (first y={first_chip_y:.1}, got {rect:?})"
+        );
+    }
+    if docked {
+        assert!(
+            (first_chip_y - toggle_rect.center().y).abs() > 16.0,
+            "{ctx_desc}: docked layout should use the narrow two-row header"
+        );
+    } else {
+        assert!(
+            (first_chip_y - toggle_rect.center().y).abs() < 4.0,
+            "{ctx_desc}: wide fixed layout should keep chips on the single header row"
+        );
+    }
+
+    for i in 0..header_rects.len() {
+        for j in (i + 1)..header_rects.len() {
+            let (name_a, rect_a) = &header_rects[i];
+            let (name_b, rect_b) = &header_rects[j];
+            assert!(
+                !rect_a.intersects(*rect_b),
+                "{ctx_desc}: header controls '{name_a}' ({rect_a:?}) and '{name_b}' ({rect_b:?}) must not overlap"
+            );
+        }
+    }
+
+    let normal_card = *h
+        .editor
+        .ui
+        .states
+        .state_row_rects
+        .get("normal")
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing normal card rect"));
+    assert!(
+        normal_card.width() > 40.0 && normal_card.height() > 40.0,
+        "{ctx_desc}: normal card rect must be non-empty: {normal_card:?}"
+    );
+    let visible_card = normal_card.intersect(container).intersect(win);
+    assert!(
+        visible_card.width() > 40.0 && visible_card.height() > 40.0,
+        "{ctx_desc}: normal card {normal_card:?} visible region {visible_card:?} inside {container:?} must be clickable"
+    );
+    for (name, rect) in header_rects.iter() {
+        assert!(
+            !rect.intersects(normal_card),
+            "{ctx_desc}: header control '{name}' ({rect:?}) must not overlap normal card ({normal_card:?})"
+        );
+    }
+}
+
+fn assert_states_header_reachable(
+    h: &mut TestHarness,
+    docked: bool,
+    w: f32,
+    h_px: f32,
+    mode_label: &str,
+) {
+    let layout_label = if docked { "docked+ribbon" } else { "fixed" };
+    let ctx_desc = format!("{w}x{h_px} {layout_label} ({mode_label})");
+    let win = h.screen_rect;
+    let container = if docked {
+        let dock_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::States)
+            .unwrap_or_else(|| panic!("{ctx_desc}: missing docked States panel rect"));
+        assert!(
+            win.contains_rect(dock_rect),
+            "{ctx_desc}: docked States rect {dock_rect:?} must be inside window {win:?}"
+        );
+        dock_rect
+    } else {
+        win
+    };
+
+    let toggle_rect = h
+        .editor
+        .ui
+        .states
+        .edit_toggle_rect
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing edit_toggle_rect"));
+    assert!(
+        toggle_rect.width() > 20.0 && toggle_rect.height() > 20.0,
+        "{ctx_desc}: toggle rect must be non-empty: {toggle_rect:?}"
+    );
+    assert!(
+        container.contains_rect(toggle_rect) && win.contains_rect(toggle_rect),
+        "{ctx_desc}: toggle rect {toggle_rect:?} must fit inside container {container:?} and window {win:?}"
+    );
+
+    let mut header_rects: Vec<(String, egui::Rect)> =
+        vec![("Edit state/Done".to_owned(), toggle_rect)];
+
+    let (initial_pos, initial_clip) = h
+        .find_texts_clipped("Initial")
+        .into_iter()
+        .find(|(pos, _)| container.contains(*pos))
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing 'Initial' inside {container:?}"));
+    assert!(
+        win.contains(initial_pos)
+            && initial_clip.contains(initial_pos)
+            && container.contains(initial_pos),
+        "{ctx_desc}: 'Initial' at {initial_pos:?} must be visible inside clip {initial_clip:?}, container {container:?}, window {win:?}"
+    );
+    let initial_label_rect = h
+        .last_widgets
+        .iter()
+        .find(|n| n.label.as_deref() == Some("Initial") && container.contains_rect(n.bounds))
+        .map(|n| n.bounds)
+        .unwrap_or_else(|| egui::Rect::from_center_size(initial_pos, egui::vec2(28.0, 14.0)));
+    header_rects.push(("Initial".to_owned(), initial_label_rect));
+
+    let (combo_text_pos, combo_clip) = h
+        .find_texts_clipped("normal")
+        .into_iter()
+        .find(|(pos, _)| {
+            container.contains(*pos) && pos.y >= toggle_rect.min.y && pos.y <= toggle_rect.max.y
+        })
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing Initial combo text 'normal' on header row"));
+    assert!(
+        win.contains(combo_text_pos)
+            && combo_clip.contains(combo_text_pos)
+            && container.contains(combo_text_pos),
+        "{ctx_desc}: Initial combo text at {combo_text_pos:?} clipped by {combo_clip:?}"
+    );
+    let combo_rect = h
+        .last_widgets
+        .iter()
+        .find(|n| {
+            n.bounds.contains(combo_text_pos)
+                && matches!(
+                    n.role,
+                    egui::accesskit::Role::ComboBox | egui::accesskit::Role::Button
+                )
+        })
+        .map(|n| n.bounds)
+        .unwrap_or_else(|| {
+            panic!("{ctx_desc}: missing widget node for Initial combo at {combo_text_pos:?}")
+        });
+    assert!(
+        container.contains_rect(combo_rect) && win.contains_rect(combo_rect),
+        "{ctx_desc}: Initial combo {combo_rect:?} must fit inside container {container:?} and window {win:?}"
+    );
+    header_rects.push(("Initial combo".to_owned(), combo_rect));
+
+    if docked {
+        let collapse_rect = h
+            .last_widgets
+            .iter()
+            .find(|n| {
+                n.role == egui::accesskit::Role::Button
+                    && n.label.as_deref() == Some("Collapse bottom panel")
+                    && container.contains_rect(n.bounds)
+            })
+            .map(|n| n.bounds)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{ctx_desc}: missing docked 'Collapse bottom panel' button inside {container:?}"
+                )
+            });
+        assert!(
+            win.contains_rect(collapse_rect) && container.contains_rect(collapse_rect),
+            "{ctx_desc}: collapse button {collapse_rect:?} must fit inside container {container:?}"
+        );
+        header_rects.push(("Collapse bottom panel".to_owned(), collapse_rect));
+    }
+
+    assert_header_chips_and_card(
+        h,
+        &ctx_desc,
+        docked,
+        container,
+        toggle_rect,
+        &mut header_rects,
+    );
 }
 
 #[test]
 fn m93_t3_states_header_reachable_at_three_window_sizes() {
-    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let mut h = TestHarness::new_with_size(course_for_t2(), (w, h_px));
-        h.editor.selection.set_many(["btn1".to_owned()]);
-        h.editor.ui.bottom_tab = crate::BottomTab::States;
-        h.idle_frame();
+    for docked in [true, false] {
+        let layout_label = if docked { "docked+ribbon" } else { "fixed" };
+        for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+            let mut course = course_for_t2();
+            if let Some(slide) = course.slide_mut("s1")
+                && let Some(obj) = slide.objects.iter_mut().find(|o| o.id == "btn1")
+            {
+                obj.name = "Primary Button".to_owned();
+            }
+            let mut h = TestHarness::new_with_size(course, (w, h_px));
+            if docked {
+                h.editor
+                    .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+                crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+            } else {
+                h.editor.ui.bottom_tab = crate::BottomTab::States;
+            }
+            h.editor.selection.set_many(["btn1".to_owned()]);
+            h.idle_frame();
+            h.idle_frame();
 
-        let win = h.screen_rect;
-        let check_header = |h: &mut TestHarness, mode_label: &str| {
-            let toggle_rect = h
+            assert_states_header_reachable(&mut h, docked, w, h_px, "outside edit mode");
+
+            // Enter Edit-State Mode via the header toggle and verify reachability again.
+            let toggle_center = h
                 .editor
                 .ui
                 .states
                 .edit_toggle_rect
-                .expect("edit_toggle_rect");
+                .expect("edit_toggle_rect")
+                .center();
+            h.click_at(toggle_center);
+            h.idle_frame();
+            assert!(h.editor.ui.editing_state.is_some());
+
+            assert_states_header_reachable(&mut h, docked, w, h_px, "inside edit mode");
+
+            let win = h.screen_rect;
+            let (done_editing_pos, done_editing_clip) = h
+                .find_text_clipped("Done editing")
+                .expect("Done editing in canvas banner");
             assert!(
-                toggle_rect.width() > 20.0 && toggle_rect.height() > 20.0,
-                "{w}x{h_px} ({mode_label}): toggle rect must be non-empty: {toggle_rect:?}"
+                win.contains(done_editing_pos) && done_editing_clip.contains(done_editing_pos),
+                "{w}x{h_px} {layout_label}: banner 'Done editing' at {done_editing_pos:?} must be visible inside {done_editing_clip:?} and {win:?}"
             );
+            let banner_btn_rect = h
+                .last_widgets
+                .iter()
+                .find(|n| {
+                    n.role == egui::accesskit::Role::Button
+                        && n.label.as_deref() == Some("Done editing")
+                })
+                .map(|n| n.bounds)
+                .expect("Done editing Button widget node");
             assert!(
-                win.contains_rect(toggle_rect),
-                "{w}x{h_px} ({mode_label}): toggle rect {toggle_rect:?} must be inside {win:?}"
+                banner_btn_rect.width() > 40.0
+                    && banner_btn_rect.height() > 20.0
+                    && win.contains_rect(banner_btn_rect),
+                "{w}x{h_px} {layout_label}: banner 'Done editing' button {banner_btn_rect:?} must fit inside {win:?}"
             );
-
-            for label in ["Initial", "+ Hover", "+ New state"] {
-                let (pos, clip) = h
-                    .find_text_clipped(label)
-                    .unwrap_or_else(|| panic!("{w}x{h_px} ({mode_label}): missing '{label}'"));
-                assert!(
-                    win.contains(pos) && clip.contains(pos),
-                    "{w}x{h_px} ({mode_label}): '{label}' at {pos:?} must be visible inside clip {clip:?} and window {win:?}"
-                );
-                assert!(
-                    !toggle_rect.contains(pos),
-                    "{w}x{h_px} ({mode_label}): '{label}' at {pos:?} must not overlap toggle {toggle_rect:?}"
-                );
-            }
-
-            let normal_card = *h
-                .editor
-                .ui
-                .states
-                .state_row_rects
-                .get("normal")
-                .expect("normal card rect");
-            assert!(
-                normal_card.width() > 40.0 && normal_card.height() > 40.0,
-                "{w}x{h_px} ({mode_label}): normal card rect must be non-empty: {normal_card:?}"
-            );
-            assert!(
-                win.contains_rect(normal_card),
-                "{w}x{h_px} ({mode_label}): normal card {normal_card:?} must be inside {win:?}"
-            );
-            assert!(
-                !toggle_rect.intersects(normal_card),
-                "{w}x{h_px} ({mode_label}): toggle {toggle_rect:?} must not overlap normal card {normal_card:?}"
-            );
-        };
-
-        check_header(&mut h, "outside edit mode");
-
-        // Enter Edit-State Mode via the header toggle and verify reachability again.
-        let toggle_center = h
-            .editor
-            .ui
-            .states
-            .edit_toggle_rect
-            .expect("edit_toggle_rect")
-            .center();
-        h.click_at(toggle_center);
-        h.idle_frame();
-        assert!(h.editor.ui.editing_state.is_some());
-
-        check_header(&mut h, "inside edit mode");
-
-        let (done_editing_pos, done_editing_clip) = h
-            .find_text_clipped("Done editing")
-            .expect("Done editing in canvas banner");
-        assert!(
-            win.contains(done_editing_pos) && done_editing_clip.contains(done_editing_pos),
-            "{w}x{h_px}: banner 'Done editing' at {done_editing_pos:?} must be visible inside {done_editing_clip:?} and {win:?}"
-        );
+        }
     }
+
+    // Also verify narrow docked layout at 1280x720 when initial_state == "hidden" ("Starts hidden" badge).
+    let mut hidden_course = course_for_t2();
+    if let Some(slide) = hidden_course.slide_mut("s1")
+        && let Some(obj) = slide.objects.iter_mut().find(|o| o.id == "btn1")
+    {
+        obj.name = "Primary Button".to_owned();
+        obj.initial_state = "hidden".to_owned();
+    }
+    let mut h = TestHarness::new_with_size(hidden_course, (1280.0, 720.0));
+    h.editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.selection.set_many(["btn1".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    let container = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::States)
+        .expect("docked States rect for hidden initial_state");
+    let toggle_rect = h
+        .editor
+        .ui
+        .states
+        .edit_toggle_rect
+        .expect("edit_toggle_rect for hidden initial_state");
+    let (badge_pos, badge_clip) = h
+        .find_texts_clipped("Starts hidden")
+        .into_iter()
+        .find(|(pos, _)| container.contains(*pos))
+        .expect("Starts hidden badge inside docked States panel");
+    assert!(
+        badge_clip.contains(badge_pos) && badge_pos.y > toggle_rect.max.y,
+        "Starts hidden badge ({badge_pos:?}) should be visible below Row 1 ({toggle_rect:?}) in narrow docked mode"
+    );
+    let collapse_rect = h
+        .last_widgets
+        .iter()
+        .find(|n| {
+            n.role == egui::accesskit::Role::Button
+                && n.label.as_deref() == Some("Collapse bottom panel")
+                && container.contains_rect(n.bounds)
+        })
+        .map(|n| n.bounds)
+        .expect("collapse button with hidden initial_state");
+    let combo_rect = h
+        .find_texts_clipped("hidden")
+        .into_iter()
+        .find(|(pos, _)| {
+            container.contains(*pos) && pos.y >= toggle_rect.min.y && pos.y <= toggle_rect.max.y
+        })
+        .and_then(|(pos, _)| {
+            h.last_widgets
+                .iter()
+                .find(|n| {
+                    n.bounds.contains(pos)
+                        && matches!(
+                            n.role,
+                            egui::accesskit::Role::ComboBox | egui::accesskit::Role::Button
+                        )
+                })
+                .map(|n| n.bounds)
+        })
+        .expect("Initial combo rect with hidden initial_state");
+    assert!(
+        !combo_rect.intersects(collapse_rect) && container.contains_rect(combo_rect),
+        "Initial combo ({combo_rect:?}) must not collide with collapse button ({collapse_rect:?})"
+    );
 }
