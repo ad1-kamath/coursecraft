@@ -123,7 +123,7 @@ These run **after** the click's triggers, and only if those triggers left the ob
 
 Built-in changes fire `state_changes` like any other state change.
 
-**Button sets (radio behaviour).** An object with `button_set: "<name>"` belongs to that set. The set is separate from the authoring `group`: `group` only moves objects together in the editor (or, for an interactive group, shares one state), and `expand_selection_groups` is an editor selection rule. A set is a runtime rule for the built-in `selected` toggle:
+**Button sets (radio behaviour).** An object with `button_set: "<name>"` belongs to that set. The set is separate from the authoring `group`: `group` only moves objects together in the editor (or, for an interactive group, shares one state), and `expand_selection_groups` is an editor selection rule. Joining a button set in the editor (`object.set_button_set`) automatically adds a theme-derived `selected` state to any member that lacks one, while removing an object from a set leaves any existing `selected` state intact. A set is a runtime rule for the built-in `selected` toggle:
 
 1. The scope of a set is one slide and one owning layer. Members on the base layer form one set per name, and members on a slide layer form another, so two layers can reuse a name without touching each other. A name that is empty or only spaces counts as no set.
 2. When a member becomes `selected` through the built-in click rule above, every **other** member of the set that is currently `selected` goes back to `normal` in the same click (one `state_changes` per peer, after the clicked member's own). Peers in any other state (`hidden`, `disabled`, `visited`, custom) are left alone.

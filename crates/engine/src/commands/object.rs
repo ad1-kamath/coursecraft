@@ -4174,7 +4174,9 @@ pub(super) fn button_set_outline(s: &mut Session, p: &Json) -> Result<Json> {
 
 /// `object.set_button_set {slide, object|objects, button_set}`: put the objects in the named
 /// button set (radio behaviour, `docs/spec/triggers.md` > Button sets), or take them out with
-/// `null` or an empty name. One undo step; objects already in that state are skipped.
+/// `null` or an empty name. When joining a named set, any object lacking a `selected` state gets
+/// a theme-derived `selected` state in the same undo step; leaving a set preserves any existing
+/// `selected` state. One undo step; objects already in that state are skipped.
 pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_button_set";
     let was_valid = s.is_playable();
@@ -4203,13 +4205,32 @@ pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
         }
         _ => return Err(bad(C, "`button_set`: expected string or null")),
     };
+    let theme = s.course.theme.clone();
     let mut changed = 0;
+    let mut added_selected = 0;
     {
         let slide = slide_mut(s, &sid)?;
         for id in &ids {
             let object = find_object_mut(slide, id)?;
+            let mut object_changed = false;
             if object.button_set != name {
                 object.button_set.clone_from(&name);
+                object_changed = true;
+            }
+            if name.is_some()
+                && !object.states.iter().any(|st| st.name == "selected")
+                && object.states.len() < coursecraft_course::MAX_STATES_PER_OBJECT
+            {
+                object
+                    .states
+                    .push(coursecraft_course::default_selected_state(
+                        &theme,
+                        &object.kind,
+                    ));
+                added_selected += 1;
+                object_changed = true;
+            }
+            if object_changed {
                 changed += 1;
             }
         }
@@ -4218,7 +4239,7 @@ pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
         s.skip_undo = true;
     }
     keep_valid(s, was_valid)?;
-    Ok(json!({ "button_set": name, "changed": changed }))
+    Ok(json!({ "button_set": name, "changed": changed, "added_selected": added_selected }))
 }
 
 /// Reject a crop that is not a positive, finite window inside the source picture.

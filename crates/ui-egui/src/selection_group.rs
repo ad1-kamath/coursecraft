@@ -7,8 +7,8 @@
 //! set. Each pick is one `object.set_button_set` command, so one undo step. Sets are scoped to
 //! one slide layer, so the menu is disabled while the selection spans layers.
 //!
-//! A member only toggles when it defines a `selected` state; the Create new pick still names the
-//! set for one that does not, and the States tab adds the state.
+//! Joining a named set via `object.set_button_set` automatically adds a theme-derived `selected`
+//! state to any member that lacks one, while leaving a set preserves any existing `selected` state.
 
 use coursecraft_course::{Object, ObjectKind, Slide};
 use egui::Ui;

@@ -153,3 +153,53 @@ fn m96_t2_one_click_chips_remain_for_objects_without_states() {
         assert_eq!(shp_states.len(), expected_len);
     }
 }
+
+#[test]
+fn m96_t3_selection_group_adds_selected_and_plays_radio() {
+    let mut h = TestHarness::new(blank_course());
+    h.idle_frame();
+    let slide_id = h.editor.selection.slide.clone();
+
+    for (id, y) in [("b1", 40.0), ("b2", 110.0)] {
+        h.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "id": id,
+                "kind": { "type": "button", "label": id },
+                "frame": { "x": 40.0, "y": y, "w": 160.0, "h": 48.0 }
+            }),
+        );
+    }
+
+    h.editor.run(
+        "object.set_button_set",
+        serde_json::json!({
+            "slide": slide_id,
+            "objects": ["b1", "b2"],
+            "button_set": "choice"
+        }),
+    );
+    h.idle_frame();
+
+    let slide = h.editor.session.course.slide(&slide_id).expect("slide");
+    for id in ["b1", "b2"] {
+        let obj = slide.object(id).expect("button").0;
+        assert_eq!(obj.button_set.as_deref(), Some("choice"));
+        assert!(obj.states.iter().any(|s| s.name == "selected"));
+    }
+
+    let mut player = coursecraft_logic::Player::new(&h.editor.session.course).expect("player");
+    player.handle(&coursecraft_logic::Input::Start);
+    player.handle(&coursecraft_logic::Input::Click {
+        object: "b1".to_owned(),
+    });
+    assert_eq!(player.object_state("b1"), Some("selected"));
+    assert_eq!(player.object_state("b2"), Some("normal"));
+
+    player.handle(&coursecraft_logic::Input::Click {
+        object: "b2".to_owned(),
+    });
+    assert_eq!(player.object_state("b2"), Some("selected"));
+    assert_eq!(player.object_state("b1"), Some("normal"));
+}

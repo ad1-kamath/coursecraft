@@ -70,7 +70,7 @@ Modes replace the tab strip:
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Action | On Click | L | `trigger.add` (on click) | ✅ | opens the trigger editor with the click event and this button pre-filled |
-| | Selection Group | LS | `object.set_button_set` | ✅ | opens Selection Group ▾ (`selection_group.rs`): Create (type a name, Enter or Create puts the selected buttons in that group), Add to ▸ (the groups already on the selection's layer), Remove from group; one undo step. Also in the object right-click menu as Selection group. Disabled with the reason when the selection spans layers (a group belongs to one layer). A member toggles only when it has a Selected state (States tab › + Selected) |
+| | Selection Group | LS | `object.set_button_set` | ✅ | opens Selection Group ▾ (`selection_group.rs`): Create (type a name, Enter or Create puts the selected buttons in that group), Add to ▸ (the groups already on the selection's layer), Remove from group; one undo step. Also in the object right-click menu as Selection group. Disabled with the reason when the selection spans layers (a group belongs to one layer). Joining a selection group automatically adds a theme-derived `Selected` state to any member that lacks one |
 | Button Icons | Icons | L | `ContextOp::ButtonIconPick`, then `button.set_icon` `{name, style}` | ✅ | opens the icon window on this button; the pick adds the icon or swaps the glyph |
 | | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Format inspector's Icon section has a position list |
 | | Icon Colour | S | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section: colour field, "Follow label colour" |

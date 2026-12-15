@@ -612,7 +612,8 @@ pub fn show_compact_states_section(
 }
 
 /// The "Button set" inspector row: type a name, or pick one already used on the slide.
-/// An empty name leaves the set. Edits go through `object.update`.
+/// An empty name leaves the set. Edits go through `object.set_button_set` so joining a set
+/// automatically adds a theme-derived `selected` state when missing.
 fn show_button_set_row(
     ui: &mut Ui,
     slide: &coursecraft_course::Slide,
@@ -673,7 +674,7 @@ fn show_button_set_row(
     });
     if let Some(name) = commit {
         actions.push((
-            "object.update",
+            "object.set_button_set",
             serde_json::json!({
                 "slide": slide.id,
                 "object": obj.id,

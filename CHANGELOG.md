@@ -9,6 +9,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **States**
 - Newly inserted buttons now start with theme-derived **Hover**, **Down**, **Visited** and **Disabled** states in one undo step.
+- Joining a button set (`Selection Group` or `Button set`) now automatically adds a theme-derived **Selected** state to any member that lacks one in the same undo step.
 - Fixes: changing the wording of a state in the States panel, Format inspector, or on the canvas now keeps its text formatting (bold, italic, underline, colour, font and size), including in older courses that stored plain state text without runs.
 - **Edit state** now works on `Normal` as well as custom states, and clicking another state card or adding a new state while in Edit-State Mode switches to editing that state without leaving the mode.
 - The States panel header now leads with a single **Edit state** / **Done** toggle button next to the state cards.
