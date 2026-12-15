@@ -492,13 +492,17 @@ fn commit_state_inline_edit(
         } else {
             prev_runs.iter().map(|r| r.text.as_str()).collect()
         };
-        if !prev_runs.is_empty() && !edit.buffer.is_empty() {
-            patch["runs"] = serde_json::to_value(coursecraft_course::apply_text_edit(
-                &prev_runs,
-                &prev_plain,
-                &edit.buffer,
-            ))
-            .unwrap_or_default();
+        if !prev_runs.is_empty() {
+            if edit.buffer.is_empty() {
+                patch["runs"] = serde_json::Value::Null;
+            } else {
+                patch["runs"] = serde_json::to_value(coursecraft_course::apply_text_edit(
+                    &prev_runs,
+                    &prev_plain,
+                    &edit.buffer,
+                ))
+                .unwrap_or_default();
+            }
         }
         if !prev_paras.is_empty() {
             patch["paragraphs"] = serde_json::to_value(coursecraft_course::align_paragraphs(

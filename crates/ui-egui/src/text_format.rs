@@ -176,7 +176,7 @@ pub(crate) fn read_target_text(
         e.slide == target.slide && e.object == target.object && e.cell == target.cell
     });
     let plain = if inline_active || p.runs.is_empty() {
-        p.text.to_owned()
+        p.text.into_owned()
     } else {
         p.runs.iter().map(|r| r.text.as_str()).collect()
     };
@@ -324,7 +324,7 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
 struct Parts<'a> {
     style: std::borrow::Cow<'a, TextStyle>,
     runs: std::borrow::Cow<'a, [TextRun]>,
-    text: &'a str,
+    text: std::borrow::Cow<'a, str>,
     paragraphs: &'a [Paragraph],
 }
 
@@ -360,14 +360,17 @@ fn stored_text<'a>(
                 Some(Parts {
                     style: Cow::Owned(eff_style),
                     runs: crate::states::effective_state_runs(st, runs),
-                    text: st.text.as_deref().unwrap_or(text),
+                    text: match crate::states::state_plain_text(st) {
+                        Some(t) => Cow::Owned(t),
+                        None => Cow::Borrowed(text),
+                    },
                     paragraphs: st.paragraphs.as_deref().unwrap_or(paragraphs),
                 })
             } else {
                 Some(Parts {
                     style: Cow::Borrowed(style),
                     runs: Cow::Borrowed(runs),
-                    text,
+                    text: Cow::Borrowed(text),
                     paragraphs,
                 })
             }
@@ -388,7 +391,7 @@ fn stored_text<'a>(
                     None => Cow::Owned(coursecraft_course::button_default_style(fill, slide_bg)),
                 },
                 runs: Cow::Borrowed(&[]),
-                text: label,
+                text: Cow::Borrowed(label),
                 paragraphs: &[],
             })
         }
@@ -420,7 +423,10 @@ fn stored_text<'a>(
                         None => base_style,
                     },
                     runs: crate::states::effective_state_runs(st, base_runs),
-                    text: st.text.as_deref().unwrap_or(base_text),
+                    text: match crate::states::state_plain_text(st) {
+                        Some(t) => Cow::Owned(t),
+                        None => Cow::Borrowed(base_text),
+                    },
                     paragraphs: st.paragraphs.as_deref().unwrap_or(base_paras),
                 })
             } else {
@@ -428,13 +434,13 @@ fn stored_text<'a>(
                     Some(t) => Parts {
                         style: Cow::Borrowed(&t.style),
                         runs: Cow::Borrowed(&t.runs),
-                        text: &t.text,
+                        text: Cow::Borrowed(&t.text),
                         paragraphs: &t.paragraphs,
                     },
                     None => Parts {
                         style: Cow::Owned(default_shape_text_style(fill)),
                         runs: Cow::Borrowed(&[]),
-                        text: "",
+                        text: Cow::Borrowed(""),
                         paragraphs: &[],
                     },
                 })
@@ -445,7 +451,7 @@ fn stored_text<'a>(
             Some(Parts {
                 style: Cow::Borrowed(&cell.style),
                 runs: Cow::Borrowed(&cell.runs),
-                text: &cell.text,
+                text: Cow::Borrowed(&cell.text),
                 paragraphs: &cell.paragraphs,
             })
         }
@@ -467,7 +473,7 @@ fn parts<'a>(editor: &'a Editor, target: &Target) -> Option<Parts<'a>> {
             e.slide == target.slide && e.object == target.object && e.cell == target.cell
         })
     {
-        parts.text = &edit.buffer;
+        parts.text = std::borrow::Cow::Borrowed(&edit.buffer);
         let live_matches = edit
             .live_runs
             .iter()
@@ -560,7 +566,7 @@ fn merge<T: PartialEq>(acc: &mut Option<Option<T>>, value: Option<T>) {
 
 fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
     let parts = parts(editor, target)?;
-    let range = char_range(target.scope, parts.text);
+    let range = char_range(target.scope, &parts.text);
     let (bold, italic, underline) = style_tri_for_range(&parts.runs, &parts.style, range);
     let (strikethrough, _, _) = effects_tri_for_range(&parts.runs, &parts.style, range);
     // Font, size and colour read `None` where the range mixes values (`N99`).
@@ -588,8 +594,8 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
         &|r| r.color.as_ref().map(|c| c.0.clone()),
         base.color.0.clone(),
     );
-    let (first, end) = paragraph_range(target.scope, parts.text);
-    let paragraphs = coursecraft_course::text::paragraphs_for(parts.text, parts.paragraphs);
+    let (first, end) = paragraph_range(target.scope, &parts.text);
+    let paragraphs = coursecraft_course::text::paragraphs_for(&parts.text, parts.paragraphs);
     let covered: Vec<&Paragraph> = paragraphs
         .iter()
         .skip(first)
@@ -1032,6 +1038,24 @@ pub(crate) fn op_unsupported_on_button(op: crate::ribbon::spec::TextOp) -> bool 
     )
 }
 
+/// Whether `op` is unsupported when editing a custom state.
+pub(crate) fn op_unsupported_in_state(op: crate::ribbon::spec::TextOp) -> bool {
+    use crate::ribbon::spec::TextOp;
+    matches!(
+        op,
+        TextOp::TextStyles | TextOp::ClearFormatting | TextOp::Case
+    )
+}
+
+/// Whether the editor is currently editing a custom state's own text.
+pub(crate) fn editing_custom_state(editor: &Editor) -> bool {
+    editor
+        .ui
+        .editing_state
+        .as_ref()
+        .is_some_and(|st| active_state_name(editor, &st.slide_id, &st.object_id).is_some())
+}
+
 fn change_unsupported_on_button(change: &Change) -> bool {
     matches!(
         change,
@@ -1084,6 +1108,35 @@ fn inline_live_differs_from_stored(editor: &Editor, edit: &crate::canvas::Inline
     coursecraft_course::normalize_runs(&edit.live_runs)
         != coursecraft_course::normalize_runs(&stored.runs)
         || !paragraphs_match(&edit.live_paragraphs, stored.paragraphs)
+}
+
+fn dirty_flush_step(
+    state_name: Option<String>,
+    slide: String,
+    object: String,
+    text: Json,
+) -> (String, Json) {
+    let Some(state_name) = state_name else {
+        return ("text.set".to_owned(), text);
+    };
+    let mut patch = serde_json::Map::new();
+    for key in ["text", "runs", "paragraphs"] {
+        if let Some(val) = text.get(key) {
+            patch.insert(key.to_owned(), val.clone());
+        }
+    }
+    if text.get("text").and_then(Json::as_str) == Some("") && text.get("runs").is_none() {
+        patch.insert("runs".to_owned(), Json::Null);
+    }
+    (
+        "object.patch_state".to_owned(),
+        json!({
+            "slide": slide,
+            "object": object,
+            "name": state_name,
+            "patch": Json::Object(patch),
+        }),
+    )
 }
 
 /// Apply `change` to what the text controls act on, as one undo step.
@@ -1141,7 +1194,7 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                     style: &parts.style,
                     runs: parts.runs.clone(),
                     paragraphs: parts.paragraphs,
-                    text: parts.text,
+                    text: parts.text.clone(),
                 };
                 if let Some(patch) = crate::state_text_route::patch_for(&(cmd, params), &view) {
                     steps.push((
@@ -1242,7 +1295,7 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
             | Change::NumberScheme(_)
             | Change::StartAt(_)
             | Change::Bullets(_) => {
-                let (first, end) = paragraph_range(target.scope, parts.text);
+                let (first, end) = paragraph_range(target.scope, &parts.text);
                 if target.scope != Scope::Whole {
                     params["start"] = json!(first);
                     params["end"] = json!(end.max(first + 1));
@@ -1291,28 +1344,7 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
         return editor.ui.properties.pending_caret_style.is_some();
     }
     if let Some((state_name, slide, object, text)) = dirty {
-        if let Some(state_name) = state_name {
-            let mut patch = serde_json::Map::new();
-            for key in ["text", "runs", "paragraphs"] {
-                if let Some(val) = text.get(key) {
-                    patch.insert(key.to_owned(), val.clone());
-                }
-            }
-            steps.insert(
-                0,
-                (
-                    "object.patch_state".to_owned(),
-                    json!({
-                        "slide": slide,
-                        "object": object,
-                        "name": state_name,
-                        "patch": Json::Object(patch),
-                    }),
-                ),
-            );
-        } else {
-            steps.insert(0, ("text.set".to_owned(), text));
-        }
+        steps.insert(0, dirty_flush_step(state_name, slide, object, text));
     }
     let done = editor.run_batch(&steps).is_some();
     if done && matches!(change, Change::Case(_)) {
@@ -1327,7 +1359,7 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                 state_name,
             )?;
             Some(if stored.runs.is_empty() {
-                stored.text.to_owned()
+                stored.text.into_owned()
             } else {
                 stored.runs.iter().map(|r| r.text.as_str()).collect()
             })

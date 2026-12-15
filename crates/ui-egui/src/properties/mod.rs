@@ -1579,7 +1579,10 @@ fn state_text_view<'a>(
         style: ctx.state.text_style.as_ref().unwrap_or(base_style),
         runs: crate::states::effective_state_runs(ctx.state, base_runs),
         paragraphs: ctx.state.paragraphs.as_deref().unwrap_or(base_paragraphs),
-        text: ctx.state.text.as_deref().unwrap_or(base_text),
+        text: match crate::states::state_plain_text(ctx.state) {
+            Some(t) => std::borrow::Cow::Owned(t),
+            None => std::borrow::Cow::Borrowed(base_text),
+        },
     }
 }
 
@@ -1611,8 +1614,8 @@ pub(super) fn route_text_set_to_state(
             && !new_text.is_empty()
         {
             let runs_plain: String = view.runs.iter().map(|r| r.text.as_str()).collect();
-            let updated_runs = if runs_plain == view.text {
-                coursecraft_course::apply_text_edit(&view.runs, view.text, new_text)
+            let updated_runs = if runs_plain == view.text.as_ref() {
+                coursecraft_course::apply_text_edit(&view.runs, &view.text, new_text)
             } else if let Some(first) = view.runs.first() {
                 let mut run = first.clone();
                 run.text = new_text.to_owned();
@@ -1625,7 +1628,7 @@ pub(super) fn route_text_set_to_state(
                 "runs".to_owned(),
                 serde_json::to_value(updated_runs).unwrap_or(Json::Null),
             );
-        } else {
+        } else if ctx.state.runs.as_deref() != Some(&[]) {
             patch.insert("runs".to_owned(), Json::Null);
         }
     }
@@ -5595,7 +5598,9 @@ fn show_object_properties(
                     &slide.id,
                     &obj.id,
                     &eff_style,
-                    &[],
+                    state_ctx_ref
+                        .and_then(|ctx| ctx.state.runs.as_deref())
+                        .unwrap_or(&[]),
                     eff_label,
                     "button",
                     &lists.font_families,

@@ -254,6 +254,10 @@ pub fn availability(
                     && crate::text_format::op_unsupported_on_button(op)
                 {
                     Err(tl!("Not available on buttons").to_owned())
+                } else if crate::text_format::editing_custom_state(editor)
+                    && crate::text_format::op_unsupported_in_state(op)
+                {
+                    Err(tl!(STATE).to_owned())
                 } else {
                     Ok(())
                 }

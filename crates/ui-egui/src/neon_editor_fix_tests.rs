@@ -88,7 +88,7 @@ fn n84_text_commands_route_into_the_edited_state() {
             style: &style,
             runs: std::borrow::Cow::Borrowed(hover.runs.as_deref().unwrap_or(&[])),
             paragraphs: hover.paragraphs.as_deref().unwrap_or(&[]),
-            text: &text,
+            text: std::borrow::Cow::Borrowed(&text),
         };
         let patch = patch_for(&action, &view).expect("routed");
         let ran = h.editor.run(

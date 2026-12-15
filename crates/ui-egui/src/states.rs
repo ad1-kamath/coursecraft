@@ -132,14 +132,15 @@ pub(crate) fn state_plain_text(state: &StateDef) -> Option<String> {
     state.text.clone()
 }
 
-/// Effective runs for a state, matching `coursecraft_render::compose::resolve_text_runs`:
-/// the state's own non-empty `runs`, else `state.text` styled with the first base run
-/// (clearing any link), else `base_runs`.
+/// Effective runs for a state, matching `coursecraft_render::compose::resolve_state_text_runs`:
+/// the state's own `runs` (including an explicit empty `Some(&[])`, which clears base
+/// runs so the text takes the box style), else `state.text` styled with the first base
+/// run (clearing any link), else `base_runs`.
 pub(crate) fn effective_state_runs<'a>(
     state: &'a StateDef,
     base_runs: &'a [coursecraft_course::TextRun],
 ) -> std::borrow::Cow<'a, [coursecraft_course::TextRun]> {
-    if let Some(runs) = state.runs.as_deref().filter(|r| !r.is_empty()) {
+    if let Some(runs) = state.runs.as_deref() {
         return std::borrow::Cow::Borrowed(runs);
     }
     if let Some(text) = state.text.as_deref() {

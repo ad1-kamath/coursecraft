@@ -17,14 +17,14 @@ pub(crate) struct StateTextView<'a> {
     pub style: &'a TextStyle,
     pub runs: std::borrow::Cow<'a, [TextRun]>,
     pub paragraphs: &'a [Paragraph],
-    pub text: &'a str,
+    pub text: std::borrow::Cow<'a, str>,
 }
 
 impl StateTextView<'_> {
     /// The runs that fit the text. Base runs do not fit a state that has its own text.
     fn fitting_runs(&self) -> &[TextRun] {
         let joined: String = self.runs.iter().map(|r| r.text.as_str()).collect();
-        if self.runs.is_empty() || joined == self.text {
+        if self.runs.is_empty() || joined == self.text.as_ref() {
             &self.runs
         } else {
             &[]
@@ -145,7 +145,7 @@ fn style_range_patch(params: &Json, view: &StateTextView<'_>) -> Json {
     );
     let runs = apply_style_to_range_with_base(
         view.fitting_runs(),
-        view.text,
+        &view.text,
         range,
         &run_patch(params),
         Some(view.style),
@@ -180,12 +180,12 @@ fn paragraph_patch(params: &Json, view: &StateTextView<'_>) -> Json {
 }
 
 fn paragraphs_patch(params: &Json, view: &StateTextView<'_>) -> Json {
-    let count = paragraph_count(view.text);
+    let count = paragraph_count(&view.text);
     let first = get_usize(params, "start").unwrap_or(0).min(count);
     let last = get_usize(params, "end")
         .unwrap_or(count)
         .clamp(first, count);
-    let mut paragraphs = coursecraft_course::text::paragraphs_for(view.text, view.paragraphs);
+    let mut paragraphs = coursecraft_course::text::paragraphs_for(&view.text, view.paragraphs);
     let edit: Json = params.clone();
     for paragraph in paragraphs.iter_mut().skip(first).take(last - first) {
         apply_paragraph_fields(paragraph, &edit);
@@ -249,7 +249,7 @@ fn link_patch(params: &Json, view: &StateTextView<'_>) -> Json {
     } else {
         (start.min(end), start.max(end))
     };
-    let runs = apply_link_to_range(view.fitting_runs(), view.text, range, link);
+    let runs = apply_link_to_range(view.fitting_runs(), &view.text, range, link);
     json!({ "runs": runs })
 }
 

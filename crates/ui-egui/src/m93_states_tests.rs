@@ -131,6 +131,27 @@ fn state_of<'a>(h: &'a TestHarness, obj_id: &str, name: &str) -> &'a StateDef {
         .expect("state exists")
 }
 
+fn composed_text_runs(
+    h: &TestHarness,
+    obj_id: &str,
+    state_name: &str,
+) -> Vec<coursecraft_render::ResolvedTextRun> {
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object(obj_id)
+        .unwrap()
+        .0;
+    let drawn = coursecraft_render::compose_object(obj, state_name).expect("composed object");
+    match drawn.visual {
+        coursecraft_render::Visual::Text { runs, .. } => runs,
+        _ => panic!("expected text visual"),
+    }
+}
+
 fn enter_state(h: &mut TestHarness, obj_id: &str, state_name: &str) {
     h.editor.selection.set_many([obj_id.to_owned()]);
     h.editor.ui.editing_state = Some(StateEditSession {
@@ -208,9 +229,18 @@ fn m93_t1_inline_edit_text_state_keeps_whole_and_partial_bold() {
             .kind,
         ObjectKind::Text { text, .. } if text == "Hello"
     ));
+    let drawn_runs = composed_text_runs(&h, "txt-whole", "hover");
+    assert_eq!(drawn_runs.len(), 1);
+    assert_eq!(drawn_runs[0].text, "Updated");
+    assert!(drawn_runs[0].bold);
+    assert!(drawn_runs[0].italic);
 
     // 2) Partial bold ("Hi **bold**" -> "Hi **bold!**") preserves non-bold + bold runs.
-    enter_state(&mut h, "txt-partial", "hover");
+    assert_partial_bold_inline_edit(&mut h);
+}
+
+fn assert_partial_bold_inline_edit(h: &mut TestHarness) {
+    enter_state(h, "txt-partial", "hover");
     crate::canvas::start_inline_edit(&mut h.editor, "txt-partial");
     if let Some(edit) = h.editor.ui.inline_edit.as_mut() {
         edit.buffer = "Hi bold!".to_owned();
@@ -218,13 +248,19 @@ fn m93_t1_inline_edit_text_state_keeps_whole_and_partial_bold() {
     crate::canvas::commit_inline_edit(&mut h.editor);
     h.idle_frame();
 
-    let st2 = state_of(&h, "txt-partial", "hover");
+    let st2 = state_of(h, "txt-partial", "hover");
     let runs2 = st2.runs.as_ref().expect("partial runs saved");
     assert_eq!(runs2.len(), 2);
     assert_eq!(runs2[0].text, "Hi ");
     assert_ne!(runs2[0].bold, Some(true));
     assert_eq!(runs2[1].text, "bold!");
     assert_eq!(runs2[1].bold, Some(true));
+    let drawn_runs2 = composed_text_runs(h, "txt-partial", "hover");
+    assert_eq!(drawn_runs2.len(), 2);
+    assert_eq!(drawn_runs2[0].text, "Hi ");
+    assert!(!drawn_runs2[0].bold);
+    assert_eq!(drawn_runs2[1].text, "bold!");
+    assert!(drawn_runs2[1].bold);
 }
 
 #[test]
@@ -391,4 +427,301 @@ fn m93_t1_toolbar_and_text_panel_show_state_formatting() {
             .kind,
         ObjectKind::Text { runs, .. } if runs[0].bold == Some(false)
     ));
+}
+
+#[test]
+fn m93_t1_toolbar_italic_underline_and_text_panel_routing() {
+    let mut h = TestHarness::new(course_for_t1());
+    h.editor.ui.ribbon.visible = true;
+    enter_state(&mut h, "txt-diff-rev", "hover");
+
+    // Italic and underline toggles reflect and mutate only the custom state.
+    assert_eq!(
+        text_format::state(&h.editor).and_then(|s| s.italic),
+        Some(false)
+    );
+    assert_eq!(
+        text_format::state(&h.editor).and_then(|s| s.underline),
+        Some(false)
+    );
+    assert!(text_format::apply(&mut h.editor, &Change::Italic));
+    assert!(text_format::apply(&mut h.editor, &Change::Underline));
+    h.idle_frame();
+    let st_iu = text_format::state(&h.editor).expect("state after italic+underline");
+    assert_eq!(st_iu.italic, Some(true));
+    assert_eq!(st_iu.underline, Some(true));
+    let ribbon_iu = h.editor.ui.ribbon.text.as_ref().expect("ribbon text state");
+    assert_eq!(ribbon_iu.italic, Some(true));
+    assert_eq!(ribbon_iu.underline, Some(true));
+    assert!(matches!(
+        &h.editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .object("txt-diff-rev")
+            .unwrap()
+            .0
+            .kind,
+        ObjectKind::Text { runs, .. } if runs[0].italic != Some(true) && runs[0].underline != Some(true)
+    ));
+
+    // Text panel renders the custom state and routes text-only `text.set` keeping runs.
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Text,
+        Some(crate::panels::Section::Font),
+    );
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text("Font").is_some(), "Text panel opened");
+
+    let hover_state = state_of(&h, "txt-diff-rev", "hover").clone();
+    let base_style = coursecraft_course::TextStyle::default();
+    let ctx = crate::properties::StateEditCtx {
+        slide_id: "s1",
+        object_id: "txt-diff-rev",
+        state_name: "hover",
+        state: &hover_state,
+    };
+    let view = crate::state_text_route::StateTextView {
+        style: &base_style,
+        runs: crate::states::effective_state_runs(&hover_state, &[]),
+        paragraphs: &[],
+        text: std::borrow::Cow::Owned(
+            crate::states::state_plain_text(&hover_state).unwrap_or_default(),
+        ),
+    };
+    let (cmd, params) = crate::properties::route_text_set_to_state(
+        (
+            "text.set",
+            serde_json::json!({ "slide": "s1", "object": "txt-diff-rev", "text": "Renamed" }),
+        ),
+        &ctx,
+        &view,
+    );
+    assert_eq!(cmd, "object.patch_state");
+    let routed_runs: Vec<coursecraft_course::TextRun> =
+        serde_json::from_value(params["patch"]["runs"].clone()).expect("runs kept on text.set");
+    assert_eq!(routed_runs.len(), 1);
+    assert_eq!(routed_runs[0].text, "Renamed");
+    assert_eq!(routed_runs[0].italic, Some(true));
+    assert_eq!(routed_runs[0].underline, Some(true));
+}
+
+#[test]
+fn m93_t1_state_toggle_bold_off_to_empty_runs_and_back_on() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-empty-runs",
+            "title": "Empty Runs",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "t1",
+                        "frame": { "x": 40.0, "y": 40.0, "w": 300.0, "h": 80.0 },
+                        "kind": {
+                            "type": "text",
+                            "text": "Hello",
+                            "style": { "font": "Inter", "size": 24.0, "bold": false, "color": "#111111" },
+                            "runs": [{ "text": "Hello", "bold": true }]
+                        },
+                        "states": [{ "name": "hover" }]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+    let mut h = TestHarness::new(course);
+    h.editor.ui.ribbon.visible = true;
+    enter_state(&mut h, "t1", "hover");
+
+    // Inherits bold from Normal's runs initially.
+    assert_eq!(
+        text_format::state(&h.editor).and_then(|s| s.bold),
+        Some(true)
+    );
+
+    // Turning Bold OFF strips redundant bold:false against style.bold==false -> state.runs == Some([]).
+    assert!(text_format::apply(&mut h.editor, &Change::Bold));
+    h.idle_frame();
+    assert_eq!(state_of(&h, "t1", "hover").runs.as_deref(), Some(&[][..]));
+    assert_eq!(
+        text_format::state(&h.editor).and_then(|s| s.bold),
+        Some(false)
+    );
+    assert_eq!(
+        h.editor.ui.ribbon.text.as_ref().ok().and_then(|s| s.bold),
+        Some(false)
+    );
+
+    // Turning Bold ON again works cleanly while Normal stays bold.
+    assert!(text_format::apply(&mut h.editor, &Change::Bold));
+    h.idle_frame();
+    assert_eq!(
+        text_format::state(&h.editor).and_then(|s| s.bold),
+        Some(true)
+    );
+    assert_eq!(
+        h.editor.ui.ribbon.text.as_ref().ok().and_then(|s| s.bold),
+        Some(true)
+    );
+    assert!(matches!(
+        &h.editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .object("t1")
+            .unwrap()
+            .0
+            .kind,
+        ObjectKind::Text { runs, .. } if runs[0].bold == Some(true)
+    ));
+}
+
+#[test]
+fn m93_t1_ribbon_disables_unsupported_text_ops_in_edit_state_mode() {
+    use crate::ribbon::spec::{Action, TextOp};
+
+    let mut h = TestHarness::new(course_for_t1());
+    h.editor.ui.ribbon.visible = true;
+    enter_state(&mut h, "txt-diff", "hover");
+
+    assert!(crate::ribbon::availability(&h.editor, Action::Text(TextOp::Bold), None).is_ok());
+    assert!(
+        crate::ribbon::availability(&h.editor, Action::Text(TextOp::TextStyles), None).is_err()
+    );
+    assert!(
+        crate::ribbon::availability(&h.editor, Action::Text(TextOp::ClearFormatting), None)
+            .is_err()
+    );
+    assert!(crate::ribbon::availability(&h.editor, Action::Text(TextOp::Case), None).is_err());
+}
+
+#[test]
+fn m93_t1_inline_edit_clear_state_text_clears_stale_runs() {
+    let mut h = TestHarness::new(course_for_t1());
+    enter_state(&mut h, "txt-diff-rev", "hover");
+
+    // Start from state with non-empty `state.runs`, clear buffer to "", and commit.
+    assert!(
+        state_of(&h, "txt-diff-rev", "hover")
+            .runs
+            .as_ref()
+            .is_some_and(|r| !r.is_empty())
+    );
+    crate::canvas::start_inline_edit(&mut h.editor, "txt-diff-rev");
+    let (edit_snap, style_snap) = {
+        let edit = h.editor.ui.inline_edit.as_ref().expect("inline edit");
+        let ObjectKind::Text { style, .. } = &h
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .object("txt-diff-rev")
+            .unwrap()
+            .0
+            .kind
+        else {
+            panic!("expected text");
+        };
+        (edit.clone(), style.clone())
+    };
+    crate::canvas::update_inline_edit_buffer(&mut h.editor, &edit_snap, &style_snap, "");
+    crate::canvas::commit_inline_edit(&mut h.editor);
+    h.idle_frame();
+
+    let st = state_of(&h, "txt-diff-rev", "hover");
+    assert_eq!(st.text.as_deref(), Some(""));
+    assert!(st.runs.as_ref().is_none_or(Vec::is_empty));
+    assert_eq!(crate::states::state_plain_text(st).as_deref(), Some(""));
+
+    // Also verify dirty flush in `text_format::apply` when inline buffer is emptied to "".
+    enter_state(&mut h, "txt-diff", "hover");
+    crate::canvas::start_inline_edit(&mut h.editor, "txt-diff");
+    let (edit_snap2, style_snap2) = {
+        let edit = h.editor.ui.inline_edit.as_ref().expect("inline edit");
+        let ObjectKind::Text { style, .. } = &h
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .object("txt-diff")
+            .unwrap()
+            .0
+            .kind
+        else {
+            panic!("expected text");
+        };
+        (edit.clone(), style.clone())
+    };
+    crate::canvas::update_inline_edit_buffer(&mut h.editor, &edit_snap2, &style_snap2, "");
+    assert!(text_format::apply(
+        &mut h.editor,
+        &Change::Align(coursecraft_course::Align::Center)
+    ));
+    h.idle_frame();
+
+    let st2 = state_of(&h, "txt-diff", "hover");
+    assert_eq!(st2.text.as_deref(), Some(""));
+    assert!(st2.runs.as_ref().is_none_or(Vec::is_empty));
+    assert_eq!(crate::states::state_plain_text(st2).as_deref(), Some(""));
+}
+
+#[test]
+fn m93_t1_state_with_runs_and_no_text_preserves_state_text_on_style_apply() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-runs-only",
+            "title": "Runs Only",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [{
+                        "id": "t1",
+                        "frame": { "x": 40.0, "y": 40.0, "w": 300.0, "h": 80.0 },
+                        "kind": {
+                            "type": "text",
+                            "text": "Hi",
+                            "style": { "font": "Inter", "size": 24.0, "color": "#111111" }
+                        },
+                        "states": [{
+                            "name": "hover",
+                            "runs": [{ "text": "Longer hover", "italic": true }]
+                        }]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+    let mut h = TestHarness::new(course);
+    enter_state(&mut h, "t1", "hover");
+
+    assert!(text_format::apply(&mut h.editor, &Change::Bold));
+    h.idle_frame();
+
+    let hover = state_of(&h, "t1", "hover");
+    let runs = hover.runs.as_ref().expect("hover runs preserved");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].text, "Longer hover");
+    assert_eq!(runs[0].italic, Some(true));
+    assert_eq!(runs[0].bold, Some(true));
 }

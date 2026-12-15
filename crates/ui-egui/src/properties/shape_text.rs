@@ -783,7 +783,7 @@ fn text_panel_sections(
                 style: &target.style,
                 runs: target.runs.clone(),
                 paragraphs: target.paragraphs,
-                text: &target.text,
+                text: target.text.clone(),
             };
             route_text_set_to_state(action, ctx, &view)
         }

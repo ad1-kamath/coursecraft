@@ -4288,7 +4288,7 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
         style: &coursecraft_course::TextStyle::default(),
         runs: std::borrow::Cow::Borrowed(&[]),
         paragraphs: &[],
-        text: "Hello",
+        text: std::borrow::Cow::Borrowed("Hello"),
     };
     let styled = crate::state_text_route::patch_for(
         &(

@@ -393,7 +393,7 @@ fn state_text_route_drops_line_height_and_bullet_fields_in_edit_state_mode() {
         style: &style,
         runs: std::borrow::Cow::Borrowed(&[]),
         paragraphs: &[],
-        text: "Item one",
+        text: std::borrow::Cow::Borrowed("Item one"),
     };
     let action = (
         "text.set_paragraphs",
