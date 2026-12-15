@@ -442,6 +442,8 @@ mod m88_t3_tests;
 #[cfg(test)]
 mod m90c_drag_preview_tests;
 #[cfg(test)]
+mod m95_t1_trigger_select_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
@@ -4911,6 +4913,17 @@ impl Editor {
         }
     }
 
+    /// Whether the triggers panel is on screen: the active bottom tab, or a panel of its own
+    /// (docked or floating) that was drawn last frame.
+    #[must_use]
+    pub(crate) fn triggers_visible(&self) -> bool {
+        if self.ui.dock.enabled {
+            self.ui.dock.rect(dock::Panel::Triggers).is_some()
+        } else {
+            !self.ui.dock.collapsed.bottom && self.ui.bottom_tab == BottomTab::Triggers
+        }
+    }
+
     /// The timeline's contents; its edits run as commands.
     pub(crate) fn timeline_body(&mut self, ui: &mut Ui) {
         let mut actions = Vec::new();
@@ -4995,6 +5008,7 @@ impl Editor {
         self.update_timeline_playback(ui);
 
         let mut requests = Vec::new();
+        triggers::handle_focused_keys(self, ui);
         self.handle_shortcuts(ui, &mut requests);
 
         // The layer eyes follow the slide even while the Slide Layers panel is closed, so a

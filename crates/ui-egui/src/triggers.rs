@@ -686,6 +686,48 @@ pub struct TriggersState {
     pub row_highlights: std::collections::HashMap<usize, RowHighlight>,
     /// The group header drawn highlighted in the last frame (Group by object).
     pub highlighted_header: Option<String>,
+    /// Selected trigger indices in the current owner's list.
+    pub selected_rows: std::collections::BTreeSet<usize>,
+    /// Anchor index for Shift+click and Shift+arrow range selection.
+    pub selection_anchor: Option<usize>,
+    /// Most recently focused or navigated trigger index.
+    pub selection_cursor: Option<usize>,
+    /// Owner key (`"{slide_id}/{layer_id}"`); clears selection when it changes.
+    pub selection_owner: String,
+    /// True while the Triggers list owns keyboard focus.
+    pub list_focused: bool,
+    /// Trigger indices in the visual order drawn on the last frame.
+    pub last_display_order: Vec<usize>,
+    /// Row rects from the last frame.
+    pub row_rects: std::collections::HashMap<usize, egui::Rect>,
+    /// Outer rect of the triggers scroll list from the last frame.
+    pub list_rect: Option<egui::Rect>,
+    /// Set when keyboard navigation moves `selection_cursor` so the row requests egui focus.
+    pub(crate) focus_cursor_row: bool,
+    /// Egui widget id of the currently focused trigger row, so `handle_focused_keys`
+    /// allows keys when a row has focus without stealing keys from text fields.
+    pub(crate) focused_row_id: Option<egui::Id>,
+}
+
+impl TriggersState {
+    /// Keep selection state valid for the current owner and trigger count.
+    pub(crate) fn sync_selection(&mut self, owner_key: &str, count: usize) {
+        if self.selection_owner != owner_key {
+            self.selection_owner = owner_key.to_owned();
+            self.selected_rows.clear();
+            self.selection_anchor = None;
+            self.selection_cursor = None;
+            self.list_focused = false;
+            self.focus_cursor_row = false;
+        }
+        self.selected_rows.retain(|&idx| idx < count);
+        if self.selection_anchor.is_some_and(|idx| idx >= count) {
+            self.selection_anchor = None;
+        }
+        if self.selection_cursor.is_some_and(|idx| idx >= count) {
+            self.selection_cursor = None;
+        }
+    }
 }
 
 /// How a trigger row relates to the selected object or interactive group.
@@ -2053,10 +2095,13 @@ pub fn show_triggers_tab(
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    let tab_rect = ui.max_rect();
     let slide_id = editor.selection.slide.clone();
     let selected_layer = editor.selection.layer.clone();
     let mut paste_clicked = false;
     let mut copy_clicked = false;
+    let mut copy_selected_clicked = false;
+    let mut delete_selected_clicked = false;
     let mut open_variables = false;
     {
         let crate::Editor {
@@ -2077,6 +2122,12 @@ pub fn show_triggers_tab(
             },
             None => &slide.triggers,
         };
+        let owner_key = format!("{}/{}", slide.id, selected_layer.as_deref().unwrap_or(""));
+        editor_ui
+            .triggers
+            .sync_selection(&owner_key, triggers.len());
+        editor_ui.triggers.row_rects.clear();
+        editor_ui.triggers.last_display_order.clear();
 
         let trigger_prefix =
             trigger_list_path_prefix(&session.course, &slide.id, selected_layer.as_deref());
@@ -2149,7 +2200,6 @@ pub fn show_triggers_tab(
 
         // The row the user last clicked keeps its actions visible. It is remembered per owner
         // (slide and layer) so switching slides starts clean.
-        let owner_key = format!("{}/{}", slide.id, selected_layer.as_deref().unwrap_or(""));
         let active_id = ui.make_persistent_id("triggers_active_row");
         let active_row: Option<usize> = ui.data(|d| {
             d.get_temp::<(String, usize)>(active_id)
@@ -2229,10 +2279,48 @@ pub fn show_triggers_tab(
                     &mut editor_ui.triggers.group_by_object,
                     tl!("Group by object"),
                 );
+
+                let sel_count = editor_ui.triggers.selected_rows.len();
+                if sel_count > 0 {
+                    ui.separator();
+                    let count_text = if sel_count == 1 {
+                        tl!("1 trigger selected").to_string()
+                    } else {
+                        craft_i18n::fmt(
+                            tl!("{n} triggers selected"),
+                            &[("n", &sel_count.to_string())],
+                        )
+                    };
+                    let count_resp = ui.label(
+                        coursecraft_render::small(count_text.clone()).color(p.text_secondary),
+                    );
+                    count_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Label, true, count_text.clone())
+                    });
+                    if sel_count > 1 {
+                        let form_open = editor_ui.trigger_form.is_some();
+                        if crate::quiet_button(ui, tl!("Copy"), crate::QuietTone::Secondary, true)
+                            .clicked()
+                        {
+                            copy_selected_clicked = true;
+                        }
+                        if crate::quiet_button(
+                            ui,
+                            tl!("Delete"),
+                            crate::QuietTone::Danger,
+                            !form_open,
+                        )
+                        .on_disabled_hover_text(tl!("Close the trigger editor first"))
+                        .clicked()
+                        {
+                            delete_selected_clicked = true;
+                        }
+                    }
+                }
             });
         }
 
-        ScrollArea::vertical()
+        let scroll_out = ScrollArea::vertical()
             .id_salt("triggers_list_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -2356,6 +2444,12 @@ pub fn show_triggers_tab(
                     editor_ui.triggers.last_scroll_key = scroll_key;
                 }
 
+                let display_order: Vec<usize> = groups
+                    .iter()
+                    .flat_map(|(_, rows)| rows.iter().map(|(idx, _, _)| *idx))
+                    .collect();
+                editor_ui.triggers.last_display_order = display_order.clone();
+
                 for (group_header, rows) in groups {
                     if let Some((header, selected)) = group_header {
                         ui.add_space(coursecraft_render::SPACE_SM);
@@ -2394,13 +2488,22 @@ pub fn show_triggers_tab(
                             ui.cursor().min,
                             egui::vec2(ui.available_width(), TRIGGER_ROW_HEIGHT),
                         );
+                        editor_ui.triggers.row_rects.insert(idx, row_rect);
                         // No row hover while a menu or popup covers the pointer.
                         let hovered = ui.ctx().pointer_hover_pos().is_some_and(|pos| {
                             ui.clip_rect().intersect(row_rect).contains(pos)
                                 && crate::widgets::pointer_reaches(ui, pos)
                         });
-                        let is_active = active_row == Some(idx);
-                        let show_actions = hovered || is_active;
+                        let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
+                        let is_active = if editor_ui.triggers.selected_rows.is_empty() {
+                            active_row == Some(idx)
+                        } else {
+                            is_selected
+                        };
+                        let show_actions = hovered
+                            || (is_active
+                                && (active_row == Some(idx)
+                                    || editor_ui.triggers.selected_rows.len() <= 1));
                         let interact_rect = if show_actions {
                             egui::Rect::from_min_max(
                                 row_rect.min,
@@ -2426,17 +2529,65 @@ pub fn show_triggers_tab(
                                 &[("n", &(idx + 1).to_string())],
                             )
                         };
+                        let sel_count = editor_ui.triggers.selected_rows.len();
+                        let a11y_label = if is_selected && sel_count > 1 {
+                            format!(
+                                "{row_label}, {}",
+                                craft_i18n::fmt(
+                                    tl!("{n} triggers selected"),
+                                    &[("n", &sel_count.to_string())],
+                                )
+                            )
+                        } else {
+                            row_label.clone()
+                        };
                         row_resp.widget_info(|| {
                             egui::WidgetInfo::selected(
                                 egui::Role::Button,
                                 true,
                                 is_active,
-                                row_label.clone(),
+                                a11y_label.clone(),
                             )
                         });
                         let row_resp = crate::widgets::with_pointer(row_resp, true);
+                        if row_resp.has_focus() {
+                            editor_ui.triggers.list_focused = true;
+                            editor_ui.triggers.focused_row_id = Some(row_resp.id);
+                        }
                         if row_resp.clicked() {
+                            editor_ui.triggers.list_focused = true;
                             new_active_row = Some(idx);
+                            let modifiers = ui.input(|i| i.modifiers);
+                            if modifiers.shift {
+                                let anchor = editor_ui.triggers.selection_anchor.unwrap_or(idx);
+                                if let (Some(a_pos), Some(b_pos)) = (
+                                    display_order.iter().position(|&i| i == anchor),
+                                    display_order.iter().position(|&i| i == idx),
+                                ) {
+                                    let lo = a_pos.min(b_pos);
+                                    let hi = a_pos.max(b_pos);
+                                    editor_ui.triggers.selected_rows =
+                                        display_order[lo..=hi].iter().copied().collect();
+                                } else {
+                                    editor_ui.triggers.selected_rows.clear();
+                                    editor_ui.triggers.selected_rows.insert(idx);
+                                }
+                                editor_ui.triggers.selection_anchor = Some(anchor);
+                                editor_ui.triggers.selection_cursor = Some(idx);
+                            } else if modifiers.command {
+                                if editor_ui.triggers.selected_rows.contains(&idx) {
+                                    editor_ui.triggers.selected_rows.remove(&idx);
+                                } else {
+                                    editor_ui.triggers.selected_rows.insert(idx);
+                                    editor_ui.triggers.selection_anchor = Some(idx);
+                                }
+                                editor_ui.triggers.selection_cursor = Some(idx);
+                            } else {
+                                editor_ui.triggers.selected_rows.clear();
+                                editor_ui.triggers.selected_rows.insert(idx);
+                                editor_ui.triggers.selection_anchor = Some(idx);
+                                editor_ui.triggers.selection_cursor = Some(idx);
+                            }
                         }
                         if row_resp.double_clicked() {
                             new_active_row = Some(idx);
@@ -2617,8 +2768,14 @@ pub fn show_triggers_tab(
                                                 ui.close();
                                             }
                                             if ui.button(tl!("Copy")).clicked() {
-                                                editor_ui.copied_triggers = vec![trig.clone()];
-                                                copy_clicked = true;
+                                                if editor_ui.triggers.selected_rows.contains(&idx)
+                                                    && editor_ui.triggers.selected_rows.len() > 1
+                                                {
+                                                    copy_selected_clicked = true;
+                                                } else {
+                                                    editor_ui.copied_triggers = vec![trig.clone()];
+                                                    copy_clicked = true;
+                                                }
                                                 ui.close();
                                             }
                                             let label = if trig.disabled {
@@ -2700,6 +2857,10 @@ pub fn show_triggers_tab(
                                             };
                                             actions.push(("trigger.move", params));
                                             new_active_row = Some(to);
+                                            editor_ui.triggers.selected_rows.clear();
+                                            editor_ui.triggers.selected_rows.insert(to);
+                                            editor_ui.triggers.selection_anchor = Some(to);
+                                            editor_ui.triggers.selection_cursor = Some(to);
                                         }
 
                                         // Move Up
@@ -2735,6 +2896,10 @@ pub fn show_triggers_tab(
                                             };
                                             actions.push(("trigger.move", params));
                                             new_active_row = Some(to);
+                                            editor_ui.triggers.selected_rows.clear();
+                                            editor_ui.triggers.selected_rows.insert(to);
+                                            editor_ui.triggers.selection_anchor = Some(to);
+                                            editor_ui.triggers.selection_cursor = Some(to);
                                         }
 
                                         // Edit
@@ -2758,6 +2923,12 @@ pub fn show_triggers_tab(
                                 );
                             });
                         });
+                        crate::widgets::paint_focus_ring(
+                            ui,
+                            row_rect.shrink(1.0),
+                            egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+                            &row_resp,
+                        );
                         if !warn_hovered {
                             row_resp.on_hover_text(&desc);
                         }
@@ -2766,6 +2937,14 @@ pub fn show_triggers_tab(
                     }
                 }
             });
+        editor_ui.triggers.list_rect = Some(scroll_out.inner_rect);
+        if ui.input(|i| i.pointer.primary_pressed())
+            && ui
+                .input(|i| i.pointer.interact_pos())
+                .is_some_and(|pos| !tab_rect.contains(pos))
+        {
+            editor_ui.triggers.list_focused = false;
+        }
 
         if let Some(idx) = new_active_row {
             ui.data_mut(|d| d.insert_temp(active_id, (owner_key, idx)));
@@ -2776,6 +2955,12 @@ pub fn show_triggers_tab(
     }
     if copy_clicked {
         editor.set_status(tl!("Copied"));
+    }
+    if copy_selected_clicked {
+        copy_selected_triggers(editor);
+    }
+    if delete_selected_clicked {
+        delete_selected_triggers(editor);
     }
     if open_variables {
         crate::panels::open_at(editor, crate::dock::Panel::Variables, None);
@@ -3008,6 +3193,231 @@ pub(crate) fn paste_triggers_from(
     if let Some(msg) = paste_status_message(pasted, rebound_targets.len(), skipped) {
         editor.set_status(msg);
     }
+}
+
+/// Copy all selected triggers in ascending index order into `copied_triggers`.
+pub(crate) fn copy_selected_triggers(editor: &mut crate::Editor) {
+    let copied: Vec<Trigger> = {
+        let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+            return;
+        };
+        let triggers: &[Trigger] = match &editor.selection.layer {
+            Some(lid) => slide.layer(lid).map_or(&[], |l| l.triggers.as_slice()),
+            None => slide.triggers.as_slice(),
+        };
+        editor
+            .ui
+            .triggers
+            .selected_rows
+            .iter()
+            .copied()
+            .filter_map(|idx| triggers.get(idx).cloned())
+            .collect()
+    };
+    if copied.is_empty() {
+        return;
+    }
+    let n = copied.len();
+    editor.ui.copied_triggers = copied;
+    if n == 1 {
+        editor.set_status(tl!("Copied"));
+    } else {
+        editor.set_status(craft_i18n::fmt(
+            tl!("Copied {n} triggers"),
+            &[("n", &n.to_string())],
+        ));
+    }
+}
+
+/// Delete all selected triggers in a single undo step.
+pub(crate) fn delete_selected_triggers(editor: &mut crate::Editor) -> bool {
+    if editor.ui.trigger_form.is_some() || editor.ui.triggers.selected_rows.is_empty() {
+        return false;
+    }
+    let slide_id = editor.selection.slide.clone();
+    let selected_layer = editor.selection.layer.clone();
+    let count = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .map(|s| match &selected_layer {
+            Some(lid) => s.layer(lid).map_or(0, |l| l.triggers.len()),
+            None => s.triggers.len(),
+        })
+        .unwrap_or(0);
+    let mut indices: Vec<usize> = editor
+        .ui
+        .triggers
+        .selected_rows
+        .iter()
+        .copied()
+        .filter(|&idx| idx < count)
+        .collect();
+    if indices.is_empty() {
+        editor.ui.triggers.selected_rows.clear();
+        return false;
+    }
+    indices.sort_unstable_by(|a, b| b.cmp(a));
+    let smallest_deleted = indices.last().copied().unwrap_or(0);
+    let steps: Vec<(String, Json)> = indices
+        .iter()
+        .map(|&idx| {
+            let params = match &selected_layer {
+                Some(lid) => serde_json::json!({
+                    "slide": slide_id,
+                    "layer": lid,
+                    "index": idx,
+                }),
+                None => serde_json::json!({
+                    "slide": slide_id,
+                    "index": idx,
+                }),
+            };
+            ("trigger.delete".to_owned(), params)
+        })
+        .collect();
+    if editor.run_batch(&steps).is_none() {
+        return false;
+    }
+    let new_count = count.saturating_sub(indices.len());
+    editor.ui.triggers.selected_rows.clear();
+    if new_count > 0 {
+        let next_idx = smallest_deleted.min(new_count - 1);
+        editor.ui.triggers.selected_rows.insert(next_idx);
+        editor.ui.triggers.selection_anchor = Some(next_idx);
+        editor.ui.triggers.selection_cursor = Some(next_idx);
+        editor.ui.triggers.focus_cursor_row = true;
+    } else {
+        editor.ui.triggers.selection_anchor = None;
+        editor.ui.triggers.selection_cursor = None;
+    }
+    editor.ui.triggers.list_focused = true;
+    true
+}
+
+/// Handle keyboard navigation, copy, and delete while the Triggers list owns focus.
+pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
+    let focused_is_row = editor.ui.triggers.focused_row_id.is_some()
+        && ui.memory(|m| m.focused()) == editor.ui.triggers.focused_row_id;
+    let text_input_active = ui.ctx().egui_wants_keyboard_input() && !focused_is_row;
+    if !editor.triggers_visible()
+        || !editor.ui.triggers.list_focused
+        || editor.modal_dialog_open()
+        || editor.ui.trigger_form.is_some()
+        || editor.preview.is_some()
+        || text_input_active
+        || editor.ui.inline_edit.is_some()
+    {
+        return;
+    }
+    let owner_key = format!(
+        "{}/{}",
+        editor.selection.slide,
+        editor.selection.layer.as_deref().unwrap_or("")
+    );
+    let count = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .map(|s| match &editor.selection.layer {
+            Some(lid) => s.layer(lid).map_or(0, |l| l.triggers.len()),
+            None => s.triggers.len(),
+        })
+        .unwrap_or(0);
+    editor.ui.triggers.sync_selection(&owner_key, count);
+
+    let del_pressed = !editor.ui.triggers.selected_rows.is_empty()
+        && ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+                || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+        });
+    if del_pressed {
+        delete_selected_triggers(editor);
+        return;
+    }
+
+    if !editor.ui.triggers.selected_rows.is_empty() {
+        let mut copied_event = false;
+        ui.input_mut(|i| {
+            i.events.retain(|event| {
+                if matches!(event, egui::Event::Copy) {
+                    copied_event = true;
+                    false
+                } else {
+                    true
+                }
+            });
+        });
+        if copied_event {
+            copy_selected_triggers(editor);
+            return;
+        }
+    }
+
+    if editor.ui.triggers.last_display_order.is_empty() {
+        return;
+    }
+    let (dir, shift) = ui.input_mut(|i| {
+        if i.consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowUp) {
+            (-1isize, true)
+        } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+            (-1isize, false)
+        } else if i.consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowDown) {
+            (1isize, true)
+        } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+            (1isize, false)
+        } else {
+            (0isize, false)
+        }
+    });
+    if dir == 0 {
+        return;
+    }
+    let order = &editor.ui.triggers.last_display_order;
+    let cur_pos = editor
+        .ui
+        .triggers
+        .selection_cursor
+        .and_then(|c| order.iter().position(|&idx| idx == c));
+    let next_pos = match cur_pos {
+        Some(p) => {
+            if dir < 0 {
+                p.saturating_sub(1)
+            } else {
+                (p + 1).min(order.len() - 1)
+            }
+        }
+        None => {
+            if dir < 0 {
+                order.len() - 1
+            } else {
+                0
+            }
+        }
+    };
+    let next_idx = order[next_pos];
+    if shift {
+        let anchor = editor
+            .ui
+            .triggers
+            .selection_anchor
+            .unwrap_or_else(|| cur_pos.map_or(next_idx, |p| order[p]));
+        let anchor_pos = order
+            .iter()
+            .position(|&idx| idx == anchor)
+            .unwrap_or(next_pos);
+        let lo = anchor_pos.min(next_pos);
+        let hi = anchor_pos.max(next_pos);
+        editor.ui.triggers.selected_rows = order[lo..=hi].iter().copied().collect();
+        editor.ui.triggers.selection_anchor = Some(anchor);
+        editor.ui.triggers.selection_cursor = Some(next_idx);
+    } else {
+        editor.ui.triggers.selected_rows.clear();
+        editor.ui.triggers.selected_rows.insert(next_idx);
+        editor.ui.triggers.selection_anchor = Some(next_idx);
+        editor.ui.triggers.selection_cursor = Some(next_idx);
+    }
+    editor.ui.triggers.focus_cursor_row = true;
 }
 
 /// Event object id for grouping and prioritizing triggers in the list, if any.
