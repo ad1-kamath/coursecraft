@@ -7,7 +7,7 @@ use serde_json::{Value as Json, json};
 
 use super::{
     MAX_DURATION_MS, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid, kind_prefix, layer_mut,
-    opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id,
+    obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id,
 };
 use crate::{EngineError, Result, Session};
 
@@ -61,6 +61,22 @@ pub(super) fn layer_add(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "id": id }))
 }
 
+/// `None` when absent (keep unchanged), `Some(None)` for `null` or a blank
+/// string (clear), and `Some(Some(value))` for a non-empty string.
+fn optional_nullable_id(
+    cmd: &str,
+    map: &serde_json::Map<String, Json>,
+    key: &str,
+) -> Result<Option<Option<String>>> {
+    match map.get(key) {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(Json::String(s)) if s.trim().is_empty() => Ok(Some(None)),
+        Some(Json::String(s)) => Ok(Some(Some(text(cmd, s.clone(), key)?))),
+        Some(_) => Err(bad(cmd, format!("`{key}`: expected string or null"))),
+    }
+}
+
 pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "layer.update";
     let was_valid = s.is_playable();
@@ -75,6 +91,10 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     let hide_when_timeline_ends: Option<bool> = opt(C, p, "hide_when_timeline_ends")?;
     let allow_seek: Option<SeekMode> = opt(C, p, "allow_seek")?;
     let revisit: Option<RevisitMode> = opt(C, p, "revisit")?;
+    let presentation: Option<LayerPresentation> = opt(C, p, "presentation")?;
+    let map = obj(C, p)?;
+    let dialog_label = optional_nullable_id(C, map, "dialog_label")?;
+    let dialog_description = optional_nullable_id(C, map, "dialog_description")?;
 
     let slide = slide_mut(s, &sid)?;
     let layer = layer_mut(slide, &lid)?;
@@ -111,6 +131,15 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(v) = revisit {
         layer.revisit = v;
+    }
+    if let Some(v) = presentation {
+        layer.presentation = v;
+    }
+    if let Some(v) = dialog_label {
+        layer.dialog_label = v;
+    }
+    if let Some(v) = dialog_description {
+        layer.dialog_description = v;
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -335,6 +364,12 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     copy.triggers = kept;
+    copy.dialog_label = copy
+        .dialog_label
+        .and_then(|id| copied_map.get(&id).cloned());
+    copy.dialog_description = copy
+        .dialog_description
+        .and_then(|id| copied_map.get(&id).cloned());
     let new_id = layer_map
         .get(&lid)
         .cloned()
