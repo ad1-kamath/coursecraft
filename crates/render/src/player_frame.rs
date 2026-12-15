@@ -819,7 +819,6 @@ impl PlayerFrame {
         // Whether a lightbox was already open before this frame's focus update,
         // which itself notes an opening lightbox.
         let lightbox_was_open = self.focus.lightbox_open();
-        let prev_dialog = self.focus.active_dialog().map(str::to_owned);
         // Once the course has ended the card covers the slide and the strip is
         // hidden, so there is nothing left to focus.
         if !self.ended && !gated {
@@ -1026,7 +1025,8 @@ impl PlayerFrame {
             self.focus.remember_lightbox_opener(opener);
         }
         if let Some(new_id) = player.active_dialog_layer_id()
-            && prev_dialog.as_deref() != Some(new_id)
+            && !self.focus.keyboard_mode()
+            && self.focus.dialog_opened_this_frame() == Some(new_id)
         {
             let opener = view
                 .last_clicked_object()
@@ -1036,7 +1036,8 @@ impl PlayerFrame {
         // Close button above the box, then the focus ring on top of it.
         self.last_lightbox_close = close_rect;
         if let Some(rect) = close_rect {
-            let clicked = draw_lightbox_close(ui, player, rect, &self.focus);
+            let clicked =
+                draw_lightbox_close(ui, player, rect, &self.focus, !player.dialog_layer_open());
             if clicked {
                 inputs.push(Input::CloseLightbox);
             }
@@ -1457,8 +1458,12 @@ impl PlayerFrame {
                 }];
             }
             ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::M);
-                i.consume_key(egui::Modifiers::NONE, egui::Key::C);
+                if !player.has_key_trigger("m") {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::M);
+                }
+                if !player.has_key_trigger("c") {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::C);
+                }
             });
             return Vec::new();
         }
@@ -3326,21 +3331,46 @@ fn draw_lightbox_close(
     player: &Player<'_>,
     rect: Rect,
     focus: &crate::focus::FocusManager,
+    enabled: bool,
 ) -> bool {
     if !valid_rect(rect) {
         return false;
     }
     let (bar, text, accent) = bar_colors(player);
     let resp = ui
-        .interact(rect, strip_id("close-lightbox"), Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .interact(
+            rect,
+            strip_id("close-lightbox"),
+            if enabled {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        )
         .on_hover_text(player.course().chrome_string("closeLightbox"));
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
     let painter = ui.painter();
     let radius = rect.width().min(rect.height()) * 0.5;
-    let fill = if resp.hovered() { text } else { bar };
-    let icon_color = if resp.hovered() { bar } else { text };
+    let hovered = enabled && resp.hovered();
+    let fill = if hovered { text } else { bar };
+    let stroke_color = if enabled {
+        text
+    } else {
+        Color32::from_rgba_unmultiplied(text.r(), text.g(), text.b(), 0x55)
+    };
+    let icon_color = if !enabled {
+        stroke_color
+    } else if hovered {
+        bar
+    } else {
+        text
+    };
     painter.circle_filled(rect.center(), radius, fill);
-    painter.circle_stroke(rect.center(), radius, Stroke::new(1.0, text));
+    painter.circle_stroke(rect.center(), radius, Stroke::new(1.0, stroke_color));
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -3355,7 +3385,7 @@ fn draw_lightbox_close(
         accent,
         bar,
     );
-    if resp.clicked() {
+    if enabled && resp.clicked() {
         resp.request_focus();
         true
     } else {

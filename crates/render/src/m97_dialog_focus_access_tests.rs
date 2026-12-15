@@ -104,8 +104,9 @@ fn dialog_button_course() -> Course {
         "title": "One",
         "duration_ms": 10000,
         "objects": [
-            button("base_btn", 20.0, 20.0),
-            button("base_other", 20.0, 80.0)
+            button("base_first", 20.0, 20.0),
+            button("base_btn", 20.0, 80.0),
+            button("base_other", 20.0, 140.0)
         ],
         "layers": [{
             "id": "dlg",
@@ -270,14 +271,20 @@ fn m97_t1_stacked_dialogs_focus_handoff_and_return() {
         "id": "s1",
         "title": "One",
         "duration_ms": 10000,
-        "objects": [button("base_btn", 20.0, 20.0)],
+        "objects": [
+            button("base_first", 20.0, 20.0),
+            button("base_btn", 20.0, 80.0)
+        ],
         "layers": [
             {
                 "id": "dlg1",
                 "name": "First dialog",
                 "presentation": "dialog",
                 "hide_other_layers": false,
-                "objects": [button("d1_btn", 400.0, 20.0)]
+                "objects": [
+                    button("d1_first", 400.0, 20.0),
+                    button("d1_btn", 400.0, 80.0)
+                ]
             },
             {
                 "id": "dlg2",
@@ -307,8 +314,17 @@ fn m97_t1_stacked_dialogs_focus_handoff_and_return() {
     });
     let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
     assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
-    assert_eq!(focus.focused(), Some(&FocusTarget::Object("d1_btn".into())));
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("d1_first".into()))
+    );
 
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("d1_btn".into()),
+    );
     player.handle(&Input::Click {
         object: "d1_btn".into(),
     });
@@ -773,4 +789,280 @@ fn m97_t1_access_tree_invalid_dialog_ids_fall_back_to_layer_name() {
     assert_eq!(dialog.labelled_by, None);
     assert_eq!(dialog.described_by, None);
     assert_eq!(dialog.key, "dialog:layer:s1:dlg");
+}
+
+fn apply_inputs(player: &mut Player<'_>, inputs: &[Input]) {
+    for input in inputs {
+        player.handle(input);
+    }
+}
+
+#[test]
+fn m97_t1_stacked_dialogs_pointer_and_keyboard_return_to_non_first_openers() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [
+            button("base_first", 40.0, 40.0),
+            button("open_dlg1", 40.0, 140.0)
+        ],
+        "layers": [
+            {
+                "id": "dlg1",
+                "name": "First dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [
+                    button("d1_first", 360.0, 40.0),
+                    button("open_dlg2", 360.0, 140.0)
+                ]
+            },
+            {
+                "id": "dlg2",
+                "name": "Second dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [button("d2_btn", 640.0, 40.0)]
+            }
+        ],
+        "triggers": [
+            click_shows("open_dlg1", "dlg1"),
+            click_shows("open_dlg2", "dlg2")
+        ]
+    }]));
+    let mut player = started(&course);
+    let mut harness = Harness::new(1280.0, 720.0);
+    for _ in 0..2 {
+        let out = harness.run(&player, Vec::new());
+        apply_inputs(&mut player, &out.inputs);
+    }
+    let t = harness.view.last_transform().expect("transform");
+
+    // 1. Pointer-click open_dlg1 -> dlg1 -> pointer-click open_dlg2 -> dlg2.
+    let out = harness.run(&player, click(t.to_screen_pos(pos2(90.0, 160.0))));
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("d1_first".into()))
+    );
+
+    let out = harness.run(&player, click(t.to_screen_pos(pos2(410.0, 160.0))));
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg2"));
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("d2_btn".into()))
+    );
+
+    // Escape closes dlg2 and returns focus to open_dlg2 (not d1_first),
+    // without overwriting dlg1's saved base opener.
+    let out = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("open_dlg2".into())),
+        "closing dlg2 returns focus to open_dlg2"
+    );
+
+    // Second Escape closes dlg1 and returns focus to open_dlg1 (not base_first).
+    let out = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), None);
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("open_dlg1".into())),
+        "closing dlg1 returns focus to open_dlg1"
+    );
+
+    // 2. Pointer-click base_first, then Tab to open_dlg1 and press Enter to open dlg1.
+    let out = harness.run(&player, click(t.to_screen_pos(pos2(90.0, 60.0))));
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(harness.view.last_clicked_object(), Some("base_first"));
+    // First Tab reveals the ring on open_dlg1 (already focused), or step until open_dlg1.
+    let _ = harness.run(&player, vec![key_event(Key::Tab, Modifiers::NONE)]);
+    for _ in 0..8 {
+        if harness.frame.focus().focused() == Some(&FocusTarget::Object("open_dlg1".into())) {
+            break;
+        }
+        let _ = harness.run(&player, vec![key_event(Key::Tab, Modifiers::NONE)]);
+    }
+    assert!(harness.frame.focus().keyboard_mode());
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("open_dlg1".into()))
+    );
+
+    let out = harness.run(&player, vec![key_event(Key::Enter, Modifiers::NONE)]);
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("d1_first".into()))
+    );
+
+    let out = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(player.active_dialog_layer_id(), None);
+    let out = harness.run(&player, Vec::new());
+    apply_inputs(&mut player, &out.inputs);
+    assert_eq!(
+        harness.frame.focus().focused(),
+        Some(&FocusTarget::Object("open_dlg1".into())),
+        "keyboard-opened dialog returns to open_dlg1, not stale pointer click base_first"
+    );
+}
+
+#[test]
+fn m97_t1_lightbox_close_disabled_while_dialog_layer_open() {
+    let course = course(json!([
+        {
+            "id": "s1",
+            "title": "Main",
+            "duration_ms": 10000,
+            "objects": [button("open_lb", 40.0, 40.0)],
+            "triggers": [{
+                "when": { "event": "click", "object": "open_lb" },
+                "action": { "action": "lightbox_slide", "slide": "lb" }
+            }]
+        },
+        {
+            "id": "lb",
+            "title": "Lightbox",
+            "duration_ms": 10000,
+            "objects": [button("lb_btn", 40.0, 40.0)],
+            "layers": [{
+                "id": "lb_dlg",
+                "name": "Lightbox dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [button("lb_dlg_btn", 240.0, 40.0)]
+            }],
+            "triggers": [show_on_start("lb_dlg")]
+        }
+    ]));
+    let mut player = started(&course);
+    player.handle(&Input::Click {
+        object: "open_lb".into(),
+    });
+    assert!(player.lightbox_open());
+    assert_eq!(player.active_dialog_layer_id(), Some("lb_dlg"));
+
+    let mut harness = Harness::new(1280.0, 720.0);
+    for _ in 0..2 {
+        let _ = harness.run(&player, Vec::new());
+    }
+
+    let close_pos = chrome_center(&harness, &ChromeButton::CloseLightbox);
+    let out = harness.run(&player, click(close_pos));
+    assert!(
+        out.inputs.is_empty(),
+        "CloseLightbox must be disabled while a dialog layer is open: {:?}",
+        out.inputs
+    );
+    assert!(player.lightbox_open());
+
+    let out = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut player, &out.inputs);
+    assert!(!player.dialog_layer_open());
+    assert!(player.lightbox_open());
+
+    let _ = harness.run(&player, Vec::new());
+    let close_pos = chrome_center(&harness, &ChromeButton::CloseLightbox);
+    let out = harness.run(&player, click(close_pos));
+    assert!(
+        out.inputs.contains(&Input::CloseLightbox),
+        "CloseLightbox works again once the dialog closes: {:?}",
+        out.inputs
+    );
+}
+
+#[test]
+fn m97_t1_dialog_key_trigger_for_m_and_c_fires_without_opening_chrome() {
+    let course = course(json!([
+        {
+            "id": "s1",
+            "title": "One",
+            "duration_ms": 10000,
+            "objects": [{
+                "id": "audio1",
+                "name": "Audio",
+                "kind": {
+                    "type": "audio",
+                    "src": "a.wav",
+                    "autoplay": false,
+                    "captions": "a.vtt"
+                },
+                "frame": { "x": 0.0, "y": 0.0, "w": 48.0, "h": 48.0 }
+            }],
+            "layers": [{
+                "id": "dlg",
+                "name": "Dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [text("dlg_text", "Press M or C", 400.0, 100.0)],
+                "triggers": [
+                    {
+                        "when": { "event": "key_pressed", "key": "m" },
+                        "action": { "action": "hide_layer", "layer": "dlg" }
+                    },
+                    {
+                        "when": { "event": "key_pressed", "key": "c" },
+                        "action": { "action": "hide_layer", "layer": "dlg" }
+                    }
+                ]
+            }],
+            "triggers": [show_on_start("dlg")]
+        },
+        {
+            "id": "s2",
+            "title": "Two",
+            "duration_ms": 10000,
+            "objects": []
+        }
+    ]));
+    let mut player = started(&course);
+    assert!(player.dialog_layer_open());
+
+    let mut harness = Harness::new(1280.0, 720.0);
+    for _ in 0..2 {
+        let _ = harness.run(&player, Vec::new());
+    }
+
+    let out = harness.run(&player, vec![key_event(Key::M, Modifiers::NONE)]);
+    assert!(
+        out.inputs.contains(&Input::KeyPressed { key: "m".into() }),
+        "M key_pressed trigger on dialog must fire: {:?}",
+        out.inputs
+    );
+    assert!(
+        !harness.frame.drawer_open(),
+        "M must not open the outline drawer while a dialog is open"
+    );
+
+    let out = harness.run(&player, vec![key_event(Key::C, Modifiers::NONE)]);
+    assert!(
+        out.inputs.contains(&Input::KeyPressed { key: "c".into() }),
+        "C key_pressed trigger on dialog must fire: {:?}",
+        out.inputs
+    );
+    assert!(
+        !harness.frame.captions_on(),
+        "C must not toggle captions while a dialog is open"
+    );
+
+    apply_inputs(&mut player, &out.inputs);
+    assert!(!player.dialog_layer_open());
 }

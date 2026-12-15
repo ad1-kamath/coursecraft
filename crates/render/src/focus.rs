@@ -973,6 +973,8 @@ pub struct FocusManager {
     /// An opener remembered between the frame that saw a new dialog and the
     /// next rebuild.
     pending_dialog_opener: Option<(String, FocusTarget)>,
+    /// Dialog layer id that newly opened during the most recent rebuild.
+    opened_dialog_this_frame: Option<String>,
     /// Whether a picture was enlarged on the last rebuild.
     zoom_open: bool,
     /// The picture focus returns to when the enlarged view closes.
@@ -1069,6 +1071,12 @@ impl FocusManager {
     #[must_use]
     pub fn active_dialog(&self) -> Option<&str> {
         self.active_dialog.as_deref()
+    }
+
+    /// The dialog layer id that newly opened on the most recent rebuild, if any.
+    #[must_use]
+    pub fn dialog_opened_this_frame(&self) -> Option<&str> {
+        self.opened_dialog_this_frame.as_deref()
     }
 
     /// Remember what to focus again when `dialog_id` closes. The player frame
@@ -1639,6 +1647,7 @@ impl FocusManager {
         show_menu: bool,
         drawer_open: bool,
     ) -> bool {
+        self.opened_dialog_this_frame = None;
         let slide_id = player.current_slide().map(|s| s.id.clone());
         let layers = player.state().visible_layers.clone();
         let lightbox = player.lightbox_open();
@@ -1767,6 +1776,7 @@ impl FocusManager {
                         .map(|(_, target)| target)
                         .or_else(|| self.focused.clone());
                     self.dialog_returns.push((new_id.clone(), opener));
+                    self.opened_dialog_this_frame = Some(new_id.clone());
                     self.focused = new_list.first().cloned();
                 } else {
                     self.focused = closed_return
