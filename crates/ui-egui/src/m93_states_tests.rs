@@ -2920,3 +2920,41 @@ fn m93_t4_preview_and_canvas_agree_on_state_frame_and_text_formatting() {
     assert_eq!(p_runs, c_runs);
     assert_eq!(v_runs, c_runs);
 }
+
+#[test]
+fn m93_states_inline_edit_uses_hover_position_and_wrap_width() {
+    let mut course = course_for_t1();
+    let object = &mut course.scenes[0].slides[0].objects[0];
+    object.frame = coursecraft_course::Rect {
+        x: 100.0,
+        y: 100.0,
+        w: 300.0,
+        h: 60.0,
+    };
+    object.states[0].frame = Some(coursecraft_course::Rect {
+        x: 600.0,
+        y: 400.0,
+        w: 150.0,
+        h: 60.0,
+    });
+    let mut h = TestHarness::new(course);
+    enter_state(&mut h, "txt-whole", "hover");
+    crate::canvas::start_inline_edit(&mut h.editor, "txt-whole");
+    let edit = h.editor.ui.inline_edit.as_ref().unwrap();
+    let object = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("txt-whole")
+        .unwrap()
+        .0;
+    assert_eq!(
+        crate::canvas::inline_edit_slide_rect(object, edit),
+        Some(egui::Rect::from_min_size(
+            egui::pos2(600.0, 400.0),
+            egui::vec2(150.0, 60.0)
+        ))
+    );
+}

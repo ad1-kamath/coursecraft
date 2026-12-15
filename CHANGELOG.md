@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+
+- When you edit text in a state, the text box appears at that state's position and wraps at its width.
+
 ## 0.14.0
 
 A release about object states, groups and dialogs. Buttons now come with their states ready to go, editing a state is easier, and a slide layer can open as a real dialog. Built in three milestones (M93, M96 and M97). Most of it came from following beginner tutorials step by step and fixing what got in the way.

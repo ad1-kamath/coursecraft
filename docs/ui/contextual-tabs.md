@@ -43,7 +43,7 @@ Modes replace the tab strip:
 | Feedback layouts | File, **Feedback Layouts**, Home, Insert, View, Help |
 | Question form view | File, **Question**, Slides, Help |
 | Preview | File, **Preview** |
-| Edit state (canvas state editing, M29, M93) | the normal strip; `Edit state` / `Done` toggle sits at the start of the States panel header (works on `Normal` too, and clicking or adding states switches in place), while the canvas banner keeps `Done editing` |
+| Edit state (canvas state editing, M29, M93) | the normal strip; `Edit state` / `Done` toggle sits at the start of the States panel header (works on `Normal` too, and clicking or adding states switches in place), while the canvas banner keeps `Done editing`. Inline text editing uses the active state's position and width |
 
 ## Drawing Tools › Format
 

@@ -2236,6 +2236,10 @@ pub(crate) fn inline_edit_slide_rect(
             _ => world_rect,
         });
     }
+    let frame = edit
+        .state_name
+        .as_deref()
+        .map_or(object.frame, |name| object.resolved_frame(name));
     Some(match (&object.kind, edit.cell) {
         (coursecraft_course::ObjectKind::Table { .. }, Some((row, column))) => {
             table_cell_slide_rect(object, row, column)?.shrink(6.0)
@@ -2244,13 +2248,10 @@ pub(crate) fn inline_edit_slide_rect(
             if coursecraft_course::shape_allows_text(*shape) =>
         {
             let (x, y, w, h) =
-                coursecraft_render::shape_text_rect(*shape, object.frame.w, object.frame.h, adjust);
-            Rect::from_min_size(pos2(object.frame.x + x, object.frame.y + y), vec2(w, h))
+                coursecraft_render::shape_text_rect(*shape, frame.w, frame.h, adjust);
+            Rect::from_min_size(pos2(frame.x + x, frame.y + y), vec2(w, h))
         }
-        _ => Rect::from_min_size(
-            pos2(object.frame.x, object.frame.y),
-            vec2(object.frame.w, object.frame.h),
-        ),
+        _ => Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h)),
     })
 }
 
