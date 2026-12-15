@@ -679,6 +679,10 @@ pub struct TriggersState {
     pub filter: String,
     /// When true, group triggers under their event object's name.
     pub group_by_object: bool,
+    /// When true, group triggers that share the same event under one header.
+    pub group_by_event: bool,
+    /// Event group headers drawn in the last frame when `group_by_event` is active.
+    pub last_event_headers: Vec<String>,
     /// Selection key (slide, layer, target) the list last scrolled to. Set only
     /// when the panel is drawn, so a hidden panel never scrolls.
     pub last_scroll_key: Option<String>,
@@ -2541,6 +2545,7 @@ pub fn show_triggers_tab(
         editor_ui.triggers.row_rects.clear();
         editor_ui.triggers.row_ids.clear();
         editor_ui.triggers.last_display_order.clear();
+        editor_ui.triggers.last_event_headers.clear();
         editor_ui.triggers.inline_token_rects.clear();
         if editor_ui.trigger_form.is_some() {
             editor_ui.triggers.inline_picker = None;
@@ -2689,7 +2694,7 @@ pub fn show_triggers_tab(
         let mut visible: Vec<TriggerRow<'_>> = Vec::new();
         if !triggers.is_empty() {
             ui.horizontal(|ui| {
-                let filter_w = (ui.available_width() - 180.0).clamp(140.0, 220.0);
+                let filter_w = (ui.available_width() - 280.0).clamp(110.0, 220.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
                         .hint_text(tl!("Filter triggers…"))
@@ -2705,10 +2710,26 @@ pub fn show_triggers_tab(
                 {
                     editor_ui.triggers.filter.clear();
                 }
-                ui.checkbox(
-                    &mut editor_ui.triggers.group_by_object,
-                    tl!("Group by object"),
-                );
+                if ui
+                    .checkbox(
+                        &mut editor_ui.triggers.group_by_object,
+                        tl!("Group by object"),
+                    )
+                    .changed()
+                    && editor_ui.triggers.group_by_object
+                {
+                    editor_ui.triggers.group_by_event = false;
+                }
+                if ui
+                    .checkbox(
+                        &mut editor_ui.triggers.group_by_event,
+                        tl!("Group by event"),
+                    )
+                    .changed()
+                    && editor_ui.triggers.group_by_event
+                {
+                    editor_ui.triggers.group_by_object = false;
+                }
 
                 let filter_lower = editor_ui.triggers.filter.trim().to_ascii_lowercase();
                 visible = triggers
@@ -2860,6 +2881,32 @@ pub fn show_triggers_tab(
                                 (Some((label, selected)), rows)
                             })
                             .collect()
+                    } else if editor_ui.triggers.group_by_event {
+                        let mut grouped: Vec<(
+                            &coursecraft_course::Event,
+                            String,
+                            Vec<TriggerRow<'_>>,
+                        )> = Vec::new();
+                        for item in visible {
+                            if let Some(existing) =
+                                grouped.iter_mut().find(|(ev, _, _)| *ev == &item.1.when)
+                            {
+                                existing.2.push(item);
+                            } else {
+                                let desc = describe_event(&item.1.when, slide);
+                                let label =
+                                    craft_i18n::fmt(tl!("When {event}"), &[("event", &desc)]);
+                                grouped.push((&item.1.when, label, vec![item]));
+                            }
+                        }
+                        grouped
+                            .into_iter()
+                            .map(|(ev, label, rows)| {
+                                let selected = active_target.is_some()
+                                    && event_object_id(ev).map(str::to_owned) == active_target;
+                                (Some((label, selected)), rows)
+                            })
+                            .collect()
                     } else {
                         vec![(None, visible)]
                     };
@@ -2904,6 +2951,10 @@ pub fn show_triggers_tab(
 
                 for (group_header, rows) in groups {
                     if let Some((header, selected)) = group_header {
+                        if !editor_ui.triggers.group_by_object && editor_ui.triggers.group_by_event
+                        {
+                            editor_ui.triggers.last_event_headers.push(header.clone());
+                        }
                         ui.add_space(coursecraft_render::SPACE_SM);
                         let header_text = coursecraft_render::caption(header.clone())
                             .color(if selected { p.accent } else { p.text_secondary })

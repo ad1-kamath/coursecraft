@@ -449,6 +449,8 @@ mod m95_t2_trigger_drag_tests;
 #[cfg(test)]
 mod m95_t3_trigger_inline_tests;
 #[cfg(test)]
+mod m95_t4_trigger_group_event_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
