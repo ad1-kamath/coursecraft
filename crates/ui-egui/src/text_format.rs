@@ -183,19 +183,84 @@ pub(crate) fn read_target_text(
     Some((plain, p.runs.to_vec(), p.paragraphs.to_vec()))
 }
 
+/// Active custom state name being edited for `(slide, object)`, if any (excludes
+/// `Normal` and `StateExtra` sub-elements).
+fn active_state_name<'a>(editor: &'a Editor, slide: &str, object: &str) -> Option<&'a str> {
+    let st = editor.ui.editing_state.as_ref()?;
+    if st.slide_id != slide || st.object_id != object || st.selected_extra.is_some() {
+        return None;
+    }
+    let (obj, _) = editor.session.course.slide(slide)?.object(object)?;
+    obj.states
+        .iter()
+        .find(|s| s.name == st.state_name)
+        .map(|s| s.name.as_str())
+}
+
 /// What the text controls act on, or why they can't act.
 pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
     if editor.ui.story_view {
         return Err("Open a slide first");
     }
     if let Some(st) = &editor.ui.editing_state {
-        let is_button = editor
+        let obj = editor
             .session
             .course
             .slide(&st.slide_id)
             .and_then(|s| s.object(&st.object_id))
-            .is_some_and(|(o, _)| matches!(o.kind, ObjectKind::Button { .. }));
-        return Err(if is_button { BUTTON_STATE } else { IN_STATE });
+            .map(|(o, _)| o);
+        if obj.is_some_and(|o| matches!(o.kind, ObjectKind::Button { .. })) {
+            return Err(BUTTON_STATE);
+        }
+        if st.selected_extra.is_some() {
+            return Err(IN_STATE);
+        }
+        if let Some(edit) = &editor.ui.inline_edit
+            && edit.slide == st.slide_id
+            && edit.object == st.object_id
+            && edit.state_name.as_deref() == Some(st.state_name.as_str())
+            && edit.extra_id.is_none()
+        {
+            if edit.is_button {
+                return Err(BUTTON_STATE);
+            }
+            let scope = match &editor.ui.inline_edit_selection {
+                Some((slide, object, range, caret))
+                    if *slide == edit.slide && *object == edit.object =>
+                {
+                    match range {
+                        Some((a, b)) if a != b => Scope::Range(*a.min(b), *a.max(b)),
+                        _ => Scope::Caret(*caret),
+                    }
+                }
+                _ => Scope::Caret(edit.buffer.chars().count()),
+            };
+            return Ok(vec![Target {
+                slide: edit.slide.clone(),
+                object: edit.object.clone(),
+                cell: edit.cell,
+                scope,
+            }]);
+        }
+        let state_name = active_state_name(editor, &st.slide_id, &st.object_id);
+        return if stored_text(
+            &editor.session.course,
+            &st.slide_id,
+            &st.object_id,
+            None,
+            state_name,
+        )
+        .is_some()
+        {
+            Ok(vec![Target {
+                slide: st.slide_id.clone(),
+                object: st.object_id.clone(),
+                cell: None,
+                scope: Scope::Whole,
+            }])
+        } else {
+            Err(NO_TEXT)
+        };
     }
     if let Some(edit) = &editor.ui.inline_edit {
         if edit.state_name.is_some() || edit.extra_id.is_some() {
@@ -237,7 +302,7 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
         .selection
         .ids()
         .into_iter()
-        .filter(|id| stored_text(course, slide, id, None).is_some())
+        .filter(|id| stored_text(course, slide, id, None, None).is_some())
         .map(|object| Target {
             slide: slide.clone(),
             object,
@@ -258,7 +323,7 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
 /// frame, so it must not deep-copy the text.
 struct Parts<'a> {
     style: std::borrow::Cow<'a, TextStyle>,
-    runs: &'a [TextRun],
+    runs: std::borrow::Cow<'a, [TextRun]>,
     text: &'a str,
     paragraphs: &'a [Paragraph],
 }
@@ -268,10 +333,12 @@ fn stored_text<'a>(
     slide: &str,
     object: &str,
     cell: Option<(usize, usize)>,
+    state_name: Option<&str>,
 ) -> Option<Parts<'a>> {
     use std::borrow::Cow;
     let slide_ref = course.slide(slide)?;
     let (obj, _) = slide_ref.object(object)?;
+    let state = state_name.and_then(|name| obj.states.iter().find(|s| s.name == name));
     match (&obj.kind, cell) {
         (
             ObjectKind::Text {
@@ -282,12 +349,29 @@ fn stored_text<'a>(
                 ..
             },
             None,
-        ) => Some(Parts {
-            style: Cow::Borrowed(style),
-            runs,
-            text,
-            paragraphs,
-        }),
+        ) => {
+            if let Some(st) = state {
+                let mut eff_style = st.text_style.as_ref().unwrap_or(style).clone();
+                if st.text_style.is_none()
+                    && let Some(c) = &st.fill
+                {
+                    eff_style.color = c.clone();
+                }
+                Some(Parts {
+                    style: Cow::Owned(eff_style),
+                    runs: crate::states::effective_state_runs(st, runs),
+                    text: st.text.as_deref().unwrap_or(text),
+                    paragraphs: st.paragraphs.as_deref().unwrap_or(paragraphs),
+                })
+            } else {
+                Some(Parts {
+                    style: Cow::Borrowed(style),
+                    runs: Cow::Borrowed(runs),
+                    text,
+                    paragraphs,
+                })
+            }
+        }
         (
             ObjectKind::Button {
                 label, fill, style, ..
@@ -303,7 +387,7 @@ fn stored_text<'a>(
                     Some(st) => Cow::Borrowed(st),
                     None => Cow::Owned(coursecraft_course::button_default_style(fill, slide_bg)),
                 },
-                runs: &[],
+                runs: Cow::Borrowed(&[]),
                 text: label,
                 paragraphs: &[],
             })
@@ -313,25 +397,54 @@ fn stored_text<'a>(
                 shape, fill, text, ..
             },
             None,
-        ) if coursecraft_course::shape_allows_text(*shape) => Some(match text {
-            Some(t) => Parts {
-                style: Cow::Borrowed(&t.style),
-                runs: &t.runs,
-                text: &t.text,
-                paragraphs: &t.paragraphs,
-            },
-            None => Parts {
-                style: Cow::Owned(default_shape_text_style(fill)),
-                runs: &[],
-                text: "",
-                paragraphs: &[],
-            },
-        }),
+        ) if coursecraft_course::shape_allows_text(*shape) => {
+            if let Some(st) = state {
+                let eff_fill = st.fill.as_ref().unwrap_or(fill);
+                let (base_style, base_runs, base_text, base_paras): (
+                    Cow<'_, TextStyle>,
+                    &[TextRun],
+                    &str,
+                    &[Paragraph],
+                ) = match text {
+                    Some(t) => (Cow::Borrowed(&t.style), &t.runs, &t.text, &t.paragraphs),
+                    None => (
+                        Cow::Owned(default_shape_text_style(eff_fill)),
+                        &[][..],
+                        "",
+                        &[][..],
+                    ),
+                };
+                Some(Parts {
+                    style: match st.text_style.as_ref() {
+                        Some(s) => Cow::Borrowed(s),
+                        None => base_style,
+                    },
+                    runs: crate::states::effective_state_runs(st, base_runs),
+                    text: st.text.as_deref().unwrap_or(base_text),
+                    paragraphs: st.paragraphs.as_deref().unwrap_or(base_paras),
+                })
+            } else {
+                Some(match text {
+                    Some(t) => Parts {
+                        style: Cow::Borrowed(&t.style),
+                        runs: Cow::Borrowed(&t.runs),
+                        text: &t.text,
+                        paragraphs: &t.paragraphs,
+                    },
+                    None => Parts {
+                        style: Cow::Owned(default_shape_text_style(fill)),
+                        runs: Cow::Borrowed(&[]),
+                        text: "",
+                        paragraphs: &[],
+                    },
+                })
+            }
+        }
         (ObjectKind::Table { rows, .. }, Some((row, column))) => {
             let cell = rows.get(row)?.cells.get(column)?;
             Some(Parts {
                 style: Cow::Borrowed(&cell.style),
-                runs: &cell.runs,
+                runs: Cow::Borrowed(&cell.runs),
                 text: &cell.text,
                 paragraphs: &cell.paragraphs,
             })
@@ -347,6 +460,7 @@ fn parts<'a>(editor: &'a Editor, target: &Target) -> Option<Parts<'a>> {
         &target.slide,
         &target.object,
         target.cell,
+        active_state_name(editor, &target.slide, &target.object),
     )?;
     if let Some(edit) =
         editor.ui.inline_edit.as_ref().filter(|e| {
@@ -360,7 +474,7 @@ fn parts<'a>(editor: &'a Editor, target: &Target) -> Option<Parts<'a>> {
             .flat_map(|r| r.text.chars())
             .eq(edit.buffer.chars());
         if live_matches {
-            parts.runs = &edit.live_runs;
+            parts.runs = std::borrow::Cow::Borrowed(&edit.live_runs);
         }
         if !edit.live_paragraphs.is_empty() {
             parts.paragraphs = &edit.live_paragraphs;
@@ -447,21 +561,21 @@ fn merge<T: PartialEq>(acc: &mut Option<Option<T>>, value: Option<T>) {
 fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
     let parts = parts(editor, target)?;
     let range = char_range(target.scope, parts.text);
-    let (bold, italic, underline) = style_tri_for_range(parts.runs, &parts.style, range);
-    let (strikethrough, _, _) = effects_tri_for_range(parts.runs, &parts.style, range);
+    let (bold, italic, underline) = style_tri_for_range(&parts.runs, &parts.style, range);
+    let (strikethrough, _, _) = effects_tri_for_range(&parts.runs, &parts.style, range);
     // Font, size and colour read `None` where the range mixes values (`N99`).
     let base = &parts.style;
     let uniform = |own: &dyn Fn(&TextRun) -> Option<String>, base_value: String| {
         if parts.runs.is_empty() {
             Some(base_value)
         } else {
-            same_in_range(parts.runs, range, |r| {
+            same_in_range(&parts.runs, range, |r| {
                 r.and_then(own).unwrap_or_else(|| base_value.clone())
             })
         }
     };
     let font = uniform(&|r| r.font.clone(), base.font.clone());
-    let weight = same_in_range(parts.runs, range, |r| match r {
+    let weight = same_in_range(&parts.runs, range, |r| match r {
         Some(r) => coursecraft_course::effective_weight(
             r.bold.unwrap_or(base.bold),
             coursecraft_course::run_weight(base, r),
@@ -500,7 +614,7 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
         underline,
         strikethrough,
         color,
-        letter_spacing: same_in_range(parts.runs, range, |r| {
+        letter_spacing: same_in_range(&parts.runs, range, |r| {
             r.and_then(|r| r.letter_spacing)
                 .unwrap_or(parts.style.letter_spacing)
         }),
@@ -514,8 +628,8 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             .first()
             .and_then(|p| p.line_height)
             .filter(|h| covered.iter().all(|p| p.line_height == Some(*h))),
-        shadow: shadow_for_range(parts.runs, range),
-        highlight: highlight_for_range(parts.runs, range),
+        shadow: shadow_for_range(&parts.runs, range),
+        highlight: highlight_for_range(&parts.runs, range),
         direction: Some(parts.style.direction),
         number_scheme: covered
             .first()
@@ -526,10 +640,10 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             .and_then(|p| p.start_at)
             .filter(|n| covered.iter().all(|p| p.start_at == Some(*n))),
         first_paragraph: covered.first().map(|p| (*p).clone()),
-        caps: same_in_range(parts.runs, range, |r| {
+        caps: same_in_range(&parts.runs, range, |r| {
             r.and_then(|r| r.caps).unwrap_or(parts.style.caps)
         }),
-        underline_style: same_in_range(parts.runs, range, |r| {
+        underline_style: same_in_range(&parts.runs, range, |r| {
             let u = r.and_then(|r| r.underline).unwrap_or(parts.style.underline);
             if !u {
                 None
@@ -542,7 +656,7 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             }
         })
         .flatten(),
-        underline_color: same_in_range(parts.runs, range, |r| {
+        underline_color: same_in_range(&parts.runs, range, |r| {
             r.and_then(|r| r.underline_color.as_ref())
                 .or(parts.style.underline_color.as_ref())
                 .cloned()
@@ -951,19 +1065,24 @@ fn paragraphs_match(a: &[Paragraph], b: &[Paragraph]) -> bool {
 /// for its object, even though the plain text may be back to the original
 /// (pending-caret formatting typed over a deletion, BH-B2's shape).
 fn inline_live_differs_from_stored(editor: &Editor, edit: &crate::canvas::InlineEdit) -> bool {
-    if edit.is_button || edit.state_name.is_some() || edit.extra_id.is_some() {
+    if edit.is_button || edit.extra_id.is_some() {
         return false;
     }
     let live_plain: String = edit.live_runs.iter().map(|r| r.text.as_str()).collect();
     if !edit.live_runs.is_empty() && live_plain != edit.buffer {
         return false;
     }
-    let Some(stored) = stored_text(&editor.session.course, &edit.slide, &edit.object, edit.cell)
-    else {
+    let Some(stored) = stored_text(
+        &editor.session.course,
+        &edit.slide,
+        &edit.object,
+        edit.cell,
+        edit.state_name.as_deref(),
+    ) else {
         return false;
     };
     coursecraft_course::normalize_runs(&edit.live_runs)
-        != coursecraft_course::normalize_runs(stored.runs)
+        != coursecraft_course::normalize_runs(&stored.runs)
         || !paragraphs_match(&edit.live_paragraphs, stored.paragraphs)
 }
 
@@ -1001,7 +1120,12 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                         serde_json::to_value(&e.live_paragraphs).unwrap_or(Json::Null);
                 }
             }
-            params
+            let state_name = if e.extra_id.is_none() {
+                active_state_name(editor, &e.slide, &e.object).map(str::to_owned)
+            } else {
+                None
+            };
+            (state_name, e.slide.clone(), e.object.clone(), params)
         });
     for target in &targets {
         if change_unsupported_on_button(change) && is_button_target(editor, target) {
@@ -1010,7 +1134,34 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
         let Some(parts) = parts(editor, target) else {
             continue;
         };
+        let state_name = active_state_name(editor, &target.slide, &target.object);
+        let push_routed = |steps: &mut Vec<(String, Json)>, cmd: &'static str, params: Json| {
+            if let Some(state_name) = state_name {
+                let view = crate::state_text_route::StateTextView {
+                    style: &parts.style,
+                    runs: parts.runs.clone(),
+                    paragraphs: parts.paragraphs,
+                    text: parts.text,
+                };
+                if let Some(patch) = crate::state_text_route::patch_for(&(cmd, params), &view) {
+                    steps.push((
+                        "object.patch_state".to_owned(),
+                        json!({
+                            "slide": target.slide,
+                            "object": target.object,
+                            "name": state_name,
+                            "patch": patch,
+                        }),
+                    ));
+                }
+            } else {
+                steps.push((cmd.to_owned(), params));
+            }
+        };
         if let Change::ClearFormatting | Change::Case(_) = change {
+            if state_name.is_some() {
+                continue;
+            }
             // A caret has no characters to change.
             let (start, end) = match target.scope {
                 Scope::Range(a, b) => (a, b),
@@ -1071,7 +1222,7 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                     if let (Json::Object(to), Json::Object(from)) = (&mut params, fields) {
                         to.extend(from);
                     }
-                    steps.push(("text.style_range".to_owned(), params));
+                    push_routed(&mut steps, "text.style_range", params);
                 }
             }
             continue;
@@ -1128,25 +1279,53 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                     }
                     _ => {}
                 }
-                steps.push(("text.set_paragraphs".to_owned(), params));
+                push_routed(&mut steps, "text.set_paragraphs", params);
                 continue;
             }
             _ => continue,
         }
-        steps.push(("text.set_paragraph".to_owned(), params));
+        push_routed(&mut steps, "text.set_paragraph", params);
     }
     if steps.is_empty() {
         // A caret style: nothing to run until text is typed.
         return editor.ui.properties.pending_caret_style.is_some();
     }
-    if let Some(text) = dirty {
-        steps.insert(0, ("text.set".to_owned(), text));
+    if let Some((state_name, slide, object, text)) = dirty {
+        if let Some(state_name) = state_name {
+            let mut patch = serde_json::Map::new();
+            for key in ["text", "runs", "paragraphs"] {
+                if let Some(val) = text.get(key) {
+                    patch.insert(key.to_owned(), val.clone());
+                }
+            }
+            steps.insert(
+                0,
+                (
+                    "object.patch_state".to_owned(),
+                    json!({
+                        "slide": slide,
+                        "object": object,
+                        "name": state_name,
+                        "patch": Json::Object(patch),
+                    }),
+                ),
+            );
+        } else {
+            steps.insert(0, ("text.set".to_owned(), text));
+        }
     }
     let done = editor.run_batch(&steps).is_some();
     if done && matches!(change, Change::Case(_)) {
         // The letters changed: the edit buffer follows what is stored now.
         let refreshed = editor.ui.inline_edit.as_ref().and_then(|edit| {
-            let stored = stored_text(&editor.session.course, &edit.slide, &edit.object, edit.cell)?;
+            let state_name = active_state_name(editor, &edit.slide, &edit.object);
+            let stored = stored_text(
+                &editor.session.course,
+                &edit.slide,
+                &edit.object,
+                edit.cell,
+                state_name,
+            )?;
             Some(if stored.runs.is_empty() {
                 stored.text.to_owned()
             } else {

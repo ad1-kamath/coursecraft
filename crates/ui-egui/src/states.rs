@@ -132,6 +132,28 @@ pub(crate) fn state_plain_text(state: &StateDef) -> Option<String> {
     state.text.clone()
 }
 
+/// Effective runs for a state, matching `coursecraft_render::compose::resolve_text_runs`:
+/// the state's own non-empty `runs`, else `state.text` styled with the first base run
+/// (clearing any link), else `base_runs`.
+pub(crate) fn effective_state_runs<'a>(
+    state: &'a StateDef,
+    base_runs: &'a [coursecraft_course::TextRun],
+) -> std::borrow::Cow<'a, [coursecraft_course::TextRun]> {
+    if let Some(runs) = state.runs.as_deref().filter(|r| !r.is_empty()) {
+        return std::borrow::Cow::Borrowed(runs);
+    }
+    if let Some(text) = state.text.as_deref() {
+        if let Some(first) = base_runs.first() {
+            let mut run = first.clone();
+            run.text = text.to_owned();
+            run.link = None;
+            return std::borrow::Cow::Owned(vec![run]);
+        }
+        return std::borrow::Cow::Borrowed(&[]);
+    }
+    std::borrow::Cow::Borrowed(base_runs)
+}
+
 fn show_state_color_field(
     ui: &mut Ui,
     label: &str,

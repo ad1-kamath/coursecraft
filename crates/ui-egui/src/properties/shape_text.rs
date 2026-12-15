@@ -510,9 +510,9 @@ pub fn show_text_panel(editor: &mut Editor, ui: &mut Ui) {
 /// The text the Text panel edits, with any state being edited applied.
 struct TextTarget<'a> {
     style: std::borrow::Cow<'a, TextStyle>,
-    runs: &'a [TextRun],
+    runs: std::borrow::Cow<'a, [TextRun]>,
     paragraphs: &'a [Paragraph],
-    text: &'a str,
+    text: std::borrow::Cow<'a, str>,
     autofit: Option<Autofit>,
     /// True for a point-text object (width fits content, no fixed wrap width).
     point_text: bool,
@@ -543,8 +543,8 @@ fn show_font_caps_and_underline(
         slide_id,
         obj_id,
         &target.style,
-        target.runs,
-        target.text,
+        &target.runs,
+        &target.text,
         prefix,
         target.is_button,
     ) {
@@ -556,8 +556,8 @@ fn show_font_caps_and_underline(
         slide_id,
         obj_id,
         &target.style,
-        target.runs,
-        target.text,
+        &target.runs,
+        &target.text,
         prefix,
         target.is_button,
     ) {
@@ -697,11 +697,17 @@ fn text_panel_sections(
             }
             Some(TextTarget {
                 style: Cow::Owned(eff),
-                runs: state.and_then(|s| s.runs.as_deref()).unwrap_or(runs),
+                runs: match state {
+                    Some(s) => crate::states::effective_state_runs(s, runs),
+                    None => Cow::Borrowed(runs),
+                },
                 paragraphs: state
                     .and_then(|s| s.paragraphs.as_deref())
                     .unwrap_or(paragraphs),
-                text: state.and_then(|s| s.text.as_deref()).unwrap_or(text),
+                text: match state.and_then(crate::states::state_plain_text) {
+                    Some(t) => Cow::Owned(t),
+                    None => Cow::Borrowed(text),
+                },
                 autofit: Some(state.and_then(|s| s.autofit).unwrap_or(*autofit)),
                 point_text: *point_text,
                 empty_shape: false,
@@ -734,11 +740,17 @@ fn text_panel_sections(
                     Some(style) => Cow::Borrowed(style),
                     None => base.clone(),
                 },
-                runs: state.and_then(|s| s.runs.as_deref()).unwrap_or(runs),
+                runs: match state {
+                    Some(s) => crate::states::effective_state_runs(s, runs),
+                    None => Cow::Borrowed(runs),
+                },
                 paragraphs: state
                     .and_then(|s| s.paragraphs.as_deref())
                     .unwrap_or(paragraphs),
-                text: state.and_then(|s| s.text.as_deref()).unwrap_or(body),
+                text: match state.and_then(crate::states::state_plain_text) {
+                    Some(t) => Cow::Owned(t),
+                    None => Cow::Borrowed(body),
+                },
                 autofit: state.and_then(|s| s.autofit).or(autofit),
                 point_text: false,
                 empty_shape: text.is_none(),
@@ -752,9 +764,12 @@ fn text_panel_sections(
                 Some(st) => Cow::Borrowed(st),
                 None => Cow::Owned(coursecraft_course::button_default_style(fill, slide_bg)),
             },
-            runs: &[],
+            runs: Cow::Borrowed(state.and_then(|s| s.runs.as_deref()).unwrap_or(&[])),
             paragraphs: &[],
-            text: state.and_then(|s| s.text.as_deref()).unwrap_or(label),
+            text: match state.and_then(crate::states::state_plain_text) {
+                Some(t) => Cow::Owned(t),
+                None => Cow::Borrowed(label),
+            },
             autofit: None,
             point_text: false,
             empty_shape: false,
@@ -766,9 +781,9 @@ fn text_panel_sections(
         Some(ctx) => {
             let view = crate::state_text_route::StateTextView {
                 style: &target.style,
-                runs: target.runs,
+                runs: target.runs.clone(),
                 paragraphs: target.paragraphs,
-                text: target.text,
+                text: &target.text,
             };
             route_text_set_to_state(action, ctx, &view)
         }
@@ -804,8 +819,8 @@ fn text_panel_sections(
                     &slide.id,
                     &obj.id,
                     &target.style,
-                    target.runs,
-                    target.text,
+                    &target.runs,
+                    &target.text,
                     prefix,
                     &lists.font_families,
                     None,
@@ -822,8 +837,8 @@ fn text_panel_sections(
                     &slide.id,
                     &obj.id,
                     &target.style,
-                    target.runs,
-                    target.text,
+                    &target.runs,
+                    &target.text,
                     prefix,
                     true,
                 );
@@ -833,8 +848,8 @@ fn text_panel_sections(
                     &slide.id,
                     &obj.id,
                     &target.style,
-                    target.runs,
-                    target.text,
+                    &target.runs,
+                    &target.text,
                     prefix,
                     true,
                 );
@@ -849,8 +864,8 @@ fn text_panel_sections(
                 &slide.id,
                 &obj.id,
                 &target.style,
-                target.runs,
-                target.text,
+                &target.runs,
+                &target.text,
                 prefix,
                 &lists.font_families,
                 None,
@@ -899,10 +914,10 @@ fn text_panel_sections(
                     props,
                     &slide.id,
                     &obj.id,
-                    target.runs,
+                    &target.runs,
                     target.paragraphs,
                     &lists.slides,
-                    target.text,
+                    &target.text,
                     prefix,
                     None,
                     true,
@@ -919,10 +934,10 @@ fn text_panel_sections(
                 props,
                 &slide.id,
                 &obj.id,
-                target.runs,
+                &target.runs,
                 target.paragraphs,
                 &lists.slides,
-                target.text,
+                &target.text,
                 prefix,
                 None,
                 true,
@@ -939,7 +954,7 @@ fn text_panel_sections(
                 props,
                 &slide.id,
                 &obj.id,
-                target.text,
+                &target.text,
                 target.paragraphs,
                 prefix,
             ) {

@@ -4286,7 +4286,7 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
     // columns, column_gap, tab_stops, default_tab_stop.
     let view = crate::state_text_route::StateTextView {
         style: &coursecraft_course::TextStyle::default(),
-        runs: &[],
+        runs: std::borrow::Cow::Borrowed(&[]),
         paragraphs: &[],
         text: "Hello",
     };

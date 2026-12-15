@@ -1577,7 +1577,7 @@ fn state_text_view<'a>(
 ) -> crate::state_text_route::StateTextView<'a> {
     crate::state_text_route::StateTextView {
         style: ctx.state.text_style.as_ref().unwrap_or(base_style),
-        runs: ctx.state.runs.as_deref().unwrap_or(base_runs),
+        runs: crate::states::effective_state_runs(ctx.state, base_runs),
         paragraphs: ctx.state.paragraphs.as_deref().unwrap_or(base_paragraphs),
         text: ctx.state.text.as_deref().unwrap_or(base_text),
     }
@@ -1603,8 +1603,31 @@ pub(super) fn route_text_set_to_state(
             patch.insert(key.to_owned(), val.clone());
         }
     }
-    if params.get("text").is_some() && params.get("runs").is_none() {
-        patch.insert("runs".to_owned(), Json::Null);
+    if let Some(text_val) = params.get("text")
+        && params.get("runs").is_none()
+    {
+        if let Some(new_text) = text_val.as_str()
+            && !view.runs.is_empty()
+            && !new_text.is_empty()
+        {
+            let runs_plain: String = view.runs.iter().map(|r| r.text.as_str()).collect();
+            let updated_runs = if runs_plain == view.text {
+                coursecraft_course::apply_text_edit(&view.runs, view.text, new_text)
+            } else if let Some(first) = view.runs.first() {
+                let mut run = first.clone();
+                run.text = new_text.to_owned();
+                run.link = None;
+                vec![run]
+            } else {
+                Vec::new()
+            };
+            patch.insert(
+                "runs".to_owned(),
+                serde_json::to_value(updated_runs).unwrap_or(Json::Null),
+            );
+        } else {
+            patch.insert("runs".to_owned(), Json::Null);
+        }
     }
     if let Some(style_patch) = params.get("style") {
         let mut merged = serde_json::to_value(view.style).unwrap_or(Json::Null);
@@ -5319,9 +5342,10 @@ fn show_object_properties(
             {
                 eff_style.color = c.clone();
             }
-            let eff_runs = state_ctx_ref
-                .and_then(|ctx| ctx.state.runs.as_deref())
-                .unwrap_or(runs);
+            let eff_runs = match state_ctx_ref {
+                Some(ctx) => crate::states::effective_state_runs(ctx.state, runs),
+                None => std::borrow::Cow::Borrowed(runs.as_slice()),
+            };
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
             let eff_text = state_text.as_deref().unwrap_or(text.as_str());
@@ -5335,7 +5359,7 @@ fn show_object_properties(
                 &slide.id,
                 &obj.id,
                 &eff_style,
-                eff_runs,
+                &eff_runs,
                 eff_text,
                 "text",
                 &lists.font_families,
@@ -5744,9 +5768,10 @@ fn show_object_properties(
                 let eff_style = state_ctx_ref
                     .and_then(|ctx| ctx.state.text_style.as_ref())
                     .unwrap_or(base_style);
-                let eff_runs = state_ctx_ref
-                    .and_then(|ctx| ctx.state.runs.as_deref())
-                    .unwrap_or(base_runs);
+                let eff_runs = match state_ctx_ref {
+                    Some(ctx) => crate::states::effective_state_runs(ctx.state, base_runs),
+                    None => std::borrow::Cow::Borrowed(base_runs),
+                };
                 let state_text =
                     state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
                 let eff_text = state_text.as_deref().unwrap_or(base_text);
@@ -5760,7 +5785,7 @@ fn show_object_properties(
                     &slide.id,
                     &obj.id,
                     eff_style,
-                    eff_runs,
+                    &eff_runs,
                     eff_text,
                     "shape",
                     &lists.font_families,
@@ -7291,9 +7316,10 @@ fn show_object_properties(
             paragraphs,
             ..
         } => {
-            let eff_runs = state_ctx_ref
-                .and_then(|ctx| ctx.state.runs.as_deref())
-                .unwrap_or(runs);
+            let eff_runs = match state_ctx_ref {
+                Some(ctx) => crate::states::effective_state_runs(ctx.state, runs),
+                None => std::borrow::Cow::Borrowed(runs.as_slice()),
+            };
             let eff_paras = state_ctx_ref
                 .and_then(|ctx| ctx.state.paragraphs.as_deref())
                 .unwrap_or(paragraphs);
@@ -7306,7 +7332,7 @@ fn show_object_properties(
                 props,
                 &slide.id,
                 &obj.id,
-                eff_runs,
+                &eff_runs,
                 eff_paras,
                 &lists.slides,
                 eff_text,
@@ -7339,9 +7365,10 @@ fn show_object_properties(
             text: Some(text),
             ..
         } if coursecraft_course::shape_allows_text(*shape) => {
-            let eff_runs = state_ctx_ref
-                .and_then(|ctx| ctx.state.runs.as_deref())
-                .unwrap_or(&text.runs);
+            let eff_runs = match state_ctx_ref {
+                Some(ctx) => crate::states::effective_state_runs(ctx.state, &text.runs),
+                None => std::borrow::Cow::Borrowed(text.runs.as_slice()),
+            };
             let eff_paras = state_ctx_ref
                 .and_then(|ctx| ctx.state.paragraphs.as_deref())
                 .unwrap_or(&text.paragraphs);
@@ -7354,7 +7381,7 @@ fn show_object_properties(
                 props,
                 &slide.id,
                 &obj.id,
-                eff_runs,
+                &eff_runs,
                 eff_paras,
                 &lists.slides,
                 eff_text,

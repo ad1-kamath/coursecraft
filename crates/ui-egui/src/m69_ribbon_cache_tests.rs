@@ -120,6 +120,14 @@ fn story_view_and_state_editing_recompute() {
         selected_extra: None,
     });
     assert!(recomputed(&mut h));
+    assert!(h.editor.ui.ribbon.text.is_ok());
+    h.editor.ui.editing_state = Some(crate::ui_state::StateEditSession {
+        slide_id: "s-intro".into(),
+        object_id: "title".into(),
+        state_name: "hover".into(),
+        selected_extra: Some("extra-1".into()),
+    });
+    assert!(recomputed(&mut h));
     assert!(h.editor.ui.ribbon.text.is_err());
 }
 

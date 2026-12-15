@@ -26,6 +26,7 @@ pub(crate) use inline_edit::{
 #[cfg(test)]
 pub(crate) use inline_edit::{
     inline_button_label_color_for_test, inline_button_style_for_test, inline_measure_count,
+    start_inline_edit, update_inline_edit_buffer,
 };
 #[cfg(test)]
 pub(crate) use overlays::{placeholder_prompt_placement, placeholder_prompt_style};

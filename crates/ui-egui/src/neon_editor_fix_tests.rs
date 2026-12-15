@@ -86,7 +86,7 @@ fn n84_text_commands_route_into_the_edited_state() {
             .clone();
         let view = StateTextView {
             style: &style,
-            runs: hover.runs.as_deref().unwrap_or(&[]),
+            runs: std::borrow::Cow::Borrowed(hover.runs.as_deref().unwrap_or(&[])),
             paragraphs: hover.paragraphs.as_deref().unwrap_or(&[]),
             text: &text,
         };

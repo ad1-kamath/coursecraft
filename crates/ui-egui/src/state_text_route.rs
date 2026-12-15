@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 /// What the edited state shows now: its own text values, or the base object's.
 pub(crate) struct StateTextView<'a> {
     pub style: &'a TextStyle,
-    pub runs: &'a [TextRun],
+    pub runs: std::borrow::Cow<'a, [TextRun]>,
     pub paragraphs: &'a [Paragraph],
     pub text: &'a str,
 }
@@ -25,7 +25,7 @@ impl StateTextView<'_> {
     fn fitting_runs(&self) -> &[TextRun] {
         let joined: String = self.runs.iter().map(|r| r.text.as_str()).collect();
         if self.runs.is_empty() || joined == self.text {
-            self.runs
+            &self.runs
         } else {
             &[]
         }

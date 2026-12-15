@@ -45,7 +45,7 @@ fn inline_edit_target_locked(editor: &Editor, slide_id: &str, object_id: &str) -
 }
 
 /// Enter in-place editing for a text object, button or shape on the current slide.
-pub(super) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
+pub(crate) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
     let slide_id = editor.selection.slide.clone();
     if inline_edit_target_locked(editor, &slide_id, object_id) {
         return;
@@ -132,13 +132,7 @@ pub(super) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
         _ => return,
     };
     let (buffer, live_runs, live_paragraphs) = if let Some(st) = state_def {
-        let runs = st.runs.clone().unwrap_or_else(|| {
-            if st.text.is_some() {
-                Vec::new()
-            } else {
-                base_runs
-            }
-        });
+        let runs = crate::states::effective_state_runs(st, &base_runs).into_owned();
         let paragraphs = st.paragraphs.clone().unwrap_or(base_paragraphs);
         let plain = if !runs.is_empty() {
             runs.iter().map(|r| r.text.as_str()).collect()
@@ -480,9 +474,13 @@ fn commit_state_inline_edit(
             }
             _ => (empty_runs, empty_paras, ""),
         };
-        let prev_runs = state_def
-            .and_then(|s| s.runs.as_deref())
-            .unwrap_or(base_runs);
+        let prev_runs = if edit.is_button {
+            std::borrow::Cow::Borrowed(state_def.and_then(|s| s.runs.as_deref()).unwrap_or(&[]))
+        } else {
+            state_def
+                .map(|s| crate::states::effective_state_runs(s, base_runs))
+                .unwrap_or(std::borrow::Cow::Borrowed(base_runs))
+        };
         let prev_paras = state_def
             .and_then(|s| s.paragraphs.as_deref())
             .unwrap_or(base_paras);
@@ -494,9 +492,9 @@ fn commit_state_inline_edit(
         } else {
             prev_runs.iter().map(|r| r.text.as_str()).collect()
         };
-        if !prev_runs.is_empty() {
+        if !prev_runs.is_empty() && !edit.buffer.is_empty() {
             patch["runs"] = serde_json::to_value(coursecraft_course::apply_text_edit(
-                prev_runs,
+                &prev_runs,
                 &prev_plain,
                 &edit.buffer,
             ))
@@ -1960,13 +1958,13 @@ fn state_inline_parts(
         ),
         _ => return None,
     };
-    let runs = state.runs.as_deref().unwrap_or(base_runs);
+    let runs = crate::states::effective_state_runs(state, base_runs);
     let text = state.text.as_deref().unwrap_or(base_text);
     let paragraphs = state.paragraphs.as_deref().unwrap_or(base_paras);
     let style = state.text_style.as_ref().unwrap_or(base_style);
     Some((
-        plain_of(text, runs),
-        runs.to_vec(),
+        plain_of(text, &runs),
+        runs.into_owned(),
         paragraphs.to_vec(),
         style.clone(),
     ))
@@ -2105,7 +2103,7 @@ fn inline_edit_shrink(
     .shrink
 }
 
-fn update_inline_edit_buffer(
+pub(crate) fn update_inline_edit_buffer(
     editor: &mut Editor,
     edit: &InlineEdit,
     style: &coursecraft_course::TextStyle,
@@ -2141,6 +2139,31 @@ fn update_inline_edit_buffer(
         }
     }
     let inserted_end = new_chars.len().saturating_sub(suffix);
+    let emptied_patch = if buffer.is_empty() {
+        state
+            .live_runs
+            .first()
+            .map(|first| coursecraft_course::TextRunPatch {
+                bold: first.bold,
+                weight: first.weight.map(Some),
+                italic: first.italic,
+                underline: first.underline,
+                strikethrough: first.strikethrough,
+                baseline: first.baseline,
+                letter_spacing: first.letter_spacing,
+                size: first.size,
+                color: first.color.clone(),
+                font: first.font.clone(),
+                link: None,
+                highlight: first.highlight.clone().map(Some),
+                shadow: first.shadow,
+                caps: first.caps,
+                underline_style: first.underline_style.map(Some),
+                underline_color: first.underline_color.clone().map(Some),
+            })
+    } else {
+        None
+    };
     let mut next_runs =
         coursecraft_course::apply_text_edit(&state.live_runs, &state.buffer, buffer);
     if inserted_end > prefix
@@ -2167,6 +2190,15 @@ fn update_inline_edit_buffer(
         .is_some_and(|p| p.slide == edit.slide && p.object == edit.object && p.cell == edit.cell)
     {
         editor.ui.properties.pending_caret_style = None;
+    }
+    if let Some(patch) = emptied_patch {
+        editor.ui.properties.pending_caret_style = Some(crate::properties::PendingCaretStyle {
+            slide: edit.slide.clone(),
+            object: edit.object.clone(),
+            cell: edit.cell,
+            cursor: 0,
+            patch,
+        });
     }
     state.live_runs = next_runs;
     state.live_paragraphs =
