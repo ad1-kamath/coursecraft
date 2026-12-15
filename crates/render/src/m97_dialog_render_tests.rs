@@ -715,6 +715,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             is_draggable_object: true,
             targets: Vec::new(),
             bounds: None,
+            over_target: None,
         }),
         value_drag: Some(ValueDrag {
             object: "base_slider".to_owned(),
@@ -751,6 +752,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             is_draggable_object: true,
             targets: Vec::new(),
             bounds: None,
+            over_target: None,
         }),
         value_drag: Some(ValueDrag {
             object: "dlg_slider".to_owned(),
@@ -863,6 +865,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             is_draggable_object: false,
             targets: vec!["base_box".to_owned()],
             bounds: None,
+            over_target: None,
         }),
         drop_targets: vec!["base_box".to_owned()],
         ..PointerState::new()
