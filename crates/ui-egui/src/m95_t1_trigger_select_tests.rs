@@ -94,7 +94,8 @@ fn row_click_pos(h: &TestHarness, idx: usize) -> Pos2 {
         .get(&idx)
         .copied()
         .expect("row rect");
-    Pos2::new(rect.min.x + 80.0, rect.center().y)
+    // Click on the row's index column rather than an inline value token.
+    Pos2::new(rect.min.x + 20.0, rect.center().y)
 }
 
 #[test]

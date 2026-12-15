@@ -743,6 +743,7 @@ impl TriggersState {
             self.row_ids.clear();
             self.focused_row_id = None;
             self.active_row_drag = None;
+            self.inline_picker = None;
         }
         self.selected_rows.retain(|&idx| idx < count);
         self.last_display_order.retain(|&idx| idx < count);
@@ -3204,6 +3205,7 @@ pub fn show_triggers_tab(
                                             ui,
                                             &mut editor_ui.triggers,
                                             &owner_key,
+                                            session.revision,
                                             idx,
                                             trig,
                                             slide,
@@ -3388,6 +3390,9 @@ pub fn show_triggers_tab(
         editor_ui.triggers.focus_cursor_row = false;
         editor_ui.triggers.list_rect = Some(scroll_out.inner_rect);
         let form_open = editor_ui.trigger_form.is_some();
+        if form_open {
+            editor_ui.triggers.inline_picker = None;
+        }
         if let Some(batch) = handle_trigger_row_drag(
             ui,
             &mut editor_ui.triggers,
@@ -3404,6 +3409,7 @@ pub fn show_triggers_tab(
             ui.ctx(),
             &mut editor_ui.triggers,
             &owner_key,
+            session.revision,
             slide,
             &session.course,
             triggers,
@@ -3782,24 +3788,48 @@ pub(crate) fn delete_selected_triggers(editor: &mut crate::Editor) -> bool {
 
 /// Handle keyboard navigation, copy, and delete while the Triggers list owns focus.
 pub(crate) fn handle_focused_keys(editor: &mut crate::Editor, ui: &mut Ui) {
+    if !editor.triggers_visible() {
+        editor.ui.triggers.inline_picker = None;
+        return;
+    }
+    if editor.edit_keys_blocked() || editor.is_cropping() || editor.preview.is_some() {
+        editor.ui.triggers.inline_picker = None;
+        return;
+    }
     let focused_is_row = editor.ui.triggers.focused_row_id.is_some()
         && ui.memory(|m| m.focused()) == editor.ui.triggers.focused_row_id;
     let text_input_active = ui.ctx().egui_wants_keyboard_input() && !focused_is_row;
-    if !editor.triggers_visible()
-        || !editor.ui.triggers.list_focused
-        || editor.edit_keys_blocked()
-        || editor.is_cropping()
-        || editor.preview.is_some()
-        || text_input_active
-        || editor.ui.inline_edit.is_some()
-    {
-        return;
-    }
+
     let owner_key = format!(
         "{}/{}",
         editor.selection.slide,
         editor.selection.layer.as_deref().unwrap_or("")
     );
+    if let Some(picker) = &editor.ui.triggers.inline_picker {
+        if picker.owner_key != owner_key || picker.opened_revision != editor.session.revision {
+            editor.ui.triggers.inline_picker = None;
+        } else {
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                editor.ui.triggers.inline_picker = None;
+                return;
+            }
+            if !text_input_active {
+                ui.input_mut(|i| {
+                    let _ = i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace);
+                    let _ = i.consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowUp)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowDown)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                });
+            }
+            return;
+        }
+    }
+
+    if !editor.ui.triggers.list_focused || text_input_active || editor.ui.inline_edit.is_some() {
+        return;
+    }
     let count = editor
         .session
         .course
