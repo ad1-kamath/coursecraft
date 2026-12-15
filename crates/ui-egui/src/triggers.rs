@@ -2548,6 +2548,39 @@ fn render_trigger_move_buttons(
     }
 }
 
+fn render_trigger_selection_controls(
+    ui: &mut Ui,
+    sel_count: usize,
+    form_open: bool,
+    text_secondary: egui::Color32,
+) -> (bool, bool) {
+    let mut copy_clicked = false;
+    let mut delete_clicked = false;
+    let count_text = if sel_count == 1 {
+        tl!("1 trigger selected").to_string()
+    } else {
+        craft_i18n::fmt(
+            tl!("{n} triggers selected"),
+            &[("n", &sel_count.to_string())],
+        )
+    };
+    let count_resp = ui.label(coursecraft_render::small(count_text.clone()).color(text_secondary));
+    count_resp
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, count_text.clone()));
+    if sel_count > 1 {
+        if crate::quiet_button(ui, tl!("Copy"), crate::QuietTone::Secondary, true).clicked() {
+            copy_clicked = true;
+        }
+        if crate::quiet_button(ui, tl!("Delete"), crate::QuietTone::Danger, !form_open)
+            .on_disabled_hover_text(tl!("Close the trigger editor first"))
+            .clicked()
+        {
+            delete_clicked = true;
+        }
+    }
+    (copy_clicked, delete_clicked)
+}
+
 pub fn show_triggers_tab(
     editor: &mut crate::Editor,
     ui: &mut Ui,
@@ -2737,15 +2770,18 @@ pub fn show_triggers_tab(
 
         type TriggerRow<'a> = (usize, &'a Trigger, String);
         let mut visible: Vec<TriggerRow<'_>> = Vec::new();
+        let mut show_footer_bar = false;
         if !triggers.is_empty() {
-            ui.horizontal(|ui| {
-                let filter_w = (ui.available_width() - 280.0).clamp(110.0, 220.0);
+            let panel_width = ui.available_width();
+            let inline_selection = panel_width >= 760.0;
+            let filter_w = (panel_width - 340.0).clamp(100.0, 200.0);
+            let draw_filter_controls = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
+                    egui::TextEdit::singleline(&mut triggers_ui.filter)
                         .hint_text(tl!("Filter triggers…"))
                         .desired_width(filter_w),
                 );
-                if !editor_ui.triggers.filter.is_empty()
+                if !triggers_ui.filter.is_empty()
                     && crate::widgets::icon_button(
                         ui,
                         coursecraft_render::Icon::X,
@@ -2753,31 +2789,26 @@ pub fn show_triggers_tab(
                     )
                     .clicked()
                 {
-                    editor_ui.triggers.filter.clear();
+                    triggers_ui.filter.clear();
                 }
                 if ui
-                    .checkbox(
-                        &mut editor_ui.triggers.group_by_object,
-                        tl!("Group by object"),
-                    )
+                    .checkbox(&mut triggers_ui.group_by_object, tl!("Group by object"))
                     .changed()
-                    && editor_ui.triggers.group_by_object
+                    && triggers_ui.group_by_object
                 {
-                    editor_ui.triggers.group_by_event = false;
+                    triggers_ui.group_by_event = false;
                 }
                 if ui
-                    .checkbox(
-                        &mut editor_ui.triggers.group_by_event,
-                        tl!("Group by event"),
-                    )
+                    .checkbox(&mut triggers_ui.group_by_event, tl!("Group by event"))
                     .changed()
-                    && editor_ui.triggers.group_by_event
+                    && triggers_ui.group_by_event
                 {
-                    editor_ui.triggers.group_by_object = false;
+                    triggers_ui.group_by_object = false;
                 }
-
-                let filter_lower = editor_ui.triggers.filter.trim().to_ascii_lowercase();
-                visible = triggers
+            };
+            let filter_and_prune = |triggers_ui: &mut TriggersState| -> Vec<TriggerRow<'_>> {
+                let filter_lower = triggers_ui.filter.trim().to_ascii_lowercase();
+                let rows: Vec<TriggerRow<'_>> = triggers
                     .iter()
                     .enumerate()
                     .filter_map(|(idx, trig)| {
@@ -2792,70 +2823,59 @@ pub fn show_triggers_tab(
                     })
                     .collect();
                 if !filter_lower.is_empty() {
-                    editor_ui
-                        .triggers
+                    triggers_ui
                         .selected_rows
-                        .retain(|idx| visible.iter().any(|(v_idx, _, _)| v_idx == idx));
-                    if editor_ui
-                        .triggers
+                        .retain(|idx| rows.iter().any(|(v_idx, _, _)| v_idx == idx));
+                    if triggers_ui
                         .selection_anchor
-                        .is_some_and(|a| !visible.iter().any(|(v_idx, _, _)| *v_idx == a))
+                        .is_some_and(|a| !rows.iter().any(|(v_idx, _, _)| *v_idx == a))
                     {
-                        editor_ui.triggers.selection_anchor = None;
+                        triggers_ui.selection_anchor = None;
                     }
-                    if editor_ui
-                        .triggers
+                    if triggers_ui
                         .selection_cursor
-                        .is_some_and(|c| !visible.iter().any(|(v_idx, _, _)| *v_idx == c))
+                        .is_some_and(|c| !rows.iter().any(|(v_idx, _, _)| *v_idx == c))
                     {
-                        editor_ui.triggers.selection_cursor = None;
+                        triggers_ui.selection_cursor = None;
                     }
                 }
+                rows
+            };
 
-                let sel_count = editor_ui.triggers.selected_rows.len();
-                if sel_count > 0 {
-                    ui.separator();
-                    let count_text = if sel_count == 1 {
-                        tl!("1 trigger selected").to_string()
-                    } else {
-                        craft_i18n::fmt(
-                            tl!("{n} triggers selected"),
-                            &[("n", &sel_count.to_string())],
-                        )
-                    };
-                    let count_resp = ui.label(
-                        coursecraft_render::small(count_text.clone()).color(p.text_secondary),
-                    );
-                    count_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Label, true, count_text.clone())
-                    });
-                    if sel_count > 1 {
-                        let form_open = editor_ui.trigger_form.is_some();
-                        if crate::quiet_button(ui, tl!("Copy"), crate::QuietTone::Secondary, true)
-                            .clicked()
-                        {
-                            copy_selected_clicked = true;
-                        }
-                        if crate::quiet_button(
+            if inline_selection {
+                ui.horizontal(|ui| {
+                    draw_filter_controls(ui, &mut editor_ui.triggers);
+                    visible = filter_and_prune(&mut editor_ui.triggers);
+                    let sel_count = editor_ui.triggers.selected_rows.len();
+                    if sel_count > 0 {
+                        ui.separator();
+                        let (copy_clicked, delete_clicked) = render_trigger_selection_controls(
                             ui,
-                            tl!("Delete"),
-                            crate::QuietTone::Danger,
-                            !form_open,
-                        )
-                        .on_disabled_hover_text(tl!("Close the trigger editor first"))
-                        .clicked()
-                        {
-                            delete_selected_clicked = true;
-                        }
+                            sel_count,
+                            editor_ui.trigger_form.is_some(),
+                            p.text_secondary,
+                        );
+                        copy_selected_clicked |= copy_clicked;
+                        delete_selected_clicked |= delete_clicked;
                     }
-                }
-            });
+                });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    draw_filter_controls(ui, &mut editor_ui.triggers);
+                });
+                visible = filter_and_prune(&mut editor_ui.triggers);
+                show_footer_bar = !editor_ui.triggers.selected_rows.is_empty();
+            }
         }
 
-        let scroll_out = ScrollArea::vertical()
+        let mut scroll_area = ScrollArea::vertical()
             .id_salt("triggers_list_scroll")
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .min_scrolled_height(0.0);
+        if show_footer_bar {
+            scroll_area = scroll_area.max_height((ui.available_height() - 28.0).max(24.0));
+        }
+        let scroll_out = scroll_area.show(ui, |ui| {
                 if triggers.is_empty() {
                     ui.vertical_centered(|ui| {
                         ui.add_space(20.0);
@@ -3489,6 +3509,18 @@ pub fn show_triggers_tab(
             });
         editor_ui.triggers.focus_cursor_row = false;
         editor_ui.triggers.list_rect = Some(scroll_out.inner_rect);
+        if show_footer_bar && !editor_ui.triggers.selected_rows.is_empty() {
+            ui.horizontal(|ui| {
+                let (copy_clicked, delete_clicked) = render_trigger_selection_controls(
+                    ui,
+                    editor_ui.triggers.selected_rows.len(),
+                    editor_ui.trigger_form.is_some(),
+                    p.text_secondary,
+                );
+                copy_selected_clicked |= copy_clicked;
+                delete_selected_clicked |= delete_clicked;
+            });
+        }
         let form_open = editor_ui.trigger_form.is_some();
         if form_open {
             editor_ui.triggers.inline_picker = None;
