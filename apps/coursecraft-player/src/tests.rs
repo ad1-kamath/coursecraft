@@ -5234,123 +5234,167 @@ fn m97_t1_web_player_dialog_layer_end_to_end() {
 
 #[test]
 fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
-    let json = r#"{
-        "schema_version": 1,
-        "id": "m97-t2-slider-handle",
-        "title": "M97 T2 Slider Handle",
-        "slide_size": { "w": 1280, "h": 720 },
-        "variables": [{ "name": "vol", "value": 50 }],
-        "scenes": [{
-            "id": "sc1",
-            "title": "Scene 1",
-            "slides": [
-                {
-                    "id": "s1",
-                    "title": "Slide 1",
-                    "duration_ms": 10000,
-                    "objects": [{
-                        "id": "vol_slider",
-                        "kind": {
-                            "type": "slider",
-                            "variable": "vol",
-                            "min": 0,
-                            "max": 100,
-                            "step": 1,
-                            "handle_size": 64
-                        },
-                        "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 24.0 }
-                    }]
-                },
-                {
-                    "id": "s2",
-                    "title": "Slide 2",
-                    "duration_ms": 10000,
-                    "objects": []
-                }
-            ]
-        }]
-    }"#;
-    let course = Course::from_json(json).expect("valid course");
-    let mut playing = Playing::from_course(course, false).expect("valid playing");
-    playing.frame.awaiting_start = false;
-    playing.frame.reduced_motion = true;
-    playing.handle_input(&Input::Start, None);
+    let run_leftward_touch = |handle_size: Option<f32>| {
+        let handle_field = handle_size
+            .map(|size| format!(r#", "handle_size": {size}"#))
+            .unwrap_or_default();
+        let json = format!(
+            r#"{{
+            "schema_version": 1,
+            "id": "m97-t2-slider-handle",
+            "title": "M97 T2 Slider Handle",
+            "slide_size": {{ "w": 1280, "h": 720 }},
+            "variables": [{{ "name": "vol", "value": 50 }}],
+            "scenes": [{{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {{
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "duration_ms": 10000,
+                        "objects": [{{
+                            "id": "vol_slider",
+                            "kind": {{
+                                "type": "slider",
+                                "variable": "vol",
+                                "min": 0,
+                                "max": 100,
+                                "step": 1{handle_field}
+                            }},
+                            "frame": {{ "x": 100.0, "y": 100.0, "w": 200.0, "h": 24.0 }}
+                        }}]
+                    }},
+                    {{
+                        "id": "s2",
+                        "title": "Slide 2",
+                        "duration_ms": 10000,
+                        "objects": []
+                    }}
+                ]
+            }}]
+        }}"#
+        );
+        let course = Course::from_json(&json).expect("valid course");
+        let mut playing = Playing::from_course(course, false).expect("valid playing");
+        playing.frame.awaiting_start = false;
+        playing.frame.reduced_motion = true;
+        playing.handle_input(&Input::Start, None);
 
-    let ctx = egui::Context::default();
-    coursecraft_render::install_fonts(&ctx);
-    let mut style = (*ctx.global_style()).clone();
-    style.animation_time = 0.0;
-    ctx.set_global_style(style);
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
-    let mut time = 0.0_f64;
-    let mut step = |events: Vec<egui::Event>, playing: &mut Playing| {
-        time += 1.0 / 60.0;
-        let raw = egui::RawInput {
-            screen_rect: Some(screen),
-            time: Some(time),
-            events,
-            ..Default::default()
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let mut style = (*ctx.global_style()).clone();
+        style.animation_time = 0.0;
+        ctx.set_global_style(style);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+        let mut time = 0.0_f64;
+        let mut step = |events: Vec<egui::Event>, playing: &mut Playing| {
+            time += 1.0 / 60.0;
+            let raw = egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run_ui(raw, |ui| {
+                playing.show_ui(ui);
+            });
+            out.drop_without_applying_deltas();
         };
-        let out = ctx.run_ui(raw, |ui| {
-            playing.show_ui(ui);
-        });
-        out.drop_without_applying_deltas();
-    };
-    for _ in 0..4 {
+        for _ in 0..4 {
+            step(Vec::new(), &mut playing);
+        }
+        let transform = playing
+            .view
+            .last_transform()
+            .expect("slide transform after settle frames");
+        let start_slide = egui::pos2(200.0, 92.0);
+        let handle = transform.to_screen_pos(start_slide);
+        let drag_to = transform.to_screen_pos(egui::pos2(100.0, 92.0));
+        assert!(
+            (handle.x - drag_to.x) > crate::swipe::SWIPE_MIN_DISTANCE_PX,
+            "leftward touch travel ({}) must exceed SWIPE_MIN_DISTANCE_PX ({})",
+            handle.x - drag_to.x,
+            crate::swipe::SWIPE_MIN_DISTANCE_PX
+        );
+        let on_interactive = crate::swipe::starts_on_interactive(
+            playing.view.last_items(),
+            start_slide,
+            &|_: &str| false,
+        );
+        let touch = |phase: egui::TouchPhase, pos: egui::Pos2| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(1),
+            phase,
+            pos,
+            force: None,
+        };
+        let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        step(
+            vec![touch(egui::TouchPhase::Start, handle), button(handle, true)],
+            &mut playing,
+        );
+        step(
+            vec![
+                touch(egui::TouchPhase::Move, drag_to),
+                egui::Event::PointerMoved(drag_to),
+            ],
+            &mut playing,
+        );
+        step(
+            vec![
+                touch(egui::TouchPhase::End, drag_to),
+                button(drag_to, false),
+            ],
+            &mut playing,
+        );
         step(Vec::new(), &mut playing);
-    }
-    let transform = playing
-        .view
-        .last_transform()
-        .expect("slide transform after settle frames");
-    let handle = transform.to_screen_pos(egui::pos2(200.0, 92.0));
-    let drag_to = transform.to_screen_pos(egui::pos2(250.0, 92.0));
-    let items = playing.view.last_items();
+
+        (
+            on_interactive,
+            playing.player.state().variables.get("vol").cloned(),
+            playing.player.current_slide().map(|slide| slide.id.clone()),
+        )
+    };
+
+    // Enlarged 64 px handle covers (200, 92): owns the touch, updates the slider,
+    // and blocks the leftward swipe to slide 2.
+    let (enlarged_interactive, enlarged_vol, enlarged_slide) = run_leftward_touch(Some(64.0));
     assert!(
-        crate::swipe::starts_on_interactive(items, egui::pos2(200.0, 92.0), &|_: &str| false,),
+        enlarged_interactive,
         "a touch on the protruding handle is owned by the slider, not a swipe"
     );
-    let touch = |phase: egui::TouchPhase, pos: egui::Pos2| egui::Event::Touch {
-        device_id: egui::TouchDeviceId(0),
-        id: egui::TouchId(1),
-        phase,
-        pos,
-        force: None,
-    };
-    let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
-    step(
-        vec![touch(egui::TouchPhase::Start, handle), button(handle, true)],
-        &mut playing,
-    );
-    step(
-        vec![
-            touch(egui::TouchPhase::Move, drag_to),
-            egui::Event::PointerMoved(drag_to),
-        ],
-        &mut playing,
-    );
-    step(
-        vec![
-            touch(egui::TouchPhase::End, drag_to),
-            button(drag_to, false),
-        ],
-        &mut playing,
-    );
-    step(Vec::new(), &mut playing);
-
     assert_eq!(
-        playing.player.state().variables.get("vol"),
-        Some(&coursecraft_course::Value::Number(75.0)),
-        "dragging the enlarged handle updates the slider variable"
+        enlarged_vol,
+        Some(coursecraft_course::Value::Number(0.0)),
+        "dragging the enlarged handle leftward updates the slider variable"
     );
     assert_eq!(
-        playing.player.current_slide().map(|s| s.id.as_str()),
+        enlarged_slide.as_deref(),
         Some("s1"),
-        "the touch must not swipe to the next slide"
+        "the touch on the enlarged handle must not swipe to the next slide"
+    );
+
+    // Control: with default handle_size (20 px), (200, 92) misses the slider so
+    // the exact same leftward touch swipes to slide 2 without changing `vol`.
+    let (default_interactive, default_vol, default_slide) = run_leftward_touch(None);
+    assert!(
+        !default_interactive,
+        "at default handle size, (200, 92) is outside the slider handle"
+    );
+    assert_eq!(
+        default_vol,
+        Some(coursecraft_course::Value::Number(50.0)),
+        "missing the default handle leaves the slider variable untouched"
+    );
+    assert_eq!(
+        default_slide.as_deref(),
+        Some("s2"),
+        "the same leftward touch swipes to s2 when not intercepted by an enlarged handle"
     );
 }

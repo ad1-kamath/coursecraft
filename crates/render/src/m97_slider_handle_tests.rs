@@ -55,9 +55,33 @@ fn slider_item(rect: Rect, orientation: Orientation, handle_size: f32, rotation:
 
 #[test]
 fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
-    let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 24.0));
+    let cases = [
+        (
+            Orientation::Horizontal,
+            Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 24.0)),
+        ),
+        (
+            Orientation::Vertical,
+            Rect::from_min_size(pos2(100.0, 100.0), vec2(24.0, 200.0)),
+        ),
+    ];
     let sizes = [8.0, 20.0, 48.0, 96.0];
-    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+    for (orientation, rect) in cases {
+        let track = slider_track_rect(rect, orientation);
+        match orientation {
+            Orientation::Horizontal => {
+                assert!(
+                    track.width() > 0.0,
+                    "horizontal slider track must have positive width: {track:?}"
+                );
+            }
+            Orientation::Vertical => {
+                assert!(
+                    track.height() > 0.0,
+                    "vertical slider track must have positive height: {track:?}"
+                );
+            }
+        }
         let mut geometry = Vec::new();
         for size in sizes {
             let item = slider_item(rect, orientation, size, 0.0);
@@ -86,12 +110,14 @@ fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
                 "orientation {orientation:?}, handle size index {index} changed layout"
             );
         }
+        let mut stop_centers = Vec::new();
         for fraction in [0.0_f32, 0.5, 1.0] {
             let base = (
                 slider_track_rect(rect, orientation),
                 slider_fill_rect(rect, orientation, fraction),
                 slider_thumb_center(rect, orientation, fraction),
             );
+            stop_centers.push(base.2);
             for size in sizes {
                 let item = slider_item(rect, orientation, size, 0.0);
                 let Visual::Slider {
@@ -112,6 +138,18 @@ fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
                 );
             }
         }
+        assert_ne!(
+            stop_centers[0], stop_centers[1],
+            "{orientation:?}: 0.0 and 0.5 thumb centres must differ"
+        );
+        assert_ne!(
+            stop_centers[1], stop_centers[2],
+            "{orientation:?}: 0.5 and 1.0 thumb centres must differ"
+        );
+        assert_ne!(
+            stop_centers[0], stop_centers[2],
+            "{orientation:?}: 0.0 and 1.0 thumb centres must differ"
+        );
     }
     assert_eq!(slider_handle_radius(20.0, 1.0), 10.0);
     assert_eq!(slider_handle_radius(64.0, 1.0), 32.0);
