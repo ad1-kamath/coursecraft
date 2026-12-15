@@ -119,6 +119,8 @@ mod m93_state_frame_tests;
 #[cfg(test)]
 mod m93_state_text_tests;
 #[cfg(test)]
+mod m97_dialog_focus_access_tests;
+#[cfg(test)]
 mod m97_dialog_render_tests;
 #[cfg(test)]
 mod neon_render_tests;

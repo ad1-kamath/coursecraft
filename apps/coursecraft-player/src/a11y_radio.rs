@@ -131,6 +131,7 @@ mod tests {
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,

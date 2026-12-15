@@ -8,10 +8,10 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{
-    Course, Group, Link, Object, ObjectKind, QuestionKind, Slide, Value, fill,
+    Course, Group, Layer, Link, Object, ObjectKind, QuestionKind, Slide, Value, fill,
 };
 use coursecraft_logic::Player;
-use egui::Rect;
+use egui::{Pos2, Rect, vec2};
 
 use crate::compose::{DrawItem, Hit, ReviewMark, Visual, validate_frame};
 use crate::focus::{ChromeButton, FocusTarget, build_list_with_notice};
@@ -92,6 +92,8 @@ pub struct AccessNode {
     pub parent: Option<String>,
     /// HTML `id` referenced by `aria-labelledby`.
     pub labelled_by: Option<String>,
+    /// HTML `id` referenced by `aria-describedby`.
+    pub described_by: Option<String>,
     /// Shared HTML `name` attribute for `<input type="radio">`.
     pub radio_group: Option<String>,
     /// `aria-disabled="true"` for non-input controls (e.g. locked Next or menu rows)
@@ -163,7 +165,15 @@ pub fn drag_is_held(tree: &AccessTree) -> bool {
 /// Stable, valid HTML `id` for nodes referenced by `aria-labelledby`.
 #[must_use]
 pub fn dom_element_id(key: &str) -> Option<String> {
-    let rest = key.strip_prefix("prompt:")?;
+    let (prefix, rest) = if let Some(rest) = key.strip_prefix("prompt:") {
+        ("cc-prompt-", rest)
+    } else if let Some(rest) = key.strip_prefix("object:") {
+        ("cc-obj-", rest)
+    } else if let Some(rest) = key.strip_prefix("text:") {
+        ("cc-text-", rest)
+    } else {
+        ("cc-layer-", key.strip_prefix("layer:")?)
+    };
     let sanitized: String = rest
         .chars()
         .map(|c| {
@@ -174,7 +184,7 @@ pub fn dom_element_id(key: &str) -> Option<String> {
             }
         })
         .collect();
-    Some(format!("cc-prompt-{sanitized}"))
+    Some(format!("{prefix}{sanitized}"))
 }
 
 /// Stable, valid, collision-free HTML `id` for a node's hidden
@@ -516,6 +526,7 @@ pub fn build_access_tree(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -537,6 +548,7 @@ pub fn build_access_tree(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -573,6 +585,7 @@ pub fn build_access_tree(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -594,6 +607,7 @@ pub fn build_access_tree(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -618,6 +632,7 @@ pub fn build_access_tree(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -649,6 +664,7 @@ pub fn build_access_tree(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -658,6 +674,64 @@ pub fn build_access_tree(
         });
         push_video_control_nodes(player, frame, items, slide, &list, vid, &mut nodes);
         push_chrome_nodes(player, frame, items, slide, &list, &mut nodes);
+        return AccessTree {
+            title,
+            nodes,
+            question_answer: question_answer_summary(player, slide),
+        };
+    }
+
+    // An open dialog layer is modal: only its own content is read, nested
+    // under a dialog container named by its chosen objects or layer name.
+    if let Some(dialog) = player.active_dialog_layer() {
+        let mut dialog_nodes = Vec::new();
+        push_dialog_layer_nodes(
+            player,
+            frame,
+            items,
+            slide,
+            dialog,
+            &list,
+            &mut dialog_nodes,
+        );
+        let labelled_by =
+            dialog_object_dom_id(slide, dialog, &dialog_nodes, dialog.dialog_label.as_deref());
+        let described_by = dialog_object_dom_id(
+            slide,
+            dialog,
+            &dialog_nodes,
+            dialog.dialog_description.as_deref(),
+        );
+        let label = if dialog.name.trim().is_empty() {
+            "Dialog".to_owned()
+        } else {
+            dialog.name.clone()
+        };
+        let target = list
+            .contains(&FocusTarget::DialogLayer(dialog.id.clone()))
+            .then(|| FocusTarget::DialogLayer(dialog.id.clone()));
+        let slide_size = player.course().slide_size;
+        nodes.push(AccessNode {
+            key: format!("dialog:layer:{}:{}", slide.id, dialog.id),
+            role: AccessRole::Dialog,
+            label,
+            value: None,
+            options: Vec::new(),
+            checked: None,
+            pressed: None,
+            expanded: None,
+            hint: None,
+            parent: None,
+            labelled_by,
+            described_by,
+            radio_group: None,
+            disabled: false,
+            current: false,
+            target,
+            rect: Rect::from_min_size(Pos2::ZERO, vec2(slide_size.w as f32, slide_size.h as f32)),
+            screen: false,
+        });
+        nodes.extend(dialog_nodes);
         return AccessTree {
             title,
             nodes,
@@ -838,6 +912,7 @@ fn push_chrome_nodes(
                         hint: None,
                         parent: None,
                         labelled_by: None,
+                        described_by: None,
                         radio_group: None,
                         disabled: false,
                         current: false,
@@ -876,6 +951,7 @@ fn push_question_nodes(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -918,6 +994,7 @@ fn push_question_nodes(
             hint: None,
             parent: None,
             labelled_by: prompt_dom_id,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -1025,6 +1102,7 @@ fn push_word_bank_sentence_nodes(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -1059,51 +1137,175 @@ fn push_layer_nodes(
         let Some(layer) = slide.layer(layer_id) else {
             continue;
         };
-        let mut seen_groups = BTreeSet::new();
-        for object in &layer.objects {
-            if let Some((group, _)) = slide.interactive_group_of_object(&object.id) {
-                if seen_groups.insert(group.id.as_str()) {
-                    let target = FocusTarget::Object(group.id.clone());
-                    if group.focus_order.is_none()
-                        && list.contains(&target)
-                        && let Some(node) = target_node(player, frame, items, slide, &target)
-                    {
-                        nodes.push(node);
-                    }
-                }
-                continue;
-            }
-            if !player.object_in_panel_viewport(&object.id) {
-                continue;
-            }
-            let target = FocusTarget::Object(object.id.clone());
-            if object.focus_order.is_some() && list.contains(&target) {
-                continue;
-            }
-            if list.contains(&target) {
-                if let Some(node) = target_node(player, frame, items, slide, &target) {
+        push_layer_object_nodes(player, frame, items, slide, layer_id, layer, list, nodes);
+    }
+}
+
+/// Read one layer's own objects in composition order.
+#[allow(clippy::too_many_arguments)]
+fn push_layer_object_nodes(
+    player: &Player<'_>,
+    frame: &PlayerFrame,
+    items: &[DrawItem],
+    slide: &Slide,
+    layer_id: &str,
+    layer: &Layer,
+    list: &[FocusTarget],
+    nodes: &mut Vec<AccessNode>,
+) {
+    let mut seen_groups = BTreeSet::new();
+    for object in &layer.objects {
+        if let Some((group, _)) = slide.interactive_group_of_object(&object.id) {
+            if seen_groups.insert(group.id.as_str()) {
+                let target = FocusTarget::Object(group.id.clone());
+                if group.focus_order.is_none()
+                    && list.contains(&target)
+                    && let Some(node) = target_node(player, frame, items, slide, &target)
+                {
                     nodes.push(node);
                 }
-                push_marker_card(player, slide, object, nodes);
-                push_link_nodes(
-                    player,
-                    slide,
-                    items,
-                    &object.id,
-                    &format!("layer:{}:{}:{}", slide.id, layer_id, object.id),
-                    nodes,
-                );
-                push_video_control_nodes(player, frame, items, slide, list, &object.id, nodes);
-            } else if content_object(slide, list, object) {
-                let key = format!("layer:{}:{}:{}", slide.id, layer_id, object.id);
-                if matches!(object.kind, ObjectKind::Table { .. }) {
-                    push_table_nodes(player, slide, items, object, &key, nodes);
-                } else if let Some(node) = content_node(player, slide, items, object, key.clone()) {
-                    nodes.push(node);
-                }
+            }
+            continue;
+        }
+        if !player.object_in_panel_viewport(&object.id) {
+            continue;
+        }
+        let target = FocusTarget::Object(object.id.clone());
+        if object.focus_order.is_some() && list.contains(&target) {
+            continue;
+        }
+        if list.contains(&target) {
+            if let Some(node) = target_node(player, frame, items, slide, &target) {
+                nodes.push(node);
+            }
+            push_marker_card(player, slide, object, nodes);
+            push_link_nodes(
+                player,
+                slide,
+                items,
+                &object.id,
+                &format!("layer:{}:{}:{}", slide.id, layer_id, object.id),
+                nodes,
+            );
+            push_video_control_nodes(player, frame, items, slide, list, &object.id, nodes);
+        } else if content_object(slide, list, object) {
+            let key = format!("layer:{}:{}:{}", slide.id, layer_id, object.id);
+            if matches!(object.kind, ObjectKind::Table { .. }) {
+                push_table_nodes(player, slide, items, object, &key, nodes);
+            } else if let Some(node) = content_node(player, slide, items, object, key.clone()) {
+                nodes.push(node);
             }
         }
     }
+}
+
+/// The layer that owns `id` on `slide`, or `None` for the base layer.
+fn owner_layer<'a>(slide: &'a Slide, id: &str) -> Option<&'a str> {
+    if let Some((_, layer)) = slide.object(id) {
+        layer
+    } else if let Some((_, layer)) = slide.interactive_group(id) {
+        layer
+    } else {
+        None
+    }
+}
+
+/// Read an active dialog layer's content in the same order as the slide tree:
+/// focus-ordered objects and links, the layer's own objects, then the remaining
+/// links.
+#[allow(clippy::too_many_arguments)]
+fn push_dialog_layer_nodes(
+    player: &Player<'_>,
+    frame: &PlayerFrame,
+    items: &[DrawItem],
+    slide: &Slide,
+    dialog: &Layer,
+    list: &[FocusTarget],
+    nodes: &mut Vec<AccessNode>,
+) {
+    for target in list {
+        if let FocusTarget::Link { object, index, .. } = target {
+            if owner_layer(slide, object) == Some(dialog.id.as_str()) {
+                push_ordered_link(player, frame, items, slide, target, (object, *index), nodes);
+            }
+            continue;
+        }
+        let FocusTarget::Object(id) = target else {
+            continue;
+        };
+        if owner_layer(slide, id) != Some(dialog.id.as_str()) {
+            continue;
+        }
+        if let Some((object, _)) = slide.object(id) {
+            if object.focus_order.is_none() {
+                continue;
+            }
+            if let Some(node) = target_node(player, frame, items, slide, target) {
+                nodes.push(node);
+            }
+            push_marker_card(player, slide, object, nodes);
+            push_link_nodes(
+                player,
+                slide,
+                items,
+                id,
+                &format!("layer:{}:{}:{}", slide.id, dialog.id, id),
+                nodes,
+            );
+            push_video_control_nodes(player, frame, items, slide, list, id, nodes);
+        } else if let Some((group, _)) = slide.interactive_group(id) {
+            if group.focus_order.is_none() {
+                continue;
+            }
+            if let Some(node) = target_node(player, frame, items, slide, target) {
+                nodes.push(node);
+            }
+        }
+    }
+    push_layer_object_nodes(
+        player,
+        frame,
+        items,
+        slide,
+        dialog.id.as_str(),
+        dialog,
+        list,
+        nodes,
+    );
+    for target in list {
+        if let FocusTarget::Link { object, index, .. } = target
+            && owner_layer(slide, object) == Some(dialog.id.as_str())
+            && !link_emitted(nodes, object, *index)
+            && let Some(node) = target_node(player, frame, items, slide, target)
+        {
+            nodes.push(node);
+        }
+    }
+}
+
+/// The stable DOM id of the dialog child node for `object_id`, when that id
+/// names an object on the dialog layer and the object emitted a node.
+fn dialog_object_dom_id(
+    slide: &Slide,
+    dialog: &Layer,
+    nodes: &[AccessNode],
+    object_id: Option<&str>,
+) -> Option<String> {
+    let object_id = object_id?;
+    if !dialog.objects.iter().any(|object| object.id == object_id) {
+        return None;
+    }
+    let layer_key = format!("layer:{}:{}:{}", slide.id, dialog.id, object_id);
+    let object_key = format!("object:{}:{}", slide.id, object_id);
+    nodes
+        .iter()
+        .find(|node| {
+            node.key == layer_key
+                || node.key == object_key
+                || node.key.starts_with(&format!("{layer_key}:"))
+                || node.key.starts_with(&format!("{object_key}:"))
+        })
+        .and_then(|node| dom_element_id(&node.key))
 }
 
 /// Read the slide's base content, question and interactive base objects.
@@ -1224,6 +1426,7 @@ fn notice_nodes(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -1251,6 +1454,7 @@ fn notice_nodes(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -1664,6 +1868,7 @@ fn content_node(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -1872,6 +2077,7 @@ fn content_node(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -1921,6 +2127,7 @@ fn push_table_nodes(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -1945,6 +2152,7 @@ fn push_table_nodes(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -1983,6 +2191,7 @@ fn push_table_nodes(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2065,6 +2274,7 @@ fn input_access_node(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -2178,6 +2388,7 @@ fn push_marker_card(
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,
@@ -2228,6 +2439,7 @@ fn target_node(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2260,6 +2472,7 @@ fn target_node(
                     hint: None,
                     parent: None,
                     labelled_by: None,
+                    described_by: None,
                     radio_group: None,
                     disabled: false,
                     current: false,
@@ -2295,6 +2508,7 @@ fn target_node(
                     hint: None,
                     parent: None,
                     labelled_by: None,
+                    described_by: None,
                     radio_group: None,
                     disabled: false,
                     current: false,
@@ -2373,6 +2587,7 @@ fn target_node(
                 hint,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2409,6 +2624,7 @@ fn target_node(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2469,6 +2685,7 @@ fn target_node(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2504,6 +2721,7 @@ fn target_node(
                 hint: mark_value(player, mark),
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2551,6 +2769,7 @@ fn target_node(
                 hint: mark_value(player, mark),
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2598,6 +2817,7 @@ fn target_node(
                 hint: mark_value(player, mark),
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2631,6 +2851,7 @@ fn target_node(
                 hint: None,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2663,6 +2884,7 @@ fn target_node(
                         hint: None,
                         parent: None,
                         labelled_by: None,
+                        described_by: None,
                         radio_group: None,
                         disabled: false,
                         current: false,
@@ -2691,6 +2913,7 @@ fn target_node(
                         hint: None,
                         parent: None,
                         labelled_by: None,
+                        described_by: None,
                         radio_group: None,
                         disabled: false,
                         current: false,
@@ -2715,6 +2938,7 @@ fn target_node(
                         hint: None,
                         parent: None,
                         labelled_by: None,
+                        described_by: None,
                         radio_group: None,
                         disabled: false,
                         current: false,
@@ -2746,6 +2970,7 @@ fn target_node(
                 hint: Some(player.course().chrome_string("placeMarkerHint").to_owned()),
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2796,6 +3021,7 @@ fn target_node(
                 hint: None,
                 parent: Some(format!("choice-group:{}", slide.id)),
                 labelled_by: None,
+                described_by: None,
                 radio_group: single.then(|| format!("choice:{}", slide.id)),
                 disabled: false,
                 current: false,
@@ -2848,6 +3074,7 @@ fn target_node(
                 hint: Some(player.course().chrome_string("dragHint").to_owned()),
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled: false,
                 current: false,
@@ -2856,6 +3083,7 @@ fn target_node(
                 screen: false,
             })
         }
+        FocusTarget::DialogLayer(_) => None,
         FocusTarget::Chrome(button) => {
             let course = player.course();
             let mut options = Vec::new();
@@ -3205,6 +3433,7 @@ fn target_node(
                 hint,
                 parent: None,
                 labelled_by: None,
+                described_by: None,
                 radio_group: None,
                 disabled,
                 current,
@@ -3488,6 +3717,7 @@ fn push_link_nodes(
             hint: None,
             parent: None,
             labelled_by: None,
+            described_by: None,
             radio_group: None,
             disabled: false,
             current: false,
@@ -3624,6 +3854,7 @@ fn master_content_node(player: &Player<'_>, master: &Slide, object: &Object) -> 
         hint: None,
         parent: None,
         labelled_by: None,
+        described_by: None,
         radio_group: None,
         disabled: false,
         current: false,

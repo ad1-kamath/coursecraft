@@ -1,0 +1,776 @@
+//! M97 T1: dialog layer focus trap, chrome disabling, Escape and access tree.
+
+use coursecraft_course::Course;
+use coursecraft_logic::{Input, Player};
+use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2, pos2, vec2};
+use serde_json::{Value, json};
+
+use crate::access::{AccessRole, build_access_tree, dom_element_id, dom_parent_key};
+use crate::compose::compose;
+use crate::focus::{ChromeButton, ExternalFocus, FocusManager, FocusTarget};
+use crate::player_frame::{FrameOutput, PlayerFrame};
+use crate::view::SlideView;
+
+fn course(slides: Value) -> Course {
+    let raw = json!({
+        "schema_version": 1,
+        "id": "m97-t1-focus-access",
+        "title": "M97 T1 Focus Access",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": slides }]
+    });
+    Course::from_json(&raw.to_string()).expect("valid course")
+}
+
+fn started(course: &Course) -> Player<'_> {
+    let mut player = Player::new(course).expect("player");
+    player.handle(&Input::Start);
+    player
+}
+
+fn button(id: &str, x: f64, y: f64) -> Value {
+    json!({
+        "id": id,
+        "kind": { "type": "button", "label": id },
+        "frame": { "x": x, "y": y, "w": 100.0, "h": 40.0 }
+    })
+}
+
+fn text(id: &str, label: &str, x: f64, y: f64) -> Value {
+    json!({
+        "id": id,
+        "kind": { "type": "text", "text": label },
+        "frame": { "x": x, "y": y, "w": 240.0, "h": 40.0 }
+    })
+}
+
+fn show_on_start(layer: &str) -> Value {
+    json!({
+        "when": { "event": "timeline_starts" },
+        "action": { "action": "show_layer", "layer": layer }
+    })
+}
+
+fn click_shows(object: &str, layer: &str) -> Value {
+    json!({
+        "when": { "event": "click", "object": object },
+        "action": { "action": "show_layer", "layer": layer }
+    })
+}
+
+fn key_event(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn focus_update(
+    ctx: &egui::Context,
+    focus: &mut FocusManager,
+    player: &Player<'_>,
+    events: Vec<Event>,
+) -> Vec<Input> {
+    let raw = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 450.0))),
+        events,
+        ..Default::default()
+    };
+    let mut inputs = Vec::new();
+    let mut drawer = false;
+    let full = ctx.run_ui(raw, |ui| {
+        inputs = focus.update(ui, player, true, false, &mut drawer, None);
+    });
+    full.drop_without_applying_deltas();
+    inputs
+}
+
+fn focus_on(
+    ctx: &egui::Context,
+    focus: &mut FocusManager,
+    player: &Player<'_>,
+    target: FocusTarget,
+) {
+    focus.external(ExternalFocus::Focused(target));
+    let _ = focus_update(ctx, focus, player, Vec::new());
+}
+
+fn dialog_button_course() -> Course {
+    course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [
+            button("base_btn", 20.0, 20.0),
+            button("base_other", 20.0, 80.0)
+        ],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "hide_other_layers": false,
+            "objects": [
+                button("dlg_a", 400.0, 20.0),
+                button("dlg_b", 400.0, 80.0)
+            ]
+        }],
+        "triggers": [click_shows("base_btn", "dlg")]
+    }]))
+}
+
+#[test]
+fn m97_t1_focus_moves_into_dialog_traps_tab_and_returns_on_close() {
+    let course = dialog_button_course();
+    let mut player = started(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("base_btn".into()),
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("base_btn".into()))
+    );
+
+    player.handle(&Input::Click {
+        object: "base_btn".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("dlg_a".into())));
+    assert_eq!(
+        focus.list(),
+        &[
+            FocusTarget::Object("dlg_a".into()),
+            FocusTarget::Object("dlg_b".into())
+        ]
+    );
+
+    let _ = focus_update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![key_event(Key::Tab, Modifiers::NONE)],
+    );
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("dlg_b".into())));
+    let _ = focus_update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![key_event(Key::Tab, Modifiers::NONE)],
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("dlg_a".into())),
+        "Tab wraps inside the dialog"
+    );
+    let _ = focus_update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![key_event(Key::Tab, Modifiers::SHIFT)],
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("dlg_b".into())),
+        "Shift+Tab wraps inside the dialog"
+    );
+
+    player.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), None);
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("base_btn".into())),
+        "focus returns to the base button that opened the dialog"
+    );
+}
+
+#[test]
+fn m97_t1_empty_dialog_focuses_layer_container_and_closes_on_esc() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [button("base_btn", 20.0, 20.0)],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "hide_other_layers": false,
+            "objects": [text("dlg_text", "Only text", 400.0, 20.0)]
+        }],
+        "triggers": [click_shows("base_btn", "dlg")]
+    }]));
+    let mut player = started(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("base_btn".into()),
+    );
+    player.handle(&Input::Click {
+        object: "base_btn".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    let dialog_target = FocusTarget::DialogLayer("dlg".into());
+    assert_eq!(focus.focused(), Some(&dialog_target));
+    assert_eq!(focus.list(), std::slice::from_ref(&dialog_target));
+
+    let _ = focus_update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![key_event(Key::Tab, Modifiers::NONE)],
+    );
+    assert_eq!(focus.focused(), Some(&dialog_target));
+    let _ = focus_update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![key_event(Key::Tab, Modifiers::SHIFT)],
+    );
+    assert_eq!(focus.focused(), Some(&dialog_target));
+
+    let mut harness = Harness::new(1280.0, 720.0);
+    for _ in 0..2 {
+        let _ = harness.run(&player, Vec::new());
+    }
+    let output = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    assert!(
+        output.inputs.contains(&Input::KeyPressed {
+            key: "escape".into()
+        }),
+        "Escape emits the dialog close input: {:?}",
+        output.inputs
+    );
+    for input in &output.inputs {
+        player.handle(input);
+    }
+    assert_eq!(player.active_dialog_layer_id(), None);
+    assert!(
+        !player.dialog_layer_open(),
+        "Escape closed the dialog layer"
+    );
+}
+
+#[test]
+fn m97_t1_stacked_dialogs_focus_handoff_and_return() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [button("base_btn", 20.0, 20.0)],
+        "layers": [
+            {
+                "id": "dlg1",
+                "name": "First dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [button("d1_btn", 400.0, 20.0)]
+            },
+            {
+                "id": "dlg2",
+                "name": "Second dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [button("d2_btn", 600.0, 20.0)]
+            }
+        ],
+        "triggers": [
+            click_shows("base_btn", "dlg1"),
+            click_shows("d1_btn", "dlg2")
+        ]
+    }]));
+    let mut player = started(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("base_btn".into()),
+    );
+
+    player.handle(&Input::Click {
+        object: "base_btn".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("d1_btn".into())));
+
+    player.handle(&Input::Click {
+        object: "d1_btn".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg2"));
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("d2_btn".into())),
+        "focus moves to the stacked dialog"
+    );
+    assert_eq!(focus.list(), &[FocusTarget::Object("d2_btn".into())]);
+
+    player.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg1"));
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("d1_btn".into())),
+        "closing the top dialog returns focus to the dialog below"
+    );
+
+    player.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &player, Vec::new());
+    assert_eq!(player.active_dialog_layer_id(), None);
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("base_btn".into())),
+        "closing the last dialog returns focus to the base opener"
+    );
+}
+
+struct Harness {
+    ctx: egui::Context,
+    frame: PlayerFrame,
+    view: SlideView,
+    size: Vec2,
+    time: f64,
+}
+
+impl Harness {
+    fn new(width: f32, height: f32) -> Self {
+        let ctx = egui::Context::default();
+        crate::install_fonts(&ctx);
+        Self {
+            ctx,
+            frame: PlayerFrame::new(),
+            view: SlideView::new(),
+            size: vec2(width, height),
+            time: 0.0,
+        }
+    }
+
+    fn run(&mut self, player: &Player<'_>, events: Vec<Event>) -> FrameOutput {
+        self.time += 0.1;
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), self.size)),
+            time: Some(self.time),
+            events,
+            ..Default::default()
+        };
+        let mut output = FrameOutput::default();
+        let frame = &mut self.frame;
+        let view = &mut self.view;
+        let full = self.ctx.run_ui(raw, |ui| {
+            output = frame.show(ui, player, view, None);
+        });
+        full.drop_without_applying_deltas();
+        output
+    }
+}
+
+fn click(pos: Pos2) -> Vec<Event> {
+    vec![
+        Event::PointerMoved(pos),
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]
+}
+
+fn chrome_course() -> Course {
+    course(json!([
+        {
+            "id": "s1",
+            "title": "One",
+            "duration_ms": 10000,
+            "objects": []
+        },
+        {
+            "id": "s2",
+            "title": "Two",
+            "duration_ms": 10000,
+            "objects": [{
+                "id": "audio1",
+                "name": "Audio",
+                "kind": {
+                    "type": "audio",
+                    "src": "a.wav",
+                    "autoplay": false,
+                    "captions": "a.vtt"
+                },
+                "frame": { "x": 0.0, "y": 0.0, "w": 48.0, "h": 48.0 }
+            }],
+            "layers": [{
+                "id": "dlg",
+                "name": "Dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [text("dlg_text", "Modal content", 400.0, 100.0)]
+            }],
+            "triggers": [show_on_start("dlg")]
+        },
+        {
+            "id": "s3",
+            "title": "Three",
+            "duration_ms": 10000,
+            "objects": []
+        }
+    ]))
+}
+
+fn assert_chrome_controls_disabled(harness: &mut Harness, player: &Player<'_>) {
+    for button in [
+        ChromeButton::Previous,
+        ChromeButton::Next,
+        ChromeButton::PlayPause,
+        ChromeButton::Seek,
+        ChromeButton::Outline,
+        ChromeButton::Captions,
+        ChromeButton::Speed,
+        ChromeButton::Mute,
+        ChromeButton::Volume,
+    ] {
+        let rect = harness
+            .frame
+            .chrome_rect(&button)
+            .unwrap_or_else(|| panic!("missing chrome button {button:?}"))
+            .center();
+        let output = harness.run(player, click(rect));
+        assert!(
+            output.inputs.is_empty(),
+            "{button:?} must emit no inputs while a dialog is open: {:?}",
+            output.inputs
+        );
+        assert!(!harness.frame.drawer_open());
+        assert!(!harness.frame.captions_on());
+        assert!(!harness.frame.caption_menu_open());
+    }
+}
+
+fn assert_chrome_shortcuts_disabled(harness: &mut Harness, player: &Player<'_>) {
+    for (name, key) in [
+        ("M", Key::M),
+        ("C", Key::C),
+        ("Space", Key::Space),
+        ("ArrowLeft", Key::ArrowLeft),
+        ("ArrowRight", Key::ArrowRight),
+    ] {
+        let output = harness.run(player, vec![key_event(key, Modifiers::NONE)]);
+        assert!(
+            output.inputs.is_empty(),
+            "{name} must be ignored while a dialog is open: {:?}",
+            output.inputs
+        );
+        assert!(!harness.frame.drawer_open(), "{name} opened the drawer");
+        assert!(!harness.frame.captions_on(), "{name} toggled captions");
+        assert!(
+            !harness.frame.caption_menu_open(),
+            "{name} opened the caption menu"
+        );
+    }
+}
+
+fn chrome_center(harness: &Harness, button: &ChromeButton) -> Pos2 {
+    harness
+        .frame
+        .chrome_rect(button)
+        .unwrap_or_else(|| panic!("missing chrome button {button:?}"))
+        .center()
+}
+
+fn assert_chrome_works_after_close(harness: &mut Harness, player: &Player<'_>) {
+    let next = chrome_center(harness, &ChromeButton::Next);
+    let output = harness.run(player, click(next));
+    assert!(
+        output.inputs.contains(&Input::Next),
+        "Next works again after the dialog closes: {:?}",
+        output.inputs
+    );
+    let previous = chrome_center(harness, &ChromeButton::Previous);
+    let output = harness.run(player, click(previous));
+    assert!(
+        output.inputs.contains(&Input::Previous),
+        "Previous works again after the dialog closes: {:?}",
+        output.inputs
+    );
+    let play = chrome_center(harness, &ChromeButton::PlayPause);
+    let output = harness.run(player, click(play));
+    assert!(
+        output.inputs.iter().any(|input| matches!(
+            input,
+            Input::PlayerPause | Input::PlayerResume | Input::PlayerSeek { .. }
+        )),
+        "Play/Pause works again: {:?}",
+        output.inputs
+    );
+    let seek = chrome_center(harness, &ChromeButton::Seek);
+    let output = harness.run(player, click(seek));
+    assert!(
+        output
+            .inputs
+            .iter()
+            .any(|input| matches!(input, Input::PlayerSeek { .. })),
+        "Seek works again: {:?}",
+        output.inputs
+    );
+    let captions = chrome_center(harness, &ChromeButton::Captions);
+    let _ = harness.run(player, click(captions));
+    assert!(harness.frame.captions_on(), "captions click works again");
+    let _ = harness.run(player, click(captions));
+    assert!(!harness.frame.captions_on());
+
+    let speed = chrome_center(harness, &ChromeButton::Speed);
+    let _ = harness.run(player, click(speed));
+    let _ = harness.run(player, Vec::new());
+    let top = pos2(speed.x, speed.y - 24.0 - 5.0 * 30.0 - 12.0);
+    let output = harness.run(player, click(top));
+    assert!(
+        output
+            .inputs
+            .iter()
+            .any(|input| matches!(input, Input::SetSpeed { .. })),
+        "speed menu works again: {:?}",
+        output.inputs
+    );
+
+    let output = harness.run(player, vec![key_event(Key::M, Modifiers::NONE)]);
+    assert!(output.inputs.is_empty());
+    assert!(harness.frame.drawer_open(), "M opens the drawer again");
+    let _ = harness.run(player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    assert!(!harness.frame.drawer_open());
+
+    let output = harness.run(player, vec![key_event(Key::C, Modifiers::NONE)]);
+    assert!(output.inputs.is_empty());
+    assert!(harness.frame.captions_on(), "C toggles captions again");
+    let output = harness.run(player, vec![key_event(Key::ArrowRight, Modifiers::NONE)]);
+    assert!(
+        output.inputs.contains(&Input::Next),
+        "ArrowRight navigates again: {:?}",
+        output.inputs
+    );
+    let output = harness.run(player, vec![key_event(Key::ArrowLeft, Modifiers::NONE)]);
+    assert!(
+        output.inputs.contains(&Input::Previous),
+        "ArrowLeft navigates again: {:?}",
+        output.inputs
+    );
+    let output = harness.run(player, vec![key_event(Key::Space, Modifiers::NONE)]);
+    assert!(
+        output.inputs.iter().any(|input| matches!(
+            input,
+            Input::PlayerPause | Input::PlayerResume | Input::PlayerSeek { .. }
+        )),
+        "Space plays or pauses again: {:?}",
+        output.inputs
+    );
+}
+
+#[test]
+fn m97_t1_chrome_controls_and_shortcuts_disabled_while_dialog_open() {
+    let course = chrome_course();
+    let mut player = started(&course);
+    player.handle(&Input::Next);
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s2"));
+    assert!(player.dialog_layer_open());
+
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.frame.can_speed = true;
+    for _ in 0..2 {
+        let _ = harness.run(&player, Vec::new());
+    }
+    assert!(player.dialog_layer_open());
+
+    assert_chrome_controls_disabled(&mut harness, &player);
+    assert_chrome_shortcuts_disabled(&mut harness, &player);
+
+    let output = harness.run(&player, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    assert!(output.inputs.contains(&Input::KeyPressed {
+        key: "escape".into()
+    }));
+    for input in &output.inputs {
+        player.handle(input);
+    }
+    assert!(!player.dialog_layer_open());
+    let _ = harness.run(&player, Vec::new());
+
+    assert_chrome_works_after_close(&mut harness, &player);
+}
+
+fn access_tree_for(player: &Player<'_>) -> crate::access::AccessTree {
+    let mut frame = PlayerFrame::new();
+    let drawer = frame.drawer_open();
+    frame.focus_mut().rebuild(player, false, false, drawer);
+    let items = compose(player);
+    build_access_tree(player, &frame, &items, false, false)
+}
+
+#[test]
+fn m97_t1_access_tree_dialog_labelledby_describedby_and_exclusion() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Slide",
+        "duration_ms": 10000,
+        "objects": [
+            button("open", 20.0, 20.0),
+            text("base_text", "Base text", 20.0, 100.0)
+        ],
+        "layers": [
+            {
+                "id": "other",
+                "name": "Other",
+                "hide_other_layers": false,
+                "objects": [text("other_text", "Other layer text", 200.0, 100.0)]
+            },
+            {
+                "id": "dlg",
+                "name": "Confirm action",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "dialog_label": "title_obj",
+                "dialog_description": "desc_obj",
+                "objects": [
+                    text("title_obj", "Are you sure?", 400.0, 20.0),
+                    text("desc_obj", "This cannot be undone.", 400.0, 80.0),
+                    button("dlg_btn", 400.0, 160.0)
+                ]
+            }
+        ],
+        "triggers": [
+            show_on_start("other"),
+            click_shows("open", "dlg")
+        ]
+    }]));
+    let mut player = started(&course);
+    player.handle(&Input::Click {
+        object: "open".into(),
+    });
+    assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
+    let tree = access_tree_for(&player);
+
+    let dialog = tree
+        .nodes
+        .iter()
+        .find(|node| node.role == AccessRole::Dialog)
+        .expect("dialog node");
+    assert_eq!(dialog.key, "dialog:layer:s1:dlg");
+    assert_eq!(dialog.label, "Confirm action");
+    assert_eq!(dom_parent_key(&tree, dialog), None);
+
+    let title = tree
+        .nodes
+        .iter()
+        .find(|node| node.label == "Are you sure?")
+        .expect("title node");
+    let description = tree
+        .nodes
+        .iter()
+        .find(|node| node.label == "This cannot be undone.")
+        .expect("description node");
+    assert_eq!(dialog.labelled_by, dom_element_id(&title.key));
+    assert_eq!(dialog.described_by, dom_element_id(&description.key));
+    assert!(
+        dialog.labelled_by.is_some(),
+        "same-layer title has a DOM id to point at"
+    );
+    assert!(
+        dialog.described_by.is_some(),
+        "same-layer description has a DOM id to point at"
+    );
+
+    let child_button = tree
+        .nodes
+        .iter()
+        .find(|node| node.target == Some(FocusTarget::Object("dlg_btn".into())))
+        .expect("dialog button node");
+    for child in [title, description, child_button] {
+        assert_eq!(
+            dom_parent_key(&tree, child),
+            Some(dialog.key.as_str()),
+            "dialog child must nest under the dialog container"
+        );
+    }
+
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|node| node.label.contains("Base text")),
+        "base content is excluded from the modal dialog tree"
+    );
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|node| node.label.contains("Other layer text")),
+        "other visible layers are excluded from the modal dialog tree"
+    );
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|node| node.key.starts_with("chrome:")),
+        "chrome nodes are excluded from the modal dialog tree"
+    );
+}
+
+#[test]
+fn m97_t1_access_tree_invalid_dialog_ids_fall_back_to_layer_name() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Slide",
+        "duration_ms": 10000,
+        "objects": [
+            button("open", 20.0, 20.0),
+            text("base_text", "Base text", 20.0, 100.0)
+        ],
+        "layers": [{
+            "id": "dlg",
+            "name": "Delete item",
+            "presentation": "dialog",
+            "hide_other_layers": false,
+            "dialog_label": "base_text",
+            "dialog_description": "missing_object",
+            "objects": [text("dlg_text", "Dialog body", 400.0, 20.0)]
+        }],
+        "triggers": [click_shows("open", "dlg")]
+    }]));
+    let mut player = started(&course);
+    player.handle(&Input::Click {
+        object: "open".into(),
+    });
+    let tree = access_tree_for(&player);
+    let dialog = tree
+        .nodes
+        .iter()
+        .find(|node| node.role == AccessRole::Dialog)
+        .expect("dialog node");
+    assert_eq!(dialog.label, "Delete item");
+    assert_eq!(dialog.labelled_by, None);
+    assert_eq!(dialog.described_by, None);
+    assert_eq!(dialog.key, "dialog:layer:s1:dlg");
+}

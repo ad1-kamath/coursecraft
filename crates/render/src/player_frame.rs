@@ -806,6 +806,11 @@ impl PlayerFrame {
         let pointer_hovered = view.hovered_object().map(str::to_owned);
         let previous_hover = self.focus.hovered_object().map(str::to_owned);
         self.focus.set_drawer_view(self.drawer_view.clone());
+        if player.dialog_layer_open() {
+            self.drawer_open = false;
+            self.speed_open = false;
+            self.caption_menu_open = false;
+        }
         let mut inputs = if gated || self.ended {
             Vec::new()
         } else {
@@ -814,6 +819,7 @@ impl PlayerFrame {
         // Whether a lightbox was already open before this frame's focus update,
         // which itself notes an opening lightbox.
         let lightbox_was_open = self.focus.lightbox_open();
+        let prev_dialog = self.focus.active_dialog().map(str::to_owned);
         // Once the course has ended the card covers the slide and the strip is
         // hidden, so there is nothing left to focus.
         if !self.ended && !gated {
@@ -1018,6 +1024,14 @@ impl PlayerFrame {
                 .last_clicked_object()
                 .map(|id| crate::focus::FocusTarget::Object(id.to_owned()));
             self.focus.remember_lightbox_opener(opener);
+        }
+        if let Some(new_id) = player.active_dialog_layer_id()
+            && prev_dialog.as_deref() != Some(new_id)
+        {
+            let opener = view
+                .last_clicked_object()
+                .map(|id| crate::focus::FocusTarget::Object(id.to_owned()));
+            self.focus.remember_dialog_opener(new_id, opener);
         }
         // Close button above the box, then the focus ring on top of it.
         self.last_lightbox_close = close_rect;
@@ -1294,6 +1308,7 @@ impl PlayerFrame {
                     &crate::focus::ChromeButton::DismissNotice,
                     player.course().chrome_string("dismissNotice"),
                     &self.focus,
+                    true,
                 ) {
                     self.notice_dismissed = true;
                 }
@@ -1330,6 +1345,7 @@ impl PlayerFrame {
                     &crate::focus::ChromeButton::ExitReview,
                     player.course().chrome_string("exitReview"),
                     &self.focus,
+                    !player.dialog_layer_open(),
                 ) {
                     inputs.push(Input::ExitReview);
                 }
@@ -1392,9 +1408,11 @@ impl PlayerFrame {
         // `M` and `C` are only taken while they do something; otherwise a slide's
         // `key_pressed` trigger for them still fires.
         let lightbox = player.lightbox_open();
-        let can_menu = show_menu && !lightbox;
+        let dialog_open = player.dialog_layer_open();
+        let can_menu = show_menu && !lightbox && !dialog_open;
         let settings = player.effective_player();
         let can_captions = !lightbox
+            && !dialog_open
             && settings.show_bar
             && settings.show_captions
             && player
@@ -1427,6 +1445,21 @@ impl PlayerFrame {
                 });
                 return vec![Input::CloseVideoWindow];
             }
+            return Vec::new();
+        }
+        if dialog_open {
+            if escape && player.marker_open().is_none() {
+                ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                });
+                return vec![Input::KeyPressed {
+                    key: "escape".to_owned(),
+                }];
+            }
+            ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::M);
+                i.consume_key(egui::Modifiers::NONE, egui::Key::C);
+            });
             return Vec::new();
         }
         if player.lightbox_open() {
@@ -1733,6 +1766,7 @@ fn draw_notice(
     action: &crate::focus::ChromeButton,
     tooltip: &str,
     focus: &crate::focus::FocusManager,
+    enabled: bool,
 ) -> bool {
     let (bar, text_color, accent) = bar_colors(player);
     let mut child = ui.new_child(UiBuilder::new().max_rect(layout.rect).id_salt(button_id));
@@ -1774,7 +1808,7 @@ fn draw_notice(
         button_id,
         Icon::X,
         text_color,
-        true,
+        enabled,
         None,
         tooltip,
     );
@@ -2427,6 +2461,7 @@ fn draw_strip(
         let paused = player.player_paused();
         let secondary = Color32::from_rgba_unmultiplied(text.r(), text.g(), text.b(), 0x99);
         let dim = dim_text_color(text, bar);
+        let chrome_enabled = !player.dialog_layer_open();
 
         if let Some(rect) = layout.play {
             let (icon, tooltip) = if layout.at_end || paused {
@@ -2434,7 +2469,16 @@ fn draw_strip(
             } else {
                 (Icon::Pause, player.course().chrome_string("pauseTooltip"))
             };
-            if button(&child, rect, "play-pause", icon, text, true, None, tooltip) {
+            if button(
+                &child,
+                rect,
+                "play-pause",
+                icon,
+                text,
+                chrome_enabled,
+                None,
+                tooltip,
+            ) {
                 inputs.extend(play_pause_inputs(player));
             }
             focus.paint_chrome(
@@ -2453,7 +2497,7 @@ fn draw_strip(
                 "replay",
                 Icon::ArrowCounterClockwise,
                 text,
-                true,
+                chrome_enabled,
                 None,
                 player.course().chrome_string("replaySlide"),
             )
@@ -2501,19 +2545,37 @@ fn draw_strip(
             } else {
                 player.course().chrome_string("mute")
             };
-            if button(&child, rect, "mute", icon, text, true, None, tooltip) {
+            if button(
+                &child,
+                rect,
+                "mute",
+                icon,
+                text,
+                chrome_enabled,
+                None,
+                tooltip,
+            ) {
                 toggle_volume(volume, last_volume, volume_changed);
             }
             focus.paint_chrome(&child, rect, &crate::focus::ChromeButton::Mute, accent, bar);
         }
 
         if let Some(rect) = layout.volume_slider {
-            let sense = Sense::click_and_drag();
-            let response = child
-                .interact(rect, strip_id("volume"), sense)
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(player.course().chrome_string("volume"));
-            if let Some(pos) = response.interact_pointer_pos()
+            let sense = if chrome_enabled {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            };
+            let response = child.interact(rect, strip_id("volume"), sense);
+            let response = if chrome_enabled {
+                response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(player.course().chrome_string("volume"))
+            } else {
+                response
+            };
+            if chrome_enabled
+                && let Some(pos) = response.interact_pointer_pos()
                 && (response.is_pointer_button_down_on()
                     || response.dragged()
                     || response.clicked())
@@ -2521,7 +2583,8 @@ fn draw_strip(
                 let value = slider_value(rect, pos.x, 0.0, 1.0, VOLUME_HANDLE_HOVER);
                 set_volume_value(volume, last_volume, value, volume_changed);
             }
-            let hovered = response.hovered() || response.is_pointer_button_down_on();
+            let hovered =
+                chrome_enabled && (response.hovered() || response.is_pointer_button_down_on());
             draw_slider(
                 &child,
                 rect,
@@ -2609,7 +2672,8 @@ fn draw_caption_style(
         return;
     };
     let course = player.course();
-    let was_open = *open;
+    let chrome_enabled = !player.dialog_layer_open();
+    let was_open = *open && chrome_enabled;
     if button(
         ui,
         rect,
@@ -2620,7 +2684,7 @@ fn draw_caption_style(
         } else {
             text
         },
-        true,
+        chrome_enabled,
         was_open.then_some(accent),
         course.chrome_string("captionStyle"),
     ) {
@@ -2636,7 +2700,7 @@ fn draw_caption_style(
         accent,
         bar,
     );
-    if *open {
+    if *open && chrome_enabled {
         let _ = caption_menu::draw_caption_menu(
             ui,
             player,
@@ -2684,17 +2748,29 @@ fn draw_speed_and_fullscreen(
     bar: Color32,
 ) {
     let course = player.course();
+    let chrome_enabled = !player.dialog_layer_open();
     if let Some(rect) = layout.speed {
         let rate = player.speed();
         let label = format_rate(rate);
         let id = strip_id("speed");
-        let resp = ui
-            .interact(rect, id, Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(course.chrome_string("playbackSpeed"));
+        let resp = ui.interact(
+            rect,
+            id,
+            if chrome_enabled {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
+        let resp = if chrome_enabled {
+            resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(course.chrome_string("playbackSpeed"))
+        } else {
+            resp
+        };
         let painter = ui.painter();
         let radius = CornerRadius::same(8);
-        if *speed_open {
+        if *speed_open && chrome_enabled {
             painter.rect_filled(rect, radius, accent);
         } else if resp.hovered() {
             painter.rect_filled(rect, radius, Color32::from_white_alpha(0x1A));
@@ -2704,18 +2780,18 @@ fn draw_speed_and_fullscreen(
             Align2::CENTER_CENTER,
             label,
             FontId::new(SIZE_BODY, FontFamily::Name("inter-bold".into())),
-            if *speed_open {
+            if *speed_open && chrome_enabled {
                 contrasting_fg(accent)
             } else {
                 text
             },
         );
-        if resp.clicked() {
+        if resp.clicked() && chrome_enabled {
             resp.request_focus();
             *speed_open = !*speed_open;
         }
         focus.paint_chrome(ui, rect, &crate::focus::ChromeButton::Speed, accent, bar);
-        if *speed_open {
+        if *speed_open && chrome_enabled {
             draw_speed_popup(ui, full, rect, rate, speed_open, inputs, text, accent, bar);
         }
     } else {
@@ -2727,7 +2803,16 @@ fn draw_speed_and_fullscreen(
         } else {
             (Icon::CornersOut, course.chrome_string("fullScreen"))
         };
-        if button(ui, rect, "fullscreen", icon, text, true, None, tooltip) {
+        if button(
+            ui,
+            rect,
+            "fullscreen",
+            icon,
+            text,
+            chrome_enabled,
+            None,
+            tooltip,
+        ) {
             *fullscreen_toggle = true;
         }
         focus.paint_chrome(
@@ -2854,8 +2939,9 @@ fn draw_secondary_controls(
         player_nav_limits(player, slide.id.as_str())
     });
     let started = player.state().started;
-    let can_nav = show_nav && started && !player.lightbox_open();
-    let can_menu = player.effective_player().menu_available() && started;
+    let chrome_enabled = !player.dialog_layer_open();
+    let can_nav = show_nav && started && !player.lightbox_open() && chrome_enabled;
+    let can_menu = player.effective_player().menu_available() && started && chrome_enabled;
 
     if let Some(rect) = layout.captions {
         let fill = (*captions_on).then_some(accent);
@@ -2870,7 +2956,7 @@ fn draw_secondary_controls(
             "captions",
             Icon::Subtitles,
             icon_color,
-            true,
+            chrome_enabled,
             fill,
             player.course().chrome_string("captionsTooltip"),
         ) {
@@ -3004,7 +3090,7 @@ fn draw_seek_bar(
     background: Color32,
 ) {
     let slide_id = player.current_slide().map_or("", |slide| slide.id.as_str());
-    let enabled = layout.can_seek;
+    let enabled = layout.can_seek && !player.dialog_layer_open();
     let response = ui
         .interact(
             rect,
@@ -3702,6 +3788,7 @@ fn draw_drawer(
         galley,
         pal.drawer_text,
     );
+    let interactive = !player.dialog_layer_open();
     if closable {
         if button(
             &child,
@@ -3709,7 +3796,7 @@ fn draw_drawer(
             "drawer-close",
             Icon::X,
             pal.drawer_text,
-            true,
+            interactive,
             None,
             player.course().chrome_string("closeOutlineTooltip"),
         ) {
@@ -3736,7 +3823,17 @@ fn draw_drawer(
     let tabs = available_tabs(player.course());
     let tab = view.effective_tab(player.course());
     if tabs.len() > 1 {
-        draw_tab_row(&mut child, player, &tabs, tab, view, focus, chrome, accent);
+        draw_tab_row(
+            &mut child,
+            player,
+            &tabs,
+            tab,
+            view,
+            focus,
+            chrome,
+            accent,
+            interactive,
+        );
         child.add_space(6.0);
     }
     if tab != DrawerTab::Menu {
@@ -3750,7 +3847,8 @@ fn draw_drawer(
             inputs,
             focus_search,
             accent,
-            progress >= 1.0,
+            progress >= 1.0 && interactive,
+            interactive,
         );
         return;
     }
@@ -3797,7 +3895,7 @@ fn draw_drawer(
     };
 
     // Rows take clicks only once the drawer has stopped moving.
-    let settled = progress >= 1.0;
+    let settled = progress >= 1.0 && interactive;
     const FOOTER_HEIGHT: f32 = 44.0;
     let scroll_max_height = if can_restart {
         (child.available_height() - FOOTER_HEIGHT).max(40.0)
@@ -3990,6 +4088,7 @@ fn draw_tab_row(
     focus: &crate::focus::FocusManager,
     chrome: &mut Vec<(crate::focus::ChromeButton, Rect)>,
     accent: Color32,
+    enabled: bool,
 ) {
     let pal = ChromePalette::for_course(player.course());
     let font = FontId::new(SIZE_BODY, FontFamily::Name("inter-bold".into()));
@@ -4000,8 +4099,17 @@ fn draw_tab_row(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for tab in tabs {
-            let (rect, resp) = ui.allocate_exact_size(vec2(each, 30.0), Sense::click());
-            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            let sense = if enabled {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let (rect, resp) = ui.allocate_exact_size(vec2(each, 30.0), sense);
+            let resp = if enabled {
+                resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+            } else {
+                resp
+            };
             let kind = crate::focus::ChromeButton::DrawerTab(*tab);
             chrome.push((kind.clone(), rect));
             let selected = *tab == current;
@@ -4027,7 +4135,7 @@ fn draw_tab_row(
                 (each - 8.0).max(0.0),
                 Some(&resp),
             );
-            if resp.clicked() {
+            if resp.clicked() && enabled {
                 view.tab = *tab;
                 view.selected = None;
             }
@@ -4104,6 +4212,7 @@ fn draw_content_tab(
     focus_search: &mut bool,
     accent: Color32,
     settled: bool,
+    enabled: bool,
 ) {
     let pal = ChromePalette::for_course(player.course());
     let course = player.course();
@@ -4150,12 +4259,13 @@ fn draw_content_tab(
         }
         DrawerTab::Glossary => {
             let search_id = glossary_search_id();
-            if std::mem::take(focus_search) {
+            if std::mem::take(focus_search) && enabled {
                 ui.memory_mut(|memory| memory.request_focus(search_id));
             }
             let search = ui.add(
                 egui::TextEdit::singleline(&mut view.query)
                     .id(search_id)
+                    .interactive(enabled)
                     .hint_text(course.chrome_string("glossarySearch"))
                     .desired_width(f32::INFINITY),
             );

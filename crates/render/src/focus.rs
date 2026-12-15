@@ -199,6 +199,9 @@ pub enum FocusTarget {
         object: String,
         control: VideoControlKind,
     },
+    /// A dialog layer with no focusable objects of its own; focus sits on the
+    /// layer container so Tab and Shift+Tab stay inside it.
+    DialogLayer(String),
     Chrome(ChromeButton),
 }
 
@@ -532,7 +535,7 @@ pub(crate) fn build_list_with_visibility(
         targets.push(FocusTarget::Chrome(ChromeButton::CloseVideoWindow));
         return targets;
     }
-    if drawer_open && !player.lightbox_open() {
+    if drawer_open && !player.lightbox_open() && !player.dialog_layer_open() {
         return drawer_targets(player, drawer, visibility.can_restart);
     }
     let Some(slide) = player.current_slide() else {
@@ -668,6 +671,12 @@ pub(crate) fn build_list_with_visibility(
     }
     list.extend(default);
 
+    // An open dialog layer traps focus inside it: its slide's controls only,
+    // with no transport chrome or other layers.
+    if trap_dialog_focus(player, &mut list) {
+        return list;
+    }
+
     // An open lightbox traps focus inside the box: its slide's controls and
     // the close button, with no transport chrome.
     if player.lightbox_open() {
@@ -686,6 +695,18 @@ pub(crate) fn build_list_with_visibility(
     list
 }
 
+/// Keep the focus list inside an open dialog layer, adding its container when
+/// it has no focusable objects. Returns whether a dialog layer is open.
+fn trap_dialog_focus(player: &Player<'_>, list: &mut Vec<FocusTarget>) -> bool {
+    let Some(dialog) = player.active_dialog_layer() else {
+        return false;
+    };
+    if list.is_empty() {
+        list.push(FocusTarget::DialogLayer(dialog.id.clone()));
+    }
+    true
+}
+
 /// [`build_list`] with the notice banner's dismiss button first while a notice
 /// is showing, so every caller agrees on the notice's place in the order.
 #[allow(clippy::too_many_arguments)]
@@ -701,7 +722,7 @@ pub(crate) fn build_list_with_notice(
 ) -> Vec<FocusTarget> {
     let mut list =
         build_list_with_visibility(player, show_nav, show_menu, drawer_open, visibility, drawer);
-    if review_showing {
+    if review_showing && !player.dialog_layer_open() {
         list.insert(0, FocusTarget::Chrome(ChromeButton::ExitReview));
     }
     if notice_showing {
@@ -945,6 +966,13 @@ pub struct FocusManager {
     lightbox_open: bool,
     /// The target focus should return to when the lightbox closes.
     lightbox_return: Option<FocusTarget>,
+    /// The active dialog layer on the last rebuild.
+    active_dialog: Option<String>,
+    /// Return targets for the open dialog layers, bottom to top.
+    dialog_returns: Vec<(String, Option<FocusTarget>)>,
+    /// An opener remembered between the frame that saw a new dialog and the
+    /// next rebuild.
+    pending_dialog_opener: Option<(String, FocusTarget)>,
     /// Whether a picture was enlarged on the last rebuild.
     zoom_open: bool,
     /// The picture focus returns to when the enlarged view closes.
@@ -1034,6 +1062,30 @@ impl FocusManager {
     pub fn remember_lightbox_opener(&mut self, target: Option<FocusTarget>) {
         if let Some(target) = target {
             self.lightbox_return = Some(target);
+        }
+    }
+
+    /// The active dialog layer id on the last rebuild.
+    #[must_use]
+    pub fn active_dialog(&self) -> Option<&str> {
+        self.active_dialog.as_deref()
+    }
+
+    /// Remember what to focus again when `dialog_id` closes. The player frame
+    /// calls this with the object whose click opened the dialog layer.
+    pub fn remember_dialog_opener(&mut self, dialog_id: &str, target: Option<FocusTarget>) {
+        let Some(target) = target else {
+            return;
+        };
+        if let Some((_, slot)) = self
+            .dialog_returns
+            .iter_mut()
+            .rev()
+            .find(|(id, _)| id == dialog_id)
+        {
+            *slot = Some(target);
+        } else {
+            self.pending_dialog_opener = Some((dialog_id.to_owned(), target));
         }
     }
 
@@ -1598,6 +1650,7 @@ impl FocusManager {
         let video_window = player.video_window_object().map(str::to_owned);
         let video_window_opened = video_window.is_some() && !self.video_window_open;
         let video_window_closed = video_window.is_none() && self.video_window_open;
+        let active_dialog = player.active_dialog_layer_id().map(str::to_owned);
         let new_list = build_list_with_notice(
             player,
             show_nav,
@@ -1659,6 +1712,8 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_opened {
+            self.dialog_returns.clear();
+            self.pending_dialog_opener = None;
             self.lightbox_return = self.lightbox_return.take().or_else(|| self.focused.clone());
             self.focused = new_list.first().cloned();
             self.auto_first = false;
@@ -1668,6 +1723,8 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_closed {
+            self.dialog_returns.clear();
+            self.pending_dialog_opener = None;
             let restored = self
                 .lightbox_return
                 .take()
@@ -1681,11 +1738,50 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if slide_changed {
+            self.dialog_returns.clear();
+            self.pending_dialog_opener = None;
             self.focused = new_list.first().cloned();
             self.auto_first = true;
             self.word_bank_pick = None;
             self.word_bank_blank = None;
             self.drag = None;
+            self.hotspot_cursor = None;
+            self.hovered = None;
+        } else if active_dialog != self.active_dialog {
+            let closed_return = self
+                .active_dialog
+                .clone()
+                .filter(|id| !layers.contains(id))
+                .and_then(|closed_id| {
+                    self.dialog_returns
+                        .iter()
+                        .find(|(id, _)| *id == closed_id)
+                        .and_then(|(_, target)| target.clone())
+                });
+            self.dialog_returns.retain(|(id, _)| layers.contains(id));
+            let pending = self.pending_dialog_opener.take();
+            if let Some(ref new_id) = active_dialog {
+                if !self.dialog_returns.iter().any(|(id, _)| id == new_id) {
+                    let opener = pending
+                        .filter(|(id, _)| id == new_id)
+                        .map(|(_, target)| target)
+                        .or_else(|| self.focused.clone());
+                    self.dialog_returns.push((new_id.clone(), opener));
+                    self.focused = new_list.first().cloned();
+                } else {
+                    self.focused = closed_return
+                        .filter(|target| new_list.contains(target))
+                        .or_else(|| new_list.first().cloned());
+                }
+            } else {
+                self.focused = closed_return
+                    .filter(|target| new_list.contains(target))
+                    .or_else(|| new_list.first().cloned());
+            }
+            self.auto_first = false;
+            self.drag = None;
+            self.word_bank_pick = None;
+            self.word_bank_blank = None;
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if drawer_changed {
@@ -1750,6 +1846,7 @@ impl FocusManager {
         self.lightbox_open = lightbox;
         self.zoom_open = zoomed.is_some();
         self.video_window_open = video_window.is_some();
+        self.active_dialog = active_dialog;
         slide_changed
     }
 
@@ -2735,6 +2832,7 @@ impl FocusManager {
             | Some(FocusTarget::MatchRow(_))
             | Some(FocusTarget::Hotspot)
             | Some(FocusTarget::DragItem(_))
+            | Some(FocusTarget::DialogLayer(_))
             | None => {}
         }
     }
@@ -3001,6 +3099,18 @@ impl FocusManager {
         let Some(target) = self.focused.as_ref() else {
             return;
         };
+        if matches!(target, FocusTarget::DialogLayer(_)) {
+            let slide_rect = transform.slide_rect();
+            if slide_rect.is_finite() && slide_rect.is_positive() {
+                let inset = (4.0 * transform.scale()).max(2.0);
+                let rect = slide_rect.shrink(inset);
+                if rect.is_finite() && rect.is_positive() {
+                    draw_ring(&painter, rect, accent, contrast, transform.scale());
+                    self.last_ring = Some(rect);
+                }
+            }
+            return;
+        }
         // Objects (including rotated and flipped ones) get a ring on their
         // exact frame. Interactive groups and question chrome keep an
         // axis-aligned rect (union of all primary members for groups).
@@ -3278,7 +3388,9 @@ fn target_rect(player: &Player<'_>, target: &FocusTarget, items: &[DrawItem]) ->
             _ => None,
         }),
         FocusTarget::Hotspot | FocusTarget::HotspotChoice(_) => hotspot_rect(player),
-        FocusTarget::Chrome(_) | FocusTarget::VideoControl { .. } => None,
+        FocusTarget::Chrome(_) | FocusTarget::VideoControl { .. } | FocusTarget::DialogLayer(_) => {
+            None
+        }
     }
 }
 
