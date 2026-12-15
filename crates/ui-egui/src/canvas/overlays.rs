@@ -1281,11 +1281,12 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
                 } else {
                     obj.name.clone()
                 };
-                let has = obj
-                    .states
-                    .iter()
-                    .find(|st| st.name == session.state_name)
-                    .is_some_and(crate::states::state_has_overrides);
+                let has = session.is_custom()
+                    && obj
+                        .states
+                        .iter()
+                        .find(|st| st.name == session.state_name)
+                        .is_some_and(crate::states::state_has_overrides);
                 (label, has)
             },
         );
@@ -1349,7 +1350,7 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
             );
         });
 
-    if do_reset {
+    if do_reset && session.is_custom() {
         editor.run(
             "object.patch_state",
             serde_json::json!({

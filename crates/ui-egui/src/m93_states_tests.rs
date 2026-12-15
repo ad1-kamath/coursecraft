@@ -778,7 +778,7 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
     )
     .expect("valid course");
 
-    let mut h = TestHarness::new(course);
+    let mut h = TestHarness::new_with_size(course, (1280.0, 1400.0));
     h.editor.enter_edit_state("s1", "obj1", "normal");
     h.idle_frame();
 
@@ -791,9 +791,25 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
     assert!(session.is_normal());
     assert!(!session.is_custom());
     assert_eq!(session.state_name, "normal");
-    assert!(h.find_text_containing("Editing state").is_some());
-    assert!(h.find_text_containing("Normal").is_some());
+    assert_eq!(h.editor.ui.preview_state, None);
+    assert!(
+        h.find_text_containing("Editing state \u{201c}Normal\u{201d} of Greeting")
+            .is_some(),
+        "Edit-State banner must name Normal and the object"
+    );
     assert!(h.find_text("Done editing").is_some());
+    let reset_pos = h
+        .find_text("Reset overrides")
+        .expect("Reset overrides button");
+    let reset_tip = h.probe_tooltip(reset_pos);
+    assert_eq!(
+        reset_tip.as_deref(),
+        Some("No overrides to reset"),
+        "Reset overrides must be disabled on Normal"
+    );
+
+    // Format inspector controls are unlocked (no STATE_LOCK_TOOLTIP) and mutate the base object.
+    assert_normal_inspector_unlocked_and_edits_base(&mut h);
 
     // Inline edit mutates base object directly.
     crate::canvas::start_inline_edit(&mut h.editor, "obj1");
@@ -828,6 +844,7 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
         !obj1.states.iter().any(|st| st.name == "normal"),
         "must never create a 'normal' entry in obj.states"
     );
+    assert_eq!(obj1.name, "Hero");
     assert_eq!(obj1.frame.x, 50.0);
     assert_eq!(obj1.frame.y, 45.0);
     match &obj1.kind {
@@ -838,6 +855,57 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
         _ => panic!("expected text object"),
     }
 
+    assert_normal_edit_state_exits_cleanly(&mut h);
+}
+
+fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
+    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.idle_frame();
+    let right_rect = h.right_panel_rect();
+    let pos_label = h
+        .find_text_in("Position", right_rect)
+        .expect("Position row in Format tab");
+    let pos_tip = h.probe_tooltip(pos_label + egui::vec2(80.0, 0.0));
+    assert_ne!(
+        pos_tip.as_deref(),
+        Some(crate::STATE_LOCK_TOOLTIP),
+        "Position controls must remain unlocked while editing Normal"
+    );
+    let name_label = h
+        .find_text_in("Name", right_rect)
+        .expect("Name row in Format tab");
+    let name_field = name_label + egui::vec2(110.0, 0.0);
+    let name_tip = h.probe_tooltip(name_field);
+    assert_ne!(
+        name_tip.as_deref(),
+        Some(crate::STATE_LOCK_TOOLTIP),
+        "Name control must remain unlocked while editing Normal"
+    );
+    h.set_field(name_field, "Hero");
+    assert!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .is_some_and(StateEditSession::is_normal),
+        "inspector edit on Normal must keep Edit-State Mode active"
+    );
+    assert!(
+        h.find_text_containing("Editing state \u{201c}Normal\u{201d} of Hero")
+            .is_some(),
+        "banner must reflect base object rename made via inspector"
+    );
+    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.idle_frame();
+    assert!(
+        h.find_text_containing("Shared across all states").is_none(),
+        "Animate tab must not be locked while editing Normal"
+    );
+    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.idle_frame();
+}
+
+fn assert_normal_edit_state_exits_cleanly(h: &mut TestHarness) {
     // Exit via Esc.
     h.press(egui::Key::Escape, egui::Modifiers::NONE);
     h.idle_frame();
@@ -869,4 +937,76 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
     h.editor.selection.clear_objects();
     h.idle_frame();
     assert!(h.editor.ui.editing_state.is_none());
+}
+
+#[test]
+fn m93_t2_normal_edit_state_ignores_hostile_normal_entry_and_previews_non_normal_initial() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2-hostile",
+            "title": "M93 T2 Hostile",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [{
+                        "id": "obj1",
+                        "name": "Card",
+                        "initial_state": "hover",
+                        "frame": { "x": 40.0, "y": 40.0, "w": 240.0, "h": 80.0 },
+                        "kind": {
+                            "type": "shape",
+                            "shape": "rectangle",
+                            "fill": "#EEEEEE"
+                        },
+                        "states": [
+                            { "name": "hover", "fill": "#00AA00" },
+                            { "name": "normal", "fill": "#FF0000" }
+                        ]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course JSON");
+
+    let mut h = TestHarness::new_with_size(course, (1280.0, 1400.0));
+    h.editor.enter_edit_state("s1", "obj1", "normal");
+    h.idle_frame();
+
+    assert!(
+        h.editor
+            .ui
+            .editing_state
+            .as_ref()
+            .is_some_and(StateEditSession::is_normal),
+        "editing_state must stay active on Normal"
+    );
+    assert_eq!(
+        h.editor.ui.preview_state.as_deref(),
+        Some("normal"),
+        "entering Normal on an object with initial_state != 'normal' must preview 'normal'"
+    );
+
+    let reset_pos = h
+        .find_text("Reset overrides")
+        .expect("Reset overrides button");
+    let tip = h.probe_tooltip(reset_pos);
+    assert_eq!(
+        tip.as_deref(),
+        Some("No overrides to reset"),
+        "hostile 'normal' state entry must not enable Reset overrides on Normal"
+    );
+    let rev_before = h.editor.session.revision;
+    h.click_at(reset_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.revision, rev_before,
+        "clicking disabled Reset overrides on Normal must not dispatch object.patch_state"
+    );
 }
