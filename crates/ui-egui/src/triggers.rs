@@ -709,6 +709,19 @@ pub struct TriggersState {
     /// Egui widget id of the currently focused trigger row, so `handle_focused_keys`
     /// allows keys when a row has focus without stealing keys from text fields.
     pub(crate) focused_row_id: Option<egui::Id>,
+    /// Active pointer drag state for reordering triggers in the Triggers list.
+    pub active_row_drag: Option<TriggerRowDrag>,
+}
+
+/// Active pointer drag state for reordering triggers in the Triggers list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TriggerRowDrag {
+    pub owner_key: String,
+    pub dragged: Vec<usize>,
+    pub start_pointer_y: f32,
+    pub moved: bool,
+    pub target_slot: usize,
+    pub over_list: bool,
 }
 
 impl TriggersState {
@@ -725,6 +738,7 @@ impl TriggersState {
             self.row_rects.clear();
             self.row_ids.clear();
             self.focused_row_id = None;
+            self.active_row_drag = None;
         }
         self.selected_rows.retain(|&idx| idx < count);
         self.last_display_order.retain(|&idx| idx < count);
@@ -734,7 +748,59 @@ impl TriggersState {
         if self.selection_cursor.is_some_and(|idx| idx >= count) {
             self.selection_cursor = None;
         }
+        if self
+            .active_row_drag
+            .as_ref()
+            .is_some_and(|d| d.owner_key != owner_key || d.dragged.iter().any(|&idx| idx >= count))
+        {
+            self.active_row_drag = None;
+        }
     }
+}
+
+/// Plan minimal `trigger.move` `(from, to)` steps to move `selected` indices
+/// to `insert_before` (an index in `0..=len` before removal), returning
+/// `(moves, new_selected_indices)`.
+pub(crate) fn plan_trigger_moves(
+    len: usize,
+    selected: &[usize],
+    insert_before: usize,
+) -> (Vec<(usize, usize)>, Vec<usize>) {
+    let mut sel: Vec<usize> = selected.iter().copied().filter(|&i| i < len).collect();
+    sel.sort_unstable();
+    sel.dedup();
+    if sel.is_empty() || len == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let insert_before = insert_before.min(len);
+    let before_count = sel.iter().filter(|&&i| i < insert_before).count();
+    let remaining: Vec<usize> = (0..len).filter(|i| !sel.contains(i)).collect();
+    let adj_slot = insert_before
+        .saturating_sub(before_count)
+        .min(remaining.len());
+
+    let mut desired = Vec::with_capacity(len);
+    desired.extend_from_slice(&remaining[..adj_slot]);
+    desired.extend_from_slice(&sel);
+    desired.extend_from_slice(&remaining[adj_slot..]);
+
+    if desired.iter().enumerate().all(|(i, &x)| i == x) {
+        return (Vec::new(), sel);
+    }
+
+    let mut cur: Vec<usize> = (0..len).collect();
+    let mut moves = Vec::new();
+    for (dst, &want) in desired.iter().enumerate() {
+        if let Some(pos) = cur.iter().position(|&x| x == want)
+            && pos != dst
+        {
+            moves.push((pos, dst));
+            let x = cur.remove(pos);
+            cur.insert(dst.min(cur.len()), x);
+        }
+    }
+    let new_selected: Vec<usize> = (adj_slot..adj_slot + sel.len()).collect();
+    (moves, new_selected)
 }
 
 /// How a trigger row relates to the selected object or interactive group.
@@ -2097,6 +2163,328 @@ impl TriggerFormState {
 }
 
 /// Render the Triggers tab inside the bottom panel.
+struct PendingTriggerMoveBatch {
+    moves: Vec<(usize, usize)>,
+    new_selected: Vec<usize>,
+    focus_idx: Option<usize>,
+}
+
+fn trigger_row_fill(
+    ui: &Ui,
+    p: &coursecraft_render::Palette,
+    is_being_dragged: bool,
+    pressed: bool,
+    is_selected: bool,
+    hovered: bool,
+) -> Option<egui::Color32> {
+    if is_being_dragged {
+        Some(p.hover)
+    } else if pressed {
+        Some(p.pressed)
+    } else if is_selected && hovered {
+        Some(crate::widgets::selected_hover_fill(p))
+    } else if is_selected {
+        Some(p.accent_subtle)
+    } else if hovered {
+        Some(crate::widgets::hover_fill(ui, p))
+    } else {
+        None
+    }
+}
+
+fn maybe_start_trigger_row_drag(
+    ui: &Ui,
+    triggers_state: &mut TriggersState,
+    form_open: bool,
+    owner_key: &str,
+    idx: usize,
+    interact_rect: egui::Rect,
+) {
+    if form_open
+        || triggers_state.active_row_drag.is_some()
+        || !ui.input(|i| i.pointer.primary_pressed())
+        || ui.input(|i| i.modifiers.shift || i.modifiers.command)
+    {
+        return;
+    }
+    let Some(pointer_pos) = ui.input(|i| i.pointer.interact_pos()) else {
+        return;
+    };
+    if !interact_rect.contains(pointer_pos) || !crate::widgets::pointer_reaches(ui, pointer_pos) {
+        return;
+    }
+    let dragged: Vec<usize> = if triggers_state.selected_rows.contains(&idx) {
+        triggers_state.selected_rows.iter().copied().collect()
+    } else {
+        vec![idx]
+    };
+    triggers_state.active_row_drag = Some(TriggerRowDrag {
+        owner_key: owner_key.to_owned(),
+        dragged,
+        start_pointer_y: pointer_pos.y,
+        moved: false,
+        target_slot: 0,
+        over_list: true,
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_trigger_row_drag(
+    ui: &Ui,
+    triggers_state: &mut TriggersState,
+    owner_key: &str,
+    trigger_count: usize,
+    form_open: bool,
+    list_rect: egui::Rect,
+    tab_rect: egui::Rect,
+    accent: egui::Color32,
+) -> Option<PendingTriggerMoveBatch> {
+    let mut drag = triggers_state.active_row_drag.take()?;
+    if drag.owner_key != owner_key || form_open {
+        return None;
+    }
+    let down = ui.input(|i| i.pointer.primary_down());
+    let pointer = ui.input(|i| i.pointer.interact_pos());
+    let display = &triggers_state.last_display_order;
+    if down {
+        if let Some(pointer_pos) = pointer {
+            if (pointer_pos.y - drag.start_pointer_y).abs() >= 4.0 {
+                drag.moved = true;
+            }
+            if drag.moved {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                let hit_rect = list_rect.expand2(egui::vec2(0.0, 12.0)).intersect(tab_rect);
+                drag.over_list = hit_rect.contains(pointer_pos);
+                if drag.over_list && !display.is_empty() {
+                    drag.target_slot = display
+                        .iter()
+                        .position(|idx| {
+                            triggers_state
+                                .row_rects
+                                .get(idx)
+                                .is_some_and(|r| r.center().y > pointer_pos.y)
+                        })
+                        .unwrap_or(display.len());
+                    let drop_y = if let Some(idx) = display.get(drag.target_slot)
+                        && let Some(rect) = triggers_state.row_rects.get(idx)
+                    {
+                        Some(rect.min.y)
+                    } else {
+                        display
+                            .last()
+                            .and_then(|idx| triggers_state.row_rects.get(idx))
+                            .map(|rect| rect.max.y)
+                    };
+                    if let Some(y) = drop_y {
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(list_rect.min.x, y),
+                                egui::pos2(list_rect.max.x, y),
+                            ],
+                            egui::Stroke::new(2.0, accent),
+                        );
+                    }
+                }
+            }
+        }
+        triggers_state.active_row_drag = Some(drag);
+        return None;
+    }
+    if drag.moved && drag.over_list && !display.is_empty() {
+        let insert_before = if drag.target_slot < display.len() {
+            display[drag.target_slot]
+        } else {
+            display
+                .last()
+                .map_or(trigger_count, |&last| (last + 1).min(trigger_count))
+        };
+        let (moves, new_selected) = plan_trigger_moves(trigger_count, &drag.dragged, insert_before);
+        if !moves.is_empty() {
+            let focus_idx = new_selected.last().copied();
+            return Some(PendingTriggerMoveBatch {
+                moves,
+                new_selected,
+                focus_idx,
+            });
+        }
+    }
+    None
+}
+
+fn apply_trigger_move_batch(
+    editor: &mut crate::Editor,
+    ui: &Ui,
+    active_id: egui::Id,
+    slide_id: &str,
+    selected_layer: Option<&str>,
+    batch: PendingTriggerMoveBatch,
+) {
+    let steps: Vec<(String, Json)> = batch
+        .moves
+        .into_iter()
+        .map(|(from, to)| {
+            let params = match selected_layer {
+                Some(lid) => serde_json::json!({
+                    "slide": slide_id,
+                    "layer": lid,
+                    "from": from,
+                    "to": to,
+                }),
+                None => serde_json::json!({
+                    "slide": slide_id,
+                    "from": from,
+                    "to": to,
+                }),
+            };
+            ("trigger.move".to_owned(), params)
+        })
+        .collect();
+    if !steps.is_empty() && editor.run_batch(&steps).is_some() {
+        editor.ui.triggers.selected_rows = batch.new_selected.iter().copied().collect();
+        editor.ui.triggers.selection_anchor = batch.new_selected.first().copied();
+        editor.ui.triggers.selection_cursor = batch
+            .focus_idx
+            .or_else(|| batch.new_selected.last().copied());
+        if let Some(active) = batch
+            .focus_idx
+            .or_else(|| batch.new_selected.last().copied())
+        {
+            let owner_key = format!("{}/{}", slide_id, selected_layer.unwrap_or(""));
+            ui.data_mut(|d| d.insert_temp(active_id, (owner_key, active)));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_trigger_move_buttons(
+    ui: &mut Ui,
+    triggers_state: &mut TriggersState,
+    slide_id: &str,
+    selected_layer: Option<&str>,
+    trigger_count: usize,
+    idx: usize,
+    is_selected: bool,
+    prev_idx: Option<usize>,
+    next_idx: Option<usize>,
+    form_open: bool,
+    actions: &mut Vec<(&'static str, Json)>,
+    new_active_row: &mut Option<usize>,
+    pending_move_batch: &mut Option<PendingTriggerMoveBatch>,
+) {
+    let multi_selected = triggers_state.selected_rows.len() > 1 && is_selected;
+    let min_sel = triggers_state.selected_rows.iter().copied().min();
+    let max_sel = triggers_state.selected_rows.iter().copied().max();
+    let can_down = if multi_selected {
+        !form_open && max_sel.is_some_and(|m| m + 1 < trigger_count)
+    } else {
+        !form_open && next_idx.is_some()
+    };
+    let down_tip = if form_open {
+        tl!("Close the trigger editor to reorder triggers")
+    } else if !can_down {
+        tl!("Already at the bottom")
+    } else {
+        tl!("Move trigger down")
+    };
+    if crate::widgets::icon_button_enabled(
+        ui,
+        coursecraft_render::Icon::ArrowDown,
+        can_down,
+        down_tip,
+    )
+    .clicked()
+    {
+        if multi_selected {
+            if let Some(m) = max_sel {
+                let selected: Vec<usize> = triggers_state.selected_rows.iter().copied().collect();
+                let (moves, new_selected) =
+                    plan_trigger_moves(trigger_count, &selected, (m + 2).min(trigger_count));
+                if !moves.is_empty() {
+                    let focus_idx = new_selected.last().copied();
+                    *pending_move_batch = Some(PendingTriggerMoveBatch {
+                        moves,
+                        new_selected,
+                        focus_idx,
+                    });
+                }
+            }
+        } else if let Some(to) = next_idx {
+            let params = match selected_layer {
+                Some(lid) => serde_json::json!({
+                    "slide": slide_id,
+                    "layer": lid,
+                    "from": idx,
+                    "to": to,
+                }),
+                None => serde_json::json!({
+                    "slide": slide_id,
+                    "from": idx,
+                    "to": to,
+                }),
+            };
+            actions.push(("trigger.move", params));
+            *new_active_row = Some(to);
+            triggers_state.selected_rows.clear();
+            triggers_state.selected_rows.insert(to);
+            triggers_state.selection_anchor = Some(to);
+            triggers_state.selection_cursor = Some(to);
+        }
+    }
+
+    let can_up = if multi_selected {
+        !form_open && min_sel.is_some_and(|m| m > 0)
+    } else {
+        !form_open && prev_idx.is_some()
+    };
+    let up_tip = if form_open {
+        tl!("Close the trigger editor to reorder triggers")
+    } else if !can_up {
+        tl!("Already at the top")
+    } else {
+        tl!("Move trigger up")
+    };
+    if crate::widgets::icon_button_enabled(ui, coursecraft_render::Icon::ArrowUp, can_up, up_tip)
+        .clicked()
+    {
+        if multi_selected {
+            if let Some(m) = min_sel
+                && m > 0
+            {
+                let selected: Vec<usize> = triggers_state.selected_rows.iter().copied().collect();
+                let (moves, new_selected) = plan_trigger_moves(trigger_count, &selected, m - 1);
+                if !moves.is_empty() {
+                    let focus_idx = new_selected.first().copied();
+                    *pending_move_batch = Some(PendingTriggerMoveBatch {
+                        moves,
+                        new_selected,
+                        focus_idx,
+                    });
+                }
+            }
+        } else if let Some(to) = prev_idx {
+            let params = match selected_layer {
+                Some(lid) => serde_json::json!({
+                    "slide": slide_id,
+                    "layer": lid,
+                    "from": idx,
+                    "to": to,
+                }),
+                None => serde_json::json!({
+                    "slide": slide_id,
+                    "from": idx,
+                    "to": to,
+                }),
+            };
+            actions.push(("trigger.move", params));
+            *new_active_row = Some(to);
+            triggers_state.selected_rows.clear();
+            triggers_state.selected_rows.insert(to);
+            triggers_state.selection_anchor = Some(to);
+            triggers_state.selection_cursor = Some(to);
+        }
+    }
+}
+
 pub fn show_triggers_tab(
     editor: &mut crate::Editor,
     ui: &mut Ui,
@@ -2110,6 +2498,8 @@ pub fn show_triggers_tab(
     let mut copy_selected_clicked = false;
     let mut delete_selected_clicked = false;
     let mut open_variables = false;
+    let mut pending_move_batch: Option<PendingTriggerMoveBatch> = None;
+    let active_id = ui.make_persistent_id("triggers_active_row");
     {
         let crate::Editor {
             session,
@@ -2136,6 +2526,17 @@ pub fn show_triggers_tab(
         editor_ui.triggers.row_rects.clear();
         editor_ui.triggers.row_ids.clear();
         editor_ui.triggers.last_display_order.clear();
+        if editor_ui.trigger_form.is_some()
+            || (editor_ui.triggers.active_row_drag.is_some()
+                && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
+        {
+            editor_ui.triggers.active_row_drag = None;
+        }
+        let drag_moved_now = editor_ui
+            .triggers
+            .active_row_drag
+            .as_ref()
+            .is_some_and(|d| d.moved);
 
         let trigger_prefix =
             trigger_list_path_prefix(&session.course, &slide.id, selected_layer.as_deref());
@@ -2208,7 +2609,6 @@ pub fn show_triggers_tab(
 
         // The row the user last clicked keeps its actions visible. It is remembered per owner
         // (slide and layer) so switching slides starts clean.
-        let active_id = ui.make_persistent_id("triggers_active_row");
         let active_row: Option<usize> = ui.data(|d| {
             d.get_temp::<(String, usize)>(active_id)
                 .and_then(|(k, i)| (k == owner_key).then_some(i))
@@ -2600,7 +3000,7 @@ pub fn show_triggers_tab(
                                 );
                             });
                         }
-                        if row_resp.clicked() {
+                        if row_resp.clicked() && !drag_moved_now {
                             if let Some(old_id) = editor_ui.triggers.focused_row_id
                                 && old_id != row_resp.id
                             {
@@ -2658,20 +3058,33 @@ pub fn show_triggers_tab(
                                 &session.course,
                             ));
                         }
+                        let form_open = editor_ui.trigger_form.is_some();
+                        maybe_start_trigger_row_drag(
+                            ui,
+                            &mut editor_ui.triggers,
+                            form_open,
+                            &owner_key,
+                            idx,
+                            interact_rect,
+                        );
+                        let is_being_dragged = editor_ui
+                            .triggers
+                            .active_row_drag
+                            .as_ref()
+                            .is_some_and(|d| d.moved && d.dragged.contains(&idx));
                         let pressed = row_resp.is_pointer_button_down_on();
-                        if pressed || is_selected || hovered {
+                        if let Some(fill) = trigger_row_fill(
+                            ui,
+                            &p,
+                            is_being_dragged,
+                            pressed,
+                            is_selected,
+                            hovered,
+                        ) {
                             ui.painter().rect_filled(
                                 row_rect,
                                 egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
-                                if pressed {
-                                    p.pressed
-                                } else {
-                                    match (is_selected, hovered) {
-                                        (true, true) => crate::widgets::selected_hover_fill(&p),
-                                        (true, false) => p.accent_subtle,
-                                        _ => crate::widgets::hover_fill(ui, &p),
-                                    }
-                                },
+                                fill,
                             );
                         }
 
@@ -2883,83 +3296,21 @@ pub fn show_triggers_tab(
                                             actions.push(("trigger.delete", params));
                                         }
 
-                                        // Move Down
-                                        let can_down = !form_open && next_idx.is_some();
-                                        let down_tip = if form_open {
-                                            tl!("Close the trigger editor to reorder triggers")
-                                        } else if next_idx.is_none() {
-                                            tl!("Already at the bottom")
-                                        } else {
-                                            tl!("Move trigger down")
-                                        };
-                                        if crate::widgets::icon_button_enabled(
+                                        render_trigger_move_buttons(
                                             ui,
-                                            coursecraft_render::Icon::ArrowDown,
-                                            can_down,
-                                            down_tip,
-                                        )
-                                        .clicked()
-                                            && let Some(to) = next_idx
-                                        {
-                                            let params = match &selected_layer {
-                                                Some(lid) => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "layer": lid,
-                                                    "from": idx,
-                                                    "to": to,
-                                                }),
-                                                None => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "from": idx,
-                                                    "to": to,
-                                                }),
-                                            };
-                                            actions.push(("trigger.move", params));
-                                            new_active_row = Some(to);
-                                            editor_ui.triggers.selected_rows.clear();
-                                            editor_ui.triggers.selected_rows.insert(to);
-                                            editor_ui.triggers.selection_anchor = Some(to);
-                                            editor_ui.triggers.selection_cursor = Some(to);
-                                        }
-
-                                        // Move Up
-                                        let can_up = !form_open && prev_idx.is_some();
-                                        let up_tip = if form_open {
-                                            tl!("Close the trigger editor to reorder triggers")
-                                        } else if prev_idx.is_none() {
-                                            tl!("Already at the top")
-                                        } else {
-                                            tl!("Move trigger up")
-                                        };
-                                        if crate::widgets::icon_button_enabled(
-                                            ui,
-                                            coursecraft_render::Icon::ArrowUp,
-                                            can_up,
-                                            up_tip,
-                                        )
-                                        .clicked()
-                                            && let Some(to) = prev_idx
-                                        {
-                                            let params = match &selected_layer {
-                                                Some(lid) => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "layer": lid,
-                                                    "from": idx,
-                                                    "to": to,
-                                                }),
-                                                None => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "from": idx,
-                                                    "to": to,
-                                                }),
-                                            };
-                                            actions.push(("trigger.move", params));
-                                            new_active_row = Some(to);
-                                            editor_ui.triggers.selected_rows.clear();
-                                            editor_ui.triggers.selected_rows.insert(to);
-                                            editor_ui.triggers.selection_anchor = Some(to);
-                                            editor_ui.triggers.selection_cursor = Some(to);
-                                        }
+                                            &mut editor_ui.triggers,
+                                            &slide.id,
+                                            selected_layer.as_deref(),
+                                            triggers.len(),
+                                            idx,
+                                            is_selected,
+                                            prev_idx,
+                                            next_idx,
+                                            form_open,
+                                            actions,
+                                            &mut new_active_row,
+                                            &mut pending_move_batch,
+                                        );
 
                                         // Edit
                                         if crate::widgets::icon_button(
@@ -2998,6 +3349,19 @@ pub fn show_triggers_tab(
             });
         editor_ui.triggers.focus_cursor_row = false;
         editor_ui.triggers.list_rect = Some(scroll_out.inner_rect);
+        let form_open = editor_ui.trigger_form.is_some();
+        if let Some(batch) = handle_trigger_row_drag(
+            ui,
+            &mut editor_ui.triggers,
+            &owner_key,
+            triggers.len(),
+            form_open,
+            scroll_out.inner_rect,
+            tab_rect,
+            p.accent,
+        ) {
+            pending_move_batch = Some(batch);
+        }
         if ui.input(|i| i.pointer.primary_pressed())
             && ui
                 .input(|i| i.pointer.interact_pos())
@@ -3011,6 +3375,16 @@ pub fn show_triggers_tab(
         } else if clear_active_row {
             ui.data_mut(|d| d.remove::<(String, usize)>(active_id));
         }
+    }
+    if let Some(batch) = pending_move_batch {
+        apply_trigger_move_batch(
+            editor,
+            ui,
+            active_id,
+            &slide_id,
+            selected_layer.as_deref(),
+            batch,
+        );
     }
     if paste_clicked {
         paste_triggers(editor, &slide_id, selected_layer.as_deref());

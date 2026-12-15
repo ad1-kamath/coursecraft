@@ -444,6 +444,8 @@ mod m90c_drag_preview_tests;
 #[cfg(test)]
 mod m95_t1_trigger_select_tests;
 #[cfg(test)]
+mod m95_t2_trigger_drag_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
