@@ -120,6 +120,12 @@ fn copy_layout(
             object.group = Some(new_group);
         }
     }
+    copy.dialog_label = copy
+        .dialog_label
+        .and_then(|id| object_map.get(&id).cloned());
+    copy.dialog_description = copy
+        .dialog_description
+        .and_then(|id| object_map.get(&id).cloned());
     for record in &mut copy.groups {
         let new_group = group_map
             .entry(record.id.clone())
@@ -280,10 +286,17 @@ pub(super) fn same_design(layer: &Layer, layout: &Layer) -> bool {
         let mut copy = layer.clone();
         copy.id = String::new();
         copy.name = String::new();
+        let mut id_map = BTreeMap::new();
         for (i, object) in copy.objects.iter_mut().enumerate() {
-            object.id = format!("o{i}");
+            let norm = format!("o{i}");
+            id_map.insert(object.id.clone(), norm.clone());
+            object.id = norm;
             object.group = None;
         }
+        copy.dialog_label = copy.dialog_label.and_then(|id| id_map.get(&id).cloned());
+        copy.dialog_description = copy
+            .dialog_description
+            .and_then(|id| id_map.get(&id).cloned());
         copy.groups.clear();
         copy
     };

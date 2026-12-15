@@ -4172,12 +4172,22 @@ fn copy_slide(
         object.id = new_id;
     }
     for layer in &mut slide.layers {
+        let mut layer_objects: BTreeMap<String, String> = BTreeMap::new();
         for object in &mut layer.objects {
             let new_id = fresh_id_in(kind_prefix(&object.kind), &taken);
             taken.insert(new_id.clone());
             object_map.insert(object.id.clone(), new_id.clone());
+            layer_objects.insert(object.id.clone(), new_id.clone());
             object.id = new_id;
         }
+        layer.dialog_label = layer
+            .dialog_label
+            .take()
+            .and_then(|id| layer_objects.get(&id).cloned());
+        layer.dialog_description = layer
+            .dialog_description
+            .take()
+            .and_then(|id| layer_objects.get(&id).cloned());
     }
 
     let (trigger_targets, group_map) =
