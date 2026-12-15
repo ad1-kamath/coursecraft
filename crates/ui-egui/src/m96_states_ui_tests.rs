@@ -1258,3 +1258,98 @@ fn m96_t7_confirm_modal_after_selection_switch_preserves_other_object_preview() 
     assert!(h.editor.ui.states.edit_buffers.contains_key("hover"));
     assert!(!h.editor.ui.states.edit_buffers.contains_key("glow"));
 }
+
+#[test]
+fn m96_t8_drag_over_chip_shown_for_drop_targets_and_adds_state() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t8-chip",
+            "title": "M96 T8 Chip",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "item_q",
+                            "frame": { "x": 40.0, "y": 40.0, "w": 80.0, "h": 60.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#224488" }
+                        },
+                        {
+                            "id": "target_q",
+                            "frame": { "x": 200.0, "y": 40.0, "w": 100.0, "h": 80.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" }
+                        },
+                        {
+                            "id": "item_f",
+                            "frame": { "x": 40.0, "y": 200.0, "w": 80.0, "h": 60.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#446688" },
+                            "drag": { "targets": ["target_f"] }
+                        },
+                        {
+                            "id": "target_f",
+                            "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 80.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" }
+                        },
+                        {
+                            "id": "plain",
+                            "frame": { "x": 400.0, "y": 200.0, "w": 100.0, "h": 80.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#EEEEEE" }
+                        }
+                    ],
+                    "question": {
+                        "kind": "drag_drop",
+                        "prompt": "Drag",
+                        "choices": [],
+                        "drag_items": [{ "item": "item_q", "target": "target_q" }],
+                        "drop_targets": ["target_q"]
+                    }
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "s1".to_owned();
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+
+    // Graded DragDrop target: shows + Drag over, clicking adds drag_over and shows Auto badge.
+    h.editor.selection.set_many(["target_q".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    let chip_pos = h
+        .find_text_last("+ Drag over")
+        .expect("+ Drag over chip on graded target");
+    h.click_at(chip_pos);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    let (target_q, _) = slide.object("target_q").expect("target_q");
+    assert!(target_q.has_state("drag_over"));
+    assert!(h.find_text_last("Auto").is_some());
+
+    // Freeform drag.targets target: shows + Drag over and adds drag_over.
+    h.editor.selection.set_many(["target_f".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    let chip_pos = h
+        .find_text_last("+ Drag over")
+        .expect("+ Drag over chip on freeform target");
+    h.click_at(chip_pos);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    let (target_f, _) = slide.object("target_f").expect("target_f");
+    assert!(target_f.has_state("drag_over"));
+
+    // Unrelated plain shape: does NOT show + Drag over.
+    h.editor.selection.set_many(["plain".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text_last("+ Drag over").is_none());
+}

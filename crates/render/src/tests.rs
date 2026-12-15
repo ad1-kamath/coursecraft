@@ -5007,8 +5007,12 @@ fn pointer_sequence_drag_dropped_with_target() {
         },
     ];
     let inputs = state.handle_events(&events, &t, &items, &|_| false);
-    assert_eq!(inputs.len(), 1);
-    match &inputs[0] {
+    assert_eq!(inputs.len(), 2);
+    assert!(matches!(
+        &inputs[0],
+        Input::DragOver { item, target } if item == "item1" && target.as_deref() == Some("target1")
+    ));
+    match &inputs[1] {
         Input::DragDropped { item, target, .. } => {
             assert_eq!(item, "item1");
             assert_eq!(target.as_deref(), Some("target1"));
@@ -5101,9 +5105,19 @@ fn pointer_sequence_drag_dropped_with_target() {
         },
     ];
     let inputs4 = state4.handle_events(&events4, &t, &items, &|_| false);
-    assert!(
-        inputs4.is_empty(),
-        "Escape must cancel drag, got {inputs4:?}"
+    assert_eq!(
+        inputs4,
+        vec![
+            Input::DragOver {
+                item: "item1".into(),
+                target: Some("target1".into()),
+            },
+            Input::DragOver {
+                item: "item1".into(),
+                target: None,
+            },
+        ],
+        "Escape must cancel drag without DragDropped, got {inputs4:?}"
     );
 }
 

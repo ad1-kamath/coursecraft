@@ -1573,6 +1573,23 @@ fn show_state_card(
     card_rect
 }
 
+fn is_drop_target(slide: &coursecraft_course::Slide, obj_id: &str) -> bool {
+    let graded_target = slide.question.as_ref().is_some_and(|q| {
+        q.kind == coursecraft_course::QuestionKind::DragDrop
+            && q.drop_targets.iter().any(|t| t == obj_id)
+    });
+    graded_target
+        || slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+            .any(|o| {
+                o.drag
+                    .as_ref()
+                    .is_some_and(|d| d.targets.iter().any(|t| t == obj_id))
+            })
+}
+
 /// Derive a clean, unique state name from a picture's file name.
 ///
 /// Matches built-in automatic state names case-insensitively (including spaces
@@ -1770,6 +1787,9 @@ fn show_states_tab_inner(
             if matches!(obj.kind, ObjectKind::Image { .. }) {
                 wide_threshold += 200.0;
             }
+            if is_drop_target(&slide, &obj.id) {
+                wide_threshold += 80.0;
+            }
             let wide_header = avail_w >= wide_threshold;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
                 let in_edit_mode = editor.ui.editing_state.is_some();
@@ -1868,6 +1888,20 @@ fn show_states_tab_inner(
                             .clicked()
                         {
                             add_state_and_follow(editor, actions, &slide.id, &obj, state_name);
+                        }
+                    }
+                    if is_drop_target(&slide, &obj.id) {
+                        let already_added = obj.states.iter().any(|s| s.name == "drag_over");
+                        if ui
+                            .add_enabled(
+                                !already_added,
+                                egui::Button::new(crate::tl!("+ Drag over"))
+                                    .min_size(vec2(0.0, 24.0)),
+                            )
+                            .on_disabled_hover_text(crate::tl!("Already added"))
+                            .clicked()
+                        {
+                            add_state_and_follow(editor, actions, &slide.id, &obj, "drag_over");
                         }
                     }
                     if ui

@@ -944,6 +944,8 @@ pub struct FocusManager {
     keyboard_mode: bool,
     hovered: Option<String>,
     drag: Option<KeyboardDrag>,
+    /// Last `(item, target)` reported via `Input::DragOver` for keyboard drag.
+    last_drag_over: Option<(String, Option<String>)>,
     hotspot_cursor: Option<(f32, f32)>,
     last_ring: Option<Rect>,
     /// Events pushed by the web DOM layer, processed on the next update.
@@ -1559,7 +1561,38 @@ impl FocusManager {
             ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
         }
         self.scroll_focused_into_view(player, &mut inputs);
+        self.sync_drag_over(&mut inputs);
         inputs
+    }
+
+    fn sync_drag_over(&mut self, inputs: &mut Vec<Input>) {
+        if inputs.iter().any(|input| {
+            matches!(
+                input,
+                Input::DragDropped { .. } | Input::ObjectDropped { .. }
+            )
+        }) {
+            self.last_drag_over = None;
+            return;
+        }
+        let now = self
+            .drag
+            .as_ref()
+            .map(|d| (d.item.clone(), d.current_target().map(str::to_owned)));
+        if now != self.last_drag_over {
+            if let Some((item, target)) = &now {
+                inputs.push(Input::DragOver {
+                    item: item.clone(),
+                    target: target.clone(),
+                });
+            } else if let Some((old_item, Some(_))) = &self.last_drag_over {
+                inputs.push(Input::DragOver {
+                    item: old_item.clone(),
+                    target: None,
+                });
+            }
+            self.last_drag_over = now;
+        }
     }
 
     /// If focus lands on a child that is only partly inside its scrolling

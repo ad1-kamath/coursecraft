@@ -483,7 +483,13 @@ fn m93_t4_focus_hotspot_and_keyboard_drop_use_state_frame() {
         None,
         vec![key_event(egui::Key::Space)],
     );
-    assert!(pick.is_empty());
+    assert_eq!(
+        pick,
+        vec![Input::DragOver {
+            item: "card".into(),
+            target: Some("bin".into()),
+        }]
+    );
     let dropped = focus_step(
         &ctx,
         &mut focus,

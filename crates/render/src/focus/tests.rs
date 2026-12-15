@@ -730,7 +730,14 @@ fn a_focused_draggable_object_is_picked_up_and_dropped_with_the_keyboard() {
     );
 
     let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Space)]);
-    assert!(inputs.is_empty(), "picking up sends nothing yet");
+    assert_eq!(
+        inputs,
+        vec![Input::DragOver {
+            item: "card".into(),
+            target: Some("bin".into()),
+        }],
+        "picking up emits DragOver for the initial target"
+    );
     assert_eq!(focus.drag_visual().map(|d| d.item), Some("card".to_owned()));
     assert_eq!(
         focus.drag_visual().and_then(|d| d.target),
@@ -771,11 +778,17 @@ fn a_focused_draggable_object_is_picked_up_and_dropped_with_the_keyboard() {
         }]
     );
 
-    // Escape cancels a pick-up and sends nothing.
+    // Escape cancels a pick-up and clears drag_over.
     let _ = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Space)]);
     assert!(focus.drag_visual().is_some());
     let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Escape)]);
-    assert!(inputs.is_empty());
+    assert_eq!(
+        inputs,
+        vec![Input::DragOver {
+            item: "card".into(),
+            target: None,
+        }]
+    );
     assert!(focus.drag_visual().is_none());
 }
 

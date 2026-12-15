@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Regroup** (`Arrange › Regroup`, the canvas right-click menu, and the contextual Arrange and Align ribbon group) puts ungrouped objects back into their former group in one undo step, even when only one surviving former member is selected.
 
 **States**
+- Drop targets now support the automatic **Drag over** (`drag_over`) built-in state while a dragged item or draggable object is held over them (in both pointer and keyboard drag, across preview and web player), with a one-click **+ Drag over** chip in the States panel.
 - Automatic built-in state cards (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over`) now display an **Auto** pill badge; renaming a built-in state to a custom name asks for confirmation, and renaming a custom state to a built-in name shows a non-blocking notice.
 - Picture objects now offer **Add states from pictures…** in the States panel and picture right-click menu, importing multiple picture files as states in one undo step and matching built-in state names from file names.
 - The Edit-State Mode banner now has a **Dim other objects** toggle (on by default, remembered for the session); the colour eyedropper always samples undimmed colours even while dimming is on.

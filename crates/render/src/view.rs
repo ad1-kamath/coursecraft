@@ -284,6 +284,8 @@ pub struct ItemDrag {
     /// The slide rectangle in slide coordinates, used to keep a draggable
     /// object on the slide while it follows the pointer.
     pub bounds: Option<egui::Rect>,
+    /// The drop target currently under the dragged item's centre, if any.
+    pub over_target: Option<String>,
 }
 
 /// A slider or dial being dragged. Render-only; the runtime hears `set_input_value`.
@@ -367,6 +369,12 @@ impl PointerState {
     /// When the active slide changes, old hover/pressed objects vanish from
     /// composition and are dropped silently without emitting [`Input::HoverEnd`].
     pub fn prune_uncomposed(&mut self, items: &[DrawItem]) {
+        self.prune_uncomposed_with_inputs(items, &mut Vec::new());
+    }
+
+    /// Like [`PointerState::prune_uncomposed`], and appends any cancellation
+    /// inputs (such as clearing `drag_over` on a vanished drag) to `out`.
+    pub fn prune_uncomposed_with_inputs(&mut self, items: &[DrawItem], out: &mut Vec<Input>) {
         let live = live_items(items);
         if let Some(Hit::Object(id)) = &self.hovered
             && self.hover_blocked(id)
@@ -409,7 +417,14 @@ impl PointerState {
                 }
             });
             if !alive {
-                self.drag = None;
+                if let Some(drag) = self.drag.take()
+                    && drag.over_target.is_some()
+                {
+                    out.push(Input::DragOver {
+                        item: drag.item,
+                        target: None,
+                    });
+                }
                 self.pressed = None;
             }
         }
@@ -478,6 +493,15 @@ impl PointerState {
                     if slide_pos.x.is_finite() && slide_pos.y.is_finite() {
                         drag.current = slide_pos;
                         clamp_draggable(drag);
+                        let next =
+                            drag_over_target(drag, *pos, t, items, &self.drop_targets, covered);
+                        if next != drag.over_target {
+                            drag.over_target = next.clone();
+                            out.push(Input::DragOver {
+                                item: drag.item.clone(),
+                                target: next,
+                            });
+                        }
                     }
                     return;
                 }
@@ -632,6 +656,7 @@ impl PointerState {
                             is_draggable_object: false,
                             targets: self.drop_targets.clone(),
                             bounds: self.slide_bounds,
+                            over_target: None,
                         });
                     }
                     if let Some(Hit::WordBankWord(bank)) = &hit
@@ -651,6 +676,7 @@ impl PointerState {
                             is_draggable_object: false,
                             targets: Vec::new(),
                             bounds: self.slide_bounds,
+                            over_target: None,
                         });
                     }
                     // A filled blank can be dragged: dropping it on another
@@ -678,6 +704,7 @@ impl PointerState {
                             is_draggable_object: false,
                             targets: Vec::new(),
                             bounds: self.slide_bounds,
+                            over_target: None,
                         });
                     }
                     if let Some(Hit::Object(id)) = &hit
@@ -698,6 +725,7 @@ impl PointerState {
                             is_draggable_object: true,
                             targets: targets.clone(),
                             bounds: self.slide_bounds,
+                            over_target: None,
                         });
                     }
                     if let Some(Hit::Object(id)) = &hit
@@ -774,6 +802,12 @@ impl PointerState {
                         let moved = (drag.current - drag.press).length() > 3.0;
                         if is_draggable && !moved {
                             // A press on a draggable object with <= 3 px movement stays an ordinary click.
+                            if drag.over_target.is_some() {
+                                out.push(Input::DragOver {
+                                    item: drag.item.clone(),
+                                    target: None,
+                                });
+                            }
                             out.push(Input::Click { object: drag.item });
                         } else if is_draggable {
                             let mut drag = drag;
@@ -981,7 +1015,14 @@ impl PointerState {
                 pressed: true,
                 ..
             } => {
-                self.drag = None;
+                if let Some(drag) = self.drag.take()
+                    && drag.over_target.is_some()
+                {
+                    out.push(Input::DragOver {
+                        item: drag.item,
+                        target: None,
+                    });
+                }
                 self.pressed = None;
                 self.word_bank_pick = None;
             }
@@ -994,7 +1035,14 @@ impl PointerState {
                 }
                 self.hovered = None;
                 self.pressed = None;
-                self.drag = None;
+                if let Some(drag) = self.drag.take()
+                    && drag.over_target.is_some()
+                {
+                    out.push(Input::DragOver {
+                        item: drag.item,
+                        target: None,
+                    });
+                }
                 self.value_drag = None;
                 self.panel_drag = None;
             }
@@ -1185,6 +1233,48 @@ fn emit_drag_drop(
         x: new_min.x,
         y: new_min.y,
     });
+}
+
+fn drag_over_target(
+    drag: &ItemDrag,
+    screen_pos: Pos2,
+    t: &SlideTransform,
+    items: &[DrawItem],
+    drop_targets: &[String],
+    covered: &dyn Fn(Pos2) -> bool,
+) -> Option<String> {
+    if parse_word_bank_drag(&drag.item).is_some()
+        || parse_word_bank_blank_drag(&drag.item).is_some()
+    {
+        return None;
+    }
+    if !t.slide_rect().contains(screen_pos) || covered(screen_pos) {
+        return None;
+    }
+    let delta = drag.current - drag.press;
+    let centre = drag.origin.translate(delta).center();
+    if !centre.x.is_finite() || !centre.y.is_finite() {
+        return None;
+    }
+    if drag.is_draggable_object {
+        if delta.length() <= 3.0 {
+            return None;
+        }
+        for target_id in &drag.targets {
+            if items.iter().any(|item| {
+                !item.is_state_extra
+                    && matches!(&item.hit, Hit::Object(id) if id == target_id)
+                    && crate::compose::item_hit_test(item, centre)
+            }) {
+                return Some(target_id.clone());
+            }
+        }
+        return None;
+    }
+    top_drop_target(items, drop_targets, centre).and_then(|item| match &item.hit {
+        Hit::Object(id) if !id.is_empty() => Some(id.clone()),
+        _ => None,
+    })
 }
 
 fn top_drop_target<'a>(
@@ -1657,7 +1747,9 @@ impl SlideView {
         }
         crate::text_layout::fill_item_links(ui.ctx(), &mut items);
 
-        self.pointer.prune_uncomposed(&items);
+        let mut prune_inputs = Vec::new();
+        self.pointer
+            .prune_uncomposed_with_inputs(&items, &mut prune_inputs);
 
         let events = ui.input(|i| i.events.clone());
         let ctx = ui.ctx().clone();
@@ -1766,12 +1858,15 @@ impl SlideView {
         );
         self.last_video_bars = video_bars;
 
-        let mut inputs = if zoom.is_some() || video_window.is_some() {
-            Vec::new()
-        } else {
-            self.pointer
-                .handle_events(&events, &active_t, &items, &covered_with_bars)
-        };
+        let mut inputs = prune_inputs;
+        if zoom.is_none() && video_window.is_none() {
+            inputs.extend(self.pointer.handle_events(
+                &events,
+                &active_t,
+                &items,
+                &covered_with_bars,
+            ));
+        }
         inputs.extend(bar_inputs);
         if let Some((_, layout)) = &zoom
             && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
@@ -1842,6 +1937,7 @@ impl SlideView {
                 is_draggable_object,
                 targets: Vec::new(),
                 bounds: self.pointer.slide_bounds,
+                over_target: drag.target.clone(),
             };
             Some((lift, target.map(crate::compose::item_bounds)))
         });
@@ -4235,7 +4331,10 @@ mod s6_prevent_base_tests {
         };
         let out = allowed.handle_events(&events(from, to), &t, &items, &|_| false);
         assert!(
-            matches!(out.as_slice(), [Input::DragDropped { .. }]),
+            matches!(
+                out.as_slice(),
+                [Input::DragOver { .. }, Input::DragDropped { .. }]
+            ),
             "{out:?}"
         );
 

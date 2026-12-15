@@ -5398,3 +5398,190 @@ fn m97_t2_touch_on_enlarged_slider_handle_blocks_swipe_and_drags_slider() {
         "the same leftward touch swipes to s2 when not intercepted by an enlarged handle"
     );
 }
+
+#[test]
+fn m96_t8_preview_and_web_player_agree_on_drag_over() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t8-parity",
+            "title": "M96 T8 Parity",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Drag Slide",
+                    "objects": [
+                        {
+                            "id": "item1",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 120.0, "h": 80.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#224488" },
+                            "states": [
+                                { "name": "drop_correct", "fill": "#11AA44" }
+                            ]
+                        },
+                        {
+                            "id": "targetA",
+                            "frame": { "x": 400.0, "y": 100.0, "w": 160.0, "h": 120.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
+                            "states": [
+                                { "name": "drag_over", "fill": "#FFCC00" }
+                            ]
+                        },
+                        {
+                            "id": "targetB",
+                            "frame": { "x": 700.0, "y": 100.0, "w": 160.0, "h": 120.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" },
+                            "states": [
+                                { "name": "drag_over", "fill": "#00CCFF" }
+                            ]
+                        }
+                    ],
+                    "question": {
+                        "kind": "drag_drop",
+                        "prompt": "Drag",
+                        "choices": [],
+                        "drag_items": [{ "item": "item1", "target": "targetA" }],
+                        "drop_targets": ["targetA", "targetB"]
+                    }
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut player = courselogic_player(&course);
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut frame = coursecraft_render::PlayerFrame::new();
+    let mut view = coursecraft_render::SlideView::new();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let mut time = 0.0_f64;
+
+    let mut step = |events: Vec<egui::Event>,
+                    player: &mut coursecraft_logic::Player<'_>|
+     -> (
+        Vec<coursecraft_render::DrawItem>,
+        Option<coursecraft_render::layout::SlideTransform>,
+    ) {
+        time += 0.1;
+        let raw = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        let out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let fo = frame.show(ui, player, &mut view, None);
+                    inputs = fo.inputs;
+                });
+        });
+        out.drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+        (view.last_items().to_vec(), view.last_transform())
+    };
+
+    let shape_fill = |items: &[coursecraft_render::DrawItem], obj_id: &str| -> egui::Color32 {
+        items
+            .iter()
+            .find_map(|item| match (&item.hit, &item.visual) {
+                (
+                    coursecraft_render::Hit::Object(id) | coursecraft_render::Hit::DragItem(id),
+                    coursecraft_render::Visual::Shape { fill, .. },
+                ) if id == obj_id => Some(*fill),
+                _ => None,
+            })
+            .expect("shape in items")
+    };
+
+    let assert_fills_match =
+        |player: &coursecraft_logic::Player<'_>, player_items: &[coursecraft_render::DrawItem]| {
+            let preview_items = coursecraft_render::compose_with_pointer(player, None, None);
+            for id in ["item1", "targetA", "targetB"] {
+                assert_eq!(
+                    shape_fill(player_items, id),
+                    shape_fill(&preview_items, id),
+                    "fill mismatch for {id}"
+                );
+            }
+        };
+
+    let mut t_opt = None;
+    for _ in 0..8 {
+        t_opt = step(vec![], &mut player).1;
+    }
+
+    let t = t_opt.expect("transform");
+    let item_pos = t.to_screen_pos(egui::pos2(160.0, 140.0));
+    let a_pos = t.to_screen_pos(egui::pos2(480.0, 160.0));
+    let b_pos = t.to_screen_pos(egui::pos2(780.0, 160.0));
+    let out_pos = t.to_screen_pos(egui::pos2(250.0, 500.0));
+
+    // Press item1.
+    step(
+        vec![
+            egui::Event::PointerMoved(item_pos),
+            egui::Event::PointerButton {
+                pos: item_pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        &mut player,
+    );
+
+    // Enter targetA.
+    step(vec![egui::Event::PointerMoved(a_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
+    let (items, _) = step(vec![], &mut player);
+    assert_fills_match(&player, &items);
+
+    // Switch to targetB.
+    step(vec![egui::Event::PointerMoved(b_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+    assert_eq!(player.object_state("targetB"), Some("drag_over"));
+    let (items, _) = step(vec![], &mut player);
+    assert_fills_match(&player, &items);
+
+    // Leave all targets.
+    step(vec![egui::Event::PointerMoved(out_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+    assert_eq!(player.object_state("targetB"), Some("normal"));
+    let (items, _) = step(vec![], &mut player);
+    assert_fills_match(&player, &items);
+
+    // Move back to targetA and drop.
+    step(vec![egui::Event::PointerMoved(a_pos)], &mut player);
+    step(
+        vec![
+            egui::Event::PointerMoved(a_pos),
+            egui::Event::PointerButton {
+                pos: a_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        &mut player,
+    );
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+    assert_eq!(player.object_state("item1"), Some("drop_correct"));
+    let (items, _) = step(vec![], &mut player);
+    assert_fills_match(&player, &items);
+}
+
+fn courselogic_player(course: &Course) -> coursecraft_logic::Player<'_> {
+    let mut p = coursecraft_logic::Player::new(course).expect("player");
+    p.handle(&Input::Start);
+    p
+}

@@ -2349,7 +2349,13 @@ fn m67_s1_sync_focus_and_recompose_announces_drop_same_frame() {
 
     // Pick up the drag item, then arrow onto "target".
     let pickup_inputs = step_focus(&ctx, &mut frame, &p, vec![key_press(egui::Key::Space)]);
-    assert!(pickup_inputs.is_empty());
+    assert!(
+        matches!(
+            pickup_inputs.as_slice(),
+            [Input::DragOver { item, target: Some(_) }] if item == "item"
+        ),
+        "{pickup_inputs:?}"
+    );
     let _ = step_focus(&ctx, &mut frame, &p, vec![key_press(egui::Key::ArrowRight)]);
     let held_items = compose(&p);
     let held_tree = build_access_tree(&p, &frame, &held_items, true, true);
