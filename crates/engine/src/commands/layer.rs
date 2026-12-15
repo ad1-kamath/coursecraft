@@ -6,7 +6,9 @@ use coursecraft_course::{Layer, LayerPresentation, RevisitMode, SeekMode, Slide}
 use serde_json::{Value as Json, json};
 
 use super::{
-    MAX_DURATION_MS, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid, kind_prefix, layer_mut, obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id, all_former_group_ids,
+    MAX_DURATION_MS, all_former_group_ids, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid,
+    kind_prefix, layer_mut, obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text,
+    validate_id,
 };
 use crate::{EngineError, Result, Session};
 

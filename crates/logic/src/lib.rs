@@ -3588,11 +3588,11 @@ mod m92_video_controls_tests;
 #[cfg(test)]
 mod m92b_motion_tests;
 #[cfg(test)]
-mod m97_dialog_layer_tests;
-#[cfg(test)]
 mod m96_drag_over_tests;
 #[cfg(test)]
 mod m96_tests;
+#[cfg(test)]
+mod m97_dialog_layer_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

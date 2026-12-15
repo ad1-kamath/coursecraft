@@ -1193,11 +1193,11 @@ mod m89_t2_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
 #[cfg(test)]
-mod m97_dialog_commands_tests;
-#[cfg(test)]
 mod m96_regroup_tests;
 #[cfg(test)]
 mod m96_states_tests;
+#[cfg(test)]
+mod m97_dialog_commands_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
