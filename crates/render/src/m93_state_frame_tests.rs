@@ -5,7 +5,9 @@ use coursecraft_logic::{Input, ObjectSample, Player};
 use egui::{Event, Pos2, RawInput, Rect, vec2};
 
 use crate::access::build_access_tree;
-use crate::compose::{Hit, Visual, apply_sample_to_items, compose_object_items};
+use crate::compose::{Hit, Visual, apply_sample_to_items, compose, compose_object_items};
+use crate::focus::{FocusManager, FocusTarget, hotspot_choice_point, hotspot_frame};
+use crate::layout::SlideTransform;
 use crate::player_frame::PlayerFrame;
 use crate::text_layout::layout_text;
 use crate::view::SlideView;
@@ -267,6 +269,39 @@ fn m93_t4_state_transition_blends_frame_x_y_w_h() {
     assert!((end.height() - 128.0).abs() < 0.01);
 }
 
+fn key_event(key: egui::Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn focus_step(
+    ctx: &egui::Context,
+    focus: &mut FocusManager,
+    player: &Player<'_>,
+    items: &[crate::compose::DrawItem],
+    transform: Option<&SlideTransform>,
+    events: Vec<Event>,
+) -> Vec<Input> {
+    let mut drawer = false;
+    let mut inputs = Vec::new();
+    let raw = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0))),
+        events,
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        inputs = focus.update(ui, player, false, false, &mut drawer, None);
+        focus.paint(ui, player, items, transform);
+    });
+    out.textures_delta.clear();
+    inputs
+}
+
 #[test]
 fn m93_t4_focus_ring_and_access_tree_match_state_frame() {
     let course = course_with(serde_json::json!([{
@@ -292,20 +327,397 @@ fn m93_t4_focus_ring_and_access_tree_match_state_frame() {
         .iter()
         .find(|i| i.hit == Hit::Object("btn".into()))
         .expect("btn item");
-    assert!((drawn.rect.min.x - 400.0).abs() < 0.01);
-    assert!((drawn.rect.min.y - 300.0).abs() < 0.01);
-    assert!((drawn.rect.width() - 220.0).abs() < 0.01);
-    assert!((drawn.rect.height() - 80.0).abs() < 0.01);
+    let expected = Rect::from_min_size(egui::pos2(400.0, 300.0), vec2(220.0, 80.0));
+    assert!((drawn.rect.min.x - expected.min.x).abs() < 0.01);
+    assert!((drawn.rect.min.y - expected.min.y).abs() < 0.01);
+    assert!((drawn.rect.width() - expected.width()).abs() < 0.01);
+    assert!((drawn.rect.height() - expected.height()).abs() < 0.01);
 
+    // Keyboard focus ring draws around the composed state-frame rect.
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let transform = SlideTransform::fit(screen, course.slide_size).expect("fit");
+    let mut focus = FocusManager::new();
+    let _ = focus_step(
+        &ctx,
+        &mut focus,
+        &player,
+        items,
+        Some(&transform),
+        vec![key_event(egui::Key::Tab)],
+    );
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("btn".into())));
+    let ring = focus.ring_rect().expect("focus ring painted");
+    let expected_screen = transform.to_screen_rect(expected);
+    assert!(
+        (ring.min.x - expected_screen.min.x).abs() < 0.5
+            && (ring.min.y - expected_screen.min.y).abs() < 0.5
+            && (ring.max.x - expected_screen.max.x).abs() < 0.5
+            && (ring.max.y - expected_screen.max.y).abs() < 0.5,
+        "expected focus ring {expected_screen:?}, got {ring:?}"
+    );
+
+    // Accessibility tree matches state frame both with composed items and via fallback (&[]).
     let frame = PlayerFrame::new();
-    let tree = build_access_tree(&player, &frame, items, false, false);
+    for slice in [items, &[][..]] {
+        let tree = build_access_tree(&player, &frame, slice, false, false);
+        let node = tree
+            .nodes
+            .iter()
+            .find(|n| n.key == "object:s1:btn")
+            .expect("btn access node");
+        assert!((node.rect.min.x - 400.0).abs() < 0.01);
+        assert!((node.rect.min.y - 300.0).abs() < 0.01);
+        assert!((node.rect.width() - 220.0).abs() < 0.01);
+        assert!((node.rect.height() - 80.0).abs() < 0.01);
+    }
+}
+
+#[test]
+fn m93_t4_focus_hotspot_and_keyboard_drop_use_state_frame() {
+    // 1. Hotspot image shifted via StateDef.frame.
+    let hotspot_course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-hotspot",
+        "title": "Hotspot State Frame",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1",
+            "title": "Hotspot",
+            "objects": [{
+                "id": "img",
+                "name": "Diagram",
+                "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 200.0 },
+                "initial_state": "shifted",
+                "kind": { "type": "image", "src": "a.png", "alt": "Diagram" },
+                "states": [{
+                    "name": "shifted",
+                    "frame": { "x": 300.0, "y": 100.0, "w": 400.0, "h": 300.0 }
+                }]
+            }],
+            "question": {
+                "kind": "hotspot",
+                "prompt": "Pick",
+                "choices": [],
+                "hotspot_image": "img",
+                "markers": 1,
+                "regions": [{
+                    "id": "r1",
+                    "shape": "rect",
+                    "x": 660.0,
+                    "y": 150.0,
+                    "w": 100.0,
+                    "h": 100.0,
+                    "correct": true,
+                    "label": "Right edge"
+                }]
+            }
+        }] }]
+    }))
+    .expect("valid hotspot course");
+    let mut hp = Player::new(&hotspot_course).expect("valid player");
+    hp.handle(&Input::Start);
+    let hrect = hotspot_frame(&hp).expect("hotspot frame");
+    assert!((hrect.min.x - 300.0).abs() < 0.01);
+    assert!((hrect.min.y - 100.0).abs() < 0.01);
+    assert!((hrect.width() - 400.0).abs() < 0.01);
+    assert!((hrect.height() - 300.0).abs() < 0.01);
+    let q = hp
+        .current_slide()
+        .expect("slide")
+        .question
+        .as_ref()
+        .expect("question");
+    let r1 = &q.regions[0];
+    // Region centre (710, 200) lies just outside the shifted image's right edge (700),
+    // so hotspot_choice_point must pick an inset point inside [300..700].
+    assert!(r1.center().0 > 700.0);
+    let pt = hotspot_choice_point(&hp, q, r1).expect("hotspot point");
+    assert!(r1.contains_point(pt.0, pt.1));
+    assert!(pt.0 >= 300.0 && pt.0 <= 700.0, "pt={pt:?}");
+
+    // 2. Keyboard drag-and-drop uses resolved state frames for both card and target.
+    let drag_course = course_with(serde_json::json!([
+        {
+            "id": "card",
+            "name": "Card",
+            "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 40.0 },
+            "initial_state": "resized",
+            "drag": { "targets": ["bin"] },
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "states": [{
+                "name": "resized",
+                "frame": { "x": 20.0, "y": 20.0, "w": 120.0, "h": 60.0 }
+            }]
+        },
+        {
+            "id": "bin",
+            "name": "Bin",
+            "frame": { "x": 100.0, "y": 100.0, "w": 100.0, "h": 100.0 },
+            "initial_state": "moved",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" },
+            "states": [{
+                "name": "moved",
+                "frame": { "x": 500.0, "y": 300.0, "w": 200.0, "h": 100.0 }
+            }]
+        }
+    ]));
+    let mut dp = Player::new(&drag_course).expect("valid drag player");
+    dp.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    let _ = focus_step(
+        &ctx,
+        &mut focus,
+        &dp,
+        &[],
+        None,
+        vec![key_event(egui::Key::Tab)],
+    );
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("card".into())));
+    let pick = focus_step(
+        &ctx,
+        &mut focus,
+        &dp,
+        &[],
+        None,
+        vec![key_event(egui::Key::Space)],
+    );
+    assert!(pick.is_empty());
+    let dropped = focus_step(
+        &ctx,
+        &mut focus,
+        &dp,
+        &[],
+        None,
+        vec![key_event(egui::Key::Space)],
+    );
+    // Bin state centre is (600, 350); card state size is (120, 60) -> drop at (540, 320).
+    assert_eq!(
+        dropped,
+        vec![Input::ObjectDropped {
+            object: "card".into(),
+            x: 540.0,
+            y: 320.0,
+        }]
+    );
+}
+
+#[test]
+fn m93_t4_scroll_panel_state_frame_updates_child_clip_and_scroll_clamp() {
+    let course = course_with(serde_json::json!([
+        {
+            "id": "panel",
+            "name": "Panel",
+            "frame": { "x": 40.0, "y": 40.0, "w": 300.0, "h": 200.0 },
+            "initial_state": "tall",
+            "kind": { "type": "scroll_panel", "content_height": 600.0 },
+            "states": [{
+                "name": "tall",
+                "frame": { "x": 120.0, "y": 80.0, "w": 360.0, "h": 450.0 }
+            }]
+        },
+        {
+            "id": "child",
+            "name": "Child",
+            "panel": "panel",
+            "frame": { "x": 140.0, "y": 100.0, "w": 120.0, "h": 40.0 },
+            "kind": { "type": "button", "label": "Inside", "fill": "#2E6F9E" }
+        }
+    ]));
+
+    let mut player = Player::new(&course).expect("valid player");
+    player.handle(&Input::Start);
+
+    // Child clip_rect must match the panel's active state frame (120, 80, 360, 450).
+    let items = compose(&player);
+    let child = items
+        .iter()
+        .find(|i| i.hit == Hit::Object("child".into()))
+        .expect("child item");
+    let clip = child.clip_rect.expect("child clip rect");
+    assert!((clip.min.x - 120.0).abs() < 0.01, "clip={clip:?}");
+    assert!((clip.min.y - 80.0).abs() < 0.01, "clip={clip:?}");
+    assert!((clip.width() - 360.0).abs() < 0.01, "clip={clip:?}");
+    assert!((clip.height() - 450.0).abs() < 0.01, "clip={clip:?}");
+
+    // Keyboard End on the focused ScrollPanel clamps to content_height - state_h = 150.
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    let _ = focus_step(
+        &ctx,
+        &mut focus,
+        &player,
+        &items,
+        None,
+        vec![key_event(egui::Key::Tab)],
+    );
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object("panel".into())));
+    let scrolled = focus_step(
+        &ctx,
+        &mut focus,
+        &player,
+        &items,
+        None,
+        vec![key_event(egui::Key::End)],
+    );
+    assert_eq!(
+        scrolled,
+        vec![Input::PanelScrolled {
+            object: "panel".into(),
+            offset: 150.0,
+        }]
+    );
+
+    // Runtime Input::PanelScrolled also clamps to 150.0 (not base 400.0).
+    player.handle(&Input::PanelScrolled {
+        object: "panel".into(),
+        offset: 500.0,
+    });
+    assert!((player.panel_offset("panel") - 150.0).abs() < 0.01);
+}
+
+#[test]
+fn m93_t4_interactive_group_access_fallback_and_pre_start_frame_parity() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-group",
+        "title": "Group Fallback & Pre-start",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1",
+            "title": "One",
+            "groups": [{
+                "id": "grp",
+                "name": "Card Group",
+                "interactive": true,
+                "initial_state": "moved"
+            }],
+            "objects": [
+                {
+                    "id": "solo",
+                    "name": "Solo",
+                    "frame": { "x": 20.0, "y": 20.0, "w": 60.0, "h": 40.0 },
+                    "initial_state": "shifted",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                    "states": [{
+                        "name": "shifted",
+                        "frame": { "x": 250.0, "y": 150.0, "w": 140.0, "h": 70.0 }
+                    }]
+                },
+                {
+                    "id": "m1",
+                    "name": "Member",
+                    "group": "grp",
+                    "frame": { "x": 10.0, "y": 10.0, "w": 50.0, "h": 50.0 },
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                    "states": [{
+                        "name": "moved",
+                        "frame": { "x": 300.0, "y": 200.0, "w": 180.0, "h": 90.0 }
+                    }]
+                }
+            ]
+        }] }]
+    }))
+    .expect("valid course");
+
+    let mut player = Player::new(&course).expect("valid player");
+
+    // Pre-Start parity: Player::object_current_bounds and compose agree on initial_state frame.
+    let pre_bounds = player
+        .object_current_bounds("solo")
+        .expect("pre-start bounds");
+    let pre_items = compose(&player);
+    let pre_item = pre_items
+        .iter()
+        .find(|i| i.hit == Hit::Object("solo".into()))
+        .expect("pre-start solo item");
+    assert!((pre_bounds.x - 250.0).abs() < 0.01);
+    assert!((pre_bounds.y - 150.0).abs() < 0.01);
+    assert!((pre_bounds.w - 140.0).abs() < 0.01);
+    assert!((pre_bounds.h - 70.0).abs() < 0.01);
+    assert!((pre_item.rect.min.x - 250.0).abs() < 0.01);
+    assert!((pre_item.rect.min.y - 150.0).abs() < 0.01);
+    assert!((pre_item.rect.width() - 140.0).abs() < 0.01);
+    assert!((pre_item.rect.height() - 70.0).abs() < 0.01);
+
+    // Interactive group access fallback (items = &[]) uses member's resolved state frame.
+    player.handle(&Input::Start);
+    let frame = PlayerFrame::new();
+    let tree = build_access_tree(&player, &frame, &[], false, false);
     let node = tree
         .nodes
         .iter()
-        .find(|n| n.key == "object:s1:btn")
-        .expect("btn access node");
-    assert!((node.rect.min.x - 400.0).abs() < 0.01);
-    assert!((node.rect.min.y - 300.0).abs() < 0.01);
-    assert!((node.rect.width() - 220.0).abs() < 0.01);
-    assert!((node.rect.height() - 80.0).abs() < 0.01);
+        .find(|n| n.key == "group:s1:grp")
+        .expect("group access node");
+    assert!((node.rect.min.x - 300.0).abs() < 0.01);
+    assert!((node.rect.min.y - 200.0).abs() < 0.01);
+    assert!((node.rect.width() - 180.0).abs() < 0.01);
+    assert!((node.rect.height() - 90.0).abs() < 0.01);
+}
+
+#[test]
+fn m93_t4_drag_drop_label_avoidance_uses_target_state_frame() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-dd-label",
+        "title": "DragDrop Label",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1",
+            "title": "Drag",
+            "objects": [
+                {
+                    "id": "target",
+                    "name": "Target",
+                    "frame": { "x": 50.0, "y": 50.0, "w": 120.0, "h": 80.0 },
+                    "initial_state": "moved",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#CBD5E1" },
+                    "states": [{
+                        "name": "moved",
+                        "frame": { "x": 500.0, "y": 300.0, "w": 180.0, "h": 100.0 }
+                    }]
+                },
+                {
+                    "id": "lbl",
+                    "name": "Label",
+                    "frame": { "x": 520.0, "y": 330.0, "w": 120.0, "h": 30.0 },
+                    "kind": { "type": "text", "text": "Drop here" }
+                },
+                {
+                    "id": "item",
+                    "name": "Item",
+                    "frame": { "x": 510.0, "y": 320.0, "w": 140.0, "h": 50.0 },
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" }
+                }
+            ],
+            "question": {
+                "kind": "drag_drop",
+                "prompt": "Match",
+                "choices": [],
+                "drag_items": [{ "item": "item", "target": "target" }],
+                "drop_targets": ["target"]
+            }
+        }] }]
+    }))
+    .expect("valid drag drop course");
+
+    let mut player = Player::new(&course).expect("valid player");
+    player.handle(&Input::Start);
+    let items = compose(&player);
+
+    // Because `target` moved to (500, 300, 180, 100), `lbl` overlaps both `target` and `item`,
+    // so label avoidance must relocate `lbl` above the target (y < 300) and turn its hit into Hit::None.
+    let moved_label = items
+        .iter()
+        .find(|i| matches!(&i.visual, Visual::Text { runs, .. } if runs.iter().any(|r| r.text == "Drop here")))
+        .expect("label draw item");
+    assert_eq!(moved_label.hit, Hit::None);
+    assert!(
+        moved_label.rect.max.y <= 300.0,
+        "expected label moved above state-frame target, got {:?}",
+        moved_label.rect
+    );
 }

@@ -2213,7 +2213,7 @@ fn target_node(
                     .or_else(|| {
                         slide
                             .interactive_group(object)
-                            .and_then(|_| interactive_group_rect(items, slide, object))
+                            .and_then(|_| interactive_group_rect(player, items, slide, object))
                     })?
             };
             Some(AccessNode {
@@ -2264,7 +2264,8 @@ fn target_node(
                     disabled: false,
                     current: false,
                     target: Some(FocusTarget::Object(group.id.clone())),
-                    rect: interactive_group_rect(items, slide, &group.id).unwrap_or(Rect::NOTHING),
+                    rect: interactive_group_rect(player, items, slide, &group.id)
+                        .unwrap_or(Rect::NOTHING),
                     screen: false,
                 });
             }
@@ -3464,7 +3465,7 @@ fn push_link_nodes(
         .or_else(|| {
             slide
                 .interactive_group(object_id)
-                .and_then(|_| interactive_group_rect(items, slide, object_id))
+                .and_then(|_| interactive_group_rect(player, items, slide, object_id))
         })
         .unwrap_or(Rect::NOTHING);
     for (index, link) in links.into_iter().enumerate() {
@@ -3687,7 +3688,12 @@ fn input_node_label(player: &Player<'_>, object: &Object, fallback: &str) -> Str
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-fn interactive_group_rect(items: &[DrawItem], slide: &Slide, group_id: &str) -> Option<Rect> {
+fn interactive_group_rect(
+    player: &Player<'_>,
+    items: &[DrawItem],
+    slide: &Slide,
+    group_id: &str,
+) -> Option<Rect> {
     let mut union: Option<Rect> = None;
     for item in items {
         if item.is_state_extra {
@@ -3707,7 +3713,10 @@ fn interactive_group_rect(items: &[DrawItem], slide: &Slide, group_id: &str) -> 
         return union;
     }
     for member in slide.group_members(group_id) {
-        if let Some(bounds) = validate_frame(&member.frame) {
+        let state = player
+            .object_state(&member.id)
+            .unwrap_or_else(|| member.start_state());
+        if let Some(bounds) = validate_frame(&member.resolved_frame(state)) {
             union = Some(match union {
                 Some(acc) => acc.union(bounds),
                 None => bounds,

@@ -39,6 +39,25 @@ impl StateLook {
             1.0
         };
         let mix = |a: f32, b: f32| a + (b - a) * t;
+        let t64 = f64::from(t);
+        let mix_coord = |a: f32, b: f32, fallback: f32| -> f32 {
+            let a = if a.is_finite() {
+                f64::from(a)
+            } else if b.is_finite() {
+                return b;
+            } else {
+                return fallback;
+            };
+            let b_f32 = b;
+            let b = if b_f32.is_finite() {
+                f64::from(b_f32)
+            } else {
+                return fallback;
+            };
+            let v = (a + (b - a) * t64) as f32;
+            if v.is_finite() { v } else { b_f32 }
+        };
+        let min_size = coursecraft_course::MIN_STATE_FRAME_SIZE;
         let delta = (to.rotation - self.rotation + 540.0).rem_euclid(360.0) - 180.0;
         let fill = match (self.fill, to.fill) {
             (Some(a), Some(b)) => {
@@ -52,10 +71,10 @@ impl StateLook {
         };
         Self {
             frame: coursecraft_course::Rect {
-                x: mix(self.frame.x, to.frame.x),
-                y: mix(self.frame.y, to.frame.y),
-                w: mix(self.frame.w, to.frame.w).max(coursecraft_course::MIN_STATE_FRAME_SIZE),
-                h: mix(self.frame.h, to.frame.h).max(coursecraft_course::MIN_STATE_FRAME_SIZE),
+                x: mix_coord(self.frame.x, to.frame.x, 0.0),
+                y: mix_coord(self.frame.y, to.frame.y, 0.0),
+                w: mix_coord(self.frame.w, to.frame.w, min_size).max(min_size),
+                h: mix_coord(self.frame.h, to.frame.h, min_size).max(min_size),
             },
             scale: mix(self.scale, to.scale),
             rotation: (self.rotation + delta * t).rem_euclid(360.0),
@@ -396,5 +415,75 @@ mod tests {
         assert_eq!(interrupted, mid);
         let done = t.blend("obj", from, 200, 1300.0);
         assert_eq!(done, from);
+    }
+
+    #[test]
+    fn m93_t4_state_look_lerp_handles_hostile_frame_values() {
+        let min_size = coursecraft_course::MIN_STATE_FRAME_SIZE;
+        let hostile_nan = StateLook {
+            frame: coursecraft_course::Rect {
+                x: f32::NAN,
+                y: f32::INFINITY,
+                w: f32::NEG_INFINITY,
+                h: f32::NAN,
+            },
+            scale: 1.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            fill: None,
+        };
+        let valid = rest();
+
+        for t in [0.0_f32, 0.5, 1.0] {
+            let from_nan = hostile_nan.lerp(&valid, t);
+            assert!(from_nan.frame.x.is_finite());
+            assert!(from_nan.frame.y.is_finite());
+            assert!(from_nan.frame.w.is_finite() && from_nan.frame.w >= min_size);
+            assert!(from_nan.frame.h.is_finite() && from_nan.frame.h >= min_size);
+
+            let to_nan = valid.lerp(&hostile_nan, t);
+            assert!(to_nan.frame.x.is_finite());
+            assert!(to_nan.frame.y.is_finite());
+            assert!(to_nan.frame.w.is_finite() && to_nan.frame.w >= min_size);
+            assert!(to_nan.frame.h.is_finite() && to_nan.frame.h >= min_size);
+        }
+
+        // Extreme opposite finite values where f32 subtraction overflows to INFINITY.
+        let low = StateLook {
+            frame: coursecraft_course::Rect {
+                x: -3.4e38,
+                y: -3.4e38,
+                w: 10.0,
+                h: 10.0,
+            },
+            ..valid
+        };
+        let high = StateLook {
+            frame: coursecraft_course::Rect {
+                x: 3.4e38,
+                y: 3.4e38,
+                w: 3.4e38,
+                h: 3.4e38,
+            },
+            ..valid
+        };
+        for t in [0.0_f32, 0.5, 1.0] {
+            let out = low.lerp(&high, t);
+            assert!(out.frame.x.is_finite(), "x not finite at t={t}");
+            assert!(out.frame.y.is_finite(), "y not finite at t={t}");
+            assert!(
+                out.frame.w.is_finite() && out.frame.w >= min_size,
+                "w invalid at t={t}: {}",
+                out.frame.w
+            );
+            assert!(
+                out.frame.h.is_finite() && out.frame.h >= min_size,
+                "h invalid at t={t}: {}",
+                out.frame.h
+            );
+        }
+        assert_eq!(low.lerp(&high, 0.0).frame.x, -3.4e38);
+        assert!(low.lerp(&high, 0.5).frame.x.abs() < 1e32);
+        assert_eq!(low.lerp(&high, 1.0).frame.x, 3.4e38);
     }
 }

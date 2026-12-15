@@ -1515,7 +1515,8 @@ impl FocusManager {
             let Some(panel_id) = object.panel.as_deref() else {
                 return;
             };
-            (panel_id, object.frame.y, object.frame.y + object.frame.h)
+            let frame = resolved_object_frame(player, object);
+            (panel_id, frame.y, frame.y + frame.h)
         } else if slide.interactive_group(id).is_some() {
             let members = slide.group_members(id);
             let Some(panel_id) = members.iter().find_map(|m| m.panel.as_deref()) else {
@@ -1524,12 +1525,12 @@ impl FocusManager {
             let mut min_y = f32::INFINITY;
             let mut max_y = f32::NEG_INFINITY;
             for member in members {
-                if member.panel.as_deref() == Some(panel_id)
-                    && member.frame.y.is_finite()
-                    && member.frame.h.is_finite()
-                {
-                    min_y = min_y.min(member.frame.y);
-                    max_y = max_y.max(member.frame.y + member.frame.h);
+                if member.panel.as_deref() == Some(panel_id) {
+                    let frame = resolved_object_frame(player, member);
+                    if frame.y.is_finite() && frame.h.is_finite() {
+                        min_y = min_y.min(frame.y);
+                        max_y = max_y.max(frame.y + frame.h);
+                    }
                 }
             }
             if !min_y.is_finite() || !max_y.is_finite() {
@@ -1545,7 +1546,8 @@ impl FocusManager {
         let ObjectKind::ScrollPanel { content_height, .. } = panel.kind else {
             return;
         };
-        let viewport = panel.frame.h;
+        let panel_frame = resolved_object_frame(player, panel);
+        let viewport = panel_frame.h;
         let target_h = target_bottom - target_top;
         if !viewport.is_finite()
             || viewport <= 0.0
@@ -1558,7 +1560,7 @@ impl FocusManager {
         let current = player.panel_offset(panel_id);
         let top = target_top - current;
         let bottom = target_bottom - current;
-        let panel_top = panel.frame.y;
+        let panel_top = panel_frame.y;
         let panel_bottom = panel_top + viewport;
         let mut offset = current;
         if top < panel_top {
@@ -1987,7 +1989,7 @@ impl FocusManager {
                         ui,
                         player,
                         &id,
-                        obj.frame.h,
+                        resolved_object_frame(player, obj).h,
                         *content_height,
                         inputs,
                     );
@@ -3327,6 +3329,16 @@ pub fn hotspot_choice_point(
     Some(region.center())
 }
 
+fn resolved_object_frame(
+    player: &Player<'_>,
+    object: &coursecraft_course::Object,
+) -> coursecraft_course::Rect {
+    let state = player
+        .object_state(&object.id)
+        .unwrap_or_else(|| object.start_state());
+    object.resolved_frame(state)
+}
+
 fn hotspot_rect(player: &Player<'_>) -> Option<Rect> {
     let slide = player.current_slide()?;
     let question = slide.question.as_ref()?;
@@ -3335,10 +3347,7 @@ fn hotspot_rect(player: &Player<'_>) -> Option<Rect> {
     }
     let id = question.hotspot_image.as_deref()?;
     let (object, _) = slide.object(id)?;
-    let state = player
-        .object_state(id)
-        .unwrap_or_else(|| object.start_state());
-    let mut rect = validate_frame(&object.resolved_frame(state))?;
+    let mut rect = validate_frame(&resolved_object_frame(player, object))?;
     if let Some(sample) = player.sample_object(id) {
         if sample.opacity <= 0.0 {
             return None;
@@ -3368,10 +3377,7 @@ fn clamp_point(rect: Rect, x: f32, y: f32) -> (f32, f32) {
 fn drop_position(player: &Player<'_>, item: &str, target: Option<&str>) -> Option<(f32, f32)> {
     let slide = player.current_slide()?;
     let (object, _) = slide.object(item)?;
-    let state = player
-        .object_state(item)
-        .unwrap_or_else(|| object.start_state());
-    let frame = object.resolved_frame(state);
+    let frame = resolved_object_frame(player, object);
     if !frame.x.is_finite() || !frame.y.is_finite() || !frame.w.is_finite() || !frame.h.is_finite()
     {
         return None;

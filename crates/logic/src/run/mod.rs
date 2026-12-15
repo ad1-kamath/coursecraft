@@ -3004,7 +3004,8 @@ impl<'c> Player<'c> {
             warn(out, format!("scrolling panel {object:?} is not on screen"));
             return;
         }
-        let next = clamp_panel_offset(content_height, obj.frame.h, offset);
+        let viewport_h = self.effective_object_frame(obj).h;
+        let next = clamp_panel_offset(content_height, viewport_h, offset);
         if next.abs() <= f32::EPSILON {
             self.st.panel_offsets.remove(object);
         } else {

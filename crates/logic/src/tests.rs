@@ -20194,3 +20194,67 @@ fn m93_t4_object_current_bounds_uses_state_frame_plus_motion_offset() {
     assert!((bounds.w - 300.0).abs() < 0.01, "w={}", bounds.w);
     assert!((bounds.h - 90.0).abs() < 0.01, "h={}", bounds.h);
 }
+
+#[test]
+fn m93_t4_pre_start_bounds_and_scroll_panel_clamp_use_state_frame() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-t4-prestart",
+        "title": "M93 T4 Pre-start & Scroll",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "objects": [
+                    {
+                        "id": "box",
+                        "name": "Box",
+                        "frame": { "x": 100, "y": 100, "w": 120, "h": 60 },
+                        "initial_state": "moved",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                        "states": [{
+                            "name": "moved",
+                            "frame": { "x": 350, "y": 240, "w": 200, "h": 80 }
+                        }]
+                    },
+                    {
+                        "id": "panel",
+                        "name": "Panel",
+                        "frame": { "x": 40, "y": 40, "w": 300, "h": 200 },
+                        "initial_state": "tall",
+                        "kind": { "type": "scroll_panel", "content_height": 600.0 },
+                        "states": [{
+                            "name": "tall",
+                            "frame": { "x": 40, "y": 40, "w": 300, "h": 450 }
+                        }]
+                    }
+                ]
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut p = Player::new(&course).expect("valid player");
+    // Before Input::Start, object_current_bounds must already resolve initial_state frame.
+    let pre_bounds = p.object_current_bounds("box").expect("pre-start bounds");
+    assert!((pre_bounds.x - 350.0).abs() < 0.01, "x={}", pre_bounds.x);
+    assert!((pre_bounds.y - 240.0).abs() < 0.01, "y={}", pre_bounds.y);
+    assert!((pre_bounds.w - 200.0).abs() < 0.01, "w={}", pre_bounds.w);
+    assert!((pre_bounds.h - 80.0).abs() < 0.01, "h={}", pre_bounds.h);
+
+    p.handle(&Input::Start);
+    // ScrollPanel is in "tall" state (h=450, content_height=600 -> max offset 150, not 400).
+    p.handle(&Input::PanelScrolled {
+        object: "panel".into(),
+        offset: 500.0,
+    });
+    assert!(
+        (p.panel_offset("panel") - 150.0).abs() < 0.01,
+        "offset={}",
+        p.panel_offset("panel")
+    );
+}

@@ -2992,10 +2992,9 @@ fn compose_object_items_opts(
             coursecraft_course::clamp_state_transition_ms(object.state_transition_ms),
             ctx.now_ms,
         );
-        parent.rect = egui::Rect::from_min_size(
-            egui::pos2(look.frame.x, look.frame.y),
-            egui::vec2(look.frame.w, look.frame.h),
-        );
+        if let Some(rect) = validate_frame(&look.frame) {
+            parent.rect = rect;
+        }
         parent.rotation = look.rotation;
         parent.opacity = look.opacity;
         if let Some(fill) = look.fill {
@@ -4941,8 +4940,20 @@ fn compose_inner(
         let target_rects: Vec<egui::Rect> = q
             .drop_targets
             .iter()
-            .filter_map(|id| slide.objects.iter().find(|o| &o.id == id))
-            .filter_map(|o| validate_frame(&o.frame))
+            .filter_map(|id| {
+                items
+                    .iter()
+                    .find(|i| !i.is_state_extra && matches!(&i.hit, Hit::Object(hit) if hit == id))
+                    .map(|i| i.rect)
+                    .or_else(|| {
+                        slide.objects.iter().find(|o| &o.id == id).and_then(|o| {
+                            let state = player
+                                .object_state(&o.id)
+                                .unwrap_or_else(|| o.start_state());
+                            validate_frame(&o.resolved_frame(state))
+                        })
+                    })
+            })
             .collect();
         let is_drag_item = |item: &DrawItem| matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id) if q.drag_items.iter().any(|d| &d.item == id));
         let drag_rects: Vec<egui::Rect> = items
@@ -5181,6 +5192,20 @@ fn apply_panels(
     items: &mut Vec<DrawItem>,
     layers_start: usize,
 ) {
+    let panel_rects: Vec<(String, egui::Rect)> = items
+        .iter()
+        .filter_map(|item| {
+            if !item.is_state_extra
+                && matches!(item.visual, Visual::ScrollPanel { .. })
+                && let Hit::Object(id) = &item.hit
+            {
+                Some((id.clone(), item.rect))
+            } else {
+                None
+            }
+        })
+        .collect();
+
     for item in items.iter_mut() {
         let Hit::Object(id) = &item.hit else {
             continue;
@@ -5194,7 +5219,17 @@ fn apply_panels(
         let Some((panel, _)) = slide.object(panel_id) else {
             continue;
         };
-        let Some(panel_rect) = validate_frame(&panel.frame) else {
+        let Some(panel_rect) = panel_rects
+            .iter()
+            .find(|(id, _)| id == panel_id)
+            .map(|(_, rect)| *rect)
+            .or_else(|| {
+                let state = player
+                    .object_state(panel_id)
+                    .unwrap_or_else(|| panel.start_state());
+                validate_frame(&panel.resolved_frame(state))
+            })
+        else {
             continue;
         };
         let offset = player.panel_offset(panel_id);

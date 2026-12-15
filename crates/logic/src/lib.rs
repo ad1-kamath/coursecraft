@@ -3121,10 +3121,10 @@ impl<'c> Player<'c> {
         &self,
         object: &coursecraft_course::Object,
     ) -> coursecraft_course::Rect {
-        match self.object_state(&object.id) {
-            Some(state) => object.resolved_frame(state),
-            None => object.frame,
-        }
+        let state = self
+            .object_state(&object.id)
+            .unwrap_or_else(|| object.start_state());
+        object.resolved_frame(state)
     }
 
     /// Return the current bounding rectangle of `object_id` in slide coordinates,
