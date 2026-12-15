@@ -949,7 +949,58 @@ pub fn resolve_text_runs(
         style.font.clone()
     };
     let base_underline_color = style.underline_color.as_ref().and_then(parse_color);
+    let map_run = |r: &coursecraft_course::TextRun, run_text: String, allow_link: bool| {
+        let size = r.size.unwrap_or(base_size);
+        let size = if size.is_finite() && size > 0.0 {
+            size
+        } else {
+            20.0
+        };
+        let explicit_color = r.color.as_ref().and_then(parse_color);
+        let color = explicit_color.unwrap_or(if allow_link && r.link.is_some() {
+            link_color
+        } else {
+            style_color
+        });
+        ResolvedTextRun {
+            text: run_text,
+            size,
+            color,
+            bold: r.bold.unwrap_or(style.bold),
+            weight: coursecraft_course::run_weight(style, r),
+            italic: r.italic.unwrap_or(style.italic),
+            underline: r.underline.unwrap_or(style.underline),
+            strikethrough: r.strikethrough.unwrap_or(style.strikethrough),
+            baseline: r.baseline.unwrap_or(style.baseline),
+            letter_spacing: r.letter_spacing.unwrap_or(style.letter_spacing),
+            font: r.font.clone().or_else(|| Some(base_font.clone())),
+            link: if allow_link {
+                r.link.clone().filter(|link| match link {
+                    Link::Url { url } => is_valid_link_url(url),
+                    Link::Slide { .. } => true,
+                })
+            } else {
+                None
+            },
+            highlight: r
+                .highlight
+                .as_ref()
+                .and_then(parse_color)
+                .filter(|color| color.a() > 0),
+            shadow: r.shadow.unwrap_or(false),
+            caps: r.caps.unwrap_or(style.caps),
+            underline_style: r.underline_style.or(style.underline_style),
+            underline_color: r
+                .underline_color
+                .as_ref()
+                .and_then(parse_color)
+                .or(base_underline_color),
+        }
+    };
     if let Some(override_text) = override_text {
+        if let Some(first) = runs.first() {
+            return vec![map_run(first, override_text.to_owned(), false)];
+        }
         return vec![ResolvedTextRun {
             text: override_text.to_owned(),
             size: base_size,
@@ -993,50 +1044,7 @@ pub fn resolve_text_runs(
     }
     runs.iter()
         .take(1000)
-        .map(|r| {
-            let size = r.size.unwrap_or(base_size);
-            let size = if size.is_finite() && size > 0.0 {
-                size
-            } else {
-                20.0
-            };
-            let explicit_color = r.color.as_ref().and_then(parse_color);
-            let color = explicit_color.unwrap_or(if r.link.is_some() {
-                link_color
-            } else {
-                style_color
-            });
-            ResolvedTextRun {
-                text: r.text.clone(),
-                size,
-                color,
-                bold: r.bold.unwrap_or(style.bold),
-                weight: coursecraft_course::run_weight(style, r),
-                italic: r.italic.unwrap_or(style.italic),
-                underline: r.underline.unwrap_or(style.underline),
-                strikethrough: r.strikethrough.unwrap_or(style.strikethrough),
-                baseline: r.baseline.unwrap_or(style.baseline),
-                letter_spacing: r.letter_spacing.unwrap_or(style.letter_spacing),
-                font: r.font.clone().or_else(|| Some(base_font.clone())),
-                link: r.link.clone().filter(|link| match link {
-                    Link::Url { url } => is_valid_link_url(url),
-                    Link::Slide { .. } => true,
-                }),
-                highlight: r
-                    .highlight
-                    .as_ref()
-                    .and_then(parse_color)
-                    .filter(|color| color.a() > 0),
-                shadow: r.shadow.unwrap_or(false),
-                caps: r.caps.unwrap_or(style.caps),
-                underline_style: r.underline_style.or(style.underline_style),
-                underline_color: r
-                    .underline_color
-                    .as_ref()
-                    .and_then(parse_color)
-                    .or(base_underline_color),
-            }
-        })
+        .map(|r| map_run(r, r.text.clone(), true))
         .collect()
 }
 

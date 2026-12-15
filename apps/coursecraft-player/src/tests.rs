@@ -4569,3 +4569,174 @@ fn m92b_t2_web_player_agrees_with_preview_on_hover_path_and_move_to_start() {
     }
     render_frame(&player);
 }
+
+#[test]
+fn m93_t1_player_and_preview_render_parity() {
+    let raw = serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m93-t1-parity",
+        "title": "M93 T1 Parity",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": {
+            "accent": "#2E6F9E",
+            "text": "#111111",
+            "background": "#FFFFFF",
+            "font": "Inter"
+        },
+        "scenes": [{
+            "id": "scene-1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "objects": [
+                    {
+                        "id": "txt-legacy",
+                        "name": "Legacy Text",
+                        "frame": { "x": 40, "y": 40, "w": 300, "h": 80 },
+                        "kind": {
+                            "type": "text",
+                            "text": "Base bold",
+                            "style": { "color": "#111111", "size": 18.0, "bold": false },
+                            "runs": [
+                                { "text": "Base bold", "bold": true, "color": "#AA2200" }
+                            ]
+                        },
+                        "initial_state": "edited",
+                        "states": [
+                            { "name": "edited", "text": "Legacy state text" }
+                        ]
+                    },
+                    {
+                        "id": "shp-runs",
+                        "name": "Shape With Runs",
+                        "frame": { "x": 40, "y": 150, "w": 300, "h": 100 },
+                        "kind": {
+                            "type": "shape",
+                            "shape": "rectangle",
+                            "fill": "#224466",
+                            "text": {
+                                "text": "Shape base",
+                                "style": { "color": "#FFFFFF", "size": 18.0, "bold": false },
+                                "runs": [
+                                    { "text": "Shape base", "bold": true }
+                                ]
+                            }
+                        },
+                        "initial_state": "custom",
+                        "states": [
+                            {
+                                "name": "custom",
+                                "text": "Part A Part B",
+                                "runs": [
+                                    { "text": "Part A ", "bold": true },
+                                    { "text": "Part B", "bold": false }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "id": "btn-bold",
+                        "name": "Bold Button",
+                        "frame": { "x": 40, "y": 280, "w": 200, "h": 60 },
+                        "kind": {
+                            "type": "button",
+                            "label": "Go",
+                            "fill": "#2E6F9E",
+                            "style": { "color": "#FFFFFF", "size": 20.0, "bold": true }
+                        },
+                        "initial_state": "active",
+                        "states": [
+                            { "name": "active", "text": "Updated Go" }
+                        ]
+                    }
+                ]
+            }]
+        }]
+    });
+    let course: Course = serde_json::from_value(raw).expect("valid course");
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    let _ = player.handle(&Input::Start);
+
+    // Compare preview/compositor output from compose_with_pointer against SlideView playback.
+    let preview_items = coursecraft_render::compose_with_pointer(&player, None, None);
+
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut view = coursecraft_render::SlideView::new();
+    let raw_input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(1280.0, 720.0),
+        )),
+        ..Default::default()
+    };
+    let full = ctx.run_ui(raw_input, |ui| {
+        let _ = view.show(ui, &player, None);
+    });
+    full.drop_without_applying_deltas();
+
+    let player_items = coursecraft_render::compose(&player);
+    assert_eq!(preview_items.len(), player_items.len());
+
+    let find_item = |items: &[coursecraft_render::DrawItem], id: &str| {
+        items
+            .iter()
+            .find(|i| i.hit == coursecraft_render::Hit::Object(id.to_owned()))
+            .expect("object item")
+            .clone()
+    };
+
+    for id in ["txt-legacy", "shp-runs", "btn-bold"] {
+        let prev = find_item(&preview_items, id);
+        let play = find_item(&player_items, id);
+        match (&prev.visual, &play.visual) {
+            (
+                coursecraft_render::Visual::Text { runs: pr, .. },
+                coursecraft_render::Visual::Text { runs: pl, .. },
+            ) => {
+                assert_eq!(pr.len(), 1);
+                assert_eq!(pr.len(), pl.len());
+                assert_eq!(pr[0].text, "Legacy state text");
+                assert_eq!(pr[0].text, pl[0].text);
+                assert!(pr[0].bold);
+                assert_eq!(pr[0].bold, pl[0].bold);
+                assert_eq!(pr[0].color, pl[0].color);
+            }
+            (
+                coursecraft_render::Visual::Shape { text: Some(pt), .. },
+                coursecraft_render::Visual::Shape { text: Some(lt), .. },
+            ) => {
+                assert_eq!(pt.runs.len(), 2);
+                assert_eq!(pt.runs.len(), lt.runs.len());
+                assert_eq!(pt.runs[0].text, "Part A ");
+                assert!(pt.runs[0].bold);
+                assert!(!pt.runs[1].bold);
+                assert_eq!(pt.runs[0].bold, lt.runs[0].bold);
+                assert_eq!(pt.runs[1].bold, lt.runs[1].bold);
+            }
+            (
+                coursecraft_render::Visual::Button {
+                    label: plabel,
+                    runs: pruns,
+                    text_style: pts,
+                    ..
+                },
+                coursecraft_render::Visual::Button {
+                    label: llabel,
+                    runs: lruns,
+                    text_style: lts,
+                    ..
+                },
+            ) => {
+                assert_eq!(plabel, "Updated Go");
+                assert_eq!(plabel, llabel);
+                assert!(pruns.is_empty());
+                assert!(lruns.is_empty());
+                assert!(pts.as_ref().expect("preview btn style").bold);
+                assert!(lts.as_ref().expect("player btn style").bold);
+            }
+            other => panic!("unexpected visuals for {id}: {other:?}"),
+        }
+    }
+}
