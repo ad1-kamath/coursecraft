@@ -257,7 +257,7 @@ pub(super) fn show_transition_cards(
         );
         return;
     }
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         ui.label(RichText::new(crate::STATE_LOCK_TOOLTIP).color(p.text_secondary));
         return;
     }
@@ -277,7 +277,7 @@ fn show_animate_cards(
     with_transition: bool,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
-    let state_edit_locked = editor.ui.editing_state.is_some();
+    let state_edit_locked = editor.is_editing_custom_state();
     if state_edit_locked {
         ui.label(RichText::new(crate::STATE_LOCK_TOOLTIP).color(p.text_secondary));
         ui.add_space(6.0);

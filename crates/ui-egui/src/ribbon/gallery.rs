@@ -443,7 +443,7 @@ fn transition_available(editor: &Editor) -> Result<(), &'static str> {
 }
 
 fn animation_available(editor: &Editor) -> Result<(), &'static str> {
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         Err(super::STATE)
     } else if objects(editor).is_empty() {
         Err("Select an object first")

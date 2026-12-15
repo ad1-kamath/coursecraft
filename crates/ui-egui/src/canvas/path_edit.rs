@@ -536,7 +536,7 @@ fn commit_draw(
         text: None,
     };
     let name = next_draw_name(editor, tool.base_name());
-    if let Some(session) = editor.ui.editing_state.clone() {
+    if let Some(session) = editor.editing_custom_state().cloned() {
         let world_rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
         let Some((extra_frame, extra_rot)) = editor
             .session

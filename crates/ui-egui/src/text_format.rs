@@ -186,7 +186,7 @@ pub(crate) fn read_target_text(
 /// Active custom state name being edited for `(slide, object)`, if any (excludes
 /// `Normal` and `StateExtra` sub-elements).
 fn active_state_name<'a>(editor: &'a Editor, slide: &str, object: &str) -> Option<&'a str> {
-    let st = editor.ui.editing_state.as_ref()?;
+    let st = editor.editing_custom_state()?;
     if st.slide_id != slide || st.object_id != object || st.selected_extra.is_some() {
         return None;
     }
@@ -202,7 +202,7 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
     if editor.ui.story_view {
         return Err("Open a slide first");
     }
-    if let Some(st) = &editor.ui.editing_state {
+    if let Some(st) = editor.editing_custom_state() {
         let obj = editor
             .session
             .course
@@ -1050,9 +1050,7 @@ pub(crate) fn op_unsupported_in_state(op: crate::ribbon::spec::TextOp) -> bool {
 /// Whether the editor is currently editing a custom state's own text.
 pub(crate) fn editing_custom_state(editor: &Editor) -> bool {
     editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .is_some_and(|st| active_state_name(editor, &st.slide_id, &st.object_id).is_some())
 }
 

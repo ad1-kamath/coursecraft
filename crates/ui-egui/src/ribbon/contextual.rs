@@ -136,7 +136,7 @@ fn media_src(object: &coursecraft_course::Object) -> Option<&str> {
 
 /// Whether `op` can run now, with the reason when it cannot.
 pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
-    if editor.ui.editing_state.is_some() && !matches!(op, ContextOp::QuestionPanel) {
+    if editor.is_editing_custom_state() && !matches!(op, ContextOp::QuestionPanel) {
         return Err(super::STATE);
     }
     let kind = one(editor).map(|(_, o)| &o.kind);
@@ -544,7 +544,7 @@ pub fn spotlight(editor: &Editor) -> Option<SpotAt> {
 
 /// Whether the spotlight galleries can be used now.
 pub fn spotlight_available(editor: &Editor) -> Result<(), &'static str> {
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         return Err(super::STATE);
     }
     spotlight(editor).map(|_| ()).ok_or(SPOT)
@@ -1602,7 +1602,7 @@ pub const BORDER_SETS: [(&str, &str); 9] = [
 
 /// Whether one table is selected, for the table style gallery.
 pub fn table_available(editor: &Editor) -> Result<(), &'static str> {
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         return Err(super::STATE);
     }
     table(editor).map(|_| ()).ok_or("Select one table")

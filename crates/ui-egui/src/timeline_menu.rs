@@ -44,7 +44,7 @@ pub fn owner_cues(editor: &Editor) -> Vec<(String, String, u32)> {
 /// The menu of an object row or bar (or a group row): timing entries, then the shared
 /// stacking, edit and select entries.
 pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
-    let selected = timing::has_timeline_selection(editor) && editor.ui.editing_state.is_none();
+    let selected = timing::has_timeline_selection(editor) && !editor.is_editing_custom_state();
     let reason = tl!("Select an object first");
     if ui
         .add_enabled(selected, egui::Button::new(tl!("Timing…")))

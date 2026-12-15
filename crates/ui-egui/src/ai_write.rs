@@ -158,7 +158,7 @@ pub fn open_insert_text(editor: &mut Editor) {
         editor.open_ai_settings_with_notice(crate::tl!("Set up an AI source to draft text."));
         return;
     }
-    if editor.ui.story_view || editor.ui.master_view || editor.ui.editing_state.is_some() {
+    if editor.ui.story_view || editor.ui.master_view || editor.is_editing_custom_state() {
         editor.set_status(crate::tl!("Open a slide to insert text."));
         return;
     }

@@ -623,7 +623,7 @@ impl Editor {
 
     /// Nudge every selected object by `(dx, dy)` as one undo step.
     pub fn nudge_selection(&mut self, dx: f32, dy: f32) {
-        if let Some(session) = self.ui.editing_state.clone() {
+        if let Some(session) = self.editing_custom_state().cloned() {
             if let Some(extra_id) = session.selected_extra
                 && let Some(frame) = self
                     .session

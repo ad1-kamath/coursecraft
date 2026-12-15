@@ -99,7 +99,7 @@ fn category_label(category: &str) -> String {
 
 /// Whether an icon can be inserted now, with the reason when it cannot.
 pub(crate) fn available(editor: &crate::Editor) -> Result<(), &'static str> {
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         return Err(crate::STATE_LOCK_TOOLTIP);
     }
     if editor.selection.slide.is_empty() {

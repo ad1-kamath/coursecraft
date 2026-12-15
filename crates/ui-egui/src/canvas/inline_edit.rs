@@ -50,7 +50,7 @@ pub(crate) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
     if inline_edit_target_locked(editor, &slide_id, object_id) {
         return;
     }
-    if let Some(session) = editor.ui.editing_state.clone()
+    if let Some(session) = editor.editing_custom_state().cloned()
         && session.slide_id == slide_id
         && session.object_id == object_id
         && let Some(extra_id) = session.selected_extra
@@ -81,9 +81,7 @@ pub(crate) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
         return;
     };
     let state_name = editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .filter(|s| s.slide_id == slide_id && s.object_id == object_id)
         .map(|s| s.state_name.clone());
     let state_def = state_name

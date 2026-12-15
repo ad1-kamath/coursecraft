@@ -298,7 +298,7 @@ fn painter_available(
         crate::format_painter::PainterKind::Animation => editor.can_arm_animation_painter(),
         crate::format_painter::PainterKind::Format => editor.can_arm_format_painter(),
     };
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         Err(crate::STATE_LOCK_TOOLTIP)
     } else if editor.ui.master_view && kind == crate::format_painter::PainterKind::Format {
         Err(MASTER)
@@ -314,7 +314,7 @@ fn painter_available(
 fn focus_order_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if editor
         .session
@@ -332,7 +332,7 @@ fn focus_order_available(editor: &Editor) -> Result<(), &'static str> {
 fn slide_dialog_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if editor
         .session
@@ -351,7 +351,7 @@ fn slide_dialog_available(editor: &Editor) -> Result<(), &'static str> {
 fn reset_slide_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) {
         match slide.master.as_deref() {
@@ -381,7 +381,7 @@ fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
         } else {
             Err("Select a slide master first")
         }
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) {
         match slide.master.as_deref() {
@@ -408,7 +408,7 @@ fn layout_edit_available(editor: &Editor) -> Result<(), &'static str> {
 fn apply_layout_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if editor.session.course.masters.is_empty() {
         Err("This course has no masters")
@@ -443,7 +443,7 @@ fn master_edit_available(editor: &Editor) -> Result<(), &'static str> {
 fn mouse_cursor_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if editor
         .session
@@ -462,7 +462,7 @@ fn mouse_cursor_available(editor: &Editor) -> Result<(), &'static str> {
 fn convert_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else {
         crate::convert_question::available(editor)
@@ -499,7 +499,7 @@ fn record_webcam_available(editor: &Editor) -> Result<(), &'static str> {
         Err("Open a slide first")
     } else if editor.ui.master_view {
         Err("Not available in slide masters")
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else {
         Ok(())
@@ -512,7 +512,7 @@ fn ai_insert_text_available(editor: &Editor) -> Result<(), &'static str> {
         Err("Open a slide first")
     } else if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if editor
         .session
@@ -541,7 +541,7 @@ fn ai_question_available(editor: &Editor) -> Result<(), &'static str> {
         Err("Open a slide first")
     } else if editor.ui.master_view {
         Err(MASTER)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(STATE)
     } else if !editor
         .session
@@ -576,7 +576,7 @@ fn feedback_layout_apply_available(editor: &Editor) -> Result<(), &'static str> 
 
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
-    let state = editor.ui.editing_state.is_some();
+    let state = editor.is_editing_custom_state();
     match action {
         UiAction::Paste
         | UiAction::PasteKeepSource

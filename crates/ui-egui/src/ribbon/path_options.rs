@@ -68,7 +68,7 @@ pub fn available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
         return Err(super::MASTER);
     }
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         return Err(super::STATE);
     }
     if target(editor).is_some() {

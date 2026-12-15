@@ -657,7 +657,9 @@ fn text_panel_sections(
             .ui
             .editing_state
             .as_ref()
-            .filter(|s| s.slide_id == editor.selection.slide && s.object_id == obj.id)
+            .filter(|s| {
+                s.is_custom() && s.slide_id == editor.selection.slide && s.object_id == obj.id
+            })
             .and_then(|s| obj.states.iter().find(|st| st.name == s.state_name))
     });
     let state_ctx = match (slide, obj, state) {
@@ -4984,7 +4986,7 @@ fn shape_style_sections(
         .ui
         .editing_state
         .as_ref()
-        .filter(|s| s.slide_id == editor.selection.slide && s.object_id == obj.id)
+        .filter(|s| s.is_custom() && s.slide_id == editor.selection.slide && s.object_id == obj.id)
         .and_then(|s| obj.states.iter().find(|st| st.name == s.state_name));
     let state_ctx = state.map(|state| StateEditCtx {
         slide_id: &slide.id,

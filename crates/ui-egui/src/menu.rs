@@ -543,7 +543,7 @@ pub fn adapter(editor: &Editor, id: &str) -> Option<Json> {
             }))
         }
         "group.set_interactive" => {
-            if editor.ui.editing_state.is_some() {
+            if editor.is_editing_custom_state() {
                 return None;
             }
             let (slide_id, group_id, is_interactive) = selected_group_interactive_info(editor)?;
@@ -645,7 +645,7 @@ pub fn adapter_reason(editor: &Editor, id: &str) -> &'static str {
         "group.set_interactive" => {
             if editor.ui.master_view {
                 "Not available in slide masters"
-            } else if editor.ui.editing_state.is_some() {
+            } else if editor.is_editing_custom_state() {
                 crate::STATE_LOCK_TOOLTIP
             } else {
                 "Select a group first"
@@ -1795,7 +1795,7 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     }
 
     ui.separator();
-    let state_edit_locked = editor.ui.editing_state.is_some();
+    let state_edit_locked = editor.is_editing_custom_state();
     ui.add_enabled_ui(!state_edit_locked, |ui| {
         render_group_ungroup_items(editor, ui, true);
         ui.separator();
@@ -1869,7 +1869,7 @@ fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
     };
 
     if let coursecraft_course::ObjectKind::Image { src, .. } = &kind {
-        let replace_enabled = !editor.ui.master_view && editor.ui.editing_state.is_none();
+        let replace_enabled = !editor.ui.master_view && !editor.is_editing_custom_state();
         let replace_reason = if editor.ui.master_view {
             tl!("Not available in slide masters")
         } else {
@@ -2005,7 +2005,7 @@ fn render_group_ungroup_items(editor: &mut Editor, ui: &mut Ui, shortcuts: bool)
 
 /// Context menu for a selected `StateExtra` inside Canvas Edit-State Mode.
 pub(crate) fn show_state_extra_menu(editor: &mut Editor, ui: &mut Ui) {
-    let Some(session) = editor.ui.editing_state.clone() else {
+    let Some(session) = editor.editing_custom_state().cloned() else {
         return;
     };
     let Some(extra_id) = session.selected_extra.clone() else {
@@ -2570,7 +2570,7 @@ fn render_extra_category_items(
     }
 
     if category == "Insert" {
-        let state_locked = editor.ui.editing_state.is_some();
+        let state_locked = editor.is_editing_custom_state();
         let state_tip = "Not available inside a state";
         ui.separator();
         if ui.button("Text box").clicked() {

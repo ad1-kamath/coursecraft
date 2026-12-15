@@ -82,9 +82,7 @@ fn show_object_section(
     };
 
     let editing_this_state = editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .is_some_and(|s| s.slide_id == slide_id && s.object_id == obj_id);
 
     match &kind {

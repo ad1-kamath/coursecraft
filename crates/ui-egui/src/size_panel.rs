@@ -128,9 +128,7 @@ fn target(editor: &Editor) -> Option<Target> {
     let rotation = rotations.first().copied().unwrap_or(0.0);
     let mixed_rotation = rotations.iter().any(|r| (*r - rotation).abs() > 1e-3);
     let state = editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .filter(|s| s.slide_id == slide.id && ids.len() == 1 && s.object_id == ids[0])
         .and_then(|s| {
             let (object, _) = slide.object(&s.object_id)?;

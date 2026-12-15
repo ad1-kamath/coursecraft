@@ -487,7 +487,7 @@ pub(super) fn world_to_extra_rotation(parent: &Object, state_name: &str, world_r
 }
 
 pub(crate) fn pick_state_extra(editor: &Editor, slide_pos: Pos2) -> Option<(String, Rect, f32)> {
-    let session = editor.ui.editing_state.as_ref()?;
+    let session = editor.editing_custom_state()?;
     let slide = editor.session.course.slide(&session.slide_id)?;
     let (parent, _) = slide.object(&session.object_id)?;
     let state = parent
@@ -505,7 +505,7 @@ pub(crate) fn pick_state_extra(editor: &Editor, slide_pos: Pos2) -> Option<(Stri
 }
 
 pub(super) fn selected_state_extra_geometry(editor: &Editor) -> Option<(String, Rect, f32)> {
-    let session = editor.ui.editing_state.as_ref()?;
+    let session = editor.editing_custom_state()?;
     let extra_id = session.selected_extra.as_ref()?;
     let slide = editor.session.course.slide(&session.slide_id)?;
     let (parent, _) = slide.object(&session.object_id)?;
@@ -1014,7 +1014,7 @@ pub(super) fn handle_canvas_secondary_click(
     } else {
         None
     };
-    if let Some(session) = editor.ui.editing_state.clone() {
+    if let Some(session) = editor.editing_custom_state().cloned() {
         if inside && editor.ui.canvas_context_pos.is_some() {
             if let Some((extra_id, _, _)) = pick_state_extra(editor, slide_pos) {
                 if let Some(active) = editor.ui.editing_state.as_mut() {
@@ -1042,9 +1042,7 @@ pub(super) fn show_canvas_context_menu(editor: &mut Editor, ui: &mut Ui, special
     if special_mode {
         crate::menu::show_canvas_special_menu(editor, ui);
     } else if editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .is_some_and(|s| s.selected_extra.is_some())
     {
         crate::menu::show_state_extra_menu(editor, ui);
@@ -1063,7 +1061,7 @@ pub(super) fn handle_canvas_click(
     modifiers: egui::Modifiers,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
-    if let Some(session) = editor.ui.editing_state.clone() {
+    if let Some(session) = editor.editing_custom_state().cloned() {
         if t.slide_rect().contains(pos) {
             let slide_pos = t.to_slide_pos(pos);
             if let Some((extra_id, _, _)) = pick_state_extra(editor, slide_pos) {
@@ -1105,7 +1103,7 @@ pub(super) fn handle_canvas_click(
                 }
             }
         }
-        if editor.ui.editing_state.is_none() {
+        if !editor.is_editing_custom_state() {
             if let Some((key, _)) = super::question_items::hit(editor, slide_pos) {
                 editor.ui.question.selected_item = Some(key);
                 editor.selection.clear_objects();
@@ -1121,7 +1119,7 @@ pub(super) fn handle_canvas_click(
             t.scale(),
         )
         .map(|(id, _)| id);
-        if let Some(ref session) = editor.ui.editing_state
+        if let Some(session) = editor.editing_custom_state()
             && picked.as_deref() != Some(session.object_id.as_str())
         {
             return;
@@ -1130,7 +1128,7 @@ pub(super) fn handle_canvas_click(
         // placeholder's dashed hint fills it instead of selecting nothing.
         if picked.is_none()
             && editor.ui.format_painter.is_none()
-            && editor.ui.editing_state.is_none()
+            && !editor.is_editing_custom_state()
             && let Some((placeholder_id, ph_kind)) = unfilled_placeholder_at(editor, slide_pos)
         {
             let slide_id = editor.selection.slide.clone();
@@ -1232,7 +1230,7 @@ pub(super) fn handle_canvas_double_click(
 ) {
     if t.slide_rect().contains(pos) {
         let slide_pos = t.to_slide_pos(pos);
-        if let Some(session) = editor.ui.editing_state.clone()
+        if let Some(session) = editor.editing_custom_state().cloned()
             && let Some((extra_id, _, _)) = pick_state_extra(editor, slide_pos)
         {
             if let Some(active) = editor.ui.editing_state.as_mut() {
@@ -1255,7 +1253,7 @@ pub(super) fn handle_canvas_double_click(
             t.scale(),
         )
         .map(|(id, _)| id);
-        if let Some(ref session) = editor.ui.editing_state
+        if let Some(session) = editor.editing_custom_state()
             && picked.as_deref() != Some(session.object_id.as_str())
         {
             return;

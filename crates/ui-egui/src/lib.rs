@@ -1945,7 +1945,7 @@ impl Editor {
                 "h": crop.h,
             })
         };
-        if let Some(state_session) = self.ui.editing_state.clone()
+        if let Some(state_session) = self.editing_custom_state().cloned()
             && state_session.slide_id == session.slide
             && state_session.object_id == session.object
         {
@@ -1995,7 +1995,7 @@ impl Editor {
         else {
             return;
         };
-        if let Some(state_session) = self.ui.editing_state.clone()
+        if let Some(state_session) = self.editing_custom_state().cloned()
             && state_session.slide_id == slide_id
             && state_session.object_id == object_id
         {
@@ -3463,20 +3463,34 @@ impl Editor {
         }
     }
 
+    #[must_use]
+    pub(crate) fn editing_custom_state(&self) -> Option<&StateEditSession> {
+        self.ui.editing_state.as_ref().filter(|s| s.is_custom())
+    }
+
+    #[must_use]
+    pub(crate) fn is_editing_custom_state(&self) -> bool {
+        self.editing_custom_state().is_some()
+    }
+
     /// Enter Canvas Edit-State Mode for `state_name` on `object_id` (`slide_id`).
     pub fn enter_edit_state(&mut self, slide_id: &str, object_id: &str, state_name: &str) {
-        if state_name == "normal" {
-            return;
-        }
-        let exists = self
+        let Some((obj, _)) = self
             .session
             .course
             .slide(slide_id)
             .and_then(|s| s.object(object_id))
-            .is_some_and(|(o, _)| o.states.iter().any(|st| st.name == state_name));
-        if !exists {
+        else {
+            return;
+        };
+        if state_name != "normal" && !obj.states.iter().any(|st| st.name == state_name) {
             return;
         }
+        let preview_state = if state_name == "normal" {
+            (obj.initial_state != "normal").then(|| "normal".to_owned())
+        } else {
+            Some(state_name.to_owned())
+        };
         self.selection.slide = slide_id.to_owned();
         self.selection.set_many([object_id.to_owned()]);
         self.ui.last_selected_object = Some(object_id.to_owned());
@@ -3486,7 +3500,7 @@ impl Editor {
             state_name: state_name.to_owned(),
             selected_extra: None,
         });
-        self.ui.preview_state = Some(state_name.to_owned());
+        self.ui.preview_state = preview_state;
         self.ui.inspector_tab = InspectorTab::Format;
         self.ui.format_painter = None;
         self.ui.placement_tool = None;
@@ -3743,7 +3757,7 @@ impl Editor {
     /// In point-edit mode, Delete removes the selected point instead, refusing
     /// to leave a path with fewer than two.
     pub fn delete_selection(&mut self) {
-        if let Some(session) = self.ui.editing_state.clone() {
+        if let Some(session) = self.editing_custom_state().cloned() {
             if let Some(extra_id) = session.selected_extra
                 && self
                     .run(
@@ -4445,18 +4459,20 @@ impl Editor {
             }
         }
         if let Some(session) = self.ui.editing_state.clone() {
-            let state_def = self
+            let state_exists = self
                 .session
                 .course
                 .slide(&session.slide_id)
                 .and_then(|slide| slide.object(&session.object_id))
-                .and_then(|(obj, _)| obj.states.iter().find(|st| st.name == session.state_name));
+                .is_some_and(|(obj, _)| {
+                    session.is_normal() || obj.states.iter().any(|st| st.name == session.state_name)
+                });
             let context_invalid = self.ui.story_view
                 || self.preview.is_some()
                 || session.slide_id != self.selection.slide
                 || self.selection.is_multi()
                 || self.selection.object.as_deref() != Some(session.object_id.as_str());
-            if let Some(_st) = state_def {
+            if state_exists {
                 if context_invalid {
                     self.exit_edit_state();
                 }

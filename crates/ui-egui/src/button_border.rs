@@ -33,9 +33,7 @@ fn targets(editor: &Editor) -> Option<Targets> {
     let mut base_has_outline = false;
     let mut state_def = None;
     let editing = editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .filter(|s| s.slide_id == slide.id);
     for id in editor.selection.ids() {
         let Some((object, _)) = slide.object(&id) else {

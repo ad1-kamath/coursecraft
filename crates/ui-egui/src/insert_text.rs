@@ -194,7 +194,7 @@ pub fn insert_text(editor: &mut crate::Editor, text: &str) -> bool {
         editor.ui.insert_text.pending_inline.push_str(text);
         return true;
     }
-    if editor.ui.editing_state.is_some() {
+    if editor.is_editing_custom_state() {
         editor.set_status(tl!(crate::STATE_LOCK_TOOLTIP));
         return false;
     }
@@ -294,7 +294,7 @@ pub fn open_reference_picker(editor: &mut crate::Editor) {
 pub(crate) fn available(editor: &crate::Editor) -> Result<(), &'static str> {
     if editor.ui.inline_edit.is_some() {
         Ok(())
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Err(crate::STATE_LOCK_TOOLTIP)
     } else if editor.selection.slide.is_empty() {
         Err("Select a slide first")

@@ -725,3 +725,148 @@ fn m93_t1_state_with_runs_and_no_text_preserves_state_text_on_style_apply() {
     assert_eq!(runs[0].italic, Some(true));
     assert_eq!(runs[0].bold, Some(true));
 }
+
+#[test]
+fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m93-t2",
+            "title": "M93 T2",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "objects": [
+                            {
+                                "id": "obj1",
+                                "name": "Greeting",
+                                "frame": { "x": 40.0, "y": 40.0, "w": 300.0, "h": 80.0 },
+                                "kind": {
+                                    "type": "text",
+                                    "text": "Hello",
+                                    "style": { "font": "Inter", "size": 24.0, "color": "#111111" },
+                                    "runs": [{ "text": "Hello", "bold": true }]
+                                },
+                                "states": [{ "name": "hover", "text": "Hover" }]
+                            },
+                            {
+                                "id": "obj2",
+                                "name": "Other",
+                                "frame": { "x": 400.0, "y": 40.0, "w": 200.0, "h": 80.0 },
+                                "kind": {
+                                    "type": "text",
+                                    "text": "Other",
+                                    "style": { "font": "Inter", "size": 24.0, "color": "#111111" }
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Slide 2",
+                        "objects": []
+                    }
+                ]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.enter_edit_state("s1", "obj1", "normal");
+    h.idle_frame();
+
+    let session = h
+        .editor
+        .ui
+        .editing_state
+        .as_ref()
+        .expect("editing_state active on Normal");
+    assert!(session.is_normal());
+    assert!(!session.is_custom());
+    assert_eq!(session.state_name, "normal");
+    assert!(h.find_text_containing("Editing state").is_some());
+    assert!(h.find_text_containing("Normal").is_some());
+    assert!(h.find_text("Done editing").is_some());
+
+    // Inline edit mutates base object directly.
+    crate::canvas::start_inline_edit(&mut h.editor, "obj1");
+    {
+        let edit = h.editor.ui.inline_edit.as_mut().expect("inline edit");
+        assert!(
+            edit.state_name.is_none(),
+            "inline edit on Normal must target base object"
+        );
+        edit.buffer = "Hello World".to_owned();
+    }
+    crate::canvas::commit_inline_edit(&mut h.editor);
+    h.idle_frame();
+
+    // Toolbar/text_format mutates base object directly.
+    assert!(text_format::apply(&mut h.editor, &Change::Underline));
+    h.idle_frame();
+
+    // Nudge mutates base frame directly.
+    h.editor.nudge_selection(10.0, 5.0);
+    h.idle_frame();
+
+    let (obj1, _) = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("obj1")
+        .unwrap();
+    assert!(
+        !obj1.states.iter().any(|st| st.name == "normal"),
+        "must never create a 'normal' entry in obj.states"
+    );
+    assert_eq!(obj1.frame.x, 50.0);
+    assert_eq!(obj1.frame.y, 45.0);
+    match &obj1.kind {
+        ObjectKind::Text { text, runs, .. } => {
+            assert_eq!(text, "Hello World");
+            assert!(runs.iter().any(|r| r.underline == Some(true)));
+        }
+        _ => panic!("expected text object"),
+    }
+
+    // Exit via Esc.
+    h.press(egui::Key::Escape, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_none());
+    assert_eq!(h.editor.selection.object.as_deref(), Some("obj1"));
+
+    // Re-enter and exit via Done editing button.
+    h.editor.enter_edit_state("s1", "obj1", "normal");
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_some());
+    let done_pos = h.find_text("Done editing").expect("Done editing button");
+    h.click_at(done_pos);
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_none());
+
+    // Re-enter and exit by selecting another object.
+    h.editor.enter_edit_state("s1", "obj1", "normal");
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_some());
+    h.editor.selection.set_many(["obj2".to_owned()]);
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_none());
+
+    // Re-enter and exit by changing slide.
+    h.editor.enter_edit_state("s1", "obj1", "normal");
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_some());
+    h.editor.selection.slide = "s2".to_owned();
+    h.editor.selection.clear_objects();
+    h.idle_frame();
+    assert!(h.editor.ui.editing_state.is_none());
+}

@@ -122,7 +122,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
 
                     inspector_separator(ui);
                     section_header(&mut panels_state, ui, Section::MediaVideo);
-                    let editing_state = editor.ui.editing_state.is_some();
+                    let editing_state = editor.is_editing_custom_state();
                     show_video_section(
                         ui,
                         &mut editor.ui.properties,

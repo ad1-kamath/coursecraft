@@ -843,7 +843,8 @@ impl PropertiesState {
     ) {
         let active_state_name = editing_state
             .filter(|s| {
-                s.slide_id == selection.slide
+                s.is_custom()
+                    && s.slide_id == selection.slide
                     && selection.object.as_deref() == Some(s.object_id.as_str())
             })
             .map(|s| s.state_name.clone());
@@ -3304,9 +3305,7 @@ pub(crate) fn apply_pending_edits(editor: &mut Editor, pending: PendingEdits) {
 pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
     editor.ui.properties.text_unit = editor.ui.prefs.text_unit;
     let active_state_name = editor
-        .ui
-        .editing_state
-        .as_ref()
+        .editing_custom_state()
         .filter(|s| {
             s.slide_id == editor.selection.slide
                 && editor.selection.object.as_deref() == Some(s.object_id.as_str())
@@ -3321,7 +3320,7 @@ pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
         &editor.session.course,
         &editor.selection,
         editor.session.revision,
-        editor.ui.editing_state.as_ref(),
+        editor.ui.editing_state.as_ref().filter(|s| s.is_custom()),
     );
     editor.ui.properties.inline_selection = if editor.ui.inline_edit.is_some() {
         editor.ui.inline_edit_selection.clone()
@@ -3648,7 +3647,7 @@ fn show_arrange_icons(
     if editor.selection.object.is_none() {
         return;
     }
-    let state_edit_locked = editor.ui.editing_state.is_some();
+    let state_edit_locked = editor.is_editing_custom_state();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
         for (icon, label, edge) in [
@@ -3760,9 +3759,8 @@ fn show_format_tab(
     }
 
     let active_state_extra = editor
-        .ui
-        .editing_state
-        .clone()
+        .editing_custom_state()
+        .cloned()
         .filter(|s| {
             s.slide_id == editor.selection.slide
                 && editor.selection.object.as_deref() == Some(s.object_id.as_str())
@@ -5216,12 +5214,16 @@ fn show_object_properties(
         ui.label(RichText::new(&obj.id).monospace().strong());
     });
 
-    let state_edit_locked = editor.ui.editing_state.is_some();
+    let state_edit_locked = editor
+        .ui
+        .editing_state
+        .as_ref()
+        .is_some_and(crate::StateEditSession::is_custom);
     let state_ctx_owned = editor
         .ui
         .editing_state
         .as_ref()
-        .filter(|s| s.slide_id == slide.id && s.object_id == obj.id)
+        .filter(|s| s.is_custom() && s.slide_id == slide.id && s.object_id == obj.id)
         .and_then(|s| {
             obj.states
                 .iter()

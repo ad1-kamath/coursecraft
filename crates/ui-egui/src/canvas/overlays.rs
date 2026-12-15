@@ -762,7 +762,7 @@ pub(super) fn draw_handles_and_outline(
         return;
     }
 
-    if editor.ui.editing_state.is_some()
+    if editor.is_editing_custom_state()
         && let Some((extra_id, mut world_rect, mut world_rot)) =
             selected_state_extra_geometry(editor)
     {
@@ -945,7 +945,7 @@ pub(super) fn draw_handles_and_outline(
             painter.circle_stroke(handle, 6.0, Stroke::new(1.5, accent_color));
         }
 
-        if editor.ui.editing_state.is_none()
+        if !editor.is_editing_custom_state()
             && editor.ui.canvas_drag.is_none()
             && editor.ui.placement_tool.is_none()
             && editor.ui.format_painter.is_none()
@@ -963,7 +963,7 @@ pub(super) fn draw_handles_and_outline(
             }
         }
 
-        if editor.ui.editing_state.is_none() {
+        if !editor.is_editing_custom_state() {
             for (h, c) in centers {
                 if handle_on_line(h, handle_frame) {
                     continue;
@@ -1051,7 +1051,7 @@ pub(super) fn draw_handles_and_outline(
     // Yellow diamonds for shape adjustment handles sit above the white resize
     // handles, so the smaller target wins where they overlap.
     if !editor.selection.is_multi()
-        && editor.ui.editing_state.is_none()
+        && !editor.is_editing_custom_state()
         && editor.ui.canvas_drag.is_none()
         && editor.ui.placement_tool.is_none()
         && editor.ui.format_painter.is_none()
@@ -1304,15 +1304,17 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
                 vec2(ui.available_width(), 32.0),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
-                    if crate::primary_button_sized(ui, "Done editing", true, "", 32.0).clicked() {
+                    if crate::primary_button_sized(ui, tl!("Done editing"), true, "", 32.0)
+                        .clicked()
+                    {
                         do_done = true;
                     }
                     let reset_btn = ui
                         .add_enabled(
                             has_overrides,
-                            egui::Button::new("Reset overrides").min_size(vec2(0.0, 24.0)),
+                            egui::Button::new(tl!("Reset overrides")).min_size(vec2(0.0, 24.0)),
                         )
-                        .on_disabled_hover_text("No overrides to reset");
+                        .on_disabled_hover_text(tl!("No overrides to reset"));
                     if reset_btn.clicked() {
                         do_reset = true;
                     }
@@ -1326,11 +1328,16 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
                             .font(FontId::new(15.0, egui::FontFamily::Name("phosphor".into())))
                             .color(p.accent),
                         );
+                        let display_state = if session.is_normal() {
+                            tl!("Normal")
+                        } else {
+                            session.state_name.as_str()
+                        };
                         ui.add(
                             egui::Label::new(
-                                RichText::new(format!(
-                                    "Editing state \u{201c}{}\u{201d} of {object_label}",
-                                    session.state_name
+                                RichText::new(craft_i18n::fmt(
+                                    tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
+                                    &[("state", display_state), ("object", &object_label)],
                                 ))
                                 .strong()
                                 .color(p.text),

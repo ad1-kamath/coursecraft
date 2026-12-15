@@ -721,7 +721,7 @@ fn point_text_click_frame(editor: &Editor, ctx: &egui::Context, slide_pos: Pos2)
 /// Create the object with `frame` through the same command a click uses.
 fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click: bool) {
     let is_point_text = is_click && matches!(tool, PlacementTool::TextBox);
-    if let Some(session) = editor.ui.editing_state.clone() {
+    if let Some(session) = editor.editing_custom_state().cloned() {
         let Some((extra_frame, extra_rot)) = editor
             .session
             .course
@@ -1082,7 +1082,7 @@ pub(super) fn start_drag_if_pressed(
     modifiers: egui::Modifiers,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
-    if let Some(session) = editor.ui.editing_state.clone() {
+    if let Some(session) = editor.editing_custom_state().cloned() {
         if is_locked(editor, &session.object_id) {
             return;
         }
@@ -1965,7 +1965,7 @@ pub(super) fn process_active_drag(
             editor.ui.canvas_drag = None;
             let orig = coursecraft_course::normalize_rotation(orig_rotation);
             if (rotation - orig).abs() > 0.001
-                && let Some(session) = editor.ui.editing_state.clone()
+                && let Some(session) = editor.editing_custom_state().cloned()
                 && let Some(parent) = editor
                     .session
                     .course
@@ -2004,7 +2004,7 @@ pub(super) fn process_active_drag(
         if primary_released || !primary_down {
             editor.ui.canvas_drag = None;
             if is_move
-                && let Some(session) = editor.ui.editing_state.clone()
+                && let Some(session) = editor.editing_custom_state().cloned()
                 && let Some(parent) = editor
                     .session
                     .course
@@ -2055,7 +2055,7 @@ pub(super) fn process_active_drag(
             editor.ui.canvas_drag = None;
             let orig = coursecraft_course::normalize_rotation(orig_rotation);
             if (rotation - orig).abs() > 0.001 {
-                if let Some(session) = editor.ui.editing_state.clone()
+                if let Some(session) = editor.editing_custom_state().cloned()
                     && session.object_id == drag.object_id
                 {
                     editor.run(

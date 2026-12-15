@@ -162,7 +162,7 @@ impl Editor {
     pub fn handle_format_painter_shortcuts(&mut self, ctx: &egui::Context) {
         // The painter styles slide objects: not in a slide master, in Edit-State Mode or
         // behind a window or the Start page (`N91`).
-        if self.ui.master_view || self.ui.editing_state.is_some() || self.edit_keys_blocked() {
+        if self.ui.master_view || self.is_editing_custom_state() || self.edit_keys_blocked() {
             return;
         }
         if ctx.input_mut(|i| i.consume_shortcut(&ARM_SHORTCUT)) {

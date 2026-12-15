@@ -79,7 +79,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
 
     let disabled_reason = if selected.is_none() {
         Some(SELECT_TABLE_REASON)
-    } else if editor.ui.editing_state.is_some() {
+    } else if editor.is_editing_custom_state() {
         Some(crate::STATE_LOCK_TOOLTIP)
     } else {
         None

@@ -291,9 +291,7 @@ pub fn insert_ellipse(editor: &mut Editor) {
 pub fn insert_image(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     editor.pending_image_pick =
         editor
-            .ui
-            .editing_state
-            .as_ref()
+            .editing_custom_state()
             .map(|session| crate::PendingImagePick::StateExtraImage {
                 slide: session.slide_id.clone(),
                 object: session.object_id.clone(),
@@ -664,7 +662,7 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
         .format_painter
         .as_ref()
         .is_some_and(|p| p.kind == crate::format_painter::PainterKind::Format);
-    let state_edit_locked = editor.ui.editing_state.is_some();
+    let state_edit_locked = editor.is_editing_custom_state();
     let painter_enabled =
         !master_view && !state_edit_locked && (painter_armed || editor.can_arm_format_painter());
     let painter_tooltip = if state_edit_locked {

@@ -221,6 +221,18 @@ pub struct StateEditSession {
     pub selected_extra: Option<String>,
 }
 
+impl StateEditSession {
+    #[must_use]
+    pub fn is_normal(&self) -> bool {
+        self.state_name == "normal"
+    }
+
+    #[must_use]
+    pub fn is_custom(&self) -> bool {
+        self.state_name != "normal"
+    }
+}
+
 /// Cached composed draw items for the main authoring canvas.
 #[derive(Debug)]
 pub(crate) struct CanvasComposeCache {
