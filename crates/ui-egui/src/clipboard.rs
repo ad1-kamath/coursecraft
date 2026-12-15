@@ -21,6 +21,7 @@ pub const MAX_CLIPBOARD_BYTES: usize = 16 * 1024 * 1024;
 pub enum ClipboardKind {
     Objects,
     Slides,
+    Triggers,
 }
 
 /// The look of the course an object payload was copied from, so a paste into a
@@ -99,10 +100,30 @@ pub struct Clipboard {
 
 impl Clipboard {
     #[must_use]
+    pub fn for_triggers(
+        source_slide: Option<String>,
+        source_layer: Option<String>,
+        triggers: Vec<Trigger>,
+    ) -> Self {
+        Self {
+            kind: ClipboardKind::Triggers,
+            source_slide,
+            source_layer,
+            objects: Vec::new(),
+            triggers,
+            groups: Vec::new(),
+            slides: Vec::new(),
+            theme: None,
+            media: Vec::new(),
+        }
+    }
+
+    #[must_use]
     pub fn to_text(&self) -> String {
         let kind = match self.kind {
             ClipboardKind::Objects => "objects",
             ClipboardKind::Slides => "slides",
+            ClipboardKind::Triggers => "triggers",
         };
         let mut map = serde_json::Map::new();
         map.insert(
@@ -167,6 +188,7 @@ impl Clipboard {
         let kind = match map.get("kind")?.as_str()? {
             "objects" => ClipboardKind::Objects,
             "slides" => ClipboardKind::Slides,
+            "triggers" => ClipboardKind::Triggers,
             _ => return None,
         };
         let source_slide = map
@@ -203,6 +225,9 @@ impl Clipboard {
             return None;
         }
         if kind == ClipboardKind::Slides && slides.is_empty() {
+            return None;
+        }
+        if kind == ClipboardKind::Triggers && triggers.is_empty() {
             return None;
         }
         Some(Self {
@@ -420,6 +445,30 @@ pub fn copy_slide(editor: &Editor) -> Option<Clipboard> {
         theme: None,
         media,
     })
+}
+
+/// Copy `triggers` into the editor's trigger clipboard and the OS clipboard.
+pub fn copy_triggers(editor: &mut Editor, triggers: Vec<Trigger>) {
+    let count = triggers.len();
+    editor.ui.copied_triggers = triggers.clone();
+    editor.ui.copied_triggers_synced = triggers.clone();
+    if count == 0 {
+        return;
+    }
+    let message = if count == 1 {
+        tl!("Copied 1 trigger").to_owned()
+    } else {
+        craft_i18n::fmt(
+            tl!("Copied {count} triggers"),
+            &[("count", &count.to_string())],
+        )
+    };
+    let clip = Clipboard::for_triggers(
+        Some(editor.selection.slide.clone()),
+        editor.selection.layer.clone(),
+        triggers,
+    );
+    write(editor, clip, message);
 }
 
 /// Put a payload in the OS clipboard and keep a private copy for the menu.
@@ -648,6 +697,19 @@ fn paste_at(
         }
         ClipboardKind::Slides => paste_slide(editor, &clipboard),
         ClipboardKind::Objects => paste_objects(editor, &clipboard, centre, mode),
+        ClipboardKind::Triggers if mode == PasteMode::TextOnly => {
+            editor.set_status(tl!("Triggers can't be pasted as text"));
+        }
+        ClipboardKind::Triggers => {
+            let slide = editor.selection.slide.clone();
+            let layer = editor.selection.layer.clone();
+            crate::triggers::paste_triggers_from(
+                editor,
+                &slide,
+                layer.as_deref(),
+                &clipboard.triggers,
+            );
+        }
     }
 }
 

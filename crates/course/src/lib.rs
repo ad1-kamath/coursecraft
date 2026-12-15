@@ -1353,6 +1353,8 @@ mod m88_shape_effects_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
 #[cfg(test)]
+mod m94_t1_tests;
+#[cfg(test)]
 mod m97_dialog_model_tests;
 #[cfg(test)]
 mod outline_tests;

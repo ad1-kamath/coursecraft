@@ -154,7 +154,7 @@ fn rename_condition(c: &mut Condition, map: &BTreeMap<String, String>) {
 
 /// Rewrite every object or group id (and timer variable) a trigger names through `map`:
 /// the same references [`collect_trigger_refs`] reads.
-fn rename_trigger_refs(t: &mut Trigger, map: &BTreeMap<String, String>) {
+pub(crate) fn rename_trigger_refs(t: &mut Trigger, map: &BTreeMap<String, String>) {
     match &mut t.when {
         Event::Click { object }
         | Event::HoverStart { object }

@@ -482,6 +482,7 @@ fn d5_4_multi_step_ui_batch_operations_are_single_undo_step() {
     );
 
     // 5. Paste 3 triggers
+    h.editor.selection.clear_objects();
     h.editor.ui.copied_triggers = vec![
         trigger_click_state("shape-a", "normal"),
         trigger_click_state("shape-b", "normal"),

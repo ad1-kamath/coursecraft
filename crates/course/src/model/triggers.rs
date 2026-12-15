@@ -19,6 +19,22 @@ pub struct Trigger {
     pub disabled: bool,
 }
 
+impl Trigger {
+    /// Return a copy of this trigger with references to `from` rewritten to `to`.
+    /// References to any other object id are left untouched.
+    #[must_use]
+    pub fn rebind_object(&self, from: &str, to: &str) -> Self {
+        let mut copy = self.clone();
+        if from == to {
+            return copy;
+        }
+        let mut map = std::collections::BTreeMap::new();
+        map.insert(from.to_owned(), to.to_owned());
+        crate::model::masters_play::rename_trigger_refs(&mut copy, &map);
+        copy
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Event {
@@ -112,6 +128,35 @@ pub enum Event {
     TimerEnds {
         timer: String,
     },
+}
+
+impl Event {
+    /// The primary object (or timer) id this event is bound to, if any.
+    #[must_use]
+    pub fn subject_object(&self) -> Option<&str> {
+        match self {
+            Self::Click { object }
+            | Self::HoverStart { object }
+            | Self::HoverEnd { object }
+            | Self::StateChanges { object, .. }
+            | Self::MediaEnds { object }
+            | Self::CueReached { object, .. }
+            | Self::DroppedOn { object, .. }
+            | Self::ObjectsIntersect { a: object, .. }
+            | Self::ObjectsStopIntersecting { a: object, .. }
+            | Self::AnimationCompletes { object, .. }
+            | Self::MarkerOpened { object }
+            | Self::MarkerClosed { object }
+            | Self::TimerEnds { timer: object } => Some(object.as_str()),
+            Self::KeyPressed { object, .. } => object.as_deref(),
+            Self::TimelineStarts { .. }
+            | Self::TimelineEnds { .. }
+            | Self::TimelineReaches { .. }
+            | Self::VariableChanges { .. }
+            | Self::Submit
+            | Self::ChoiceSelected { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

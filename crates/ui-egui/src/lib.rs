@@ -109,6 +109,8 @@ mod m90c_status_dialog_tests;
 #[cfg(test)]
 mod m93_states_tests;
 #[cfg(test)]
+mod m94_t1_paste_tests;
+#[cfg(test)]
 mod m96_button_states_tests;
 #[cfg(test)]
 mod m96_regroup_ui_tests;
@@ -5512,6 +5514,21 @@ impl Editor {
 
         // Replace Picture with a picture of another shape
         replace_crop::show_replace_crop(self, ui.ctx());
+
+        if self.ui.copied_triggers != self.ui.copied_triggers_synced {
+            self.ui.copied_triggers_synced = self.ui.copied_triggers.clone();
+            if !self.ui.copied_triggers.is_empty() {
+                let clip = clipboard::Clipboard::for_triggers(
+                    Some(self.selection.slide.clone()),
+                    self.selection.layer.clone(),
+                    self.ui.copied_triggers.clone(),
+                );
+                let text = clip.to_text();
+                self.ui.clipboard = Some(clip);
+                self.ui.clipboard_text = Some(text.clone());
+                self.ui.pending_copy_text = Some(text);
+            }
+        }
 
         if let Some(text) = self.ui.pending_copy_text.take() {
             ui.ctx().copy_text(text);

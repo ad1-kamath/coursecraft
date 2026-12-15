@@ -2800,88 +2800,169 @@ fn trigger_params(
 /// A trigger that would make the course invalid there is skipped and counted.
 pub(crate) fn paste_triggers(editor: &mut crate::Editor, slide_id: &str, layer: Option<&str>) {
     let copied = editor.ui.copied_triggers.clone();
-    let mut trial = editor.session.course.clone();
-    let was_playable = trial.is_playable();
-    let mut steps: Vec<(String, Json)> = Vec::new();
-    let mut skipped = 0usize;
-    for trigger in copied {
-        let list = match trial.slide_mut(slide_id) {
-            Some(slide) => match layer {
-                Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
-                None => Some(&mut slide.triggers),
-            },
-            None => None,
-        };
-        let Some(list) = list else {
-            skipped += 1;
-            continue;
-        };
-        list.push(trigger.clone());
-        if was_playable && !trial.is_playable() {
-            if let Some(list) = trial.slide_mut(slide_id).and_then(|slide| match layer {
-                Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
-                None => Some(&mut slide.triggers),
-            }) {
-                list.pop();
-            }
-            skipped += 1;
-            continue;
+    paste_triggers_from(editor, slide_id, layer, &copied);
+}
+
+fn try_push_trigger(
+    trial: &mut coursecraft_course::Course,
+    slide_id: &str,
+    layer: Option<&str>,
+    trigger: &Trigger,
+    was_playable: bool,
+) -> bool {
+    let list = match trial.slide_mut(slide_id) {
+        Some(slide) => match layer {
+            Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
+            None => Some(&mut slide.triggers),
+        },
+        None => None,
+    };
+    let Some(list) = list else {
+        return false;
+    };
+    list.push(trigger.clone());
+    if was_playable && !trial.is_playable() {
+        if let Some(list) = trial.slide_mut(slide_id).and_then(|slide| match layer {
+            Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
+            None => Some(&mut slide.triggers),
+        }) {
+            list.pop();
         }
-        steps.push((
-            "trigger.add".to_owned(),
-            trigger_params(slide_id, layer, &trigger, None, None),
-        ));
+        return false;
     }
-    let pasted = steps.len();
-    if !steps.is_empty() && editor.run_batch(&steps).is_none() {
-        return;
+    true
+}
+
+fn paste_status_message(pasted: usize, obj_count: usize, skipped: usize) -> Option<String> {
+    let pasted_s = pasted.to_string();
+    let obj_s = obj_count.to_string();
+    let skipped_s = skipped.to_string();
+    if obj_count > 0 {
+        let msg = match (pasted == 1, obj_count == 1, skipped > 0) {
+            (true, true, false) => tl!("Pasted 1 trigger onto 1 object").to_owned(),
+            (false, true, false) => craft_i18n::fmt(
+                tl!("Pasted {pasted} triggers onto 1 object"),
+                &[("pasted", &pasted_s)],
+            ),
+            (true, false, false) => craft_i18n::fmt(
+                tl!("Pasted 1 trigger onto {objects} objects"),
+                &[("objects", &obj_s)],
+            ),
+            (false, false, false) => craft_i18n::fmt(
+                tl!("Pasted {pasted} triggers onto {objects} objects"),
+                &[("pasted", &pasted_s), ("objects", &obj_s)],
+            ),
+            (true, true, true) => craft_i18n::fmt(
+                tl!("Pasted 1 trigger onto 1 object; skipped {skipped} that do not fit here"),
+                &[("skipped", &skipped_s)],
+            ),
+            (false, true, true) => craft_i18n::fmt(
+                tl!(
+                    "Pasted {pasted} triggers onto 1 object; skipped {skipped} that do not fit here"
+                ),
+                &[("pasted", &pasted_s), ("skipped", &skipped_s)],
+            ),
+            (true, false, true) => craft_i18n::fmt(
+                tl!(
+                    "Pasted 1 trigger onto {objects} objects; skipped {skipped} that do not fit here"
+                ),
+                &[("objects", &obj_s), ("skipped", &skipped_s)],
+            ),
+            (false, false, true) => craft_i18n::fmt(
+                tl!(
+                    "Pasted {pasted} triggers onto {objects} objects; skipped {skipped} that do not fit here"
+                ),
+                &[
+                    ("pasted", &pasted_s),
+                    ("objects", &obj_s),
+                    ("skipped", &skipped_s),
+                ],
+            ),
+        };
+        return Some(msg);
     }
     if skipped > 0 {
         let msg = if pasted == 1 {
             craft_i18n::fmt(
                 tl!("Pasted {pasted} trigger; skipped {skipped} that do not fit here"),
-                &[
-                    ("pasted", &pasted.to_string()),
-                    ("skipped", &skipped.to_string()),
-                ],
+                &[("pasted", &pasted_s), ("skipped", &skipped_s)],
             )
         } else {
             craft_i18n::fmt(
                 tl!("Pasted {pasted} triggers; skipped {skipped} that do not fit here"),
-                &[
-                    ("pasted", &pasted.to_string()),
-                    ("skipped", &skipped.to_string()),
-                ],
+                &[("pasted", &pasted_s), ("skipped", &skipped_s)],
             )
         };
+        return Some(msg);
+    }
+    None
+}
+
+/// Paste `copied` triggers at the end of the current owner's list, as one undo step.
+/// When canvas objects are selected, triggers with a subject object are rebound
+/// once per selected object; triggers that would make the course invalid are skipped.
+pub(crate) fn paste_triggers_from(
+    editor: &mut crate::Editor,
+    slide_id: &str,
+    layer: Option<&str>,
+    copied: &[Trigger],
+) {
+    let mut targets: Vec<String> = Vec::new();
+    if let Some(slide) = editor.session.course.slide(slide_id) {
+        let mut seen = std::collections::BTreeSet::new();
+        for id in editor.selection.ids() {
+            if (slide.object(&id).is_some() || slide.interactive_group(&id).is_some())
+                && seen.insert(id.clone())
+            {
+                targets.push(id);
+            }
+        }
+    }
+
+    let mut trial = editor.session.course.clone();
+    let was_playable = trial.is_playable();
+    let mut steps: Vec<(String, Json)> = Vec::new();
+    let mut skipped = 0usize;
+    let mut rebound_targets: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+
+    for trigger in copied {
+        if !targets.is_empty()
+            && let Some(subject) = trigger.when.subject_object()
+        {
+            for target_id in &targets {
+                let candidate = trigger.rebind_object(subject, target_id);
+                if try_push_trigger(&mut trial, slide_id, layer, &candidate, was_playable) {
+                    steps.push((
+                        "trigger.add".to_owned(),
+                        trigger_params(slide_id, layer, &candidate, None, None),
+                    ));
+                    rebound_targets.insert(target_id.as_str());
+                } else {
+                    skipped += 1;
+                }
+            }
+        } else if try_push_trigger(&mut trial, slide_id, layer, trigger, was_playable) {
+            steps.push((
+                "trigger.add".to_owned(),
+                trigger_params(slide_id, layer, trigger, None, None),
+            ));
+        } else {
+            skipped += 1;
+        }
+    }
+
+    let pasted = steps.len();
+    if !steps.is_empty() && editor.run_batch(&steps).is_none() {
+        return;
+    }
+    if let Some(msg) = paste_status_message(pasted, rebound_targets.len(), skipped) {
         editor.set_status(msg);
     }
 }
 
 /// Event object id for grouping and prioritizing triggers in the list, if any.
 fn event_object_id(event: &Event) -> Option<&str> {
-    match event {
-        Event::Click { object }
-        | Event::HoverStart { object }
-        | Event::HoverEnd { object }
-        | Event::StateChanges { object, .. }
-        | Event::MediaEnds { object }
-        | Event::CueReached { object, .. }
-        | Event::DroppedOn { object, .. }
-        | Event::ObjectsIntersect { a: object, .. }
-        | Event::ObjectsStopIntersecting { a: object, .. }
-        | Event::AnimationCompletes { object, .. }
-        | Event::MarkerOpened { object }
-        | Event::MarkerClosed { object }
-        | Event::TimerEnds { timer: object } => Some(object.as_str()),
-        Event::KeyPressed { object, .. } => object.as_deref(),
-        Event::TimelineStarts { .. }
-        | Event::TimelineEnds { .. }
-        | Event::TimelineReaches { .. }
-        | Event::VariableChanges { .. }
-        | Event::Submit
-        | Event::ChoiceSelected { .. } => None,
-    }
+    event.subject_object()
 }
 
 /// Report that the trigger in the editor changed or was removed while it was

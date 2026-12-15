@@ -672,6 +672,8 @@ pub struct CourseUiState {
     pub status_message: Option<(String, f64)>,
     /// Triggers copied in the Triggers tab, for "Paste Triggers".
     pub copied_triggers: Vec<coursecraft_course::Trigger>,
+    /// Last `copied_triggers` snapshot synced to the clipboard payload.
+    pub copied_triggers_synced: Vec<coursecraft_course::Trigger>,
     /// File > Version History window.
     pub versions: version_history::VersionHistoryState,
     pub slide_size_dialog: slide_size_dialog::SlideSizeState,
@@ -863,6 +865,7 @@ impl Default for CourseUiState {
             pending_copy_text: None,
             status_message: None,
             copied_triggers: Vec::new(),
+            copied_triggers_synced: Vec::new(),
             versions: version_history::VersionHistoryState::default(),
             slide_size_dialog: slide_size_dialog::SlideSizeState::default(),
             snap_guides: Vec::new(),
