@@ -115,6 +115,7 @@ pub(crate) fn input_patch(kind: &ObjectKind, props: &PropertiesState) -> Json {
             "max": props.input_max,
             "step": props.input_step,
             "orientation": props.input_orientation,
+            "handle_size": props.input_handle_size,
         }),
         ObjectKind::Dial { .. } => serde_json::json!({
             "variable": props.input_variable,
@@ -320,6 +321,20 @@ pub(super) fn show_input_controls(
                         commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
                     }
                 });
+            });
+            inspector_row(ui, "Handle size", |ui| {
+                let r = ui.add(
+                    DragValue::new(&mut props.input_handle_size)
+                        .speed(1.0)
+                        .range(
+                            coursecraft_course::MIN_SLIDER_HANDLE_SIZE
+                                ..=coursecraft_course::MAX_SLIDER_HANDLE_SIZE,
+                        )
+                        .suffix(" px"),
+                );
+                if crate::grid_panel::drag_committed(ui, &r) {
+                    commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
+                }
             });
         }
         ObjectKind::Dial {

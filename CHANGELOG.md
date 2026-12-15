@@ -11,8 +11,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Custom states can now override an object's size and position, using canvas drag and resize, arrow-key nudging, the Size and Position panel, the Format inspector, or the contextual ribbon fields, with **Reset size and position** in each state's `⋯` menu.
 - Thanks to nexariusol.
 
-**Layers**
-- **Dialog layers:** Layer settings has a **Show as** choice (Standard layer or Dialog) and **Dialog title** / **Dialog description** pickers for the layer's text objects; choosing Dialog checks and disables **Pause the base timeline** and **Block clicks on the base layer**, and editing a dialog layer dims the canvas outside it.
+**Layers and sliders**
+- **Dialog layers:** show a slide layer as a modal dialog from Layer settings (**Show as** › Dialog, with optional **Dialog title** and **Dialog description**). The rest of the slide is dimmed and cannot be clicked, the player's controls pause, keyboard focus stays inside the dialog, and Esc closes it. Choosing Dialog checks and disables **Pause the base timeline** and **Block clicks on the base layer**, and editing a dialog layer dims the canvas outside it.
+- **Slider handle size:** set the slider thumb size in the slider's settings (**Handle size**, 8–96 px, default 20 px). The larger hit area is easier to grab on touch screens and applies in the editor, preview and both players; the track and stops keep their layout.
 
 ## 0.13.0
 

@@ -27,8 +27,8 @@ What there was when the plan was written. What is built since is under [Order of
 |---|---|---|
 | Slides | scene and slide thumbnails (`slides.rs`) | yes |
 | Canvas | the slide being edited | no (protected) |
-| Timeline | bottom tabs Timeline, States, Triggers, Variables, Question (`timeline.rs` `BottomTab`), and Slide Layers on its right (`layers.rs`) | yes |
-| Format | inspector: Position & Size, Shape, Text, Image, Path, Effects, Frame, Rotate, Table (Rows, Columns, Cell, Borders), Draggable, Question, States, Accessibility (`properties.rs`) | yes |
+| Timeline | bottom tabs Timeline, States, Triggers, Variables, Question (`timeline.rs` `BottomTab`), and Slide Layers on its right (`layers.rs`), with Layer settings (Standard / Dialog, Dialog title and Dialog description) | yes |
+| Format | inspector: Position & Size, Shape, Text, Image, Path, Effects, Frame, Rotate, Table (Rows, Columns, Cell, Borders), Slider (Direction, Handle size), Draggable, Question, States, Accessibility (`properties.rs`) | yes |
 | Animate | inspector: Auto-preview, Entrance, Emphasis and Exit cards (M46: effect picker with drawn icons, search, Recent and category headers; one row of icon buttons per option; Duration in seconds; Easing drawn as curves (seven, with Overshoot, Bounce and Elastic); Sequence for objects with text; ▶ Preview; Remove), Motion Paths (one card per path: Path with Delete, On timeline and Start (when it starts by itself), Relative, Orient to path, Reverse, Play back to start, When started again (`Stay at the end` / `Start over`), Duration and Easing, one X/Y row per point; curved paths draw as dashed curves on the canvas, M82), Transition | yes |
 | Slide | inspector: Draw, Master, Question, Notes, background, advance and revisit | yes |
 | Course | inspector: Title, Pass mark, Slides | yes |

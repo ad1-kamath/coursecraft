@@ -432,6 +432,8 @@ mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;
 #[cfg(test)]
+mod m97_slider_editor_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod motion_timeline_tests;

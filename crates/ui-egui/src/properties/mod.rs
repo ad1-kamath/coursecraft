@@ -349,6 +349,7 @@ pub struct PropertiesState {
     pub input_max: f64,
     pub input_step: f64,
     pub input_orientation: coursecraft_course::Orientation,
+    pub input_handle_size: f32,
     pub input_start_angle: f32,
     pub input_end_angle: f32,
     pub input_label: String,
@@ -615,6 +616,7 @@ impl Default for PropertiesState {
             input_max: 100.0,
             input_step: 0.0,
             input_orientation: coursecraft_course::Orientation::Horizontal,
+            input_handle_size: coursecraft_course::DEFAULT_SLIDER_HANDLE_SIZE,
             input_start_angle: -135.0,
             input_end_angle: 135.0,
             input_label: String::new(),
@@ -1168,13 +1170,15 @@ impl PropertiesState {
                     max,
                     step,
                     orientation,
-                    handle_size: _,
+                    handle_size,
                 } => {
                     self.input_variable = variable.clone();
                     self.input_min = *min;
                     self.input_max = *max;
                     self.input_step = *step;
                     self.input_orientation = *orientation;
+                    self.input_handle_size =
+                        coursecraft_course::effective_slider_handle_size(*handle_size);
                 }
                 ObjectKind::Dial {
                     variable,
