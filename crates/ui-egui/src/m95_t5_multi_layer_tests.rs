@@ -309,3 +309,208 @@ fn m95_t5_multi_layer_delete_and_copy_in_one_undo() {
     let slide = h.editor.session.course.slide("s1").expect("s1");
     assert_eq!(slide.layers.len(), 3);
 }
+
+#[test]
+fn m95_t5_external_selection_and_row_drag_keep_selected_layers_in_sync() {
+    let mut h = TestHarness::new(course_with_three_layers());
+    setup_layers_panel(&mut h);
+
+    let l1_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l1")
+        .expect("l1 rect")
+        .center();
+    h.click_at(l1_pos);
+    h.idle_frame();
+    assert!(h.editor.ui.layers.selected_layers.contains("l1"));
+
+    // Clicking "+ New layer" selects the newly added layer; selected_layers must
+    // drop stale "l1" so footer Delete removes the new layer, not "l1".
+    let add_pos = h
+        .editor
+        .ui
+        .layers
+        .add_button_rect
+        .expect("add_button_rect")
+        .center();
+    h.click_at(add_pos);
+    h.idle_frame();
+    let new_id = h
+        .editor
+        .selection
+        .layer
+        .clone()
+        .expect("new layer selected");
+    assert_ne!(new_id, "l1");
+    assert_eq!(h.editor.ui.layers.selected_layers.len(), 1);
+    assert!(h.editor.ui.layers.selected_layers.contains(&new_id));
+    assert!(!h.editor.ui.layers.selected_layers.contains("l1"));
+
+    let del_pos = h
+        .editor
+        .ui
+        .layers
+        .delete_button_rect
+        .expect("delete_button_rect")
+        .center();
+    h.click_at(del_pos);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    assert!(slide.layer("l1").is_some(), "l1 must remain intact");
+    assert!(
+        slide.layer(&new_id).is_none(),
+        "new layer should be deleted"
+    );
+
+    // Select {l1, l2}, then drag unselected l3 downward to reorder -> selected_layers becomes {l3}.
+    let l1_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l1")
+        .expect("l1 rect")
+        .center();
+    let l2_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l2")
+        .expect("l2 rect")
+        .center();
+    let l3_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l3")
+        .expect("l3 rect")
+        .center();
+    h.click_at(l1_pos);
+    h.idle_frame();
+    h.click_at_with(l2_pos, Modifiers::COMMAND);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.layers.selected_layers.len(), 2);
+
+    h.drag_by(l3_pos, l1_pos - l3_pos, 4, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(h.editor.selection.layer.as_deref(), Some("l3"));
+    assert_eq!(h.editor.ui.layers.selected_layers.len(), 1);
+    assert!(h.editor.ui.layers.selected_layers.contains("l3"));
+}
+
+#[test]
+fn m95_t5_narrow_layers_footer_controls_do_not_overlap() {
+    let mut h = TestHarness::new_with_size(course_with_three_layers(), (880.0, 600.0));
+    setup_layers_panel(&mut h);
+    h.idle_frame();
+
+    let panel_rect = h.editor.ui.layers.panel_rect.expect("panel_rect");
+    assert!(
+        (panel_rect.width() - crate::layers::LAYERS_PANEL_NARROW_WIDTH).abs() <= 2.0,
+        "expected narrow panel width, got {}",
+        panel_rect.width()
+    );
+    let add = h.editor.ui.layers.add_button_rect.expect("add_button_rect");
+    let dup = h
+        .editor
+        .ui
+        .layers
+        .duplicate_button_rect
+        .expect("duplicate_button_rect");
+    let del = h
+        .editor
+        .ui
+        .layers
+        .delete_button_rect
+        .expect("delete_button_rect");
+    let settings = h
+        .editor
+        .ui
+        .layers
+        .settings_button_rect
+        .expect("settings_button_rect");
+    let dim = h.editor.ui.layers.dim_rect.expect("dim_rect");
+
+    for (name, rect) in [
+        ("add", add),
+        ("duplicate", dup),
+        ("delete", del),
+        ("settings", settings),
+        ("dim", dim),
+    ] {
+        assert!(
+            panel_rect.expand(1.5).contains_rect(rect),
+            "narrow footer '{name}' rect {rect:?} must stay inside {panel_rect:?}"
+        );
+    }
+    assert!(
+        add.max.x <= dup.min.x
+            && dup.max.x <= del.min.x
+            && del.max.x <= settings.min.x
+            && settings.max.x <= dim.min.x,
+        "narrow footer controls overlap: add={add:?} dup={dup:?} del={del:?} settings={settings:?} dim={dim:?}"
+    );
+}
+
+#[test]
+fn m95_t5_focused_copy_syncs_before_reading_selected_layers() {
+    let mut h = TestHarness::new(course_with_three_layers());
+    setup_layers_panel(&mut h);
+
+    let l1_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l1")
+        .expect("l1 rect")
+        .center();
+    let l2_pos = h
+        .editor
+        .ui
+        .layers
+        .layer_row_rects
+        .get("l2")
+        .expect("l2 rect")
+        .center();
+    h.click_at(l1_pos);
+    h.idle_frame();
+    h.click_at_with(l2_pos, Modifiers::COMMAND);
+    h.idle_frame();
+    assert!(h.editor.ui.layers.panel_focused);
+    assert_eq!(h.editor.ui.layers.selected_layers.len(), 2);
+
+    // Clear selection.layer without an intermediate frame so handle_focused_keys
+    // sees the change before Editor::show reaches the end-of-frame sync().
+    h.editor.selection.layer = None;
+    h.copy();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.layers.copied_layers.is_empty(),
+        "copy must not copy stale selected_layers after selection.layer became None"
+    );
+}
+
+#[test]
+fn m95_t5_multi_layer_settings_closes_when_any_target_layer_is_missing() {
+    let mut h = TestHarness::new(course_with_three_layers());
+    setup_layers_panel(&mut h);
+
+    open_multi_layer_settings(&mut h.editor, "s1", &["l1".to_owned(), "l2".to_owned()]);
+    assert!(h.editor.ui.layer_settings.is_open());
+
+    // Simulate a partially missing target list at the current revision.
+    if let Some(target) = h.editor.ui.layer_settings.open.as_mut() {
+        target.layers = vec!["l1".to_owned(), "missing".to_owned()];
+    }
+    h.idle_frame();
+    assert!(
+        !h.editor.ui.layer_settings.is_open(),
+        "multi-layer settings dialog must close when any target layer is missing"
+    );
+}

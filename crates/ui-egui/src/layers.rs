@@ -153,15 +153,14 @@ impl LayersState {
             self.selection_anchor = None;
         }
         if let Some(ref lid) = selection.layer {
-            if self.selected_layers.is_empty()
+            if !self.selected_layers.contains(lid)
                 && course
                     .slide(&selection.slide)
                     .is_some_and(|slide| slide.layer(lid).is_some())
             {
+                self.selected_layers.clear();
                 self.selected_layers.insert(lid.clone());
-                if self.selection_anchor.is_none() {
-                    self.selection_anchor = Some(lid.clone());
-                }
+                self.selection_anchor = Some(lid.clone());
             }
         } else {
             self.selected_layers.clear();
@@ -1072,6 +1071,11 @@ fn show_layer_row(
         && !over_gear
         && editor.ui.layers.rename.is_none()
     {
+        if !editor.ui.layers.selected_layers.contains(layer_id) {
+            editor.ui.layers.selected_layers.clear();
+            editor.ui.layers.selected_layers.insert(layer_id.to_owned());
+            editor.ui.layers.selection_anchor = Some(layer_id.to_owned());
+        }
         editor.selection.layer = Some(layer_id.to_owned());
         editor.selection.repair(&editor.session.course);
         editor.ui.layers.active_row_drag = Some(LayerRowDrag {
@@ -1401,14 +1405,18 @@ fn show_footer(
             .max_rect(ui.available_rect_before_wrap())
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    footer.spacing_mut().item_spacing.x = 4.0;
+    let narrow = footer.available_width() < 230.0;
+    footer.spacing_mut().item_spacing.x = if narrow { 2.0 } else { 4.0 };
 
-    let add = crate::quiet_button(
-        &mut footer,
-        crate::tl!("+ New layer"),
-        crate::QuietTone::Accent,
-        true,
-    );
+    let add_label = if narrow {
+        crate::tl!("+ New")
+    } else {
+        crate::tl!("+ New layer")
+    };
+    let mut add = crate::quiet_button(&mut footer, add_label, crate::QuietTone::Accent, true);
+    if narrow {
+        add = add.on_hover_text(crate::tl!("New layer"));
+    }
     editor.ui.layers.add_button_rect = Some(add.rect);
     if add.clicked() {
         actions.push(("layer.add", serde_json::json!({ "slide": slide_id })));
@@ -1759,7 +1767,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
         return;
     };
     let text_objects = if is_multi {
-        if !target.layers.iter().any(|id| slide.layer(id).is_some()) {
+        if !target.layers.iter().all(|id| slide.layer(id).is_some()) {
             state.close();
             editor.ui.layer_settings = state;
             return;
@@ -2350,6 +2358,11 @@ pub(crate) fn handle_focused_keys(editor: &mut Editor, ui: &mut Ui) {
     {
         return;
     }
+    editor.ui.layers.sync(
+        &editor.session.course,
+        &editor.selection,
+        editor.session.revision,
+    );
     let slide_id = editor.selection.slide.clone();
     if editor.session.course.slide(&slide_id).is_none() {
         return;
