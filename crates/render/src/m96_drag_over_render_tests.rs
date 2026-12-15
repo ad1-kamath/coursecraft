@@ -242,3 +242,217 @@ fn m96_t8_keyboard_drag_drives_drag_over_and_cancels_on_escape() {
     assert_eq!(player.object_state("targetA"), Some("normal"));
     assert_eq!(player.object_state("targetB"), Some("normal"));
 }
+
+#[test]
+fn m96_t8_pointer_repress_during_drag_clears_drag_over() {
+    let course = drag_drop_course();
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&coursecraft_logic::Input::Start);
+
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    let mut view = SlideView::new();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, course.slide_size).expect("transform");
+    let mut time = 0.0_f64;
+
+    let mut step = |events: Vec<Event>,
+                    player: &mut Player<'_>|
+     -> (Vec<coursecraft_logic::Input>, Vec<DrawItem>) {
+        time += 0.05;
+        let raw = RawInput {
+            screen_rect: Some(screen),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        let out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    inputs = view.show(ui, player, None);
+                });
+        });
+        out.drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+        (inputs, view.last_items().to_vec())
+    };
+
+    step(vec![], &mut player);
+
+    // Press item1 and move onto targetA.
+    let item_pos = t.to_screen_pos(Pos2::new(160.0, 140.0));
+    let a_pos = t.to_screen_pos(Pos2::new(480.0, 160.0));
+    step(
+        vec![
+            Event::PointerMoved(item_pos),
+            Event::PointerButton {
+                pos: item_pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(a_pos),
+        ],
+        &mut player,
+    );
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
+    let (_, items) = step(vec![], &mut player);
+    assert_eq!(shape_fill(&items, "targetA"), hex("#FFCC00"));
+
+    // Simulate a missed release / PointerGone followed by a fresh primary press on empty slide space.
+    let empty_pos = t.to_screen_pos(Pos2::new(50.0, 500.0));
+    let (inputs, _) = step(
+        vec![Event::PointerButton {
+            pos: empty_pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }],
+        &mut player,
+    );
+    assert!(
+        inputs.contains(&coursecraft_logic::Input::DragOver {
+            item: "item1".to_owned(),
+            target: None,
+        }),
+        "fresh primary press during active drag must clear drag_over, got: {inputs:?}"
+    );
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+    let (_, items) = step(vec![], &mut player);
+    assert_eq!(shape_fill(&items, "targetA"), hex("#CCCCCC"));
+}
+
+#[test]
+fn m96_t8_freeform_draggable_object_drag_over_threshold_enter_leave_drop() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-m96-t8-freeform",
+            "title": "M96 T8 Freeform Drag",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Freeform Slide",
+                    "objects": [
+                        {
+                            "id": "targetA",
+                            "frame": { "x": 400.0, "y": 100.0, "w": 200.0, "h": 140.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
+                            "states": [
+                                { "name": "drag_over", "fill": "#FFCC00" }
+                            ]
+                        },
+                        {
+                            "id": "dragObj",
+                            "frame": { "x": 420.0, "y": 130.0, "w": 80.0, "h": 60.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#224488" },
+                            "drag": { "targets": ["targetA"] }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid freeform drag course");
+
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&coursecraft_logic::Input::Start);
+
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    let mut view = SlideView::new();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, course.slide_size).expect("transform");
+    let mut time = 0.0_f64;
+
+    let mut step = |events: Vec<Event>,
+                    player: &mut Player<'_>|
+     -> (Vec<coursecraft_logic::Input>, Vec<DrawItem>) {
+        time += 0.05;
+        let raw = RawInput {
+            screen_rect: Some(screen),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        let out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    inputs = view.show(ui, player, None);
+                });
+        });
+        out.drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+        (inputs, view.last_items().to_vec())
+    };
+
+    step(vec![], &mut player);
+
+    // Press on dragObj centre (460, 160), already overlapping targetA.
+    let start_pos = t.to_screen_pos(Pos2::new(460.0, 160.0));
+    // Move <= 3 px: must not enter drag_over yet (still within click threshold).
+    let tiny_move = t.to_screen_pos(Pos2::new(462.0, 160.0));
+    step(
+        vec![
+            Event::PointerMoved(start_pos),
+            Event::PointerButton {
+                pos: start_pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(tiny_move),
+        ],
+        &mut player,
+    );
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+
+    // Move > 3 px while still over targetA -> enters drag_over and renders highlight fill.
+    let over_pos = t.to_screen_pos(Pos2::new(475.0, 160.0));
+    step(vec![Event::PointerMoved(over_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
+    let (_, items) = step(vec![], &mut player);
+    assert_eq!(shape_fill(&items, "targetA"), hex("#FFCC00"));
+
+    // Move outside targetA -> leaves drag_over.
+    let out_pos = t.to_screen_pos(Pos2::new(150.0, 450.0));
+    step(vec![Event::PointerMoved(out_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+    let (_, items) = step(vec![], &mut player);
+    assert_eq!(shape_fill(&items, "targetA"), hex("#CCCCCC"));
+
+    // Re-enter targetA and drop -> ObjectDropped clears drag_over back to normal.
+    step(vec![Event::PointerMoved(over_pos)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
+    let (inputs, _) = step(
+        vec![
+            Event::PointerMoved(over_pos),
+            Event::PointerButton {
+                pos: over_pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+        &mut player,
+    );
+    assert!(
+        inputs
+            .iter()
+            .any(|i| matches!(i, coursecraft_logic::Input::ObjectDropped { object, .. } if object == "dragObj")),
+        "expected ObjectDropped on release, got: {inputs:?}"
+    );
+    assert_eq!(player.object_state("targetA"), Some("normal"));
+}

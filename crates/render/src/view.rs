@@ -372,6 +372,18 @@ impl PointerState {
         self.prune_uncomposed_with_inputs(items, &mut Vec::new());
     }
 
+    /// Cancel any active pointer drag and clear its `drag_over` state if needed.
+    fn cancel_drag(&mut self, out: &mut Vec<Input>) {
+        if let Some(drag) = self.drag.take()
+            && drag.over_target.is_some()
+        {
+            out.push(Input::DragOver {
+                item: drag.item,
+                target: None,
+            });
+        }
+    }
+
     /// Like [`PointerState::prune_uncomposed`], and appends any cancellation
     /// inputs (such as clearing `drag_over` on a vanished drag) to `out`.
     pub fn prune_uncomposed_with_inputs(&mut self, items: &[DrawItem], out: &mut Vec<Input>) {
@@ -417,14 +429,7 @@ impl PointerState {
                 }
             });
             if !alive {
-                if let Some(drag) = self.drag.take()
-                    && drag.over_target.is_some()
-                {
-                    out.push(Input::DragOver {
-                        item: drag.item,
-                        target: None,
-                    });
-                }
+                self.cancel_drag(out);
                 self.pressed = None;
             }
         }
@@ -636,7 +641,7 @@ impl PointerState {
                 if *pressed {
                     let slide_pos = t.to_slide_pos(*pos);
                     self.pressed = hit.clone();
-                    self.drag = None;
+                    self.cancel_drag(out);
                     self.value_drag = None;
                     self.panel_drag = None;
                     if let Some(Hit::DragItem(id)) = &hit
@@ -823,6 +828,11 @@ impl PointerState {
                                     object: drag.item,
                                     x: new_min.x,
                                     y: new_min.y,
+                                });
+                            } else if drag.over_target.is_some() {
+                                out.push(Input::DragOver {
+                                    item: drag.item,
+                                    target: None,
                                 });
                             }
                         } else if let Some(bank) = parse_word_bank_drag(&drag.item) {
@@ -1015,14 +1025,7 @@ impl PointerState {
                 pressed: true,
                 ..
             } => {
-                if let Some(drag) = self.drag.take()
-                    && drag.over_target.is_some()
-                {
-                    out.push(Input::DragOver {
-                        item: drag.item,
-                        target: None,
-                    });
-                }
+                self.cancel_drag(out);
                 self.pressed = None;
                 self.word_bank_pick = None;
             }
@@ -1035,14 +1038,7 @@ impl PointerState {
                 }
                 self.hovered = None;
                 self.pressed = None;
-                if let Some(drag) = self.drag.take()
-                    && drag.over_target.is_some()
-                {
-                    out.push(Input::DragOver {
-                        item: drag.item,
-                        target: None,
-                    });
-                }
+                self.cancel_drag(out);
                 self.value_drag = None;
                 self.panel_drag = None;
             }
@@ -1214,6 +1210,12 @@ fn emit_drag_drop(
     let delta = current - drag.press;
     let new_min = drag.origin.min + delta;
     if !new_min.x.is_finite() || !new_min.y.is_finite() {
+        if drag.over_target.is_some() {
+            out.push(Input::DragOver {
+                item: drag.item,
+                target: None,
+            });
+        }
         return;
     }
     let centre = drag.origin.translate(delta).center();
