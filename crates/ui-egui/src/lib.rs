@@ -443,6 +443,8 @@ mod m88_t3_tests;
 #[cfg(test)]
 mod m90c_drag_preview_tests;
 #[cfg(test)]
+mod m95_layout_tests;
+#[cfg(test)]
 mod m95_t1_trigger_select_tests;
 #[cfg(test)]
 mod m95_t2_trigger_drag_tests;

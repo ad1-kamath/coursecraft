@@ -10,6 +10,12 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Restore hover state changes on leave:** "User hovers over" state-change triggers now have a **Restore when the mouse leaves** option that returns changed objects to their prior state unless something else changed them in the meantime (also for keyboard focus).
 - **Double-click and click-outside events:** new trigger events for double-clicking an object (within 500 ms and 8 px) and clicking outside a visible object (including clicking a dialog layer's dimmed backdrop without reaching underneath), with a keyboard-accessibility warning for double-click-only objects.
 - **Insert shortcuts:** press **Ctrl+T** (**Cmd+T** on macOS) to insert a text box at the pointer (or slide centre) and start typing, and **Ctrl+J** (**Cmd+J** on macOS) to insert a picture.
+- Select several triggers at once in the Triggers panel (click, Shift+click, Ctrl/Cmd+click, arrow and Shift+arrow keys), copy them together, or delete them with Delete/Backspace in one undo step.
+- Drag one or several triggers into order within the same slide, layer or master with a drop line, or reorder them with Move Up / Move Down.
+- Click a trigger's target object, state, layer, slide, variable or literal value right in the Triggers list to edit it in place without opening the full Trigger Editor.
+- Group triggers by event in the Triggers panel (view-only, remembered for the session).
+- Copy and paste layers between slides (with fresh IDs and Trigger Problems flagging any references to objects not on the new slide), and select several layers to change shared Layer settings at once with mixed/indeterminate states in one undo step.
+- Hide chosen base-slide objects while a layer is showing, toggled per object in the Timeline while editing a layer and reflected live on the canvas, preview and web player.
 
 ### Fixes
 
