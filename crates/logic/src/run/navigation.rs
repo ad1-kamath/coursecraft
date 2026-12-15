@@ -597,6 +597,7 @@ impl<'c> Player<'c> {
         self.st.panel_offsets = lb.base_panel_offsets;
         self.st.object_positions = lb.base_object_positions;
         self.st.intersecting_pairs = lb.base_intersecting_pairs;
+        self.hover_restores.clear();
         self.st.timers = lb.base_timers;
         self.st.cue_progress = lb.base_cue_progress;
         self.st.cue_held = lb.base_cue_held;

@@ -322,3 +322,67 @@ fn m94_t2_slide_change_clears_pending_hover_restore() {
     });
     assert_eq!(p.object_state("tip"), Some("shown"));
 }
+
+#[test]
+fn m94_t2_close_lightbox_clears_pending_hover_restore() {
+    let c = course_with_slides(json!([
+        {
+            "id": "s1",
+            "title": "Slide 1",
+            "objects": [
+                shape_with_states("set_tip", &[]),
+                shape_with_states("open_lb", &[]),
+                shape_with_states("btn", &[]),
+                shape_with_states("tip", &["shown"])
+            ],
+            "triggers": [
+                {
+                    "when": { "event": "click", "object": "set_tip" },
+                    "action": { "action": "change_state", "object": "tip", "state": "shown" }
+                },
+                {
+                    "when": { "event": "click", "object": "open_lb" },
+                    "action": { "action": "lightbox_slide", "slide": "lb" }
+                }
+            ]
+        },
+        {
+            "id": "lb",
+            "title": "Lightbox",
+            "objects": [
+                shape_with_states("btn", &[]),
+                shape_with_states("tip", &["shown"])
+            ],
+            "triggers": [{
+                "when": { "event": "hover_start", "object": "btn", "restore_on_end": true },
+                "action": { "action": "change_state", "object": "tip", "state": "shown" }
+            }]
+        }
+    ]));
+    let mut p = started(&c);
+    p.handle(&Input::Click {
+        object: "set_tip".into(),
+    });
+    assert_eq!(p.object_state("tip"), Some("shown"));
+
+    p.handle(&Input::Click {
+        object: "open_lb".into(),
+    });
+    assert_eq!(p.lightbox_slide_id(), Some("lb"));
+    assert_eq!(p.object_state("tip"), Some("normal"));
+
+    p.handle(&Input::HoverStart {
+        object: "btn".into(),
+    });
+    assert_eq!(p.object_state("tip"), Some("shown"));
+
+    // Close the lightbox without HoverEnd; pending lightbox restores must not leak onto s1.
+    p.handle(&Input::CloseLightbox);
+    assert_eq!(p.lightbox_slide_id(), None);
+    assert_eq!(p.object_state("tip"), Some("shown"));
+
+    p.handle(&Input::HoverEnd {
+        object: "btn".into(),
+    });
+    assert_eq!(p.object_state("tip"), Some("shown"));
+}
