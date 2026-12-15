@@ -865,7 +865,7 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
         ("master_img", master_id.as_str(), None, "master_img", true),
     ] {
         let pos = h
-            .find_text_containing(needle)
+            .find_text_containing_last(needle)
             .unwrap_or_else(|| panic!("missing finding for {needle}"));
         h.click_at(pos);
         h.idle_frame();

@@ -312,6 +312,10 @@ pub struct TimelineState {
     pub hscroll_drag: Option<crate::timeline_bars::HScrollDrag>,
     /// The horizontal scrollbar's thumb as laid out last frame (for tests).
     pub hscroll_thumb_rect: Option<Rect>,
+    /// Eye/toggle rects for base-slide objects shown while editing a layer, keyed by object id.
+    pub base_hide_toggle_rects: HashMap<String, Rect>,
+    /// Whether the "Base layer objects" section is collapsed while editing a layer.
+    pub base_objects_collapsed: bool,
 }
 
 impl Default for TimelineState {
@@ -364,6 +368,8 @@ impl Default for TimelineState {
             anim_drag: None,
             hscroll_drag: None,
             hscroll_thumb_rect: None,
+            base_hide_toggle_rects: HashMap::new(),
+            base_objects_collapsed: false,
         }
     }
 }
@@ -1801,6 +1807,7 @@ fn render_object_rows(
     tl.group_toggle_rects.clear();
     tl.group_eye_rects.clear();
     tl.group_lock_rects.clear();
+    tl.base_hide_toggle_rects.clear();
     let slide_id = editor.selection.slide.clone();
     // Bars scroll under the row names when zoomed, so neither paint nor hit there.
     let bar_painter = painter.with_clip_rect(painter.clip_rect().intersect(Rect::from_x_y_ranges(
@@ -1808,15 +1815,43 @@ fn render_object_rows(
         painter.clip_rect().y_range(),
     )));
 
+    let has_base_section = base_section_row_count(editor) > 0;
     if objects.is_empty() {
-        let center_y = content_start_y + (total_area.max.y - content_start_y) * 0.5;
-        painter.text(
-            pos2(total_area.center().x, center_y),
-            Align2::CENTER_CENTER,
-            "Objects you add appear here on the timeline.",
-            FontId::proportional(13.0),
-            p.text_secondary,
-        );
+        if has_base_section {
+            let msg_rect = Rect::from_min_max(
+                pos2(total_area.min.x, content_start_y),
+                pos2(total_area.max.x, content_start_y + OBJECT_ROW_HEIGHT),
+            );
+            painter.text(
+                pos2(total_area.min.x + 8.0, msg_rect.center().y),
+                Align2::LEFT_CENTER,
+                tl!("Objects you add appear here on the timeline."),
+                FontId::proportional(12.0),
+                p.text_secondary,
+            );
+            render_base_objects_section(
+                editor,
+                ui,
+                painter,
+                &bar_painter,
+                content_start_y + OBJECT_ROW_HEIGHT,
+                total_area,
+                track_rect,
+                visible_track,
+                duration_ms,
+                track_width,
+                actions,
+            );
+        } else {
+            let center_y = content_start_y + (total_area.max.y - content_start_y) * 0.5;
+            painter.text(
+                pos2(total_area.center().x, center_y),
+                Align2::CENTER_CENTER,
+                "Objects you add appear here on the timeline.",
+                FontId::proportional(13.0),
+                p.text_secondary,
+            );
+        }
         return;
     }
 
@@ -2492,6 +2527,337 @@ fn render_object_rows(
 
     promote_bar_drag_to_row_drag(editor, ui, objects);
     handle_row_drag(editor, ui, painter, objects, total_area, &drop_rects);
+
+    if has_base_section {
+        render_base_objects_section(
+            editor,
+            ui,
+            painter,
+            &bar_painter,
+            content_start_y + rows.len() as f32 * OBJECT_ROW_HEIGHT,
+            total_area,
+            track_rect,
+            visible_track,
+            duration_ms,
+            track_width,
+            actions,
+        );
+    }
+}
+
+/// Number of extra rows occupied by the "Base layer objects" section while editing a layer.
+fn base_section_row_count(editor: &Editor) -> usize {
+    if editor.ui.master_view {
+        return 0;
+    }
+    let Some(layer_id) = editor.selection.layer.as_deref() else {
+        return 0;
+    };
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return 0;
+    };
+    if slide.objects.is_empty() || slide.layer(layer_id).is_none() {
+        return 0;
+    }
+    if editor.ui.timeline.base_objects_collapsed {
+        1
+    } else {
+        1 + slide.objects.len()
+    }
+}
+
+/// Render the "Base layer objects" visibility section below a layer's own rows.
+#[allow(clippy::too_many_arguments)]
+fn render_base_objects_section(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    bar_painter: &egui::Painter,
+    start_y: f32,
+    total_area: Rect,
+    track_rect: Rect,
+    visible_track: Rect,
+    duration_ms: u32,
+    track_width: f32,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    if editor.ui.master_view {
+        return;
+    }
+    let slide_id = editor.selection.slide.clone();
+    let Some(layer_id) = editor.selection.layer.as_deref() else {
+        return;
+    };
+    let Some(slide) = editor.session.course.slide(&slide_id) else {
+        return;
+    };
+    if slide.objects.is_empty() {
+        return;
+    }
+    let Some(layer) = slide.layer(layer_id) else {
+        return;
+    };
+
+    let layer_id = layer.id.clone();
+    let hide_all = layer.hide_base_objects;
+    let hidden_base_objects = layer.hidden_base_objects.clone();
+    let base_objects: Vec<(String, String, Timing, bool)> = slide
+        .objects
+        .iter()
+        .rev()
+        .map(|obj| {
+            let name = if obj.name.is_empty() {
+                obj.id.clone()
+            } else {
+                obj.name.clone()
+            };
+            let hidden_individually = hidden_base_objects.iter().any(|id| id == &obj.id);
+            (obj.id.clone(), name, obj.timing, hidden_individually)
+        })
+        .collect();
+
+    let p = coursecraft_render::palette(ui.ctx());
+    let bleed = coursecraft_render::PANEL_MARGIN;
+    let phosphor = FontId::new(12.0, egui::FontFamily::Name("phosphor".into()));
+
+    // Section header row
+    let header_full_rect = Rect::from_min_max(
+        pos2(total_area.min.x, start_y),
+        pos2(total_area.max.x, start_y + OBJECT_ROW_HEIGHT),
+    );
+    let header_bg_rect = Rect::from_min_max(
+        pos2(total_area.min.x - bleed, start_y),
+        pos2(
+            (total_area.max.x + bleed).min(painter.clip_rect().max.x),
+            start_y + OBJECT_ROW_HEIGHT,
+        ),
+    );
+    painter.rect_filled(header_bg_rect, CornerRadius::ZERO, p.panel);
+    painter.line_segment(
+        [header_bg_rect.left_top(), header_bg_rect.right_top()],
+        Stroke::new(1.0, p.border),
+    );
+    painter.line_segment(
+        [header_bg_rect.left_bottom(), header_bg_rect.right_bottom()],
+        Stroke::new(1.0, p.border),
+    );
+
+    let section_resp = ui.interact(
+        header_full_rect,
+        ui.scope_id()
+            .with("timeline_base_objects_header")
+            .with(&layer_id),
+        Sense::click(),
+    );
+    let collapsed = editor.ui.timeline.base_objects_collapsed;
+    let section_label = tl!("Base layer objects");
+    section_resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, true, !collapsed, section_label)
+    });
+    let section_resp = crate::widgets::with_pointer(section_resp, true);
+    if section_resp.clicked() {
+        editor.ui.timeline.base_objects_collapsed = !collapsed;
+    }
+
+    let caret = if collapsed {
+        coursecraft_render::Icon::CaretRight
+    } else {
+        coursecraft_render::Icon::CaretDown
+    };
+    let caret_x = total_area.min.x + 8.0;
+    painter.text(
+        pos2(caret_x, header_full_rect.center().y),
+        Align2::LEFT_CENTER,
+        caret.codepoint().to_string(),
+        phosphor.clone(),
+        p.text_secondary,
+    );
+    painter.text(
+        pos2(caret_x + 16.0, header_full_rect.center().y),
+        Align2::LEFT_CENTER,
+        section_label,
+        FontId::proportional(11.0),
+        p.text_secondary,
+    );
+    if hide_all {
+        bar_painter.text(
+            pos2(visible_track.min.x + 8.0, header_full_rect.center().y),
+            Align2::LEFT_CENTER,
+            tl!("All hidden in Layer settings"),
+            FontId::proportional(11.0),
+            p.text_tertiary,
+        );
+    }
+
+    if editor.ui.timeline.base_objects_collapsed {
+        return;
+    }
+
+    let icon_radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    let ms_to_x = |ms: u32| -> f32 {
+        track_rect.min.x + (ms as f32 / duration_ms.max(1) as f32) * track_width
+    };
+
+    for (idx, (oid, display_name, timing, hidden_individually)) in base_objects.iter().enumerate() {
+        let row_y = start_y + (idx + 1) as f32 * OBJECT_ROW_HEIGHT;
+        let header_row_rect = Rect::from_min_max(
+            pos2(total_area.min.x, row_y),
+            pos2(visible_track.min.x, row_y + OBJECT_ROW_HEIGHT),
+        );
+        let header_bg_rect = Rect::from_min_max(
+            pos2(header_row_rect.min.x - bleed, row_y),
+            header_row_rect.max,
+        );
+        painter.rect_filled(header_bg_rect, CornerRadius::ZERO, p.panel);
+        painter.line_segment(
+            [header_bg_rect.left_bottom(), header_bg_rect.right_bottom()],
+            Stroke::new(1.0, p.border),
+        );
+
+        let toggle_rect = Rect::from_center_size(
+            pos2(header_row_rect.max.x - 12.0, header_row_rect.center().y),
+            vec2(24.0, 24.0),
+        );
+        editor
+            .ui
+            .timeline
+            .base_hide_toggle_rects
+            .insert(oid.clone(), toggle_rect);
+
+        let is_hidden = hide_all || *hidden_individually;
+        let tooltip = if hide_all {
+            tl!("All base objects are hidden in Layer settings")
+        } else if *hidden_individually {
+            tl!("Show while this layer shows")
+        } else {
+            tl!("Hide while this layer shows")
+        };
+        let toggle_resp = ui
+            .interact(
+                toggle_rect,
+                ui.scope_id()
+                    .with("timeline_base_hide")
+                    .with(&layer_id)
+                    .with(oid),
+                Sense::click(),
+            )
+            .on_hover_text(tooltip);
+        let toggle_a11y = craft_i18n::fmt(
+            tl!("{action}: {name}"),
+            &[("action", tooltip), ("name", display_name.as_str())],
+        );
+        toggle_resp.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::Button,
+                !hide_all,
+                is_hidden,
+                toggle_a11y.clone(),
+            )
+        });
+        if !hide_all {
+            crate::widgets::paint_focus_ring(ui, toggle_rect, icon_radius, &toggle_resp);
+        }
+        let toggle_hot = !hide_all && toggle_resp.hovered();
+        let toggle_resp = crate::widgets::with_pointer(toggle_resp, !hide_all);
+        if !hide_all && toggle_resp.clicked() {
+            let mut next = hidden_base_objects.clone();
+            if let Some(pos) = next.iter().position(|id| id == oid) {
+                next.remove(pos);
+            } else {
+                next.push(oid.clone());
+            }
+            actions.push((
+                "layer.update",
+                serde_json::json!({
+                    "slide": &slide_id,
+                    "layer": &layer_id,
+                    "hidden_base_objects": next,
+                }),
+            ));
+        }
+
+        if toggle_hot {
+            painter.rect_filled(toggle_rect.shrink(2.0), icon_radius, p.hover);
+        }
+        let icon = if is_hidden {
+            coursecraft_render::Icon::EyeSlash
+        } else {
+            coursecraft_render::Icon::Eye
+        };
+        let icon_color = if hide_all {
+            p.text_tertiary
+        } else if *hidden_individually {
+            p.accent
+        } else if toggle_hot {
+            p.text
+        } else {
+            p.text_secondary
+        };
+        painter.text(
+            toggle_rect.center(),
+            Align2::CENTER_CENTER,
+            icon.codepoint().to_string(),
+            phosphor.clone(),
+            icon_color,
+        );
+
+        let text_x = header_row_rect.min.x + 8.0;
+        let name_max_w = (toggle_rect.min.x - 6.0 - text_x).max(0.0);
+        let text_color = if is_hidden {
+            p.text_tertiary
+        } else {
+            p.text_secondary
+        };
+        let mut name_job = egui::text::LayoutJob::simple_singleline(
+            display_name.clone(),
+            FontId::proportional(13.0),
+            text_color,
+        );
+        name_job.wrap = egui::text::TextWrapping::truncate_at_width(name_max_w);
+        let name_galley = painter.layout_job(name_job);
+        let name_elided = name_galley.elided;
+        let name_rect = Rect::from_min_size(
+            pos2(
+                text_x,
+                header_row_rect.center().y - name_galley.size().y * 0.5,
+            ),
+            name_galley.size(),
+        );
+        painter.galley(name_rect.min, name_galley, text_color);
+        if name_elided {
+            ui.interact(
+                name_rect,
+                ui.scope_id().with("timeline_base_name").with(oid),
+                Sense::hover(),
+            )
+            .on_hover_text(display_name);
+        }
+
+        let track_row_rect = Rect::from_min_max(
+            pos2(visible_track.min.x, row_y),
+            pos2(visible_track.max.x, row_y + OBJECT_ROW_HEIGHT),
+        );
+        let track_bg_rect = Rect::from_min_max(
+            track_row_rect.min,
+            pos2(
+                (track_row_rect.max.x + bleed).min(painter.clip_rect().max.x),
+                track_row_rect.max.y,
+            ),
+        );
+        painter.rect_filled(track_bg_rect, CornerRadius::ZERO, p.panel);
+        painter.line_segment(
+            [track_bg_rect.left_bottom(), track_bg_rect.right_bottom()],
+            Stroke::new(1.0, p.border),
+        );
+        let bar_x1 = ms_to_x(timing.start_ms);
+        let bar_x2 = ms_to_x(timing.end_ms.unwrap_or(duration_ms)).max(bar_x1 + 6.0);
+        let bar_rect = Rect::from_min_max(
+            pos2(bar_x1, row_y + 6.0),
+            pos2(bar_x2, row_y + OBJECT_ROW_HEIGHT - 6.0),
+        );
+        let bar_fill = if is_hidden { p.hover } else { p.border };
+        bar_painter.rect_filled(bar_rect, CornerRadius::same(3), bar_fill);
+    }
 }
 
 /// How far a group's members' names are indented under its folder row.
@@ -4128,8 +4494,14 @@ pub(crate) fn show_timeline_content(
                         track_width,
                         actions,
                     );
-                    let row_count =
+                    let layer_rows =
                         timeline_rows(&objects, &editor.ui.timeline.collapsed_groups).len();
+                    let base_rows = base_section_row_count(editor);
+                    let row_count = if layer_rows == 0 && base_rows > 0 {
+                        1 + base_rows
+                    } else {
+                        layer_rows + base_rows
+                    };
                     let content_height =
                         (row_count as f32 * OBJECT_ROW_HEIGHT).max(row_area.height());
                     let empty = Rect::from_min_max(

@@ -455,6 +455,8 @@ mod m95_t5_layer_copy_paste_tests;
 #[cfg(test)]
 mod m95_t5_multi_layer_tests;
 #[cfg(test)]
+mod m95_t6_timeline_hide_base_tests;
+#[cfg(test)]
 mod m97_dialog_editor_tests;
 #[cfg(test)]
 mod m97_dialog_preview_tests;

@@ -339,6 +339,30 @@ impl TestHarness {
         found
     }
 
+    /// Run an idle frame and return the center of the last painted text containing `sub`
+    /// (useful when a floating window overlays background panels with matching text).
+    pub fn find_text_containing_last(&mut self, sub: &str) -> Option<Pos2> {
+        fn walk(shape: &egui::epaint::Shape, sub: &str) -> Option<Pos2> {
+            match shape {
+                egui::epaint::Shape::Text(t) if t.galley.text().contains(sub) => {
+                    Some(text_center(t))
+                }
+                egui::epaint::Shape::Vec(v) => v.iter().rev().find_map(|s| walk(s, sub)),
+                _ => None,
+            }
+        }
+        let raw_input = self.next_raw_input(Vec::new());
+        let output = self.ctx.run_ui(raw_input, |ui| {
+            let _ = self.editor.show(ui);
+        });
+        let found = output.shapes.iter().rev().find_map(|cs| {
+            let pos = walk(&cs.shape, sub)?;
+            cs.clip_rect.contains(pos).then_some(pos)
+        });
+        output.drop_without_applying_deltas();
+        found
+    }
+
     /// Run an idle frame and return the center of the first painted icon matching `icon`.
     pub fn find_icon(&mut self, icon: coursecraft_render::Icon) -> Option<Pos2> {
         let text = icon.codepoint().to_string();
