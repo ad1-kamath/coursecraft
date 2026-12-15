@@ -589,11 +589,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
             })
         });
-        let preview_state = editor
-            .selection
-            .object
-            .as_deref()
-            .zip(editor.ui.preview_state.as_deref());
         let editing_state = editor
             .ui
             .editing_state
@@ -627,6 +622,28 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             crate::hover_preview::HoverTarget::Transition(_) => None,
             other => Some(other.key()),
         });
+        let hovered_state = if editor.ui.editing_state.is_none() {
+            editor
+                .ui
+                .states
+                .hovered_state_preview
+                .as_deref()
+                .filter(|name| {
+                    editor
+                        .selection
+                        .object
+                        .as_deref()
+                        .and_then(|id| slide.object(id))
+                        .is_some_and(|(obj, _)| obj.has_state(name))
+                })
+        } else {
+            None
+        };
+        let preview_state = editor
+            .selection
+            .object
+            .as_deref()
+            .zip(hovered_state.or(editor.ui.preview_state.as_deref()));
 
         let cached_items = if let Some(hit) = editor.ui.canvas_compose_cache.get_if_matching(
             editor.session.revision,

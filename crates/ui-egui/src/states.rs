@@ -62,6 +62,9 @@ pub struct StatesState {
 
     /// Composed state cards by (object id, state name): see [`ThumbCard`].
     pub thumb_cards: HashMap<(String, String), ThumbCard>,
+
+    /// State card currently hovered outside Edit-State Mode (ephemeral, never saved).
+    pub hovered_state_preview: Option<String>,
 }
 
 impl StatesState {
@@ -1332,6 +1335,14 @@ fn show_state_card(
         });
     });
 
+    if editor.ui.editing_state.is_none()
+        && !egui::Popup::is_any_open(ui.ctx())
+        && editor.ui.states.renaming_state.is_none()
+        && (card_resp.hovered() || ui.rect_contains_pointer(card_rect))
+    {
+        editor.ui.states.hovered_state_preview = Some(state_name.to_owned());
+    }
+
     if card_resp.double_clicked() && !menu_clicked && !label_clicked {
         enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
     } else if card_resp.clicked() && !menu_clicked && !label_clicked {
@@ -1343,6 +1354,19 @@ fn show_state_card(
 
 /// Render the `BottomTab::States` panel.
 pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
+    let prev_hover = editor.ui.states.hovered_state_preview.clone();
+    editor.ui.states.hovered_state_preview = None;
+    show_states_tab_inner(editor, ui, actions);
+    if editor.ui.states.hovered_state_preview != prev_hover {
+        ui.ctx().request_repaint();
+    }
+}
+
+fn show_states_tab_inner(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
     editor.ui.states.edit_toggle_rect = None;
     if editor.ui.states.last_synced_selection.object.is_some()
         && editor.ui.states.last_synced_selection != editor.selection

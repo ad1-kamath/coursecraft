@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Regroup** (`Arrange › Regroup`, the canvas right-click menu, and the contextual Arrange and Align ribbon group) puts ungrouped objects back into their former group in one undo step, even when only one surviving former member is selected.
 
 **States**
+- Hovering a state card in the States panel (outside Edit-State Mode) now previews that state on the canvas without changing selection or undo history.
 - Newly inserted buttons now start with theme-derived **Hover**, **Down**, **Visited** and **Disabled** states in one undo step.
 - Joining a button set (`Selection Group` or `Button set`) now automatically adds a theme-derived **Selected** state to any member that lacks one in the same undo step.
 - Fixes: changing the wording of a state in the States panel, Format inspector, or on the canvas now keeps its text formatting (bold, italic, underline, colour, font and size), including in older courses that stored plain state text without runs.

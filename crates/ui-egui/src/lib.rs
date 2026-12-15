@@ -112,6 +112,8 @@ mod m93_states_tests;
 mod m96_button_states_tests;
 #[cfg(test)]
 mod m96_regroup_ui_tests;
+#[cfg(test)]
+mod m96_states_ui_tests;
 pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
@@ -3520,6 +3522,7 @@ impl Editor {
         self.ui.canvas_drag = None;
         self.ui.group_focus = None;
         self.ui.states.card_strip_focused = false;
+        self.ui.states.hovered_state_preview = None;
     }
 
     /// Flush any in-progress panel edits (Inspector/Notes, Question, States)
