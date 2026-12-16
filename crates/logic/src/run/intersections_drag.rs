@@ -137,7 +137,7 @@ impl<'c> Player<'c> {
         let x = x.clamp(0.0, slide_w.max(0.0));
         let y = y.clamp(0.0, slide_h.max(0.0));
         let accepted = target
-            .filter(|id| question.drop_targets.iter().any(|t| t == id))
+            .filter(|id| question.drop_targets.iter().any(|t| t == id) && self.object_is_live(id))
             .map(str::to_owned);
         let correct_target = question
             .drag_items
@@ -361,32 +361,37 @@ impl<'c> Player<'c> {
             self.clear_drag_over(q, out);
             return;
         };
+        let state_scale = slide
+            .object(object_id)
+            .map_or(1.0, |(obj, _)| self.effective_object_state_scale(obj));
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let obj_w = frame.w.max(0.0);
         let obj_h = frame.h.max(0.0);
-        let clamped_x = x.clamp(0.0, (slide_w - obj_w).max(0.0));
-        let clamped_y = y.clamp(0.0, (slide_h - obj_h).max(0.0));
+        let clamped_x = clamp_scaled_axis(x, obj_w, state_scale, slide_w);
+        let clamped_y = clamp_scaled_axis(y, obj_h, state_scale, slide_h);
 
         let center_x = clamped_x + obj_w * 0.5;
         let center_y = clamped_y + obj_h * 0.5;
 
-        // Find the first listed target whose current frame contains the object's centre.
+        // Find the first listed target whose visible frame contains the object's centre.
         let mut hit_target = None;
-        for target_id in &drag_spec.targets {
-            if target_id == object_id {
-                continue;
-            }
-            if let Some((_, layer)) = slide.object(target_id)
-                && !self.layer_input_blocked_id_on(slide, layer)
-                && let Some(target_bounds) = self.object_current_bounds(target_id)
-                && center_x >= target_bounds.x
-                && center_x <= target_bounds.x + target_bounds.w
-                && center_y >= target_bounds.y
-                && center_y <= target_bounds.y + target_bounds.h
-            {
-                hit_target = Some((target_id.clone(), target_bounds));
-                break;
+        if center_x.is_finite() && center_y.is_finite() {
+            for target_id in &drag_spec.targets {
+                if target_id == object_id {
+                    continue;
+                }
+                if let Some((_, layer)) = slide.object(target_id)
+                    && !self.layer_input_blocked_id_on(slide, layer)
+                    && let Some(target_bounds) = self.object_scaled_bounds(target_id)
+                    && center_x >= target_bounds.x
+                    && center_x <= target_bounds.x + target_bounds.w
+                    && center_y >= target_bounds.y
+                    && center_y <= target_bounds.y + target_bounds.h
+                {
+                    hit_target = Some((target_id.clone(), target_bounds));
+                    break;
+                }
             }
         }
 
@@ -398,23 +403,26 @@ impl<'c> Player<'c> {
             .get(object_id)
             .copied()
             .unwrap_or((0.0, 0.0));
-        if let Some((target_id, target_bounds)) = hit_target {
+        if let Some((target_id, hit_bounds)) = hit_target {
             let offset = if drag_spec.snap {
-                let target_cx = target_bounds.x + target_bounds.w * 0.5;
-                let target_cy = target_bounds.y + target_bounds.h * 0.5;
+                let snap_bounds = self.object_scaled_bounds(&target_id).unwrap_or(hit_bounds);
+                let target_cx = snap_bounds.x + snap_bounds.w * 0.5;
+                let target_cy = snap_bounds.y + snap_bounds.h * 0.5;
                 let orig_cx = frame.x + obj_w * 0.5;
                 let orig_cy = frame.y + obj_h * 0.5;
                 (target_cx - orig_cx, target_cy - orig_cy)
             } else {
                 (clamped_x - frame.x, clamped_y - frame.y)
             };
-            self.st
-                .object_positions
-                .insert(object_id.to_owned(), offset);
-            out.push(Effect::ObjectMoved {
-                object: object_id.to_owned(),
-                offset,
-            });
+            if offset.0.is_finite() && offset.1.is_finite() {
+                self.st
+                    .object_positions
+                    .insert(object_id.to_owned(), offset);
+                out.push(Effect::ObjectMoved {
+                    object: object_id.to_owned(),
+                    offset,
+                });
+            }
             out.push(Effect::ObjectDropped {
                 object: object_id.to_owned(),
                 target: target_id.clone(),
@@ -435,13 +443,15 @@ impl<'c> Player<'c> {
             });
         } else {
             let offset = (clamped_x - frame.x, clamped_y - frame.y);
-            self.st
-                .object_positions
-                .insert(object_id.to_owned(), offset);
-            out.push(Effect::ObjectMoved {
-                object: object_id.to_owned(),
-                offset,
-            });
+            if offset.0.is_finite() && offset.1.is_finite() {
+                self.st
+                    .object_positions
+                    .insert(object_id.to_owned(), offset);
+                out.push(Effect::ObjectMoved {
+                    object: object_id.to_owned(),
+                    offset,
+                });
+            }
         }
         self.check_intersections(q);
     }
@@ -545,4 +555,22 @@ impl<'c> Player<'c> {
         self.st.drag_over = Some((tid.to_owned(), prev));
         self.set_state(tid, "drag_over", q, out);
     }
+}
+
+/// Clamp one drop-coordinate axis so the visible scaled frame stays inside the slide,
+/// falling back to unscaled clamping if scaling overflows `f32`.
+fn clamp_scaled_axis(pos: f32, obj_size: f32, state_scale: f32, slide_size: f32) -> f32 {
+    let vis_size = obj_size * state_scale;
+    let pad = (vis_size - obj_size) * 0.5;
+    if vis_size.is_finite() && pad.is_finite() {
+        let vis_pos = pos - pad;
+        let max_vis = (slide_size - vis_size).max(0.0);
+        if vis_pos.is_finite() && max_vis.is_finite() {
+            let clamped = vis_pos.clamp(0.0, max_vis) + pad;
+            if clamped.is_finite() {
+                return clamped;
+            }
+        }
+    }
+    pos.clamp(0.0, (slide_size - obj_size).max(0.0))
 }

@@ -1,6 +1,6 @@
 use crate::{
-    Action, Condition, Course, Event, Group, Layer, Object, ObjectKind, Slide, SlideTarget,
-    TimelineTarget, ValueKind, ValueSource, VarOp,
+    Action, Condition, Course, Event, Group, Layer, Object, ObjectKind, QuestionKind, Slide,
+    SlideTarget, TimelineTarget, ValueKind, ValueSource, VarOp,
 };
 
 use super::{Ctx, MAX_CONDITION_DEPTH};
@@ -106,6 +106,53 @@ fn check_timeline_reaches_event(
     }
 }
 
+fn warn_if_not_draggable(cx: &mut Ctx<'_>, slide: &Slide, object: &str) {
+    if !cx.skip_warnings
+        && let Some((o, _)) = slide.object(object)
+        && o.drag.is_none()
+        && !slide.question.as_ref().is_some_and(|q| {
+            q.kind == QuestionKind::DragDrop && q.drag_items.iter().any(|d| d.item == o.id)
+        })
+    {
+        cx.warn(format!(
+            "object {object:?} is not draggable; dropped_on trigger never fires"
+        ));
+    }
+}
+
+fn check_media_ends_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, object: &str) {
+    if object == crate::BACKGROUND_AUDIO_ID {
+        if course.background_audio.is_none() {
+            cx.err("the course has no background audio");
+        }
+        return;
+    }
+    if check_object_ref(cx, slide, object).is_some()
+        && !cx.skip_warnings
+        && let Some((o, _)) = slide.object(object)
+        && !matches!(
+            o.kind,
+            ObjectKind::Audio { .. } | ObjectKind::Video { .. } | ObjectKind::Lottie { .. }
+        )
+    {
+        cx.warn(format!(
+            "object {object:?} is not a media object; media_ends trigger never fires"
+        ));
+    }
+}
+
+fn check_marker_event(cx: &mut Ctx<'_>, slide: &Slide, object: &str) {
+    if check_object_ref(cx, slide, object).is_some()
+        && !cx.skip_warnings
+        && let Some((o, _)) = slide.object(object)
+        && !matches!(o.kind, ObjectKind::Marker { .. })
+    {
+        cx.warn(format!(
+            "object {object:?} is not a marker; marker trigger never fires"
+        ));
+    }
+}
+
 fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
     match e {
         Event::TimelineStarts { layer } | Event::TimelineEnds { layer } => {
@@ -116,15 +163,7 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
         Event::TimelineReaches { ms, layer, cue } => {
             check_timeline_reaches_event(cx, slide, *ms, layer.as_deref(), cue.as_deref());
         }
-        Event::MediaEnds { object } => {
-            if object == crate::BACKGROUND_AUDIO_ID {
-                if course.background_audio.is_none() {
-                    cx.err("the course has no background audio");
-                }
-            } else {
-                let _ = check_object_ref(cx, slide, object);
-            }
-        }
+        Event::MediaEnds { object } => check_media_ends_event(course, cx, slide, object),
         Event::Click { object }
         | Event::DoubleClick { object }
         | Event::ClickOutside { object }
@@ -133,7 +172,7 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
             let _ = check_object_or_interactive_group_ref(cx, slide, object);
         }
         Event::MarkerOpened { object } | Event::MarkerClosed { object } => {
-            let _ = check_object_ref(cx, slide, object);
+            check_marker_event(cx, slide, object);
         }
         Event::CueReached { object, cue } => {
             if check_object_ref(cx, slide, object).is_some()
@@ -207,7 +246,9 @@ fn check_event(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, e: &Event) {
             }
         }
         Event::DroppedOn { object, target } => {
-            let _ = check_object_ref(cx, slide, object);
+            if check_object_ref(cx, slide, object).is_some() {
+                warn_if_not_draggable(cx, slide, object);
+            }
             if !cx.should_stop() {
                 let _ = check_object_ref(cx, slide, target);
             }

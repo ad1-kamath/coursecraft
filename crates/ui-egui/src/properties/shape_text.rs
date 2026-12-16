@@ -884,6 +884,14 @@ fn text_panel_sections(
                     route(action, target)
                 });
             }
+            if !target.is_button {
+                super::route_pending_color_draft(
+                    props,
+                    ui.ctx().cumulative_pass_nr(),
+                    "prop_run_color",
+                    |action| route(action, target),
+                );
+            }
             if let Some((wid, cmd)) = preview {
                 let routed = if target.is_button {
                     cmd
@@ -3061,9 +3069,25 @@ pub(super) fn show_text_controls(
         cell,
         target,
     ));
-    let (cr, color) = super::show_color_draft(ui, "Colour", &eff_color, "prop_run_color", scope);
-    props.color_rect = Some(cr.rect);
-    if let Some(hex) = color {
+    let outcome = super::show_color_draft(ui, "Colour", &eff_color, "prop_run_color", scope);
+    props.color_rect = Some(outcome.response.rect);
+    super::sync_pending_color_draft(props, ui, "prop_run_color", &outcome, &eff_color, |hex| {
+        let mut params = serde_json::json!({
+            "slide": slide_id,
+            "object": obj_id,
+            "start": char_range.0,
+            "end": char_range.1,
+            "color": hex,
+        });
+        if let Some((row, column)) = cell
+            && let Some(map) = params.as_object_mut()
+        {
+            map.insert("row".to_owned(), serde_json::json!(row));
+            map.insert("column".to_owned(), serde_json::json!(column));
+        }
+        ("text.style_range", params)
+    });
+    if let Some(hex) = outcome.committed {
         action_to_run = Some((
             "text.style_range",
             serde_json::json!({

@@ -508,14 +508,14 @@ pub fn open_multi_layer_settings(editor: &mut Editor, slide_id: &str, layer_ids:
     state.mixed_hide_base_objects = !layers
         .iter()
         .all(|l| l.hide_base_objects == first.hide_base_objects);
-    state.pause_base_timeline = first.pause_base_timeline;
+    state.pause_base_timeline = first.pauses_base_timeline();
     state.mixed_pause_base_timeline = !layers
         .iter()
-        .all(|l| l.pause_base_timeline == first.pause_base_timeline);
-    state.prevent_base_clicks = first.prevent_base_clicks;
+        .all(|l| l.pauses_base_timeline() == first.pauses_base_timeline());
+    state.prevent_base_clicks = first.prevents_base_clicks();
     state.mixed_prevent_base_clicks = !layers
         .iter()
-        .all(|l| l.prevent_base_clicks == first.prevent_base_clicks);
+        .all(|l| l.prevents_base_clicks() == first.prevents_base_clicks());
     state.hide_when_timeline_ends = first.hide_when_timeline_ends;
     state.mixed_hide_when_timeline_ends = !layers
         .iter()

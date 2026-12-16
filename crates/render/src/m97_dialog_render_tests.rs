@@ -716,6 +716,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             targets: Vec::new(),
             bounds: None,
             over_target: None,
+            scaled_pad: egui::Vec2::ZERO,
         }),
         value_drag: Some(ValueDrag {
             grab_offset: egui::Vec2::ZERO,
@@ -754,6 +755,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             targets: Vec::new(),
             bounds: None,
             over_target: None,
+            scaled_pad: egui::Vec2::ZERO,
         }),
         value_drag: Some(ValueDrag {
             grab_offset: egui::Vec2::ZERO,
@@ -869,6 +871,7 @@ fn m97_t1_pointer_state_clears_hover_and_drags_behind_dialog_scrim() {
             targets: vec!["base_box".to_owned()],
             bounds: None,
             over_target: None,
+            scaled_pad: egui::Vec2::ZERO,
         }),
         drop_targets: vec!["base_box".to_owned()],
         ..PointerState::new()
@@ -964,6 +967,7 @@ fn drag_over_target_skips_items_behind_dialog_scrim() {
             targets: vec!["base".into(), "lower_obj".into(), "top_obj".into()],
             bounds: None,
             over_target: None,
+            scaled_pad: egui::Vec2::ZERO,
         }),
         ..PointerState::new()
     };

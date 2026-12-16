@@ -23,6 +23,29 @@ use slides::{check_feedback_layouts, check_master, check_slide};
 /// Conditions nested deeper than this are rejected (and the player refuses them).
 pub const MAX_CONDITION_DEPTH: usize = 32;
 
+/// Returns `true` only for genuine missing slide-local reference errors produced
+/// by trigger or drag-target validation (used by `layer.paste` to keep and
+/// count broken slide-local references without masking other payload errors).
+#[must_use]
+pub fn is_missing_slide_reference_issue(issue: &Issue) -> bool {
+    if issue.severity != Severity::Error {
+        return false;
+    }
+    let msg = issue.message.as_str();
+    let is_missing_on_slide = (msg.starts_with("object \"")
+        || msg.starts_with("layer \"")
+        || msg.starts_with("target \""))
+        && msg.contains("\" is not on slide \"")
+        && msg.ends_with('"');
+    let is_missing_timer_var = msg
+        .strip_prefix("variable \"")
+        .and_then(|rest| rest.strip_suffix("\" does not exist"))
+        .is_some_and(|name| crate::timer_id_for_remaining_variable(name).is_some());
+    is_missing_on_slide
+        || is_missing_timer_var
+        || (msg.starts_with("cue \"") && msg.ends_with("\" is not defined on this timeline"))
+}
+
 /// Generous validation limit on text fields (shape/text boxes and text variable
 /// initial values): large enough that long imported passages validate cleanly,
 /// while hostile 100 KB+ payloads are rejected as errors.
@@ -401,6 +424,91 @@ impl Course {
     pub fn first_master_cue_issue(&self, slide_or_master_id: &str) -> Option<Issue> {
         let mut cx = Ctx::new("", true, true);
         check_master_media_cues(self, &mut cx, Some(slide_or_master_id));
+        cx.issues.into_iter().next()
+    }
+
+    /// Validate a single trigger on `slide` (or `layer` when `Some`) without
+    /// revalidating the rest of the slide. Checks errors only (`skip_warnings = true`,
+    /// `stop_on_first_error = true`), including master-only trigger restrictions
+    /// when `is_master` is `true`.
+    #[must_use]
+    pub fn validate_trigger_errors(
+        &self,
+        slide: &Slide,
+        layer: Option<&str>,
+        trigger: &crate::Trigger,
+        is_master: bool,
+    ) -> Option<Issue> {
+        let owner = match layer {
+            Some(lid) => match slide.layer(lid) {
+                Some(l) => Some(l),
+                None => {
+                    return Some(Issue {
+                        severity: Severity::Error,
+                        path: "/triggers".to_owned(),
+                        message: format!("layer {lid:?} is not on slide {:?}", slide.id),
+                        font: None,
+                    });
+                }
+            },
+            None => None,
+        };
+        let mut cx = Ctx::new("", true, true);
+        if is_master {
+            match &trigger.when {
+                crate::Event::TimelineReaches { cue: Some(_), .. } => {
+                    cx.err_at(
+                        "when",
+                        "timeline_reaches on a cue point is not allowed on a master: a master's cue points never play; use a time in ms",
+                    );
+                }
+                crate::Event::ChoiceSelected { .. } | crate::Event::Submit => {
+                    cx.err_at(
+                        "when",
+                        "question events (choice_selected, submit) are not allowed on a master: a master has no question",
+                    );
+                }
+                _ => {}
+            }
+            if !cx.should_stop() && slide.master_trigger_names_placeholder(trigger) {
+                let label = slides::master_label(slide);
+                cx.err_at(
+                    "when",
+                    format!(
+                        "{label}: a trigger naming a placeholder is not allowed; placeholders never play"
+                    ),
+                );
+            }
+        } else {
+            if layer.is_none()
+                && self
+                    .feedback_layouts
+                    .as_ref()
+                    .is_some_and(|l| l.id == slide.id)
+            {
+                cx.err_at("triggers", "feedback layouts must not have slide triggers");
+            }
+            if !cx.should_stop()
+                && let crate::Event::Click { object } = &trigger.when
+                && let Some(q) = &slide.question
+                && crate::question_layout::kind_has_placeable_choices(q.kind)
+                && let Some(choice) = q
+                    .choices
+                    .iter()
+                    .find(|c| c.object.as_deref() == Some(object.as_str()))
+            {
+                cx.err_at(
+                    "when",
+                    format!(
+                        "choice {:?} object {object:?} has its own click trigger; a click on it already picks the answer",
+                        choice.id
+                    ),
+                );
+            }
+        }
+        if !cx.should_stop() {
+            triggers::check_trigger(self, &mut cx, slide, owner, trigger);
+        }
         cx.issues.into_iter().next()
     }
 

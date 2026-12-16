@@ -560,6 +560,48 @@ fn parse_default_tab_stop(cmd: &str, p: &Json) -> Result<Option<Option<f32>>> {
     }
 }
 
+fn apply_style_fields(style: &mut TextStyle, patch: &TextRunPatch) {
+    if let Some(w) = patch.weight {
+        style.weight = w;
+    }
+    if let Some(b) = patch.bold {
+        style.bold = b;
+    }
+    if let Some(it) = patch.italic {
+        style.italic = it;
+    }
+    if let Some(u) = patch.underline {
+        style.underline = u;
+    }
+    if let Some(sk) = patch.strikethrough {
+        style.strikethrough = sk;
+    }
+    if let Some(bl) = patch.baseline {
+        style.baseline = bl;
+    }
+    if let Some(ls) = patch.letter_spacing {
+        style.letter_spacing = coursecraft_course::clamp_letter_spacing(ls);
+    }
+    if let Some(sz) = patch.size {
+        style.size = sz;
+    }
+    if let Some(col) = &patch.color {
+        style.color = col.clone();
+    }
+    if let Some(f) = &patch.font {
+        style.font = f.clone();
+    }
+    if let Some(c) = patch.caps {
+        style.caps = c;
+    }
+    if let Some(us) = patch.underline_style {
+        style.underline_style = us;
+    }
+    if let Some(uc) = &patch.underline_color {
+        style.underline_color = uc.clone();
+    }
+}
+
 pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "text.style_range";
     let was_valid = s.is_playable();
@@ -620,79 +662,6 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
         None
     };
 
-    let theme_bg = s.course.theme.background.clone();
-    let sl = slide_mut(s, &sid)?;
-    let slide_bg =
-        coursecraft_course::effective_slide_background(sl.background.as_ref(), Some(&theme_bg));
-    let obj = find_object_mut(sl, &oid)?;
-    if let ObjectKind::Button {
-        label, fill, style, ..
-    } = &mut obj.kind
-    {
-        let total_chars = label.chars().count();
-        if !((start == 0 && end == 0) || (start == 0 && end == total_chars)) {
-            return Err(bad(C, "button text style applies to the whole label only"));
-        }
-        if p.get("highlight").is_some() {
-            return Err(bad(C, "buttons do not support text highlight"));
-        }
-        if shadow.is_some() {
-            return Err(bad(C, "buttons do not support text shadow"));
-        }
-        if baseline.is_some() {
-            return Err(bad(C, "buttons do not support superscript or subscript"));
-        }
-        if let Some(sz) = size
-            && (!sz.is_finite() || sz <= 0.0 || sz > 400.0)
-        {
-            return Err(bad(C, "size must be a finite number within 0..=400"));
-        }
-        let st =
-            style.get_or_insert_with(|| coursecraft_course::button_default_style(fill, slide_bg));
-        if let Some(w) = weight {
-            st.weight = w;
-        }
-        if let Some(b) = bold {
-            st.bold = b;
-        }
-        if let Some(it) = italic {
-            st.italic = it;
-        }
-        if let Some(u) = underline {
-            st.underline = u;
-        }
-        if let Some(sk) = strikethrough {
-            st.strikethrough = sk;
-        }
-        if let Some(ls) = letter_spacing {
-            st.letter_spacing = coursecraft_course::clamp_letter_spacing(ls);
-        }
-        if let Some(sz) = size {
-            st.size = sz;
-        }
-        if let Some(col) = color {
-            st.color = col;
-        }
-        if let Some(f) = font {
-            st.font = f;
-        }
-        if let Some(c) = caps {
-            st.caps = c;
-        }
-        if let Some(us) = underline_style {
-            st.underline_style = us;
-        }
-        if let Some(uc) = underline_color {
-            st.underline_color = uc;
-        }
-        keep_valid(s, was_valid)?;
-        return Ok(Json::Null);
-    }
-    let Some(parts) = text_parts_at(&mut obj.kind, p, C)? else {
-        return Err(bad(C, format!("object {oid:?} is not a text object")));
-    };
-    let (range_start, range_end) = clamped_range(start, end, parts.text.chars().count());
-
     let patch = TextRunPatch {
         weight,
         bold,
@@ -711,6 +680,52 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
         underline_style,
         underline_color,
     };
+
+    let theme_bg = s.course.theme.background.clone();
+    let sl = slide_mut(s, &sid)?;
+    let slide_bg =
+        coursecraft_course::effective_slide_background(sl.background.as_ref(), Some(&theme_bg));
+    let obj = find_object_mut(sl, &oid)?;
+    if let ObjectKind::Button {
+        label, fill, style, ..
+    } = &mut obj.kind
+    {
+        let total_chars = label.chars().count();
+        if !((start == 0 && end == 0) || (start == 0 && end == total_chars)) {
+            return Err(bad(C, "button text style applies to the whole label only"));
+        }
+        if p.get("highlight").is_some() {
+            return Err(bad(C, "buttons do not support text highlight"));
+        }
+        if patch.shadow.is_some() {
+            return Err(bad(C, "buttons do not support text shadow"));
+        }
+        if patch.baseline.is_some() {
+            return Err(bad(C, "buttons do not support superscript or subscript"));
+        }
+        if let Some(sz) = patch.size
+            && (!sz.is_finite() || sz <= 0.0 || sz > 400.0)
+        {
+            return Err(bad(C, "size must be a finite number within 0..=400"));
+        }
+        let st =
+            style.get_or_insert_with(|| coursecraft_course::button_default_style(fill, slide_bg));
+        apply_style_fields(st, &patch);
+        keep_valid(s, was_valid)?;
+        return Ok(Json::Null);
+    }
+    let Some(parts) = text_parts_at(&mut obj.kind, p, C)? else {
+        return Err(bad(C, format!("object {oid:?} is not a text object")));
+    };
+    if parts.text.is_empty() {
+        apply_style_fields(parts.style, &patch);
+        parts.runs.clear();
+        refit_text_frame(obj);
+        keep_valid(s, was_valid)?;
+        return Ok(Json::Null);
+    }
+    let (range_start, range_end) = clamped_range(start, end, parts.text.chars().count());
+
     let new_runs = apply_style_to_range_with_base(
         parts.runs,
         parts.text,

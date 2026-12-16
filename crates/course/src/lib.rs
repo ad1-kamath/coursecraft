@@ -115,10 +115,11 @@ pub use model::{
     Layer, LayerPresentation, LineEnd, LineHeight, LineJoin, Link, ListKind, LmsStatus,
     MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE, MAX_CELL_MARGIN, MAX_COLUMN_GAP,
     MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
-    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
-    MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
-    MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT,
-    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_SLIDER_HANDLE_SIZE, MAX_SOFT_EDGE, MAX_STATE_EXTRAS,
+    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_HIDDEN_BASE_OBJECT_ID_BYTES, MAX_HIDDEN_BASE_OBJECTS,
+    MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE,
+    MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS,
+    MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR,
+    MAX_SHADOW_OFFSET, MAX_SLIDER_HANDLE_SIZE, MAX_SOFT_EDGE, MAX_STATE_EXTRAS,
     MAX_STATE_NAME_CHARS, MAX_STATE_SCALE, MAX_STATE_TRANSITION_MS, MAX_STATES_PER_OBJECT,
     MAX_TAB_INTERVAL, MAX_TAB_POS, MAX_TAB_STOPS, MAX_TEXT_COLUMNS, MAX_TEXT_SIZE, MAX_TEXT_STYLES,
     MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY,
@@ -183,7 +184,9 @@ pub use text::{
     split_font_weight,
 };
 pub use uid::{SlideIdentities, stable_uid};
-pub use validate::{Issue, MAX_CONDITION_DEPTH, Severity, ValidationCache};
+pub use validate::{
+    Issue, MAX_CONDITION_DEPTH, Severity, ValidationCache, is_missing_slide_reference_issue,
+};
 
 /// One place in a course that uses a media file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1386,6 +1389,14 @@ mod m94_t3_model_tests;
 mod m95_t6_hidden_base_model_tests;
 #[cfg(test)]
 mod m97_dialog_model_tests;
+#[cfg(test)]
+mod m98_layers_validation_tests;
+#[cfg(test)]
+mod m98_state_frame_tests;
+#[cfg(test)]
+mod m98_trigger_warnings_tests;
+#[cfg(test)]
+mod m98_validation_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

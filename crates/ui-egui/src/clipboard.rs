@@ -585,14 +585,18 @@ pub fn paste_private(editor: &mut Editor) {
 
 /// Paste from the private clipboard with an explicit [`PasteMode`].
 pub fn paste_private_with(editor: &mut Editor, mode: PasteMode) {
-    if editor.ui.master_view {
+    let Some(clipboard) = editor.ui.clipboard.clone() else {
+        if editor.ui.master_view {
+            editor.set_status(tl!("Not available in slide masters"));
+        } else {
+            editor.set_status(tl!("Nothing to paste"));
+        }
+        return;
+    };
+    if editor.ui.master_view && clipboard.kind != ClipboardKind::Triggers {
         editor.set_status(tl!("Not available in slide masters"));
         return;
     }
-    let Some(clipboard) = editor.ui.clipboard.clone() else {
-        editor.set_status(tl!("Nothing to paste"));
-        return;
-    };
     paste_at(editor, clipboard, None, mode);
 }
 
@@ -639,14 +643,18 @@ pub fn expire_pending_paste_mode(editor: &mut Editor, frame: u64) {
 /// `centre` is in slide coordinates. Non-finite points and payloads that cannot
 /// be placed fall back to the normal keyboard/Edit menu offset.
 pub fn paste_private_at(editor: &mut Editor, centre: Option<egui::Pos2>) {
-    if editor.ui.master_view {
+    let Some(clipboard) = editor.ui.clipboard.clone() else {
+        if editor.ui.master_view {
+            editor.set_status("Not available in slide masters");
+        } else {
+            editor.set_status("Nothing to paste");
+        }
+        return;
+    };
+    if editor.ui.master_view && clipboard.kind != ClipboardKind::Triggers {
         editor.set_status("Not available in slide masters");
         return;
     }
-    let Some(clipboard) = editor.ui.clipboard.clone() else {
-        editor.set_status("Nothing to paste");
-        return;
-    };
     paste_at(editor, clipboard, centre, PasteMode::default());
 }
 
@@ -656,19 +664,26 @@ pub fn paste_private_at(editor: &mut Editor, centre: Option<egui::Pos2>) {
 /// system clipboard answers; Ctrl+V has none and uses the destination theme.
 pub fn paste_text(editor: &mut Editor, text: &str) {
     let mode = editor.ui.pending_paste_mode.take().unwrap_or_default();
-    if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
-        return;
-    }
     if text.len() > MAX_CLIPBOARD_BYTES {
         editor.set_status("Clipboard is too large to paste");
         return;
     }
-    if let Some(clipboard) = Clipboard::from_text(text) {
-        paste_with(editor, clipboard, mode);
-    } else if let Some(clipboard) = editor.ui.clipboard.clone()
-        && editor.ui.clipboard_text.as_deref() == Some(text)
-    {
+    let parsed = Clipboard::from_text(text).or_else(|| {
+        (editor.ui.clipboard_text.as_deref() == Some(text))
+            .then(|| editor.ui.clipboard.clone())
+            .flatten()
+    });
+    if editor.ui.master_view {
+        if let Some(clipboard) = parsed
+            && clipboard.kind == ClipboardKind::Triggers
+        {
+            paste_with(editor, clipboard, mode);
+        } else {
+            editor.set_status("Not available in slide masters");
+        }
+        return;
+    }
+    if let Some(clipboard) = parsed {
         paste_with(editor, clipboard, mode);
     } else if text.contains(CLIPBOARD_KEY) {
         editor.set_status("That clipboard payload is not valid CourseCraft data");
@@ -704,7 +719,11 @@ fn paste_at(
         }
         ClipboardKind::Triggers => {
             let slide = editor.selection.slide.clone();
-            let layer = editor.selection.layer.clone();
+            let layer = if editor.ui.master_view {
+                None
+            } else {
+                editor.selection.layer.clone()
+            };
             crate::triggers::paste_triggers_from(
                 editor,
                 &slide,

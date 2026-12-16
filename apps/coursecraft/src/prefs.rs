@@ -245,10 +245,14 @@ impl From<PerformanceModePref> for coursecraft_ui_egui::coursecraft_render::Perf
     }
 }
 
-/// Last normal desktop geometry in whole egui points, even when maximized.
+/// Last normal desktop geometry, even when maximized.
+/// `size` is in logical points; `position` is in physical pixels when
+/// `position_physical` is `true`, or whole egui points for legacy 0.15.0 prefs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowPrefs {
     pub position: Option<[i32; 2]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub position_physical: bool,
     pub size: [i32; 2],
     pub maximized: bool,
 }

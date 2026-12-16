@@ -98,6 +98,8 @@ mod issue44_window_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod m27_files_ui_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
+mod m98_window_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod save_job_tests;
 #[cfg(test)]
 mod tests;
@@ -818,10 +820,21 @@ impl eframe::App for EditorApp {
         self.updates.start_pending_update();
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        #[cfg(target_arch = "wasm32")]
+        let _ = frame;
         #[cfg(not(target_arch = "wasm32"))]
-        ui.ctx()
-            .input(|i| desktop_window::track(&mut self.prefs.window, i.viewport()));
+        {
+            let pixels_per_point = ui.ctx().pixels_per_point();
+            ui.ctx().input(|i| {
+                desktop_window::track_frame(
+                    &mut self.prefs.window,
+                    i.viewport(),
+                    frame.winit_window().map(std::sync::Arc::as_ref),
+                    pixels_per_point,
+                );
+            });
+        }
         self.show_app(ui);
     }
 }

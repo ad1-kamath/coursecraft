@@ -144,7 +144,9 @@ pub(crate) fn default_trigger_target(
     selection.object.clone()
 }
 
-/// States available for a trigger target (object or interactive group).
+/// States available for a trigger target (object or interactive group) in
+/// `ChangeState` actions and `StateIs` conditions. Matches `Object::has_state`
+/// and `Slide::group_has_state`.
 pub(crate) fn available_states_for_target(slide: &Slide, target_id: &str) -> Vec<String> {
     if slide.interactive_group(target_id).is_some() {
         let mut states = vec![
@@ -162,6 +164,26 @@ pub(crate) fn available_states_for_target(slide: &Slide, target_id: &str) -> Vec
         }
         states.extend(extra);
         return states;
+    }
+    let mut available_states: Vec<String> = vec!["normal".to_owned(), "hidden".to_owned()];
+    if let Some((obj, _)) = slide.object(target_id) {
+        for s in &obj.states {
+            if !available_states.contains(&s.name) {
+                available_states.push(s.name.clone());
+            }
+        }
+    }
+    available_states
+}
+
+/// States available for `Event::StateChanges`, which also fires on automatic
+/// built-in states (hover, down, visited, selected, disabled).
+pub(crate) fn available_states_for_state_change_event(
+    slide: &Slide,
+    target_id: &str,
+) -> Vec<String> {
+    if slide.interactive_group(target_id).is_some() {
+        return available_states_for_target(slide, target_id);
     }
     let mut available_states: Vec<String> =
         BUILTIN_STATES.iter().map(|s| (*s).to_owned()).collect();
@@ -2435,10 +2457,34 @@ fn render_trigger_move_buttons(
     pending_move_batch: &mut Option<PendingTriggerMoveBatch>,
 ) {
     let multi_selected = triggers_state.selected_rows.len() > 1 && is_selected;
-    let min_sel = triggers_state.selected_rows.iter().copied().min();
-    let max_sel = triggers_state.selected_rows.iter().copied().max();
+    let selected: Vec<usize> = triggers_state.selected_rows.iter().copied().collect();
+    let active_seq: &[usize] = if multi_selected {
+        triggers_state
+            .last_display_groups
+            .iter()
+            .find(|g| selected.iter().all(|s| g.contains(s)))
+            .map_or(triggers_state.last_display_order.as_slice(), Vec::as_slice)
+    } else {
+        &[]
+    };
+    let first_pos = if multi_selected {
+        selected
+            .iter()
+            .filter_map(|s| active_seq.iter().position(|&x| x == *s))
+            .min()
+    } else {
+        None
+    };
+    let last_pos = if multi_selected {
+        selected
+            .iter()
+            .filter_map(|s| active_seq.iter().position(|&x| x == *s))
+            .max()
+    } else {
+        None
+    };
     let can_down = if multi_selected {
-        !form_open && max_sel.is_some_and(|m| m + 1 < trigger_count)
+        !form_open && last_pos.is_some_and(|p| p + 1 < active_seq.len())
     } else {
         !form_open && next_idx.is_some()
     };
@@ -2458,10 +2504,14 @@ fn render_trigger_move_buttons(
     .clicked()
     {
         if multi_selected {
-            if let Some(m) = max_sel {
-                let selected: Vec<usize> = triggers_state.selected_rows.iter().copied().collect();
-                let (moves, new_selected) =
-                    plan_trigger_moves(trigger_count, &selected, (m + 2).min(trigger_count));
+            if let Some(p) = last_pos
+                && let Some(&below_idx) = active_seq.get(p + 1)
+            {
+                let (moves, new_selected) = plan_trigger_moves(
+                    trigger_count,
+                    &selected,
+                    (below_idx + 1).min(trigger_count),
+                );
                 if !moves.is_empty() {
                     let focus_idx = new_selected.last().copied();
                     *pending_move_batch = Some(PendingTriggerMoveBatch {
@@ -2495,7 +2545,7 @@ fn render_trigger_move_buttons(
     }
 
     let can_up = if multi_selected {
-        !form_open && min_sel.is_some_and(|m| m > 0)
+        !form_open && first_pos.is_some_and(|p| p > 0)
     } else {
         !form_open && prev_idx.is_some()
     };
@@ -2510,11 +2560,11 @@ fn render_trigger_move_buttons(
         .clicked()
     {
         if multi_selected {
-            if let Some(m) = min_sel
-                && m > 0
+            if let Some(p) = first_pos
+                && p > 0
+                && let Some(&above_idx) = active_seq.get(p - 1)
             {
-                let selected: Vec<usize> = triggers_state.selected_rows.iter().copied().collect();
-                let (moves, new_selected) = plan_trigger_moves(trigger_count, &selected, m - 1);
+                let (moves, new_selected) = plan_trigger_moves(trigger_count, &selected, above_idx);
                 if !moves.is_empty() {
                     let focus_idx = new_selected.first().copied();
                     *pending_move_batch = Some(PendingTriggerMoveBatch {
@@ -3660,34 +3710,29 @@ pub(crate) fn paste_triggers(editor: &mut crate::Editor, slide_id: &str, layer: 
     paste_triggers_from(editor, slide_id, layer, &copied);
 }
 
-fn try_push_trigger(
-    trial: &mut coursecraft_course::Course,
-    slide_id: &str,
-    layer: Option<&str>,
-    trigger: &Trigger,
-    was_playable: bool,
-) -> bool {
-    let list = match trial.slide_mut(slide_id) {
-        Some(slide) => match layer {
-            Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
-            None => Some(&mut slide.triggers),
-        },
-        None => None,
-    };
-    let Some(list) = list else {
-        return false;
-    };
-    list.push(trigger.clone());
-    if was_playable && !trial.is_playable() {
-        if let Some(list) = trial.slide_mut(slide_id).and_then(|slide| match layer {
-            Some(id) => slide.layer_mut(id).map(|l| &mut l.triggers),
-            None => Some(&mut slide.triggers),
-        }) {
-            list.pop();
+fn event_fits_target(slide: &Slide, event: &Event) -> bool {
+    match event {
+        Event::DroppedOn { object, target } => {
+            object != target
+                && slide.object(object).is_some_and(|(o, _)| {
+                    o.drag.is_some()
+                        || slide.question.as_ref().is_some_and(|q| {
+                            q.kind == coursecraft_course::QuestionKind::DragDrop
+                                && q.drag_items.iter().any(|d| d.item == o.id)
+                        })
+                })
         }
-        return false;
+        Event::MarkerOpened { object } | Event::MarkerClosed { object } => slide
+            .object(object)
+            .is_some_and(|(o, _)| matches!(o.kind, coursecraft_course::ObjectKind::Marker { .. })),
+        Event::MediaEnds { object } => {
+            object == BACKGROUND_AUDIO_ID
+                || slide
+                    .object(object)
+                    .is_some_and(|(o, _)| is_media_object(o))
+        }
+        _ => true,
     }
-    true
 }
 
 fn paste_status_message(pasted: usize, obj_count: usize, skipped: usize) -> Option<String> {
@@ -3764,20 +3809,27 @@ pub(crate) fn paste_triggers_from(
     layer: Option<&str>,
     copied: &[Trigger],
 ) {
+    let is_master = editor.session.course.master(slide_id).is_some();
+    let Some(slide) = editor
+        .session
+        .course
+        .slide(slide_id)
+        .or_else(|| editor.session.course.master(slide_id))
+    else {
+        return;
+    };
+
     let mut targets: Vec<String> = Vec::new();
-    if let Some(slide) = editor.session.course.slide(slide_id) {
-        let mut seen = std::collections::BTreeSet::new();
-        for id in editor.selection.ids() {
-            if (slide.object(&id).is_some() || slide.interactive_group(&id).is_some())
-                && seen.insert(id.clone())
-            {
-                targets.push(id);
-            }
+    let mut seen = std::collections::BTreeSet::new();
+    for id in editor.selection.ids() {
+        if (slide.object(&id).is_some() || slide.interactive_group(&id).is_some())
+            && seen.insert(id.clone())
+        {
+            targets.push(id);
         }
     }
 
-    let mut trial = editor.session.course.clone();
-    let was_playable = trial.is_playable();
+    let was_playable = editor.session.course.is_playable();
     let mut steps: Vec<(String, Json)> = Vec::new();
     let mut skipped = 0usize;
     let mut rebound_targets: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
@@ -3788,7 +3840,15 @@ pub(crate) fn paste_triggers_from(
         {
             for target_id in &targets {
                 let candidate = trigger.rebind_object(subject, target_id);
-                if try_push_trigger(&mut trial, slide_id, layer, &candidate, was_playable) {
+                let fits = event_fits_target(slide, &candidate.when);
+                let valid = fits
+                    && (!was_playable
+                        || editor
+                            .session
+                            .course
+                            .validate_trigger_errors(slide, layer, &candidate, is_master)
+                            .is_none());
+                if valid {
                     steps.push((
                         "trigger.add".to_owned(),
                         trigger_params(slide_id, layer, &candidate, None, None),
@@ -3798,13 +3858,21 @@ pub(crate) fn paste_triggers_from(
                     skipped += 1;
                 }
             }
-        } else if try_push_trigger(&mut trial, slide_id, layer, trigger, was_playable) {
-            steps.push((
-                "trigger.add".to_owned(),
-                trigger_params(slide_id, layer, trigger, None, None),
-            ));
         } else {
-            skipped += 1;
+            let valid = !was_playable
+                || editor
+                    .session
+                    .course
+                    .validate_trigger_errors(slide, layer, trigger, is_master)
+                    .is_none();
+            if valid {
+                steps.push((
+                    "trigger.add".to_owned(),
+                    trigger_params(slide_id, layer, trigger, None, None),
+                ));
+            } else {
+                skipped += 1;
+            }
         }
     }
 
@@ -5260,7 +5328,8 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     });
             });
 
-            let available_states = available_states_for_target(slide, &form.event_object);
+            let available_states =
+                available_states_for_state_change_event(slide, &form.event_object);
 
             trigger_row(ui, "To state", |ui| {
                 let display = form

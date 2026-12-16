@@ -212,7 +212,7 @@ impl Object {
             .all(|&size| size.is_finite() && size > 0.0);
         let ratio = |new: f32, old: f32| {
             if resize {
-                f64::from(new) / f64::from(old)
+                f64::from(new.max(MIN_STATE_FRAME_SIZE)) / f64::from(old.max(MIN_STATE_FRAME_SIZE))
             } else {
                 1.0
             }
@@ -2202,6 +2202,12 @@ fn is_default_meter_style(style: &MeterStyle) -> bool {
 
 /// Largest `content_height` a scrolling panel may store, in slide pixels.
 pub const MAX_SCROLL_CONTENT_HEIGHT: f32 = 20_000.0;
+
+/// Maximum number of `hidden_base_objects` entries on a single layer.
+pub const MAX_HIDDEN_BASE_OBJECTS: usize = 500;
+
+/// Maximum byte length of a single `hidden_base_objects` entry.
+pub const MAX_HIDDEN_BASE_OBJECT_ID_BYTES: usize = 4096;
 
 /// Largest duration a slide, layer, or master may store (24 hours in ms).
 pub const MAX_TIMELINE_DURATION_MS: u32 = 86_400_000;

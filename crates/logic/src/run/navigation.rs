@@ -152,6 +152,7 @@ impl<'c> Player<'c> {
 
         self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
+        self.st.slide_entry_seq = self.st.slide_entry_seq.wrapping_add(1);
         self.st.slide = idx;
         self.refresh_slide_cache();
         // The learner's pause belongs to the slide they paused on.
@@ -356,6 +357,7 @@ impl<'c> Player<'c> {
             let lb = Lightbox {
                 slide: idx,
                 base_slide: self.st.slide,
+                base_slide_entry_seq: self.st.slide_entry_seq,
                 base: self.st.base,
                 base_visible_layers: self.st.visible_layers.clone(),
                 base_layer_clocks: self.st.layer_clocks.clone(),
@@ -477,6 +479,7 @@ impl<'c> Player<'c> {
         };
         self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
+        self.st.slide_entry_seq = self.st.slide_entry_seq.wrapping_add(1);
         self.st.slide = idx;
         self.refresh_slide_cache();
         // The learner's pause belongs to the slide they paused on.
@@ -570,6 +573,7 @@ impl<'c> Player<'c> {
         self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
         self.st.slide = lb.base_slide;
+        self.st.slide_entry_seq = lb.base_slide_entry_seq;
         self.refresh_slide_cache();
         self.st.base = lb.base;
         self.st.visible_layers = lb.base_visible_layers;

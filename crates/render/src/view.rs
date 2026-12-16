@@ -294,6 +294,8 @@ pub struct ItemDrag {
     pub bounds: Option<egui::Rect>,
     /// The drop target currently under the dragged item's centre, if any.
     pub over_target: Option<String>,
+    /// Extra overhang around `origin` from a state `scale` on each side.
+    pub scaled_pad: egui::Vec2,
 }
 
 /// A slider or dial being dragged. Render-only; the runtime hears `set_input_value`.
@@ -357,8 +359,8 @@ pub struct PointerState {
     pub(crate) pressed_on_slide: bool,
     /// Double-click detector for slide objects.
     pub(crate) double_click: coursecraft_logic::DoubleClickTracker,
-    /// Current frame time in milliseconds, used for double-click detection.
-    pub(crate) current_time_ms: u64,
+    /// Current frame time in seconds, used for double-click detection.
+    pub(crate) current_time_s: f64,
     /// Whether the active slide has any enabled `DoubleClick` trigger.
     pub(crate) has_double_click_triggers: bool,
     /// Whether the active slide has any enabled `ClickOutside` trigger.
@@ -374,7 +376,12 @@ impl PointerState {
 
     /// Set the current frame time in milliseconds (used in tests for double-click timing).
     pub fn set_time_ms(&mut self, ms: u64) {
-        self.current_time_ms = ms;
+        self.current_time_s = (ms as f64) / 1000.0;
+    }
+
+    /// Set the current frame time in seconds (used in tests for sub-millisecond double-click timing).
+    pub fn set_time_secs(&mut self, secs: f64) {
+        self.current_time_s = secs;
     }
 
     /// Whether hover on `id` is blocked because a visible `prevent_base_clicks`
@@ -709,6 +716,7 @@ impl PointerState {
                             targets: self.drop_targets.clone(),
                             bounds: self.slide_bounds,
                             over_target: None,
+                            scaled_pad: egui::Vec2::ZERO,
                         });
                     }
                     if let Some(Hit::WordBankWord(bank)) = &hit
@@ -729,6 +737,7 @@ impl PointerState {
                             targets: Vec::new(),
                             bounds: self.slide_bounds,
                             over_target: None,
+                            scaled_pad: egui::Vec2::ZERO,
                         });
                     }
                     // A filled blank can be dragged: dropping it on another
@@ -757,6 +766,7 @@ impl PointerState {
                             targets: Vec::new(),
                             bounds: self.slide_bounds,
                             over_target: None,
+                            scaled_pad: egui::Vec2::ZERO,
                         });
                     }
                     if let Some(Hit::Object(id)) = &hit
@@ -769,15 +779,21 @@ impl PointerState {
                                 && matches!(&it.hit, Hit::Object(hit_id) if hit_id == id)
                         })
                     {
+                        let origin = drag_origin(id, item);
+                        let scaled_pad = player
+                            .and_then(|p| p.object_scaled_bounds(id))
+                            .and_then(|sb| crate::compose::validate_frame(&sb))
+                            .map_or(egui::Vec2::ZERO, |sb| (sb.size() - origin.size()) * 0.5);
                         self.drag = Some(ItemDrag {
                             item: id.clone(),
-                            origin: drag_origin(id, item),
+                            origin,
                             press: slide_pos,
                             current: slide_pos,
                             is_draggable_object: true,
                             targets: targets.clone(),
                             bounds: self.slide_bounds,
                             over_target: None,
+                            scaled_pad,
                         });
                     }
                     if let Some(Hit::Object(id)) = &hit
@@ -871,11 +887,11 @@ impl PointerState {
                             }
                             let slide_pos = t.to_slide_pos(*pos);
                             let is_double = self.has_double_click_triggers
-                                && self.double_click.record_click(
+                                && self.double_click.record_click_secs(
                                     &drag.item,
                                     slide_pos.x,
                                     slide_pos.y,
-                                    self.current_time_ms,
+                                    self.current_time_s,
                                 );
                             out.push(Input::Click {
                                 object: drag.item.clone(),
@@ -884,6 +900,7 @@ impl PointerState {
                                 out.push(Input::DoubleClick { object: drag.item });
                             }
                         } else if is_draggable {
+                            self.double_click.reset();
                             let mut drag = drag;
                             let slide_pos = t.to_slide_pos(*pos);
                             if slide_pos.x.is_finite() && slide_pos.y.is_finite() {
@@ -905,6 +922,7 @@ impl PointerState {
                                 });
                             }
                         } else if let Some(bank) = parse_word_bank_drag(&drag.item) {
+                            self.double_click.reset();
                             // The release position is the latest word: a
                             // final move may arrive only with the release,
                             // so refresh `current` before measuring.
@@ -947,6 +965,7 @@ impl PointerState {
                         } else if let Some((source_blank, bank)) =
                             parse_word_bank_blank_drag(&drag.item)
                         {
+                            self.double_click.reset();
                             let mut drag = drag;
                             let slide_pos = t.to_slide_pos(*pos);
                             if slide_pos.x.is_finite() && slide_pos.y.is_finite() {
@@ -1005,11 +1024,14 @@ impl PointerState {
                                 }
                             }
                         } else {
+                            self.double_click.reset();
                             emit_drag_drop(drag, *pos, t, items, &self.drop_targets, covered, out);
                         }
                     } else if self.value_drag.take().is_some() {
+                        self.double_click.reset();
                         // A slider or dial owns the gesture; no click follows.
                     } else if panel_moved {
+                        self.double_click.reset();
                         // A panel drag owns the gesture; no click follows.
                     } else if let Some(pressed_hit) = was_pressed
                         && hit == Some(pressed_hit.clone())
@@ -1023,25 +1045,32 @@ impl PointerState {
                                 let input = item
                                     .and_then(|item| input_value_at(item, t.to_slide_pos(*pos)));
                                 match input {
-                                    Some(value) => out.push(Input::SetInputValue { object, value }),
+                                    Some(value) => {
+                                        self.double_click.reset();
+                                        out.push(Input::SetInputValue { object, value });
+                                    }
                                     // A text field takes typing, not a click trigger.
                                     None if item.is_some_and(|item| {
                                         matches!(item.visual, Visual::TextEntry { .. })
-                                    }) => {}
+                                    }) =>
+                                    {
+                                        self.double_click.reset();
+                                    }
                                     None if item.is_some_and(|item| {
                                         matches!(item.visual, Visual::Marker { .. })
                                     }) =>
                                     {
-                                        out.push(Input::MarkerToggled { object })
+                                        self.double_click.reset();
+                                        out.push(Input::MarkerToggled { object });
                                     }
                                     None => {
                                         let slide_pos = t.to_slide_pos(*pos);
                                         let is_double = self.has_double_click_triggers
-                                            && self.double_click.record_click(
+                                            && self.double_click.record_click_secs(
                                                 &object,
                                                 slide_pos.x,
                                                 slide_pos.y,
-                                                self.current_time_ms,
+                                                self.current_time_s,
                                             );
                                         out.push(Input::Click {
                                             object: object.clone(),
@@ -1053,15 +1082,19 @@ impl PointerState {
                                 }
                             }
                             Hit::TextLink { object, link } => {
+                                self.double_click.reset();
                                 out.push(Input::LinkClicked { object, link });
                             }
                             Hit::Choice(choice) => {
+                                self.double_click.reset();
                                 out.push(Input::SelectChoice { choice });
                             }
                             Hit::SequenceMove { choice, to } => {
+                                self.double_click.reset();
                                 out.push(Input::SequenceMoved { choice, to });
                             }
                             Hit::HotspotImage => {
+                                self.double_click.reset();
                                 let slide_pos = t.to_slide_pos(*pos);
                                 if slide_pos.x.is_finite() && slide_pos.y.is_finite() {
                                     out.push(Input::HotspotClicked {
@@ -1438,11 +1471,13 @@ fn clamp_draggable(drag: &mut ItemDrag) {
         return;
     }
     let size = drag.origin.size();
-    let max_x = (bounds.right() - size.x).max(bounds.left());
-    let max_y = (bounds.bottom() - size.y).max(bounds.top());
-    let mut new_min = drag.origin.min + delta;
-    new_min.x = coursecraft_course::safe_clamp(new_min.x, bounds.left(), max_x);
-    new_min.y = coursecraft_course::safe_clamp(new_min.y, bounds.top(), max_y);
+    let vis_size = (size + drag.scaled_pad * 2.0).max(egui::Vec2::ZERO);
+    let max_x = (bounds.right() - vis_size.x).max(bounds.left());
+    let max_y = (bounds.bottom() - vis_size.y).max(bounds.top());
+    let mut vis_min = (drag.origin.min - drag.scaled_pad) + delta;
+    vis_min.x = coursecraft_course::safe_clamp(vis_min.x, bounds.left(), max_x);
+    vis_min.y = coursecraft_course::safe_clamp(vis_min.y, bounds.top(), max_y);
+    let new_min = vis_min + drag.scaled_pad;
     drag.current = drag.press + (new_min - drag.origin.min);
 }
 
@@ -1503,7 +1538,12 @@ fn open_drop_targets(player: &Player<'_>) -> Vec<String> {
     if locked {
         Vec::new()
     } else {
-        question.drop_targets.clone()
+        question
+            .drop_targets
+            .iter()
+            .filter(|id| player.object_is_live(id))
+            .cloned()
+            .collect()
     }
 }
 
@@ -1938,10 +1978,10 @@ impl SlideView {
         self.pointer.keyboard_hover = self.keyboard_hover.clone();
         self.pointer.has_double_click_triggers = player.has_double_click_triggers();
         self.pointer.has_click_outside_triggers = player.has_click_outside_triggers();
-        self.pointer.current_time_ms = if now.is_finite() && now > 0.0 {
-            (now * 1000.0).min(u64::MAX as f64) as u64
+        self.pointer.current_time_s = if now.is_finite() && now >= 0.0 {
+            now
         } else {
-            0
+            0.0
         };
         // An enlarged picture or video window is modal: the slide under it takes no pointer events.
         let zoom = player
@@ -2101,6 +2141,7 @@ impl SlideView {
                 targets: Vec::new(),
                 bounds: self.pointer.slide_bounds,
                 over_target: drag.target.clone(),
+                scaled_pad: egui::Vec2::ZERO,
             };
             Some((lift, target.map(crate::compose::item_bounds)))
         });

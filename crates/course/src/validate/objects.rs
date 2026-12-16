@@ -1730,7 +1730,7 @@ pub(super) fn check_object(
     if cx.should_stop() {
         return;
     }
-    check_object_states(course, cx, o);
+    check_object_states(course, cx, o, slide_id);
     if cx.should_stop() {
         return;
     }
@@ -2176,27 +2176,46 @@ fn truncate_for_issue(s: &str, max_chars: usize) -> String {
     }
 }
 
-/// Whether any trigger in the course (slides, layers, masters) sets `object` to `state`.
-/// A state an author drives on purpose with `change_state` is not a misspelling.
-fn state_set_by_trigger(course: &Course, object: &str, state: &str) -> bool {
-    course
-        .slides()
-        .chain(course.masters.iter())
-        .flat_map(|slide| {
+/// Whether any enabled trigger on `slide_id` (its base slide, its layers, or
+/// its master) sets `object` (or an interactive group containing `object`) to
+/// `state`. A state an author drives on purpose with `change_state` is not a
+/// misspelling.
+fn state_set_by_trigger(course: &Course, slide_id: &str, object: &str, state: &str) -> bool {
+    let Some(slide) = course.slide(slide_id) else {
+        return false;
+    };
+    let group_id = slide
+        .interactive_group_of_object(object)
+        .map(|(g, _)| g.id.as_str());
+    slide
+        .triggers
+        .iter()
+        .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
+        .chain(
             slide
-                .triggers
-                .iter()
-                .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
-        })
+                .master
+                .as_deref()
+                .and_then(|mid| course.master(mid))
+                .into_iter()
+                .flat_map(|master| master.triggers.iter()),
+        )
         .any(|t| {
-            matches!(&t.action, Action::ChangeState { object: o, state: st } if o == object && st == state)
+            !t.disabled
+                && matches!(
+                    &t.action,
+                    Action::ChangeState { object: o, state: st }
+                        if (o == object || Some(o.as_str()) == group_id) && st == state
+                )
         })
 }
 
-fn check_state_spelling(cx: &mut Ctx<'_>, course: &Course, object: &str, name: &str) {
-    if state_set_by_trigger(course, object, name) && !name.chars().any(char::is_control) {
-        return;
-    }
+fn check_state_spelling(
+    cx: &mut Ctx<'_>,
+    course: &Course,
+    slide_id: &str,
+    object: &str,
+    name: &str,
+) {
     if crate::is_auto_builtin_state(name)
         || name.eq_ignore_ascii_case("normal")
         || name.eq_ignore_ascii_case("hidden")
@@ -2232,6 +2251,17 @@ fn check_state_spelling(cx: &mut Ctx<'_>, course: &Course, object: &str, name: &
         .filter(|c| !invisible(c))
         .take(crate::MAX_STATE_NAME_CHARS + 1)
         .collect();
+    if name.chars().any(char::is_control) {
+        cx.warn_at("name", "state name contains a control character");
+        return;
+    }
+    if compact.is_empty() && !name.trim().is_empty() {
+        cx.warn_at("name", "state name contains only invisible characters");
+        return;
+    }
+    if state_set_by_trigger(course, slide_id, object, name) {
+        return;
+    }
     if let Some(builtin) = crate::AUTO_BUILTIN_STATES
         .iter()
         .find(|b| compact.eq_ignore_ascii_case(b))
@@ -2250,14 +2280,10 @@ fn check_state_spelling(cx: &mut Ctx<'_>, course: &Course, object: &str, name: &
                 "state name looks like built-in state `{builtin}` but will not be treated as it"
             ),
         );
-    } else if name.chars().any(char::is_control) {
-        cx.warn_at("name", "state name contains a control character");
-    } else if compact.is_empty() && !name.trim().is_empty() {
-        cx.warn_at("name", "state name contains only invisible characters");
     }
 }
 
-fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
+fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object, slide_id: &str) {
     if !cx.skip_warnings && o.states.len() > crate::MAX_STATES_PER_OBJECT {
         cx.warn_at(
             "states",
@@ -2280,7 +2306,7 @@ fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
                         ));
                     }
                     if !cx.skip_warnings {
-                        check_state_spelling(cx, course, &o.id, &s.name);
+                        check_state_spelling(cx, course, slide_id, &o.id, &s.name);
                     }
                     let char_count = s.name.chars().count();
                     if s.name.eq_ignore_ascii_case("normal") {

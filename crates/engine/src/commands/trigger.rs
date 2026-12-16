@@ -23,7 +23,27 @@ pub(super) fn trigger_add(s: &mut Session, p: &Json) -> Result<Json> {
     let list = triggers_mut(slide_mut(s, &sid)?, layer.as_deref())?;
     let at = index.unwrap_or(list.len()).min(list.len());
     list.insert(at, trigger);
-    keep_valid(s, was_valid)?;
+    if was_valid && !s.skip_undo {
+        if let Some(loc) = s.active_single_slide
+            && let Some(slide) = crate::delta::slide_at(&s.course, loc)
+            && let Some(added) = match layer.as_deref() {
+                Some(lid) => slide.layer(lid).and_then(|l| l.triggers.get(at)),
+                None => slide.triggers.get(at),
+            }
+        {
+            let is_master = matches!(loc, crate::delta::SlideLoc::Master(_));
+            if s.course
+                .validate_trigger_errors(slide, layer.as_deref(), added, is_master)
+                .is_none()
+            {
+                s.mark_validated_valid();
+            } else {
+                keep_valid(s, was_valid)?;
+            }
+        } else {
+            keep_valid(s, was_valid)?;
+        }
+    }
     Ok(json!({ "index": at }))
 }
 

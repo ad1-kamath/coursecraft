@@ -133,6 +133,9 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
             for (i, o) in slide.objects.iter().enumerate() {
                 cx.with_index(i, |cx| {
                     check_object(course, cx, o, slide.duration_ms, &slide.id);
+                    if !cx.skip_warnings {
+                        check_connector_glue_targets(cx, slide, o);
+                    }
                     if o.placeholder.is_some() {
                         cx.err_at(
                             "placeholder",
@@ -402,6 +405,40 @@ fn check_slide_layers<'a>(
                         ),
                     );
                 }
+                if layer.hidden_base_objects.len() > crate::MAX_HIDDEN_BASE_OBJECTS {
+                    cx.err_at(
+                        "hidden_base_objects",
+                        format!(
+                            "hidden_base_objects has more than {} entries",
+                            crate::MAX_HIDDEN_BASE_OBJECTS
+                        ),
+                    );
+                } else {
+                    for id in &layer.hidden_base_objects {
+                        if id.trim().is_empty() {
+                            cx.err_at("hidden_base_objects", "hidden_base_objects entry is empty");
+                        } else if id.len() > crate::MAX_HIDDEN_BASE_OBJECT_ID_BYTES {
+                            cx.err_at(
+                                "hidden_base_objects",
+                                format!(
+                                    "hidden_base_objects entry exceeds {} bytes",
+                                    crate::MAX_HIDDEN_BASE_OBJECT_ID_BYTES
+                                ),
+                            );
+                        } else if !cx.skip_warnings && !slide.objects.iter().any(|o| o.id == *id) {
+                            cx.warn_at(
+                                "hidden_base_objects",
+                                format!(
+                                    "hidden_base_objects entry {id:?} does not name a base object on slide {:?}",
+                                    slide.id
+                                ),
+                            );
+                        }
+                        if cx.should_stop() {
+                            break;
+                        }
+                    }
+                }
                 if !cx.skip_warnings && !cx.should_stop() {
                     if let Some(ref id) = layer.dialog_label
                         && !layer.objects.iter().any(|o| o.id == *id)
@@ -425,23 +462,15 @@ fn check_slide_layers<'a>(
                             ),
                         );
                     }
-                    for id in &layer.hidden_base_objects {
-                        if !slide.objects.iter().any(|o| o.id == *id) {
-                            cx.warn_at(
-                                "hidden_base_objects",
-                                format!(
-                                    "hidden_base_objects entry {id:?} does not name a base object on slide {:?}",
-                                    slide.id
-                                ),
-                            );
-                        }
-                    }
                 }
                 if !cx.should_stop() && !layer.objects.is_empty() {
                     cx.with_field("objects", |cx| {
                         for (i, o) in layer.objects.iter().enumerate() {
                             cx.with_index(i, |cx| {
                                 check_object(course, cx, o, layer.duration_ms, &slide.id);
+                                if !cx.skip_warnings {
+                                    check_connector_glue_targets(cx, slide, o);
+                                }
                                 if o.placeholder.is_some() {
                                     cx.err_at(
                                         "placeholder",
@@ -589,7 +618,7 @@ fn check_master_only_events(cx: &mut Ctx<'_>, master: &Slide) {
     }
 }
 
-fn master_label(master: &Slide) -> String {
+pub(super) fn master_label(master: &Slide) -> String {
     if master.title.trim().is_empty() {
         format!("master {:?}", master.id)
     } else {
@@ -772,6 +801,9 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
                 master.duration_ms,
             );
         });
+    }
+    if !cx.should_stop() {
+        check_slide_draggable_objects(cx, master);
     }
     if !cx.should_stop() {
         check_master_only_events(cx, master);
@@ -1172,6 +1204,35 @@ fn check_draggable_object(cx: &mut Ctx<'_>, slide: &Slide, o: &Object) {
             if cx.should_stop() {
                 return;
             }
+        }
+    }
+}
+
+fn check_connector_glue_targets(cx: &mut Ctx<'_>, slide: &Slide, o: &Object) {
+    let ObjectKind::Path { path } = &o.kind else {
+        return;
+    };
+    for (end, glue) in [
+        ("start_glue", &path.start_glue),
+        ("end_glue", &path.end_glue),
+    ] {
+        if let Some(glue) = glue
+            && !glue.object.is_empty()
+            && slide.object(&glue.object).is_none()
+        {
+            cx.with_field("kind", |cx| {
+                cx.with_field("path", |cx| {
+                    cx.with_field(end, |cx| {
+                        cx.warn_at(
+                            "object",
+                            format!(
+                                "glue target {:?} is not on slide {:?}",
+                                glue.object, slide.id
+                            ),
+                        );
+                    });
+                });
+            });
         }
     }
 }

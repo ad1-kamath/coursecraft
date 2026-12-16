@@ -8,6 +8,7 @@ use egui_winit::winit::dpi::PhysicalPosition;
 
 const NORMAL: WindowPrefs = WindowPrefs {
     position: Some([80, 50]),
+    position_physical: true,
     size: [1280, 720],
     maximized: false,
 };
@@ -151,6 +152,7 @@ fn scaled_secondary_screen_can_be_left_of_primary() {
     );
     let saved = WindowPrefs {
         position: Some([-1500, 100]),
+        position_physical: false,
         ..NORMAL
     };
     assert_eq!(

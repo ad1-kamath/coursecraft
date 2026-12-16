@@ -102,9 +102,16 @@ pub fn add_new_layer(editor: &mut Editor) {
     }
 }
 
+fn arm_placement_tool(editor: &mut Editor, tool: PlacementTool) {
+    if editor.ui.inline_edit.is_some() {
+        crate::canvas::commit_inline_edit(editor);
+    }
+    editor.ui.placement_tool = Some(tool);
+}
+
 /// Arm the text box placement tool.
 pub fn insert_text_box(editor: &mut Editor) {
-    editor.ui.placement_tool = Some(PlacementTool::TextBox);
+    arm_placement_tool(editor, PlacementTool::TextBox);
 }
 
 /// Insert a 3x3 table centred on the slide.
@@ -174,7 +181,7 @@ pub fn insert_button(editor: &mut Editor) {
 
 /// Arm the placement tool for a shape kind.
 pub fn insert_shape(editor: &mut Editor, kind: ShapeKind) {
-    editor.ui.placement_tool = Some(PlacementTool::Shape(kind));
+    arm_placement_tool(editor, PlacementTool::Shape(kind));
     editor.ui.draw = None;
 }
 
@@ -266,7 +273,7 @@ pub fn insert_spotlight_shape(editor: &mut Editor, kind: ShapeKind) {
 
 /// Arm a drawing tool.
 pub fn insert_draw(editor: &mut Editor, tool: DrawTool) {
-    editor.ui.placement_tool = Some(PlacementTool::Draw(tool));
+    arm_placement_tool(editor, PlacementTool::Draw(tool));
     editor.ui.placement_drag = None;
     editor.ui.draw = None;
     editor.ui.path_edit = None;

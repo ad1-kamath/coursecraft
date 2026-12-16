@@ -2,6 +2,50 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+- **Click outside:**
+  - Closing a dialog layer or `prevent_base_clicks` layer no longer fires `click_outside` on base-layer objects underneath.
+  - Clicking checkboxes, sliders, dials, radio groups, sequence/matching/word-bank controls now counts as clicking outside other objects on the slide.
+  - Clicking one member of an interactive group no longer fires `click_outside` on sibling members of the same group.
+- **Hover restore:**
+  - Nested or overlapping hover-restore triggers targeting the same object now restore all the way back to its original pre-hover state.
+  - Pending hover restores still run if the hovered object becomes disabled, blocked, or covered by a zoom, video window, or dialog modal (including under keyboard focus).
+- **Double-click:**
+  - A double-click no longer leaks onto the destination slide when its first click action jumps to another slide, changes lightbox, or exits.
+  - Clicking a marker, text link, input, or question control breaks any in-progress double-click pair, and the 500 ms window is measured without whole-millisecond rounding.
+- **Layer copy and paste:**
+  - Duplicating or pasting a layer keeps external drag-and-drop targets (flagging missing targets on cross-slide paste) while remapping internal references, and validation reports a warning when a course file contains a connector glued to a missing object.
+  - Pasting a layer still rejects invalid payloads (such as unsafe URLs, oversized scripts, or bad colours) even if the course already has validation errors, and only genuine missing slide-local references count toward `missing_triggers`.
+  - Pasting a layer onto a different slide clears `hidden_base_objects` so base-slide objects on the target slide are not hidden by accident, and same-slide paste deduplicates the list; validation also enforces the 500-entry and 4096-byte caps.
+- **Hidden base objects and layer settings:**
+  - Drag-and-drop questions no longer accept drops onto base-slide targets hidden by a visible layer, and keyboard drag cycling skips hidden targets.
+  - `Player::base_object_hidden` now returns `true` only for actual base-slide objects rather than layer objects or unknown IDs.
+  - Multi-layer Layer Settings now reports "Pause the base timeline" and "Block clicks on the base layer" as mixed when a Dialog layer and a Standard layer are selected together.
+- **Triggers panel:**
+  - The inline state picker for `ChangeState` and `StateIs` now lists only states defined on the target object (plus `normal` and `hidden`), and switching objects resets an undefined state to `normal`.
+  - Double-click and Click outside triggers now have an inline-editable object token in the Triggers list.
+  - Multi-select Move Up and Move Down now reorder relative to visible neighbours in filtered and Group-by-event views.
+  - Pasting triggers onto selected objects skips targets that do not fit the event (such as non-draggable shapes for `DroppedOn` or non-markers for `MarkerOpened`/`MarkerClosed`), and course validation warns on unfit event targets.
+  - Single-trigger validation makes pasting triggers onto many selected objects linear instead of quadratic.
+  - `Ctrl+V` now pastes copied triggers while editing in Master View.
+- **Editor and properties:**
+  - Resizing an object below 1 px and back no longer inflates its state frames.
+  - `Ctrl+T` and `Ctrl+J` are now blocked while Find, Check Spelling, History, Validation, Error History, or Interaction Gallery windows are open, and `Ctrl+Shift+T`/`Ctrl+Shift+J` (or Alt variants) no longer trigger `Ctrl+T`/`Ctrl+J`.
+  - Typing a valid hex colour into a Colour or Outline field and clicking another object on the canvas now commits the colour change.
+  - Typing a hex colour into an empty shape's text Colour field now updates its default text colour, and `Ctrl+T` in Edit-State Mode starts typing in the newly added extra text.
+- **Desktop window:**
+  - Window placement now saves physical pixel coordinates so reopening across mixed-DPI monitors restores on the same display regardless of monitor order.
+  - Zoomed/maximized window state on macOS is now read directly from the OS window so zoomed and unzoomed transitions save and restore accurately.
+- **Runtime and focus:**
+  - Freeform drag-and-drop now hit-tests targets using their visible state-scaled bounds, clamps state-scaled draggables inside the slide, and snaps to the target's resting centre after `drag_over` clears.
+  - Learner-paused ticks with an open dialog layer no longer advance `TimeSpentMs` or start held base-layer autostart timers.
+  - Jumping from a lightbox to its own base slide now resets keyboard focus to the first item instead of restoring the pre-lightbox focus target.
+- **Validation:**
+  - Slide masters now run draggable-object validation so self-targeting or missing drop targets on a master produce the expected diagnostics.
+  - Look-alike state-name warnings are now suppressed only by enabled `change_state` triggers on the same slide, its layers, or its master (including question-bank slides), while invisible-only state names always warn.
+
 ## 0.15.0
 
 A release about triggers and layers, plus a large round of fixes. Copying, reordering and editing triggers is quicker, layers can move between slides, and every bug from a deliberate attempt to break 0.14.0 is fixed. Built in two milestones (M94 and M95) from the beginner-tutorial gaps, plus the fixes.

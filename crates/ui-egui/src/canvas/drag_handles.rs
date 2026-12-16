@@ -870,7 +870,20 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
             && let Some(id) = res.get("id").and_then(serde_json::Value::as_str)
             && let Some(active) = editor.ui.editing_state.as_mut()
         {
-            active.selected_extra = Some(id.to_owned());
+            let extra_id = id.to_owned();
+            let slide_id = active.slide_id.clone();
+            let object_id = active.object_id.clone();
+            let state_name = active.state_name.clone();
+            active.selected_extra = Some(extra_id.clone());
+            if matches!(tool, PlacementTool::TextBox) {
+                super::inline_edit::start_extra_inline_edit(
+                    editor,
+                    &slide_id,
+                    &object_id,
+                    &state_name,
+                    &extra_id,
+                );
+            }
         }
         return;
     }

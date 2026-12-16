@@ -47,6 +47,7 @@ impl Player<'_> {
             slide: start,
             draw_seed: old.draw_seed,
             epoch: old.epoch,
+            slide_entry_seq: old.slide_entry_seq,
             variables: self
                 .course
                 .variables
@@ -62,6 +63,7 @@ impl Player<'_> {
         };
         self.entered = false;
         self.hover_restores.clear();
+        self.suppress_next_double_click = None;
         q.clear();
         // 4. Enter the start slide as at launch.
         self.enter_slide_inner(start, false, q, out);

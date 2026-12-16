@@ -869,7 +869,16 @@ impl Session {
 
             self.skip_undo = false;
             self.validated_in_cmd = false;
-            self.active_single_slide = Self::scoped_slide_for(cmd, loc);
+            self.active_single_slide = Self::scoped_slide_for(cmd, loc).or_else(|| {
+                #[cfg(test)]
+                {
+                    (cmd.id == "trigger.add" && !FORCE_FULL_VALIDATION.get()).then_some(loc)
+                }
+                #[cfg(not(test))]
+                {
+                    (cmd.id == "trigger.add").then_some(loc)
+                }
+            });
             let outcome = (cmd.run)(self, params);
             self.active_single_slide = None;
             let skip_undo = std::mem::take(&mut self.skip_undo);
@@ -1206,6 +1215,10 @@ mod m96_regroup_tests;
 mod m96_states_tests;
 #[cfg(test)]
 mod m97_dialog_commands_tests;
+#[cfg(test)]
+mod m98_layers_paste_tests;
+#[cfg(test)]
+mod m98_triggers_batch_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

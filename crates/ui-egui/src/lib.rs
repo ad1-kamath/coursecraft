@@ -467,6 +467,12 @@ mod m97_dialog_preview_tests;
 #[cfg(test)]
 mod m97_slider_editor_tests;
 #[cfg(test)]
+mod m98_editor_fixes_tests;
+#[cfg(test)]
+mod m98_layers_ui_tests;
+#[cfg(test)]
+mod m98_triggers_panel_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod motion_timeline_tests;
@@ -5586,6 +5592,7 @@ impl Editor {
             ui.ctx().copy_text(text);
         }
 
+        properties::flush_pending_color_draft_commit(self, ui.ctx());
         self.check_revision();
 
         if !self.timeline_playback.slide_id().is_empty()

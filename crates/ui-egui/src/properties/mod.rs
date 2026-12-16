@@ -159,6 +159,16 @@ pub struct RememberedFill {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct PendingColorDraftCommit {
+    pub salt: &'static str,
+    pub source: egui::Id,
+    pub widget_id: egui::Id,
+    pub pass: u64,
+    pub cmd: &'static str,
+    pub params: Json,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct PropertiesState {
     pub last_synced_revision: u64,
     pub last_synced_selection: crate::Selection,
@@ -466,6 +476,7 @@ pub struct PropertiesState {
     /// The transition's options, in their entrance-effect form (`TransitionEffect::as_effect`).
     pub slide_transition_fx: AnimEffect,
     pub slide_transition_duration_ms: u32,
+    pub pending_color_draft_commit: Option<PendingColorDraftCommit>,
 }
 
 impl Default for PropertiesState {
@@ -712,6 +723,7 @@ impl Default for PropertiesState {
             slide_transition_fx: AnimEffect::default(),
             slide_transition_duration_ms: 500,
             remembered_fills: std::collections::HashMap::new(),
+            pending_color_draft_commit: None,
         }
     }
 }
@@ -1969,15 +1981,23 @@ pub(crate) fn show_color_field(
     (resp, is_valid)
 }
 
+pub(super) struct ColorDraftOutcome {
+    pub(super) response: Response,
+    pub(super) committed: Option<String>,
+    pub(super) source: egui::Id,
+    pub(super) draft: String,
+    pub(super) valid: bool,
+}
+
 /// Keep a draft for rows whose effective colour is computed every frame.
 /// A gap between draws also ends the edit (e.g. deselect then reselect).
-fn show_color_draft(
+pub(super) fn show_color_draft(
     ui: &mut Ui,
     label: &str,
     model: &str,
     salt: &'static str,
     scope: egui::Id,
-) -> (Response, Option<String>) {
+) -> ColorDraftOutcome {
     let id = egui::Id::unique(("color_draft", salt));
     let source = scope.with(model);
     let pass = ui.ctx().cumulative_pass_nr();
@@ -1988,8 +2008,87 @@ fn show_color_draft(
     let (response, valid) = show_color_field(ui, label, &mut draft, salt);
     let committed = (is_committed(&response, ui) && valid && draft.trim() != model)
         .then(|| draft.trim().to_owned());
-    ui.data_mut(|d| d.insert_temp(id, (source, pass, draft)));
-    (response, committed)
+    ui.data_mut(|d| d.insert_temp(id, (source, pass, draft.clone())));
+    ColorDraftOutcome {
+        response,
+        committed,
+        source,
+        draft,
+        valid,
+    }
+}
+
+pub(super) fn sync_pending_color_draft(
+    props: &mut PropertiesState,
+    ui: &Ui,
+    salt: &'static str,
+    outcome: &ColorDraftOutcome,
+    model: &str,
+    build_action: impl FnOnce(String) -> (&'static str, Json),
+) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    if outcome.committed.is_none()
+        && !escape
+        && outcome.response.has_focus()
+        && outcome.valid
+        && outcome.draft.trim() != model
+    {
+        let (cmd, params) = build_action(outcome.draft.trim().to_owned());
+        props.pending_color_draft_commit = Some(PendingColorDraftCommit {
+            salt,
+            source: outcome.source,
+            widget_id: outcome.response.id,
+            pass,
+            cmd,
+            params,
+        });
+    } else if props
+        .pending_color_draft_commit
+        .as_ref()
+        .is_some_and(|p| p.salt == salt && p.source == outcome.source)
+    {
+        props.pending_color_draft_commit = None;
+    }
+}
+
+pub(super) fn route_pending_color_draft(
+    props: &mut PropertiesState,
+    pass: u64,
+    salt: &'static str,
+    route_fn: impl FnOnce((&'static str, Json)) -> (&'static str, Json),
+) {
+    if let Some(pending) = props.pending_color_draft_commit.as_mut()
+        && pending.pass == pass
+        && pending.salt == salt
+    {
+        let params = std::mem::replace(&mut pending.params, Json::Null);
+        let (cmd, routed_params) = route_fn((pending.cmd, params));
+        pending.cmd = cmd;
+        pending.params = routed_params;
+    }
+}
+
+pub(crate) fn flush_pending_color_draft_commit(editor: &mut Editor, ctx: &egui::Context) {
+    let current_pass = ctx.cumulative_pass_nr();
+    let should_commit = editor
+        .ui
+        .properties
+        .pending_color_draft_commit
+        .as_ref()
+        .is_some_and(|p| p.pass < current_pass || !ctx.memory(|m| m.has_focus(p.widget_id)));
+    if !should_commit {
+        return;
+    }
+    let Some(pending) = editor.ui.properties.pending_color_draft_commit.take() else {
+        return;
+    };
+    let draft_id = egui::Id::unique(("color_draft", pending.salt));
+    ctx.data_mut(|d| {
+        d.remove::<(egui::Id, u64, String)>(draft_id);
+    });
+    let _ = editor.run(pending.cmd, pending.params);
+    ctx.request_repaint();
 }
 
 /// A colour as the hex the course stores: `#RRGGBB`, or `#RRGGBBAA` when it is
@@ -5418,6 +5517,15 @@ fn show_object_properties(
                     None => action,
                 });
             }
+            if let Some(ctx) = state_ctx_ref {
+                let view = state_text_view(ctx, style, runs, paragraphs, text);
+                route_pending_color_draft(
+                    props,
+                    ui.ctx().cumulative_pass_nr(),
+                    "prop_run_color",
+                    |action| route_text_set_to_state(action, ctx, &view),
+                );
+            }
             if let Some((wid, cmd)) = preview {
                 let routed = match state_ctx_ref {
                     Some(ctx) => {
@@ -5457,6 +5565,11 @@ fn show_object_properties(
                                 join: coursecraft_course::LineJoin::Miter,
                                 miter_limit: None,
                             });
+                    let scope = egui::Id::unique((
+                        &slide.id,
+                        &obj.id,
+                        state_ctx_ref.map(|ctx| ctx.state_name),
+                    ));
                     if has_border {
                         // The outline comes from the document every frame: edit a buffer and
                         // commit once, so a drag or a typed number is one undo step.
@@ -5492,17 +5605,52 @@ fn show_object_properties(
                             cur.width = width;
                             changed = true;
                         }
-                        let scope = egui::Id::unique((
-                            &slide.id,
-                            &obj.id,
-                            state_ctx_ref.map(|ctx| ctx.state_name),
-                        ));
-                        let (_, color) =
-                            show_color_draft(ui, "", &cur.color.0, "prop_text_border_color", scope);
-                        if let Some(hex) = color {
+                        let border_model = cur.color.0.clone();
+                        let outcome = show_color_draft(
+                            ui,
+                            "",
+                            &border_model,
+                            "prop_text_border_color",
+                            scope,
+                        );
+                        sync_pending_color_draft(
+                            props,
+                            ui,
+                            "prop_text_border_color",
+                            &outcome,
+                            &border_model,
+                            |hex| {
+                                let mut next = cur.clone();
+                                next.color = coursecraft_course::Color(hex);
+                                if let Some(ctx) = state_ctx_ref {
+                                    patch_state_action(ctx, serde_json::json!({ "outline": next }))
+                                } else {
+                                    let mut kind =
+                                        serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
+                                    kind["outline"] =
+                                        serde_json::to_value(&next).unwrap_or(Json::Null);
+                                    (
+                                        "object.update",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "kind": kind,
+                                        }),
+                                    )
+                                }
+                            },
+                        );
+                        if let Some(hex) = outcome.committed {
                             cur.color = coursecraft_course::Color(hex);
                             changed = true;
                         }
+                    } else if changed
+                        && props.pending_color_draft_commit.as_ref().is_some_and(|p| {
+                            p.salt == "prop_text_border_color"
+                                && p.source == scope.with(&cur.color.0)
+                        })
+                    {
+                        props.pending_color_draft_commit = None;
                     }
                     if changed {
                         if let Some(ctx) = state_ctx_ref {
@@ -5851,6 +5999,16 @@ fn show_object_properties(
                         }
                         None => action,
                     });
+                }
+                if let Some(ctx) = state_ctx_ref {
+                    let base_paras = text.as_ref().map_or(&[][..], |t| &t.paragraphs[..]);
+                    let view = state_text_view(ctx, base_style, base_runs, base_paras, base_text);
+                    route_pending_color_draft(
+                        props,
+                        ui.ctx().cumulative_pass_nr(),
+                        "prop_run_color",
+                        |action| route_text_set_to_state(action, ctx, &view),
+                    );
                 }
                 if let Some((wid, cmd)) = preview {
                     let routed = match state_ctx_ref {

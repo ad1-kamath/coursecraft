@@ -447,22 +447,20 @@ struct LastClick {
     object: String,
     x: f32,
     y: f32,
-    time_ms: u64,
+    time_ns: u128,
 }
 
 impl DoubleClickTracker {
-    /// Record a primary click on `object` at slide coordinates `(x, y)` and
-    /// `time_ms`. Returns `true` when it completes a double-click within
-    /// [`DOUBLE_CLICK_MS`] and [`DOUBLE_CLICK_MAX_DISTANCE_PX`].
-    pub fn record_click(&mut self, object: &str, x: f32, y: f32, time_ms: u64) -> bool {
+    fn record_click_ns(&mut self, object: &str, x: f32, y: f32, time_ns: u128) -> bool {
         if !x.is_finite() || !y.is_finite() {
             self.last = None;
             return false;
         }
+        let window_ns = u128::from(DOUBLE_CLICK_MS) * 1_000_000;
         if let Some(prev) = &self.last
             && prev.object == object
-            && time_ms >= prev.time_ms
-            && time_ms - prev.time_ms <= DOUBLE_CLICK_MS
+            && time_ns >= prev.time_ns
+            && time_ns - prev.time_ns <= window_ns
             && (x - prev.x).hypot(y - prev.y) <= DOUBLE_CLICK_MAX_DISTANCE_PX
         {
             self.last = None;
@@ -472,9 +470,34 @@ impl DoubleClickTracker {
             object: object.to_owned(),
             x,
             y,
-            time_ms,
+            time_ns,
         });
         false
+    }
+
+    /// Record a primary click on `object` at slide coordinates `(x, y)` and
+    /// `time_ms`. Returns `true` when it completes a double-click within
+    /// [`DOUBLE_CLICK_MS`] and [`DOUBLE_CLICK_MAX_DISTANCE_PX`].
+    pub fn record_click(&mut self, object: &str, x: f32, y: f32, time_ms: u64) -> bool {
+        self.record_click_ns(object, x, y, u128::from(time_ms) * 1_000_000)
+    }
+
+    /// Record a primary click on `object` at slide coordinates `(x, y)` and
+    /// `time_s` (seconds). Returns `true` when it completes a double-click
+    /// within [`DOUBLE_CLICK_MS`] and [`DOUBLE_CLICK_MAX_DISTANCE_PX`].
+    pub fn record_click_secs(&mut self, object: &str, x: f32, y: f32, time_s: f64) -> bool {
+        if !time_s.is_finite() || time_s < 0.0 {
+            self.last = None;
+            return false;
+        }
+        let ns_f64 = (time_s * 1_000_000_000.0).round();
+        if !ns_f64.is_finite() || ns_f64 < 0.0 || ns_f64 > (u128::MAX as f64) {
+            self.last = None;
+            return false;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let time_ns = ns_f64 as u128;
+        self.record_click_ns(object, x, y, time_ns)
     }
 
     /// Clear any stored first click.
@@ -1006,6 +1029,9 @@ pub struct Lightbox {
     pub slide: usize,
     /// Play-order index of the slide underneath.
     pub base_slide: usize,
+    /// Base slide entry sequence number, saved while the lightbox is open.
+    #[serde(default)]
+    pub base_slide_entry_seq: u64,
     /// Base slide clock and layers, saved while the lightbox is open.
     pub base: Clock,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1156,6 +1182,9 @@ pub struct PlayerState {
     pub reviewing_from: Option<String>,
     /// Bumped on every slide entry; queued events from an older slide are dropped.
     pub epoch: u64,
+    /// Bumped on every base slide entry (restored when a lightbox closes).
+    #[serde(default)]
+    pub slide_entry_seq: u64,
     pub base: Clock,
     /// Visible layers, bottom to top.
     pub visible_layers: Vec<String>,
@@ -1452,6 +1481,10 @@ pub struct Player<'c> {
     /// Pending state restores for `HoverStart { restore_on_end: true }` triggers,
     /// keyed by the hovered object/group id. Cleared on slide change and restart.
     hover_restores: BTreeMap<String, Vec<HoverRestore>>,
+    /// Suppresses the immediately following `Input::DoubleClick` for this object
+    /// when its preceding `Input::Click` in the same frame triggered a slide jump,
+    /// lightbox transition, or course exit.
+    suppress_next_double_click: Option<String>,
 }
 
 impl<'c> Player<'c> {
@@ -1571,6 +1604,7 @@ impl<'c> Player<'c> {
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
             hover_restores: BTreeMap::new(),
+            suppress_next_double_click: None,
         };
         p.refresh_slide_cache();
         Ok(p)
@@ -1603,6 +1637,7 @@ impl<'c> Player<'c> {
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
             hover_restores: BTreeMap::new(),
+            suppress_next_double_click: None,
         };
         p.refresh_slide_cache();
         p
@@ -1736,6 +1771,7 @@ impl<'c> Player<'c> {
             actions_left: MAX_ACTIONS_PER_INPUT,
             actions_warned: false,
             hover_restores: BTreeMap::new(),
+            suppress_next_double_click: None,
         };
         // Saved states can list visible layers in a different order. Put them back
         // into `slide.layers` order (back to front), dropping nothing.
@@ -1801,6 +1837,13 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn state(&self) -> &PlayerState {
         &self.st
+    }
+
+    /// Monotonic counter bumped on every base slide entry (and restored when a
+    /// lightbox closes onto its base slide).
+    #[must_use]
+    pub fn slide_entry_seq(&self) -> u64 {
+        self.st.slide_entry_seq
     }
 
     /// Consume the player and return its owned [`PlayerState`].
@@ -2827,6 +2870,9 @@ impl<'c> Player<'c> {
         let Some(slide) = self.current_slide() else {
             return false;
         };
+        if !slide.objects.iter().any(|o| o.id == object_id) {
+            return false;
+        }
         self.st.visible_layers.iter().any(|id| {
             slide
                 .layer(id)
@@ -3319,6 +3365,22 @@ impl<'c> Player<'c> {
             .unwrap_or((0.0, 0.0))
     }
 
+    /// Effective state `scale` of `object`, clamped to the course model range.
+    pub(crate) fn effective_object_state_scale(&self, object: &coursecraft_course::Object) -> f32 {
+        let state = self
+            .object_state(&object.id)
+            .unwrap_or_else(|| object.start_state());
+        if state == "normal" {
+            return 1.0;
+        }
+        object
+            .states
+            .iter()
+            .find(|s| s.name == state)
+            .and_then(|s| s.scale)
+            .map_or(1.0, coursecraft_course::clamp_state_scale)
+    }
+
     /// Effective frame of `object` in slide coordinates, accounting for any active
     /// `StateDef.frame` override.
     pub(crate) fn effective_object_frame(
@@ -3329,6 +3391,37 @@ impl<'c> Player<'c> {
             .object_state(&object.id)
             .unwrap_or_else(|| object.start_state());
         object.resolved_frame(state)
+    }
+
+    /// Return the current visible bounding rectangle of `object_id` in slide coordinates,
+    /// taking into account its resolved state frame, state `scale`, motion paths, and drag offset.
+    ///
+    /// Returns `None` if the object is not on the current slide, or if it is currently hidden.
+    #[must_use]
+    pub fn object_scaled_bounds(&self, object_id: &str) -> Option<coursecraft_course::Rect> {
+        let slide = self.current_slide()?;
+        let (obj, _layer) = slide.object(object_id)?;
+        let bounds = self.object_current_bounds(object_id)?;
+        let scale = self.effective_object_state_scale(obj);
+        if (scale - 1.0).abs() <= f32::EPSILON {
+            return Some(bounds);
+        }
+        let cx = bounds.x + bounds.w * 0.5;
+        let cy = bounds.y + bounds.h * 0.5;
+        let w = bounds.w * scale;
+        let h = bounds.h * scale;
+        let x = cx - w * 0.5;
+        let y = cy - h * 0.5;
+        if !cx.is_finite()
+            || !cy.is_finite()
+            || !w.is_finite()
+            || !h.is_finite()
+            || !x.is_finite()
+            || !y.is_finite()
+        {
+            return Some(bounds);
+        }
+        Some(coursecraft_course::Rect { x, y, w, h })
     }
 
     /// Return the current bounding rectangle of `object_id` in slide coordinates,
@@ -3374,7 +3467,7 @@ impl<'c> Player<'c> {
             if target == object_id {
                 continue;
             }
-            let Some(target_bounds) = self.object_current_bounds(target) else {
+            let Some(target_bounds) = self.object_scaled_bounds(target) else {
                 continue;
             };
             if centre_x >= target_bounds.x
@@ -3753,6 +3846,12 @@ mod m96_drag_over_tests;
 mod m96_tests;
 #[cfg(test)]
 mod m97_dialog_layer_tests;
+#[cfg(test)]
+mod m98_events_tests;
+#[cfg(test)]
+mod m98_hidden_base_tests;
+#[cfg(test)]
+mod m98_runtime_fixes_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

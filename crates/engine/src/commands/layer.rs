@@ -3,15 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Action, Condition, Course, Event, Layer, LayerPresentation, RevisitMode, SeekMode, Slide,
-    TimelineTarget, Trigger, ValueSource,
+    Action, Condition, Course, Event, Layer, LayerPresentation, MAX_HIDDEN_BASE_OBJECTS, Object,
+    ObjectKind, RevisitMode, SeekMode, Slide, TimelineTarget, Trigger, ValueSource,
 };
 use serde_json::{Value as Json, json};
 
 use super::{
     MAX_DURATION_MS, all_former_group_ids, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid,
-    kind_prefix, layer_mut, obj, opt, remap_object_glues, remap_trigger, req, slide_mut, text,
-    validate_id,
+    kind_prefix, layer_mut, obj, opt, remap_trigger, req, slide_mut, text, validate_id,
 };
 use crate::{EngineError, Result, Session};
 
@@ -103,21 +102,13 @@ pub(super) fn layer_update(s: &mut Session, p: &Json) -> Result<Json> {
     let dialog_description = optional_nullable_id(C, map, "dialog_description")?;
 
     let hidden_base_objects = if let Some(ids) = hidden_base_objects {
-        if ids.len() > 500 {
-            return Err(bad(C, "hidden_base_objects has more than 500 entries"));
+        if ids.len() > MAX_HIDDEN_BASE_OBJECTS {
+            return Err(bad(
+                C,
+                format!("hidden_base_objects has more than {MAX_HIDDEN_BASE_OBJECTS} entries"),
+            ));
         }
-        let mut seen = BTreeSet::new();
-        let mut deduped = Vec::with_capacity(ids.len());
-        for id in ids {
-            let id = text(C, id, "hidden_base_objects")?;
-            if id.trim().is_empty() {
-                return Err(bad(C, "hidden_base_objects entry is empty"));
-            }
-            if seen.insert(id.clone()) {
-                deduped.push(id);
-            }
-        }
-        Some(deduped)
+        Some(dedupe_hidden_base_objects(C, ids, "hidden_base_objects")?)
     } else {
         None
     };
@@ -379,7 +370,7 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         )
     };
 
-    remap_object_glues(&mut copy.objects, &copied_map);
+    remap_layer_object_refs(&mut copy.objects, &copied_map);
     let mut kept = Vec::with_capacity(copy.triggers.len());
     for mut trigger in std::mem::take(&mut copy.triggers) {
         if remap_trigger(
@@ -422,7 +413,7 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let mut copy: Layer = req(C, p, "layer")?;
-    let _source_slide: Option<String> = opt(C, p, "source_slide")?;
+    let source_slide: Option<String> = opt(C, p, "source_slide")?;
 
     if s.course.master(&sid).is_some() {
         return Err(bad(C, "a master has no layers"));
@@ -436,7 +427,7 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
         || copy.triggers.len() > 1000
         || copy.groups.len() > 500
         || copy.cue_points.len() > 500
-        || copy.hidden_base_objects.len() > 500
+        || copy.hidden_base_objects.len() > MAX_HIDDEN_BASE_OBJECTS
     {
         return Err(bad(C, "clipboard payload is too large"));
     }
@@ -444,11 +435,16 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
     if copy.name.trim().is_empty() {
         return Err(bad(C, "layer.name is empty"));
     }
-    for id in &copy.hidden_base_objects {
-        let id = text(C, id.clone(), "layer.hidden_base_objects")?;
-        if id.trim().is_empty() {
-            return Err(bad(C, "layer.hidden_base_objects entry is empty"));
-        }
+    copy.hidden_base_objects = dedupe_hidden_base_objects(
+        C,
+        std::mem::take(&mut copy.hidden_base_objects),
+        "layer.hidden_base_objects",
+    )?;
+    if source_slide
+        .as_deref()
+        .is_some_and(|src| src != sid.as_str())
+    {
+        copy.hidden_base_objects.clear();
     }
     if copy.duration_ms > MAX_DURATION_MS {
         return Err(bad(C, "duration_ms exceeds maximum"));
@@ -545,7 +541,7 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
     };
 
     let _ = &group_map;
-    remap_object_glues(&mut copy.objects, &copied_map);
+    remap_layer_object_refs(&mut copy.objects, &copied_map);
     let old_layer_id = copy.id.clone();
     for trigger in &mut copy.triggers {
         remap_pasted_layer_trigger(trigger, &internal_objects, &old_layer_id, &new_layer_id);
@@ -593,6 +589,59 @@ fn slide_path_prefix(course: &Course, slide_id: &str) -> Option<String> {
                     .map(|si| format!("/banks/{bi}/slides/{si}"))
             })
         })
+        .or_else(|| {
+            course
+                .feedback_layouts
+                .as_ref()
+                .filter(|s| s.id == slide_id)
+                .map(|_| "/feedback_layouts".to_owned())
+        })
+}
+
+fn dedupe_hidden_base_objects(cmd: &str, ids: Vec<String>, field: &str) -> Result<Vec<String>> {
+    let mut seen = BTreeSet::new();
+    let mut deduped = Vec::with_capacity(ids.len());
+    for id in ids {
+        let id = text(cmd, id, field)?;
+        if id.trim().is_empty() {
+            return Err(bad(cmd, format!("{field} entry is empty")));
+        }
+        if seen.insert(id.clone()) {
+            deduped.push(id);
+        }
+    }
+    Ok(deduped)
+}
+
+/// Remap internal object references (`start_glue`, `end_glue`, `panel`, `drag.targets`)
+/// for objects on a duplicated or pasted layer while keeping external references
+/// (such as drag targets pointing to base-slide or missing cross-slide objects) intact.
+/// Post-command connector re-routing still enforces the same-owner glue rule.
+fn remap_layer_object_refs(objects: &mut [Object], copied_map: &BTreeMap<String, String>) {
+    for object in objects {
+        if let ObjectKind::Path { path } = &mut object.kind {
+            for glue in [&mut path.start_glue, &mut path.end_glue]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(new_id) = copied_map.get(&glue.object) {
+                    glue.object = new_id.clone();
+                }
+            }
+        }
+        if let Some(panel) = object.panel.as_deref()
+            && let Some(new_id) = copied_map.get(panel)
+        {
+            object.panel = Some(new_id.clone());
+        }
+        if let Some(drag) = object.drag.as_mut() {
+            for id in &mut drag.targets {
+                if let Some(new_id) = copied_map.get(id.as_str()) {
+                    *id = new_id.clone();
+                }
+            }
+        }
+    }
 }
 
 fn validate_pasted_layer(
@@ -601,21 +650,38 @@ fn validate_pasted_layer(
     layer_index: usize,
     was_valid: bool,
 ) -> Result<usize> {
-    let trigger_prefix = slide_path_prefix(&s.course, slide_id)
-        .map(|slide_prefix| format!("{slide_prefix}/layers/{layer_index}/triggers/"));
+    let layer_prefix = slide_path_prefix(&s.course, slide_id)
+        .map(|slide_prefix| format!("{slide_prefix}/layers/{layer_index}"));
+    let layer_subprefix = layer_prefix.as_deref().map(|p| format!("{p}/"));
+    let trigger_prefix = layer_prefix.as_deref().map(|p| format!("{p}/triggers/"));
+    let objects_prefix = layer_prefix.as_deref().map(|p| format!("{p}/objects/"));
     let mut bad_indices = BTreeSet::new();
+    let mut has_missing_refs = false;
     for issue in s.course.validate() {
         if issue.severity != coursecraft_course::Severity::Error {
             continue;
         }
-        if let Some(prefix) = &trigger_prefix
+        let is_missing_ref = coursecraft_course::is_missing_slide_reference_issue(&issue);
+        if is_missing_ref
+            && let Some(prefix) = &trigger_prefix
             && let Some(rest) = issue.path.strip_prefix(prefix)
             && let Some(seg) = rest.split('/').next()
             && !seg.is_empty()
             && seg.bytes().all(|b| b.is_ascii_digit())
         {
             bad_indices.insert(seg.to_owned());
-        } else if was_valid {
+        } else if is_missing_ref
+            && let Some(prefix) = &objects_prefix
+            && issue.path.starts_with(prefix)
+            && issue.path.contains("/drag/targets/")
+        {
+            has_missing_refs = true;
+        } else if was_valid
+            || layer_prefix.as_deref() == Some(issue.path.as_str())
+            || layer_subprefix
+                .as_deref()
+                .is_some_and(|p| issue.path.starts_with(p))
+        {
             return Err(EngineError::Invalid(format!(
                 "{} ({})",
                 issue.message, issue.path
@@ -623,7 +689,7 @@ fn validate_pasted_layer(
         }
     }
     let missing_triggers = bad_indices.len();
-    if was_valid && missing_triggers == 0 {
+    if was_valid && missing_triggers == 0 && !has_missing_refs {
         s.mark_validated_valid();
     }
     Ok(missing_triggers)

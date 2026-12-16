@@ -930,7 +930,13 @@ fn open_targets(player: &Player<'_>) -> Vec<String> {
         .current_slide()
         .and_then(|s| s.question.as_ref())
         .filter(|q| q.kind == QuestionKind::DragDrop)
-        .map(|q| q.drop_targets.clone())
+        .map(|q| {
+            q.drop_targets
+                .iter()
+                .filter(|id| player.object_is_live(id))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -981,6 +987,10 @@ pub struct FocusManager {
     /// The slide id that was active when the lightbox opened, so a jump out of
     /// the lightbox does not restore the old slide's dialog return stack.
     lightbox_base_slide: Option<String>,
+    /// Slide entry sequence of the previous rebuild, and of the lightbox's base
+    /// slide, so jumping from a lightbox to its own base slide resets focus.
+    prev_slide_entry_seq: u64,
+    lightbox_base_entry_seq: Option<u64>,
     /// An opener remembered between the frame that saw a new dialog and the
     /// next rebuild.
     pending_dialog_opener: Option<(String, FocusTarget)>,
@@ -1732,7 +1742,6 @@ impl FocusManager {
             self.auto_first = false;
             self.drag = None;
             self.hotspot_cursor = None;
-            self.hovered = None;
         } else if zoom_closed {
             let restored = self
                 .zoom_return
@@ -1750,7 +1759,6 @@ impl FocusManager {
             self.auto_first = false;
             self.drag = None;
             self.hotspot_cursor = None;
-            self.hovered = None;
         } else if video_window_closed {
             let restored = self
                 .video_window_return
@@ -1764,6 +1772,7 @@ impl FocusManager {
             self.hovered = None;
         } else if lightbox_opened {
             self.lightbox_base_slide = self.prev_slide.clone();
+            self.lightbox_base_entry_seq = Some(self.prev_slide_entry_seq);
             self.lightbox_dialog_returns = std::mem::take(&mut self.dialog_returns);
             self.pending_dialog_opener = None;
             self.lightbox_return = self.lightbox_return.take().or_else(|| self.focused.clone());
@@ -1775,7 +1784,8 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_closed {
-            let same_base = self.lightbox_base_slide.take() == slide_id;
+            let same_base = self.lightbox_base_slide.take() == slide_id
+                && self.lightbox_base_entry_seq.take() == Some(player.slide_entry_seq());
             self.pending_dialog_opener = None;
             if same_base {
                 self.dialog_returns = std::mem::take(&mut self.lightbox_dialog_returns);
@@ -1804,6 +1814,7 @@ impl FocusManager {
             if !lightbox {
                 self.lightbox_dialog_returns.clear();
                 self.lightbox_base_slide = None;
+                self.lightbox_base_entry_seq = None;
             }
             self.pending_dialog_opener = None;
             self.focused = new_list.first().cloned();
@@ -1850,7 +1861,6 @@ impl FocusManager {
             self.word_bank_pick = None;
             self.word_bank_blank = None;
             self.hotspot_cursor = None;
-            self.hovered = None;
         } else if drawer_changed {
             self.auto_first = false;
             if drawer_open {
@@ -1908,6 +1918,7 @@ impl FocusManager {
         self.input_arrows = input_arrows;
         self.list = new_list;
         self.prev_slide = slide_id;
+        self.prev_slide_entry_seq = player.slide_entry_seq();
         self.prev_layers = layers;
         self.prev_drawer = drawer_open;
         self.lightbox_open = lightbox;
@@ -1961,7 +1972,10 @@ impl FocusManager {
         }
         if let Some(old) = self.hovered.take() {
             let still_reachable = player.keyboard_objects().iter().any(|id| id == &old);
-            if allow_end && still_reachable && pointer_hovered != Some(old.as_str()) {
+            if allow_end
+                && (still_reachable || player.has_pending_hover_restore(&old))
+                && pointer_hovered != Some(old.as_str())
+            {
                 inputs.push(Input::HoverEnd { object: old });
             }
         }

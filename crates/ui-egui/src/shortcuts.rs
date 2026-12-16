@@ -623,6 +623,20 @@ impl Editor {
             || ui.timeline.slide_cue_rename.is_some()
     }
 
+    /// Tool windows that block only the insert shortcuts (Ctrl+T, Ctrl+J). They stay
+    /// out of [`Self::soft_dialog_open`] so the existing canvas keys keep working
+    /// behind them (no existing shortcut changes).
+    #[must_use]
+    fn insert_keys_blocked_by_tool_window(&self) -> bool {
+        let ui = &self.ui;
+        ui.find.open
+            || ui.spell_check.open
+            || ui.show_history
+            || ui.show_validation_window
+            || ui.show_error_history_window
+            || ui.show_interaction_gallery
+    }
+
     /// True when the keys that edit the canvas must not reach it.
     #[must_use]
     pub(crate) fn edit_keys_blocked(&self) -> bool {
@@ -786,6 +800,25 @@ impl Editor {
         Self::paste_input_allowed(preview_has_focus, text_focus) && !self.edit_keys_blocked()
     }
 
+    /// Consume a pressed `target` key with Command/Ctrl held and no Shift or Alt.
+    fn consume_command_only_key(i: &mut egui::InputState, target: Key) -> bool {
+        let Some(idx) = i.events.iter().position(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *key == target && modifiers.command && !modifiers.shift && !modifiers.alt
+            )
+        }) else {
+            return false;
+        };
+        i.events.remove(idx);
+        true
+    }
+
     pub(crate) fn handle_shortcuts(&mut self, ui: &mut Ui, requests: &mut Vec<EditorRequest>) {
         // Editor shortcuts must not act on the editor's selection while the user is
         // interacting with the preview window. Crop mode owns the keyboard: only
@@ -810,12 +843,13 @@ impl Editor {
             && !self.ui.alt.open
             && !self.ui.translate.open
             && !self.soft_dialog_open()
+            && !self.insert_keys_blocked_by_tool_window()
             && !ui.ctx().egui_wants_keyboard_input()
             && !ui.memory(|m| m.focused().is_some())
         {
-            if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::T)) {
+            if ui.input_mut(|i| Self::consume_command_only_key(i, Key::T)) {
                 crate::canvas::insert_text_box_at_pointer_or_center(self, ui.ctx());
-            } else if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::J)) {
+            } else if ui.input_mut(|i| Self::consume_command_only_key(i, Key::J)) {
                 crate::toolbar::insert_image(self, requests);
             }
         }

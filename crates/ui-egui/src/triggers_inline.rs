@@ -6,11 +6,11 @@
 //! undo step.
 
 use crate::triggers::{
-    TriggersState, all_interactive_groups, all_objects, available_states_for_target,
-    describe_action_with_course, describe_event, describe_value, is_marker_object, is_media_object,
-    layer_name, media_object_label, media_object_name, object_label, object_name, resolve_var_kind,
-    scene_title_or_id, slide_label, slide_timer_remaining_vars, slide_title_or_id,
-    target_display_name, trigger_params,
+    TriggersState, all_interactive_groups, all_objects, available_states_for_state_change_event,
+    available_states_for_target, describe_action_with_course, describe_event, describe_value,
+    is_marker_object, is_media_object, layer_name, media_object_label, media_object_name,
+    object_label, object_name, resolve_var_kind, scene_title_or_id, slide_label,
+    slide_timer_remaining_vars, slide_title_or_id, target_display_name, trigger_params,
 };
 use coursecraft_course::{
     Action, BACKGROUND_AUDIO_ID, BUILTINS, Course, Event, ObjectKind, Slide, SlideTarget,
@@ -648,6 +648,36 @@ pub fn extract_inline_spans(
                     ),
                 );
             }
+            Event::DoubleClick { object } => {
+                let name = target_display_name(slide, object);
+                push_span(
+                    &mut spans,
+                    span_after_prefix(
+                        desc,
+                        evt_start,
+                        evt_end,
+                        "the user double-clicks ",
+                        &name,
+                        InlineSlotKind::EventObject,
+                        !is_valid_object_or_group(slide, object),
+                    ),
+                );
+            }
+            Event::ClickOutside { object } => {
+                let name = target_display_name(slide, object);
+                push_span(
+                    &mut spans,
+                    span_after_prefix(
+                        desc,
+                        evt_start,
+                        evt_end,
+                        "the user clicks outside of ",
+                        &name,
+                        InlineSlotKind::EventObject,
+                        !is_valid_object_or_group(slide, object),
+                    ),
+                );
+            }
             Event::HoverStart { object, .. } => {
                 let name = target_display_name(slide, object);
                 push_span(
@@ -693,7 +723,7 @@ pub fn extract_inline_spans(
                     ),
                 );
                 if let Some(st) = to {
-                    let state_missing = !available_states_for_target(slide, object)
+                    let state_missing = !available_states_for_state_change_event(slide, object)
                         .iter()
                         .any(|s| s == st);
                     push_span(
@@ -1417,7 +1447,7 @@ fn render_event_state_picker(
     updated_trigger: &mut Option<Trigger>,
 ) {
     if let Event::StateChanges { object, to } = &trig.when {
-        let states = available_states_for_target(slide, object);
+        let states = available_states_for_state_change_event(slide, object);
         if let Some(st) = to
             && !states.iter().any(|s| s == st)
         {
@@ -1710,6 +1740,8 @@ fn render_object_picker(
         },
         InlineSlotKind::EventObject => match &trig.when {
             Event::Click { object }
+            | Event::DoubleClick { object }
+            | Event::ClickOutside { object }
             | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::StateChanges { object, .. } => (object, ObjectFilter::AllWithGroups),
@@ -1826,6 +1858,8 @@ fn render_object_picker(
                 },
                 InlineSlotKind::EventObject => match &mut next.when {
                     Event::Click { object }
+                    | Event::DoubleClick { object }
+                    | Event::ClickOutside { object }
                     | Event::HoverStart { object, .. }
                     | Event::HoverEnd { object }
                     | Event::MediaEnds { object }
@@ -1868,7 +1902,7 @@ fn render_object_picker(
                     Event::StateChanges { object, to } => {
                         *object = id.clone();
                         if let Some(st) = to.as_deref()
-                            && !available_states_for_target(slide, &id)
+                            && !available_states_for_state_change_event(slide, &id)
                                 .iter()
                                 .any(|s| s == st)
                         {

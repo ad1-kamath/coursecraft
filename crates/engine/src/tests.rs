@@ -11313,9 +11313,10 @@ fn layer_duplicate_remaps_panel_and_clears_uncopied_drag_target() {
 
     let dup_drag = dup_layer.objects.iter().find(|o| o.drag.is_some()).unwrap();
     let dup_targets = &dup_drag.drag.as_ref().unwrap().targets;
-    assert_eq!(dup_targets.len(), 1);
-    assert_ne!(dup_targets[0], layer_target);
-    assert!(dup_layer.objects.iter().any(|o| o.id == dup_targets[0]));
+    assert_eq!(dup_targets.len(), 2);
+    assert_eq!(dup_targets[0], base_target);
+    assert_ne!(dup_targets[1], layer_target);
+    assert!(dup_layer.objects.iter().any(|o| o.id == dup_targets[1]));
 }
 
 #[test]
