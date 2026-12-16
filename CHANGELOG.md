@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.15.1
+
+A fix release. Every bug from a deliberate attempt to break 0.15.0 (2 high, 22 medium, 16 low) is fixed, each with a regression test, plus two reported issues. Built in one milestone (M98).
 
 ### Fixes
 - **Slide size:** typing a width or height in Design › Slide size keeps the number you type; with the aspect ratio locked, the other side follows once you press Enter or leave the field. Before, each keystroke was clamped, so typing 1920 ended at 7680 (#47). Thanks to nexariusol.
