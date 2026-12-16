@@ -20,6 +20,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 
+- The States panel disables add buttons at 32 states. If adding a state fails, you stay in Edit-State Mode and see the error in the status bar.
+- On desktop, **Add states from pictures…** reads only as many files as there are free state slots and tells you how many it skipped.
 - Timed objects and automatic closing now work in dialogs opened while the slide is paused. The slide stays paused afterward.
 - Drop targets lose their highlight when a drop is refused.
 - Targets that grow during a drag now accept drops across the enlarged area.

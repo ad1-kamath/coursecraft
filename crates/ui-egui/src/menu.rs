@@ -1935,12 +1935,12 @@ fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
     let Some(obj_id) = editor.selection.object.clone() else {
         return;
     };
-    let Some(kind) = editor
+    let Some((kind, states_len)) = editor
         .session
         .course
         .slide(&editor.selection.slide)
         .and_then(|slide| slide.object(&obj_id))
-        .map(|(obj, _)| obj.kind.clone())
+        .map(|(obj, _)| (obj.kind.clone(), obj.states.len()))
     else {
         return;
     };
@@ -1966,7 +1966,20 @@ fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
             editor.request(EditorRequest::PickImage);
             ui.close();
         }
-        if menu_button(ui, tl!("Add states from pictures…"), None, true, None).clicked() {
+        let add_states_enabled = states_len < coursecraft_course::MAX_STATES_PER_OBJECT;
+        let add_states_reason = craft_i18n::fmt(
+            tl!("This object already has the maximum of {n} states."),
+            &[("n", &coursecraft_course::MAX_STATES_PER_OBJECT.to_string())],
+        );
+        if menu_button(
+            ui,
+            tl!("Add states from pictures…"),
+            None,
+            add_states_enabled,
+            Some(add_states_reason.as_str()),
+        )
+        .clicked()
+        {
             editor.request(EditorRequest::PickStatePictures {
                 slide: editor.selection.slide.clone(),
                 object: obj_id,

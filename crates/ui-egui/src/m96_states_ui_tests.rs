@@ -1353,3 +1353,188 @@ fn m96_t8_drag_over_chip_shown_for_drop_targets_and_adds_state() {
     h.idle_frame();
     assert!(h.find_text_last("+ Drag over").is_none());
 }
+
+#[test]
+fn states_regression_replacing_course_dismisses_builtin_rename() {
+    let states = serde_json::json!([{"name":"hover"}]);
+    let mut h = setup_t7_states_panel(states.clone());
+    trigger_inline_rename_and_enter(&mut h, "hover", "glow");
+    assert!(h.editor.ui.states.pending_builtin_rename.is_some());
+
+    h.editor.replace_course(course_with_t7_states(states));
+    h.idle_frame();
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(h.editor.ui.states.renaming_state.is_none());
+    assert!(h.editor.ui.states.rename_buffer.is_empty());
+    assert!(!h.editor.modal_dialog_open());
+
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o)
+        .expect("btn1");
+    assert!(obj.has_state("hover"));
+    assert!(!obj.has_state("glow"));
+}
+
+#[test]
+fn states_regression_reset_properties_bound_fields_clears_rename_state() {
+    let mut h = setup_t7_states_panel(serde_json::json!([{"name":"hover"}]));
+    h.editor.ui.states.pending_builtin_rename = Some(crate::states::PendingBuiltinRename {
+        slide_id: "s1".to_owned(),
+        object_id: "btn1".to_owned(),
+        from: "hover".to_owned(),
+        to: "glow".to_owned(),
+    });
+    h.editor.ui.states.renaming_state = Some("hover".to_owned());
+    h.editor.ui.states.rename_buffer = "glow".to_owned();
+    h.editor.ui.states.rename_just_started = true;
+
+    h.editor.ui.reset_properties_bound_fields();
+
+    assert!(h.editor.ui.states.pending_builtin_rename.is_none());
+    assert!(h.editor.ui.states.renaming_state.is_none());
+    assert!(h.editor.ui.states.rename_buffer.is_empty());
+    assert!(!h.editor.ui.states.rename_just_started);
+}
+
+fn full_states_panel() -> TestHarness {
+    let states = (0..coursecraft_course::MAX_STATES_PER_OBJECT)
+        .map(|i| serde_json::json!({"name":format!("custom{i}")}))
+        .collect();
+    let mut h = setup_t7_states_panel(serde_json::Value::Array(states));
+    h.editor.enter_edit_state("s1", "btn1", "custom0");
+    h.idle_frame();
+    h
+}
+
+#[test]
+fn states_regression_add_chips_disabled_at_limit() {
+    let mut h = full_states_panel();
+    for label in ["+ Hover", "+ New state"] {
+        let pos = h.find_text(label).expect("visible chip");
+        let tip = h
+            .probe_tooltip(pos)
+            .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
+        assert!(
+            tip.contains("32"),
+            "expected 32-state limit tooltip for {label}, got {tip:?}"
+        );
+        h.click_at(pos);
+        h.idle_frame();
+        assert!(h.editor.ui.last_error.is_none());
+        assert!(!h.editor.ui.states.show_new_state_input);
+        h.hover_at(Pos2::ZERO);
+        h.idle_frame();
+    }
+}
+
+#[test]
+fn states_regression_picture_and_drag_over_chips_disabled_at_limit() {
+    let states: Vec<serde_json::Value> = (0..coursecraft_course::MAX_STATES_PER_OBJECT)
+        .map(|i| serde_json::json!({"name": format!("custom{i}")}))
+        .collect();
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-states-limit-img-drop",
+            "title": "Limit Image Drop",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "objects": [
+                        {
+                            "id": "drag_item",
+                            "frame": { "x": 40.0, "y": 40.0, "w": 80.0, "h": 60.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#446688" },
+                            "drag": { "targets": ["img_target"] }
+                        },
+                        {
+                            "id": "img_target",
+                            "name": "Target Picture",
+                            "frame": { "x": 200.0, "y": 40.0, "w": 160.0, "h": 120.0 },
+                            "kind": {
+                                "type": "image",
+                                "src": "media/base.png",
+                                "alt": "Target"
+                            },
+                            "states": states
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.media.push(
+        "media/base.png".to_owned(),
+        std::sync::Arc::from(TINY_PNG_T6),
+    );
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.selection.set_many(["img_target".to_owned()]);
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    h.idle_frame();
+    h.idle_frame();
+
+    for label in ["+ Drag over", "Add states from pictures…"] {
+        let pos = h.find_text_last(label).expect("visible chip");
+        let tip = h
+            .probe_tooltip(pos)
+            .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
+        assert!(
+            tip.contains("32"),
+            "expected 32-state limit tooltip for {label}, got {tip:?}"
+        );
+        let requests = h.click_at_requests(pos);
+        h.idle_frame();
+        assert!(h.editor.ui.last_error.is_none());
+        assert!(
+            !requests
+                .iter()
+                .any(|r| matches!(r, crate::EditorRequest::PickStatePictures { .. })),
+            "clicking disabled {label} must not emit PickStatePictures, got {requests:?}"
+        );
+        h.hover_at(Pos2::ZERO);
+        h.idle_frame();
+    }
+}
+
+#[test]
+fn states_regression_failed_add_preserves_edit_state() {
+    let mut h = full_states_panel();
+    let obj = h.editor.session.course.slide("s1").unwrap().objects[0].clone();
+    assert!(!crate::states::add_state_and_follow(
+        &mut h.editor,
+        "s1",
+        &obj,
+        "hover"
+    ));
+    h.idle_frame();
+    assert!(
+        h.editor
+            .ui
+            .last_error
+            .as_ref()
+            .unwrap()
+            .0
+            .contains("at most")
+    );
+    assert_eq!(
+        h.editor.ui.editing_state.as_ref().unwrap().state_name,
+        "custom0"
+    );
+    assert_eq!(h.editor.ui.preview_state.as_deref(), Some("custom0"));
+}
