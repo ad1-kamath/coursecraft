@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- **Slide masters:** changing the font, size, colour or style of an empty text box now sticks, so title and text placeholders on slide master layouts can be restyled (#46). Thanks to nexariusol.
 - **Click outside:**
   - Closing a dialog layer or `prevent_base_clicks` layer no longer fires `click_outside` on base-layer objects underneath.
   - Clicking checkboxes, sliders, dials, radio groups, sequence/matching/word-bank controls now counts as clicking outside other objects on the slide.

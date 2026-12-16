@@ -1148,6 +1148,8 @@ mod h1_state_frame_tests;
 #[cfg(test)]
 mod icon_tests;
 #[cfg(test)]
+mod issue46_placeholder_style_tests;
+#[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]
 mod m29_state_commands_tests;
