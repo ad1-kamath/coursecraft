@@ -1489,14 +1489,16 @@ fn paint_single_item(
                     label_rgba.a,
                 );
                 let text_color = apply_dim(label_color, item.dimmed, op);
-                let galley = item_painter.layout(
+                let mut job = egui::text::LayoutJob::simple(
                     label.clone(),
                     font_id,
                     text_color,
                     label_rect.width().max(0.0),
                 );
+                job.halign = egui::Align::Center;
+                let galley = item_painter.layout_job(job);
                 let text_pos = pos2(
-                    label_rect.center().x - galley.size().x * 0.5,
+                    label_rect.center().x,
                     label_rect.center().y - galley.size().y * 0.5,
                 );
                 item_painter.galley(text_pos, galley, text_color);

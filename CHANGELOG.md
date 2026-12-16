@@ -23,6 +23,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
 - Pressing a slider handle keeps its value steady, and clicking the track sets the value where you click.
 - You can type or paste a hex code into a shape's text Colour field or a text box's Outline field again.
+- A button label that wraps onto several lines is centred again, line by line.
 
 Thanks to nexariusol for the tutorial feedback that led to these improvements.
 

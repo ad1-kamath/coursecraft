@@ -12034,7 +12034,10 @@ fn m66_button_unstyled_renders_pixel_identical() {
         );
         painter.for_each_shape(|clipped| {
             if let egui::Shape::Text(ref text) = clipped.shape {
-                painted = Some((text.pos, text.galley.size(), text.fallback_color));
+                // A centred galley has its origin at the top centre. Compare its
+                // screen-space top left with the single-line baseline below.
+                let top_left = text.pos + text.galley.rect.min.to_vec2();
+                painted = Some((top_left, text.galley.size(), text.fallback_color));
             }
         });
         let screen_rect = t.to_screen_rect(btn.rect);
