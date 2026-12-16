@@ -12034,23 +12034,23 @@ fn m66_button_unstyled_renders_pixel_identical() {
         );
         painter.for_each_shape(|clipped| {
             if let egui::Shape::Text(ref text) = clipped.shape {
-                // A centred galley has its origin at the top centre. Compare its
-                // screen-space top left with the single-line baseline below.
-                let top_left = text.pos + text.galley.rect.min.to_vec2();
-                painted = Some((top_left, text.galley.size(), text.fallback_color));
+                painted = Some((text.pos, text.galley.size(), text.fallback_color));
             }
         });
         let screen_rect = t.to_screen_rect(btn.rect);
         let font_id =
             crate::font::slide_font(painter.ctx(), false, false, (20.0 * t.scale()).max(1.0));
-        let galley = painter.layout(
+        // Each wrapped line is centred (#45): the galley's origin is the label's centre x.
+        let mut job = egui::text::LayoutJob::simple(
             "Continue".to_owned(),
             font_id,
             Color32::WHITE,
             screen_rect.width().max(0.0),
         );
+        job.halign = egui::Align::Center;
+        let galley = painter.layout_job(job);
         let pos = pos2(
-            screen_rect.center().x - galley.size().x * 0.5,
+            screen_rect.center().x,
             screen_rect.center().y - galley.size().y * 0.5,
         );
         expected = Some((pos, galley.size(), Color32::WHITE));
