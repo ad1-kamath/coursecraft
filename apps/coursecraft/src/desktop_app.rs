@@ -1302,7 +1302,10 @@ impl EditorApp {
                 Ok(bytes) => loaded.push((name, bytes)),
                 Err(error) => {
                     self.editor
-                        .set_status(format!("Couldn't read {name}: {error}"));
+                        .set_status(coursecraft_ui_egui::i18n::translate_with(
+                            "Couldn't read {name}: {error}",
+                            &[("name", &name), ("error", &error.to_string())],
+                        ));
                 }
             }
         }

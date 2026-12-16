@@ -703,7 +703,7 @@ pub fn build_access_tree(
             dialog.dialog_description.as_deref(),
         );
         let label = if dialog.name.trim().is_empty() {
-            "Dialog".to_owned()
+            player.course().chrome_string("dialogUnnamed").to_owned()
         } else {
             dialog.name.clone()
         };

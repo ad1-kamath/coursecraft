@@ -172,6 +172,7 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ),
     ("watchOnYouTube", "Watch on YouTube"),
     ("watchOnVimeo", "Watch on Vimeo"),
+    ("dialogUnnamed", "Dialog"),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].

@@ -11,7 +11,8 @@ use crate::compose::{
 use crate::media::{MediaFetch, MediaSource};
 use crate::offscreen::{RenderOptions, RgbaImage, render_slide_rgba};
 use crate::paint::{
-    slider_fill_rect, slider_handle_radius, slider_thumb_center, slider_track_rect,
+    slider_fill_rect, slider_handle_radius, slider_thumb_center, slider_thumb_radius,
+    slider_track_rect,
 };
 use crate::view::SlideView;
 
@@ -67,6 +68,21 @@ fn m97_t2_track_and_stops_unchanged_across_handle_sizes() {
     ];
     let sizes = [8.0, 20.0, 48.0, 96.0];
     for (orientation, rect) in cases {
+        // The handle size must change the drawn thumb, capped at the track inset
+        // (half the short side), or this test could not fail.
+        let radii: Vec<f32> = sizes
+            .iter()
+            .map(|size| slider_thumb_radius(rect, *size, 1.0))
+            .collect();
+        let cap = rect.width().min(rect.height()) * 0.5;
+        assert!(
+            radii.windows(2).all(|w| w[0] <= w[1]) && radii[0] < radii[1],
+            "thumb radius must grow with handle size: {radii:?}"
+        );
+        assert!(
+            radii.iter().all(|r| *r <= cap + 1e-3),
+            "thumb radius must stay within the frame (cap {cap}): {radii:?}"
+        );
         let track = slider_track_rect(rect, orientation);
         match orientation {
             Orientation::Horizontal => {
