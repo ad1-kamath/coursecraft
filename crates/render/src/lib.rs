@@ -141,6 +141,8 @@ mod m98_focus_fixes_tests;
 #[cfg(test)]
 mod m98_hidden_base_render_tests;
 #[cfg(test)]
+mod m99_rotated_picture_aa_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;

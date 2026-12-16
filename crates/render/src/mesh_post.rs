@@ -7,10 +7,15 @@
 //! convex polygons (Sutherland–Hodgman), interpolating position, texture coordinate and colour,
 //! so no render-to-texture is needed.
 
+use std::collections::{HashMap, HashSet};
+
 use coursecraft_logic::Tint;
 use egui::emath::Rot2;
 use egui::epaint::{Mesh, Vertex};
 use egui::{Color32, Pos2, Rect, pos2};
+
+use crate::paint::{MAX_OUTLINE_EDGES, edge_key, pos_key};
+use crate::shape_fill::MAX_SHADED_FILL_VERTICES;
 
 /// How to change the meshes an item painted.
 #[derive(Debug, Clone, Copy)]
@@ -73,7 +78,7 @@ impl MeshPost<'_> {
     }
 
     /// Apply the pass to `mesh`, returning the result (empty when the mask hides it all).
-    pub(crate) fn apply(&self, mut mesh: Mesh) -> Mesh {
+    pub(crate) fn apply(&self, mut mesh: Mesh, pixels_per_point: f32) -> Mesh {
         if self.scales() {
             let (sx, sy) = self.scale;
             let c = self.centre;
@@ -128,7 +133,299 @@ impl MeshPost<'_> {
                 v.color = v.color.linear_multiply(a);
             }
         }
+        let sx = if self.scale.0.is_finite() {
+            self.scale.0.abs()
+        } else {
+            1.0
+        };
+        let sy = if self.scale.1.is_finite() {
+            self.scale.1.abs()
+        } else {
+            1.0
+        };
+        let max_scale = sx.max(sy).max(1.0);
+        feather_textured_outline(&mut mesh, pixels_per_point, max_scale);
         mesh
+    }
+}
+
+type PosKey = (u32, u32);
+type EdgeKey = (PosKey, PosKey);
+type CornerOffsets = HashMap<PosKey, (egui::Vec2, egui::Vec2)>;
+
+struct FeatheredEdge {
+    a: Vertex,
+    b: Vertex,
+    normal: egui::Vec2,
+    len: f32,
+}
+
+/// Add a ~1 physical pixel anti-aliasing feather strip along non-axis-aligned outline
+/// edges of textured, non-font meshes.
+fn feather_textured_outline(mesh: &mut Mesh, pixels_per_point: f32, max_scale: f32) {
+    if mesh.texture_id == egui::TextureId::default()
+        || mesh.is_empty()
+        || mesh.indices.len() < 3
+        || !pixels_per_point.is_finite()
+        || pixels_per_point <= 0.0
+    {
+        return;
+    }
+    let pixel_size = 1.0 / pixels_per_point;
+    if !pixel_size.is_finite() || pixel_size <= 0.0 {
+        return;
+    }
+    if mesh.vertices.len() >= MAX_SHADED_FILL_VERTICES {
+        return;
+    }
+    let tris = mesh.indices.as_chunks::<3>().0;
+    if tris.is_empty() || tris.len() > MAX_SHADED_FILL_VERTICES / 3 {
+        return;
+    }
+
+    let Some(outline_edges) = collect_outline_edges(mesh, tris) else {
+        return;
+    };
+    let (pinned, feathered) = filter_feathered_edges(&outline_edges, pixel_size, max_scale);
+    if feathered.is_empty() {
+        return;
+    }
+
+    let new_verts = feathered.len().saturating_mul(4);
+    let total_verts = mesh.vertices.len().saturating_add(new_verts);
+    if total_verts > MAX_SHADED_FILL_VERTICES || u32::try_from(total_verts).is_err() {
+        return;
+    }
+
+    let offsets = compute_corner_offsets(&feathered, &pinned, pixel_size);
+    for v in &mut mesh.vertices {
+        if let Some(&(inset, _)) = offsets.get(&pos_key(v.pos)) {
+            v.pos += inset;
+        }
+    }
+    emit_feather_strips(mesh, &feathered, &offsets);
+}
+
+fn is_finite_pos(p: Pos2) -> bool {
+    p.x.is_finite() && p.y.is_finite()
+}
+
+fn collect_outline_edges(mesh: &Mesh, tris: &[[u32; 3]]) -> Option<Vec<(Vertex, Vertex, Pos2)>> {
+    let mut edge_counts: HashMap<EdgeKey, u8> = HashMap::new();
+    for tri in tris {
+        let (Some(a), Some(b), Some(c)) = (
+            mesh.vertices.get(tri[0] as usize),
+            mesh.vertices.get(tri[1] as usize),
+            mesh.vertices.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        if !is_finite_pos(a.pos) || !is_finite_pos(b.pos) || !is_finite_pos(c.pos) {
+            continue;
+        }
+        for (p, q) in [(a.pos, b.pos), (b.pos, c.pos), (c.pos, a.pos)] {
+            if pos_key(p) == pos_key(q) {
+                continue;
+            }
+            let count = edge_counts.entry(edge_key(p, q)).or_insert(0);
+            *count = (*count).saturating_add(1).min(2);
+        }
+    }
+
+    let mut outline_edges = Vec::new();
+    for tri in tris {
+        let (Some(&a), Some(&b), Some(&c)) = (
+            mesh.vertices.get(tri[0] as usize),
+            mesh.vertices.get(tri[1] as usize),
+            mesh.vertices.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        if !is_finite_pos(a.pos) || !is_finite_pos(b.pos) || !is_finite_pos(c.pos) {
+            continue;
+        }
+        for (u, v, opp) in [(a, b, c.pos), (b, c, a.pos), (c, a, b.pos)] {
+            if pos_key(u.pos) == pos_key(v.pos) {
+                continue;
+            }
+            if edge_counts.get(&edge_key(u.pos, v.pos)).copied() == Some(1) {
+                outline_edges.push((u, v, opp));
+                if outline_edges.len() > MAX_OUTLINE_EDGES {
+                    return None;
+                }
+            }
+        }
+    }
+    (!outline_edges.is_empty()).then_some(outline_edges)
+}
+
+fn filter_feathered_edges(
+    outline_edges: &[(Vertex, Vertex, Pos2)],
+    pixel_size: f32,
+    max_scale: f32,
+) -> (HashSet<PosKey>, Vec<FeatheredEdge>) {
+    const AXIS_SIN_TOL: f32 = 0.005;
+    let endcap_limit = 2.0 * pixel_size * max_scale;
+
+    let mut pinned = HashSet::new();
+    let mut feathered = Vec::new();
+    for &(a, b, opp) in outline_edges {
+        let d = b.pos - a.pos;
+        let len = d.length();
+        if !len.is_finite() || len <= 1e-5 {
+            continue;
+        }
+        let perp = egui::vec2(-d.y / len, d.x / len);
+        let side = perp.dot(opp - a.pos);
+        if !side.is_finite() || side.abs() <= 1e-6 {
+            continue;
+        }
+        let normal = if side > 0.0 { -perp } else { perp };
+        if a.color.a() == 0 && b.color.a() == 0 {
+            continue;
+        }
+        if (a.color.a() == 0 || b.color.a() == 0) && len <= endcap_limit {
+            continue;
+        }
+        if d.x.abs().min(d.y.abs()) <= len * AXIS_SIN_TOL {
+            pinned.insert(pos_key(a.pos));
+            pinned.insert(pos_key(b.pos));
+            continue;
+        }
+        feathered.push(FeatheredEdge { a, b, normal, len });
+    }
+    (pinned, feathered)
+}
+
+fn compute_corner_offsets(
+    feathered: &[FeatheredEdge],
+    pinned: &HashSet<PosKey>,
+    pixel_size: f32,
+) -> CornerOffsets {
+    struct CornerAccum {
+        normals: Vec<egui::Vec2>,
+        min_len: f32,
+    }
+
+    let half = 0.5 * pixel_size;
+    let mut corners: HashMap<PosKey, CornerAccum> = HashMap::new();
+    for edge in feathered {
+        for p in [edge.a.pos, edge.b.pos] {
+            let entry = corners.entry(pos_key(p)).or_insert_with(|| CornerAccum {
+                normals: Vec::with_capacity(2),
+                min_len: edge.len,
+            });
+            entry.normals.push(edge.normal);
+            entry.min_len = entry.min_len.min(edge.len);
+        }
+    }
+
+    let mut offsets = HashMap::with_capacity(corners.len());
+    for (key, acc) in corners {
+        let miter = miter_from_normals(&acc.normals);
+        let (inset, outset) = if pinned.contains(&key) {
+            (egui::Vec2::ZERO, miter * pixel_size)
+        } else {
+            let in_d = half.min(acc.min_len * 0.25);
+            (-miter * in_d, miter * half)
+        };
+        let inset = if inset.x.is_finite() && inset.y.is_finite() {
+            inset
+        } else {
+            egui::Vec2::ZERO
+        };
+        let outset = if outset.x.is_finite() && outset.y.is_finite() {
+            outset
+        } else {
+            egui::Vec2::ZERO
+        };
+        offsets.insert(key, (inset, outset));
+    }
+    offsets
+}
+
+fn miter_from_normals(normals: &[egui::Vec2]) -> egui::Vec2 {
+    match normals {
+        [] => egui::Vec2::ZERO,
+        [n1] => *n1,
+        [n1, n2] => {
+            let sum = *n1 + *n2;
+            let denom = 1.0 + n1.dot(*n2);
+            if denom > 0.25 {
+                let m = sum / denom;
+                let m_len = m.length();
+                if m_len > 2.0 && m_len.is_finite() {
+                    m * (2.0 / m_len)
+                } else {
+                    m
+                }
+            } else {
+                let s_len = sum.length();
+                if s_len > 1e-6 && s_len.is_finite() {
+                    sum * (2.0 / s_len)
+                } else {
+                    *n1 * 2.0
+                }
+            }
+        }
+        [first, ..] => {
+            let avg = normals
+                .iter()
+                .copied()
+                .fold(egui::Vec2::ZERO, |sum, n| sum + n);
+            let len = avg.length();
+            if len > 1e-6 && len.is_finite() {
+                avg / len
+            } else {
+                *first
+            }
+        }
+    }
+}
+
+fn emit_feather_strips(mesh: &mut Mesh, feathered: &[FeatheredEdge], offsets: &CornerOffsets) {
+    for edge in feathered {
+        let (a, b) = (edge.a, edge.b);
+        let (inset_a, outset_a) = offsets
+            .get(&pos_key(a.pos))
+            .copied()
+            .unwrap_or((egui::Vec2::ZERO, egui::Vec2::ZERO));
+        let (inset_b, outset_b) = offsets
+            .get(&pos_key(b.pos))
+            .copied()
+            .unwrap_or((egui::Vec2::ZERO, egui::Vec2::ZERO));
+        let Ok(base) = u32::try_from(mesh.vertices.len()) else {
+            break;
+        };
+        let a_in = Vertex {
+            pos: a.pos + inset_a,
+            uv: a.uv,
+            color: a.color,
+        };
+        let b_in = Vertex {
+            pos: b.pos + inset_b,
+            uv: b.uv,
+            color: b.color,
+        };
+        let b_out = Vertex {
+            pos: b.pos + outset_b,
+            uv: b.uv,
+            color: Color32::TRANSPARENT,
+        };
+        let a_out = Vertex {
+            pos: a.pos + outset_a,
+            uv: a.uv,
+            color: Color32::TRANSPARENT,
+        };
+        mesh.vertices.extend([a_in, b_in, b_out, a_out]);
+        mesh.indices.extend([
+            base,
+            base.saturating_add(1),
+            base.saturating_add(2),
+            base,
+            base.saturating_add(2),
+            base.saturating_add(3),
+        ]);
     }
 }
 
@@ -284,15 +581,23 @@ impl<'a> Clip<'a> {
             let d = self.side(i, cur.pos);
             if d >= 0.0 {
                 if prev_d < 0.0 {
-                    out.push(lerp_vertex(prev, cur, prev_d / (prev_d - d)));
+                    out.push(cut_intersection(prev, prev_d, cur, d));
                 }
                 out.push(cur);
             } else if prev_d >= 0.0 {
-                out.push(lerp_vertex(prev, cur, prev_d / (prev_d - d)));
+                out.push(cut_intersection(prev, prev_d, cur, d));
             }
             prev = cur;
             prev_d = d;
         }
+    }
+}
+
+fn cut_intersection(prev: Vertex, prev_d: f32, cur: Vertex, d: f32) -> Vertex {
+    if pos_key(prev.pos) <= pos_key(cur.pos) {
+        lerp_vertex(prev, cur, prev_d / (prev_d - d))
+    } else {
+        lerp_vertex(cur, prev, d / (d - prev_d))
     }
 }
 
@@ -435,7 +740,7 @@ mod tests {
             scale: (0.5, 1.0),
             ..MeshPost::turn(pos2(50.0, 25.0), 90.0, false, false)
         };
-        let out = post.apply(m);
+        let out = post.apply(m, 1.0);
         let b = Rect::from_points(&out.vertices.iter().map(|v| v.pos).collect::<Vec<_>>());
         // 50×50 after the scale, still 50×50 after a quarter turn about the centre.
         assert!((b.width() - 50.0).abs() < 1e-3 && (b.height() - 50.0).abs() < 1e-3);
@@ -466,5 +771,141 @@ mod tests {
             },
         );
         assert_eq!(m.vertices[0].color.to_array(), [128, 0, 0, 128]);
+    }
+
+    fn textured_quad(rect: Rect, color: Color32) -> Mesh {
+        let mut m = Mesh::with_texture(egui::TextureId::Managed(1));
+        m.add_rect_with_uv(
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            color,
+        );
+        m
+    }
+
+    #[test]
+    fn m99_rotated_textured_mesh_gets_transparent_outer_feather_strip() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0));
+        let centre = rect.center();
+        let angle = 17.0_f32;
+        let inv_rot = Rot2::from_angle(-angle.to_radians());
+
+        for ppp in [1.0_f32, 2.0_f32] {
+            let m = textured_quad(rect, Color32::WHITE);
+            let out = MeshPost::turn(centre, angle, false, false).apply(m, ppp);
+
+            assert_eq!(out.vertices.len(), 20, "4 original + 16 feather vertices");
+            assert_eq!(out.indices.len(), 30, "2 original + 8 feather triangles");
+
+            let mut transparent_count = 0usize;
+            let expected_outset = 0.5 / ppp;
+            for v in &out.vertices {
+                assert!(
+                    v.uv.x >= -1e-5 && v.uv.x <= 1.0 + 1e-5,
+                    "uv.x out of range: {}",
+                    v.uv.x
+                );
+                assert!(
+                    v.uv.y >= -1e-5 && v.uv.y <= 1.0 + 1e-5,
+                    "uv.y out of range: {}",
+                    v.uv.y
+                );
+                if v.color.a() == 0 {
+                    transparent_count += 1;
+                    let local = inv_rot * (v.pos - centre);
+                    let outside_dist = (local.x.abs() - 100.0).max(local.y.abs() - 50.0);
+                    assert!(
+                        (outside_dist - expected_outset).abs() < 0.05,
+                        "ppp={ppp}: expected outside distance ~{expected_outset}, got {outside_dist}"
+                    );
+                }
+            }
+            assert_eq!(transparent_count, 8, "2 transparent outer verts per edge");
+        }
+    }
+
+    #[test]
+    fn m99_axis_aligned_textured_mesh_is_unchanged() {
+        let rect = Rect::from_min_max(pos2(10.0, 20.0), pos2(210.0, 120.0));
+        let centre = rect.center();
+        for angle in [0.0_f32, 90.0, 180.0, 270.0] {
+            let m = textured_quad(rect, Color32::WHITE);
+            let out = MeshPost::turn(centre, angle, false, false).apply(m, 1.0);
+            assert_eq!(out.vertices.len(), 4, "angle {angle} should stay crisp");
+            assert_eq!(out.indices.len(), 6, "angle {angle} should stay crisp");
+        }
+    }
+
+    #[test]
+    fn m99_font_and_soft_edged_meshes_are_not_feathered() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0));
+        let centre = rect.center();
+
+        // Untextured/font mesh (TextureId::default()) stays untouched.
+        let font_mesh = quad(rect, Color32::WHITE);
+        let out_font = MeshPost::turn(centre, 17.0, false, false).apply(font_mesh, 1.0);
+        assert_eq!(out_font.vertices.len(), 4);
+        assert_eq!(out_font.indices.len(), 6);
+
+        // Textured mesh whose outline vertices already have alpha == 0 stays untouched.
+        let soft_mesh = textured_quad(rect, Color32::TRANSPARENT);
+        let out_soft = MeshPost::turn(centre, 17.0, false, false).apply(soft_mesh, 1.0);
+        assert_eq!(out_soft.vertices.len(), 4);
+        assert_eq!(out_soft.indices.len(), 6);
+    }
+
+    #[test]
+    fn m99_hostile_textured_mesh_inputs_do_not_panic_or_blow_up() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+        let centre = rect.center();
+
+        for angle in [17.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for ppp in [1.0, f32::NAN, 0.0, -2.0, f32::INFINITY] {
+                let m = textured_quad(rect, Color32::WHITE);
+                let out = MeshPost::turn(centre, angle, false, false).apply(m, ppp);
+                assert!(out.vertices.len() <= MAX_SHADED_FILL_VERTICES);
+                if !ppp.is_finite() || ppp <= 0.0 {
+                    assert_eq!(
+                        out.vertices.len(),
+                        4,
+                        "angle={angle}, ppp={ppp}: invalid ppp must not emit feather strips"
+                    );
+                }
+            }
+        }
+
+        let zero_rect = Rect::from_min_max(pos2(50.0, 50.0), pos2(50.0, 50.0));
+        let out_zero = MeshPost::turn(pos2(50.0, 50.0), 17.0, false, false)
+            .apply(textured_quad(zero_rect, Color32::WHITE), 1.0);
+        assert_eq!(out_zero.vertices.len(), 4);
+
+        // Huge mesh exceeding MAX_OUTLINE_EDGES returns cleanly without exceeding the cap.
+        let mut huge = Mesh::with_texture(egui::TextureId::Managed(1));
+        let n = MAX_OUTLINE_EDGES + 10;
+        for i in 0..n {
+            let x = (i as f32) * 3.0;
+            let base = huge.vertices.len() as u32;
+            huge.vertices.extend([
+                Vertex {
+                    pos: pos2(x, 0.0),
+                    uv: pos2(0.0, 0.0),
+                    color: Color32::WHITE,
+                },
+                Vertex {
+                    pos: pos2(x + 2.0, 0.0),
+                    uv: pos2(1.0, 0.0),
+                    color: Color32::WHITE,
+                },
+                Vertex {
+                    pos: pos2(x + 1.0, 2.0),
+                    uv: pos2(0.5, 1.0),
+                    color: Color32::WHITE,
+                },
+            ]);
+            huge.indices.extend([base, base + 1, base + 2]);
+        }
+        let orig_verts = huge.vertices.len();
+        let out_huge = MeshPost::turn(pos2(0.0, 0.0), 17.0, false, false).apply(huge, 1.0);
+        assert_eq!(out_huge.vertices.len(), orig_verts);
     }
 }

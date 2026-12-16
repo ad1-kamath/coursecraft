@@ -14,6 +14,7 @@ pub use controls::{
     dial_point, progress_bar_fill_rect, progress_ring_point, slider_fill_rect,
     slider_handle_radius, slider_thumb_center, slider_track_rect, value_fraction,
 };
+pub(crate) use picture_fx::{MAX_OUTLINE_EDGES, edge_key, pos_key};
 #[cfg(test)]
 pub(crate) use shapes::shape_mesh_cache_limit;
 pub use shapes::{
@@ -378,7 +379,7 @@ pub(crate) fn transform_painted_shapes(
                     continue;
                 }
             }
-            let mesh = post.apply(mesh);
+            let mesh = post.apply(mesh, ppp);
             if !mesh.is_empty() {
                 painter.add(egui::Shape::mesh(mesh));
             }

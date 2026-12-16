@@ -21,7 +21,7 @@ use crate::shape_geometry::Pt;
 /// Feathers narrower than this many screen points are not drawn.
 const MIN_FEATHER: f32 = 0.5;
 /// The most outline edges a soft edge will measure against.
-const MAX_OUTLINE_EDGES: usize = 4096;
+pub(crate) const MAX_OUTLINE_EDGES: usize = 4096;
 
 /// A reflection in screen points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -624,13 +624,13 @@ fn classify_cell(
     }
 }
 
-fn pos_key(p: Pos2) -> (u32, u32) {
+pub(crate) fn pos_key(p: Pos2) -> (u32, u32) {
     let x = if p.x == 0.0 { 0.0_f32 } else { p.x };
     let y = if p.y == 0.0 { 0.0_f32 } else { p.y };
     (x.to_bits(), y.to_bits())
 }
 
-fn edge_key(a: Pos2, b: Pos2) -> ((u32, u32), (u32, u32)) {
+pub(crate) fn edge_key(a: Pos2, b: Pos2) -> ((u32, u32), (u32, u32)) {
     let ka = pos_key(a);
     let kb = pos_key(b);
     if ka <= kb { (ka, kb) } else { (kb, ka) }
@@ -860,9 +860,14 @@ pub(super) fn mirror_fade_mesh(mesh: &Mesh, axis_y: f32, reflection: &Reflection
                 polygon.push(a);
             }
             if a_in != b_in {
-                let u = (limit - a.pos.y) / (b.pos.y - a.pos.y);
+                let (p, q) = if pos_key(a.pos) <= pos_key(b.pos) {
+                    (&a, &b)
+                } else {
+                    (&b, &a)
+                };
+                let u = (limit - p.pos.y) / (q.pos.y - p.pos.y);
                 if u.is_finite() {
-                    polygon.push(lerp_vertex(&a, &b, u.clamp(0.0, 1.0)));
+                    polygon.push(lerp_vertex(p, q, u.clamp(0.0, 1.0)));
                 }
             }
         }
@@ -1022,5 +1027,43 @@ mod tests {
                 out.vertices.len()
             );
         }
+    }
+
+    #[test]
+    fn m99_rotated_reflection_non_dyadic_cut_does_not_split_interior_diagonal() {
+        let rect = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 300.0));
+        let mut mesh = Mesh::with_texture(egui::TextureId::Managed(1));
+        mesh.add_rect_with_uv(
+            rect,
+            egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        let refl = mirror_fade_mesh(
+            &mesh,
+            rect.max.y,
+            &ReflectionPx {
+                opacity: 1.0,
+                size: 100.0,
+                gap: 0.0,
+                blur: 0.0,
+            },
+        );
+        let orig_verts = refl.vertices.len();
+        let orig_indices = refl.indices.len();
+
+        let out =
+            crate::mesh_post::MeshPost::turn(rect.center(), 17.0, false, false).apply(refl, 1.0);
+        // Only the 3 non-transparent outer edges (top, left, right) should be feathered;
+        // the bottom edge is transparent and the clipped interior diagonal must stay shared.
+        assert_eq!(
+            out.vertices.len(),
+            orig_verts + 12,
+            "expected exactly 3 feathered edges (+12 verts)"
+        );
+        assert_eq!(
+            out.indices.len(),
+            orig_indices + 18,
+            "expected exactly 3 feathered edges (+18 indices)"
+        );
     }
 }

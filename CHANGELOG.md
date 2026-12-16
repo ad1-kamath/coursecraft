@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+- Rotated pictures now have smooth edges instead of jagged ones, on the canvas, in Preview and in published courses (#48). Thanks to nexariusol.
+
 ## 0.15.1
 
 A fix release. Every bug from a deliberate attempt to break 0.15.0 (2 high, 22 medium, 16 low) is fixed, each with a regression test, plus two reported issues. Built in one milestone (M98).
