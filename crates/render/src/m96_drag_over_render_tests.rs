@@ -346,7 +346,8 @@ fn m96_t8_freeform_draggable_object_drag_over_threshold_enter_leave_drop() {
                             "frame": { "x": 400.0, "y": 100.0, "w": 200.0, "h": 140.0 },
                             "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
                             "states": [
-                                { "name": "drag_over", "fill": "#FFCC00" }
+                                { "name": "drag_over", "fill": "#FFCC00",
+                                  "frame": { "x": 400.0, "y": 100.0, "w": 300.0, "h": 140.0 } }
                             ]
                         },
                         {
@@ -425,6 +426,11 @@ fn m96_t8_freeform_draggable_object_drag_over_threshold_enter_leave_drop() {
     assert_eq!(player.object_state("targetA"), Some("drag_over"));
     let (_, items) = step(vec![], &mut player);
     assert_eq!(shape_fill(&items, "targetA"), hex("#FFCC00"));
+
+    // The centre can leave the normal frame while still inside the drawn highlight.
+    let grown = t.to_screen_pos(Pos2::new(650.0, 160.0));
+    step(vec![Event::PointerMoved(grown)], &mut player);
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
 
     // Move outside targetA -> leaves drag_over.
     let out_pos = t.to_screen_pos(Pos2::new(150.0, 450.0));

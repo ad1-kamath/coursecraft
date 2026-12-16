@@ -939,3 +939,50 @@ fn m97_t1_authoring_dialog_scrim_respects_theme_override() {
         dialog_scrim_color(&course.theme.player)
     );
 }
+
+#[test]
+fn drag_over_target_skips_items_behind_dialog_scrim() {
+    let course = ordered_course();
+    let mut player = started(&course);
+    player.handle(&Input::Click {
+        object: "open".into(),
+    });
+    let items = compose(&player);
+    let t = SlideTransform::fit(
+        Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+        course.slide_size,
+    )
+    .unwrap();
+    let press = Pos2::new(700.0, 35.0);
+    let mut pointer = PointerState {
+        drag: Some(ItemDrag {
+            item: "item".into(),
+            origin: Rect::from_center_size(press, vec2(20.0, 20.0)),
+            press,
+            current: press,
+            is_draggable_object: true,
+            targets: vec!["base".into(), "lower_obj".into(), "top_obj".into()],
+            bounds: None,
+            over_target: None,
+        }),
+        ..PointerState::new()
+    };
+    let mut out = Vec::new();
+    for id in ["base", "lower_obj", "top_obj"] {
+        let centre = items[object_index(&items, id)].rect.center();
+        pointer.handle_event(
+            &Event::PointerMoved(centre),
+            &t,
+            &items,
+            &|_| false,
+            &mut out,
+        );
+    }
+    assert_eq!(
+        out,
+        [Input::DragOver {
+            item: "item".into(),
+            target: Some("top_obj".into())
+        }]
+    );
+}

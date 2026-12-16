@@ -4353,7 +4353,7 @@ impl<'c> Player<'c> {
         budget: &mut usize,
     ) {
         self.st.background.started_pending = false;
-        if self.st.player_paused {
+        if self.st.player_paused && !self.dialog_layer_open() {
             return;
         }
         if self.st.reviewing_from.is_some() {
@@ -4393,6 +4393,9 @@ impl<'c> Player<'c> {
             else {
                 continue;
             };
+            if self.st.player_paused && !layer.is_dialog() {
+                continue;
+            }
             let before = clock.ms;
             let tl = Timeline {
                 duration: layer.duration_ms,
@@ -4540,18 +4543,21 @@ impl<'c> Player<'c> {
             return;
         }
         let Some(slide) = self.slide() else { return };
-        let base_paused = self.base_timeline_is_paused();
-        let visible = &self.st.visible_layers;
-        let clocks = &self.st.layer_clocks;
+        let base_paused = self.st.player_paused || self.base_timeline_is_paused();
         self.st.running_emphasis.retain(|obj_id, running| {
             let Some((_, layer_id)) = slide.object(obj_id) else {
                 return false;
             };
             let paused = match layer_id {
                 None => base_paused,
-                Some(lid) => {
-                    !visible.iter().any(|vl| vl == lid) || clocks.get(lid).is_none_or(|c| c.paused)
-                }
+                Some(lid) => Self::running_layer_clock(
+                    slide,
+                    lid,
+                    self.st.player_paused,
+                    &self.st.visible_layers,
+                    &self.st.layer_clocks,
+                )
+                .is_none(),
             };
             if !paused {
                 running.elapsed_ms = running.elapsed_ms.saturating_add(dt);
@@ -4565,7 +4571,7 @@ impl<'c> Player<'c> {
             return;
         }
         let Some(slide) = self.slide() else { return };
-        let base_paused = self.base_timeline_is_paused();
+        let base_paused = self.st.player_paused || self.base_timeline_is_paused();
 
         let mut completed = Vec::new();
         for (obj_id, running) in &mut self.st.running_paths {
@@ -4574,10 +4580,14 @@ impl<'c> Player<'c> {
             };
             let is_paused = match layer_id {
                 None => base_paused,
-                Some(lid) => {
-                    !self.st.visible_layers.iter().any(|vl| vl == lid)
-                        || self.st.layer_clocks.get(lid).is_none_or(|c| c.paused)
-                }
+                Some(lid) => Self::running_layer_clock(
+                    slide,
+                    lid,
+                    self.st.player_paused,
+                    &self.st.visible_layers,
+                    &self.st.layer_clocks,
+                )
+                .is_none(),
             };
             if is_paused {
                 continue;
@@ -4634,7 +4644,7 @@ impl<'c> Player<'c> {
             return;
         }
         let Some(slide) = self.slide() else { return };
-        let base_paused = self.base_timeline_is_paused();
+        let base_paused = self.st.player_paused || self.base_timeline_is_paused();
 
         let mut any_moved = false;
         let mut completed = Vec::new();
@@ -4644,10 +4654,14 @@ impl<'c> Player<'c> {
             };
             let is_paused = match layer_id {
                 None => base_paused,
-                Some(lid) => {
-                    !self.st.visible_layers.iter().any(|vl| vl == lid)
-                        || self.st.layer_clocks.get(lid).is_none_or(|c| c.paused)
-                }
+                Some(lid) => Self::running_layer_clock(
+                    slide,
+                    lid,
+                    self.st.player_paused,
+                    &self.st.visible_layers,
+                    &self.st.layer_clocks,
+                )
+                .is_none(),
             };
             if is_paused {
                 continue;

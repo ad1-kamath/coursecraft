@@ -723,7 +723,10 @@ pub(crate) fn build_list_with_notice(
 ) -> Vec<FocusTarget> {
     let mut list =
         build_list_with_visibility(player, show_nav, show_menu, drawer_open, visibility, drawer);
-    if review_showing && !player.dialog_layer_open() {
+    if player.dialog_layer_open() {
+        return list;
+    }
+    if review_showing {
         list.insert(0, FocusTarget::Chrome(ChromeButton::ExitReview));
     }
     if notice_showing {

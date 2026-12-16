@@ -1803,6 +1803,23 @@ impl<'c> Player<'c> {
         self.st
     }
 
+    /// Shared by wake scheduling and motion updates. Borrow only the clock
+    /// fields so motion can be updated in place while checking its owner.
+    fn running_layer_clock(
+        slide: &Slide,
+        id: &str,
+        player_paused: bool,
+        visible: &[String],
+        clocks: &BTreeMap<String, Clock>,
+    ) -> Option<Clock> {
+        if (player_paused && !slide.layer(id).is_some_and(|layer| layer.is_dialog()))
+            || !visible.iter().any(|layer| layer == id)
+        {
+            return None;
+        }
+        clocks.get(id).copied().filter(|clock| !clock.paused)
+    }
+
     /// Wall-clock milliseconds until the next time-driven change (animation
     /// frame, object appearance/disappearance, cue point, `timeline_reaches`,
     /// `timeline_ends`, running timer, motion path, playing media, or seekbar
@@ -1823,7 +1840,7 @@ impl<'c> Player<'c> {
     pub fn next_wake_ms_with(&self, opts: WakeOptions) -> Option<u32> {
         if !self.st.started
             || self.st.exited
-            || self.st.player_paused
+            || (self.st.player_paused && !self.dialog_layer_open())
             || self.st.reviewing_from.is_some()
         {
             return None;
@@ -1846,10 +1863,14 @@ impl<'c> Player<'c> {
             };
             let is_paused = match layer_id {
                 None => base_paused,
-                Some(lid) => {
-                    !self.st.visible_layers.iter().any(|vl| vl == lid)
-                        || self.st.layer_clocks.get(lid).is_none_or(|c| c.paused)
-                }
+                Some(lid) => Self::running_layer_clock(
+                    slide,
+                    lid,
+                    self.st.player_paused,
+                    &self.st.visible_layers,
+                    &self.st.layer_clocks,
+                )
+                .is_none(),
             };
             if !is_paused {
                 return Some(0);
@@ -1929,6 +1950,9 @@ impl<'c> Player<'c> {
             else {
                 continue;
             };
+            if self.st.player_paused && !layer.is_dialog() {
+                continue;
+            }
             let layer_has_seekbar =
                 show_seekbar && matches!(&seek_target, SeekTarget::Layer(target) if target == lid);
             if let Some(delta) = clock_next_wake(
@@ -2008,19 +2032,15 @@ impl<'c> Player<'c> {
             };
             let owner_clock_ms = match layer_id {
                 None => (!base_paused && !self.st.base.ended).then_some(self.st.base.ms),
-                Some(lid) => self
-                    .st
-                    .visible_layers
-                    .iter()
-                    .any(|vl| vl == lid)
-                    .then(|| {
-                        self.st
-                            .layer_clocks
-                            .get(lid)
-                            .filter(|c| !c.paused && !c.ended)
-                            .map(|c| c.ms)
-                    })
-                    .flatten(),
+                Some(lid) => Self::running_layer_clock(
+                    slide,
+                    lid,
+                    self.st.player_paused,
+                    &self.st.visible_layers,
+                    &self.st.layer_clocks,
+                )
+                .filter(|c| !c.ended)
+                .map(|c| c.ms),
             };
             let Some(clock_ms) = owner_clock_ms else {
                 continue;

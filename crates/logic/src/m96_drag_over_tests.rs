@@ -500,3 +500,140 @@ fn m96_t8_drag_over_freeform_interactive_group_target_clears_on_slide_change_and
     assert_eq!(p.object_state("t1"), Some("normal"));
     assert_eq!(p.object_state("g1"), Some("normal"));
 }
+
+fn hover_first_target(p: &mut Player<'_>, item: &str) {
+    p.handle(&Input::DragOver {
+        item: item.into(),
+        target: Some("t1".into()),
+    });
+    assert_eq!(p.object_state("t1"), Some("drag_over"));
+}
+
+fn drop_on_first_target(item: &str) -> Input {
+    if item == "box" {
+        Input::ObjectDropped {
+            object: item.into(),
+            x: 230.0,
+            y: 40.0,
+        }
+    } else {
+        Input::DragDropped {
+            item: item.into(),
+            target: Some("t1".into()),
+            x: 230.0,
+            y: 40.0,
+        }
+    }
+}
+
+fn check_refused_drop(mut course: Course, item: &str, state: &str) {
+    let slide = &mut course.scenes[0].slides[0];
+    if state == "disabled" {
+        slide.objects[0]
+            .states
+            .push(serde_json::from_value(json!({"name":"disabled"})).unwrap());
+    }
+    slide.triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event":"state_changes", "object":"t1", "to":"drag_over"},
+            "action": {"action":"change_state", "object":item, "state":state}
+        }))
+        .unwrap(),
+    );
+    let mut p = Player::new(&course).unwrap();
+    p.handle(&Input::Start);
+    hover_first_target(&mut p, item);
+    assert_eq!(p.object_state(item), Some(state));
+    let effects = p.handle(&drop_on_first_target(item));
+    assert_eq!(p.object_state("t1"), Some("normal"));
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::ObjectMoved { .. } | Effect::ItemDropped { .. }))
+    );
+}
+
+#[test]
+fn disabled_item_release_clears_drag_over() {
+    check_refused_drop(freeform_drag_course(), "box", "disabled");
+    check_refused_drop(graded_drag_drop_course(), "item1", "disabled");
+}
+
+#[test]
+fn hidden_item_release_clears_drag_over() {
+    check_refused_drop(freeform_drag_course(), "box", "hidden");
+    check_refused_drop(graded_drag_drop_course(), "item1", "hidden");
+}
+
+#[test]
+fn submitted_question_release_clears_drag_over() {
+    let mut course = graded_drag_drop_course();
+    course.scenes[0].slides[0].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event":"submit"}, "action": {"action":"submit_question"}
+        }))
+        .unwrap(),
+    );
+    let mut p = Player::new(&course).unwrap();
+    p.handle(&Input::Start);
+    p.handle(&drop_on_first_target("item1"));
+    hover_first_target(&mut p, "item1");
+    p.handle(&Input::Submit);
+    assert!(p.question_locked());
+    p.handle(&drop_on_first_target("item1"));
+    assert_eq!(p.object_state("t1"), Some("normal"));
+}
+
+#[test]
+fn blocked_release_clears_drag_over() {
+    let mut course = freeform_drag_course();
+    let slide = &mut course.scenes[0].slides[0];
+    slide.layers.push(
+        serde_json::from_value(json!({
+            "id":"block", "name":"Block", "prevent_base_clicks":true, "objects":[]
+        }))
+        .unwrap(),
+    );
+    slide.triggers.push(
+        serde_json::from_value(json!({
+            "when":{"event":"state_changes","object":"t1","to":"drag_over"},
+            "action":{"action":"show_layer","layer":"block"}
+        }))
+        .unwrap(),
+    );
+    let mut p = Player::new(&course).unwrap();
+    p.handle(&Input::Start);
+    hover_first_target(&mut p, "box");
+    let effects = p.handle(&drop_on_first_target("box"));
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::ObjectMoved { .. }))
+    );
+    assert_eq!(p.object_state("t1"), Some("normal"));
+}
+
+#[test]
+fn freeform_drop_uses_enlarged_drag_over_frame() {
+    let mut course = freeform_drag_course();
+    course.scenes[0].slides[0].objects[1].states[0].frame = Some(coursecraft_course::Rect {
+        x: 150.0,
+        y: 0.0,
+        w: 300.0,
+        h: 300.0,
+    });
+    let mut p = Player::new(&course).unwrap();
+    p.handle(&Input::Start);
+    hover_first_target(&mut p, "box");
+    let effects = p.handle(&Input::ObjectDropped {
+        object: "box".into(),
+        x: 330.0,
+        y: 150.0,
+    });
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::ObjectDropped { target, .. } if target == "t1"))
+    );
+    assert_eq!(p.object_state("t1"), Some("normal"));
+}

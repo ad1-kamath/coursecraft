@@ -1359,6 +1359,7 @@ fn drag_over_target(
         if delta.length() <= 3.0 {
             return None;
         }
+        let items = live_items(items);
         for target_id in &drag.targets {
             if items.iter().any(|item| {
                 !item.is_state_extra

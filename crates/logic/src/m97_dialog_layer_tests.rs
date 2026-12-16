@@ -777,3 +777,76 @@ fn m97_t1_timers_variables_and_lightbox_still_work_with_dialog_open() {
     assert!(p.lightbox_open());
     assert_eq!(p.lightbox_slide_id(), Some("box"));
 }
+
+#[test]
+fn paused_player_runs_timed_dialog_and_stays_paused_after_auto_close() {
+    let mut timed = button("timed", 100.0);
+    timed["timing"] = json!({"start_ms": 500});
+    let c = base_course(json!([{
+        "id": "s1", "title": "One", "duration_ms": 10000,
+        "objects": [button("open", 0.0)],
+        "layers": [{
+            "id": "dlg", "name": "Dialog", "presentation": "dialog",
+            "duration_ms": 1000, "hide_when_timeline_ends": true,
+            "objects": [timed]
+        }],
+        "triggers": [{
+            "when": {"event": "click", "object": "open"},
+            "action": {"action": "show_layer", "layer": "dlg"}
+        }]
+    }]));
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 250 });
+    p.handle(&Input::PlayerPause);
+    p.handle(&click("open"));
+    assert!(p.dialog_layer_open());
+    p.handle(&Input::PlayerResume);
+    assert!(p.player_paused());
+    assert_eq!(p.next_wake_ms(), Some(500));
+    p.handle(&Input::Tick { ms: 499 });
+    assert!(!p.object_is_live("timed"));
+    p.handle(&Input::Tick { ms: 1 });
+    assert!(p.object_is_live("timed"));
+    p.handle(&Input::Tick { ms: 500 });
+    assert!(!p.dialog_layer_open());
+    assert!(p.player_paused());
+    assert_eq!(p.next_wake_ms(), None);
+    p.handle(&Input::Tick { ms: 1000 });
+    assert_eq!(p.slide_elapsed_ms(), 250);
+}
+
+#[test]
+fn dialog_drag_cannot_highlight_or_drop_on_base_target() {
+    let mut bin = drop_target("bin", 100.0);
+    bin["states"] = json!([{"name":"drag_over"}]);
+    let c = base_course(json!([{
+        "id": "s1", "title": "One", "objects": [bin],
+        "layers": [{
+            "id": "dlg", "name": "Dialog", "presentation": "dialog",
+            "objects": [drag("item", "bin", 100.0)],
+            "triggers": [drop_sets("item", "bin", "dlg_dropped")]
+        }],
+        "triggers": [{
+            "when": {"event": "timeline_starts"},
+            "action": {"action": "show_layer", "layer": "dlg"}
+        }]
+    }]));
+    let mut p = started(&c);
+    assert!(p.dialog_layer_open());
+    p.handle(&Input::DragOver {
+        item: "item".into(),
+        target: Some("bin".into()),
+    });
+    assert_eq!(p.object_state("bin"), Some("normal"));
+    let effects = p.handle(&Input::ObjectDropped {
+        object: "item".into(),
+        x: 220.0,
+        y: 120.0,
+    });
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::ObjectDropped { .. }))
+    );
+    assert_eq!(number(&p, "dlg_dropped"), 0.0);
+}

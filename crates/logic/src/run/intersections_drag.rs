@@ -1,4 +1,4 @@
-use coursecraft_course::{Event, QuestionKind};
+use coursecraft_course::{DragSpec, Event, QuestionKind, Rect, Slide};
 
 use super::{Queue, warn};
 use crate::{Effect, Player};
@@ -74,6 +74,7 @@ impl<'c> Player<'c> {
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) {
+        self.clear_drag_over(q, out);
         let Some(slide) = self.slide() else { return };
         // A base question under a `prevent_base_clicks` layer ignores input silently.
         if self.base_clicks_prevented_on(slide) {
@@ -131,7 +132,6 @@ impl<'c> Player<'c> {
         if self.object_state(item) == Some("disabled") {
             return;
         }
-        self.clear_drag_over(q, out);
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let x = x.clamp(0.0, slide_w.max(0.0));
@@ -291,29 +291,28 @@ impl<'c> Player<'c> {
         }
     }
 
-    pub(super) fn object_dropped(
-        &mut self,
+    fn freeform_drop_source(
+        &self,
         object_id: &str,
         x: f32,
         y: f32,
-        q: &mut Queue,
         out: &mut Vec<Effect>,
-    ) {
-        let Some(slide) = self.slide() else { return };
+    ) -> Option<(&'c Slide, &'c DragSpec, Rect)> {
+        let slide = self.slide()?;
         let Some((obj, layer)) = slide.object(object_id) else {
             warn(
                 out,
                 format!("draggable object {object_id:?} is not on this slide"),
             );
-            return;
+            return None;
         };
         let Some(drag_spec) = &obj.drag else {
             warn(out, format!("object {object_id:?} is not draggable"));
-            return;
+            return None;
         };
         if !x.is_finite() || !y.is_finite() {
             warn(out, "drop coordinates must be finite");
-            return;
+            return None;
         }
         let frame = self.effective_object_frame(obj);
         if !frame.x.is_finite()
@@ -325,23 +324,38 @@ impl<'c> Player<'c> {
                 out,
                 format!("draggable object {object_id:?} has a non-finite frame"),
             );
-            return;
+            return None;
         }
         if !self.object_is_live(object_id) {
             warn(
                 out,
                 format!("draggable object {object_id:?} is not on screen"),
             );
-            return;
+            return None;
         }
         // A disabled object, or an object blocked by a modal or dialog layer,
         // ignores the drop silently, like a click.
         if self.object_state(object_id) == Some("disabled")
-            || self.layer_input_blocked_on(slide, layer.and_then(|id| slide.layer(id)))
+            || self.layer_input_blocked_id_on(slide, layer)
         {
-            return;
+            return None;
         }
-        self.clear_drag_over(q, out);
+        Some((slide, drag_spec, frame))
+    }
+
+    pub(super) fn object_dropped(
+        &mut self,
+        object_id: &str,
+        x: f32,
+        y: f32,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some((slide, drag_spec, frame)) = self.freeform_drop_source(object_id, x, y, out)
+        else {
+            self.clear_drag_over(q, out);
+            return;
+        };
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let obj_w = frame.w.max(0.0);
@@ -355,7 +369,9 @@ impl<'c> Player<'c> {
         // Find the first listed target whose current frame contains the object's centre.
         let mut hit_target = None;
         for target_id in &drag_spec.targets {
-            if let Some(target_bounds) = self.object_current_bounds(target_id)
+            if let Some((_, layer)) = slide.object(target_id)
+                && !self.layer_input_blocked_id_on(slide, layer)
+                && let Some(target_bounds) = self.object_current_bounds(target_id)
                 && center_x >= target_bounds.x
                 && center_x <= target_bounds.x + target_bounds.w
                 && center_y >= target_bounds.y
@@ -366,6 +382,8 @@ impl<'c> Player<'c> {
             }
         }
 
+        // Hit-test the visible drag_over frame before restoring the prior state.
+        self.clear_drag_over(q, out);
         let previous = self
             .st
             .object_positions
@@ -467,7 +485,7 @@ impl<'c> Player<'c> {
         }
         if let Some((obj, layer)) = slide.object(item)
             && let Some(spec) = &obj.drag
-            && !(layer.is_none() && self.base_clicks_prevented_on(slide))
+            && !self.layer_input_blocked_id_on(slide, layer)
         {
             return Some(&spec.targets);
         }
@@ -489,8 +507,9 @@ impl<'c> Player<'c> {
         let valid = self
             .drag_over_allowed_targets(slide, item)
             .is_some_and(|targets| targets.iter().any(|t| t == tid))
-            && slide.object(tid).is_some_and(|(obj, _)| {
-                obj.has_state("drag_over")
+            && slide.object(tid).is_some_and(|(obj, layer)| {
+                !self.layer_input_blocked_id_on(slide, layer)
+                    && obj.has_state("drag_over")
                     && self.object_is_live(tid)
                     && !matches!(self.object_state(tid), Some("disabled" | "hidden"))
             });

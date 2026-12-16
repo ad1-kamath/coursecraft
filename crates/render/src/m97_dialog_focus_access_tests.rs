@@ -1066,3 +1066,38 @@ fn m97_t1_dialog_key_trigger_for_m_and_c_fires_without_opening_chrome() {
     apply_inputs(&mut player, &out.inputs);
     assert!(!player.dialog_layer_open());
 }
+
+#[test]
+fn notice_dismiss_leaves_focus_order_only_while_dialog_is_open() {
+    let course = dialog_button_course();
+    let mut player = started(&course);
+    let focus = FocusManager::new();
+    let order = |player: &Player<'_>| {
+        crate::focus::build_list_with_notice(
+            player,
+            true,
+            false,
+            false,
+            true,
+            false,
+            focus.chrome_visibility(),
+            focus.drawer_view(),
+        )
+    };
+    let dismiss = FocusTarget::Chrome(ChromeButton::DismissNotice);
+    assert_eq!(order(&player).first(), Some(&dismiss));
+    player.handle(&Input::Click {
+        object: "base_btn".into(),
+    });
+    assert_eq!(
+        order(&player),
+        [
+            FocusTarget::Object("dlg_a".into()),
+            FocusTarget::Object("dlg_b".into()),
+        ]
+    );
+    player.handle(&Input::Key {
+        key: "escape".into(),
+    });
+    assert_eq!(order(&player).first(), Some(&dismiss));
+}
