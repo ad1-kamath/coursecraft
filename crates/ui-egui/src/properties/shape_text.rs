@@ -3054,10 +3054,16 @@ pub(super) fn show_text_controls(
         }
     }
 
-    let mut col_val = eff_color.clone();
-    let (cr, valid_color) = show_color_field(ui, "Colour", &mut col_val, "prop_run_color");
+    let scope = egui::Id::unique((
+        slide_id,
+        obj_id,
+        &props.last_synced_editing_state,
+        cell,
+        target,
+    ));
+    let (cr, color) = super::show_color_draft(ui, "Colour", &eff_color, "prop_run_color", scope);
     props.color_rect = Some(cr.rect);
-    if is_committed(&cr, ui) && valid_color && col_val.trim() != eff_color.as_str() {
+    if let Some(hex) = color {
         action_to_run = Some((
             "text.style_range",
             serde_json::json!({
@@ -3065,7 +3071,7 @@ pub(super) fn show_text_controls(
                 "object": obj_id,
                 "start": char_range.0,
                 "end": char_range.1,
-                "color": col_val.trim(),
+                "color": hex,
             }),
         ));
     }
@@ -3135,7 +3141,7 @@ fn sync_pending_caret_style(
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Hash)]
 enum TextStyleTarget {
     Selection(usize, usize),
     Caret(usize),

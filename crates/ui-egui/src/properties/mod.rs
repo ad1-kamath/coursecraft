@@ -1969,6 +1969,29 @@ pub(crate) fn show_color_field(
     (resp, is_valid)
 }
 
+/// Keep a draft for rows whose effective colour is computed every frame.
+/// A gap between draws also ends the edit (e.g. deselect then reselect).
+fn show_color_draft(
+    ui: &mut Ui,
+    label: &str,
+    model: &str,
+    salt: &'static str,
+    scope: egui::Id,
+) -> (Response, Option<String>) {
+    let id = egui::Id::unique(("color_draft", salt));
+    let source = scope.with(model);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut draft = ui
+        .data(|d| d.get_temp::<(egui::Id, u64, String)>(id))
+        .filter(|(previous, last, _)| *previous == source && pass.saturating_sub(*last) <= 1)
+        .map_or_else(|| model.to_owned(), |(_, _, draft)| draft);
+    let (response, valid) = show_color_field(ui, label, &mut draft, salt);
+    let committed = (is_committed(&response, ui) && valid && draft.trim() != model)
+        .then(|| draft.trim().to_owned());
+    ui.data_mut(|d| d.insert_temp(id, (source, pass, draft)));
+    (response, committed)
+}
+
 /// A colour as the hex the course stores: `#RRGGBB`, or `#RRGGBBAA` when it is
 /// not fully opaque.
 pub(crate) fn color_to_hex(color: Color32) -> String {
@@ -5469,11 +5492,15 @@ fn show_object_properties(
                             cur.width = width;
                             changed = true;
                         }
-                        let mut hex = cur.color.0.clone();
-                        let (cr, valid) =
-                            show_color_field(ui, "", &mut hex, "prop_text_border_color");
-                        if is_committed(&cr, ui) && valid && hex.trim() != cur.color.0 {
-                            cur.color = coursecraft_course::Color(hex.trim().to_owned());
+                        let scope = egui::Id::unique((
+                            &slide.id,
+                            &obj.id,
+                            state_ctx_ref.map(|ctx| ctx.state_name),
+                        ));
+                        let (_, color) =
+                            show_color_draft(ui, "", &cur.color.0, "prop_text_border_color", scope);
+                        if let Some(hex) = color {
+                            cur.color = coursecraft_course::Color(hex);
                             changed = true;
                         }
                     }

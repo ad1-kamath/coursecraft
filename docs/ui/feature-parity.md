@@ -83,7 +83,7 @@ Counted from the tables below; recount when a row changes.
 | Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {weight}`; Weight ▾ in the Format inspector and the Text panel lists the weights the font has (course faces, installed faces, Inter's four) drawn in each weight; Bold clears a chosen weight; course fonts and auto-embedding keep each face's weight | ✅ | — |
 | Superscript, subscript | `text.style_range` | ✅ | — |
 | Character spacing | `letter_spacing` | ✅ | — |
-| Font colour with theme colours and eyedropper | `eyedropper.rs` | ✅ | — |
+| Font colour with theme colours and eyedropper | `eyedropper.rs`, plus hex entry for text and text box outlines in the Format inspector | ✅ | — |
 | Text styles | `text_style.*` | ✅ | — |
 | Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |

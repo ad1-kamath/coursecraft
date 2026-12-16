@@ -306,6 +306,8 @@ mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(test)]
+mod issue43_text_colour_field_tests;
+#[cfg(test)]
 mod issue8_timeline_group_tests;
 #[cfg(test)]
 mod kokoro_voice_tests;
