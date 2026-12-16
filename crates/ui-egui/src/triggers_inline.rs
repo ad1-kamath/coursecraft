@@ -648,7 +648,7 @@ pub fn extract_inline_spans(
                     ),
                 );
             }
-            Event::HoverStart { object } => {
+            Event::HoverStart { object, .. } => {
                 let name = target_display_name(slide, object);
                 push_span(
                     &mut spans,
@@ -1710,7 +1710,7 @@ fn render_object_picker(
         },
         InlineSlotKind::EventObject => match &trig.when {
             Event::Click { object }
-            | Event::HoverStart { object }
+            | Event::HoverStart { object, .. }
             | Event::HoverEnd { object }
             | Event::StateChanges { object, .. } => (object, ObjectFilter::AllWithGroups),
             Event::KeyPressed {
@@ -1826,7 +1826,7 @@ fn render_object_picker(
                 },
                 InlineSlotKind::EventObject => match &mut next.when {
                     Event::Click { object }
-                    | Event::HoverStart { object }
+                    | Event::HoverStart { object, .. }
                     | Event::HoverEnd { object }
                     | Event::MediaEnds { object }
                     | Event::MarkerOpened { object }

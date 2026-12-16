@@ -216,7 +216,7 @@ fn m95_t5_layer_paste_keeps_triggers_pointing_at_missing_objects_and_counts_them
             "slide": "slide1",
             "layer": layer1,
             "trigger": {
-                "when": Event::HoverStart { object: base_obj.clone() },
+                "when": Event::HoverStart { object: base_obj.clone(), restore_on_end: false },
                 "action": Action::HideLayer { layer: None },
             },
         }),

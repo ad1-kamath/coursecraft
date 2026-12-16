@@ -686,7 +686,9 @@ fn remap_pasted_layer_trigger(
             }
         }
         Event::Click { object }
-        | Event::HoverStart { object }
+        | Event::DoubleClick { object }
+        | Event::ClickOutside { object }
+        | Event::HoverStart { object, .. }
         | Event::HoverEnd { object }
         | Event::MarkerOpened { object }
         | Event::MarkerClosed { object }
