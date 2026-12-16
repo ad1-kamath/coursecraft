@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Course, Object, ObjectKind, ValueKind};
+use crate::{Action, Course, Object, ObjectKind, ValueKind};
 
 use super::questions::{coord_ok, extent_ok};
 use super::{Ctx, check_font_name, ends_with_ignore_ascii_case, valid_name};
@@ -1617,6 +1617,38 @@ pub(super) fn check_object(
     timeline_ms: u32,
     slide_id: &str,
 ) {
+    if !cx.skip_warnings
+        && let Some(repairs) = course
+            .editor
+            .load_clamps
+            .0
+            .get(slide_id)
+            .and_then(|objects| objects.get(&o.id))
+    {
+        if let ObjectKind::Slider {
+            handle_size: Some(size),
+            ..
+        } = &o.kind
+            && repairs.handle_size == Some(*size)
+        {
+            cx.warn_at(
+                "kind/handle_size",
+                "slider handle size was clamped to 8..=96 on load",
+            );
+        }
+        for (i, state) in o.states.iter().enumerate() {
+            if let Some(frame) = &state.frame
+                && repairs.frames.get(&state.name) == Some(frame)
+            {
+                cx.with_field_index("states", i, |cx| {
+                    cx.warn_at(
+                        "frame",
+                        "state frame was clamped to the allowed bounds on load",
+                    )
+                });
+            }
+        }
+    }
     let f = o.frame;
     if ![f.x, f.y, f.w, f.h].iter().all(|v| v.is_finite()) || f.w < 0.0 || f.h < 0.0 {
         cx.err_at("frame", "frame values must be finite and w/h non-negative");
@@ -2144,6 +2176,87 @@ fn truncate_for_issue(s: &str, max_chars: usize) -> String {
     }
 }
 
+/// Whether any trigger in the course (slides, layers, masters) sets `object` to `state`.
+/// A state an author drives on purpose with `change_state` is not a misspelling.
+fn state_set_by_trigger(course: &Course, object: &str, state: &str) -> bool {
+    course
+        .slides()
+        .chain(course.masters.iter())
+        .flat_map(|slide| {
+            slide
+                .triggers
+                .iter()
+                .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
+        })
+        .any(|t| {
+            matches!(&t.action, Action::ChangeState { object: o, state: st } if o == object && st == state)
+        })
+}
+
+fn check_state_spelling(cx: &mut Ctx<'_>, course: &Course, object: &str, name: &str) {
+    if state_set_by_trigger(course, object, name) && !name.chars().any(char::is_control) {
+        return;
+    }
+    if crate::is_auto_builtin_state(name)
+        || name.eq_ignore_ascii_case("normal")
+        || name.eq_ignore_ascii_case("hidden")
+    {
+        return;
+    }
+    // Ignore spacing, format controls and variation selectors only for this
+    // diagnostic. Stored names and trigger comparisons remain exact.
+    let invisible = |c: &char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(
+                c,
+                '\u{ad}'
+                    | '\u{34f}'
+                    | '\u{61c}'
+                    | '\u{115f}'
+                    | '\u{1160}'
+                    | '\u{17b4}'..='\u{17b5}'
+                    | '\u{180b}'..='\u{180f}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{206f}'
+                    | '\u{3164}'
+                    | '\u{fe00}'..='\u{fe0f}'
+                    | '\u{feff}'
+                    | '\u{ffa0}'
+                    | '\u{e0000}'..='\u{e0fff}'
+            )
+    };
+    let compact: String = name
+        .chars()
+        .filter(|c| !invisible(c))
+        .take(crate::MAX_STATE_NAME_CHARS + 1)
+        .collect();
+    if let Some(builtin) = crate::AUTO_BUILTIN_STATES
+        .iter()
+        .find(|b| compact.eq_ignore_ascii_case(b))
+    {
+        cx.warn_at(
+            "name",
+            format!("use the exact spelling `{builtin}` for this state to react automatically"),
+        );
+    } else if let Some(builtin) = ["normal", "hidden"]
+        .into_iter()
+        .find(|b| compact.eq_ignore_ascii_case(b))
+    {
+        cx.warn_at(
+            "name",
+            format!(
+                "state name looks like built-in state `{builtin}` but will not be treated as it"
+            ),
+        );
+    } else if name.chars().any(char::is_control) {
+        cx.warn_at("name", "state name contains a control character");
+    } else if compact.is_empty() && !name.trim().is_empty() {
+        cx.warn_at("name", "state name contains only invisible characters");
+    }
+}
+
 fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
     if !cx.skip_warnings && o.states.len() > crate::MAX_STATES_PER_OBJECT {
         cx.warn_at(
@@ -2165,6 +2278,9 @@ fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
                         cx.warn(format!(
                             "state name {preview:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
                         ));
+                    }
+                    if !cx.skip_warnings {
+                        check_state_spelling(cx, course, &o.id, &s.name);
                     }
                     let char_count = s.name.chars().count();
                     if s.name.eq_ignore_ascii_case("normal") {

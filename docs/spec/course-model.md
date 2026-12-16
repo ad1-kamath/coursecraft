@@ -87,7 +87,9 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 
 `former_group` (`Option<String>`, omitted when unset) is authoring-only memory written by `object.ungroup` and consumed by `object.regroup` so surviving ungrouped members on the same slide and layer can be put back into a group. Logic, render and publish ignore it.
 
-`button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`.
+`button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`. Joining through `object.update` or `object.set_button_set` adds a theme-derived `selected` state if missing and below the state limit.
+
+For freeform dragging, validation warns at each `drag.targets` entry that names the draggable object itself.
 
 `editor_hidden` (omitted when false) is the timeline eye: the object is left off the authoring canvas and starts `hidden` for the learner (preview and published player), whatever its `initial_state`. The eye never changes `initial_state`, so opening it gives back the author's start state. An interactive group starts `hidden` when every member has `editor_hidden`; with only some members hidden it keeps its own `initial_state`. Courses saved before 0.8.5 with a closed eye now start those objects hidden for learners.
 
@@ -259,7 +261,7 @@ An input object writes a learner's change into a course variable. Every input na
 | `checkbox { variable, label? }` | true/false | the checked state |
 | `radio_group { variable, options }` | text | the selected option's `value` |
 
-- `placeholder`, `multiline`, `max_chars`, and all numeric fields are omitted when default. `step` of zero means continuous. `orientation` is `horizontal` (default) or `vertical`; vertical sliders put `min` at the bottom. A slider's optional `handle_size` is the thumb diameter in slide pixels, default `20`, omitted when default, and clamped to `8..=96` when loaded; the track and stops keep their layout.
+- `placeholder`, `multiline`, `max_chars`, and all numeric fields are omitted when default. `step` of zero means continuous. `orientation` is `horizontal` (default) or `vertical`; vertical sliders put `min` at the bottom. A slider's optional `handle_size` is the thumb diameter in slide pixels, default `20`, omitted when default, and clamped to `8..=96` when loaded (overflow saturates, NaN defaults to 20). Validation warns when loading adjusted the size. `object.add`, `object.update` and `object.set_input` refuse overflow and clamp finite values. The track and stops keep their layout.
 - Dial angles are clockwise degrees from 12 o'clock. They must be finite, within `-360..=360`, and `start_angle < end_angle`. Defaults are -135 and 135. Non-finite loaded angles become their defaults; non-finite `min`/`max`/`step` become 0, 100 and 0.
 - `min` and `max` are finite and `min < max`; `step` is finite and at least zero. A text entry's `max_chars` is at most 10000. A radio group has 2 to 20 options whose values are non-empty and unique.
 - A missing variable, or one of the wrong kind, is a validation error. `disabled` is the built-in state: a disabled input ignores changes and draws dimmed.
@@ -589,6 +591,7 @@ Layer options beyond the basic flags are omitted from JSON when default, so exis
 - `hide_when_timeline_ends` (default false) hides the layer after its `timeline_ends` triggers run. A zero duration does not auto-hide.
 - `allow_seek` is `auto` (default), `yes` or `no`, and decides whether the learner's seekbar moves this layer's clock.
 - `revisit` is `auto` (default), `reset` or `resume`, and decides what showing the layer again does to its clock and object states.
+- Explicit `null` for `presentation`, `allow_seek`, `revisit` or `pause_base_timeline` has the same meaning as omission.
 - `presentation` is `standard` (default, omitted when default) or `dialog`. A dialog layer is presented as a modal dialog: it pauses the base timeline and blocks clicks on the base layer and other layers (see `triggers.md` for the runtime rules).
 - `dialog_label` is an optional id of an object on the same layer, used as the dialog's accessible name; omitted when unset.
 - `dialog_description` is an optional id of an object on the same layer, used as the dialog's accessible description; omitted when unset.
@@ -901,7 +904,7 @@ Every course also offers five built-in styles with reserved ids: `normal` (Norma
 `normal` is the object itself; never redefine it. Every other state is a `StateDef` of property overrides:
 
 - `name` (required), `fill?`, `text?`, `src?` (for `image` / `video`; empty or absent keeps the base picture, base `alt` is kept).
-- Widened visual overrides (omitted when `null` / inherit): `fill_style?`, `outline?`, `text_style?`, `runs?`, `paragraphs?`, `autofit?`, `opacity?` (clamped `0..=1` on load), `shadow?`, `glow?`, `crop?`, `image_shape?`, `rotation?` (normalised `0..360` on load), `flip_h?`, `flip_v?`, `scale?` (a size factor about the object's centre, 1 = unchanged; clamped to `0.1..=5` on load, omitted when unset; validation rejects a value outside that range), `frame?` (`Rect {x, y, w, h}` in slide coordinates, omitted when unset; width and height clamped to `1..=100000` and coordinates to `±100000` on load; validation rejects non-finite or out-of-range values).
+- Widened visual overrides (omitted when `null` / inherit): `fill_style?`, `outline?`, `text_style?`, `runs?`, `paragraphs?`, `autofit?`, `opacity?` (clamped `0..=1` on load), `shadow?`, `glow?`, `crop?`, `image_shape?`, `rotation?` (normalised `0..360` on load), `flip_h?`, `flip_v?`, `scale?` (a size factor about the object's centre, 1 = unchanged; clamped to `0.1..=5` on load, omitted when unset; validation rejects a value outside that range), `frame?` (`Rect {x, y, w, h}` in slide coordinates, omitted when unset; width and height clamped to `1..=100000` and coordinates to `±100000` on load. Overflow saturates at the corresponding bound. Validation warns about load adjustments and rejects invalid values constructed in memory. State creation and patch commands reject overflow and clamp finite values).
 - When the editor moves or copies an object, its state frames move by the same distance. Resizing Normal scales each state frame’s offset from Normal’s top-left and its dimensions along each axis, within the frame limits. If either frame has a zero or non-finite dimension, the editor only translates the state frames.
 - Tri-state clear flags for nullable properties (`clear_fill_style`, `clear_outline`, `clear_shadow`, `clear_glow`, `clear_crop`, `clear_image_shape`, omitted when `false`): `None` + `false` inherits from lower layers; `Some(v)` + `false` overrides; `None` + `true` explicitly clears Normal's property. Setting both a field and its `clear_*` flag is a validation error. All new fields have `#[serde(default)]` and `skip_serializing_if` so pre-M29 files round-trip unchanged, while 0.3.x refuses unknown M29 fields loudly (`deny_unknown_fields`).
 - `extras` (omitted when empty): up to 16 (`MAX_STATE_EXTRAS`) visual-only `StateExtra` items rendered relative to the parent object's unrotated top-left `(0, 0)` while the state is active. Each `StateExtra` has `id` (`1..=128` `[A-Za-z0-9_-]`, unique within the state), optional `name`, `kind: StateExtraKind` (`shape`, `image`, `text` — including optional `point_text?` — or `path` without `connector`/`start_glue`/`end_glue`), `frame` (negative `x`/`y` or overhanging extents allowed; positive finite `w`/`h`), `rotation` (`0..360`), `flip_h`, `flip_v`, `opacity` (`0..=1`), `shadow?`, and `glow?`.
@@ -919,7 +922,9 @@ Any other name is a custom state you change with `change_state`.
 
 `Object.state_transition_ms` (omitted when 0, clamped `0..=2000` on load) is how long the object eases between looks when its state, hover or press changes; see "Smooth state changes" in `triggers.md`.
 
-Buttons placed in the editor start with four theme-derived `StateDef` entries (`coursecraft_course::default_button_states`) derived from `theme` and the button's base `fill` (falling back to `theme.accent` or `#2563EB` if invalid):
+Validation warns about state names that match a built-in state only after ignoring case, whitespace, or invisible/control characters, about control characters in any state name, and about state names made only of invisible characters. Matching at play time remains exact.
+
+Buttons placed in the editor, including generated Submit and Finish buttons, start with four theme-derived `StateDef` entries (`coursecraft_course::default_button_states`) derived from `theme` and the button's base `fill` (falling back to `theme.accent` or `#2563EB` if invalid):
 - `hover`: `fill` blended 16 % toward `#FFFFFF` (or 12 % toward `#000000` if the base fill's relative luminance is above `0.85`).
 - `down`: `fill` blended 18 % toward `#000000` (or 18 % toward `#FFFFFF` if the base fill's relative luminance is below `0.08`).
 - `visited`: `fill` blended 10 % toward `theme.text` (or `#334155` if `theme.text` is invalid or has relative luminance above `0.85`).

@@ -797,9 +797,68 @@ pub struct EditorSettings {
     /// still name the old one). Omitted when empty.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub retired_ids: BTreeSet<String>,
+    /// Load diagnostics by slide and object id. Never written to course.json.
+    #[serde(skip)]
+    pub(crate) load_clamps: LoadClampMap,
+}
+
+/// Load diagnostics keyed by slide id then object id. Ignored by equality
+/// because load-clamp warnings are transient and never written to JSON.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct LoadClampMap(pub(crate) BTreeMap<String, BTreeMap<String, LoadClamps>>);
+
+impl PartialEq for LoadClampMap {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct LoadClamps {
+    pub handle_size: Option<f32>,
+    pub frames: BTreeMap<String, Rect>,
 }
 
 impl EditorSettings {
+    /// Record only values we actually changed, so valid boundary values
+    /// (including those saved after a repair) produce no warning.
+    pub(crate) fn clamp_loaded_object(&mut self, slide: &str, object: &mut Object) {
+        let mut repairs = LoadClamps::default();
+        if let crate::ObjectKind::Slider {
+            handle_size: Some(size),
+            ..
+        } = &mut object.kind
+        {
+            let clamped = crate::clamp_slider_handle_size(*size);
+            if *size != clamped {
+                *size = clamped;
+                repairs.handle_size = Some(clamped);
+            }
+        }
+        for state in &mut object.states {
+            if let Some(frame) = state.frame {
+                let clamped = crate::clamp_state_frame(frame);
+                if frame != clamped {
+                    state.frame = Some(clamped);
+                    repairs.frames.insert(state.name.clone(), clamped);
+                }
+            }
+        }
+        if repairs.handle_size.is_some() || !repairs.frames.is_empty() {
+            let entry = self
+                .load_clamps
+                .0
+                .entry(slide.to_owned())
+                .or_default()
+                .entry(object.id.clone())
+                .or_default();
+            if let Some(size) = repairs.handle_size {
+                entry.handle_size = Some(size);
+            }
+            entry.frames.extend(repairs.frames);
+        }
+    }
+
     /// The grid spacing when none is set, in slide pixels.
     pub const DEFAULT_GRID_SPACING: f32 = 20.0;
     /// The grid spacings an author can set, in slide pixels.
@@ -1712,7 +1771,7 @@ pub struct Layer {
     #[serde(default = "yes")]
     pub hide_other_layers: bool,
     /// The base timeline pauses while this layer is visible.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "default_on_null")]
     pub pause_base_timeline: bool,
     /// Clicks on base-layer objects are ignored while this layer is visible.
     #[serde(default)]
@@ -1729,10 +1788,18 @@ pub struct Layer {
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_when_timeline_ends: bool,
     /// How the learner's seekbar treats this layer while it is visible.
-    #[serde(default, skip_serializing_if = "is_default_seek")]
+    #[serde(
+        default,
+        deserialize_with = "default_on_null",
+        skip_serializing_if = "is_default_seek"
+    )]
     pub allow_seek: SeekMode,
     /// How showing this layer again treats its clock and object states.
-    #[serde(default, skip_serializing_if = "is_default_revisit")]
+    #[serde(
+        default,
+        deserialize_with = "default_on_null",
+        skip_serializing_if = "is_default_revisit"
+    )]
     pub revisit: RevisitMode,
     /// Named cue points on this layer's timeline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1742,7 +1809,11 @@ pub struct Layer {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Group>,
     /// How this layer is presented to the learner.
-    #[serde(default, skip_serializing_if = "is_default_presentation")]
+    #[serde(
+        default,
+        deserialize_with = "default_on_null",
+        skip_serializing_if = "is_default_presentation"
+    )]
     pub presentation: LayerPresentation,
     /// Object on this layer used as the dialog's accessible name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1750,6 +1821,12 @@ pub struct Layer {
     /// Object on this layer used as the dialog's accessible description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialog_description: Option<String>,
+}
+
+fn default_on_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de> + Default>(
+    d: D,
+) -> Result<T, D::Error> {
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 impl Layer {

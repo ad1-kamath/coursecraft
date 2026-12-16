@@ -747,7 +747,9 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
     if !master.objects.is_empty() {
         cx.with_field("objects", |cx| {
             for (i, o) in master.objects.iter().enumerate() {
-                cx.with_index(i, |cx| check_object(course, cx, o, master.duration_ms, ""));
+                cx.with_index(i, |cx| {
+                    check_object(course, cx, o, master.duration_ms, &master.id)
+                });
                 if cx.should_stop() {
                     return;
                 }
@@ -1147,6 +1149,17 @@ fn check_draggable_object(cx: &mut Ctx<'_>, slide: &Slide, o: &Object) {
         return;
     }
     for (ti, target_id) in drag.targets.iter().enumerate() {
+        if target_id == &o.id {
+            cx.with_field("drag", |cx| {
+                cx.with_field_index("targets", ti, |cx| {
+                    cx.warn("a draggable object lists itself as a drop target");
+                });
+            });
+            if cx.should_stop() {
+                return;
+            }
+            continue;
+        }
         if slide.object(target_id).is_none() {
             cx.with_field("drag", |cx| {
                 cx.with_field_index("targets", ti, |cx| {

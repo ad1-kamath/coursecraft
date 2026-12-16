@@ -1587,7 +1587,11 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let phid: String = req(C, p, "placeholder")?;
-    let supplied: Option<ObjectKind> = opt(C, p, "kind")?;
+    super::object::check_handle_input(C, p)?;
+    let mut supplied: Option<ObjectKind> = opt(C, p, "kind")?;
+    if let Some(ref mut kind) = supplied {
+        super::object::normalize_slider_handle_size(kind);
+    }
     let (master_id, slide_title) = {
         let slide = s
             .course
@@ -4454,12 +4458,11 @@ fn results_layer(
     let mut triggers = Vec::new();
     for (prefix, label, frame, action) in buttons {
         let object_id = fresh_id(prefix, slide.local_ids());
-        objects.push(results_button(
-            object_id.clone(),
-            label,
-            theme.accent.clone(),
-            frame,
-        ));
+        let mut button = results_button(object_id.clone(), label, theme.accent.clone(), frame);
+        if action == Action::ExitCourse {
+            button.states = coursecraft_course::default_button_states(theme, &theme.accent);
+        }
+        objects.push(button);
         triggers.push(Trigger {
             action,
             when: Event::Click { object: object_id },

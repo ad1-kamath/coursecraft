@@ -356,6 +356,20 @@ fn newer_version(text: &str) -> Option<u64> {
     (probe.schema_version > u64::from(SCHEMA_VERSION)).then_some(probe.schema_version)
 }
 
+// Standalone StateDef and ObjectKind reads clamp immediately. During a full
+// load defer those two repairs until we know the slide, object and state ids.
+thread_local! {
+    static LOADING_COURSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct LoadingGuard(bool);
+
+impl Drop for LoadingGuard {
+    fn drop(&mut self) {
+        LOADING_COURSE.set(self.0);
+    }
+}
+
 impl Course {
     /// Parse a course from JSON text.
     ///
@@ -368,12 +382,15 @@ impl Course {
                  update CourseCraft to open it"
             ))
         };
-        match serde_json::from_str::<Self>(text) {
+        let loading = LoadingGuard(LOADING_COURSE.replace(true));
+        let parsed = serde_json::from_str::<Self>(text);
+        drop(loading);
+        match parsed {
             Ok(course) if course.schema_version > SCHEMA_VERSION => {
                 Err(newer(u64::from(course.schema_version)))
             }
             Ok(mut course) => {
-                course.repair_legacy();
+                course.repair_objects(true);
                 Ok(course)
             }
             // A newer file may use fields this build does not know, so say
@@ -387,6 +404,10 @@ impl Course {
     /// saved courses stay playable. Hostile values that no CourseCraft path
     /// could produce are left intact for [`Course::validate`] to reject.
     pub fn repair_legacy(&mut self) {
+        self.repair_objects(false);
+    }
+
+    fn repair_objects(&mut self, loading: bool) {
         let slides = self
             .scenes
             .iter_mut()
@@ -412,6 +433,9 @@ impl Course {
                 .iter_mut()
                 .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()));
             for object in objects {
+                if loading {
+                    self.editor.clamp_loaded_object(&slide.id, object);
+                }
                 let f = object.frame;
                 if f.w.is_finite()
                     && f.h.is_finite()

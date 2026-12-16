@@ -1245,7 +1245,7 @@ pub const MAX_SLIDER_HANDLE_SIZE: f32 = 96.0;
 /// Clamp a slider handle size into `8..=96`, repairing non-finite input.
 #[must_use]
 pub fn clamp_slider_handle_size(value: f32) -> f32 {
-    if !value.is_finite() {
+    if value.is_nan() {
         DEFAULT_SLIDER_HANDLE_SIZE
     } else {
         value.clamp(MIN_SLIDER_HANDLE_SIZE, MAX_SLIDER_HANDLE_SIZE)
@@ -1262,7 +1262,12 @@ fn deserialize_slider_handle_size<'de, D>(deserializer: D) -> Result<Option<f32>
 where
     D: serde::Deserializer<'de>,
 {
-    Ok(Option::<f32>::deserialize(deserializer)?.map(clamp_slider_handle_size))
+    let value = Option::<f32>::deserialize(deserializer)?;
+    Ok(if crate::LOADING_COURSE.get() {
+        value
+    } else {
+        value.map(clamp_slider_handle_size)
+    })
 }
 
 fn is_default_slider_handle_size(value: &Option<f32>) -> bool {
@@ -4758,27 +4763,25 @@ pub const MIN_STATE_FRAME_SIZE: f32 = 1.0;
 /// and dimensions within [`MIN_STATE_FRAME_SIZE`]`..=`[`MAX_OBJECT_FRAME_SIZE`].
 #[must_use]
 pub fn clamp_state_frame(frame: Rect) -> Rect {
+    let coord = |v: f32| {
+        if v.is_nan() {
+            0.0
+        } else {
+            v.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        }
+    };
+    let size = |v: f32| {
+        if v.is_nan() {
+            MIN_STATE_FRAME_SIZE
+        } else {
+            v.clamp(MIN_STATE_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+        }
+    };
     Rect {
-        x: if frame.x.is_finite() {
-            frame.x.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
-        } else {
-            0.0
-        },
-        y: if frame.y.is_finite() {
-            frame.y.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
-        } else {
-            0.0
-        },
-        w: if frame.w.is_finite() {
-            frame.w.clamp(MIN_STATE_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
-        } else {
-            MIN_STATE_FRAME_SIZE
-        },
-        h: if frame.h.is_finite() {
-            frame.h.clamp(MIN_STATE_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
-        } else {
-            MIN_STATE_FRAME_SIZE
-        },
+        x: coord(frame.x),
+        y: coord(frame.y),
+        w: size(frame.w),
+        h: size(frame.h),
     }
 }
 
@@ -4786,7 +4789,12 @@ fn deserialize_opt_state_frame<'de, D>(deserializer: D) -> Result<Option<Rect>, 
 where
     D: serde::Deserializer<'de>,
 {
-    Ok(Option::<Rect>::deserialize(deserializer)?.map(clamp_state_frame))
+    let value = Option::<Rect>::deserialize(deserializer)?;
+    Ok(if crate::LOADING_COURSE.get() {
+        value
+    } else {
+        value.map(clamp_state_frame)
+    })
 }
 
 /// Visual-only child item rendered relative to the parent object while a state is active.
