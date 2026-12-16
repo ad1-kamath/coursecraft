@@ -1263,8 +1263,9 @@ fn post_replace_update(course: &mut Course, location: &Location, old_plain: &str
                 ..
             } => {
                 sync_paragraphs(old_plain, text, paragraphs);
+                let mut frame = object.frame;
                 refit_text_frame(
-                    &mut object.frame,
+                    &mut frame,
                     text,
                     runs,
                     style,
@@ -1272,6 +1273,7 @@ fn post_replace_update(course: &mut Course, location: &Location, old_plain: &str
                     *point_text,
                     *autofit,
                 );
+                object.set_frame_moving_states(frame);
             }
             ObjectKind::Shape {
                 text: Some(shape_text),

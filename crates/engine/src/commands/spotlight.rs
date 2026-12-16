@@ -168,7 +168,7 @@ fn sync_list(objects: &mut [Object]) {
         .collect();
     for (index, frame) in updates {
         if let Some(o) = objects.get_mut(index) {
-            o.frame = frame;
+            o.set_frame_moving_states(frame);
         }
     }
 }
@@ -219,7 +219,7 @@ fn rewrite_list(
             *shape = Some(ShapeKind::RoundedRectangle);
             adjust.clear();
             if let Some(frame) = emptied_frame {
-                o.frame = frame;
+                o.set_frame_moving_states(frame);
             }
         }
     }
@@ -273,16 +273,16 @@ pub(super) fn spotlight_set_targets(s: &mut Session, p: &Json) -> Result<Json> {
     else {
         return Err(bad(C, format!("object {oid:?} is not a spotlight")));
     };
-    if targets.is_empty() {
+    *stored = targets;
+    if stored.is_empty() {
         // Standalone: keep a shape it already has, otherwise a rounded rectangle on its frame.
         if shape.is_none() {
             *shape = Some(ShapeKind::RoundedRectangle);
             adjust.clear();
         }
     } else if let Some(union) = union {
-        object.frame = union;
+        object.set_frame_moving_states(union);
     }
-    *stored = targets;
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }

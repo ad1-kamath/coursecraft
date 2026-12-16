@@ -174,6 +174,6 @@ fn reroute_owner(objects: &mut [Object]) {
             continue;
         }
         path.points = fractions;
-        object.frame = new_frame;
+        object.set_frame_moving_states(new_frame);
     }
 }

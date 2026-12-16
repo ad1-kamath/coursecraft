@@ -25,6 +25,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Targets that grow during a drag now accept drops across the enlarged area.
 - Dragging inside a dialog no longer highlights or drops onto targets behind it.
 - Keyboard focus stays inside an open dialog even when a notice has a Dismiss button.
+- Hover and other states now stay with their object when you move, resize, duplicate or paste it.
 - When you edit text in a state, the text box appears at that state's position and wraps at its width.
 - Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
 - Pressing a slider handle keeps its value steady, and clicking the track sets the value where you click.

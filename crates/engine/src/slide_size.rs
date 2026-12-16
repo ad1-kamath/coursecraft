@@ -360,13 +360,15 @@ fn scale_state(state: &mut StateDef, m: Map) {
 }
 
 fn scale_object(o: &mut Object, m: Map) {
-    o.frame = m.project_frame(o.frame);
+    let mut frame = m.project_frame(o.frame);
     if matches!(o.kind, ObjectKind::ScrollPanel { .. }) {
         // A scroll panel's content may not be shorter than its frame, and the
         // content is capped, so the frame is capped too.
-        o.frame.h = o.frame.h.min(MAX_SCROLL_CONTENT_HEIGHT);
+        frame.h = frame.h.min(MAX_SCROLL_CONTENT_HEIGHT);
     }
-    let frame_h = o.frame.h;
+    // Project state frames once, using the final (possibly capped) Normal frame.
+    o.set_frame_moving_states(frame);
+    let frame_h = frame.h;
     if let Some(shadow) = o.shadow.as_mut() {
         scale_shadow(shadow, m);
     }

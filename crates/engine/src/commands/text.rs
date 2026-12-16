@@ -438,9 +438,10 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
         ..
     } = &obj.kind
     {
+        let mut frame = obj.frame;
         if *point_text {
             fit_point_text_frame(
-                &mut obj.frame,
+                &mut frame,
                 text,
                 runs,
                 style,
@@ -450,7 +451,7 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
             );
         } else if *autofit == Autofit::Grow {
             fit_grow_text_frame(
-                &mut obj.frame,
+                &mut frame,
                 text,
                 runs,
                 style,
@@ -459,6 +460,7 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
                 false,
             );
         }
+        obj.set_frame_moving_states(frame);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -725,8 +727,23 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// A replacement kind or named style may convert point text to area text.
+pub(super) fn sync_text_frame(obj: &mut coursecraft_course::Object) {
+    if let ObjectKind::Text {
+        style,
+        autofit,
+        point_text,
+        ..
+    } = &mut obj.kind
+        && (style.wrap || *autofit != Autofit::None)
+    {
+        *point_text = false;
+    }
+    refit_text_frame(obj);
+}
+
 /// Refit point text and Grow boxes after the characters or their formatting changed.
-fn refit_text_frame(obj: &mut coursecraft_course::Object) {
+pub(super) fn refit_text_frame(obj: &mut coursecraft_course::Object) {
     if let ObjectKind::Text {
         text,
         style,
@@ -737,11 +754,13 @@ fn refit_text_frame(obj: &mut coursecraft_course::Object) {
         ..
     } = &obj.kind
     {
+        let mut frame = obj.frame;
         if *point_text && !style.wrap {
-            fit_point_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
+            fit_point_text_frame(&mut frame, text, runs, style, paragraphs, None, false);
         } else if !*point_text && *autofit == Autofit::Grow {
-            fit_grow_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
+            fit_grow_text_frame(&mut frame, text, runs, style, paragraphs, None, false);
         }
+        obj.set_frame_moving_states(frame);
     }
 }
 
@@ -1005,8 +1024,9 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
         if wrap == Some(true) {
             *point_text = false;
         }
+        let mut frame = obj.frame;
         if *point_text && !style.wrap && (insets_val.is_some() || direction.is_some()) {
-            fit_point_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
+            fit_point_text_frame(&mut frame, text, runs, style, paragraphs, None, false);
         } else if !*point_text
             && *autofit == Autofit::Grow
             && (wrap.is_some()
@@ -1015,8 +1035,9 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
                 || columns.is_some()
                 || column_gap.is_some())
         {
-            fit_grow_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
+            fit_grow_text_frame(&mut frame, text, runs, style, paragraphs, None, false);
         }
+        obj.set_frame_moving_states(frame);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -1297,22 +1318,7 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     }
     trim_paragraphs(&mut paragraphs);
     *parts.paragraphs = paragraphs;
-    if let ObjectKind::Text {
-        text,
-        style,
-        runs,
-        paragraphs,
-        autofit,
-        point_text,
-        ..
-    } = &obj.kind
-    {
-        if *point_text && !style.wrap {
-            fit_point_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
-        } else if !*point_text && *autofit == Autofit::Grow {
-            fit_grow_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
-        }
-    }
+    refit_text_frame(obj);
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -1398,17 +1404,8 @@ pub(super) fn object_set_autofit(s: &mut Session, p: &Json) -> Result<Json> {
         }
         *point_text = false;
     }
-    if autofit == Autofit::Grow
-        && let ObjectKind::Text {
-            text,
-            style,
-            runs,
-            paragraphs,
-            point_text: false,
-            ..
-        } = &obj.kind
-    {
-        fit_grow_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
+    if autofit == Autofit::Grow {
+        refit_text_frame(obj);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

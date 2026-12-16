@@ -940,8 +940,10 @@ fn paste_objects(
         && let Some((dx, dy)) = placement_delta(&objects, point, editor.session.course.slide_size)
     {
         for object in &mut objects {
-            object.frame.x += dx;
-            object.frame.y += dy;
+            let mut frame = object.frame;
+            frame.x += dx;
+            frame.y += dy;
+            object.set_frame_moving_states(frame);
         }
         offset = 0.0;
     }

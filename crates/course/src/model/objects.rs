@@ -198,6 +198,43 @@ impl Object {
         self.placeholder.is_some()
     }
 
+    /// Move or resize Normal, preserving each explicit state's relative geometry.
+    /// State extras already use local coordinates. Compute ratios in f64 so even
+    /// extreme finite f32 dimensions can be scaled before applying model limits.
+    pub fn set_frame_moving_states(&mut self, frame: Rect) {
+        let old = self.frame;
+        if old == frame {
+            return;
+        }
+        self.frame = frame;
+        let resize = [old.w, old.h, frame.w, frame.h]
+            .iter()
+            .all(|&size| size.is_finite() && size > 0.0);
+        let ratio = |new: f32, old: f32| {
+            if resize {
+                f64::from(new) / f64::from(old)
+            } else {
+                1.0
+            }
+        };
+        let sx = ratio(frame.w, old.w);
+        let sy = ratio(frame.h, old.h);
+        let bounded = |v: f64| {
+            v.clamp(
+                -f64::from(MAX_OBJECT_FRAME_SIZE),
+                f64::from(MAX_OBJECT_FRAME_SIZE),
+            ) as f32
+        };
+        for state in self.states.iter_mut().filter_map(|s| s.frame.as_mut()) {
+            *state = clamp_state_frame(Rect {
+                x: bounded(f64::from(frame.x) + (f64::from(state.x) - f64::from(old.x)) * sx),
+                y: bounded(f64::from(frame.y) + (f64::from(state.y) - f64::from(old.y)) * sy),
+                w: bounded(f64::from(state.w) * sx),
+                h: bounded(f64::from(state.h) * sy),
+            });
+        }
+    }
+
     /// The object's slide-space frame in `state_name` (`StateDef.frame` if set, else `self.frame`).
     #[must_use]
     pub fn resolved_frame(&self, state_name: &str) -> Rect {

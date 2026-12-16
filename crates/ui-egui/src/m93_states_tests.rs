@@ -2686,12 +2686,13 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
         .expect("btn1")
         .0;
     assert_eq!(obj_after.frame.w, 240.0);
+    // Normal widened by 20%, so the hover offset and width grow by 20% too.
     assert_eq!(
         state_of(&h, "btn1", "hover").frame,
         Some(coursecraft_course::Rect {
-            x: 150.0,
+            x: 160.0,
             y: 160.0,
-            w: 260.0,
+            w: 312.0,
             h: 110.0,
         })
     );

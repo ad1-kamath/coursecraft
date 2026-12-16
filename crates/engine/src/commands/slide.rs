@@ -2104,18 +2104,20 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
 }
 
 fn sync_shared_from_master(obj: &mut Object, before: &Object, after: &Object) {
-    if obj.frame.x == before.frame.x {
-        obj.frame.x = after.frame.x;
+    let mut frame = obj.frame;
+    if frame.x == before.frame.x {
+        frame.x = after.frame.x;
     }
-    if obj.frame.y == before.frame.y {
-        obj.frame.y = after.frame.y;
+    if frame.y == before.frame.y {
+        frame.y = after.frame.y;
     }
-    if obj.frame.w == before.frame.w {
-        obj.frame.w = after.frame.w;
+    if frame.w == before.frame.w {
+        frame.w = after.frame.w;
     }
-    if obj.frame.h == before.frame.h {
-        obj.frame.h = after.frame.h;
+    if frame.h == before.frame.h {
+        frame.h = after.frame.h;
     }
+    obj.set_frame_moving_states(frame);
     if obj.rotation == before.rotation {
         obj.rotation = after.rotation;
     }
@@ -2253,7 +2255,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
     if !same_kind && !fills_placeholder {
         return false;
     }
-    object.frame = master.frame;
+    object.set_frame_moving_states(master.frame);
     object.rotation = master.rotation;
     object.flip_h = master.flip_h;
     object.flip_v = master.flip_v;

@@ -504,60 +504,8 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(mut k) = kind {
         keep_text_style_link(&obj.kind, &mut k, kind_omits_text_style(p));
-        let mut refit_point = false;
-        let mut refit_grow = false;
-        if let ObjectKind::Text {
-            style,
-            autofit,
-            point_text,
-            ..
-        } = &mut k
-        {
-            if *point_text {
-                if style.wrap || *autofit != Autofit::None {
-                    *point_text = false;
-                    if *autofit == Autofit::Grow {
-                        refit_grow = true;
-                    }
-                } else {
-                    refit_point = true;
-                }
-            } else if *autofit == Autofit::Grow {
-                refit_grow = true;
-            }
-        }
         obj.kind = k;
-        if (refit_point || refit_grow)
-            && let ObjectKind::Text {
-                text,
-                style,
-                runs,
-                paragraphs,
-                ..
-            } = &obj.kind
-        {
-            if refit_point {
-                super::text::fit_point_text_frame(
-                    &mut obj.frame,
-                    text,
-                    runs,
-                    style,
-                    paragraphs,
-                    None,
-                    false,
-                );
-            } else {
-                super::text::fit_grow_text_frame(
-                    &mut obj.frame,
-                    text,
-                    runs,
-                    style,
-                    paragraphs,
-                    None,
-                    false,
-                );
-            }
-        }
+        super::text::sync_text_frame(obj);
     }
     if let Some(t) = timing {
         shift_emphasis_with_start(obj, t.start_ms);
@@ -870,7 +818,7 @@ pub(super) fn object_align(s: &mut Session, p: &Json) -> Result<Json> {
     if moved > 0 {
         let slide = slide_mut(s, &sid)?;
         for (id, frame) in updates {
-            find_object_mut(slide, &id)?.frame = frame;
+            find_object_mut(slide, &id)?.set_frame_moving_states(frame);
         }
         super::spotlight::sync_frames(slide);
     }
@@ -976,7 +924,7 @@ pub(super) fn object_distribute(s: &mut Session, p: &Json) -> Result<Json> {
     if moved > 0 {
         let slide = slide_mut(s, &sid)?;
         for (id, frame) in updates {
-            find_object_mut(slide, &id)?.frame = frame;
+            find_object_mut(slide, &id)?.set_frame_moving_states(frame);
         }
         super::spotlight::sync_frames(slide);
     }
@@ -1032,7 +980,7 @@ pub(super) fn object_match_size(s: &mut Session, p: &Json) -> Result<Json> {
     if moved > 0 {
         let slide = slide_mut(s, &sid)?;
         for (id, frame) in updates {
-            find_object_mut(slide, &id)?.frame = frame;
+            find_object_mut(slide, &id)?.set_frame_moving_states(frame);
         }
         super::spotlight::sync_frames(slide);
     }
@@ -1931,8 +1879,10 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         taken.insert(new_id.clone());
         copy_map.insert(object.id.clone(), new_id.clone());
         object.id = new_id.clone();
-        object.frame.x += dx;
-        object.frame.y += dy;
+        let mut frame = object.frame;
+        frame.x += dx;
+        frame.y += dy;
+        object.set_frame_moving_states(frame);
         object.former_group = None;
         if let Some(old_group) = object.group.clone() {
             let key = (layer.clone(), old_group);
@@ -2156,9 +2106,11 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         taken.insert(new_id.clone());
         object_map.insert(object.id.clone(), new_id.clone());
         object.id = new_id.clone();
-        object.frame.x += offset;
-        object.frame.y += offset;
-        clamp_frame(&mut object.frame, slide_size);
+        let mut frame = object.frame;
+        frame.x += offset;
+        frame.y += offset;
+        clamp_frame(&mut frame, slide_size);
+        object.set_frame_moving_states(frame);
         ids.push(new_id);
         pasted.push(object);
     }
@@ -2287,7 +2239,7 @@ pub(super) fn object_set_frame(s: &mut Session, p: &Json) -> Result<Json> {
         frame.w.is_finite() && obj.frame.w.is_finite() && (frame.w - obj.frame.w).abs() > 0.5;
     let height_changed =
         frame.h.is_finite() && obj.frame.h.is_finite() && (frame.h - obj.frame.h).abs() > 0.5;
-    obj.frame = frame;
+    let mut frame = frame;
     if let ObjectKind::Text {
         text,
         runs,
@@ -2303,16 +2255,11 @@ pub(super) fn object_set_frame(s: &mut Session, p: &Json) -> Result<Json> {
             style.wrap = true;
         } else if width_changed && !height_changed && !*point_text && *autofit == Autofit::Grow {
             super::text::fit_grow_text_frame(
-                &mut obj.frame,
-                text,
-                runs,
-                style,
-                paragraphs,
-                None,
-                false,
+                &mut frame, text, runs, style, paragraphs, None, false,
             );
         }
     }
+    obj.set_frame_moving_states(frame);
     super::spotlight::sync_frames(slide_mut(s, &sid)?);
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -2719,38 +2666,8 @@ fn apply_look(object: &mut Object, look: &Look) -> bool {
         }
         _ => {}
     }
-    if look.text_style.is_some()
-        && let ObjectKind::Text {
-            text,
-            style,
-            runs,
-            paragraphs,
-            autofit,
-            point_text,
-            ..
-        } = &object.kind
-    {
-        if *point_text && !style.wrap {
-            super::text::fit_point_text_frame(
-                &mut object.frame,
-                text,
-                runs,
-                style,
-                paragraphs,
-                None,
-                false,
-            );
-        } else if !*point_text && *autofit == Autofit::Grow {
-            super::text::fit_grow_text_frame(
-                &mut object.frame,
-                text,
-                runs,
-                style,
-                paragraphs,
-                None,
-                false,
-            );
-        }
+    if look.text_style.is_some() {
+        super::text::refit_text_frame(object);
     }
     *object != before
 }
@@ -3766,7 +3683,7 @@ pub(super) fn object_set_path(s: &mut Session, p: &Json) -> Result<Json> {
         }
         _ => return Err(bad(C, format!("object {oid:?} is not a path"))),
     }
-    object.frame = frame;
+    object.set_frame_moving_states(frame);
     super::spotlight::sync_frames(slide_mut(s, &sid)?);
     keep_valid(s, was_valid)?;
     Ok(json!({ "frame": frame }))
@@ -3878,7 +3795,7 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
         _ => return Err(bad(C, format!("object {oid:?} is not an image"))),
     }
     if let Some(frame) = frame {
-        object.frame = frame;
+        object.set_frame_moving_states(frame);
         super::spotlight::sync_frames(slide_mut(s, &sid)?);
     }
     keep_valid(s, was_valid)?;
