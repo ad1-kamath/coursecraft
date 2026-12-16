@@ -35,6 +35,8 @@ pub mod crash;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop_app;
 #[cfg(not(target_arch = "wasm32"))]
+mod desktop_window;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
@@ -91,6 +93,8 @@ mod bughunt_m24_preview;
 mod bughunt_m25_versions;
 #[cfg(test)]
 mod files_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod issue44_window_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod m27_files_ui_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -806,6 +810,7 @@ impl eframe::App for EditorApp {
     /// the process has exited.
     #[cfg(not(target_arch = "wasm32"))]
     fn on_exit(&mut self) {
+        self.save_prefs();
         // A normal close leaves no untitled autosave of this window behind.
         if let Some(dir) = self.config_dir.as_deref() {
             autosave::delete_untitled_autosave(&autosave::autosave_path_for_project(None, dir));
@@ -814,6 +819,9 @@ impl eframe::App for EditorApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        #[cfg(not(target_arch = "wasm32"))]
+        ui.ctx()
+            .input(|i| desktop_window::track(&mut self.prefs.window, i.viewport()));
         self.show_app(ui);
     }
 }

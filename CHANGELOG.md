@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### New
 
+- CourseCraft opens with the window size and position it had when you last closed it, or maximized if it was maximized.
 - **Paste triggers onto selected objects:** pasting triggers (from the Triggers panel or with Ctrl+V) while objects are selected on the canvas pastes one copy per selected object, rebinding references to the trigger's subject in one undo step.
 - **Restore hover state changes on leave:** "User hovers over" state-change triggers now have a **Restore when the mouse leaves** option that returns changed objects to their prior state unless something else changed them in the meantime (also for keyboard focus).
 - **Double-click and click-outside events:** new trigger events for double-clicking an object (within 500 ms and 8 px) and clicking outside a visible object (including clicking a dialog layer's dimmed backdrop without reaching underneath), with a keyboard-accessibility warning for double-click-only objects.

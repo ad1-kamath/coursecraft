@@ -245,9 +245,30 @@ impl From<PerformanceModePref> for coursecraft_ui_egui::coursecraft_render::Perf
     }
 }
 
+/// Last normal desktop geometry in whole egui points, even when maximized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowPrefs {
+    pub position: Option<[i32; 2]>,
+    pub size: [i32; 2],
+    pub maximized: bool,
+}
+
+// A malformed window entry alone should never trigger damaged-preferences
+// recovery (which also disables automation).
+fn read_window<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<WindowPrefs>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prefs {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_window"
+    )]
+    pub window: Option<WindowPrefs>,
     #[serde(default)]
     pub recent: Vec<String>,
     /// Recently used Command Search action IDs (MRU order).
@@ -496,6 +517,7 @@ impl<'de> Deserialize<'de> for DefaultSlideSize {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            window: None,
             recent: Vec::new(),
             recent_commands: Vec::new(),
             automation_enabled: true,

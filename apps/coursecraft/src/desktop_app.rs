@@ -2860,7 +2860,7 @@ impl EditorApp {
         }
     }
 
-    fn save_prefs(&self) {
+    pub(crate) fn save_prefs(&self) {
         if let Some(ref dir) = self.config_dir {
             let _ = prefs::save_prefs(dir, &self.prefs);
         }
@@ -3032,8 +3032,8 @@ pub(crate) fn editor_viewport_builder() -> egui::ViewportBuilder {
     #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("CourseCraft")
-        .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([1024.0, 600.0]);
+        .with_inner_size(crate::desktop_window::DEFAULT_SIZE)
+        .with_min_inner_size(crate::desktop_window::MIN_SIZE);
     // The window and taskbar icon on Windows and Linux. macOS takes the Dock icon from
     // the bundle's .icns, which has the system's padding; setting this would replace it.
     #[cfg(not(target_os = "macos"))]
@@ -3084,15 +3084,25 @@ fn run_editor_window() -> eframe::Result {
 
     let saved = config_dir
         .as_ref()
-        .map(|d| prefs::load_prefs(d).renderer)
+        .map(|d| prefs::load_prefs(d))
         .unwrap_or_default();
     let flag = crate::graphics::renderer_flag(args.iter().cloned());
     let env = std::env::var("COURSECRAFT_RENDERER").ok();
-    let (renderer, renderer_notice) =
-        coursecraft_ui_egui::renderer::resolve_renderer(flag.as_deref(), env.as_deref(), saved);
+    let (renderer, renderer_notice) = coursecraft_ui_egui::renderer::resolve_renderer(
+        flag.as_deref(),
+        env.as_deref(),
+        saved.renderer,
+    );
     let mut notices: Vec<String> = config_notice.into_iter().chain(renderer_notice).collect();
 
-    let mut result = launch_editor(renderer, blank, &initial_path, &config_dir, &notices);
+    let mut result = launch_editor(
+        renderer,
+        saved.window,
+        blank,
+        &initial_path,
+        &config_dir,
+        &notices,
+    );
     // A backend that cannot start must not leave the author without an editor: try
     // Automatic once, and say so in the status bar.
     if let Err(error) = &result
@@ -3108,6 +3118,7 @@ fn run_editor_window() -> eframe::Result {
         ));
         result = launch_editor(
             coursecraft_ui_egui::renderer::RendererPref::Automatic,
+            saved.window,
             blank,
             &initial_path,
             &config_dir,
@@ -3119,6 +3130,7 @@ fn run_editor_window() -> eframe::Result {
 
 fn launch_editor(
     renderer: coursecraft_ui_egui::renderer::RendererPref,
+    saved_window: Option<prefs::WindowPrefs>,
     blank: bool,
     initial_path: &Option<PathBuf>,
     config_dir: &Option<PathBuf>,
@@ -3127,7 +3139,7 @@ fn launch_editor(
     let (course, media) = initial_course_and_media(blank);
     crate::system_info::record_renderer(renderer.code());
 
-    let viewport = editor_viewport_builder();
+    let viewport = crate::desktop_window::restore(editor_viewport_builder(), saved_window);
     let options = eframe::NativeOptions {
         viewport,
         wgpu_options: crate::graphics::wgpu_options_for(renderer),
@@ -3140,6 +3152,7 @@ fn launch_editor(
         "CourseCraft",
         options,
         Box::new(move |cc| {
+            crate::desktop_window::place(cc, saved_window);
             if let Some(state) = &cc.wgpu_render_state {
                 crate::system_info::record_gpu(&state.adapter.get_info());
             }

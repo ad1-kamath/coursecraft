@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 30 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 26 | 1 | 1 | 0 |
+| Editor shell and panels | 27 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **236** | **7** | **4** | **12** |
+| **Total** | **237** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -315,6 +315,7 @@ Counted from the tables below; recount when a row changes.
 | View tabs for open slides | `doc_tabs.rs`: a Course Map tab, then a tab per opened slide (× closes it), under the ribbon | ✅ | — |
 | Undock / float / redock panels | docked by default (`dock.rs`, craft-ui docking): move, tab, float, close and reopen (View › Panels, or More panels ▾ in the ribbon's View tab), the four inspectors included; a floating panel can leave the app window as its own OS window (desktop, not Wayland); a panel dropped on the window's outer edge takes the whole width (bottom, top) or height (left, right); the arrangement is saved in the preferences; Preferences › Interface turns it off | ✅ | — |
 | Copy system info for bug reports | Help › Copy System Info (`system_info.rs`): version, OS, build architecture, Windows x64-on-Arm hints, GPU, backend and driver; desktop only | ✅ | — |
+| Remember desktop window geometry | Reopens maximized or at the last normal size and position when the title bar is visible on a connected display. Otherwise the OS chooses the position. | ✅ | — |
 | Graphics renderer choice | Preferences › Graphics (Automatic, DirectX 12, Vulkan, Metal, OpenGL; only those the OS has), `--renderer <auto\|dx12\|vulkan\|metal\|gl>`, `COURSECRAFT_RENDERER`; flag beats variable beats preference; takes effect on the next start, falls back to Automatic if the chosen one cannot start; desktop only | ✅ | — |
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | `slide_flow.rs` + `slides.rs`: thin arrows in the left gutter for jumps and slide links inside a scene (not the plain move to the next slide); a link icon with a tooltip for another scene or an `open_url`; View › Flow arrows (on by default, saved in the preferences); capped at 400 arrows | ✅ | M88 |
