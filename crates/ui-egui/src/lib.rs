@@ -54,6 +54,8 @@ pub mod find;
 pub mod fonts;
 #[cfg(test)]
 mod import_resize_tests;
+#[cfg(test)]
+mod issue47_slide_size_typing_tests;
 pub mod kokoro_voice;
 pub mod slide_flow;
 pub mod system_voice;

@@ -622,6 +622,10 @@ pub fn show_slide_size_dialog(
                         ui.add(
                             DragValue::new(&mut state.w)
                                 .range(0..=100_000)
+                                // Commit when typing ends (Enter or focus loss), not per
+                                // keystroke: the aspect lock and the size limits must see
+                                // the whole number, not its first digit (#47).
+                                .update_while_editing(false)
                                 .suffix(" px"),
                         );
                         ui.label(egui::RichText::new("×").color(p.text_secondary));
@@ -629,6 +633,10 @@ pub fn show_slide_size_dialog(
                         ui.add(
                             DragValue::new(&mut state.h)
                                 .range(0..=100_000)
+                                // Commit when typing ends (Enter or focus loss), not per
+                                // keystroke: the aspect lock and the size limits must see
+                                // the whole number, not its first digit (#47).
+                                .update_while_editing(false)
                                 .suffix(" px"),
                         );
                     });

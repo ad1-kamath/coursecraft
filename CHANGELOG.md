@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- **Slide size:** typing a width or height in Design › Slide size keeps the number you type; with the aspect ratio locked, the other side follows once you press Enter or leave the field. Before, each keystroke was clamped, so typing 1920 ended at 7680 (#47). Thanks to nexariusol.
 - **Slide masters:** changing the font, size, colour or style of an empty text box now sticks, so title and text placeholders on slide master layouts can be restyled (#46). Thanks to nexariusol.
 - **Click outside:**
   - Closing a dialog layer or `prevent_base_clicks` layer no longer fires `click_outside` on base-layer objects underneath.
