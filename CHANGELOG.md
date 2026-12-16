@@ -2,52 +2,58 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.15.0
 
-### New
+A release about triggers and layers, plus a large round of fixes. Copying, reordering and editing triggers is quicker, layers can move between slides, and every bug from a deliberate attempt to break 0.14.0 is fixed. Built in two milestones (M94 and M95) from the beginner-tutorial gaps, plus the fixes.
 
-- CourseCraft opens with the window size and position it had when you last closed it, or maximized if it was maximized.
-- **Paste triggers onto selected objects:** pasting triggers (from the Triggers panel or with Ctrl+V) while objects are selected on the canvas pastes one copy per selected object, rebinding references to the trigger's subject in one undo step.
-- **Restore hover state changes on leave:** "User hovers over" state-change triggers now have a **Restore when the mouse leaves** option that returns changed objects to their prior state unless something else changed them in the meantime (also for keyboard focus).
-- **Double-click and click-outside events:** new trigger events for double-clicking an object (within 500 ms and 8 px) and clicking outside a visible object (including clicking a dialog layer's dimmed backdrop without reaching underneath), with a keyboard-accessibility warning for double-click-only objects.
-- **Insert shortcuts:** press **Ctrl+T** (**Cmd+T** on macOS) to insert a text box at the pointer (or slide centre) and start typing, and **Ctrl+J** (**Cmd+J** on macOS) to insert a picture.
-- Select several triggers at once in the Triggers panel (click, Shift+click, Ctrl/Cmd+click, arrow and Shift+arrow keys), copy them together, or delete them with Delete/Backspace in one undo step.
-- Drag one or several triggers into order within the same slide, layer or master with a drop line, or reorder them with Move Up / Move Down.
-- Click a trigger's target object, state, layer, slide, variable or literal value right in the Triggers list to edit it in place without opening the full Trigger Editor.
-- Group triggers by event in the Triggers panel (view-only, remembered for the session).
-- Copy and paste layers between slides (with fresh IDs and Trigger Problems flagging any references to objects not on the new slide), and select several layers to change shared Layer settings at once with mixed/indeterminate states in one undo step.
-- Hide chosen base-slide objects while a layer is showing, toggled per object in the Timeline while editing a layer and reflected live on the canvas, preview and web player.
+**Triggers**
+- **Select several triggers** in the Triggers panel (click, Shift+click, Ctrl/Cmd+click, arrow keys), copy them together, or delete them with Delete in one undo step.
+- **Reorder triggers** by dragging one or several within the same slide, layer or master, or with Move Up / Move Down.
+- **Edit in place:** click a trigger's object, state, layer, slide, variable or value right in the Triggers list to change it without opening the Trigger Editor.
+- **Group by event:** view the Triggers list grouped by event (view only, remembered for the session).
+- **Paste triggers onto selected objects:** with objects selected on the canvas, pasting triggers (Ctrl+V) gives each object its own copy, pointed at that object, in one undo step.
+- **Restore when the mouse leaves:** "User hovers over" state-change triggers can return objects to their earlier state when the pointer (or keyboard focus) leaves, unless something else changed them meanwhile.
+- **New events:** double-click an object, and click outside an object (including clicking a dialog's dimmed backdrop). A double-click-only object gets a keyboard-accessibility warning.
 
-### Fixes
+**Layers**
+- **Copy and paste layers** between slides. Trigger Problems flags references to objects that aren't on the new slide.
+- **Change several layers at once:** select them to edit the Layer settings they share in one undo step.
+- **Hide base-slide objects while a layer shows:** toggle it per object in the Timeline while editing the layer. It shows live on the canvas, in Preview and in the web player.
 
-- Dropped items stay centred on their targets when the correct or incorrect state changes their size or position.
-- Dragging an object repeatedly no longer adds the movement from its hover or pressed appearance.
-- Hover effects no longer flicker when they move or shrink an object under the pointer.
-- Draggable objects ignore themselves in their list of drop targets.
-- Closing a dialog returns focus to its opener even after visiting a lightbox.
-- Dialogs opened by a timer no longer send focus back to an unrelated earlier click.
-- Opening a dialog closes marker labels behind it so the first Escape closes the dialog.
-- Oversized state frames now stop at the size limit when a course opens, and validation reports the adjustment.
-- Validation warns when a draggable object lists itself as a drop target.
-- Validation flags state names that look like automatic states but won't react, and names containing control characters.
-- Oversized slider handles now stop at 96 pixels when a course opens, and validation reports the adjustment.
-- Joining a button set through an object update now adds the Selected state when it's missing and there's room.
-- Courses now open when layer presentation, seeking, revisit or base timeline pause settings are null.
-- The States panel disables add buttons at 32 states. If adding a state fails, you stay in Edit-State Mode and see the error in the status bar.
-- On desktop, **Add states from pictures…** reads only as many files as there are free state slots and tells you how many it skipped.
-- Timed objects and automatic closing now work in dialogs opened while the slide is paused. The slide stays paused afterward.
-- Drop targets lose their highlight when a drop is refused.
-- Targets that grow during a drag now accept drops across the enlarged area.
-- Dragging inside a dialog no longer highlights or drops onto targets behind it.
-- Keyboard focus stays inside an open dialog even when a notice has a Dismiss button.
-- Hover and other states now stay with their object when you move, resize, duplicate or paste it.
-- When you edit text in a state, the text box appears at that state's position and wraps at its width.
-- Large slider handles stay inside the slider and no longer intercept clicks on nearby buttons.
-- Pressing a slider handle keeps its value steady, and clicking the track sets the value where you click.
-- You can type or paste a hex code into a shape's text Colour field or a text box's Outline field again.
-- A button label that wraps onto several lines is centred again, line by line.
+**Editor**
+- **Insert shortcuts:** **Ctrl+T** (**Cmd+T** on macOS) inserts a text box at the pointer and starts typing; **Ctrl+J** (**Cmd+J**) inserts a picture. No existing shortcut changed.
+- CourseCraft opens with the window size and position it had when you closed it, or maximized (#44).
+- The States panel disables its add buttons at 32 states, and a failed add keeps you in Edit-State Mode with the reason in the status bar.
+- On desktop, **Add states from pictures…** reads only as many files as there are free state slots and says how many it skipped.
 
-Thanks to nexariusol for the tutorial feedback that led to these improvements.
+**Fixes**
+- **States:**
+  - Hover and other states stay with their object when you move, resize, duplicate or paste it, or change the slide size.
+  - Editing a state's text on the canvas places and wraps the text box at that state's own position and size.
+  - Hover effects that move or shrink an object no longer flicker.
+- **Dialogs:**
+  - A dialog opened while the learner has paused the course runs its own timeline (timed objects and automatic closing work); the slide stays paused.
+  - Dragging inside a dialog no longer highlights or drops onto targets behind it.
+  - Keyboard focus stays inside an open dialog even when a notice is showing.
+  - Closing a dialog returns focus to the right place after a lightbox, and after a dialog opened by a timer.
+  - Opening a dialog closes marker labels behind it, so the first Esc closes the dialog.
+- **Drag and drop:**
+  - A refused drop clears the target's Drag over highlight.
+  - A target that grows in Drag over accepts drops across the larger area.
+  - Snap to centre stays centred when the drop state changes the item's size or position.
+  - Dragging an object with a hover or pressed position no longer shifts it on each drop.
+  - A draggable ignores itself in its own list of targets, and validation warns about it.
+- **Sliders:** a large handle stays inside the slider and no longer takes clicks from nearby objects. Pressing the handle no longer makes the value jump; clicking the track sets the value where you click.
+- **Buttons:** a label that wraps onto several lines is centred line by line again (#45).
+- **Colours:** you can type or paste a hex code into a shape's text Colour field and a text box's Outline field again (#43).
+- **Opening courses:**
+  - Oversized state frames and slider handle sizes stop at their limits instead of resetting, and validation says so.
+  - Courses open when some layer settings are written as null.
+  - Validation warns about state names that look like an automatic state (such as `DRAG_OVER`) but won't react, and about control characters in state names.
+- Joining a button set through an object update adds the Selected state, as the States panel does.
+- An unnamed dialog's screen-reader name can be translated with the course's player text.
+
+Thanks to nexariusol for the reports (#43, #44, #45) and the tutorial feedback behind this release.
 
 ## 0.14.0
 
