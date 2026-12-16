@@ -20,6 +20,12 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 
+- Oversized state frames now stop at the size limit when a course opens, and validation reports the adjustment.
+- Validation warns when a draggable object lists itself as a drop target.
+- Validation flags state names that look like automatic states but won't react, and names containing control characters.
+- Oversized slider handles now stop at 96 pixels when a course opens, and validation reports the adjustment.
+- Joining a button set through an object update now adds the Selected state when it's missing and there's room.
+- Courses now open when layer presentation, seeking, revisit or base timeline pause settings are null.
 - Timed objects and automatic closing now work in dialogs opened while the slide is paused. The slide stays paused afterward.
 - Drop targets lose their highlight when a drop is refused.
 - Targets that grow during a drag now accept drops across the enlarged area.

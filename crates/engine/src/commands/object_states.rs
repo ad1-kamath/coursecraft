@@ -95,13 +95,31 @@ fn rewrite_state_in_triggers(triggers: &mut [Trigger], oid: &str, from: &str, to
     }
 }
 
+// StateDef deserialization clamps frames. Check the input first, as patch_state
+// does, so a number that overflows f32 cannot silently change on creation.
+pub(super) fn check_frame_input(cmd: &str, state: &Json) -> Result<()> {
+    if let Some(frame) = state.get("frame")
+        && ["x", "y", "w", "h"].iter().any(|key| {
+            frame
+                .get(key)
+                .and_then(Json::as_f64)
+                .is_some_and(|n| !(n as f32).is_finite())
+        })
+    {
+        return Err(bad(cmd, "frame values must be finite"));
+    }
+    Ok(())
+}
+
 pub(super) fn object_add_state(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add_state";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let oid: String = req(C, p, "object")?;
+    check_frame_input(C, &p["state"])?;
     let mut state: StateDef = req(C, p, "state")?;
     state.name = validate_state_name(C, &state.name)?;
+    super::state_checks::validate_state_def(C, &state)?;
     let obj = find_object_mut(slide_mut(s, &sid)?, &oid)?;
     if obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT {
         return Err(bad(
@@ -129,6 +147,7 @@ pub(super) fn object_update_state(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let oid: String = req(C, p, "object")?;
+    check_frame_input(C, &p["state"])?;
     let state: StateDef = req(C, p, "state")?;
     super::state_checks::validate_state_def(C, &state)?;
 

@@ -1410,13 +1410,8 @@ fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
         })
     );
 
-    // Non-finite components fall back to 0.0 for x/y and MIN_STATE_FRAME_SIZE for w/h.
-    let expected_non_finite_fallback = crate::Rect {
-        x: 0.0,
-        y: 0.0,
-        w: crate::MIN_STATE_FRAME_SIZE,
-        h: crate::MIN_STATE_FRAME_SIZE,
-    };
+    // NaN uses a safe fallback. Infinities saturate at the corresponding bound.
+    let cap = crate::MAX_OBJECT_FRAME_SIZE;
     assert_eq!(
         crate::clamp_state_frame(crate::Rect {
             x: f32::NAN,
@@ -1424,7 +1419,12 @@ fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
             w: f32::NEG_INFINITY,
             h: f32::NAN,
         }),
-        expected_non_finite_fallback
+        crate::Rect {
+            x: 0.,
+            y: cap,
+            w: 1.,
+            h: 1.
+        }
     );
     assert_eq!(
         crate::clamp_state_frame(crate::Rect {
@@ -1433,14 +1433,27 @@ fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
             w: f32::INFINITY,
             h: f32::NEG_INFINITY,
         }),
-        expected_non_finite_fallback
+        crate::Rect {
+            x: -cap,
+            y: 0.,
+            w: cap,
+            h: 1.
+        }
     );
     let json_overflow: crate::StateDef = serde_json::from_value(serde_json::json!({
         "name": "hover",
         "frame": { "x": 1e39, "y": -1e39, "w": 1e39, "h": -1e39 }
     }))
     .unwrap();
-    assert_eq!(json_overflow.frame, Some(expected_non_finite_fallback));
+    assert_eq!(
+        json_overflow.frame,
+        Some(crate::Rect {
+            x: cap,
+            y: -cap,
+            w: cap,
+            h: 1.
+        })
+    );
 
     let mut course = course_with_slide_object(serde_json::json!({
         "id": "btn-1",

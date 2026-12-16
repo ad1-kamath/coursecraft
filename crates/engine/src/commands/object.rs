@@ -86,11 +86,32 @@ fn validate_kind_text(cmd: &str, kind: &ObjectKind) -> Result<()> {
     Ok(())
 }
 
+// ObjectKind deserialization clamps the size before we can check it.
+pub(super) fn check_handle_input(cmd: &str, p: &Json) -> Result<()> {
+    if p["kind"]["handle_size"]
+        .as_f64()
+        .is_some_and(|n| !(n as f32).is_finite())
+    {
+        return Err(bad(cmd, "kind.handle_size must be finite"));
+    }
+    Ok(())
+}
+
+pub(super) fn normalize_slider_handle_size(kind: &mut ObjectKind) {
+    if let ObjectKind::Slider { handle_size, .. } = kind
+        && let Some(v) = *handle_size
+        && (v - coursecraft_course::DEFAULT_SLIDER_HANDLE_SIZE).abs() <= f32::EPSILON
+    {
+        *handle_size = None;
+    }
+}
+
 pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let layer: Option<String> = opt(C, p, "layer")?;
+    check_handle_input(C, p)?;
     let mut kind: ObjectKind = req(C, p, "kind")?;
     if let ObjectKind::Web {
         source: WebSource::Url { url },
@@ -101,6 +122,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         *url = clean;
     }
     clamp_shape_adjust(&mut kind);
+    normalize_slider_handle_size(&mut kind);
     validate_kind_text(C, &kind)?;
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
     let placeholder: Option<PlaceholderKind> = opt(C, p, "placeholder")?;
@@ -167,7 +189,8 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     }
     {
         let mut seen = BTreeSet::new();
-        for state in &mut states {
+        for (i, state) in states.iter_mut().enumerate() {
+            super::object_states::check_frame_input(C, &p["states"][i])?;
             state.name = super::object_states::validate_state_name(C, &state.name)?;
             if !seen.insert(state.name.clone()) {
                 return Err(bad(C, format!("duplicate state name {:?}", state.name)));
@@ -466,8 +489,10 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let oid: String = req(C, p, "object")?;
     let name: Option<String> = opt(C, p, "name")?;
+    check_handle_input(C, p)?;
     let kind: Option<ObjectKind> = opt(C, p, "kind")?.map(|mut kind| {
         clamp_shape_adjust(&mut kind);
+        normalize_slider_handle_size(&mut kind);
         kind
     });
     let timing: Option<Timing> = opt(C, p, "timing")?;
@@ -480,6 +505,10 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let placeholder_update = placeholder_update_for(C, s, &sid, &oid, &kind, map)?;
 
+    let button_set = map
+        .get("button_set")
+        .map(|v| button_set_name(C, v).map(|name| (name, s.course.theme.clone())))
+        .transpose()?;
     let slide = slide_mut(s, &sid)?;
     let kind = match kind {
         Some(k) => Some(checked_spotlight_kind(C, slide, &oid, k)?),
@@ -555,27 +584,8 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
             _ => return Err(bad(C, "`description`: expected string or null")),
         };
     }
-    if let Some(v) = map.get("button_set") {
-        obj.button_set = match v {
-            Json::Null => None,
-            Json::String(name) => {
-                let name = text(C, name.trim().to_owned(), "button_set")?;
-                if name.is_empty() {
-                    None
-                } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
-                    return Err(bad(
-                        C,
-                        format!(
-                            "`button_set` is longer than {} bytes",
-                            coursecraft_course::BUTTON_SET_MAX_NAME
-                        ),
-                    ));
-                } else {
-                    Some(name)
-                }
-            }
-            _ => return Err(bad(C, "`button_set`: expected string or null")),
-        };
+    if let Some((name, theme)) = button_set {
+        apply_button_set(obj, &name, &theme);
     }
     if let Some((gid, owner, old_min)) = group_old_start
         && let Some(new_min) = slide
@@ -4091,6 +4101,54 @@ pub(super) fn button_set_outline(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "changed": changed }))
 }
 
+fn button_set_name(cmd: &str, value: &Json) -> Result<Option<String>> {
+    let name = match value {
+        Json::Null => None,
+        Json::String(name) => {
+            let name = text(cmd, name.trim().to_owned(), "button_set")?;
+            if name.is_empty() {
+                None
+            } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
+                return Err(bad(
+                    cmd,
+                    format!(
+                        "`button_set` is longer than {} bytes",
+                        coursecraft_course::BUTTON_SET_MAX_NAME
+                    ),
+                ));
+            } else {
+                Some(name)
+            }
+        }
+        _ => return Err(bad(cmd, "`button_set`: expected string or null")),
+    };
+    Ok(name)
+}
+
+/// Return whether anything changed and whether we added Selected.
+fn apply_button_set(
+    object: &mut Object,
+    name: &Option<String>,
+    theme: &coursecraft_course::Theme,
+) -> (bool, bool) {
+    let changed = object.button_set != *name;
+    if changed {
+        object.button_set.clone_from(name);
+    }
+    let add = name.is_some()
+        && !object.states.iter().any(|st| st.name == "selected")
+        && object.states.len() < coursecraft_course::MAX_STATES_PER_OBJECT;
+    if add {
+        object
+            .states
+            .push(coursecraft_course::default_selected_state(
+                theme,
+                &object.kind,
+            ));
+    }
+    (changed || add, add)
+}
+
 /// `object.set_button_set {slide, object|objects, button_set}`: put the objects in the named
 /// button set (radio behaviour, `docs/spec/triggers.md` > Button sets), or take them out with
 /// `null` or an empty name. When joining a named set, any object lacking a `selected` state gets
@@ -4104,26 +4162,7 @@ pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
     let value = obj(C, p)?
         .get("button_set")
         .ok_or_else(|| bad(C, "give `button_set` (a name, or null to leave the set)"))?;
-    let name = match value {
-        Json::Null => None,
-        Json::String(name) => {
-            let name = text(C, name.trim().to_owned(), "button_set")?;
-            if name.is_empty() {
-                None
-            } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
-                return Err(bad(
-                    C,
-                    format!(
-                        "`button_set` is longer than {} bytes",
-                        coursecraft_course::BUTTON_SET_MAX_NAME
-                    ),
-                ));
-            } else {
-                Some(name)
-            }
-        }
-        _ => return Err(bad(C, "`button_set`: expected string or null")),
-    };
+    let name = button_set_name(C, value)?;
     let theme = s.course.theme.clone();
     let mut changed = 0;
     let mut added_selected = 0;
@@ -4131,23 +4170,9 @@ pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
         let slide = slide_mut(s, &sid)?;
         for id in &ids {
             let object = find_object_mut(slide, id)?;
-            let mut object_changed = false;
-            if object.button_set != name {
-                object.button_set.clone_from(&name);
-                object_changed = true;
-            }
-            if name.is_some()
-                && !object.states.iter().any(|st| st.name == "selected")
-                && object.states.len() < coursecraft_course::MAX_STATES_PER_OBJECT
-            {
-                object
-                    .states
-                    .push(coursecraft_course::default_selected_state(
-                        &theme,
-                        &object.kind,
-                    ));
+            let (object_changed, added) = apply_button_set(object, &name, &theme);
+            if added {
                 added_selected += 1;
-                object_changed = true;
             }
             if object_changed {
                 changed += 1;
