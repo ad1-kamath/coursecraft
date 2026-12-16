@@ -88,6 +88,14 @@ impl StatesState {
         self.hovered_state_pass = None;
     }
 
+    /// Clear any pending built-in rename confirmation or active inline state rename.
+    pub fn clear_rename_state(&mut self) {
+        self.pending_builtin_rename = None;
+        self.renaming_state = None;
+        self.rename_buffer.clear();
+        self.rename_just_started = false;
+    }
+
     /// Clear a stale hover preview after all panels have rendered on this pass
     /// (for example when the States panel was hidden, collapsed, or switched away),
     /// requesting a repaint so the canvas restores immediately.
@@ -220,36 +228,17 @@ fn show_state_color_field(
     .inner
 }
 
-fn push_add_state(
-    actions: &mut Vec<(&'static str, Json)>,
-    slide_id: &str,
-    obj_id: &str,
-    _obj_kind: &ObjectKind,
-    name: &str,
-) {
-    // A new state starts untouched (`fill: None`) so it inherits Normal's solid,
-    // gradient, picture, or pattern fill — copying Normal's solid fill would shadow
-    // a gradient `fill_style` and freeze the fill against later Normal edits (BH-A5).
-    let state_def = StateDef {
-        name: name.to_owned(),
-        fill: None,
-        text: None,
-        src: None,
-        ..Default::default()
-    };
-    if let Ok(state_val) = serde_json::to_value(&state_def) {
-        actions.push((
-            "object.add_state",
-            serde_json::json!({
-                "slide": slide_id,
-                "object": obj_id,
-                "state": state_val,
-            }),
-        ));
-    }
+fn state_limit_tooltip() -> String {
+    craft_i18n::fmt(
+        crate::tl!("This object already has the maximum of {n} states."),
+        &[("n", &coursecraft_course::MAX_STATES_PER_OBJECT.to_string())],
+    )
 }
 
 fn validate_new_state_name(trimmed: &str, existing: &[StateDef]) -> Result<(), String> {
+    if existing.len() >= coursecraft_course::MAX_STATES_PER_OBJECT {
+        return Err(state_limit_tooltip());
+    }
     if trimmed.is_empty() {
         return Err(crate::tl!("State name cannot be empty").to_owned());
     }
@@ -1170,17 +1159,41 @@ fn enter_card_edit_state(editor: &mut Editor, slide_id: &str, obj_id: &str, stat
     editor.enter_edit_state(slide_id, obj_id, state_name);
 }
 
-fn add_state_and_follow(
+pub(super) fn add_state_and_follow(
     editor: &mut Editor,
-    actions: &mut Vec<(&'static str, Json)>,
     slide_id: &str,
     obj: &Object,
     name: &str,
-) {
+) -> bool {
+    // A new state starts untouched (`fill: None`) so it inherits Normal's solid,
+    // gradient, picture, or pattern fill — copying Normal's solid fill would shadow
+    // a gradient `fill_style` and freeze the fill against later Normal edits (BH-A5).
+    let state_def = StateDef {
+        name: name.to_owned(),
+        fill: None,
+        text: None,
+        src: None,
+        ..Default::default()
+    };
+    let Ok(state_val) = serde_json::to_value(&state_def) else {
+        return false;
+    };
+    if editor.ui.editing_state.is_some() {
+        editor.flush_pending_edits();
+    }
+    let result = editor.run(
+        "object.add_state",
+        serde_json::json!({
+            "slide": slide_id,
+            "object": obj.id,
+            "state": state_val,
+        }),
+    );
+    if result.is_none() {
+        return false;
+    }
     if editor.ui.editing_state.is_some() {
         editor.ui.states.card_strip_focused = false;
-        editor.flush_pending_edits();
-        push_add_state(actions, slide_id, &obj.id, &obj.kind, name);
         if let Some(session) = editor.ui.editing_state.as_mut() {
             session.state_name = name.to_owned();
             session.selected_extra = None;
@@ -1188,10 +1201,83 @@ fn add_state_and_follow(
         editor.ui.canvas_drag = None;
         editor.ui.crop_edit = None;
         editor.ui.crop_drag = None;
-    } else {
-        push_add_state(actions, slide_id, &obj.id, &obj.kind, name);
     }
     editor.ui.preview_state = Some(name.to_owned());
+    true
+}
+
+fn show_state_add_chips(ui: &mut Ui, editor: &mut Editor, slide: &Slide, obj: &Object) {
+    let at_limit = obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
+    let limit_tooltip = state_limit_tooltip();
+    let prev_pad_x = ui.spacing().button_padding.x;
+    ui.spacing_mut().button_padding.x = 4.0;
+    for (state_name, button_label) in [
+        ("hover", crate::tl!("+ Hover")),
+        ("down", crate::tl!("+ Down")),
+        ("selected", crate::tl!("+ Selected")),
+        ("visited", crate::tl!("+ Visited")),
+        ("disabled", crate::tl!("+ Disabled")),
+    ] {
+        let already_added = obj.states.iter().any(|s| s.name == state_name);
+        if ui
+            .add_enabled(
+                !already_added && !at_limit,
+                egui::Button::new(button_label).min_size(vec2(0.0, 24.0)),
+            )
+            .on_disabled_hover_text(if already_added {
+                crate::tl!("Already added")
+            } else {
+                limit_tooltip.as_str()
+            })
+            .clicked()
+        {
+            add_state_and_follow(editor, &slide.id, obj, state_name);
+        }
+    }
+    if is_drop_target(slide, &obj.id) {
+        let already_added = obj.states.iter().any(|s| s.name == "drag_over");
+        if ui
+            .add_enabled(
+                !already_added && !at_limit,
+                egui::Button::new(crate::tl!("+ Drag over")).min_size(vec2(0.0, 24.0)),
+            )
+            .on_disabled_hover_text(if already_added {
+                crate::tl!("Already added")
+            } else {
+                limit_tooltip.as_str()
+            })
+            .clicked()
+        {
+            add_state_and_follow(editor, &slide.id, obj, "drag_over");
+        }
+    }
+    if ui
+        .add_enabled(
+            !at_limit,
+            egui::Button::new(crate::tl!("+ New state")).min_size(vec2(0.0, 24.0)),
+        )
+        .on_disabled_hover_text(limit_tooltip.as_str())
+        .clicked()
+    {
+        editor.ui.states.show_new_state_input = !editor.ui.states.show_new_state_input;
+    }
+    if matches!(obj.kind, ObjectKind::Image { .. }) {
+        let resp = ui
+            .add_enabled(
+                !at_limit,
+                egui::Button::new(crate::tl!("Add states from pictures…"))
+                    .min_size(vec2(0.0, 24.0)),
+            )
+            .on_disabled_hover_text(limit_tooltip.as_str());
+        editor.ui.states.add_from_pictures_rect = Some(resp.rect);
+        if resp.clicked() {
+            editor.request(crate::EditorRequest::PickStatePictures {
+                slide: slide.id.clone(),
+                object: obj.id.clone(),
+            });
+        }
+    }
+    ui.spacing_mut().button_padding.x = prev_pad_x;
 }
 
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
@@ -1867,65 +1953,7 @@ fn show_states_tab_inner(
                     show_hidden_badge(ui);
                 }
             };
-            let show_chips =
-                |ui: &mut Ui, editor: &mut Editor, actions: &mut Vec<(&'static str, Json)>| {
-                    let prev_pad_x = ui.spacing().button_padding.x;
-                    ui.spacing_mut().button_padding.x = 4.0;
-                    for (state_name, button_label) in [
-                        ("hover", crate::tl!("+ Hover")),
-                        ("down", crate::tl!("+ Down")),
-                        ("selected", crate::tl!("+ Selected")),
-                        ("visited", crate::tl!("+ Visited")),
-                        ("disabled", crate::tl!("+ Disabled")),
-                    ] {
-                        let already_added = obj.states.iter().any(|s| s.name == state_name);
-                        if ui
-                            .add_enabled(
-                                !already_added,
-                                egui::Button::new(button_label).min_size(vec2(0.0, 24.0)),
-                            )
-                            .on_disabled_hover_text(crate::tl!("Already added"))
-                            .clicked()
-                        {
-                            add_state_and_follow(editor, actions, &slide.id, &obj, state_name);
-                        }
-                    }
-                    if is_drop_target(&slide, &obj.id) {
-                        let already_added = obj.states.iter().any(|s| s.name == "drag_over");
-                        if ui
-                            .add_enabled(
-                                !already_added,
-                                egui::Button::new(crate::tl!("+ Drag over"))
-                                    .min_size(vec2(0.0, 24.0)),
-                            )
-                            .on_disabled_hover_text(crate::tl!("Already added"))
-                            .clicked()
-                        {
-                            add_state_and_follow(editor, actions, &slide.id, &obj, "drag_over");
-                        }
-                    }
-                    if ui
-                        .add(egui::Button::new(crate::tl!("+ New state")).min_size(vec2(0.0, 24.0)))
-                        .clicked()
-                    {
-                        editor.ui.states.show_new_state_input =
-                            !editor.ui.states.show_new_state_input;
-                    }
-                    if matches!(obj.kind, ObjectKind::Image { .. }) {
-                        let resp = ui.add(
-                            egui::Button::new(crate::tl!("Add states from pictures…"))
-                                .min_size(vec2(0.0, 24.0)),
-                        );
-                        editor.ui.states.add_from_pictures_rect = Some(resp.rect);
-                        if resp.clicked() {
-                            editor.request(crate::EditorRequest::PickStatePictures {
-                                slide: slide.id.clone(),
-                                object: obj.id.clone(),
-                            });
-                        }
-                    }
-                    ui.spacing_mut().button_padding.x = prev_pad_x;
-                };
+            let at_limit = obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
             if wide_header {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -1933,7 +1961,7 @@ fn show_states_tab_inner(
                     ui.separator();
                     show_identity(ui, actions, 116.0, true);
                     ui.separator();
-                    show_chips(ui, editor, actions);
+                    show_state_add_chips(ui, editor, &slide, &obj);
                     if editor.ui.dock.enabled {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
@@ -1956,10 +1984,13 @@ fn show_states_tab_inner(
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     show_hidden_badge(ui);
-                    show_chips(ui, editor, actions);
+                    show_state_add_chips(ui, editor, &slide, &obj);
                 });
             }
 
+            if at_limit {
+                editor.ui.states.show_new_state_input = false;
+            }
             if editor.ui.states.show_new_state_input {
                 ui.horizontal(|ui| {
                     let r_name = ui.add(
@@ -1998,9 +2029,10 @@ fn show_states_tab_inner(
                     if esc {
                         editor.ui.states.show_new_state_input = false;
                     } else if (add_btn.clicked() || enter) && is_valid {
-                        add_state_and_follow(editor, actions, &slide.id, &obj, &trimmed);
-                        editor.ui.states.new_state_name.clear();
-                        editor.ui.states.show_new_state_input = false;
+                        if add_state_and_follow(editor, &slide.id, &obj, &trimmed) {
+                            editor.ui.states.new_state_name.clear();
+                            editor.ui.states.show_new_state_input = false;
+                        }
                     } else if enter && let Err(err) = validation {
                         editor.ui.last_error = Some((err, editor.ui.current_time));
                     } else if is_hidden {

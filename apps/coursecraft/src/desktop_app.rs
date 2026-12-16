@@ -1291,26 +1291,65 @@ impl EditorApp {
         let Some(paths) = files::pick_image_files() else {
             return;
         };
-        let mut loaded: Vec<(String, Vec<u8>)> = Vec::with_capacity(paths.len());
-        for path in paths {
+        self.load_state_pictures(slide, object, paths, |path| std::fs::read(path));
+    }
+
+    fn load_state_pictures(
+        &mut self,
+        slide: &str,
+        object: &str,
+        paths: Vec<PathBuf>,
+        mut read: impl FnMut(&Path) -> std::io::Result<Vec<u8>>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        let Some(existing_states) = self
+            .editor
+            .session
+            .course
+            .slide(slide)
+            .and_then(|s| s.object(object))
+            .filter(|(o, _)| matches!(o.kind, coursecraft_course::ObjectKind::Image { .. }))
+            .map(|(o, _)| o.states.len())
+        else {
+            self.editor.add_states_from_pictures(slide, object, &[]);
+            return;
+        };
+
+        let max_states = coursecraft_course::MAX_STATES_PER_OBJECT;
+        let remaining = max_states.saturating_sub(existing_states);
+        let skipped = paths.len().saturating_sub(remaining);
+        if remaining == 0 {
+            self.editor
+                .set_status(state_pictures_at_cap_status(skipped, max_states));
+            return;
+        }
+
+        let mut loaded: Vec<(String, Vec<u8>)> = Vec::with_capacity(paths.len().min(remaining));
+        let mut last_read_error: Option<(String, String)> = None;
+        for path in paths.into_iter().take(remaining) {
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("image.png")
                 .to_string();
-            match std::fs::read(&path) {
+            match read(&path) {
                 Ok(bytes) => loaded.push((name, bytes)),
-                Err(error) => {
-                    self.editor
-                        .set_status(coursecraft_ui_egui::i18n::translate_with(
-                            "Couldn't read {name}: {error}",
-                            &[("name", &name), ("error", &error.to_string())],
-                        ));
-                }
+                Err(error) => last_read_error = Some((name, error.to_string())),
             }
         }
-        if !loaded.is_empty() {
-            self.editor.add_states_from_pictures(slide, object, &loaded);
+
+        let added = if loaded.is_empty() {
+            0
+        } else {
+            self.editor.add_states_from_pictures(slide, object, &loaded)
+        };
+        let err_ref = last_read_error
+            .as_ref()
+            .map(|(name, error)| (name.as_str(), error.as_str()));
+        if let Some(msg) = state_pictures_status(added, skipped, err_ref, max_states) {
+            self.editor.set_status(msg);
         }
     }
 
@@ -3174,4 +3213,212 @@ fn launch_editor(
             Ok(Box::new(app))
         }),
     )
+}
+
+fn state_pictures_at_cap_status(skipped: usize, max_states: usize) -> String {
+    let max_str = max_states.to_string();
+    if skipped == 1 {
+        coursecraft_ui_egui::i18n::translate_with(
+            "This object already has the maximum of {max} states. Skipped 1 file.",
+            &[("max", &max_str)],
+        )
+    } else {
+        let skipped_str = skipped.to_string();
+        coursecraft_ui_egui::i18n::translate_with(
+            "This object already has the maximum of {max} states. Skipped {skipped} files.",
+            &[("max", &max_str), ("skipped", &skipped_str)],
+        )
+    }
+}
+
+fn state_pictures_status(
+    added: usize,
+    skipped: usize,
+    last_read_error: Option<(&str, &str)>,
+    max_states: usize,
+) -> Option<String> {
+    if skipped == 0 {
+        return (added == 0)
+            .then_some(last_read_error)
+            .flatten()
+            .map(|(name, error)| {
+                coursecraft_ui_egui::i18n::translate_with(
+                    "Couldn't read {name}: {error}",
+                    &[("name", name), ("error", error)],
+                )
+            });
+    }
+
+    let max_str = max_states.to_string();
+    let skipped_str = skipped.to_string();
+    if added > 0 {
+        let added_str = added.to_string();
+        return Some(match (added, skipped) {
+            (1, 1) => coursecraft_ui_egui::i18n::translate_with(
+                "Added 1 state from picture. Skipped 1 file (reached the {max} state limit).",
+                &[("max", &max_str)],
+            ),
+            (1, _) => coursecraft_ui_egui::i18n::translate_with(
+                "Added 1 state from picture. Skipped {skipped} files (reached the {max} state limit).",
+                &[("skipped", &skipped_str), ("max", &max_str)],
+            ),
+            (_, 1) => coursecraft_ui_egui::i18n::translate_with(
+                "Added {n} states from pictures. Skipped 1 file (reached the {max} state limit).",
+                &[("n", &added_str), ("max", &max_str)],
+            ),
+            (_, _) => coursecraft_ui_egui::i18n::translate_with(
+                "Added {n} states from pictures. Skipped {skipped} files (reached the {max} state limit).",
+                &[
+                    ("n", &added_str),
+                    ("skipped", &skipped_str),
+                    ("max", &max_str),
+                ],
+            ),
+        });
+    }
+
+    if let Some((name, error)) = last_read_error {
+        return Some(if skipped == 1 {
+            coursecraft_ui_egui::i18n::translate_with(
+                "Couldn't read {name}: {error}. Skipped 1 file (reached the {max} state limit).",
+                &[("name", name), ("error", error), ("max", &max_str)],
+            )
+        } else {
+            coursecraft_ui_egui::i18n::translate_with(
+                "Couldn't read {name}: {error}. Skipped {skipped} files (reached the {max} state limit).",
+                &[
+                    ("name", name),
+                    ("error", error),
+                    ("skipped", &skipped_str),
+                    ("max", &max_str),
+                ],
+            )
+        });
+    }
+
+    Some(if skipped == 1 {
+        coursecraft_ui_egui::i18n::translate_with(
+            "Skipped 1 file (reached the {max} state limit).",
+            &[("max", &max_str)],
+        )
+    } else {
+        coursecraft_ui_egui::i18n::translate_with(
+            "Skipped {skipped} files (reached the {max} state limit).",
+            &[("skipped", &skipped_str), ("max", &max_str)],
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    fn app_with_photo_states(state_count: usize) -> (EditorApp, String) {
+        let states: Vec<_> = (1..=state_count)
+            .map(|i| serde_json::json!({ "name": format!("custom{i}") }))
+            .collect();
+        let mut app = EditorApp::new_desktop(crate::initial_course(true), None);
+        let slide = app.editor.selection.slide.clone();
+        app.editor
+            .run(
+                "object.add",
+                serde_json::json!({
+                    "slide": slide,
+                    "id": "photo",
+                    "frame": { "x": 0, "y": 0, "w": 100, "h": 100 },
+                    "kind": { "type": "image", "src": "media/base.png", "alt": "Base" },
+                    "states": states
+                }),
+            )
+            .expect("add picture");
+        (app, slide)
+    }
+
+    #[test]
+    fn states_regression_picture_reads_limited_to_free_slots() {
+        let (mut app, slide) = app_with_photo_states(coursecraft_course::MAX_STATES_PER_OBJECT - 1);
+        let paths = vec!["first.png".into(), "second.png".into(), "third.png".into()];
+        let mut reads = Vec::new();
+        app.load_state_pictures(&slide, "photo", paths, |path| {
+            reads.push(path.to_owned());
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+        assert_eq!(reads, [PathBuf::from("first.png")]);
+        let status = &app.editor.ui.status_message.as_ref().unwrap().0;
+        assert!(status.contains("Couldn't read first.png"));
+        assert!(status.contains("Skipped 2"));
+    }
+
+    #[test]
+    fn states_regression_picture_reads_adds_up_to_cap_and_reports_skipped() {
+        let (mut app, slide) = app_with_photo_states(coursecraft_course::MAX_STATES_PER_OBJECT - 2);
+        let paths = vec![
+            "first.png".into(),
+            "second.png".into(),
+            "third.png".into(),
+            "fourth.png".into(),
+            "fifth.png".into(),
+        ];
+        let mut reads = Vec::new();
+        app.load_state_pictures(&slide, "photo", paths, |path| {
+            reads.push(path.to_owned());
+            Ok(TINY_PNG.to_vec())
+        });
+        assert_eq!(
+            reads,
+            [PathBuf::from("first.png"), PathBuf::from("second.png")]
+        );
+        let (obj, _) = app
+            .editor
+            .session
+            .course
+            .slide(&slide)
+            .and_then(|s| s.object("photo"))
+            .expect("photo exists");
+        assert_eq!(obj.states.len(), coursecraft_course::MAX_STATES_PER_OBJECT);
+        let status = &app.editor.ui.status_message.as_ref().unwrap().0;
+        assert!(status.contains("Added 2"), "status was: {status}");
+        assert!(status.contains("Skipped 3"), "status was: {status}");
+    }
+
+    #[test]
+    fn states_regression_picture_reads_zero_at_cap() {
+        let (mut app, slide) = app_with_photo_states(coursecraft_course::MAX_STATES_PER_OBJECT);
+        let paths = vec!["first.png".into(), "second.png".into(), "third.png".into()];
+        let mut reads = Vec::new();
+        app.load_state_pictures(&slide, "photo", paths, |path| {
+            reads.push(path.to_owned());
+            Ok(TINY_PNG.to_vec())
+        });
+        assert!(reads.is_empty());
+        let status = &app.editor.ui.status_message.as_ref().unwrap().0;
+        assert!(status.contains("32"), "status was: {status}");
+        assert!(status.contains("Skipped 3"), "status was: {status}");
+    }
+
+    #[test]
+    fn states_regression_picture_read_error_without_skip_keeps_message() {
+        let (mut app, slide) = app_with_photo_states(0);
+        let paths = vec!["first.png".into()];
+        let mut reads = Vec::new();
+        app.load_state_pictures(&slide, "photo", paths, |path| {
+            reads.push(path.to_owned());
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+        assert_eq!(reads, [PathBuf::from("first.png")]);
+        let status = &app.editor.ui.status_message.as_ref().unwrap().0;
+        assert!(
+            status.contains("Couldn't read first.png"),
+            "status was: {status}"
+        );
+        assert!(!status.contains("Skipped"), "status was: {status}");
+    }
 }

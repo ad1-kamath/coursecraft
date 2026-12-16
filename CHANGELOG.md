@@ -33,6 +33,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Oversized slider handles now stop at 96 pixels when a course opens, and validation reports the adjustment.
 - Joining a button set through an object update now adds the Selected state when it's missing and there's room.
 - Courses now open when layer presentation, seeking, revisit or base timeline pause settings are null.
+- The States panel disables add buttons at 32 states. If adding a state fails, you stay in Edit-State Mode and see the error in the status bar.
+- On desktop, **Add states from pictures…** reads only as many files as there are free state slots and tells you how many it skipped.
 - Timed objects and automatic closing now work in dialogs opened while the slide is paused. The slide stays paused afterward.
 - Drop targets lose their highlight when a drop is refused.
 - Targets that grow during a drag now accept drops across the enlarged area.
