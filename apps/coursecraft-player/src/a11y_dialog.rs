@@ -101,7 +101,9 @@ pub(crate) fn sync_post_dispatch_focus(
         && !frame.focus().keyboard_mode()
         && frame.focus().dialog_opened_this_frame() == Some(new_id)
     {
-        let opener = last_clicked_object.map(|id| FocusTarget::Object(id.to_owned()));
+        let opener = player
+            .dialog_click_opener()
+            .map(|id| FocusTarget::Object(id.to_owned()));
         frame.focus_mut().remember_dialog_opener(new_id, opener);
     }
 }
@@ -469,6 +471,91 @@ mod tests {
         assert_eq!(
             frame.focus().focused(),
             Some(&FocusTarget::Object("open".into()))
+        );
+    }
+
+    #[test]
+    fn mlowa_l10_sync_post_dispatch_focus_ignores_stale_last_clicked_for_timed_dialog() {
+        let raw = json!({
+            "schema_version": 1,
+            "id": "mlowa-l10-timed-dialog-sync",
+            "title": "Mlowa L10 Timed Dialog Sync",
+            "slide_size": { "w": 960, "h": 540 },
+            "scenes": [{
+                "id": "sc",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 10000,
+                    "objects": [
+                        {
+                            "id": "base_first",
+                            "kind": { "type": "button", "label": "First" },
+                            "frame": { "x": 20.0, "y": 20.0, "w": 100.0, "h": 40.0 }
+                        },
+                        {
+                            "id": "unrelated",
+                            "kind": { "type": "button", "label": "Unrelated" },
+                            "frame": { "x": 20.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                        }
+                    ],
+                    "layers": [{
+                        "id": "dlg",
+                        "name": "Timed dialog",
+                        "presentation": "dialog",
+                        "objects": [{
+                            "id": "dlg_btn",
+                            "kind": { "type": "button", "label": "OK" },
+                            "frame": { "x": 200.0, "y": 80.0, "w": 100.0, "h": 40.0 }
+                        }]
+                    }],
+                    "triggers": [{
+                        "when": { "event": "timeline_reaches", "ms": 1000 },
+                        "action": { "action": "show_layer", "layer": "dlg" }
+                    }]
+                }]
+            }]
+        });
+        let course = Course::from_json(&raw.to_string()).expect("valid course");
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let mut frame = PlayerFrame::new();
+        sync_post_dispatch_focus(&mut frame, &player, None, false, false);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("base_first".into()))
+        );
+
+        // Click an unrelated button first; focus remains on base_first.
+        player.handle(&Input::Click {
+            object: "unrelated".into(),
+        });
+        sync_post_dispatch_focus(&mut frame, &player, Some("unrelated"), false, false);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("base_first".into()))
+        );
+
+        // Advance timeline so the timed dialog opens while last_clicked_object is still "unrelated".
+        player.handle(&Input::Tick { ms: 1000 });
+        assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
+        assert_eq!(player.dialog_click_opener(), None);
+        sync_post_dispatch_focus(&mut frame, &player, Some("unrelated"), false, false);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("dlg_btn".into()))
+        );
+
+        // Closing the dialog with Escape must return focus to base_first, not "unrelated".
+        player.handle(&Input::KeyPressed {
+            key: "escape".into(),
+        });
+        assert_eq!(player.active_dialog_layer_id(), None);
+        sync_post_dispatch_focus(&mut frame, &player, Some("unrelated"), false, false);
+        assert_eq!(
+            frame.focus().focused(),
+            Some(&FocusTarget::Object("base_first".into()))
         );
     }
 }

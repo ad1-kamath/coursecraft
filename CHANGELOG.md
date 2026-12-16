@@ -20,6 +20,13 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 
+- Dropped items stay centred on their targets when the correct or incorrect state changes their size or position.
+- Dragging an object repeatedly no longer adds the movement from its hover or pressed appearance.
+- Hover effects no longer flicker when they move or shrink an object under the pointer.
+- Draggable objects ignore themselves in their list of drop targets.
+- Closing a dialog returns focus to its opener even after visiting a lightbox.
+- Dialogs opened by a timer no longer send focus back to an unrelated earlier click.
+- Opening a dialog closes marker labels behind it so the first Escape closes the dialog.
 - Timed objects and automatic closing now work in dialogs opened while the slide is paused. The slide stays paused afterward.
 - Drop targets lose their highlight when a drop is refused.
 - Targets that grow during a drag now accept drops across the enlarged area.

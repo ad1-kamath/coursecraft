@@ -1490,6 +1490,98 @@ pub fn item_local_point(item: &DrawItem, point: egui::Pos2) -> egui::Pos2 {
     rotate_point(point, centre, -item.rotation)
 }
 
+/// Whether `slide_pos` lies inside the resting (non-hovered) frame of an object
+/// or interactive group that defines a `hover` `frame` override.
+#[must_use]
+pub(crate) fn resting_hover_hold_contains(
+    player: &Player<'_>,
+    object_or_group_id: &str,
+    clip_rect: Option<egui::Rect>,
+    slide_pos: egui::Pos2,
+) -> bool {
+    if !slide_pos.x.is_finite() || !slide_pos.y.is_finite() {
+        return false;
+    }
+    if let Some(clip) = clip_rect
+        && !clip.contains(slide_pos)
+    {
+        return false;
+    }
+    let Some(slide) = player.current_slide() else {
+        return false;
+    };
+    let object_holds = |object: &Object| -> bool {
+        if !object
+            .states
+            .iter()
+            .any(|s| s.name == "hover" && s.frame.is_some())
+        {
+            return false;
+        }
+        let runtime_state = player
+            .object_state(&object.id)
+            .unwrap_or_else(|| object.start_state());
+        if runtime_state == "disabled" || runtime_state == "hidden" {
+            return false;
+        }
+        let Some(raw_bounds) = player.object_current_bounds(&object.id) else {
+            return false;
+        };
+        let Some(mut bounds) = validate_frame(&raw_bounds) else {
+            return false;
+        };
+        let overrides = resolve_state_overrides(object, runtime_state, PointerState::None);
+        if let Some(scale) = overrides.scale {
+            let scale = coursecraft_course::clamp_state_scale(scale);
+            let scaled_size = bounds.size() * scale;
+            if scaled_size.x.is_finite()
+                && scaled_size.y.is_finite()
+                && scaled_size.x > 0.0
+                && scaled_size.y > 0.0
+            {
+                bounds = egui::Rect::from_center_size(bounds.center(), scaled_size);
+            }
+        }
+        if let Some(panel_id) = object.panel.as_deref() {
+            let offset = player.panel_offset(panel_id);
+            if offset.is_finite() && offset.abs() > f32::EPSILON {
+                bounds = bounds.translate(egui::vec2(0.0, -offset));
+            }
+        }
+        let sample_rot = player
+            .sample_object(&object.id)
+            .map_or(0.0, |s| s.rotation_deg);
+        let rotation = coursecraft_course::normalize_rotation(
+            overrides.rotation.unwrap_or(object.rotation) + sample_rot,
+        );
+        let flip_h = overrides.flip_h.unwrap_or(object.flip_h);
+        let flip_v = overrides.flip_v.unwrap_or(object.flip_v);
+        let centre = bounds.center();
+        let local = rotate_point(
+            flip_point(slide_pos, centre, flip_h, flip_v),
+            centre,
+            -rotation,
+        );
+        bounds.contains(local)
+    };
+    if let Some((object, _)) = slide.object(object_or_group_id) {
+        return object_holds(object);
+    }
+    if let Some((group, owner)) = slide.interactive_group(object_or_group_id) {
+        let objects = match owner {
+            None => slide.objects.as_slice(),
+            Some(layer_id) => match slide.layer(layer_id) {
+                Some(layer) => layer.objects.as_slice(),
+                None => return false,
+            },
+        };
+        return objects
+            .iter()
+            .any(|obj| obj.group.as_deref() == Some(group.id.as_str()) && object_holds(obj));
+    }
+    false
+}
+
 fn rect_corners(
     rect: egui::Rect,
     centre: egui::Pos2,

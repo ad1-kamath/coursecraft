@@ -850,3 +850,263 @@ fn dialog_drag_cannot_highlight_or_drop_on_base_target() {
     );
     assert_eq!(number(&p, "dlg_dropped"), 0.0);
 }
+
+#[test]
+fn mlowa_l10_dialog_click_opener_tracks_click_and_double_click_and_ignores_timer_or_cross_slide_lightbox()
+ {
+    let c = base_course(json!([
+        {
+            "id": "s1",
+            "title": "Main",
+            "duration_ms": 10000,
+            "objects": [
+                button("open", 0.0),
+                button("dbl", 60.0),
+                button("unrelated", 120.0),
+                button("open_lb", 180.0)
+            ],
+            "layers": [
+                {
+                    "id": "click_dlg",
+                    "name": "Click dialog",
+                    "presentation": "dialog",
+                    "objects": [button("c_ok", 0.0)]
+                },
+                {
+                    "id": "dbl_dlg",
+                    "name": "Double-click dialog",
+                    "presentation": "dialog",
+                    "objects": [button("d_ok", 0.0)]
+                },
+                {
+                    "id": "timed_dlg",
+                    "name": "Timed dialog",
+                    "presentation": "dialog",
+                    "objects": [button("t_ok", 0.0)]
+                }
+            ],
+            "triggers": [
+                {
+                    "when": { "event": "click", "object": "open" },
+                    "action": { "action": "show_layer", "layer": "click_dlg" }
+                },
+                {
+                    "when": { "event": "double_click", "object": "dbl" },
+                    "action": { "action": "show_layer", "layer": "dbl_dlg" }
+                },
+                {
+                    "when": { "event": "timeline_reaches", "ms": 1000 },
+                    "action": { "action": "show_layer", "layer": "timed_dlg" }
+                },
+                {
+                    "when": { "event": "click", "object": "open_lb" },
+                    "action": { "action": "lightbox_slide", "slide": "lb" }
+                }
+            ]
+        },
+        {
+            "id": "lb",
+            "title": "Lightbox",
+            "duration_ms": 10000,
+            "objects": [button("lb_btn", 0.0)],
+            "layers": [{
+                "id": "lb_dlg",
+                "name": "Lightbox dialog",
+                "presentation": "dialog",
+                "objects": [button("lb_ok", 0.0)]
+            }],
+            "triggers": [{
+                "when": { "event": "timeline_starts" },
+                "action": { "action": "show_layer", "layer": "lb_dlg" }
+            }]
+        }
+    ]));
+    let mut p = started(&c);
+
+    // 1. Click-opened dialog records its clicking button.
+    p.handle(&click("open"));
+    assert_eq!(p.active_dialog_layer_id(), Some("click_dlg"));
+    assert_eq!(p.dialog_click_opener(), Some("open"));
+    p.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    assert_eq!(p.dialog_click_opener(), None);
+
+    // 2. Double-click-opened dialog records its double-clicked button.
+    p.handle(&Input::DoubleClick {
+        object: "dbl".into(),
+    });
+    assert_eq!(p.active_dialog_layer_id(), Some("dbl_dlg"));
+    assert_eq!(p.dialog_click_opener(), Some("dbl"));
+    p.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    assert_eq!(p.dialog_click_opener(), None);
+
+    // 3. Timed dialog after an unrelated click has no click opener.
+    p.handle(&click("unrelated"));
+    p.handle(&Input::Tick { ms: 1000 });
+    assert_eq!(p.active_dialog_layer_id(), Some("timed_dlg"));
+    assert_eq!(p.dialog_click_opener(), None);
+    p.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+
+    // 4. Base click opening a lightbox whose timeline_starts opens a dialog
+    //    must not record the base-slide button as the lightbox dialog's opener.
+    p.handle(&click("open_lb"));
+    assert!(p.lightbox_open());
+    assert_eq!(p.active_dialog_layer_id(), Some("lb_dlg"));
+    assert_eq!(p.dialog_click_opener(), None);
+}
+
+#[test]
+fn mlowa_l10_dialog_click_opener_survives_resume_and_skips_serialization() {
+    let c = base_course(json!([{
+        "id": "s1",
+        "title": "Main",
+        "duration_ms": 10000,
+        "objects": [button("open", 0.0)],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "objects": [button("ok", 0.0)]
+        }],
+        "triggers": [{
+            "when": { "event": "click", "object": "open" },
+            "action": { "action": "show_layer", "layer": "dlg" }
+        }]
+    }]));
+    let mut p = started(&c);
+    let plan = p.play_plan();
+
+    p.handle(&click("open"));
+    assert_eq!(p.dialog_click_opener(), Some("open"));
+
+    // Hosts like the editor Preview round-trip through PlayerState every frame.
+    let state = p.into_state();
+    let json_state = serde_json::to_value(&state).expect("serialize PlayerState");
+    assert!(
+        json_state.get("dialog_click").is_none(),
+        "dialog_click is runtime-only and must not be serialized"
+    );
+
+    let mut resumed = Player::resume_trusted(&c, state, &plan).expect("resume_trusted");
+    assert_eq!(
+        resumed.dialog_click_opener(),
+        Some("open"),
+        "dialog_click_opener must survive into_state + resume_trusted"
+    );
+
+    resumed.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    assert_eq!(resumed.dialog_click_opener(), None);
+    assert_eq!(resumed.state().dialog_click, None);
+}
+
+#[test]
+fn mlowa_l11_opening_dialog_clears_blocked_markers_but_keeps_own_marker() {
+    let c = base_course(json!([{
+        "id": "s1",
+        "title": "One",
+        "duration_ms": 10000,
+        "objects": [marker("base_pin", 0.0)],
+        "layers": [
+            {
+                "id": "std",
+                "name": "Standard",
+                "hide_other_layers": false,
+                "objects": [marker("std_pin", 60.0)]
+            },
+            {
+                "id": "dlg1",
+                "name": "First dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [marker("dlg1_pin", 120.0)]
+            },
+            {
+                "id": "dlg2",
+                "name": "Second dialog",
+                "presentation": "dialog",
+                "hide_other_layers": false,
+                "objects": [marker("dlg_pin", 180.0)]
+            }
+        ],
+        "triggers": [
+            {
+                "when": { "event": "key_pressed", "key": "s" },
+                "action": { "action": "show_layer", "layer": "std" }
+            },
+            {
+                "when": { "event": "key_pressed", "key": "1" },
+                "action": { "action": "show_layer", "layer": "dlg1" }
+            },
+            {
+                "when": { "event": "key_pressed", "key": "2" },
+                "action": { "action": "show_layer", "layer": "dlg2" }
+            }
+        ]
+    }]));
+    let mut p = started(&c);
+
+    // 1. Opening a dialog silently clears an open base marker.
+    p.handle(&Input::MarkerToggled {
+        object: "base_pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("base_pin"));
+    let effects = p.handle(&Input::KeyPressed { key: "1".into() });
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg1"));
+    assert_eq!(p.marker_open(), None);
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::MarkerClosed { .. })),
+        "blocked base marker must clear silently: {effects:?}"
+    );
+    p.handle(&Input::KeyPressed {
+        key: "escape".into(),
+    });
+    assert!(!p.dialog_layer_open());
+
+    // 2. Opening a dialog silently clears an open standard-layer marker.
+    p.handle(&Input::KeyPressed { key: "s".into() });
+    p.handle(&Input::MarkerToggled {
+        object: "std_pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("std_pin"));
+    let effects = p.handle(&Input::KeyPressed { key: "1".into() });
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg1"));
+    assert_eq!(p.marker_open(), None);
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::MarkerClosed { .. })),
+        "blocked standard-layer marker must clear silently: {effects:?}"
+    );
+
+    // 3. Opening a higher stacked dialog silently clears a lower dialog's marker.
+    p.handle(&Input::MarkerToggled {
+        object: "dlg1_pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("dlg1_pin"));
+    let effects = p.handle(&Input::KeyPressed { key: "2".into() });
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg2"));
+    assert_eq!(p.marker_open(), None);
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::MarkerClosed { .. })),
+        "blocked lower-dialog marker must clear silently: {effects:?}"
+    );
+
+    // 4. A marker opened inside the active dialog stays open.
+    p.handle(&Input::MarkerToggled {
+        object: "dlg_pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("dlg_pin"));
+    p.handle(&Input::Tick { ms: 100 });
+    assert_eq!(p.marker_open(), Some("dlg_pin"));
+}

@@ -462,3 +462,199 @@ fn m96_t8_freeform_draggable_object_drag_over_threshold_enter_leave_drop() {
     );
     assert_eq!(player.object_state("targetA"), Some("normal"));
 }
+
+#[test]
+fn mlowa_l5_freeform_self_target_skipped_by_pointer_and_keyboard_drag() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "c-mlowa-l5",
+            "title": "Mlowa L5 Self Target",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Freeform Slide",
+                    "objects": [
+                        {
+                            "id": "dragObj",
+                            "frame": { "x": 100.0, "y": 100.0, "w": 80.0, "h": 60.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#224488" },
+                            "states": [
+                                { "name": "drag_over", "fill": "#FF5500" }
+                            ],
+                            "drag": { "targets": ["dragObj", "targetA"], "return_on_miss": false }
+                        },
+                        {
+                            "id": "targetA",
+                            "frame": { "x": 400.0, "y": 100.0, "w": 160.0, "h": 120.0 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" },
+                            "states": [
+                                { "name": "drag_over", "fill": "#FFCC00" }
+                            ]
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid JSON course");
+
+    // (a) Pointer drag over itself emits no DragOver to self and only drops onto targetA.
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&coursecraft_logic::Input::Start);
+
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    let mut view = SlideView::new();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, course.slide_size).expect("transform");
+    let mut time = 0.0_f64;
+
+    let mut step_view =
+        |events: Vec<Event>, player: &mut Player<'_>| -> Vec<coursecraft_logic::Input> {
+            time += 0.05;
+            let raw = RawInput {
+                screen_rect: Some(screen),
+                events,
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut inputs = Vec::new();
+            let out = ctx.run_ui(raw, |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
+                        inputs = view.show(ui, player, None);
+                    });
+            });
+            out.drop_without_applying_deltas();
+            for input in &inputs {
+                player.handle(input);
+            }
+            inputs
+        };
+
+    step_view(vec![], &mut player);
+    let start_pos = t.to_screen_pos(Pos2::new(140.0, 130.0));
+    let self_overlap = t.to_screen_pos(Pos2::new(150.0, 130.0));
+    let over_self_inputs = step_view(
+        vec![
+            Event::PointerMoved(start_pos),
+            Event::PointerButton {
+                pos: start_pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(self_overlap),
+        ],
+        &mut player,
+    );
+    assert!(
+        !over_self_inputs.iter().any(|i| matches!(
+            i,
+            coursecraft_logic::Input::DragOver {
+                target: Some(t),
+                ..
+            } if t == "dragObj"
+        )),
+        "must not emit DragOver for self: {over_self_inputs:?}"
+    );
+    assert_ne!(player.object_state("dragObj"), Some("drag_over"));
+
+    // Release over self: does not drop onto self.
+    step_view(
+        vec![Event::PointerButton {
+            pos: self_overlap,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+        &mut player,
+    );
+    assert_eq!(player.dropped_target("dragObj"), None);
+
+    // Drag onto targetA and release: drops onto targetA.
+    let target_pos = t.to_screen_pos(Pos2::new(480.0, 160.0));
+    step_view(
+        vec![
+            Event::PointerMoved(self_overlap),
+            Event::PointerButton {
+                pos: self_overlap,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(target_pos),
+        ],
+        &mut player,
+    );
+    assert_eq!(player.object_state("targetA"), Some("drag_over"));
+    step_view(
+        vec![Event::PointerButton {
+            pos: target_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+        &mut player,
+    );
+    assert_eq!(player.dropped_target("dragObj").as_deref(), Some("targetA"));
+
+    // (b) Keyboard pickup cycles straight to targetA and never targets dragObj.
+    let mut kb_player = Player::new(&course).expect("player");
+    kb_player.handle(&coursecraft_logic::Input::Start);
+    let kb_ctx = egui::Context::default();
+    crate::install_fonts(&kb_ctx);
+    let mut frame = PlayerFrame::new();
+    let mut kb_view = SlideView::new();
+    let mut kb_time = 0.0_f64;
+
+    let mut step_frame = |events: Vec<Event>, player: &mut Player<'_>| {
+        kb_time += 0.1;
+        let raw = RawInput {
+            screen_rect: Some(screen),
+            events,
+            time: Some(kb_time),
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        let out = kb_ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let fo = frame.show(ui, player, &mut kb_view, None);
+                    inputs = fo.inputs;
+                });
+        });
+        out.drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+    };
+    let key = |k: Key| Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+
+    for _ in 0..8 {
+        step_frame(vec![], &mut kb_player);
+    }
+    step_frame(vec![key(Key::Tab)], &mut kb_player);
+    step_frame(vec![key(Key::Space)], &mut kb_player);
+    assert_eq!(kb_player.object_state("targetA"), Some("drag_over"));
+    assert_ne!(kb_player.object_state("dragObj"), Some("drag_over"));
+
+    // Cycling through all target slots never highlights dragObj.
+    for _ in 0..3 {
+        step_frame(vec![key(Key::ArrowRight)], &mut kb_player);
+        assert_ne!(kb_player.object_state("dragObj"), Some("drag_over"));
+    }
+}

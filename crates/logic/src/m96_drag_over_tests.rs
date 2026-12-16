@@ -637,3 +637,131 @@ fn freeform_drop_uses_enlarged_drag_over_frame() {
     );
     assert_eq!(p.object_state("t1"), Some("normal"));
 }
+
+#[test]
+fn snap_centres_the_resulting_drop_state_frame() {
+    let mut course = graded_drag_drop_course();
+    let slide = &mut course.scenes[0].slides[0];
+    slide.question.as_mut().unwrap().snap_to_center = true;
+    for (state, w) in slide.objects[0].states.iter_mut().zip([20., 40.]) {
+        state.frame = Some(coursecraft_course::Rect {
+            x: 30.,
+            y: 10.,
+            w,
+            h: 20.,
+        });
+    }
+    let mut p = Player::new(&course).unwrap();
+    p.handle(&Input::Start);
+    for (target, cx) in [("t1", 260.), ("t2", 460.)] {
+        p.handle(&Input::DragDropped {
+            item: "item1".into(),
+            target: Some(target.into()),
+            x: 0.,
+            y: 0.,
+        });
+        let r = p.object_current_bounds("item1").unwrap();
+        assert_eq!((r.x + r.w / 2., r.y + r.h / 2.), (cx, 60.));
+    }
+}
+
+#[test]
+fn freeform_drag_ignores_itself_as_a_target() {
+    let mut course = freeform_drag_course();
+    let objects = &mut course.scenes[0].slides[0].objects;
+    objects[0].states = objects[1].states.clone();
+    let drag = objects[0].drag.as_mut().unwrap();
+    drag.return_on_miss = false;
+    drag.targets.insert(0, "box".into());
+    let mut p = Player::new_unvalidated(&course);
+    p.handle(&Input::Start);
+    p.handle(&Input::DragOver {
+        item: "box".into(),
+        target: Some("box".into()),
+    });
+    assert_ne!(p.object_state("box"), Some("drag_over"));
+    let effects = p.handle(&Input::ObjectDropped {
+        object: "box".into(),
+        x: 21.,
+        y: 20.,
+    });
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::ObjectDropped { target, .. } if target == "box"))
+    );
+    assert_eq!(p.dropped_target("box"), None);
+}
+
+#[test]
+fn mlowa_l1_delayed_drop_state_recentres_snapped_item() {
+    let mut course = graded_drag_drop_course();
+    let slide = &mut course.scenes[0].slides[0];
+    slide.triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "submit"},
+            "action": {"action": "submit_question"}
+        }))
+        .unwrap(),
+    );
+    let q = slide.question.as_mut().unwrap();
+    q.snap_to_center = true;
+    q.drop_states_on_submit = true;
+    slide.objects[0].states[0].frame = Some(coursecraft_course::Rect {
+        x: 35.0,
+        y: 10.0,
+        w: 20.0,
+        h: 16.0,
+    });
+    slide.objects[0].states[1].frame = Some(coursecraft_course::Rect {
+        x: 5.0,
+        y: 30.0,
+        w: 40.0,
+        h: 24.0,
+    });
+
+    for (target, expected_state, cx) in [
+        ("t1", "drop_correct", 260.0),
+        ("t2", "drop_incorrect", 460.0),
+    ] {
+        let mut p = Player::new(&course).unwrap();
+        p.handle(&Input::Start);
+        p.handle(&Input::DragDropped {
+            item: "item1".into(),
+            target: Some(target.into()),
+            x: 0.0,
+            y: 0.0,
+        });
+        assert_eq!(p.object_state("item1"), Some("normal"));
+        let before = p.object_current_bounds("item1").unwrap();
+        assert_eq!(
+            (before.x + before.w / 2.0, before.y + before.h / 2.0),
+            (cx, 60.0)
+        );
+
+        let effects = p.handle(&Input::Submit);
+        assert!(
+            !effects
+                .iter()
+                .any(|e| matches!(e, Effect::ItemDropped { .. })),
+            "submit should not emit fake ItemDropped effects"
+        );
+        assert_eq!(p.object_state("item1"), Some(expected_state));
+        let after = p.object_current_bounds("item1").unwrap();
+        assert_eq!(
+            (after.x + after.w / 2.0, after.y + after.h / 2.0),
+            (cx, 60.0)
+        );
+        let snap_offset = p
+            .state()
+            .review_answers
+            .get("s1")
+            .and_then(|s| s.drop_offsets.get("item1"))
+            .copied();
+        assert_eq!(
+            snap_offset,
+            p.state().object_offsets.get("item1").copied(),
+            "review snapshot should store the re-centred drop offset"
+        );
+    }
+}

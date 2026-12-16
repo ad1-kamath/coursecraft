@@ -1101,3 +1101,381 @@ fn notice_dismiss_leaves_focus_order_only_while_dialog_is_open() {
     });
     assert_eq!(order(&player).first(), Some(&dismiss));
 }
+
+#[test]
+fn unnamed_dialog_uses_course_chrome_label() {
+    let mut c = dialog_button_course();
+    // Validation rejects empty layer names. Reuse the same slide plan to
+    // exercise the access tree's fallback for a missing or blank label.
+    let player = started(&c);
+    let plan = player.play_plan();
+    let state = player.into_state();
+    for name in ["", "   "] {
+        c.scenes[0].slides[0].layers[0].name = name.to_owned();
+        c.strings.remove("dialogUnnamed");
+        for label in ["Dialog", "Fenêtre"] {
+            if label != "Dialog" {
+                c.strings.insert("dialogUnnamed".into(), label.into());
+            }
+            let mut p = Player::resume_trusted(&c, state.clone(), &plan).unwrap();
+            p.handle(&Input::Click {
+                object: "base_btn".into(),
+            });
+            let tree = access_tree_for(&p);
+            let dialog = tree
+                .nodes
+                .iter()
+                .find(|n| n.role == AccessRole::Dialog)
+                .unwrap();
+            assert_eq!(dialog.label, label);
+        }
+    }
+}
+
+fn escape_dialog(h: &mut Harness, p: &mut Player<'_>) {
+    let out = h.run(p, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(p, &out.inputs);
+    assert!(!p.dialog_layer_open());
+    h.run(p, vec![]);
+}
+
+#[test]
+fn dialog_keeps_opener_across_lightbox() {
+    let c = course(json!([{
+        "id": "s1", "title": "Main",
+        "objects": [button("first", 20., 20.), button("open", 20., 100.)],
+        "layers": [{
+            "id": "dlg", "name": "Dialog", "presentation": "dialog",
+            "objects": [button("more", 400., 20.)]
+        }],
+        "triggers": [click_shows("open", "dlg"), {
+            "when": {"event": "click", "object": "more"},
+            "action": {"action": "lightbox_slide", "slide": "lb"}
+        }]
+    }, {"id": "lb", "title": "More", "objects": [button("inside", 20., 20.)]}]));
+    let mut p = started(&c);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    let t = h.view.last_transform().unwrap();
+    let out = h.run(&p, click(t.to_screen_pos(pos2(70., 120.))));
+    apply_inputs(&mut p, &out.inputs);
+    h.run(&p, vec![]);
+    assert!(p.dialog_layer_open());
+    p.handle(&Input::Click {
+        object: "more".into(),
+    });
+    assert!(p.lightbox_open());
+    h.run(&p, vec![]);
+    p.handle(&Input::CloseLightbox);
+    h.run(&p, vec![]);
+    assert!(p.dialog_layer_open());
+    escape_dialog(&mut h, &mut p);
+    assert_eq!(
+        h.frame.focus().focused(),
+        Some(&FocusTarget::Object("open".into()))
+    );
+}
+
+fn timed_dialog_course(objects: Value) -> Course {
+    course(json!([{
+        "id": "s1", "title": "Main", "duration_ms": 10000, "objects": objects,
+        "layers": [{
+            "id": "dlg", "name": "Dialog", "presentation": "dialog",
+            "objects": [button("inside", 400., 20.)]
+        }],
+        "triggers": [{
+            "when": {"event": "timeline_reaches", "ms": 1000},
+            "action": {"action": "show_layer", "layer": "dlg"}
+        }]
+    }]))
+}
+
+#[test]
+fn timed_dialog_ignores_an_earlier_pointer_click() {
+    let c = timed_dialog_course(json!([
+        button("first", 20., 20.),
+        button("unrelated", 20., 100.)
+    ]));
+    let mut p = started(&c);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    let t = h.view.last_transform().unwrap();
+    let out = h.run(&p, click(t.to_screen_pos(pos2(70., 120.))));
+    apply_inputs(&mut p, &out.inputs);
+    assert_eq!(h.view.last_clicked_object(), Some("unrelated"));
+    h.run(&p, vec![]);
+    let before = h.frame.focus().focused().cloned();
+    p.handle(&Input::Tick { ms: 1000 });
+    assert!(p.dialog_layer_open());
+    h.run(&p, vec![]);
+    escape_dialog(&mut h, &mut p);
+    assert_eq!(h.frame.focus().focused().cloned(), before);
+}
+
+#[test]
+fn dialog_closes_blocked_marker_before_first_escape() {
+    let c = timed_dialog_course(json!([{
+        "id": "pin", "kind": {"type": "marker", "title": "Info"},
+        "frame": {"x": 200, "y": 200, "w": 40, "h": 40}
+    }]));
+    let mut p = started(&c);
+    p.handle(&Input::MarkerToggled {
+        object: "pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("pin"));
+    p.handle(&Input::Tick { ms: 1000 });
+    assert!(p.dialog_layer_open());
+    assert_eq!(p.marker_open(), None);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    escape_dialog(&mut h, &mut p);
+}
+
+#[test]
+fn mlowa_l9_stacked_dialogs_keep_openers_across_lightbox() {
+    let c = course(json!([
+        {
+            "id": "s1",
+            "title": "Main",
+            "objects": [button("first", 20., 20.), button("open1", 20., 100.)],
+            "layers": [
+                {
+                    "id": "dlg1",
+                    "name": "First dialog",
+                    "presentation": "dialog",
+                    "hide_other_layers": false,
+                    "objects": [button("dlg1_first", 300., 20.), button("open2", 300., 100.)]
+                },
+                {
+                    "id": "dlg2",
+                    "name": "Second dialog",
+                    "presentation": "dialog",
+                    "hide_other_layers": false,
+                    "objects": [button("more", 600., 20.)]
+                }
+            ],
+            "triggers": [
+                click_shows("open1", "dlg1"),
+                click_shows("open2", "dlg2"),
+                {
+                    "when": { "event": "click", "object": "more" },
+                    "action": { "action": "lightbox_slide", "slide": "lb" }
+                }
+            ]
+        },
+        {
+            "id": "lb",
+            "title": "More",
+            "objects": [button("inside", 20., 20.)]
+        }
+    ]));
+    let mut p = started(&c);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    let t = h.view.last_transform().unwrap();
+
+    // Pointer-click open1 -> dlg1.
+    let out = h.run(&p, click(t.to_screen_pos(pos2(70., 120.))));
+    apply_inputs(&mut p, &out.inputs);
+    h.run(&p, vec![]);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg1"));
+
+    // Pointer-click open2 -> dlg2 stacked on dlg1.
+    let out = h.run(&p, click(t.to_screen_pos(pos2(350., 120.))));
+    apply_inputs(&mut p, &out.inputs);
+    h.run(&p, vec![]);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg2"));
+
+    // Click more inside dlg2 -> open lightbox lb, then close lightbox.
+    let out = h.run(&p, click(t.to_screen_pos(pos2(650., 40.))));
+    apply_inputs(&mut p, &out.inputs);
+    assert!(p.lightbox_open());
+    h.run(&p, vec![]);
+    p.handle(&Input::CloseLightbox);
+    h.run(&p, vec![]);
+    assert!(!p.lightbox_open());
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg2"));
+
+    // First Escape closes dlg2 -> focus returns to open2.
+    let out = h.run(&p, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut p, &out.inputs);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg1"));
+    h.run(&p, vec![]);
+    assert_eq!(
+        h.frame.focus().focused(),
+        Some(&FocusTarget::Object("open2".into()))
+    );
+
+    // Second Escape closes dlg1 -> focus returns to open1.
+    escape_dialog(&mut h, &mut p);
+    assert_eq!(
+        h.frame.focus().focused(),
+        Some(&FocusTarget::Object("open1".into()))
+    );
+}
+
+#[test]
+fn mlowa_l9_jump_from_lightbox_does_not_leak_old_dialog_opener() {
+    let c = course(json!([
+        {
+            "id": "s1",
+            "title": "First slide",
+            "objects": [button("first", 20., 20.), button("open", 20., 100.)],
+            "layers": [{
+                "id": "dlg",
+                "name": "Slide 1 dialog",
+                "presentation": "dialog",
+                "objects": [button("more", 400., 20.)]
+            }],
+            "triggers": [
+                click_shows("open", "dlg"),
+                {
+                    "when": { "event": "click", "object": "more" },
+                    "action": { "action": "lightbox_slide", "slide": "lb" }
+                }
+            ]
+        },
+        {
+            "id": "lb",
+            "title": "Lightbox",
+            "objects": [button("go", 20., 20.)],
+            "triggers": [{
+                "when": { "event": "click", "object": "go" },
+                "action": { "action": "jump_to_slide", "target": { "id": "s2" } }
+            }]
+        },
+        {
+            "id": "s2",
+            "title": "Second slide",
+            "objects": [button("s2_first", 20., 20.), button("open", 20., 100.)],
+            "layers": [{
+                "id": "dlg",
+                "name": "Slide 2 dialog",
+                "presentation": "dialog",
+                "objects": [button("s2_dlg_btn", 400., 20.)]
+            }],
+            "triggers": [show_on_start("dlg")]
+        }
+    ]));
+    let mut p = started(&c);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    let t = h.view.last_transform().unwrap();
+
+    // Open dlg on s1 via pointer click on "open".
+    let out = h.run(&p, click(t.to_screen_pos(pos2(70., 120.))));
+    apply_inputs(&mut p, &out.inputs);
+    h.run(&p, vec![]);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg"));
+
+    // Open lightbox lb from inside s1's dlg.
+    p.handle(&Input::Click {
+        object: "more".into(),
+    });
+    assert!(p.lightbox_open());
+    h.run(&p, vec![]);
+
+    // Jump from lightbox lb to s2 (which also shows a dialog named "dlg" on start).
+    p.handle(&Input::Click {
+        object: "go".into(),
+    });
+    assert!(!p.lightbox_open());
+    assert_eq!(p.current_slide().map(|s| s.id.as_str()), Some("s2"));
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg"));
+    h.run(&p, vec![]);
+
+    // Closing s2's dialog must land on s2_first, never leaking s1's "open".
+    escape_dialog(&mut h, &mut p);
+    assert_eq!(
+        h.frame.focus().focused(),
+        Some(&FocusTarget::Object("s2_first".into()))
+    );
+}
+
+#[test]
+fn mlowa_l10_double_click_opened_dialog_returns_focus_to_opener() {
+    let c = course(json!([{
+        "id": "s1",
+        "title": "Main",
+        "objects": [button("first", 20., 20.), button("open", 20., 100.)],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "objects": [button("inside", 400., 20.)]
+        }],
+        "triggers": [{
+            "when": { "event": "double_click", "object": "open" },
+            "action": { "action": "show_layer", "layer": "dlg" }
+        }]
+    }]));
+    let mut p = started(&c);
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+    let t = h.view.last_transform().unwrap();
+    let pos = t.to_screen_pos(pos2(70., 120.));
+
+    // First click does not open the dialog.
+    let out = h.run(&p, click(pos));
+    apply_inputs(&mut p, &out.inputs);
+    assert!(!p.dialog_layer_open());
+
+    // Second click within the double-click window opens the dialog.
+    let out = h.run(&p, click(pos));
+    apply_inputs(&mut p, &out.inputs);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg"));
+    assert_eq!(p.dialog_click_opener(), Some("open"));
+    h.run(&p, vec![]);
+
+    // Escape closes the dialog and returns focus to "open".
+    escape_dialog(&mut h, &mut p);
+    assert_eq!(
+        h.frame.focus().focused(),
+        Some(&FocusTarget::Object("open".into()))
+    );
+}
+
+#[test]
+fn mlowa_l11_marker_inside_dialog_closes_before_dialog_on_escape() {
+    let c = course(json!([{
+        "id": "s1",
+        "title": "Main",
+        "objects": [button("open", 20., 20.)],
+        "layers": [{
+            "id": "dlg",
+            "name": "Dialog",
+            "presentation": "dialog",
+            "objects": [
+                button("inside", 400., 20.),
+                {
+                    "id": "dlg_pin",
+                    "kind": { "type": "marker", "title": "Details" },
+                    "frame": { "x": 400.0, "y": 120.0, "w": 40.0, "h": 40.0 }
+                }
+            ]
+        }],
+        "triggers": [click_shows("open", "dlg")]
+    }]));
+    let mut p = started(&c);
+    p.handle(&Input::Click {
+        object: "open".into(),
+    });
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg"));
+    p.handle(&Input::MarkerToggled {
+        object: "dlg_pin".into(),
+    });
+    assert_eq!(p.marker_open(), Some("dlg_pin"));
+
+    let mut h = Harness::new(1280., 720.);
+    h.run(&p, vec![]);
+
+    // First Escape closes the marker inside the dialog while keeping the dialog open.
+    let out = h.run(&p, vec![key_event(Key::Escape, Modifiers::NONE)]);
+    apply_inputs(&mut p, &out.inputs);
+    assert_eq!(p.marker_open(), None);
+    assert_eq!(p.active_dialog_layer_id(), Some("dlg"));
+    h.run(&p, vec![]);
+
+    // Second Escape closes the dialog.
+    escape_dialog(&mut h, &mut p);
+}

@@ -568,6 +568,7 @@ impl<'c> Player<'c> {
             self.st.word_bank_order = shuffled_bank_order(question, seed_for(&slide_id, attempts));
         }
         if kind == QuestionKind::DragDrop && question.drop_states_on_submit {
+            let snap_to_center = question.snap_to_center;
             let placed: Vec<(String, bool)> = question
                 .drag_items
                 .iter()
@@ -580,6 +581,35 @@ impl<'c> Player<'c> {
                 .collect();
             for (item, on_own) in placed {
                 self.set_drop_state(&item, Some(on_own), q, out);
+                if snap_to_center
+                    && let Some(target_id) = self.st.drops.get(&item).cloned()
+                    && let Some(slide) = self.slide()
+                    && let Some((obj, _)) = slide.object(&item)
+                    && let Some((tobj, _)) = slide.object(&target_id)
+                {
+                    let obj_frame = self.effective_object_frame(obj);
+                    let tobj_frame = self.effective_object_frame(tobj);
+                    if obj_frame.x.is_finite()
+                        && obj_frame.y.is_finite()
+                        && obj_frame.w.is_finite()
+                        && obj_frame.h.is_finite()
+                        && tobj_frame.x.is_finite()
+                        && tobj_frame.y.is_finite()
+                        && tobj_frame.w.is_finite()
+                        && tobj_frame.h.is_finite()
+                    {
+                        let offset = (
+                            tobj_frame.x + tobj_frame.w * 0.5 - obj_frame.w * 0.5 - obj_frame.x,
+                            tobj_frame.y + tobj_frame.h * 0.5 - obj_frame.h * 0.5 - obj_frame.y,
+                        );
+                        if offset.0.is_finite() && offset.1.is_finite() {
+                            self.st.object_offsets.insert(item.clone(), offset);
+                            if let Some(snapshot) = self.st.review_answers.get_mut(&slide_id) {
+                                snapshot.drop_offsets.insert(item, offset);
+                            }
+                        }
+                    }
+                }
             }
         }
         if let Some(layer) = feedback {

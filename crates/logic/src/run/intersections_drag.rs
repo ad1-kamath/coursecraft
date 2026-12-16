@@ -186,7 +186,15 @@ impl<'c> Player<'c> {
             );
             return;
         }
+        let states_now = !question.drop_states_on_submit;
+        let on_own = target_id == correct_target;
         let offset = if snap {
+            // Predict the immediate state without reordering drop and state effects.
+            let frame = if states_now && let Some(state) = self.drop_state(item, Some(on_own)) {
+                object.resolved_frame(state)
+            } else {
+                frame
+            };
             (
                 target_frame.x + target_frame.w * 0.5 - frame.w * 0.5 - frame.x,
                 target_frame.y + target_frame.h * 0.5 - frame.h * 0.5 - frame.y,
@@ -219,8 +227,6 @@ impl<'c> Player<'c> {
             target: Some(target_id.clone()),
             offset,
         });
-        let states_now = !question.drop_states_on_submit;
-        let on_own = target_id == correct_target;
         for other in bumped {
             out.push(Effect::ItemDropped {
                 item: other.clone(),
@@ -264,30 +270,29 @@ impl<'c> Player<'c> {
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) {
-        let Some(slide) = self.slide() else { return };
-        let Some((object, _)) = slide.object(item) else {
-            return;
-        };
-        let current = self
-            .st
-            .object_states
-            .get(&slide.id)
-            .and_then(|m| m.get(item))
-            .map(String::as_str);
+        if let Some(state) = self.drop_state(item, correct) {
+            self.set_state(item, state, q, out);
+        }
+    }
+
+    fn drop_state(&self, item: &str, correct: Option<bool>) -> Option<&'static str> {
+        let slide = self.slide()?;
+        let (object, _) = slide.object(item)?;
         let want = match correct {
             Some(true) => "drop_correct",
             Some(false) => "drop_incorrect",
             None => "normal",
         };
-        let applies = match correct {
-            Some(_) => object.has_state(want),
-            None => matches!(current, Some("drop_correct" | "drop_incorrect")),
-        };
-        if applies {
-            self.set_state(item, want, q, out);
-        } else if correct.is_some() && matches!(current, Some("drop_correct" | "drop_incorrect")) {
-            // The item has only the other drop state: it must not keep it.
-            self.set_state(item, "normal", q, out);
+        if correct.is_some() && object.has_state(want) {
+            Some(want)
+        } else if matches!(
+            self.object_state(item),
+            Some("drop_correct" | "drop_incorrect")
+        ) {
+            // Sent home or missing the new drop state: leave the previous drop state.
+            Some("normal")
+        } else {
+            None
         }
     }
 
@@ -369,6 +374,9 @@ impl<'c> Player<'c> {
         // Find the first listed target whose current frame contains the object's centre.
         let mut hit_target = None;
         for target_id in &drag_spec.targets {
+            if target_id == object_id {
+                continue;
+            }
             if let Some((_, layer)) = slide.object(target_id)
                 && !self.layer_input_blocked_id_on(slide, layer)
                 && let Some(target_bounds) = self.object_current_bounds(target_id)
@@ -504,9 +512,10 @@ impl<'c> Player<'c> {
             return;
         };
         let Some(slide) = self.slide() else { return };
-        let valid = self
-            .drag_over_allowed_targets(slide, item)
-            .is_some_and(|targets| targets.iter().any(|t| t == tid))
+        let valid = tid != item
+            && self
+                .drag_over_allowed_targets(slide, item)
+                .is_some_and(|targets| targets.iter().any(|t| t == tid))
             && slide.object(tid).is_some_and(|(obj, layer)| {
                 !self.layer_input_blocked_id_on(slide, layer)
                     && obj.has_state("drag_over")

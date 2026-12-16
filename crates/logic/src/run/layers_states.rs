@@ -275,7 +275,14 @@ impl<'c> Player<'c> {
             self.drop_video_window(true, out);
         }
         if let Some(open) = self.st.marker_open.clone()
-            && (!self.object_is_live(&open) || self.object_state(&open) == Some("disabled"))
+            && (!self.object_is_live(&open)
+                || self.object_state(&open) == Some("disabled")
+                || self.active_dialog_layer_id().is_some_and(|dialog| {
+                    self.slide()
+                        .and_then(|slide| slide.object(&open))
+                        .and_then(|(_, layer)| layer)
+                        != Some(dialog)
+                }))
         {
             self.st.marker_open = None;
         }

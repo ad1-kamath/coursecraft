@@ -468,6 +468,44 @@ impl<'c> Player<'c> {
         let mut sink = trace.map(|trace| TraceSink { input, trace });
         self.handle_into_inner(input, out, sink.as_mut());
         self.evaluate_tracking(out_start, attempts_before, out);
+        // Both hosts may rebuild focus after several inputs. Associate the
+        // opener with the dispatch that actually showed this dialog.
+        let mut slide_switched = false;
+        for effect in &out[out_start..] {
+            match effect {
+                Effect::LayerShown { layer } if self.active_dialog_layer_id() == Some(layer) => {
+                    self.st.dialog_click = match input {
+                        Input::Click { object }
+                        | Input::DoubleClick { object }
+                        | Input::MarkerToggled { object }
+                            if !slide_switched
+                                && self.current_slide().is_some_and(|s| {
+                                    s.object(object).is_some()
+                                        || s.interactive_group(object).is_some()
+                                }) =>
+                        {
+                            Some((layer.clone(), object.clone()))
+                        }
+                        _ => None,
+                    };
+                }
+                Effect::SlideEntered { .. }
+                | Effect::LightboxOpened { .. }
+                | Effect::LightboxClosed { .. } => {
+                    self.st.dialog_click = None;
+                    slide_switched = true;
+                }
+                _ => {}
+            }
+        }
+        if self
+            .st
+            .dialog_click
+            .as_ref()
+            .is_some_and(|(layer, _)| self.active_dialog_layer_id() != Some(layer.as_str()))
+        {
+            self.st.dialog_click = None;
+        }
     }
 
     /// Advance to the next slide for linear export, bypassing `show_nav`,

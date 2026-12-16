@@ -618,16 +618,16 @@ fn m97_t1_open_marker_on_lower_layer_stays_below_dialog_scrim() {
 
     player.handle(&Input::Tick { ms: 500 });
     assert_eq!(player.active_dialog_layer_id(), Some("dlg"));
-    assert_eq!(player.marker_open(), Some("lower_marker"));
+    assert_eq!(player.marker_open(), None);
 
     let items = compose(&player);
     let marker_idx = items
         .iter()
         .position(|item| {
             item.hit == Hit::Object("lower_marker".to_owned())
-                && matches!(item.visual, Visual::Marker { open: true, .. })
+                && matches!(item.visual, Visual::Marker { open: false, .. })
         })
-        .expect("open marker on lower layer");
+        .expect("closed marker on lower layer");
     let dlg_obj_idx = object_index(&items, "dlg_obj");
     let scrims = scrim_indices(&items);
     assert_eq!(scrims.len(), 1);
@@ -635,7 +635,7 @@ fn m97_t1_open_marker_on_lower_layer_stays_below_dialog_scrim() {
 
     assert!(
         marker_idx < scrim_idx,
-        "open lower-layer marker stays below dialog scrim"
+        "lower-layer marker stays below dialog scrim"
     );
     assert!(
         scrim_idx < dlg_obj_idx,

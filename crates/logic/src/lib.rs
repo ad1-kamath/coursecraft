@@ -1335,6 +1335,12 @@ pub struct PlayerState {
     /// Never written to suspend data.
     #[serde(default, skip_serializing)]
     pub slides_tracking_reported: bool,
+    /// Runtime-only: `(dialog_layer_id, object_id)` from the click input that
+    /// showed the active dialog layer. Kept on `PlayerState` so hosts that
+    /// rebuild `Player` each frame (`into_state` / `resume_trusted`) preserve
+    /// it until focus rebuilds; never written to suspend data.
+    #[serde(skip)]
+    pub dialog_click: Option<(String, String)>,
 }
 
 /// Read-only view of the current slide's player-clock state for the UI.
@@ -2854,6 +2860,13 @@ impl<'c> Player<'c> {
         self.active_dialog_layer().map(|layer| layer.id.as_str())
     }
 
+    /// Object whose click showed the active dialog, if opened by a click.
+    #[must_use]
+    pub fn dialog_click_opener(&self) -> Option<&str> {
+        let (layer, object) = self.st.dialog_click.as_ref()?;
+        (self.active_dialog_layer_id() == Some(layer.as_str())).then_some(object)
+    }
+
     /// Whether a dialog layer is visible on the current slide.
     #[must_use]
     pub fn dialog_layer_open(&self) -> bool {
@@ -3358,6 +3371,9 @@ impl<'c> Player<'c> {
         let centre_x = bounds.x + bounds.w * 0.5;
         let centre_y = bounds.y + bounds.h * 0.5;
         for target in &drag.targets {
+            if target == object_id {
+                continue;
+            }
             let Some(target_bounds) = self.object_current_bounds(target) else {
                 continue;
             };

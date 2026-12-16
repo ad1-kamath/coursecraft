@@ -1028,8 +1028,8 @@ impl PlayerFrame {
             && !self.focus.keyboard_mode()
             && self.focus.dialog_opened_this_frame() == Some(new_id)
         {
-            let opener = view
-                .last_clicked_object()
+            let opener = player
+                .dialog_click_opener()
                 .map(|id| crate::focus::FocusTarget::Object(id.to_owned()));
             self.focus.remember_dialog_opener(new_id, opener);
         }

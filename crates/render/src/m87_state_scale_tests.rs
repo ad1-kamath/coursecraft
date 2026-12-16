@@ -376,3 +376,467 @@ fn a_blend_keeps_repainting_until_it_settles() {
         "keeps repainting mid blend"
     );
 }
+
+#[test]
+fn shifted_hover_holds_over_normal_frame() {
+    let course = course_with(serde_json::json!([
+        background(),
+        button(serde_json::json!([
+            {"name":"hover", "frame":{"x":140,"y":200,"w":160,"h":48}}
+        ]))
+    ]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.);
+    for (time, x) in [(0.1, 110.), (0.2, 111.), (0.3, 290.)] {
+        frame(&ctx, &mut view, &player, (x, 224.), time);
+        assert_eq!(view.hovered_object(), Some("btn"));
+    }
+    frame(&ctx, &mut view, &player, (310., 224.), 0.4);
+    assert_ne!(view.hovered_object(), Some("btn"));
+}
+
+#[test]
+fn stationary_drag_does_not_accumulate_hover_offset() {
+    let mut obj = button(serde_json::json!([
+        {"name":"hover", "frame":{"x":110,"y":205,"w":160,"h":48}}
+    ]));
+    obj["drag"] = serde_json::json!({"targets":[],"return_on_miss":false});
+    let course = course_with(serde_json::json!([obj]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.);
+    let button_event = |pressed| Event::PointerButton {
+        pos: egui::pos2(180., 224.),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    for i in 1..=2 {
+        frame(&ctx, &mut view, &player, (180., 224.), f64::from(i));
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 720.))),
+            time: Some(f64::from(i) + 0.1),
+            // Cross the click threshold, then release at the original press point.
+            events: vec![
+                button_event(true),
+                Event::PointerMoved(egui::pos2(200., 224.)),
+                button_event(false),
+            ],
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        ctx.run_ui(raw, |ui| inputs = view.show(ui, &player, None))
+            .drop_without_applying_deltas();
+        assert!(
+            inputs
+                .iter()
+                .any(|i| matches!(i, Input::ObjectDropped { .. })),
+            "{inputs:?}"
+        );
+        for input in inputs {
+            player.handle(&input);
+        }
+        let r = player.object_current_bounds("btn").unwrap();
+        assert_eq!((r.x, r.y), (100., 200.));
+    }
+}
+
+#[test]
+fn mlowa_l2_down_frame_and_mid_tween_freeform_drag_do_not_drift() {
+    let mut obj = button(serde_json::json!([
+        {"name":"hover", "frame":{"x":112,"y":206,"w":160,"h":48}},
+        {"name":"down", "frame":{"x":124,"y":214,"w":160,"h":48}}
+    ]));
+    obj["state_transition_ms"] = serde_json::json!(200);
+    obj["drag"] = serde_json::json!({"targets":[],"return_on_miss":false});
+    let course = course_with(serde_json::json!([obj]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280., 720.));
+    let mut step = |events: Vec<Event>, time: f64, player: &mut Player<'_>| -> Vec<Input> {
+        let raw = RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        ctx.run_ui(raw, |ui| inputs = view.show(ui, player, None))
+            .drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+        inputs
+    };
+
+    step(
+        vec![Event::PointerMoved(egui::pos2(700., 500.))],
+        0.0,
+        &mut player,
+    );
+    let press_pos = egui::pos2(180., 224.);
+    for i in 1..=2 {
+        let base_t = f64::from(i) * 2.0;
+        // Start hover blend, advance 50 ms so tween is mid-flight, then press (engaging down).
+        step(vec![Event::PointerMoved(press_pos)], base_t, &mut player);
+        step(
+            vec![Event::PointerMoved(press_pos)],
+            base_t + 0.05,
+            &mut player,
+        );
+        step(
+            vec![Event::PointerButton {
+                pos: press_pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            }],
+            base_t + 0.1,
+            &mut player,
+        );
+        step(
+            vec![Event::PointerMoved(egui::pos2(200., 224.))],
+            base_t + 0.15,
+            &mut player,
+        );
+        let inputs = step(
+            vec![Event::PointerButton {
+                pos: press_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+            base_t + 0.2,
+            &mut player,
+        );
+        assert!(
+            inputs
+                .iter()
+                .any(|i| matches!(i, Input::ObjectDropped { .. })),
+            "expected ObjectDropped on release, got: {inputs:?}"
+        );
+        let r = player.object_current_bounds("btn").unwrap();
+        assert_eq!((r.x, r.y), (100.0, 200.0));
+    }
+}
+
+#[test]
+fn mlowa_l2_question_drag_item_with_hover_down_frame_does_not_drift() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-mlowa-l2-q",
+        "title": "L2 Question Drag",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "objects": [
+                    {
+                        "id": "target",
+                        "frame": { "x": 250, "y": 100, "w": 500, "h": 400 },
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#DDDDDD" }
+                    },
+                    {
+                        "id": "item",
+                        "frame": { "x": 100, "y": 200, "w": 120, "h": 60 },
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                        "states": [
+                            { "name": "hover", "frame": { "x": 115, "y": 208, "w": 120, "h": 60 } },
+                            { "name": "down", "frame": { "x": 125, "y": 216, "w": 120, "h": 60 } }
+                        ]
+                    }
+                ],
+                "question": {
+                    "kind": "drag_drop",
+                    "prompt": "Drop anywhere on target",
+                    "choices": [],
+                    "snap_to_center": false,
+                    "drag_items": [{ "item": "item", "target": "target" }],
+                    "drop_targets": ["target"]
+                }
+            }]
+        }]
+    }))
+    .expect("valid course");
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    // Hold hover state on the drag item so its composed rect carries the shifted hover frame.
+    view.set_keyboard_hover(Some("item"));
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280., 720.));
+    let mut step = |events: Vec<Event>, time: f64, player: &mut Player<'_>| -> Vec<Input> {
+        let raw = RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let mut inputs = Vec::new();
+        ctx.run_ui(raw, |ui| inputs = view.show(ui, player, None))
+            .drop_without_applying_deltas();
+        for input in &inputs {
+            player.handle(input);
+        }
+        inputs
+    };
+
+    step(vec![], 0.0, &mut player);
+    // First drag: pick up item at its visible centre (175, 238) and drop at (460, 260) on target.
+    let start = egui::pos2(175., 238.);
+    let drop_pt = egui::pos2(460., 260.);
+    let first_inputs = step(
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            Event::PointerMoved(drop_pt),
+            Event::PointerButton {
+                pos: drop_pt,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ],
+        0.5,
+        &mut player,
+    );
+    assert!(
+        first_inputs
+            .iter()
+            .any(|i| matches!(i, Input::DragDropped { item, target: Some(t), .. } if item == "item" && t == "target")),
+        "expected first DragDropped onto target, got: {first_inputs:?}"
+    );
+    let first = player.object_current_bounds("item").unwrap();
+
+    // Second drag: pick up and release twice at the same drop position without creeping.
+    for i in 1..=2 {
+        let t = 1.0 + f64::from(i);
+        step(vec![], t, &mut player);
+        let visible_centre = egui::pos2(first.x + 15.0 + 60.0, first.y + 8.0 + 30.0);
+        let inputs = step(
+            vec![
+                Event::PointerMoved(visible_centre),
+                Event::PointerButton {
+                    pos: visible_centre,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+                Event::PointerMoved(egui::pos2(visible_centre.x + 20.0, visible_centre.y)),
+                Event::PointerButton {
+                    pos: visible_centre,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
+            ],
+            t + 0.1,
+            &mut player,
+        );
+        assert!(
+            inputs
+                .iter()
+                .any(|i| matches!(i, Input::DragDropped { item, .. } if item == "item")),
+            "expected DragDropped on iteration {i}, got: {inputs:?}"
+        );
+        let after = player.object_current_bounds("item").unwrap();
+        assert_eq!(
+            (after.x, after.y),
+            (first.x, first.y),
+            "item crept on drop iteration {i}"
+        );
+    }
+}
+
+#[test]
+fn mlowa_l3_shrunk_hover_frame_holds_over_normal_and_yields_to_cover() {
+    let cover = serde_json::json!({
+        "id": "cover",
+        "name": "Cover",
+        "frame": { "x": 220, "y": 200, "w": 60, "h": 48 },
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#CC3333" }
+    });
+    let course = course_with(serde_json::json!([
+        background(),
+        button(serde_json::json!([
+            {"name":"hover", "frame":{"x":140,"y":210,"w":80,"h":28}}
+        ])),
+        cover
+    ]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.0);
+
+    // Enter hover in the centre.
+    frame(&ctx, &mut view, &player, (180., 224.), 0.1);
+    assert_eq!(view.hovered_object(), Some("btn"));
+
+    // Move into the uncovered left rim over background: stays hovered without HoverEnd.
+    for (time, x) in [(0.2, 110.), (0.3, 112.)] {
+        let inputs = frame(&ctx, &mut view, &player, (x, 224.), time);
+        assert_eq!(view.hovered_object(), Some("btn"));
+        assert!(
+            !inputs
+                .iter()
+                .any(|i| matches!(i, Input::HoverEnd { object } if object == "btn")),
+            "hover flickered in uncovered rim: {inputs:?}"
+        );
+    }
+
+    // Move onto the cover shape drawn above btn's right rim: cover steals hover.
+    frame(&ctx, &mut view, &player, (240., 224.), 0.4);
+    assert_eq!(view.hovered_object(), Some("cover"));
+
+    // Re-enter btn, then move outside normal frame: hover ends.
+    frame(&ctx, &mut view, &player, (180., 224.), 0.5);
+    assert_eq!(view.hovered_object(), Some("btn"));
+    frame(&ctx, &mut view, &player, (90., 224.), 0.6);
+    assert_ne!(view.hovered_object(), Some("btn"));
+}
+
+#[test]
+fn mlowa_l3_rotated_hover_frame_holds_without_flicker() {
+    let course = course_with(serde_json::json!([
+        background(),
+        button(serde_json::json!([
+            {
+                "name": "hover",
+                "frame": { "x": 140, "y": 200, "w": 160, "h": 48 },
+                "rotation": 45.0
+            }
+        ]))
+    ]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.0);
+
+    frame(&ctx, &mut view, &player, (110., 224.), 0.1);
+    assert_eq!(view.hovered_object(), Some("btn"));
+    for (time, x) in [(0.2, 110.), (0.3, 112.), (0.4, 115.)] {
+        let inputs = frame(&ctx, &mut view, &player, (x, 224.), time);
+        assert_eq!(view.hovered_object(), Some("btn"));
+        assert!(
+            !inputs
+                .iter()
+                .any(|i| matches!(i, Input::HoverEnd { object } if object == "btn")),
+            "rotated hover frame flickered at x={x}: {inputs:?}"
+        );
+    }
+}
+
+#[test]
+fn mlowa_l3_scroll_panel_child_hover_frame_holds_at_scrolled_position() {
+    let mut child = button(serde_json::json!([
+        {"name":"hover", "frame":{"x":150,"y":200,"w":160,"h":48}}
+    ]));
+    child["panel"] = serde_json::json!("panel");
+    let panel = serde_json::json!({
+        "id": "panel",
+        "name": "Panel",
+        "frame": { "x": 80, "y": 100, "w": 300, "h": 200 },
+        "kind": { "type": "scroll_panel", "content_height": 500.0 }
+    });
+    let course = course_with(serde_json::json!([background(), panel, child]));
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    player.handle(&Input::PanelScrolled {
+        object: "panel".into(),
+        offset: 60.0,
+    });
+
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.0);
+
+    // Scrolled resting button sits at x=100..260, y=140..188.
+    frame(&ctx, &mut view, &player, (110., 164.), 0.1);
+    assert_eq!(view.hovered_object(), Some("btn"));
+    for (time, x) in [(0.2, 110.), (0.3, 115.)] {
+        let inputs = frame(&ctx, &mut view, &player, (x, 164.), time);
+        assert_eq!(view.hovered_object(), Some("btn"));
+        assert!(
+            !inputs
+                .iter()
+                .any(|i| matches!(i, Input::HoverEnd { object } if object == "btn")),
+            "scrolled hover frame flickered: {inputs:?}"
+        );
+    }
+
+    // Moving to the old un-scrolled y (224) must NOT hold hover.
+    frame(&ctx, &mut view, &player, (115., 224.), 0.4);
+    assert_ne!(view.hovered_object(), Some("btn"));
+}
+
+#[test]
+fn mlowa_l3_interactive_group_hover_frame_holds_over_resting_member() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-mlowa-l3-grp",
+        "title": "L3 Interactive Group Hover Hold",
+        "slide_size": { "w": 1280, "h": 720 },
+        "theme": { "accent": "#2E6F9E", "text": "#111111", "background": "#FFFFFF", "font": "Inter" },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "groups": [{ "id": "g-btn", "name": "Group Button", "interactive": true }],
+                "objects": [
+                    background(),
+                    {
+                        "id": "m-rect",
+                        "name": "Rect",
+                        "group": "g-btn",
+                        "frame": { "x": 100, "y": 200, "w": 160, "h": 48 },
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#2E6F9E" },
+                        "states": [
+                            { "name": "hover", "frame": { "x": 150, "y": 200, "w": 160, "h": 48 } }
+                        ]
+                    }
+                ]
+            }]
+        }]
+    }))
+    .expect("valid course");
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700., 500.), 0.0);
+
+    frame(&ctx, &mut view, &player, (110., 224.), 0.1);
+    assert_eq!(view.hovered_object(), Some("g-btn"));
+    for (time, x) in [(0.2, 110.), (0.3, 115.)] {
+        let inputs = frame(&ctx, &mut view, &player, (x, 224.), time);
+        assert_eq!(view.hovered_object(), Some("g-btn"));
+        assert!(
+            !inputs
+                .iter()
+                .any(|i| matches!(i, Input::HoverEnd { object } if object == "g-btn")),
+            "interactive group hover flickered: {inputs:?}"
+        );
+    }
+    frame(&ctx, &mut view, &player, (80., 224.), 0.4);
+    assert_ne!(view.hovered_object(), Some("g-btn"));
+}

@@ -976,6 +976,11 @@ pub struct FocusManager {
     active_dialog: Option<String>,
     /// Return targets for the open dialog layers, bottom to top.
     dialog_returns: Vec<(String, Option<FocusTarget>)>,
+    /// The underlying slide keeps its own stack while a lightbox is open.
+    lightbox_dialog_returns: Vec<(String, Option<FocusTarget>)>,
+    /// The slide id that was active when the lightbox opened, so a jump out of
+    /// the lightbox does not restore the old slide's dialog return stack.
+    lightbox_base_slide: Option<String>,
     /// An opener remembered between the frame that saw a new dialog and the
     /// next rebuild.
     pending_dialog_opener: Option<(String, FocusTarget)>,
@@ -1758,7 +1763,8 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_opened {
-            self.dialog_returns.clear();
+            self.lightbox_base_slide = self.prev_slide.clone();
+            self.lightbox_dialog_returns = std::mem::take(&mut self.dialog_returns);
             self.pending_dialog_opener = None;
             self.lightbox_return = self.lightbox_return.take().or_else(|| self.focused.clone());
             self.focused = new_list.first().cloned();
@@ -1769,15 +1775,25 @@ impl FocusManager {
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_closed {
-            self.dialog_returns.clear();
+            let same_base = self.lightbox_base_slide.take() == slide_id;
             self.pending_dialog_opener = None;
-            let restored = self
-                .lightbox_return
-                .take()
-                .filter(|target| new_list.contains(target))
-                .or_else(|| new_list.first().cloned());
-            self.focused = restored;
-            self.auto_first = false;
+            if same_base {
+                self.dialog_returns = std::mem::take(&mut self.lightbox_dialog_returns);
+                self.dialog_returns.retain(|(id, _)| layers.contains(id));
+                let restored = self
+                    .lightbox_return
+                    .take()
+                    .filter(|target| new_list.contains(target))
+                    .or_else(|| new_list.first().cloned());
+                self.focused = restored;
+                self.auto_first = false;
+            } else {
+                self.lightbox_dialog_returns.clear();
+                self.dialog_returns.clear();
+                self.lightbox_return = None;
+                self.focused = new_list.first().cloned();
+                self.auto_first = true;
+            }
             self.drag = None;
             self.word_bank_pick = None;
             self.word_bank_blank = None;
@@ -1785,6 +1801,10 @@ impl FocusManager {
             self.hovered = None;
         } else if slide_changed {
             self.dialog_returns.clear();
+            if !lightbox {
+                self.lightbox_dialog_returns.clear();
+                self.lightbox_base_slide = None;
+            }
             self.pending_dialog_opener = None;
             self.focused = new_list.first().cloned();
             self.auto_first = true;
@@ -2265,10 +2285,16 @@ impl FocusManager {
             && let Some(drag_spec) = &obj.drag
             && (consume(ui, Key::Enter) || consume(ui, Key::Space))
         {
+            let targets = drag_spec
+                .targets
+                .iter()
+                .filter(|target| target.as_str() != id.as_str())
+                .cloned()
+                .collect();
             self.drag = Some(KeyboardDrag {
                 item: id,
                 index: 0,
-                targets: drag_spec.targets.clone(),
+                targets,
                 is_draggable_object: true,
             });
             return;
@@ -3034,11 +3060,17 @@ impl FocusManager {
             return;
         }
         if drag.is_draggable_object {
-            let targets = player
+            let targets: Vec<String> = player
                 .current_slide()
                 .and_then(|s| s.object(&drag.item))
                 .and_then(|(o, _)| o.drag.as_ref())
-                .map(|d| d.targets.clone())
+                .map(|d| {
+                    d.targets
+                        .iter()
+                        .filter(|target| target.as_str() != drag.item.as_str())
+                        .cloned()
+                        .collect()
+                })
                 .unwrap_or_default();
             if targets != drag.targets {
                 let old = drag.current_target().map(str::to_owned);

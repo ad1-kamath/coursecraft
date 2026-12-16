@@ -155,14 +155,10 @@ fn live_items(items: &[DrawItem]) -> &[DrawItem] {
     }
 }
 
-/// The object whose hover a shrinking state keeps, if any.
-///
-/// An object whose state scale is below 1 hit-tests at its smaller box. So that it does not lose
-/// the hover (and grow back, and gain it again) while the pointer sits in the ring the shrink
-/// uncovered, the hover stays while the pointer is inside the larger of the base and state boxes
-/// and nothing drawn above the object takes the pointer. Something drawn below it, such as a
-/// background shape, does not.
+/// Keep hover over the resting frame when a pointer state moves or shrinks
+/// the object. An overlapping item drawn above it still takes precedence.
 fn hover_held_object(
+    player: Option<&Player<'_>>,
     hovered: Option<&Hit>,
     items: &[DrawItem],
     slide_pos: Pos2,
@@ -176,16 +172,28 @@ fn hover_held_object(
     }
     let live = live_items(items);
     let held_idx = live.iter().rposition(|item| {
-        !item.is_state_extra
-            && item.opacity > 0.0
-            && item.anim.state_scale < 1.0
-            && item.hit == Hit::Object(old.clone())
+        !item.is_state_extra && item.opacity > 0.0 && item.hit == Hit::Object(old.clone())
     })?;
     let item = live.get(held_idx)?;
-    let scale = item.anim.state_scale.max(f32::MIN_POSITIVE);
-    let hold = Rect::from_center_size(item.rect.center(), item.rect.size() / scale);
-    let local = crate::compose::item_local_point(item, slide_pos);
-    if !hold.contains(local) {
+    let held_by_frame = player.is_some_and(|p| {
+        crate::compose::resting_hover_hold_contains(p, old, item.clip_rect, slide_pos)
+    });
+    let held_by_scale = if item.anim.state_scale.is_finite()
+        && item.anim.state_scale > 0.0
+        && item.anim.state_scale < 1.0
+    {
+        if item.clip_rect.is_some_and(|clip| !clip.contains(slide_pos)) {
+            false
+        } else {
+            let scale = item.anim.state_scale.max(f32::MIN_POSITIVE);
+            let unscaled = Rect::from_center_size(item.rect.center(), item.rect.size() / scale);
+            let local = crate::compose::item_local_point(item, slide_pos);
+            unscaled.contains(local)
+        }
+    } else {
+        false
+    };
+    if !held_by_frame && !held_by_scale {
         return None;
     }
     let steals = match hit {
@@ -469,7 +477,6 @@ impl PointerState {
     }
 
     /// Process a single egui event and append any resulting runtime inputs to `out`.
-    #[allow(clippy::cognitive_complexity)]
     pub fn handle_event(
         &mut self,
         event: &Event,
@@ -478,6 +485,27 @@ impl PointerState {
         covered: &dyn Fn(Pos2) -> bool,
         out: &mut Vec<Input>,
     ) {
+        self.handle_player_event(None, event, t, items, covered, out);
+    }
+
+    #[allow(clippy::cognitive_complexity)]
+    fn handle_player_event(
+        &mut self,
+        player: Option<&Player<'_>>,
+        event: &Event,
+        t: &SlideTransform,
+        items: &[DrawItem],
+        covered: &dyn Fn(Pos2) -> bool,
+        out: &mut Vec<Input>,
+    ) {
+        // Pointer looks and in-progress state blends affect picking, but the
+        // runtime applies the release coordinates to its own frame.
+        let drag_origin = |id: &str, item: &DrawItem| {
+            player
+                .and_then(|p| p.object_current_bounds(id))
+                .and_then(|frame| crate::compose::validate_frame(&frame))
+                .unwrap_or(item.rect)
+        };
         match event {
             Event::MouseWheel { unit, delta, .. } => {
                 let Some(pos) = self.last_pointer else {
@@ -579,7 +607,7 @@ impl PointerState {
                     let slide_pos = t.to_slide_pos(*pos);
                     let mut hit = hit_test(items, slide_pos);
                     if let Some(held) =
-                        hover_held_object(self.hovered.as_ref(), items, slide_pos, &hit)
+                        hover_held_object(player, self.hovered.as_ref(), items, slide_pos, &hit)
                     {
                         hit = Some(Hit::Object(held));
                     }
@@ -674,7 +702,7 @@ impl PointerState {
                     {
                         self.drag = Some(ItemDrag {
                             item: id.clone(),
-                            origin: item.rect,
+                            origin: drag_origin(id, item),
                             press: slide_pos,
                             current: slide_pos,
                             is_draggable_object: false,
@@ -743,7 +771,7 @@ impl PointerState {
                     {
                         self.drag = Some(ItemDrag {
                             item: id.clone(),
-                            origin: item.rect,
+                            origin: drag_origin(id, item),
                             press: slide_pos,
                             current: slide_pos,
                             is_draggable_object: true,
@@ -1361,6 +1389,9 @@ fn drag_over_target(
         }
         let items = live_items(items);
         for target_id in &drag.targets {
+            if target_id == &drag.item {
+                continue;
+            }
             if items.iter().any(|item| {
                 !item.is_state_extra
                     && matches!(&item.hit, Hit::Object(id) if id == target_id)
@@ -1488,7 +1519,13 @@ fn open_draggable_specs(player: &Player<'_>) -> Vec<(String, Vec<String>)> {
         if let Some(drag) = &object.drag
             && !blocked(&object.id)
         {
-            specs.push((object.id.clone(), drag.targets.clone()));
+            let targets = drag
+                .targets
+                .iter()
+                .filter(|target| target.as_str() != object.id.as_str())
+                .cloned()
+                .collect();
+            specs.push((object.id.clone(), targets));
         }
     }
     for layer_id in &player.state().visible_layers {
@@ -1497,7 +1534,13 @@ fn open_draggable_specs(player: &Player<'_>) -> Vec<(String, Vec<String>)> {
                 if let Some(drag) = &object.drag
                     && !blocked(&object.id)
                 {
-                    specs.push((object.id.clone(), drag.targets.clone()));
+                    let targets = drag
+                        .targets
+                        .iter()
+                        .filter(|target| target.as_str() != object.id.as_str())
+                        .cloned()
+                        .collect();
+                    specs.push((object.id.clone(), targets));
                 }
             }
         }
@@ -1976,12 +2019,16 @@ impl SlideView {
 
         let mut inputs = prune_inputs;
         if zoom.is_none() && video_window.is_none() {
-            inputs.extend(self.pointer.handle_events(
-                &events,
-                &active_t,
-                &items,
-                &covered_with_bars,
-            ));
+            for event in &events {
+                self.pointer.handle_player_event(
+                    Some(player),
+                    event,
+                    &active_t,
+                    &items,
+                    &covered_with_bars,
+                    &mut inputs,
+                );
+            }
         }
         inputs.extend(bar_inputs);
         if let Some((_, layout)) = &zoom
