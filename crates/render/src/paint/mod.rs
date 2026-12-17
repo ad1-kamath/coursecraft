@@ -887,13 +887,24 @@ fn group_run_bounds(
 /// Appends the screen-space drawn bounds (including rotation, effects,
 /// group animation, clip, and open marker cards) of `item` to `out`.
 pub(crate) fn item_drawn_screen_rects(t: &SlideTransform, item: &DrawItem, out: &mut Vec<Rect>) {
-    if item.opacity <= 0.0
-        || item
-            .group_anim
-            .as_ref()
-            .is_some_and(|ga| ga.sample.opacity <= 0.0)
-    {
+    if !item.opacity.is_finite() || item.opacity <= 0.0 {
         return;
+    }
+    let (anim_sx, anim_sy) = item.anim.scale;
+    if !(anim_sx.is_finite() && anim_sy.is_finite()) || anim_sx < 1e-4 || anim_sy < 1e-4 {
+        return;
+    }
+    if let Some(ga) = &item.group_anim {
+        let (gx, gy) = ga.sample.scale;
+        if !ga.sample.opacity.is_finite()
+            || ga.sample.opacity <= 0.0
+            || !gx.is_finite()
+            || !gy.is_finite()
+            || gx < 1e-4
+            || gy < 1e-4
+        {
+            return;
+        }
     }
     if matches!(
         item.visual,
@@ -980,10 +991,7 @@ pub(crate) fn item_drawn_screen_rects(t: &SlideTransform, item: &DrawItem, out: 
     if matches!(item.visual, Visual::Marker { open: true, .. })
         && let Some(card) = item.marker_card_rect()
     {
-        let mut card_screen = t.to_screen_rect(card).intersect(slide_rect);
-        if let Some(clip) = item.clip_rect {
-            card_screen = card_screen.intersect(t.to_screen_rect(clip));
-        }
+        let card_screen = t.to_screen_rect(card).intersect(slide_rect);
         if rect_is_finite(card_screen) && card_screen.is_positive() {
             out.push(card_screen);
         }
@@ -2567,14 +2575,30 @@ fn paint_single_item(
         Visual::Web { label } => {
             if web_dom_overlays {
                 if item.rect.width() > 0.0 && item.rect.height() > 0.0 {
-                    let bg = theme
-                        .and_then(|th| crate::color::parse_color(&th.background))
-                        .or_else(|| {
-                            slide_bg_rgba
-                                .map(|c| Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a))
-                        })
-                        .unwrap_or(Color32::WHITE);
-                    item_painter.rect_filled(screen_rect, 0.0, apply_dim(bg, item.dimmed, op));
+                    let mut drawn_thumb = false;
+                    if let Some((cache, source)) = media.as_mut()
+                        && let Hit::Object(object) = &item.hit
+                        && let Some(frame) = source.video_frame(object)
+                        && let Some(MediaView::Ready { texture, size }) =
+                            cache.video_texture(painter.ctx(), object, &frame)
+                    {
+                        let tex_size = (size[0] as f32, size[1] as f32);
+                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                            let tint = apply_dim(Color32::WHITE, item.dimmed, op);
+                            item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
+                            drawn_thumb = true;
+                        }
+                    }
+                    if !drawn_thumb {
+                        let bg = theme
+                            .and_then(|th| crate::color::parse_color(&th.background))
+                            .or_else(|| {
+                                slide_bg_rgba
+                                    .map(|c| Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a))
+                            })
+                            .unwrap_or(Color32::WHITE);
+                        item_painter.rect_filled(screen_rect, 0.0, apply_dim(bg, item.dimmed, op));
+                    }
                 }
             } else {
                 draw_web_placeholder(&item_painter, screen_rect, scale, label, item.dimmed, op);

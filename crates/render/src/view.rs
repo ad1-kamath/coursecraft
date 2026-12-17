@@ -3130,11 +3130,12 @@ fn bar_occluder_rects(t: &SlideTransform, items: &[DrawItem], object_id: &str) -
     let mut out = Vec::new();
     let mut scratch = Vec::new();
     for above in &items[idx + 1..] {
-        if above.opacity <= 0.0
+        if !above.opacity.is_finite()
+            || above.opacity <= 0.0
             || above
                 .group_anim
                 .as_ref()
-                .is_some_and(|ga| ga.sample.opacity <= 0.0)
+                .is_some_and(|ga| !ga.sample.opacity.is_finite() || ga.sample.opacity <= 0.0)
         {
             continue;
         }
@@ -3162,11 +3163,12 @@ fn bar_occluded_by_slide(
     };
     let mut scratch = Vec::new();
     for above in &items[idx + 1..] {
-        if above.opacity <= 0.0
+        if !above.opacity.is_finite()
+            || above.opacity <= 0.0
             || above
                 .group_anim
                 .as_ref()
-                .is_some_and(|ga| ga.sample.opacity <= 0.0)
+                .is_some_and(|ga| !ga.sample.opacity.is_finite() || ga.sample.opacity <= 0.0)
         {
             continue;
         }
@@ -3226,22 +3228,24 @@ fn paint_items_with_inline_bars(
         } else {
             i + 1
         };
-        let matching_bar = (i..group_end).find_map(|idx| {
-            let item = &items[idx];
-            if !item.is_state_extra
-                && let (
-                    Hit::Object(id),
-                    Visual::Video {
-                        new_window: false, ..
-                    },
-                ) = (&item.hit, &item.visual)
-            {
-                bars.iter().find(|b| b.object == *id)
-            } else {
-                None
-            }
-        });
-        if let Some(bar) = matching_bar {
+        let matching_bars: Vec<&crate::video_controls::VideoBarView> = (i..group_end)
+            .filter_map(|idx| {
+                let item = &items[idx];
+                if !item.is_state_extra
+                    && let (
+                        Hit::Object(id),
+                        Visual::Video {
+                            new_window: false, ..
+                        },
+                    ) = (&item.hit, &item.visual)
+                {
+                    bars.iter().find(|b| b.object == *id)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !matching_bars.is_empty() {
             paint::paint_items_with_clip_opts(
                 painter,
                 t,
@@ -3254,7 +3258,9 @@ fn paint_items_with_inline_bars(
                 paint::PaintClip::Slide,
                 web_dom_overlays,
             );
-            crate::video_controls::paint_video_bar(painter, bar);
+            for bar in matching_bars {
+                crate::video_controls::paint_video_bar(painter, bar);
+            }
             start = group_end;
         }
         i = group_end;

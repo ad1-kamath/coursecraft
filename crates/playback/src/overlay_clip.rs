@@ -55,6 +55,22 @@ pub fn still_policy(playing: bool, _dialog: bool, slow: bool) -> (u32, Option<f6
     }
 }
 
+/// Updates the slow-capture streak and adaptive fallback flag after a still
+/// readback taking `elapsed_ms`. Three consecutive captures strictly slower
+/// than [`STILL_SLOW_THRESHOLD_MS`] enable the slow fallback (`slow = true`);
+/// any fast or non-finite duration resets the streak without clearing an
+/// already-active `slow` flag.
+pub fn record_still_capture_duration(elapsed_ms: f64, streak: &mut u8, slow: &mut bool) {
+    if elapsed_ms.is_finite() && elapsed_ms > STILL_SLOW_THRESHOLD_MS {
+        *streak = streak.saturating_add(1);
+        if *streak >= STILL_SLOW_STREAK {
+            *slow = true;
+        }
+    } else {
+        *streak = 0;
+    }
+}
+
 /// Computes proportional `(width, height)` for a still capture capped at `max_side`.
 /// Returns `None` if any input dimension is `0`.
 #[must_use]
@@ -993,5 +1009,40 @@ mod tests {
             Some([100.0, 100.0, 100.0, 100.0]),
             &[[250.0, 150.0, 40.0, 40.0]],
         ));
+    }
+
+    #[test]
+    fn m100_s16b_still_capture_slow_fallback_streak() {
+        let mut streak = 0u8;
+        let mut slow = false;
+        record_still_capture_duration(9.0, &mut streak, &mut slow);
+        record_still_capture_duration(10.0, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (2, false));
+        assert_eq!(still_policy(true, false, slow), (960, Some(66.0)));
+
+        // Fast capture (and exact 8.0 ms threshold) resets the streak.
+        record_still_capture_duration(8.0, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (0, false));
+
+        // Non-finite durations reset the streak and never trigger slow fallback.
+        record_still_capture_duration(12.0, &mut streak, &mut slow);
+        record_still_capture_duration(12.0, &mut streak, &mut slow);
+        record_still_capture_duration(f64::NAN, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (0, false));
+        record_still_capture_duration(f64::INFINITY, &mut streak, &mut slow);
+        record_still_capture_duration(f64::NEG_INFINITY, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (0, false));
+
+        // Three consecutive > 8 ms captures flip slow = true -> 480 px / 250 ms.
+        record_still_capture_duration(8.1, &mut streak, &mut slow);
+        record_still_capture_duration(9.5, &mut streak, &mut slow);
+        assert!(!slow);
+        record_still_capture_duration(11.0, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (3, true));
+        assert_eq!(still_policy(true, false, slow), (480, Some(250.0)));
+
+        // Fast capture resets streak while keeping slow active until uncovered.
+        record_still_capture_duration(2.0, &mut streak, &mut slow);
+        assert_eq!((streak, slow), (0, true));
     }
 }

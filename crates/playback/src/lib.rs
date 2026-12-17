@@ -2544,6 +2544,8 @@ struct WebTrack {
     /// Reports a media element `error` event (bad or unsupported file) as a load failure.
     error_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
     loadedmetadata_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
+    loadeddata_closure: Option<wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>>,
+    seeked_closure: Option<wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>>,
     /// Number of unsettled `play()` promises referencing the shared handlers.
     pending_plays: std::rc::Rc<std::cell::Cell<usize>>,
     /// Shared fulfillment handler reused across `play()` calls on this track.
@@ -2585,6 +2587,17 @@ impl Drop for WebTrack {
             "loadedmetadata",
             self.loadedmetadata_closure.as_ref().unchecked_ref(),
         );
+        if let Some(closure) = &self.loadeddata_closure {
+            let _ = self.element.remove_event_listener_with_callback(
+                "loadeddata",
+                closure.as_ref().unchecked_ref(),
+            );
+        }
+        if let Some(closure) = &self.seeked_closure {
+            let _ = self
+                .element
+                .remove_event_listener_with_callback("seeked", closure.as_ref().unchecked_ref());
+        }
         if self.is_video
             && let Some(parent) = self.element.parent_node()
         {
@@ -2970,6 +2983,30 @@ impl WebBackend {
             Self::closure_as_function(&loadedmetadata_closure),
         );
 
+        let (loadeddata_closure, seeked_closure) = if is_video {
+            let repaint_data = self.repaint_cb.clone();
+            let loadeddata = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
+                move |_e: web_sys::Event| {
+                    Self::notify_repaint(&repaint_data);
+                },
+            );
+            let _ = element.add_event_listener_with_callback(
+                "loadeddata",
+                Self::closure_as_function(&loadeddata),
+            );
+            let repaint_seek = self.repaint_cb.clone();
+            let seeked = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
+                move |_e: web_sys::Event| {
+                    Self::notify_repaint(&repaint_seek);
+                },
+            );
+            let _ = element
+                .add_event_listener_with_callback("seeked", Self::closure_as_function(&seeked));
+            (Some(loadeddata), Some(seeked))
+        } else {
+            (None, None)
+        };
+
         element.set_src(&media_url);
         if blob_url.is_none() {
             element.load();
@@ -3044,6 +3081,8 @@ impl WebBackend {
             ended_closure,
             error_closure,
             loadedmetadata_closure,
+            loadeddata_closure,
+            seeked_closure,
             pending_plays,
             resolve_closure: Some(resolve_closure),
             reject_closure: Some(reject_closure),
@@ -3637,24 +3676,20 @@ fn capture_web_video_still(
         )
         .is_err()
     {
-        track.still_tainted = true;
-        track.still = None;
         return;
     }
-    match ctx.get_image_data(0.0, 0.0, f64::from(cw), f64::from(ch)) {
+    let image_data = ctx.get_image_data(0.0, 0.0, f64::from(cw), f64::from(ch));
+    match image_data {
         Ok(img) => {
             let after_ms = web_sys::window()
                 .and_then(|w| w.performance())
                 .map_or(now_ms, |p| p.now());
             let elapsed_ms = after_ms - now_ms;
-            if elapsed_ms.is_finite() && elapsed_ms > overlay_clip::STILL_SLOW_THRESHOLD_MS {
-                track.still_slow_streak = track.still_slow_streak.saturating_add(1);
-                if track.still_slow_streak >= overlay_clip::STILL_SLOW_STREAK {
-                    track.still_slow = true;
-                }
-            } else {
-                track.still_slow_streak = 0;
-            }
+            overlay_clip::record_still_capture_duration(
+                elapsed_ms,
+                &mut track.still_slow_streak,
+                &mut track.still_slow,
+            );
             track.still = Some(Arc::new(VideoFrame {
                 pts_ms: video_time_ms.unwrap_or(0),
                 width: cw,
@@ -3666,6 +3701,8 @@ fn capture_web_video_still(
             WebBackend::notify_repaint(repaint_cb);
         }
         Err(_) => {
+            *still_canvas = None;
+            *still_ctx = None;
             track.still_tainted = true;
             track.still = None;
         }
