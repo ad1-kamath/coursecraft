@@ -1307,6 +1307,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         if !special_mode
             && !eyedropper_owns_input
             && editor.ui.format_painter.is_none()
+            && !editor.is_editing_custom_state()
             && let Some(pos) = response.hover_pos()
             && let Some((id, _)) = hit_test::unfilled_placeholder_at(editor, t.to_slide_pos(pos))
             && hit_test::pick_object(

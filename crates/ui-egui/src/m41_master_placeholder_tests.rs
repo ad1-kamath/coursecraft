@@ -160,6 +160,59 @@ fn m100_s15c_ui_border_click_selects_inside_click_types_and_delete_removes() {
 }
 
 #[test]
+fn m100_s15c_edit_state_mode_suppresses_placeholder_hover_and_click() {
+    let mut h = harness();
+    h.editor
+        .session
+        .execute(
+            "object.add",
+            &json!({
+                "slide": "s1",
+                "id": "btn1",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+                "frame": { "x": 1000, "y": 40, "w": 180, "h": 60 }
+            }),
+        )
+        .expect("add button");
+    h.editor
+        .session
+        .execute(
+            "object.add_state",
+            &json!({ "slide": "s1", "object": "btn1", "state": { "name": "hover", "fill": "#FFAA00" } }),
+        )
+        .expect("add hover state");
+    h.idle_frame();
+
+    let border_pos = slide_point(&h, 102.0, 165.0);
+    // Outside Edit-State Mode, hovering the unfilled placeholder shows its help tooltip.
+    let outside_tip = h.probe_tooltip(border_pos);
+    assert!(
+        outside_tip
+            .as_deref()
+            .is_some_and(|t| t.contains("Unfilled placeholders are never shown to learners")),
+        "expected placeholder hover tooltip outside Edit-State Mode, got {outside_tip:?}"
+    );
+
+    // Move away briefly so the tooltip closes, then enter Edit-State Mode.
+    h.hover_at(slide_point(&h, 1100.0, 390.0));
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    assert!(h.editor.is_editing_custom_state());
+    h.idle_frame();
+
+    let edit_state_tip = h.probe_tooltip(border_pos);
+    assert!(
+        !edit_state_tip
+            .as_deref()
+            .is_some_and(|t| t.contains("Unfilled placeholders are never shown to learners")),
+        "placeholder hover tooltip must not appear in Edit-State Mode, got {edit_state_tip:?}"
+    );
+
+    h.click_at(border_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.selected_placeholder, None);
+}
+
+#[test]
 fn slide_canvas_click_fills_text_placeholder_and_selects_it() {
     let mut h = harness();
     assert!(

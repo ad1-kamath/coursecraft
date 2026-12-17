@@ -333,10 +333,11 @@ fn effective_title_placeholder<'a>(
             }
         }
     }
-    placeholders
-        .into_iter()
-        .rev()
-        .find(|o| o.placeholder == Some(PlaceholderKind::Title) && !o.editor_hidden)
+    placeholders.into_iter().rev().find(|o| {
+        o.placeholder == Some(PlaceholderKind::Title)
+            && !o.editor_hidden
+            && !slide.hidden_placeholders.contains(&o.id)
+    })
 }
 
 fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Result<Json> {
@@ -1787,6 +1788,12 @@ pub(super) fn slide_hide_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     }
     let was_valid = s.is_playable();
     slide_mut(s, &sid)?.hidden_placeholders.push(ph);
+    let clear_title_from_slide = s.course.play_slide(&sid).is_some_and(|slide| {
+        slide.title_from_slide == Some(true) && !s.course.slide_has_title_source(slide)
+    });
+    if clear_title_from_slide {
+        slide_mut(s, &sid)?.title_from_slide = None;
+    }
     keep_valid(s, was_valid)?;
     Ok(json!({"hidden":true}))
 }

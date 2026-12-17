@@ -2387,6 +2387,50 @@ fn m100_s15c_selective_restore_and_master_cleanup() {
 }
 
 #[test]
+fn m100_s15c_hide_title_placeholder_rejects_and_clears_title_from_slide() {
+    let mut s = placeholder_session();
+    s.execute(
+        "slide.update",
+        &json!({ "slide": "slide1", "title_from_slide": true }),
+    )
+    .expect("enable title_from_slide");
+    assert_eq!(
+        s.course.play_slide("slide1").unwrap().title_from_slide,
+        Some(true)
+    );
+
+    s.execute(
+        "slide.hide_placeholder",
+        &json!({ "slide": "slide1", "placeholder": "title" }),
+    )
+    .expect("hide title placeholder");
+    let slide = s.course.play_slide("slide1").unwrap();
+    assert_eq!(slide.hidden_placeholders, ["title"]);
+    assert_eq!(slide.title_from_slide, None);
+    let issues = s.course.validate();
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.message.contains("title_from_slide")),
+        "unexpected title_from_slide warning after hiding title placeholder: {issues:?}"
+    );
+
+    assert!(
+        s.execute(
+            "slide.update",
+            &json!({ "slide": "slide1", "title_from_slide": true }),
+        )
+        .is_err(),
+        "title_from_slide: true must fail when the only layout title placeholder is hidden"
+    );
+
+    s.execute("edit.undo", &json!({})).expect("single undo");
+    let slide = s.course.play_slide("slide1").unwrap();
+    assert!(slide.hidden_placeholders.is_empty());
+    assert_eq!(slide.title_from_slide, Some(true));
+}
+
+#[test]
 fn m100_s15c_cli_and_mcp_expose_placeholder_commands() {
     let guide = include_str!("../../../docs/cli.md");
     for id in ["slide.hide_placeholder", "slide.restore_placeholders"] {
