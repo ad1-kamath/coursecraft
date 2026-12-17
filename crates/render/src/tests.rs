@@ -639,6 +639,11 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_b.visual,
         Visual::ChoiceRow {
+            state: crate::compose::RowState {
+                selected: false,
+                ..Default::default()
+            },
+            object_backed: false,
             answer_style: None,
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
@@ -661,6 +666,11 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_a.visual,
         Visual::ChoiceRow {
+            state: crate::compose::RowState {
+                selected: false,
+                ..Default::default()
+            },
+            object_backed: false,
             answer_style: None,
             text: "Walk around it".to_owned(),
             multiple: false,
@@ -677,6 +687,11 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_b_after.visual,
         Visual::ChoiceRow {
+            state: crate::compose::RowState {
+                selected: true,
+                ..Default::default()
+            },
+            object_backed: false,
             answer_style: None,
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
@@ -1096,6 +1111,7 @@ fn word_bank_chip(bank: usize, word: &str, at: egui::Pos2) -> DrawItem {
         Hit::WordBankWord(bank),
         Rect::from_min_size(at, vec2(100.0, 40.0)),
         Visual::WordBankWord {
+            state: Default::default(),
             answer_style: None,
             word: word.to_owned(),
             bank,
@@ -1110,6 +1126,10 @@ fn word_bank_blank_item(blank: usize, word: Option<&str>, at: egui::Pos2) -> Dra
         Hit::WordBankBlank(blank),
         Rect::from_min_size(at, vec2(100.0, 40.0)),
         Visual::WordBankBlank {
+            state: crate::compose::RowState {
+                selected: word.is_some(),
+                ..Default::default()
+            },
             answer_style: None,
             blank,
             word: word.map(str::to_owned),
@@ -3431,6 +3451,11 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 200.0), egui::vec2(300.0, 40.0)),
             visual: Visual::ChoiceRow {
+                state: crate::compose::RowState {
+                    selected: true,
+                    ..Default::default()
+                },
+                object_backed: false,
                 answer_style: None,
                 text: "Choice text".to_owned(),
                 multiple: false,
@@ -4519,6 +4544,434 @@ fn course_with_question(question: serde_json::Value) -> Course {
         }]
     });
     Course::from_json(&json.to_string()).expect("question course")
+}
+
+mod answer_rows {
+    use super::*;
+    use crate::compose::{QuestionInteraction, RowState};
+    use crate::focus::FocusTarget as F;
+    use egui::Event;
+    use serde_json::json;
+
+    fn course(kind: &str) -> Course {
+        let mut q = json!({"kind":kind,"prompt":"Answer","choices":[]});
+        match kind {
+            "word_bank" => q["word_bank_text"] = json!("A {word}."),
+            "matching" => {
+                q["pairs"] =
+                    json!([{"id":"a","left":"One","right":"A"},{"id":"b","left":"Two","right":"B"}])
+            }
+            "fill_in" => q["accepted"] = json!(["yes"]),
+            "numeric" => q["numeric_answers"] = json!([{"condition":"equal_to","value":42}]),
+            "short_answer" | "essay" => {}
+            _ => {
+                q["choices"] = json!([{"id":"a","text":"True","correct":!matches!(kind,"likert"|"sequence")},{"id":"b","text":"False","correct":false}])
+            }
+        }
+        course_with_question(q)
+    }
+
+    fn started(c: &Course) -> Player<'_> {
+        let mut p = Player::new(c).unwrap();
+        p.handle(&Input::Start);
+        p
+    }
+
+    fn row_state(i: &DrawItem) -> Option<RowState> {
+        match i.visual {
+            Visual::ChoiceRow { state, .. }
+            | Visual::SequenceRow { state, .. }
+            | Visual::SequenceButton { state, .. }
+            | Visual::FillIn { state, .. }
+            | Visual::MatchRow { state, .. }
+            | Visual::WordBankBlank { state, .. }
+            | Visual::WordBankWord { state, .. } => Some(state),
+            _ => None,
+        }
+    }
+
+    fn states() -> [RowState; 6] {
+        let normal = RowState::default();
+        [
+            normal,
+            RowState {
+                hovered: true,
+                ..normal
+            },
+            RowState {
+                pressed: true,
+                ..normal
+            },
+            RowState {
+                focused: true,
+                ..normal
+            },
+            RowState {
+                selected: true,
+                ..normal
+            },
+            RowState {
+                locked: true,
+                ..normal
+            },
+        ]
+    }
+
+    #[test]
+    fn m100_s15e_row_colors_pass_contrast_on_light_and_dark_themes() {
+        let rgba = |c: Color32| coursecraft_course::Rgba {
+            r: c.r(),
+            g: c.g(),
+            b: c.b(),
+            a: c.a(),
+        };
+        for (bg, text) in [("#ffffff", "#1e293b"), ("#101828", "#ffffff")] {
+            let theme = coursecraft_course::Theme {
+                background: Color(bg.into()),
+                text: Color(text.into()),
+                ..Default::default()
+            };
+            let palette = |s| crate::paint::question_row_colors(Some(&theme), s, false, 1.0);
+            for state in states() {
+                let row = palette(state);
+                assert!(coursecraft_course::contrast_ratio(rgba(row.text), rgba(row.fill)) >= 4.5);
+                if state.selected {
+                    assert!(row.width > palette(Default::default()).width);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn m100_s15e_all_row_question_types_carry_row_state_and_lock_hits() {
+        for kind in [
+            "multiple_choice",
+            "multiple_response",
+            "true_false",
+            "likert",
+            "sequence",
+            "matching",
+            "word_bank",
+            "fill_in",
+            "numeric",
+            "short_answer",
+            "essay",
+        ] {
+            let c = course(kind);
+            let mut p = started(&c);
+            let mut items = compose(&p);
+            let (idx, target) = items
+                .iter()
+                .enumerate()
+                .find_map(|(i, item)| {
+                    Some((
+                        i,
+                        match (&item.hit, &item.visual) {
+                            (Hit::Choice(id), _) => F::Choice(id.clone()),
+                            (
+                                Hit::SequenceMove { choice, .. },
+                                Visual::SequenceButton { up, .. },
+                            ) => F::SequenceMove {
+                                choice: choice.clone(),
+                                up: *up,
+                            },
+                            (_, Visual::MatchRow { id, .. }) => F::MatchRow(id.clone()),
+                            (_, Visual::FillIn { .. }) => F::FillIn,
+                            (Hit::WordBankBlank(b), _) => F::WordBankBlank(*b),
+                            _ => return None,
+                        },
+                    ))
+                })
+                .unwrap();
+            let hit = items[idx].hit.clone();
+            let interaction = QuestionInteraction {
+                hovered: Some(&hit),
+                pressed: Some(&hit),
+                focused: Some(&target),
+            };
+            interaction.apply(&mut items);
+            let state = row_state(&items[idx]).unwrap();
+            assert!(
+                state.hovered && state.pressed && state.focused && !state.locked && !state.selected,
+                "{kind}"
+            );
+            match &target{
+            F::Choice(id)=>{p.handle(&Input::SelectChoice{choice:id.clone()});}
+            F::MatchRow(id)=>{p.handle(&Input::MatchSelected{left:id.clone(),right:Some(id.clone())});}
+            F::WordBankBlank(b)=>{
+                let word=Hit::WordBankWord(0);
+                QuestionInteraction{hovered:Some(&word),pressed:Some(&word),focused:Some(&F::WordBankWord(0))}.apply(&mut items);
+                assert!(items.iter().any(|i|i.hit==word && row_state(i).is_some_and(|s|s.hovered && s.pressed && s.focused)));
+                p.handle(&Input::WordBankPlaced{blank:*b,word:Some(0)});
+            }
+            F::SequenceMove{..}=>assert!(items.iter().any(|i|matches!(i.visual,Visual::SequenceRow{state,..} if state.hovered && state.focused && state.pressed))),
+            _=>{}
+        }
+            if matches!(target, F::Choice(_) | F::MatchRow(_) | F::WordBankBlank(_)) {
+                assert!(
+                    compose(&p)
+                        .iter()
+                        .any(|i| row_state(i).is_some_and(|s| s.selected)),
+                    "{kind}"
+                );
+            }
+            let mut saved = p.into_state();
+            saved.answers.insert(
+                "s1".into(),
+                coursecraft_logic::Answer {
+                    correct: true,
+                    attempts: 1,
+                    points: 1,
+                },
+            );
+            let locked = Player::resume(&c, saved).unwrap();
+            let mut items = compose(&locked);
+            interaction.apply(&mut items);
+            assert!(items.iter().any(|i| row_state(i).is_some()));
+            for i in &items {
+                if let Some(s) = row_state(i) {
+                    assert!(
+                        s.locked
+                            && !s.hovered
+                            && !s.pressed
+                            && matches!(i.hit, Hit::QuestionChrome(_)),
+                        "{kind}"
+                    );
+                }
+            }
+            if matches!(target, F::Choice(_) | F::SequenceMove { .. }) {
+                let tree = crate::build_access_tree(
+                    &locked,
+                    &crate::PlayerFrame::new(),
+                    &items,
+                    false,
+                    false,
+                );
+                assert!(
+                    tree.nodes.iter().any(|n| n.target.as_ref() == Some(&target)
+                        && n.disabled
+                        && n.rect.is_positive()),
+                    "{kind}"
+                );
+            }
+        }
+    }
+
+    fn transform(c: &Course) -> SlideTransform {
+        SlideTransform::fit(
+            Rect::from_min_size(pos2(0., 0.), vec2(640., 360.)),
+            c.slide_size,
+        )
+        .unwrap()
+    }
+
+    fn choice(items: &[DrawItem]) -> &DrawItem {
+        items
+            .iter()
+            .find(|i| matches!(i.hit, Hit::Choice(_)))
+            .unwrap()
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn m100_s15e_touch_input_leaves_no_sticky_hover() {
+        let c = course("multiple_choice");
+        let items = compose(&started(&c));
+        let t = transform(&c);
+        let pos = t.to_screen_pos(choice(&items).rect.center());
+        let touch = |phase| Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(1),
+            phase,
+            pos,
+            force: None,
+        };
+        let mut pointer = PointerState::default();
+        pointer.handle_events(
+            &[
+                touch(egui::TouchPhase::Start),
+                button(pos, true),
+                touch(egui::TouchPhase::Move),
+                Event::PointerMoved(pos),
+            ],
+            &t,
+            &items,
+            &|_| false,
+        );
+        assert_eq!(pointer.pressed_question.as_ref(), Some(&choice(&items).hit));
+        assert!(pointer.hovered_question.is_none());
+        pointer.handle_events(
+            &[
+                button(pos, false),
+                touch(egui::TouchPhase::End),
+                Event::PointerMoved(pos),
+            ],
+            &t,
+            &items,
+            &|_| false,
+        );
+        assert!(pointer.hovered_question.is_none());
+        pointer.handle_events(&[Event::PointerMoved(pos)], &t, &items, &|_| false);
+        assert_eq!(pointer.hovered_question.as_ref(), Some(&choice(&items).hit));
+    }
+
+    #[test]
+    fn m100_s15e_no_new_trigger_semantics_for_question_rows() {
+        let c = course("multiple_choice");
+        let p = started(&c);
+        let mut items = compose(&p);
+        let t = transform(&c);
+        let pos = t.to_screen_pos(choice(&items).rect.center());
+        let mut pointer = PointerState::default();
+        assert!(
+            pointer
+                .handle_events(
+                    &[Event::PointerMoved(pos), button(pos, true)],
+                    &t,
+                    &items,
+                    &|_| false
+                )
+                .is_empty()
+        );
+        QuestionInteraction {
+            hovered: pointer.hovered_question.as_ref(),
+            pressed: pointer.pressed_question.as_ref(),
+            focused: None,
+        }
+        .apply(&mut items);
+        assert!(row_state(choice(&items)).is_some_and(|s| s.hovered && s.pressed));
+        assert!(p.state().selected.is_empty());
+        assert!(matches!(
+            pointer
+                .handle_events(&[button(pos, false)], &t, &items, &|_| false)
+                .as_slice(),
+            [Input::SelectChoice { .. }]
+        ));
+    }
+
+    fn pixels(c: &Course, items: &[DrawItem]) -> Vec<u8> {
+        crate::offscreen::render_ui(
+            640,
+            360,
+            1.,
+            |_| {},
+            |ctx| {
+                ctx.root_ui(|ui| {
+                    paint(
+                        ui.painter(),
+                        &transform(c),
+                        items,
+                        Highlight::default(),
+                        None,
+                        Some(&c.theme),
+                        None,
+                    );
+                })
+            },
+        )
+        .unwrap()
+        .pixels
+    }
+
+    #[test]
+    fn m100_s15e_resting_rows_are_pixel_identical() {
+        for kind in [
+            "multiple_choice",
+            "multiple_response",
+            "matching",
+            "word_bank",
+            "sequence",
+            "fill_in",
+        ] {
+            let c = course(kind);
+            let mut items = compose(&started(&c));
+            let before = pixels(&c, &items);
+            let row = items.iter().find(|i| row_state(i).is_some()).unwrap();
+            // The former choice background was transparent. Other rows had a
+            // solid light surface. Sample inside the left padding, clear of ink.
+            let rect = transform(&c).to_screen_rect(row.rect);
+            let pixel = |x: f32, y: f32| {
+                let index = (y as usize * 640 + x as usize) * 4;
+                &before[index..index + 4]
+            };
+            let expected = if matches!(row.visual, Visual::ChoiceRow { .. }) {
+                pixel(1., 1.)
+            } else {
+                &[247, 248, 250, 255]
+            };
+            assert_eq!(pixel(rect.left() + 2., rect.center().y), expected, "{kind}");
+            let hit = items
+                .iter()
+                .find(|i| matches!(i.hit, Hit::SequenceMove { .. }))
+                .unwrap_or(row)
+                .hit
+                .clone();
+            QuestionInteraction {
+                hovered: Some(&hit),
+                ..Default::default()
+            }
+            .apply(&mut items);
+            assert!(before != pixels(&c, &items));
+            QuestionInteraction::default().apply(&mut items);
+            assert!(
+                items
+                    .iter()
+                    .filter_map(row_state)
+                    .all(|s| s == RowState::default())
+            );
+            assert!(before == pixels(&c, &items));
+        }
+    }
+
+    #[test]
+    fn m100_s15e_reduced_motion_and_preview_render_all_states() {
+        let c = course("multiple_response");
+        let p = started(&c);
+        for reduced in [true, false] {
+            let mut frame = crate::PlayerFrame::new();
+            frame.reduced_motion = reduced;
+            let mut view = SlideView::new();
+            let ctx = egui::Context::default();
+            let mut slide = Rect::NOTHING;
+            let mut items = compose(&p);
+            let mut previous = None;
+            for state in states() {
+                for item in &mut items {
+                    if let Visual::ChoiceRow {
+                        state: s, selected, ..
+                    } = &mut item.visual
+                    {
+                        *s = state;
+                        *selected = state.selected;
+                    }
+                }
+                let image = pixels(&c, &items);
+                assert!(previous.as_ref() != Some(&image));
+                previous = Some(image);
+                let mut raw = egui::RawInput::default();
+                if let Some(t) = SlideTransform::fit(slide, c.slide_size) {
+                    let pos = t.to_screen_pos(choice(&items).rect.center());
+                    raw.events = vec![Event::PointerMoved(pos), button(pos, state.pressed)];
+                }
+                ctx.run_ui(raw, |ui| {
+                    slide = frame.show(ui, &p, &mut view, None).slide_rect;
+                })
+                .drop_without_applying_deltas();
+                if state.hovered || state.pressed {
+                    let row = row_state(choice(view.last_items())).unwrap();
+                    assert!(row.hovered && row.pressed == state.pressed, "{row:?}");
+                }
+            }
+        }
+    }
 }
 
 fn sequence_row_texts(items: &[DrawItem]) -> Vec<&str> {

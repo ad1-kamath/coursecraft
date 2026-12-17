@@ -7,10 +7,109 @@ use egui::{
     vec2,
 };
 
-use crate::compose::{ResolvedTextRun, ReviewMark, Visual};
-use crate::icons::Icon;
-
 use super::{apply_dim, paint_text};
+use crate::compose::{ResolvedTextRun, ReviewMark, RowState, Visual};
+use crate::icons::Icon;
+use coursecraft_course::{Rgba, Theme, ThemeColorSlot, contrast_ratio};
+
+#[derive(Clone, Copy)]
+pub(crate) struct RowColors {
+    pub fill: Color32,
+    pub text: Color32,
+    pub border: Color32,
+    pub width: f32,
+    pub indicator: Color32,
+}
+
+fn rgba(c: Color32) -> Rgba {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    Rgba { r, g, b, a }
+}
+
+fn readable(ink: Color32, fill: Color32, minimum: f64) -> Color32 {
+    let ratio = |c| contrast_ratio(rgba(c), rgba(fill));
+    if ink.a() == 255 && ratio(ink) >= minimum {
+        ink
+    } else if ratio(Color32::WHITE) >= ratio(Color32::BLACK) {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    }
+}
+
+pub(crate) fn question_row_colors(
+    theme: Option<&Theme>,
+    state: RowState,
+    dimmed: bool,
+    op: f32,
+) -> RowColors {
+    use crate::color::parse_color;
+    let bg = theme
+        .and_then(|t| parse_color(&t.background))
+        .unwrap_or(Color32::WHITE);
+    let surface = theme
+        .and_then(|t| parse_color(&t.effective_slot(ThemeColorSlot::Background2)))
+        .unwrap_or(bg);
+    let text = theme
+        .and_then(|t| parse_color(&t.text))
+        .unwrap_or(Color32::from_rgb(30, 41, 59));
+    let accent = theme
+        .and_then(|t| parse_color(&t.accent))
+        .unwrap_or(Color32::from_rgb(37, 99, 235));
+    let mix = |a: Color32, b: Color32, t: f32| {
+        let blend = |x: u8, y: u8| (f32::from(x) * (1.0 - t) + f32::from(y) * t).round() as u8;
+        Color32::from_rgb(
+            blend(a.r(), b.r()),
+            blend(a.g(), b.g()),
+            blend(a.b(), b.b()),
+        )
+    };
+    let base = mix(bg, surface, 0.15);
+    // Existing boxed rows must retain their original resting pixels.
+    let (fill, edge, width) = if state == RowState::default() {
+        (
+            Color32::from_rgb(247, 248, 250),
+            Color32::from_rgb(208, 212, 220),
+            1.0,
+        )
+    } else {
+        let tint = if state.pressed {
+            0.26
+        } else if state.hovered {
+            0.16
+        } else {
+            0.09
+        };
+        let (fill, edge) = if state.locked {
+            (
+                mix(base, text, if state.selected { 0.14 } else { 0.07 }),
+                mix(text, base, 0.35),
+            )
+        } else {
+            (
+                mix(base, accent, tint + if state.selected { 0.09 } else { 0.0 }),
+                accent,
+            )
+        };
+        let width = if state.selected {
+            2.5
+        } else if state.focused || (!state.locked && state.pressed) {
+            2.0
+        } else {
+            1.5
+        };
+        (fill, readable(edge, fill, 3.0), width)
+    };
+    let ink = coursecraft_course::button_label_color(rgba(edge), None);
+    let dim = |c| apply_dim(c, dimmed, op);
+    RowColors {
+        fill: dim(fill),
+        text: dim(readable(text, fill, 4.5)),
+        border: dim(edge),
+        width,
+        indicator: dim(readable(Color32::from_rgb(ink.r, ink.g, ink.b), edge, 4.5)),
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_answer_visual(
@@ -36,6 +135,27 @@ pub(super) fn paint_answer_visual(
     let text_color = style
         .and_then(|s| crate::color::parse_color(&s.color))
         .unwrap_or(text_color);
+    let state = match visual {
+        Visual::FillIn { state, .. }
+        | Visual::MatchRow { state, .. }
+        | Visual::WordBankBlank { state, .. }
+        | Visual::WordBankWord { state, .. }
+        | Visual::SequenceRow { state, .. }
+        | Visual::SequenceButton { state, .. } => *state,
+        _ => RowState::default(),
+    };
+    let active = state != RowState::default();
+    let mut row = question_row_colors(theme, state, dimmed, opacity);
+    if matches!(visual, Visual::MatchRow { .. }) && state.selected {
+        row.width = 2.0;
+    }
+    let label = |color| {
+        if active {
+            row.text
+        } else {
+            apply_dim(color, dimmed, opacity)
+        }
+    };
     let font = crate::font::question_label_font(painter.ctx(), theme, style, false, scale);
     let mark = match visual {
         Visual::FillIn { mark, .. }
@@ -53,12 +173,12 @@ pub(super) fn paint_answer_visual(
             multiline,
             ..
         } => {
-            paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
+            paint_question_box(painter, screen_rect, scale, row, outline);
             let shown = if text.is_empty() { placeholder } else { text };
             let color = if text.is_empty() {
-                apply_dim(Color32::from_rgb(0x8A, 0x8A, 0x8A), dimmed, opacity)
+                label(Color32::from_rgb(0x8A, 0x8A, 0x8A))
             } else {
-                apply_dim(text_color, dimmed, opacity)
+                label(text_color)
             };
             if *multiline {
                 let inset = 8.0 * scale;
@@ -73,8 +193,8 @@ pub(super) fn paint_answer_visual(
             }
         }
         Visual::SequenceRow { text, .. } => {
-            paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
-            let color = apply_dim(text_color, dimmed, opacity);
+            paint_question_box(painter, screen_rect, scale, row, outline);
+            let color = label(text_color);
             let inset = screen_rect.shrink2(vec2(12.0 * scale, 0.0));
             let text_rect = Rect::from_min_max(
                 inset.min,
@@ -82,8 +202,13 @@ pub(super) fn paint_answer_visual(
             );
             paint_inset_label(painter, text_rect, scale, 0.0, text, font, color);
         }
-        Visual::SequenceButton { up, enabled } => {
-            let color = if *enabled {
+        Visual::SequenceButton { up, enabled, .. } => {
+            if active {
+                paint_question_box(painter, screen_rect, scale, row, None);
+            }
+            let color = if active && *enabled {
+                row.border
+            } else if *enabled {
                 apply_dim(accent, dimmed, opacity)
             } else {
                 apply_dim(Color32::from_rgb(0xC8, 0xC8, 0xC8), dimmed, opacity)
@@ -91,8 +216,8 @@ pub(super) fn paint_answer_visual(
             paint_triangle(painter, screen_rect, *up, color);
         }
         Visual::MatchRow { left, value, .. } => {
-            paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
-            let color = apply_dim(text_color, dimmed, opacity);
+            paint_question_box(painter, screen_rect, scale, row, outline);
+            let color = label(text_color);
             let combo_w = screen_rect.width() * 0.46;
             let left_rect = Rect::from_min_max(
                 screen_rect.min,
@@ -115,14 +240,22 @@ pub(super) fn paint_answer_visual(
             painter.rect_filled(
                 combo,
                 CornerRadius::same((4.0 * scale).clamp(0.0, 255.0).round() as u8),
-                apply_dim(Color32::WHITE, dimmed, opacity),
+                if active {
+                    row.fill
+                } else {
+                    apply_dim(Color32::WHITE, dimmed, opacity)
+                },
             );
             painter.rect_stroke(
                 combo,
                 CornerRadius::same((4.0 * scale).clamp(0.0, 255.0).round() as u8),
                 Stroke::new(
-                    (1.0 * scale).max(1.0),
-                    apply_dim(Color32::from_rgb(0x5A, 0x5A, 0x5A), dimmed, opacity),
+                    (row.width * scale).max(1.0),
+                    if active {
+                        row.border
+                    } else {
+                        apply_dim(Color32::from_rgb(0x5A, 0x5A, 0x5A), dimmed, opacity)
+                    },
                 ),
                 StrokeKind::Inside,
             );
@@ -133,24 +266,25 @@ pub(super) fn paint_answer_visual(
             paint_inset_label(painter, screen_rect, scale, 0.0, text, font, color);
         }
         Visual::WordBankBlank { word, .. } => {
-            paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
+            paint_question_box(painter, screen_rect, scale, row, outline);
             let (shown, empty) = match word {
                 Some(word) => (word.as_str(), false),
                 None => ("_____", true),
             };
-            let color = if empty {
+            let color = if active {
+                row.text
+            } else if empty {
                 apply_dim(Color32::from_rgb(0x8A, 0x8A, 0x8A), dimmed, opacity)
             } else {
                 apply_dim(text_color, dimmed, opacity)
             };
             paint_inset_label(painter, screen_rect, scale, 10.0, shown, font, color);
         }
-        Visual::WordBankWord {
-            word, used, picked, ..
-        } => {
-            let chip_outline = if *picked { Some(accent) } else { outline };
-            paint_question_box(painter, screen_rect, scale, dimmed, opacity, chip_outline);
-            let color = if *used {
+        Visual::WordBankWord { word, used, .. } => {
+            paint_question_box(painter, screen_rect, scale, row, outline);
+            let color = if active {
+                row.text
+            } else if *used {
                 apply_dim(Color32::from_rgb(0x8A, 0x8A, 0x8A), dimmed, opacity)
             } else {
                 apply_dim(text_color, dimmed, opacity)
@@ -172,6 +306,14 @@ pub(super) fn paint_answer_visual(
             painter.galley(pos2(x, y), galley, color);
         }
         _ => {}
+    }
+    if state.selected
+        && matches!(
+            visual,
+            Visual::WordBankBlank { .. } | Visual::WordBankWord { .. }
+        )
+    {
+        paint_selection_bar(painter, screen_rect, scale, row.border);
     }
     paint_review_mark(painter, screen_rect, scale, mark, dimmed, opacity);
 }
@@ -1444,29 +1586,34 @@ pub(super) fn paint_scroll_panel(
     }
 }
 
-fn paint_question_box(
+pub(super) fn paint_selection_bar(painter: &Painter, rect: Rect, scale: f32, color: Color32) {
+    let inner = rect.shrink(4.0 * scale);
+    if inner.is_positive() {
+        painter.rect_filled(
+            Rect::from_min_size(
+                inner.min,
+                vec2((4.0 * scale).min(inner.width()), inner.height()),
+            ),
+            1.0,
+            color,
+        );
+    }
+}
+
+pub(super) fn paint_question_box(
     painter: &Painter,
     rect: Rect,
     scale: f32,
-    dimmed: bool,
-    opacity: f32,
+    row: RowColors,
     outline: Option<Color32>,
 ) {
-    let radius = (6.0 * scale).clamp(0.0, 255.0).round() as u8;
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(radius),
-        apply_dim(Color32::from_rgb(0xF7, 0xF8, 0xFA), dimmed, opacity),
-    );
-    let border =
-        outline.unwrap_or_else(|| apply_dim(Color32::from_rgb(0xD0, 0xD4, 0xDC), dimmed, opacity));
+    let radius = CornerRadius::same((6.0 * scale).clamp(0.0, 255.0).round() as u8);
+    painter.rect_filled(rect, radius, row.fill);
+    let width = if outline.is_some() { 2.0 } else { row.width };
     painter.rect_stroke(
         rect,
-        CornerRadius::same(radius),
-        Stroke::new(
-            (if outline.is_some() { 2.0 } else { 1.0 } * scale).max(1.0),
-            border,
-        ),
+        radius,
+        Stroke::new((width * scale).max(1.0), outline.unwrap_or(row.border)),
         StrokeKind::Inside,
     );
 }

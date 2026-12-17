@@ -332,6 +332,10 @@ pub struct PanelDrag {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PointerState {
     pub hovered: Option<Hit>,
+    pub hovered_question: Option<Hit>,
+    pub pressed_question: Option<Hit>,
+    pub touch_active: bool,
+    pub last_pointer_was_touch: bool,
     pub pressed: Option<Hit>,
     /// Active drag of a drag-and-drop item. Escape or a disappearing item cancels it.
     pub drag: Option<ItemDrag>,
@@ -1186,6 +1190,53 @@ impl PointerState {
         }
     }
 
+    // Touch and synthesized pointer events may arrive in either order in one frame.
+    fn track_question_hover(
+        &mut self,
+        events: &[Event],
+        t: &SlideTransform,
+        items: &[DrawItem],
+        covered: &dyn Fn(Pos2) -> bool,
+    ) {
+        let mut touch_frame = false;
+        for event in events {
+            if let Event::Touch { phase, .. } = event {
+                touch_frame = true;
+                self.touch_active =
+                    matches!(phase, egui::TouchPhase::Start | egui::TouchPhase::Move);
+                self.last_pointer_was_touch = true;
+            }
+        }
+        if !touch_frame
+            && !self.touch_active
+            && events.iter().any(|e| matches!(e, Event::PointerMoved(_)))
+        {
+            self.last_pointer_was_touch = false;
+        }
+        let is_answer = |hit: &Hit| match hit {
+            Hit::Choice(_)
+            | Hit::SequenceMove { .. }
+            | Hit::WordBankBlank(_)
+            | Hit::WordBankWord(_) => true,
+            Hit::QuestionChrome(_) => items.iter().any(|item| {
+                &item.hit == hit
+                    && matches!(item.visual,
+                    Visual::FillIn { state, .. } | Visual::MatchRow { state, .. } if !state.locked)
+            }),
+            _ => false,
+        };
+        self.hovered_question = self
+            .last_pointer
+            .filter(|p| !self.last_pointer_was_touch && t.slide_rect().contains(*p) && !covered(*p))
+            .and_then(|p| hit_test(items, t.to_slide_pos(p)))
+            .filter(is_answer);
+        self.pressed_question = if self.last_pointer_was_touch && !self.touch_active {
+            None
+        } else {
+            self.pressed.as_ref().filter(|hit| is_answer(hit)).cloned()
+        };
+    }
+
     /// Process a batch of egui events and return the resulting runtime inputs in event order.
     pub fn handle_events(
         &mut self,
@@ -1198,6 +1249,7 @@ impl PointerState {
         for event in events {
             self.handle_event(event, t, items, covered, &mut out);
         }
+        self.track_question_hover(events, t, items, covered);
         out
     }
 
@@ -1605,6 +1657,7 @@ struct ActiveTransition {
 /// Slide view widget holding presentational hover and pressed states.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SlideView {
+    pub(crate) question_focus: Option<crate::focus::FocusTarget>,
     pointer: PointerState,
     last_transform: Option<SlideTransform>,
     last_items: Vec<DrawItem>,
@@ -2130,6 +2183,19 @@ impl SlideView {
                 );
             }
         }
+        if zoom.is_none() && video_window.is_none() {
+            self.pointer
+                .track_question_hover(&events, &active_t, &items, &covered_with_bars);
+            let widget_focus = ui
+                .memory(|m| m.has_focus(crate::focus::fill_in_id()))
+                .then_some(crate::focus::FocusTarget::FillIn);
+            crate::compose::QuestionInteraction {
+                hovered: self.pointer.hovered_question.as_ref(),
+                pressed: self.pointer.pressed_question.as_ref(),
+                focused: widget_focus.as_ref().or(self.question_focus.as_ref()),
+            }
+            .apply(&mut items);
+        }
         // Drop the blends of objects that were not composed this frame, and keep painting
         // while any blend is running: egui only repaints on input otherwise.
         {
@@ -2142,6 +2208,22 @@ impl SlideView {
         for input in &inputs {
             if let Input::Click { object } = input {
                 self.last_clicked_object = Some(object.clone());
+            }
+        }
+        if let Some(pick) = self.pointer.word_bank_pick.or(self.keyboard_word_bank_pick) {
+            for item in &mut items {
+                if let Visual::WordBankWord {
+                    bank,
+                    picked,
+                    state,
+                    ..
+                } = &mut item.visual
+                    && *bank == pick
+                    && !state.locked
+                {
+                    *picked = true;
+                    state.selected = true;
+                }
             }
         }
         let keyboard_drag = self.keyboard_drag.as_ref().and_then(|drag| {
@@ -2178,28 +2260,7 @@ impl SlideView {
                 .as_ref()
                 .map(|(lift, _)| lifted_items(&items, lift))
         };
-        let picked_items;
-        let display: &[DrawItem] = match lifted.as_deref() {
-            Some(list) => list,
-            None => match self.pointer.word_bank_pick.or(self.keyboard_word_bank_pick) {
-                Some(pick) => {
-                    picked_items = items
-                        .iter()
-                        .map(|item| {
-                            let mut item = item.clone();
-                            if let Visual::WordBankWord { bank, picked, .. } = &mut item.visual
-                                && *bank == pick
-                            {
-                                *picked = true;
-                            }
-                            item
-                        })
-                        .collect::<Vec<DrawItem>>();
-                    &picked_items
-                }
-                None => &items,
-            },
-        };
+        let display = lifted.as_deref().unwrap_or(&items);
         // A custom cursor picture to draw at the pointer once the slide is
         // painted (texture id, draw rect in screen points).
         let mut cursor_picture_draw: Option<(egui::TextureId, Rect)> = None;
@@ -3258,6 +3319,12 @@ fn show_fill_in(
         return;
     }
     let locked = player.question_locked();
+    let Visual::FillIn { state, .. } = item.visual else {
+        return;
+    };
+    let colors = crate::paint::question_row_colors(Some(&player.course().theme), state, false, 1.0);
+    let active = state != Default::default();
+    let text_color = if active { colors.text } else { style.text };
     let multiline = matches!(
         &item.visual,
         Visual::FillIn {
@@ -3288,7 +3355,11 @@ fn show_fill_in(
     };
     let hint = egui::RichText::new(player.course().chrome_string("fillInPlaceholder"))
         .font(style.font.clone())
-        .color(Color32::from_rgb(0x8A, 0x8A, 0x8A));
+        .color(if active {
+            colors.text
+        } else {
+            Color32::from_rgb(0x8A, 0x8A, 0x8A)
+        });
     let edit = if multiline {
         let line = font_size * 1.3;
         let rows = if line.is_finite() && line > 0.0 {
@@ -3306,7 +3377,7 @@ fn show_fill_in(
             .interactive(!locked)
             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(pad_x, pad_y)))
             .hint_text(hint)
-            .text_color(style.text)
+            .text_color(text_color)
             .desired_width(screen.width().max(0.0))
             .font(style.font.clone()),
     );
@@ -3315,7 +3386,10 @@ fn show_fill_in(
         ui.painter().rect_stroke(
             screen,
             CornerRadius::same(radius),
-            egui::Stroke::new((2.0 * scale).max(1.0), style.accent),
+            egui::Stroke::new(
+                (2.0 * scale).max(1.0),
+                if active { colors.border } else { style.accent },
+            ),
             egui::StrokeKind::Inside,
         );
     }
@@ -3339,7 +3413,10 @@ fn show_matching(
         .map(|s| s.id.as_str())
         .unwrap_or_default();
     for item in items {
-        let Visual::MatchRow { id, value, .. } = &item.visual else {
+        let Visual::MatchRow {
+            id, value, state, ..
+        } = &item.visual
+        else {
             continue;
         };
         if widget_inert(player, items, item) {
@@ -3372,13 +3449,36 @@ fn show_matching(
             style.accent,
             combo_h,
         );
-        let (popup_font, text_c, accent_c) = (style.font.clone(), style.text, style.accent);
+        let colors =
+            crate::paint::question_row_colors(Some(&player.course().theme), *state, false, 1.0);
+        let active = *state != Default::default();
+        let text_c = if active { colors.text } else { style.text };
+        if active {
+            let v = child.visuals_mut();
+            v.override_text_color = Some(text_c);
+            v.disabled_alpha = 1.0;
+            for widget in [
+                &mut v.widgets.inactive,
+                &mut v.widgets.hovered,
+                &mut v.widgets.active,
+                &mut v.widgets.open,
+            ] {
+                widget.fg_stroke.color = text_c;
+                widget.weak_bg_fill = Color32::TRANSPARENT;
+                widget.bg_fill = Color32::TRANSPARENT;
+            }
+        }
+        let (popup_font, accent_c) = (style.font.clone(), style.accent);
         let combo = egui::ComboBox::from_id_salt(("match-pair", slide_id, id))
             .selected_text(value.clone())
             .truncate()
             .width(combo_w)
             .popup_style(egui::style::StyleModifier::new(move |st| {
                 apply_slide_widget_style(st, &popup_font, 1.0, text_c, accent_c, 22.0);
+                if active {
+                    st.visuals.window_fill = colors.fill;
+                    st.visuals.window_stroke.color = colors.border;
+                }
                 st.spacing.button_padding = egui::vec2(8.0, 3.0);
                 st.spacing.item_spacing = egui::vec2(0.0, 2.0);
             }));

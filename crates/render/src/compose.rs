@@ -20,6 +20,81 @@ pub const DEFAULT_TEXT_COLOR: egui::Color32 = egui::Color32::from_rgb(0x1F, 0x1F
 /// Padding around a target label's text on its soft backing pill.
 const LABEL_PAD: egui::Vec2 = egui::Vec2::new(4.0, 2.0);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RowState {
+    pub hovered: bool,
+    pub focused: bool,
+    pub pressed: bool,
+    pub selected: bool,
+    pub locked: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct QuestionInteraction<'a> {
+    pub hovered: Option<&'a Hit>,
+    pub pressed: Option<&'a Hit>,
+    pub focused: Option<&'a crate::focus::FocusTarget>,
+}
+
+impl QuestionInteraction<'_> {
+    // Apply after picking so feedback appears on the same frame, without recomposing objects.
+    pub fn apply(&self, items: &mut [DrawItem]) {
+        use crate::focus::FocusTarget as F;
+        for item in items {
+            let hit = &item.hit;
+            let (state, focused) = match &mut item.visual {
+                Visual::ChoiceRow {
+                    state,
+                    object_backed: false,
+                    ..
+                } => (
+                    state,
+                    matches!(
+                        (hit, self.focused),
+                        (Hit::Choice(id) | Hit::QuestionChrome(id), Some(F::Choice(f))) if id == f
+                    ),
+                ),
+                Visual::FillIn { state, .. } => (state, matches!(self.focused, Some(F::FillIn))),
+                Visual::MatchRow { state, id, .. } => (
+                    state,
+                    matches!(self.focused, Some(F::MatchRow(f)) if f == id),
+                ),
+                Visual::WordBankBlank { state, blank, .. } => (
+                    state,
+                    matches!(self.focused, Some(F::WordBankBlank(f)) if f == blank),
+                ),
+                Visual::WordBankWord { state, bank, .. } => (
+                    state,
+                    matches!(self.focused, Some(F::WordBankWord(f)) if f == bank),
+                ),
+                Visual::SequenceButton {
+                    state,
+                    up,
+                    enabled: true,
+                } => (
+                    state,
+                    matches!(
+                        (hit, self.focused),
+                        (Hit::SequenceMove { choice, .. } | Hit::QuestionChrome(choice),
+                         Some(F::SequenceMove { choice: f, up: u })) if choice == f && u == up
+                    ),
+                ),
+                Visual::SequenceRow { state, id, .. } => {
+                    let over = |h: Option<&Hit>| matches!(h, Some(Hit::SequenceMove { choice, .. }) if choice == id);
+                    state.hovered = !state.locked && over(self.hovered);
+                    state.pressed = !state.locked && over(self.pressed);
+                    state.focused = matches!(self.focused, Some(F::SequenceMove { choice, .. }) if choice == id);
+                    continue;
+                }
+                _ => continue,
+            };
+            state.focused = focused;
+            state.hovered = !state.locked && self.hovered == Some(hit);
+            state.pressed = !state.locked && self.pressed == Some(hit);
+        }
+    }
+}
+
 /// Hit target of a composed item.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Hit {
@@ -617,6 +692,8 @@ pub enum Visual {
         speed: f32,
     },
     ChoiceRow {
+        state: RowState,
+        object_backed: bool,
         answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         multiple: bool,
@@ -634,6 +711,7 @@ pub enum Visual {
     /// Fill-in answer. `text` is the learner's entry, not substituted.
     /// `multiline` is true for an essay, which draws as a multi-line box.
     FillIn {
+        state: RowState,
         answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         placeholder: String,
@@ -643,6 +721,8 @@ pub enum Visual {
     },
     /// One row of a sequence question, in the current order.
     SequenceRow {
+        id: String,
+        state: RowState,
         answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         /// Answer review mark, or `None` when not reviewing.
@@ -650,6 +730,7 @@ pub enum Visual {
     },
     /// Up (`up`) or down button beside a sequence row.
     SequenceButton {
+        state: RowState,
         up: bool,
         enabled: bool,
     },
@@ -662,6 +743,7 @@ pub enum Visual {
     /// learner put in it, or `None` while it is empty; `bank_word` is
     /// that word's bank index, so the filled blank can be dragged.
     WordBankBlank {
+        state: RowState,
         answer_style: Option<coursecraft_course::TextStyle>,
         blank: usize,
         word: Option<String>,
@@ -674,6 +756,7 @@ pub enum Visual {
     /// drawn then when words may be reused); `picked` is true while the
     /// learner has picked it up to place with a click.
     WordBankWord {
+        state: RowState,
         answer_style: Option<coursecraft_course::TextStyle>,
         word: String,
         bank: usize,
@@ -682,6 +765,7 @@ pub enum Visual {
     },
     /// One matching row. `value` is the chosen right-hand text, or [`MATCH_PLACEHOLDER`].
     MatchRow {
+        state: RowState,
         answer_style: Option<coursecraft_course::TextStyle>,
         id: String,
         left: String,
@@ -3606,6 +3690,7 @@ struct QuestionCompose<'a> {
     match_placeholder: &'a str,
     /// Whether the answer review marks apply to this question.
     reviewing: bool,
+    locked: bool,
     /// Whether the graded answer was correct, while reviewing.
     answer_correct: Option<bool>,
     /// Drag item → dropped target, while reviewing.
@@ -3760,6 +3845,12 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     },
                     to_egui_rect(slot.rect),
                     Visual::ChoiceRow {
+                        state: RowState {
+                            locked: view.locked,
+                            selected,
+                            ..RowState::default()
+                        },
+                        object_backed: slot.object.is_some(),
                         answer_style: question.answer_style.clone(),
                         // A row backed by an object leaves the text to that object.
                         text: if slot.object.is_some() {
@@ -3836,6 +3927,10 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     Hit::QuestionChrome("fill-in".to_owned()),
                     rect,
                     Visual::FillIn {
+                        state: RowState {
+                            locked: view.locked,
+                            ..RowState::default()
+                        },
                         answer_style: question.answer_style.clone(),
                         text: view.text_entry.to_owned(),
                         placeholder: view.fill_placeholder.to_owned(),
@@ -3898,6 +3993,11 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     Hit::QuestionChrome(format!("seq-row-{id}")),
                     rect,
                     Visual::SequenceRow {
+                        id: id.clone(),
+                        state: RowState {
+                            locked: view.locked,
+                            ..RowState::default()
+                        },
                         answer_style: question.answer_style.clone(),
                         text,
                         mark,
@@ -3922,6 +4022,10 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     },
                     up,
                     Visual::SequenceButton {
+                        state: RowState {
+                            locked: view.locked,
+                            ..RowState::default()
+                        },
                         up: true,
                         enabled: can_up,
                     },
@@ -3939,6 +4043,10 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     },
                     down,
                     Visual::SequenceButton {
+                        state: RowState {
+                            locked: view.locked,
+                            ..RowState::default()
+                        },
                         up: false,
                         enabled: can_down,
                     },
@@ -3968,6 +4076,11 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     Hit::QuestionChrome(pair.id.clone()),
                     rect,
                     Visual::MatchRow {
+                        state: RowState {
+                            locked: view.locked,
+                            selected: view.matches.contains_key(&pair.id) && !value.is_empty(),
+                            ..RowState::default()
+                        },
                         answer_style: question.answer_style.clone(),
                         id: pair.id.clone(),
                         left: pair.left.clone(),
@@ -4145,6 +4258,11 @@ fn push_word_bank(
                     Hit::WordBankBlank(*blank),
                     rect,
                     Visual::WordBankBlank {
+                        state: RowState {
+                            locked: view.locked,
+                            selected: word.is_some(),
+                            ..RowState::default()
+                        },
                         answer_style: question.answer_style.clone(),
                         blank: *blank,
                         word,
@@ -4194,6 +4312,10 @@ fn push_word_bank(
             Hit::WordBankWord(bank_idx),
             rect,
             Visual::WordBankWord {
+                state: RowState {
+                    locked: view.locked,
+                    ..RowState::default()
+                },
                 answer_style: question.answer_style.clone(),
                 word: word.clone(),
                 bank: bank_idx,
@@ -5243,6 +5365,7 @@ fn push_question_items(
             fill_placeholder: player.course().chrome_string("fillInPlaceholder"),
             match_placeholder: player.course().chrome_string("choosePlaceholder"),
             reviewing,
+            locked: player.question_locked(),
             answer_correct: player.state().answers.get(&slide.id).map(|a| a.correct),
             drops: reviewing.then_some(&player.state().drops),
             correct_answer: player.course().chrome_string("correctAnswer"),
@@ -5597,7 +5720,7 @@ fn compose_inner(
     retarget_question_hits(player, &mut items);
     retarget_choice_object_hits(player, &mut items);
     retarget_review_hits(player, &mut items);
-    retarget_locked_word_bank_hits(player, &mut items);
+    retarget_locked_answer_hits(player, &mut items);
     if !base_hidden {
         push_hotspot_markers(player, &mut items);
     }
@@ -6032,26 +6155,19 @@ fn retarget_review_hits(player: &Player<'_>, items: &mut [DrawItem]) {
     }
 }
 
-/// A locked word bank (answered correctly, or out of attempts) takes no
-/// interaction: its chips and blanks become chrome, so no chip lifts or
-/// drags and no drop lands. Reviewing retargets the same hits above when
-/// the answers are shown back.
-fn retarget_locked_word_bank_hits(player: &Player<'_>, items: &mut [DrawItem]) {
-    let Some(slide) = player.current_slide() else {
-        return;
-    };
-    let Some(question) = slide.question.as_ref() else {
-        return;
-    };
-    if question.kind != QuestionKind::WordBank || !question_response_locked(player, slide, question)
-    {
+/// Submitted answers still occlude the slide but no longer take clicks.
+fn retarget_locked_answer_hits(player: &Player<'_>, items: &mut [DrawItem]) {
+    if !player.question_locked() {
         return;
     }
     for item in items {
         item.hit = match &item.hit {
+            Hit::Choice(id) | Hit::SequenceMove { choice: id, .. } => {
+                Hit::QuestionChrome(id.clone())
+            }
             Hit::WordBankBlank(blank) => Hit::QuestionChrome(format!("word-bank-blank-{blank}")),
             Hit::WordBankWord(bank) => Hit::QuestionChrome(format!("word-bank-word-{bank}")),
-            other => other.clone(),
+            _ => continue,
         };
     }
 }
@@ -6334,6 +6450,7 @@ pub fn compose_authoring_layers_with_override(
                 fill_placeholder: course.chrome_string("fillInPlaceholder"),
                 match_placeholder: course.chrome_string("choosePlaceholder"),
                 reviewing: false,
+                locked: false,
                 answer_correct: None,
                 drops: None,
                 correct_answer: course.chrome_string("correctAnswer"),

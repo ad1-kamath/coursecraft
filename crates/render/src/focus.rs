@@ -764,12 +764,17 @@ fn is_control_object(player: &Player<'_>, slide: &Slide, id: &str) -> bool {
 }
 
 fn question_controls(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
-    let Some(question) = slide.question.as_ref() else {
-        return Vec::new();
-    };
     if player.question_locked() && !player.is_reviewing() {
         return Vec::new();
     }
+    answer_targets(player, slide)
+}
+
+/// Includes submitted answers for the accessibility tree, outside the tab order.
+pub(crate) fn answer_targets(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
+    let Some(question) = slide.question.as_ref() else {
+        return Vec::new();
+    };
     match question.kind {
         QuestionKind::MultipleChoice
         | QuestionKind::MultipleResponse

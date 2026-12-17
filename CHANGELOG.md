@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Features
+- Answer rows now use the course theme to show hover, keyboard focus, presses, selections and locked answers across question types. Dots, checkmarks and bars distinguish selections without relying on colour alone (#55). Thanks to nexariusol.
 - New questions show feedback in an editable dialog with a themed panel, icon, heading, wrapped message and Continue or Try again button. Use Apply to Existing Questions to update older feedback, including feedback by choice (#55). Thanks to nexariusol.
 - Remove an unused placeholder from one slide and bring it back with Restore placeholders or Reset slide (#55). Thanks to nexariusol.
 - Questions can use the layout’s title and content boxes for the prompt and answers. Slide names can follow the prompt, and screen readers announce a matching title once (#55). Thanks to nexariusol.

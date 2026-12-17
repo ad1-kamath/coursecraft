@@ -2,6 +2,7 @@
 
 mod charts_tables;
 mod controls;
+pub(crate) use controls::question_row_colors;
 mod effects;
 mod frames;
 mod picture_fx;
@@ -2594,6 +2595,8 @@ fn paint_single_item(
             item_painter.galley(pos, galley, text_color);
         }
         Visual::ChoiceRow {
+            state,
+            object_backed,
             answer_style,
             text,
             multiple,
@@ -2601,12 +2604,32 @@ fn paint_single_item(
             picture_inset,
             mark,
         } => {
+            let active = !*object_backed && *state != crate::compose::RowState::default();
+            let row = question_row_colors(theme, *state, item.dimmed, op);
+            if active {
+                controls::paint_question_box(&item_painter, screen_rect, scale, row, None);
+                if *selected {
+                    controls::paint_selection_bar(&item_painter, screen_rect, scale, row.border);
+                }
+            }
             let marker_size = 20.0 * scale;
             let marker_x = screen_rect.min.x + 12.0 * scale;
             let marker_center = pos2(marker_x + marker_size * 0.5, screen_rect.center().y);
-            let active_color = apply_dim(theme_accent_color, item.dimmed, op);
-            let border_color = apply_dim(Color32::from_rgb(0x5A, 0x5A, 0x5A), item.dimmed, op);
-            let unselected_bg = apply_dim(Color32::WHITE, item.dimmed, op);
+            let active_color = if active {
+                row.border
+            } else {
+                apply_dim(theme_accent_color, item.dimmed, op)
+            };
+            let border_color = if active {
+                row.border
+            } else {
+                apply_dim(Color32::from_rgb(0x5A, 0x5A, 0x5A), item.dimmed, op)
+            };
+            let unselected_bg = if active {
+                row.fill
+            } else {
+                apply_dim(Color32::WHITE, item.dimmed, op)
+            };
             let stroke_w = (2.0 * scale).max(1.0);
 
             if *multiple {
@@ -2615,6 +2638,16 @@ fn paint_single_item(
                 let radius = (2.0 * scale).clamp(0.0, 255.0).round() as u8;
                 if *selected {
                     item_painter.rect_filled(marker_rect, CornerRadius::same(radius), active_color);
+                    if active {
+                        item_painter.add(egui::Shape::line(
+                            vec![
+                                marker_center + vec2(-6.0, 0.0) * scale,
+                                marker_center + vec2(-2.0, 4.0) * scale,
+                                marker_center + vec2(6.0, -5.0) * scale,
+                            ],
+                            Stroke::new((2.5 * scale).max(1.0), row.indicator),
+                        ));
+                    }
                 } else {
                     item_painter.rect_filled(
                         marker_rect,
@@ -2632,6 +2665,9 @@ fn paint_single_item(
                 let radius = marker_size * 0.5;
                 if *selected {
                     item_painter.circle_filled(marker_center, radius, active_color);
+                    if active {
+                        item_painter.circle_filled(marker_center, radius * 0.45, row.indicator);
+                    }
                 } else {
                     item_painter.circle_filled(marker_center, radius, unselected_bg);
                     item_painter.circle_stroke(
@@ -2649,7 +2685,11 @@ fn paint_single_item(
                 .as_ref()
                 .and_then(|s| crate::color::parse_color(&s.color))
                 .unwrap_or(theme_text_color);
-            let text_color = apply_dim(color, item.dimmed, op);
+            let text_color = if active {
+                row.text
+            } else {
+                apply_dim(color, item.dimmed, op)
+            };
             let font_id = crate::font::question_label_font(
                 item_painter.ctx(),
                 theme,

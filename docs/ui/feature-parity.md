@@ -234,6 +234,8 @@ Counted from the tables below; recount when a row changes.
 
 ## Questions and quizzes
 
+All question types with answer rows have built-in, theme-derived states for hover, keyboard focus, pressed, selected and locked answers where applicable. This includes choice, multiple response, true/false, Likert, sequence, matching, word bank, fill-in, numeric, short answer and essay questions. Author-defined custom looks for each answer state are not yet supported.
+
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Graded question kinds (MC, MR, T/F, fill-in, word bank, matching, sequence, numeric, hotspot, drag and drop) | `question.*` (all built; numeric has accepted answers with a condition each (`question.add_numeric_answer`, `question.update_numeric_answer`, `question.remove_numeric_answer`); word bank has a sentence with `{word}` blanks, distractors and a reuse option (`question.set_word_bank_text`, `question.insert_word_bank_blank`, `question.update_word_bank_blank`, `question.remove_word_bank_blank`, `question.add_word_bank_distractor`, `question.update_word_bank_distractor`, `question.remove_word_bank_distractor`, `question.set_word_bank_reuse`), reported to the LMS as fill-in; hotspot has "Learner must find every correct area", on by default, via `question.set_markers`, and a "Screen-reader label" field per region via `question.update_region`) | ✅ | — |

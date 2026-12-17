@@ -1038,6 +1038,23 @@ fn push_question_nodes(
     if question.kind == QuestionKind::WordBank {
         push_word_bank_sentence_nodes(player, frame, items, slide, list, nodes, &mut emitted);
     }
+    // Submitted answers are readable but no longer form an interactive group.
+    let submitted;
+    let list = if player.question_locked()
+        && !player.is_reviewing()
+        && matches!(
+            question.kind,
+            QuestionKind::MultipleChoice
+                | QuestionKind::MultipleResponse
+                | QuestionKind::TrueFalse
+                | QuestionKind::Likert
+                | QuestionKind::Sequence
+        ) {
+        submitted = crate::focus::answer_targets(player, slide);
+        submitted.as_slice()
+    } else {
+        list
+    };
     for target in list {
         if !is_question_control(target) || emitted.contains(target) {
             continue;
@@ -2707,7 +2724,7 @@ fn target_node(
                 labelled_by: None,
                 described_by: None,
                 radio_group: None,
-                disabled: false,
+                disabled: player.question_locked(),
                 current: false,
                 target: Some(target.clone()),
                 rect: item.map_or(Rect::NOTHING, |i| i.rect),
@@ -2739,6 +2756,7 @@ fn target_node(
                     choice: hit_choice,
                     to: hit_to,
                 } => hit_choice == choice && *hit_to == to,
+                Hit::QuestionChrome(id) => id == choice && matches!(item.visual, Visual::SequenceButton {up: direction, enabled:true,..} if direction == *up),
                 _ => false,
             });
             Some(AccessNode {
@@ -2768,7 +2786,7 @@ fn target_node(
                 labelled_by: None,
                 described_by: None,
                 radio_group: None,
-                disabled: false,
+                disabled: player.question_locked(),
                 current: false,
                 target: Some(target.clone()),
                 rect: item.map_or(Rect::NOTHING, |i| i.rect),
