@@ -221,6 +221,12 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     check_zoomable_pictures(cx, slide);
     check_video_new_window(cx, slide);
     check_button_sets(cx, slide);
+    if slide.title_from_slide == Some(true) && course.slide_title_placeholder(slide).is_none() {
+        cx.warn_at(
+            "title_from_slide",
+            "title_from_slide is enabled, but this slide has no visible layout title placeholder",
+        );
+    }
 }
 
 /// One non-blocking note per slide when objects rest completely off the slide
@@ -650,19 +656,27 @@ pub(super) fn master_label(master: &Slide) -> String {
 /// states and interactive objects (they play on every slide that uses it), but no
 /// layers, question or draw. Its objects get the same checks as a slide's, named
 /// with the master.
-pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
+fn check_master_disallowed_fields(cx: &mut Ctx<'_>, master: &Slide) {
+    let label = master_label(master);
     if !master.layers.is_empty() {
-        let label = master_label(master);
         cx.err_at("layers", format!("{label} must not have layers"));
     }
     if master.question.is_some() {
-        let label = master_label(master);
         cx.err_at("question", format!("{label} must not have a question"));
     }
     if master.draw.is_some() {
-        let label = master_label(master);
         cx.err_at("draw", format!("{label} must not have draw"));
     }
+    if master.title_from_slide.is_some() {
+        cx.err_at(
+            "title_from_slide",
+            format!("{label} must not set title_from_slide"),
+        );
+    }
+}
+
+pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
+    check_master_disallowed_fields(cx, master);
     if cx.should_stop() {
         return;
     }
@@ -1328,6 +1342,11 @@ pub(super) fn check_feedback_layouts(course: &Course, cx: &mut Ctx<'_>, slide: &
         Some(("master", "feedback layouts must not have a master"))
     } else if slide.preserve {
         Some(("preserve", "feedback layouts cannot be preserved"))
+    } else if slide.title_from_slide.is_some() {
+        Some((
+            "title_from_slide",
+            "feedback layouts cannot set title_from_slide",
+        ))
     } else if !slide.groups.is_empty() || !slide.cue_points.is_empty() {
         Some((
             "groups",

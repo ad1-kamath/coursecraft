@@ -506,10 +506,27 @@ fn show_slide_properties_panel_inner(
     }
     let mut mouse_requested = false;
     let mut narrate_requested = false;
+    let title_placeholder_follow = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .filter(|slide| {
+            !is_master
+                && editor
+                    .session
+                    .course
+                    .slide_title_placeholder(slide)
+                    .is_some()
+        })
+        .map(|slide| editor.session.course.slide_follows_title_box(slide));
     if let Some(slide) = editor.session.course.slide(&slide_id) {
-        if let Some(act) =
-            show_slide_options_controls(&mut editor.ui.properties, slide, ui, is_master)
-        {
+        if let Some(act) = show_slide_options_controls(
+            &mut editor.ui.properties,
+            slide,
+            ui,
+            is_master,
+            title_placeholder_follow,
+        ) {
             actions_to_run.push(act);
         }
         if !is_master {
@@ -770,12 +787,20 @@ pub(super) fn show_slide_tab(
         .master
         .as_deref()
         .is_some_and(|id| editor.session.course.master(id).is_some());
+    let title_placeholder_follow = (!is_master
+        && editor
+            .session
+            .course
+            .slide_title_placeholder(slide)
+            .is_some())
+    .then(|| editor.session.course.slide_follows_title_box(slide));
     if let Some(act) = show_slide_properties(
         &mut editor.ui.properties,
         slide,
         ui,
         is_master,
         has_master,
+        title_placeholder_follow,
         &mut narrate_requested,
         &mut mouse_requested,
         &bool_names,
@@ -867,6 +892,7 @@ fn show_slide_options_controls(
     slide: &coursecraft_course::Slide,
     ui: &mut Ui,
     is_master: bool,
+    title_placeholder_follow: Option<bool>,
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
 
@@ -892,6 +918,39 @@ fn show_slide_options_controls(
             ));
         }
     });
+
+    props.slide_title_from_slide_rect = None;
+    if let Some(mut follow) = title_placeholder_follow {
+        inspector_row(ui, "", |ui| {
+            let p = coursecraft_render::palette(ui.ctx());
+            ui.vertical(|ui| {
+                let r = ui
+                    .checkbox(&mut follow, tl!("Use the title on the slide"))
+                    .on_hover_text(tl!(
+                        "Keep the slide's title in sync with the title box on this slide."
+                    ));
+                props.slide_title_from_slide_rect = Some(r.rect);
+                ui.add(
+                    egui::Label::new(
+                        coursecraft_render::small(tl!(
+                            "Renames this slide when you edit its title box."
+                        ))
+                        .color(p.text_secondary),
+                    )
+                    .wrap(),
+                );
+                if r.changed() {
+                    action_to_run = Some((
+                        "slide.update",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "title_from_slide": follow,
+                        }),
+                    ));
+                }
+            });
+        });
+    }
 
     if !is_master {
         inspector_row(ui, "Duration", |ui| {
@@ -1176,13 +1235,16 @@ pub(super) fn show_slide_properties(
     ui: &mut Ui,
     is_master: bool,
     has_master: bool,
+    title_placeholder_follow: Option<bool>,
     narrate_requested: &mut bool,
     mouse_requested: &mut bool,
     bool_names: &[String],
     show_notes: bool,
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
-    if let Some(act) = show_slide_options_controls(props, slide, ui, is_master) {
+    if let Some(act) =
+        show_slide_options_controls(props, slide, ui, is_master, title_placeholder_follow)
+    {
         action_to_run = Some(act);
     }
     if let Some(act) = show_slide_background_controls(props, slide, ui, is_master, has_master) {

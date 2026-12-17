@@ -12691,3 +12691,100 @@ fn m96_t1_former_group_round_trips_and_omits_when_none() {
         serde_json::from_value(json_with).expect("deserialize former_group");
     assert_eq!(back_with.former_group.as_deref(), Some("group_7"));
 }
+
+#[test]
+fn m100_54_normalize_and_automatic_title_rules() {
+    assert!(crate::is_automatic_slide_title(""));
+    assert!(crate::is_automatic_slide_title("   "));
+    assert!(crate::is_automatic_slide_title("Untitled"));
+    assert!(crate::is_automatic_slide_title("Untitled slide"));
+    assert!(crate::is_automatic_slide_title("Slide 1"));
+    assert!(crate::is_automatic_slide_title("  Slide 42  "));
+    assert!(!crate::is_automatic_slide_title("Slide"));
+    assert!(!crate::is_automatic_slide_title("Slide one"));
+    assert!(!crate::is_automatic_slide_title("Slide 1a"));
+    assert!(!crate::is_automatic_slide_title("Welcome"));
+
+    assert_eq!(crate::normalize_slide_title_from_text(""), None);
+    assert_eq!(crate::normalize_slide_title_from_text("   \n\t  "), None);
+    assert_eq!(
+        crate::normalize_slide_title_from_text("  Hello   world \n  %user_name%! "),
+        Some("Hello world %user_name%!".to_owned())
+    );
+
+    let long = format!(
+        "{} word",
+        "a".repeat(crate::MAX_SLIDE_TITLE_FROM_TEXT_CHARS)
+    );
+    let normalized = crate::normalize_slide_title_from_text(&long).expect("non-empty");
+    assert_eq!(
+        normalized.chars().count(),
+        crate::MAX_SLIDE_TITLE_FROM_TEXT_CHARS
+    );
+
+    let boundary_space = format!(
+        "{}   next",
+        "a".repeat(crate::MAX_SLIDE_TITLE_FROM_TEXT_CHARS - 1)
+    );
+    let normalized_boundary =
+        crate::normalize_slide_title_from_text(&boundary_space).expect("non-empty");
+    assert_eq!(
+        normalized_boundary.chars().count(),
+        crate::MAX_SLIDE_TITLE_FROM_TEXT_CHARS - 1
+    );
+    assert!(!normalized_boundary.ends_with(' '));
+}
+
+#[test]
+fn m100_54_validation_rejects_master_and_warns_without_placeholder() {
+    let mut course = Course::from_json(HELLO).expect("valid hello");
+    let saved = course.to_json().expect("serialize");
+    assert!(
+        !saved.contains("title_from_slide"),
+        "title_from_slide must be omitted when None"
+    );
+
+    let mut master = course.scenes[0].slides[0].clone();
+    master.id = "m1".to_owned();
+    master.title = "Master 1".to_owned();
+    master.objects.clear();
+    master.layers.clear();
+    master.triggers.clear();
+    master.title_from_slide = Some(true);
+    course.masters.push(master);
+    let issues = course.validate();
+    assert!(
+        issues.iter().any(|i| {
+            i.severity == crate::Severity::Error && i.path.ends_with("/title_from_slide")
+        }),
+        "master with title_from_slide must be an error: {issues:?}"
+    );
+    course.masters.clear();
+
+    let mut fb = course.scenes[0].slides[0].clone();
+    fb.id = crate::FEEDBACK_LAYOUTS_ID.to_owned();
+    fb.objects.clear();
+    fb.layers.clear();
+    fb.triggers.clear();
+    fb.groups.clear();
+    fb.cue_points.clear();
+    fb.title_from_slide = Some(false);
+    course.feedback_layouts = Some(fb);
+    let issues = course.validate();
+    assert!(
+        issues.iter().any(|i| {
+            i.severity == crate::Severity::Error && i.path.ends_with("/title_from_slide")
+        }),
+        "feedback_layouts with title_from_slide must be an error: {issues:?}"
+    );
+    course.feedback_layouts = None;
+
+    course.scenes[0].slides[0].title_from_slide = Some(true);
+    let issues = course.validate();
+    assert!(
+        issues.iter().any(|i| {
+            i.severity == crate::Severity::Warning && i.path.ends_with("/title_from_slide")
+        }),
+        "play slide with title_from_slide=true and no title placeholder must warn: {issues:?}"
+    );
+}

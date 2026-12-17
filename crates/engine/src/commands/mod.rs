@@ -469,7 +469,7 @@ static REGISTRY: &[Command] = &[
         label: "Slide properties",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "title"?: string, "duration_ms"?: u32, "revisit"?: "auto"|"reset"|"resume", "notes"?: string, "hide_from_menu"?: bool, "hide_master_graphics"?: bool, "cursor"?: SlideCursor|null}"#,
+        params: r#"{"slide": id, "title"?: string, "title_from_slide"?: bool|null, "duration_ms"?: u32, "revisit"?: "auto"|"reset"|"resume", "notes"?: string, "hide_from_menu"?: bool, "hide_master_graphics"?: bool, "cursor"?: SlideCursor|null}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

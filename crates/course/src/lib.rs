@@ -192,6 +192,77 @@ pub use validate::{
     Issue, MAX_CONDITION_DEPTH, Severity, ValidationCache, is_missing_slide_reference_issue,
 };
 
+/// Maximum characters taken from a slide's title placeholder when updating
+/// `Slide.title` automatically. Matches the 200-character limit used by
+/// PPTX, SCORM and question title extraction.
+pub const MAX_SLIDE_TITLE_FROM_TEXT_CHARS: usize = 200;
+
+/// Whether `title` is an automatic placeholder name (`""`, `"Untitled"`,
+/// `"Untitled slide"`, or `"Slide <digits>"`).
+#[must_use]
+pub fn is_automatic_slide_title(title: &str) -> bool {
+    let trimmed = title.trim();
+    if trimmed.is_empty() || trimmed == "Untitled" || trimmed == "Untitled slide" {
+        return true;
+    }
+    trimmed
+        .strip_prefix("Slide ")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Plain text of an [`ObjectKind::Text`] object: joins `runs` texts when `runs`
+/// is non-empty, else returns `text`. Returns `None` for other object kinds.
+#[must_use]
+pub fn object_text_plain(kind: &ObjectKind) -> Option<String> {
+    match kind {
+        ObjectKind::Text { text, runs, .. } => {
+            if runs.is_empty() {
+                Some(text.clone())
+            } else {
+                Some(runs.iter().map(|r| r.text.as_str()).collect())
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Normalise `raw` text for use as a slide title: collapses line breaks and runs
+/// of whitespace to single ASCII spaces, trims, and cuts at
+/// [`MAX_SLIDE_TITLE_FROM_TEXT_CHARS`] characters (trimming any trailing space
+/// left by truncation). Returns `None` when blank. Keeps `%variable%` as typed.
+#[must_use]
+pub fn normalize_slide_title_from_text(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars_used = 0usize;
+    for word in raw.split_whitespace() {
+        if chars_used > 0 {
+            if chars_used >= MAX_SLIDE_TITLE_FROM_TEXT_CHARS {
+                break;
+            }
+            out.push(' ');
+            chars_used += 1;
+        }
+        for ch in word.chars() {
+            if chars_used >= MAX_SLIDE_TITLE_FROM_TEXT_CHARS {
+                break;
+            }
+            out.push(ch);
+            chars_used += 1;
+        }
+        if chars_used >= MAX_SLIDE_TITLE_FROM_TEXT_CHARS {
+            break;
+        }
+    }
+    let trimmed = out.trim_end();
+    if trimmed.is_empty() {
+        None
+    } else if trimmed.len() == out.len() {
+        Some(out)
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
 /// One place in a course that uses a media file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaReference {
@@ -493,6 +564,27 @@ impl Course {
             .or_else(|| self.bank_slide(id))
     }
 
+    /// Mutable counterpart to [`Course::play_slide`], searching scene slides
+    /// then bank slides.
+    #[must_use]
+    pub fn play_slide_mut(&mut self, id: &str) -> Option<&mut Slide> {
+        if self
+            .scenes
+            .iter()
+            .any(|s| s.slides.iter().any(|sl| sl.id == id))
+        {
+            return self
+                .scenes
+                .iter_mut()
+                .flat_map(|s| s.slides.iter_mut())
+                .find(|s| s.id == id);
+        }
+        self.banks
+            .iter_mut()
+            .flat_map(|bank| bank.slides.iter_mut())
+            .find(|s| s.id == id)
+    }
+
     /// A slide master by id.
     #[must_use]
     pub fn master(&self, id: &str) -> Option<&Slide> {
@@ -601,6 +693,51 @@ impl Course {
             }
         }
         out
+    }
+
+    /// The active, visible title placeholder on `slide`, if any: the layout's own
+    /// title placeholder first, else the parent master's. Returns `None` when
+    /// the slide hides master graphics or has no visible title placeholder.
+    #[must_use]
+    pub fn slide_title_placeholder(&self, slide: &Slide) -> Option<&Object> {
+        self.slide_placeholders(slide)
+            .into_iter()
+            .rev()
+            .find(|o| o.placeholder == Some(PlaceholderKind::Title) && !o.editor_hidden)
+    }
+
+    /// The base-layer text object on `slide` that fills its active visible
+    /// title placeholder, if one exists.
+    #[must_use]
+    pub fn slide_title_object<'a>(&self, slide: &'a Slide) -> Option<&'a Object> {
+        let ph = self.slide_title_placeholder(slide)?;
+        slide
+            .objects
+            .iter()
+            .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
+    }
+
+    /// Normalised plain text of `slide`'s title-placeholder object, or `None`
+    /// when there is no title placeholder object or its text is blank.
+    #[must_use]
+    pub fn slide_title_box_text(&self, slide: &Slide) -> Option<String> {
+        let obj = self.slide_title_object(slide)?;
+        let raw = object_text_plain(&obj.kind)?;
+        normalize_slide_title_from_text(&raw)
+    }
+
+    /// Whether `slide`'s title currently follows its layout's title box.
+    #[must_use]
+    pub fn slide_follows_title_box(&self, slide: &Slide) -> bool {
+        match slide.title_from_slide {
+            Some(follow) => follow,
+            None => {
+                is_automatic_slide_title(&slide.title)
+                    || self
+                        .slide_title_box_text(slide)
+                        .is_some_and(|t| t == slide.title.trim())
+            }
+        }
     }
 
     /// Whether any slide-like record names master `id` in its `master` field:

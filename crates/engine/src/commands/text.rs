@@ -388,6 +388,7 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
     let explicit_runs: Option<Vec<coursecraft_course::TextRun>> = opt(C, p, "runs")?;
     let explicit_paragraphs: Option<Vec<coursecraft_course::Paragraph>> = opt(C, p, "paragraphs")?;
 
+    let follow_before = super::slide::TitleFollowBefore::capture(&s.course, &sid);
     let sl = slide_mut(s, &sid)?;
     let obj = find_object_mut(sl, &oid)?;
     if let ObjectKind::Button { label, .. } = &mut obj.kind {
@@ -462,6 +463,9 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
             );
         }
         obj.set_frame_moving_states(frame);
+    }
+    if let Some(follow) = follow_before {
+        follow.apply(&mut s.course, &sid, &oid);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -872,6 +876,7 @@ pub(super) fn text_change_case(s: &mut Session, p: &Json) -> Result<Json> {
         other => return Err(bad(C, format!("unknown case {other:?}"))),
     };
 
+    let follow_before = super::slide::TitleFollowBefore::capture(&s.course, &sid);
     let sl = slide_mut(s, &sid)?;
     let obj = find_object_mut(sl, &oid)?;
     if let ObjectKind::Button { label, .. } = &mut obj.kind {
@@ -906,6 +911,9 @@ pub(super) fn text_change_case(s: &mut Session, p: &Json) -> Result<Json> {
     *parts.runs = new_runs;
     *parts.text = new_plain;
     refit_text_frame(obj);
+    if let Some(follow) = follow_before {
+        follow.apply(&mut s.course, &sid, &oid);
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }

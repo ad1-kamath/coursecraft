@@ -25,6 +25,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
                 hide_master_graphics: false,
                 preserve: false,
                 cursor: None,
+                title_from_slide: None,
                 id: "slide1".into(),
                 uid: String::new(),
                 title: "Slide 1".into(),

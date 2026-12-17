@@ -198,6 +198,11 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
             super::state_checks::validate_state_def(C, state)?;
         }
     }
+    let follow_before = if layer.is_none() {
+        super::slide::TitleFollowBefore::capture(&s.course, &sid)
+    } else {
+        None
+    };
     let linked = super::master_link_ids(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
     let mut timing = timing;
@@ -282,7 +287,12 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     };
     match layer {
         Some(l) => layer_mut(slide, &l)?.objects.push(o),
-        None => slide.objects.push(o),
+        None => {
+            slide.objects.push(o);
+            if let Some(follow) = follow_before {
+                follow.apply(&mut s.course, &sid, &id);
+            }
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))
@@ -509,6 +519,11 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
         .get("button_set")
         .map(|v| button_set_name(C, v).map(|name| (name, s.course.theme.clone())))
         .transpose()?;
+    let follow_before = if kind.is_some() {
+        super::slide::TitleFollowBefore::capture(&s.course, &sid)
+    } else {
+        None
+    };
     let slide = slide_mut(s, &sid)?;
     let kind = match kind {
         Some(k) => Some(checked_spotlight_kind(C, slide, &oid, k)?),
@@ -609,6 +624,9 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if spotlight_kind {
         super::spotlight::sync_frames(slide);
+    }
+    if let Some(follow) = follow_before {
+        follow.apply(&mut s.course, &sid, &oid);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

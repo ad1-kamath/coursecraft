@@ -211,6 +211,7 @@ fn blank_master(id: &str, title: String, parent: Option<String>, objects: Vec<Ob
         hide_master_graphics: false,
         preserve: false,
         cursor: None,
+        title_from_slide: None,
         id: id.to_owned(),
         uid: String::new(),
         title,

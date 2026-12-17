@@ -1021,6 +1021,7 @@ pub fn question_slide(
         hide_master_graphics: false,
         preserve: false,
         cursor: None,
+        title_from_slide: None,
         id,
         uid: String::new(),
         title,

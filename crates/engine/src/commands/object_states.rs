@@ -861,6 +861,7 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
     // One object, or several deleted as a single validated step (a whole interactive group
     // can only be removed together).
     let oids = super::object::object_or_objects_param("object.delete", p)?;
+    let follow_before = super::slide::TitleFollowBefore::capture(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
     let mut gone = GoneRefs::default();
     for oid in &oids {
@@ -952,6 +953,17 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
     // not the course was valid before. Anything else that still needs it (a
     // question) makes keep_valid refuse the delete and name it.
     let removed = remove_triggers_naming(s, &sid, &gone);
+    if let Some(follow) = follow_before {
+        for oid in &oids {
+            if !s
+                .course
+                .play_slide(&sid)
+                .is_some_and(|sl| sl.objects.iter().any(|o| o.id == *oid))
+            {
+                follow.clone().apply(&mut s.course, &sid, oid);
+            }
+        }
+    }
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))
 }

@@ -14602,10 +14602,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 38_136, "registry golden table byte length");
+    assert_eq!(table.len(), 38_168, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        5_123_578_870_482_290_277,
+        12_736_584_046_456_047_628,
         "registry golden table FNV-1a hash"
     );
 }
@@ -21161,4 +21161,403 @@ fn m92b_t3_motion_path_commands_set_restart_undo_and_reject_unknown() {
         .is_err()
     );
     assert_eq!(s.course, before);
+}
+
+fn m100_54_session_with_title_layout() -> (Session, String, String, String) {
+    let mut s = Session::blank("Course");
+    let m_id = ok(&mut s, "master.add", json!({ "title": "Main Master" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let l_id = ok(
+        &mut s,
+        "master.add_layout",
+        json!({ "master": m_id, "title": "Title Layout" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ph_id = ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({
+            "master": l_id,
+            "kind": "title",
+            "frame": { "x": 40.0, "y": 40.0, "w": 600.0, "h": 80.0 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _s_id = ok(&mut s, "slide.add_with_layout", json!({ "layout": l_id }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (s, m_id, l_id, ph_id)
+}
+
+#[test]
+fn m100_54_old_course_loads_with_every_name_unchanged() {
+    let (mut s, _m_id, l_id, ph_id) = m100_54_session_with_title_layout();
+    // Simulate an old course saved without title_from_slide:
+    // s-auto has automatic title "Slide 2" and matching box text "Box A" -> follows
+    // s-match has title "Intro" matching box text "Intro" -> follows
+    // s-custom has hand-typed title "Custom Name" != box text "Original Box" -> does not follow
+    let s_auto = ok(&mut s, "slide.add", json!({ "title": "Slide 2" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s_auto], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s_auto,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Box A" }
+        }),
+    );
+
+    let s_match = ok(&mut s, "slide.add", json!({ "title": "Intro" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s_match], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s_match,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Intro" }
+        }),
+    );
+
+    let s_custom = ok(&mut s, "slide.add", json!({ "title": "Custom Name" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s_custom], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s_custom,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Original Box" }
+        }),
+    );
+
+    // Strip title_from_slide and round-trip through JSON as an old course.
+    for sl in &mut s.course.scenes[0].slides {
+        sl.title_from_slide = None;
+    }
+    s.course.play_slide_mut(&s_auto).unwrap().title = "Slide 2".to_owned();
+    s.course.play_slide_mut(&s_match).unwrap().title = "Intro".to_owned();
+    s.course.play_slide_mut(&s_custom).unwrap().title = "Custom Name".to_owned();
+
+    let json = s.course.to_json().unwrap();
+    assert!(!json.contains("title_from_slide"));
+    let loaded = coursecraft_course::Course::from_json(&json).unwrap();
+    let mut s2 = Session::new(loaded);
+    assert_eq!(s2.course.play_slide(&s_auto).unwrap().title, "Slide 2");
+    assert_eq!(s2.course.play_slide(&s_match).unwrap().title, "Intro");
+    assert_eq!(
+        s2.course.play_slide(&s_custom).unwrap().title,
+        "Custom Name"
+    );
+
+    ok(
+        &mut s2,
+        "text.set",
+        json!({ "slide": s_auto, "object": ph_id, "text": "New Auto" }),
+    );
+    assert_eq!(s2.course.play_slide(&s_auto).unwrap().title, "New Auto");
+
+    ok(
+        &mut s2,
+        "text.set",
+        json!({ "slide": s_match, "object": ph_id, "text": "Updated Intro" }),
+    );
+    assert_eq!(
+        s2.course.play_slide(&s_match).unwrap().title,
+        "Updated Intro"
+    );
+
+    ok(
+        &mut s2,
+        "text.set",
+        json!({ "slide": s_custom, "object": ph_id, "text": "Changed Box" }),
+    );
+    assert_eq!(
+        s2.course.play_slide(&s_custom).unwrap().title,
+        "Custom Name"
+    );
+}
+
+#[test]
+fn m100_54_title_edit_updates_title_and_single_undo_restores_both() {
+    let (mut s, _m_id, l_id, ph_id) = m100_54_session_with_title_layout();
+    let sid = s.course.scenes[0].slides[1].id.clone();
+
+    // 1. text.set updates Slide.title and one undo restores both.
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "Welcome\n  aboard" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Welcome aboard");
+    s.undo().unwrap();
+    assert_eq!(s.course, before);
+
+    // 2. text.change_case updates Slide.title in one undo step.
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "hello world" }),
+    );
+    let before_case = s.course.clone();
+    ok(
+        &mut s,
+        "text.change_case",
+        json!({ "slide": sid, "object": ph_id, "start": 0, "end": 11, "case": "upper" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "HELLO WORLD");
+    s.undo().unwrap();
+    assert_eq!(s.course, before_case);
+
+    // 3. Blanking keeps last title and remembers following on next edit.
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "   " }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "hello world");
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "After Blank" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "After Blank");
+
+    // 4. object.update updates Slide.title.
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": sid,
+            "object": ph_id,
+            "kind": { "type": "text", "text": "Via Object Update" }
+        }),
+    );
+    assert_eq!(
+        s.course.play_slide(&sid).unwrap().title,
+        "Via Object Update"
+    );
+
+    // 5. course.replace updates Slide.title.
+    ok(
+        &mut s,
+        "course.replace",
+        json!({ "query": "Via Object Update", "replacement": "Replaced Title" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Replaced Title");
+
+    // 6. object.add with title placeholder id and slide.fill_placeholder update Slide.title.
+    let s2 = ok(&mut s, "slide.add", json!({ "title": "Slide 3" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s2], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": s2,
+            "id": ph_id,
+            "kind": { "type": "text", "text": "Added Directly" },
+            "frame": { "x": 40.0, "y": 40.0, "w": 600.0, "h": 80.0 }
+        }),
+    );
+    assert_eq!(s.course.play_slide(&s2).unwrap().title, "Added Directly");
+
+    let s3 = ok(&mut s, "slide.add", json!({ "title": "Slide 4" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s3], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s3,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Filled Directly" }
+        }),
+    );
+    assert_eq!(s.course.play_slide(&s3).unwrap().title, "Filled Directly");
+}
+
+#[test]
+fn m100_54_hand_typed_name_survives_title_edit() {
+    let (mut s, _m_id, _l_id, ph_id) = m100_54_session_with_title_layout();
+    let sid = s.course.scenes[0].slides[1].id.clone();
+
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "Box One" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Box One");
+
+    // Hand-rename even to an automatic-looking name "Slide 9" stops following.
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": sid, "title": "Slide 9" }),
+    );
+    assert_eq!(
+        s.course.play_slide(&sid).unwrap().title_from_slide,
+        Some(false)
+    );
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "Box Two" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Slide 9");
+
+    // Re-enabling title_from_slide immediately adopts current title box text in one undo step.
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": sid, "title_from_slide": true }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Box Two");
+    s.undo().unwrap();
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn m100_54_empty_title_box_not_given_slide_number() {
+    let (mut s, _m_id, l_id, ph_id) = m100_54_session_with_title_layout();
+    let sid = s.course.scenes[0].slides[1].id.clone();
+    let box_text = coursecraft_course::object_text_plain(
+        &s.course
+            .play_slide(&sid)
+            .unwrap()
+            .object(&ph_id)
+            .unwrap()
+            .0
+            .kind,
+    );
+    assert_eq!(box_text.as_deref(), Some(""));
+    assert!(coursecraft_course::is_automatic_slide_title(
+        &s.course.play_slide(&sid).unwrap().title
+    ));
+
+    let s2 = ok(&mut s, "slide.add", json!({ "title": "Slide 3" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s2], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": s2, "placeholder": ph_id }),
+    );
+    let box_text_2 = coursecraft_course::object_text_plain(
+        &s.course
+            .play_slide(&s2)
+            .unwrap()
+            .object(&ph_id)
+            .unwrap()
+            .0
+            .kind,
+    );
+    assert_eq!(box_text_2.as_deref(), Some(""));
+
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": s2, "object": ph_id, "text": "First Real Title" }),
+    );
+    assert_eq!(s.course.play_slide(&s2).unwrap().title, "First Real Title");
+}
+
+#[test]
+fn m100_54_duplicate_paste_layout_reset_and_imports_keep_names() {
+    let (mut s, m_id, _l_id, ph_id) = m100_54_session_with_title_layout();
+    let sid = s.course.scenes[0].slides[1].id.clone();
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "Chapter One" }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Chapter One");
+
+    let dup_id = ok(&mut s, "slide.duplicate", json!({ "slide": sid }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        s.course.play_slide(&dup_id).unwrap().title,
+        "Chapter One copy"
+    );
+    assert_eq!(
+        s.course.play_slide(&dup_id).unwrap().title_from_slide,
+        Some(true)
+    );
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": dup_id, "object": ph_id, "text": "Chapter Two" }),
+    );
+    assert_eq!(s.course.play_slide(&dup_id).unwrap().title, "Chapter Two");
+
+    let pasted_source = s.course.play_slide(&sid).unwrap().clone();
+    let pasted_id = ok(&mut s, "slide.paste", json!({ "slide": pasted_source }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        s.course.play_slide(&pasted_id).unwrap().title,
+        "Chapter One copy"
+    );
+
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [sid], "master": m_id }),
+    );
+    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Chapter One");
+
+    ok(&mut s, "slide.reset_to_master", json!({ "slide": dup_id }));
+    assert_eq!(s.course.play_slide(&dup_id).unwrap().title, "Chapter Two");
 }

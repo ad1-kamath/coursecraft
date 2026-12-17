@@ -189,6 +189,7 @@ pub struct PropertiesState {
     pub btn_label_rect: Option<Rect>,
     pub color_rect: Option<Rect>,
     pub slide_title_rect: Option<Rect>,
+    pub slide_title_from_slide_rect: Option<Rect>,
 
     // Object fields
     pub name: String,
@@ -517,6 +518,7 @@ impl Default for PropertiesState {
             btn_label_rect: None,
             color_rect: None,
             slide_title_rect: None,
+            slide_title_from_slide_rect: None,
             name: String::new(),
             frame_x: 0.0,
             frame_y: 0.0,

@@ -907,6 +907,7 @@ pub fn import_pptx_with_limits(
             hide_master_graphics: slide_hide_master,
             preserve: false,
             cursor: None,
+            title_from_slide: None,
             id: format!("slide{slide_idx}"),
             uid: String::new(),
             title: final_title,

@@ -11,6 +11,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Choose separate heading and body font weights in CourseCraft theme settings. Published courses include those weights (#51). Thanks to nexariusol.
 - Expand a font family in the CourseCraft font picker or search for a face such as Montserrat ExtraBold. Picking a weight changes the font and weight together in one undo step (#51). Thanks to nexariusol.
 - Themes have named colours for secondary text and backgrounds, six accents, links, and visited links. Changing a colour can recolour matching objects in one step. The contrast check includes the new colours, and opened links can change colour for the learner's current session (#52). Thanks to nexariusol.
+- Editing the title box on a slide automatically updates the slide's title in Course Map, the slide list, Slide Properties and the player menu in one undo step, while hand-typed slide names stay untouched and **Use the title on the slide** in Slide Properties lets you switch syncing on or off (#54). Thanks to nexariusol.
 
 ### Fixes
 - Large circles and curved shapes stay smooth across sizes and zoom levels. Thanks to Noe and yudark.

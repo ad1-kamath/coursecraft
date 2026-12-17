@@ -1565,6 +1565,12 @@ pub struct Slide {
     /// unset, so existing courses stay byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<SlideCursor>,
+    /// Whether this slide's title automatically follows the plain text of the
+    /// base-layer object filling its layout's title placeholder. `None` (default,
+    /// omitted in JSON) infers from current values; `Some(true)` follows and
+    /// `Some(false)` keeps the author's chosen title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_from_slide: Option<bool>,
 }
 
 /// A picture cursor is drawn at most this many pixels across (scaled down

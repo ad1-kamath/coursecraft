@@ -191,6 +191,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) hide_master_graphics: Option<bool>,
     pub(crate) preserve: Option<bool>,
     pub(crate) cursor: Option<Option<SlideCursor>>,
+    pub(crate) title_from_slide: Option<Option<bool>>,
 }
 
 impl SlideFieldPatch {
@@ -216,6 +217,7 @@ impl SlideFieldPatch {
             hide_master_graphics,
             preserve,
             cursor,
+            title_from_slide,
         } = self;
         let Some(before_cues) = cue_points else {
             return false;
@@ -238,6 +240,7 @@ impl SlideFieldPatch {
             && hide_master_graphics.is_none()
             && preserve.is_none()
             && cursor.is_none()
+            && title_from_slide.is_none()
             && triggers.as_ref().is_none_or(|before| {
                 let mut changes = CueTimeChanges::new();
                 record_cue_time_changes(&mut changes, None, before_cues, &after.cue_points);
@@ -268,6 +271,7 @@ impl SlideFieldPatch {
             hide_master_graphics: p_hide_master_graphics,
             preserve: p_preserve,
             cursor: p_cursor,
+            title_from_slide: p_title_from_slide,
         } = self;
         let Slide {
             id,
@@ -292,6 +296,7 @@ impl SlideFieldPatch {
             hide_master_graphics,
             preserve,
             cursor,
+            title_from_slide,
         } = slide;
         swap_if_some(p_id, id);
         swap_if_some(p_uid, uid);
@@ -313,6 +318,7 @@ impl SlideFieldPatch {
         swap_if_some(p_hide_master_graphics, hide_master_graphics);
         swap_if_some(p_preserve, preserve);
         swap_if_some(p_cursor, cursor);
+        swap_if_some(p_title_from_slide, title_from_slide);
     }
 
     #[must_use]
@@ -434,6 +440,7 @@ impl SlideDelta {
             hide_master_graphics: b_hide_master_graphics,
             preserve: b_preserve,
             cursor: b_cursor,
+            title_from_slide: b_title_from_slide,
         } = before;
         let Slide {
             id: a_id,
@@ -458,6 +465,7 @@ impl SlideDelta {
             hide_master_graphics: a_hide_master_graphics,
             preserve: a_preserve,
             cursor: a_cursor,
+            title_from_slide: a_title_from_slide,
         } = after;
 
         let meta_changed = b_id != *a_id
@@ -479,7 +487,8 @@ impl SlideDelta {
             || b_hide_from_menu != *a_hide_from_menu
             || b_hide_master_graphics != *a_hide_master_graphics
             || b_preserve != *a_preserve
-            || b_cursor != *a_cursor;
+            || b_cursor != *a_cursor
+            || b_title_from_slide != *a_title_from_slide;
         let objects_eq = b_objects == *a_objects;
         let layers_eq = b_layers == *a_layers;
 
@@ -514,6 +523,7 @@ impl SlideDelta {
                 ),
                 preserve: diff_field(b_preserve, a_preserve, &mut any),
                 cursor: diff_field(b_cursor, a_cursor, &mut any),
+                title_from_slide: diff_field(b_title_from_slide, a_title_from_slide, &mut any),
             };
             return Some(Self::Fields(Box::new(patch)));
         }
@@ -541,6 +551,7 @@ impl SlideDelta {
             hide_master_graphics: b_hide_master_graphics,
             preserve: b_preserve,
             cursor: b_cursor,
+            title_from_slide: b_title_from_slide,
             id: b_id,
             uid: b_uid,
             title: b_title,
@@ -695,6 +706,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         hide_master_graphics,
         preserve,
         cursor,
+        title_from_slide,
         layers,
         triggers,
         cue_points,
@@ -718,6 +730,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         || hide_master_graphics != &after.hide_master_graphics
         || preserve != &after.preserve
         || cursor != &after.cursor
+        || title_from_slide != &after.title_from_slide
         || layers.len() != after.layers.len()
     {
         return false;
@@ -3495,6 +3508,7 @@ mod tests {
             hide_master_graphics: false,
             preserve: false,
             cursor: None,
+            title_from_slide: None,
             id: "slide1".to_owned(),
             uid: String::new(),
             title: "Slide 1".to_owned(),
@@ -4467,6 +4481,7 @@ mod tests {
             hide_master_graphics: None,
             preserve: None,
             cursor: None,
+            title_from_slide: None,
             id: None,
             uid: None,
             title: Some("Mutated Slide".to_owned()),

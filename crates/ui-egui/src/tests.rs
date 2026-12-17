@@ -2759,6 +2759,7 @@ fn describe_covers_all_action_and_event_variants() {
         hide_master_graphics: false,
         preserve: false,
         cursor: None,
+        title_from_slide: None,
         id: "s1".to_owned(),
         uid: String::new(),
         title: "Slide 1".to_owned(),
@@ -23810,4 +23811,219 @@ fn m92b_t2_trigger_editor_move_to_start_reachable_at_laptop_sizes() {
             );
         }
     }
+}
+
+#[test]
+fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
+    let mut s = coursecraft_engine::Session::blank("Course");
+    let m_id = s
+        .execute("master.add", &serde_json::json!({ "title": "Main Master" }))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let l_id = s
+        .execute(
+            "master.add_layout",
+            &serde_json::json!({ "master": m_id, "title": "Title Layout" }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ph_id = s
+        .execute(
+            "master.add_placeholder",
+            &serde_json::json!({
+                "master": l_id,
+                "kind": "title",
+                "frame": { "x": 60.0, "y": 40.0, "w": 600.0, "h": 80.0 }
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sid = s
+        .execute(
+            "slide.add_with_layout",
+            &serde_json::json!({ "layout": l_id }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let mut h = TestHarness::new_with_size(s.course, (1280.0, 720.0));
+    // Slide 1 has no title placeholder -> checkbox hidden.
+    h.editor.selection.slide = "slide1".into();
+    h.editor.selection.object = None;
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.idle_frame();
+    assert!(
+        h.editor.ui.properties.slide_title_from_slide_rect.is_none(),
+        "checkbox must stay hidden when layout has no title placeholder"
+    );
+
+    // Slide 2 has a title placeholder -> checkbox visible.
+    h.editor.selection.slide = sid.clone();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.properties.slide_title_from_slide_rect.is_some(),
+        "checkbox must be visible when layout has a title placeholder"
+    );
+    assert!(h.find_text("Use the title on the slide").is_some());
+
+    // Edit title placeholder on canvas and commit via inline edit.
+    h.editor.selection.object = Some(ph_id.clone());
+    crate::canvas::start_inline_edit(&mut h.editor, &ph_id);
+    h.idle_frame();
+    assert!(h.editor.ui.inline_edit.is_some());
+    h.frame(vec![Event::Text("Canvas Hero Title".into())]);
+    crate::canvas::commit_inline_edit(&mut h.editor);
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Canvas Hero Title"
+    );
+    assert_eq!(h.editor.ui.properties.slide_title, "Canvas Hero Title");
+    assert!(
+        h.find_text("Canvas Hero Title").is_some(),
+        "slide list and properties should show updated title"
+    );
+    let preview = Preview::new(&h.editor.session.course, Some(&sid));
+    assert!(preview.is_valid());
+    assert!(
+        h.editor
+            .session
+            .course
+            .slides()
+            .any(|sl| sl.id == sid && sl.title == "Canvas Hero Title")
+    );
+
+    // Course Map shows the new title.
+    h.editor.ui.story_view = true;
+    h.idle_frame();
+    assert!(h.find_text("Canvas Hero Title").is_some());
+    h.editor.ui.story_view = false;
+    h.idle_frame();
+
+    // One undo restores both the title box text and Slide.title.
+    h.editor.session.undo().unwrap();
+    h.idle_frame();
+    assert_ne!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Canvas Hero Title"
+    );
+    assert_eq!(
+        coursecraft_course::object_text_plain(
+            &h.editor
+                .session
+                .course
+                .slide(&sid)
+                .unwrap()
+                .object(&ph_id)
+                .unwrap()
+                .0
+                .kind
+        )
+        .as_deref(),
+        Some("")
+    );
+
+    // Redo, then hand-rename in Slide Properties -> stops following.
+    h.editor.session.redo().unwrap();
+    h.editor.selection.object = None;
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.idle_frame();
+    let title_rect = h
+        .editor
+        .ui
+        .properties
+        .slide_title_rect
+        .expect("slide_title_rect");
+    h.click_at(title_rect.center());
+    h.frame(vec![
+        Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        },
+        Event::Text("Manual Name".into()),
+        Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    assert_eq!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Manual Name"
+    );
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide(&sid)
+            .unwrap()
+            .title_from_slide,
+        Some(false)
+    );
+
+    // Editing title box now does NOT overwrite Manual Name.
+    crate::canvas::start_inline_edit(&mut h.editor, &ph_id);
+    h.idle_frame();
+    h.frame(vec![
+        Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        },
+        Event::Text("Updated Box Text".into()),
+    ]);
+    crate::canvas::commit_inline_edit(&mut h.editor);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Manual Name"
+    );
+
+    // Ticking "Use the title on the slide" immediately takes "Updated Box Text" in one undo step.
+    h.editor.selection.object = None;
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.idle_frame();
+    let cb_rect = h
+        .editor
+        .ui
+        .properties
+        .slide_title_from_slide_rect
+        .expect("slide_title_from_slide_rect");
+    h.click_at(cb_rect.center());
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Updated Box Text"
+    );
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide(&sid)
+            .unwrap()
+            .title_from_slide,
+        Some(true)
+    );
+    h.editor.session.undo().unwrap();
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slide(&sid).unwrap().title,
+        "Manual Name"
+    );
 }
