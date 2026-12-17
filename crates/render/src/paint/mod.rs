@@ -2584,9 +2584,18 @@ fn paint_single_item(
             );
             let stroke = Stroke::new((3.0 * scale).max(1.0), color);
             if *ellipse {
-                item_painter.add(egui::Shape::ellipse_stroke(
-                    screen_rect.center(),
-                    screen_rect.size() * 0.5,
+                let center = screen_rect.center();
+                let points = crate::arc_with_detail(
+                    center.x,
+                    center.y,
+                    screen_rect.width() * 0.5,
+                    screen_rect.height() * 0.5,
+                    0.0,
+                    std::f32::consts::TAU,
+                    item_painter.pixels_per_point(),
+                );
+                item_painter.add(egui::Shape::closed_line(
+                    points.into_iter().map(|(x, y)| pos2(x, y)).collect(),
                     stroke,
                 ));
             } else {
@@ -2724,8 +2733,8 @@ fn paint_single_item(
         }
         Visual::Spotlight { sample, slide, .. } => {
             // Built in slide units, so the anti-aliasing fringe is one physical pixel.
-            let ppp = item_painter.ctx().pixels_per_point() * scale;
-            let mut mesh = crate::spotlight::veil_mesh(sample, *slide, ppp);
+            let pixels_per_unit = item_painter.pixels_per_point() * scale;
+            let mut mesh = crate::spotlight::veil_mesh(sample, *slide, pixels_per_unit);
             let shift = vec2(offset.0, offset.1);
             for v in &mut mesh.vertices {
                 v.pos = t.to_screen_pos(v.pos + shift);
@@ -3098,7 +3107,7 @@ fn paint_framed_image(
     let content = framer.content();
     let user = img
         .shape
-        .and_then(|kind| shapes::screen_contours(content, kind, &[]));
+        .and_then(|kind| shapes::screen_contours(content, kind, &[], painter.pixels_per_point()));
     let mask = framer.mask(user);
     framer.behind(&mask);
     let fx = picture_fx::fx_for(img.soft_edge, img.reflection, img.scale, content.size());

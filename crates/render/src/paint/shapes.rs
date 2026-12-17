@@ -12,7 +12,8 @@ use crate::path_geometry::{PathMeshSpec, path_mesh};
 use crate::shape_fill::{
     StrokeJoin, fill_contours, fill_contours_shaded, fill_contours_uv, stroke_contours_with_join,
 };
-use crate::shape_geometry::shape_contours_adjusted;
+pub use crate::shape_geometry::ellipse_segment_count;
+use crate::shape_geometry::shape_contours_with_detail;
 
 use super::{FULL_UV, apply_dim};
 
@@ -389,6 +390,7 @@ struct ShapeMeshKey {
     width_bits: u32,
     height_bits: u32,
     ppp_bits: u32,
+    curve_detail: usize,
     adjust_bits: Vec<u32>,
     style: ShapeMeshStyleKey,
 }
@@ -398,6 +400,7 @@ struct BorrowedShapeMeshKey<'a> {
     width_bits: u32,
     height_bits: u32,
     ppp_bits: u32,
+    curve_detail: usize,
     adjust: &'a [f32],
     style: BorrowedMeshStyle<'a>,
 }
@@ -412,6 +415,7 @@ impl BorrowedShapeMeshKey<'_> {
         h.write_u32(self.width_bits);
         h.write_u32(self.height_bits);
         h.write_u32(self.ppp_bits);
+        h.write_u64(self.curve_detail as u64);
         h.write_u64(self.adjust.len() as u64);
         for &v in self.adjust {
             h.write_u32(f32_bits(v));
@@ -426,6 +430,7 @@ impl BorrowedShapeMeshKey<'_> {
             width_bits: self.width_bits,
             height_bits: self.height_bits,
             ppp_bits: self.ppp_bits,
+            curve_detail: self.curve_detail,
             adjust_bits: self.adjust.iter().copied().map(f32_bits).collect(),
             style: self.style.to_owned(),
         }
@@ -436,6 +441,7 @@ impl BorrowedShapeMeshKey<'_> {
             && self.width_bits == owned.width_bits
             && self.height_bits == owned.height_bits
             && self.ppp_bits == owned.ppp_bits
+            && self.curve_detail == owned.curve_detail
             && self.adjust.len() == owned.adjust_bits.len()
             && self
                 .adjust
@@ -457,6 +463,59 @@ struct ShapeMeshCache {
     total_entries: usize,
     max_entries: usize,
     tick: u64,
+}
+
+#[cfg(test)]
+#[test]
+fn m100_s12_mesh_cache_hits_when_unchanged_and_keys_on_detail() {
+    let ctx = egui::Context::default();
+    let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(843.0, 720.0));
+    let paint_at = |ppp| {
+        ctx.set_pixels_per_point(ppp);
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            },
+            |ui| {
+                paint_shape(ui.painter(), rect, ShapeKind::Ellipse, &[], Color32::WHITE);
+            },
+        );
+        output.drop_without_applying_deltas();
+        let cache = shape_mesh_cache(&ctx);
+        let guard = cache.lock().expect("shape cache");
+        let detail = ellipse_segment_count(rect.width() * 0.5 * ppp);
+        let entry = guard
+            .buckets
+            .values()
+            .flatten()
+            .find(|entry| entry.key.curve_detail == detail)
+            .expect("cached detail bucket");
+        (guard.total_entries, Arc::clone(&entry.mesh))
+    };
+    let (entries, first) = paint_at(1.0);
+    assert_eq!(entries, 1);
+    let (entries, second) = paint_at(1.0);
+    assert_eq!(entries, 1);
+    assert!(Arc::ptr_eq(&first, &second));
+    let (entries, finer) = paint_at(2.0);
+    assert_eq!(entries, 2);
+    assert!(finer.vertices.len() > first.vertices.len());
+
+    let mut key = BorrowedShapeMeshKey {
+        kind: ShapeKind::Ellipse,
+        width_bits: f32_bits(rect.width()),
+        height_bits: f32_bits(rect.height()),
+        ppp_bits: f32_bits(1.0),
+        curve_detail: 96,
+        adjust: &[],
+        style: BorrowedMeshStyle::Solid(Color32::WHITE.to_array()),
+    };
+    let (hash, owned) = (key.hash128(), key.to_owned());
+    key.curve_detail = 128;
+    assert_ne!(key.hash128(), hash);
+    assert!(!key.matches(&owned));
+    assert!(key.to_owned() != owned);
 }
 
 impl ShapeMeshCache {
@@ -788,24 +847,12 @@ pub(crate) fn image_target_px(rect: Rect, pixels_per_point: f32) -> (u32, u32) {
     (convert(rect.width() * ppp), convert(rect.height() * ppp))
 }
 
-/// Number of polygon segments used to draw an ellipse with on-screen radius `radius_px`.
-///
-/// Large ellipses need more segments than small ones to look smooth. The count is
-/// driven by the painted pixel radius and clamped so tiny shapes stay cheap and
-/// huge shapes stay bounded.
-#[must_use]
-pub fn ellipse_segment_count(radius_px: f32) -> usize {
-    if !radius_px.is_finite() || radius_px <= 0.0 {
-        return 32;
-    }
-    ((radius_px * 0.5) as usize).clamp(32, 256)
-}
-
 /// Screen-space contours for a shape, or `None` when it cannot draw.
 pub(super) fn screen_contours(
     rect: Rect,
     kind: ShapeKind,
     adjust: &[f32],
+    ppp: f32,
 ) -> Option<Vec<Vec<crate::shape_fill::Pt>>> {
     if !rect.is_positive()
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
@@ -814,7 +861,7 @@ pub(super) fn screen_contours(
     {
         return None;
     }
-    let contours = shape_contours_adjusted(kind, rect.width(), rect.height(), adjust);
+    let contours = shape_contours_with_detail(kind, rect.width(), rect.height(), adjust, ppp);
     if contours.is_empty() {
         return None;
     }
@@ -938,6 +985,7 @@ pub(super) fn paint_gradient_fill(
         width_bits: f32_bits(rect.width()),
         height_bits: f32_bits(rect.height()),
         ppp_bits: f32_bits(ppp),
+        curve_detail: ellipse_segment_count(rect.width().max(rect.height()) * 0.5 * ppp),
         adjust,
         style: style_key,
     };
@@ -945,7 +993,7 @@ pub(super) fn paint_gradient_fill(
     let mesh = cached_shape_mesh(ctx, &key, || {
         let local_rect = Rect::from_min_size(pos2(0.0, 0.0), rect.size());
         let contours =
-            shape_contours_adjusted(kind, local_rect.width(), local_rect.height(), adjust);
+            shape_contours_with_detail(kind, local_rect.width(), local_rect.height(), adjust, ppp);
         if contours.is_empty() {
             return egui::Mesh::default();
         }
@@ -966,7 +1014,8 @@ fn paint_mesh_with_fx(
 ) {
     match fx {
         Some(fx) if fx.is_active() => {
-            let Some(contours) = screen_contours(rect, kind, adjust) else {
+            let Some(contours) = screen_contours(rect, kind, adjust, painter.pixels_per_point())
+            else {
                 paint_translated_mesh(painter, base, rect.min.to_vec2());
                 return;
             };
@@ -1236,7 +1285,7 @@ pub(super) fn paint_picture_fill(
     picture_adjust: Option<&crate::picture_adjust::PixelAdjust>,
     fx: Option<&super::picture_fx::PictureFx>,
 ) -> bool {
-    let Some(contours) = screen_contours(rect, kind, adjust) else {
+    let Some(contours) = screen_contours(rect, kind, adjust, painter.pixels_per_point()) else {
         return false;
     };
     paint_picture_contours(
@@ -1423,11 +1472,12 @@ pub(super) fn paint_shape_fx(
         width_bits: f32_bits(rect.width()),
         height_bits: f32_bits(rect.height()),
         ppp_bits: f32_bits(ppp),
+        curve_detail: ellipse_segment_count(rect.width().max(rect.height()) * 0.5 * ppp),
         adjust,
         style: BorrowedMeshStyle::Solid(color.to_array()),
     };
     let mesh = cached_shape_mesh(painter.ctx(), &key, || {
-        let contours = shape_contours_adjusted(kind, rect.width(), rect.height(), adjust);
+        let contours = shape_contours_with_detail(kind, rect.width(), rect.height(), adjust, ppp);
         if contours.is_empty() {
             return egui::Mesh::default();
         }
@@ -1465,6 +1515,7 @@ pub fn paint_outline(
         width_bits: f32_bits(rect.width()),
         height_bits: f32_bits(rect.height()),
         ppp_bits: f32_bits(ppp),
+        curve_detail: ellipse_segment_count(rect.width().max(rect.height()) * 0.5 * ppp),
         adjust,
         style: BorrowedMeshStyle::Outline {
             color: outline.color.to_array(),
@@ -1476,7 +1527,7 @@ pub fn paint_outline(
         },
     };
     let mesh = cached_shape_mesh(painter.ctx(), &key, || {
-        let contours = shape_contours_adjusted(kind, rect.width(), rect.height(), adjust);
+        let contours = shape_contours_with_detail(kind, rect.width(), rect.height(), adjust, ppp);
         if contours.is_empty() {
             return egui::Mesh::default();
         }
@@ -1605,9 +1656,10 @@ pub(super) fn paint_path(
 
     // Multi-subpath or styled fill path: fill all closed contours together with
     // even-odd winding so holes cut cleanly, then stroke each contour.
+    let ppp = painter.pixels_per_point();
     let solid_key = fill
         .filter(|color| path.fill_style.is_none() && color.a() > 0)
-        .map(|color| path_fill_key(path, screen_rect.size(), color, painter.pixels_per_point()));
+        .map(|color| path_fill_key(path, screen_rect.size(), color, ppp));
     let cache = solid_key.map(|_| path_fill_cache(painter.ctx()));
     let cached = solid_key
         .zip(cache.as_ref())
@@ -1621,15 +1673,15 @@ pub(super) fn paint_path(
     }
     // Fill the curve that is stroked, not its control points.
     if cached.is_none() && path.closed && points.len() >= 3 {
-        fill_contours_list.push(crate::path_geometry::flatten(
-            &points, path.style, None, true,
+        fill_contours_list.push(crate::path_geometry::flatten_with_detail(
+            &points, path.style, None, true, ppp,
         ));
     }
     for sub in path.subpaths.iter().filter(|_| cached.is_none()) {
         let sub_pts = to_screen(&sub.points);
         if sub.closed && sub_pts.len() >= 3 {
-            fill_contours_list.push(crate::path_geometry::flatten(
-                &sub_pts, path.style, None, true,
+            fill_contours_list.push(crate::path_geometry::flatten_with_detail(
+                &sub_pts, path.style, None, true, ppp,
             ));
         }
     }
@@ -1921,7 +1973,7 @@ pub fn paint_hotspot_shape(
             let center = screen_rect.center();
             let rx = screen_rect.width() * 0.5;
             let ry = screen_rect.height() * 0.5;
-            let steps = 32usize;
+            let steps = ellipse_segment_count(rx.max(ry) * painter.pixels_per_point());
             let pts = (0..steps)
                 .map(|i| {
                     let angle = (i as f32 / steps as f32) * std::f32::consts::TAU;
@@ -1953,11 +2005,11 @@ pub fn paint_hotspot_shape(
             painter.rect_filled(screen_rect, CornerRadius::ZERO, fill_color);
         }
         coursecraft_course::HotspotObjectShape::Oval => {
-            painter.add(egui::Shape::ellipse_filled(
-                screen_rect.center(),
-                screen_rect.size() * 0.5,
+            painter.add(egui::Shape::mesh(fill_contours(
+                std::slice::from_ref(&poly),
                 fill_color,
-            ));
+                painter.pixels_per_point(),
+            )));
         }
         coursecraft_course::HotspotObjectShape::Freeform => {}
     }

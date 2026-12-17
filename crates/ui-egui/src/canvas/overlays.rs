@@ -1395,7 +1395,12 @@ pub(super) fn draw_spotlight_outlines(
     if selected.is_empty() {
         return;
     }
-    let outlines = spotlight_outlines(&editor.session.course, &editor.selection, Some(&selected));
+    let outlines = spotlight_outlines(
+        &editor.session.course,
+        &editor.selection,
+        Some(&selected),
+        t.scale() * painter.pixels_per_point(),
+    );
     if outlines.is_empty() {
         return;
     }
@@ -1403,15 +1408,15 @@ pub(super) fn draw_spotlight_outlines(
     let stroke = Stroke::new(1.5, p.accent);
     let thin = Stroke::new(1.0, p.accent);
     for outline in outlines {
-        let screen: Vec<Pos2> = outline
+        let mut screen: Vec<Pos2> = outline
             .contour
             .iter()
             .map(|pt| t.to_screen_pos(*pt))
             .filter(|pt| pt.is_finite())
             .collect();
-        for (i, a) in screen.iter().enumerate() {
-            let b = screen.get(i + 1).or_else(|| screen.first()).unwrap_or(a);
-            draw_dashed_line(painter, *a, *b, stroke, 6.0, 4.0);
+        if let Some(&first) = screen.first() {
+            screen.push(first);
+            draw_dashed_polyline(painter, &screen, stroke, 6.0, 4.0);
         }
         // Connector: from the top of the hole to the top of its target.
         let Some(target) = outline.target else {
@@ -1759,16 +1764,21 @@ pub(super) fn draw_dashed_rect(painter: &Painter, rect: Rect, stroke: Stroke) {
 }
 
 fn draw_dashed_ellipse(painter: &Painter, center: Pos2, radius: egui::Vec2, stroke: Stroke) {
-    let steps = 36;
-    let mut prev = pos2(center.x + radius.x, center.y);
-    for i in 1..=steps {
-        let angle = (i as f32) * std::f32::consts::TAU / (steps as f32);
-        let curr = pos2(
-            center.x + radius.x * angle.cos(),
-            center.y + radius.y * angle.sin(),
-        );
-        draw_dashed_line(painter, prev, curr, stroke, 6.0, 4.0);
-        prev = curr;
+    let steps = coursecraft_render::paint::ellipse_segment_count(
+        radius.x.max(radius.y) * painter.pixels_per_point(),
+    );
+    let mut points: Vec<_> = (0..steps)
+        .map(|i| {
+            let angle = (i as f32) * std::f32::consts::TAU / (steps as f32);
+            pos2(
+                center.x + radius.x * angle.cos(),
+                center.y + radius.y * angle.sin(),
+            )
+        })
+        .collect();
+    if let Some(&first) = points.first() {
+        points.push(first);
+        draw_dashed_polyline(painter, &points, stroke, 6.0, 4.0);
     }
 }
 

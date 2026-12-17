@@ -6725,6 +6725,61 @@ mod offscreen_tests {
     }
 
     #[test]
+    fn m100_s12_picture_cut_outline_and_shadow_share_smooth_contour() {
+        let media = TestImageMediaSource {
+            png_bytes: coursecraft_media::encode_png_rgba(2, 2, &[255, 0, 0, 255].repeat(4))
+                .expect("encode picture")
+                .into(),
+        };
+        let course = make_course(serde_json::json!({
+            "id": "slide1",
+            "title": "Picture edge",
+            "background": "#FFFFFF",
+            "objects": [{
+                "id": "picture",
+                "kind": {
+                    "type": "shape",
+                    "shape": "ellipse",
+                    "fill": "#D9D9D9",
+                    "fill_style": { "type": "picture", "src": "test.png", "mode": "stretch" },
+                    "outline": { "color": "#00FF00", "width": 4.0 }
+                },
+                "shadow": { "color": "#0000FF", "offset_x": 32.0, "offset_y": 0.0, "blur": 0.0 },
+                "frame": { "x": 100, "y": 0, "w": 843, "h": 720 }
+            }]
+        }));
+        let image = render_slide_rgba(&course, "slide1", &RenderOptions::default(), &media)
+            .expect("render shaped picture");
+        let (rx, ry) = (421.5_f64, 360.0_f64);
+        for y in (160..560).step_by(3) {
+            let v = (f64::from(y) + 0.5 - ry) / ry;
+            let u = (1.0 - v * v).sqrt();
+            let boundary = 100.0 + rx * (1.0 + u);
+            let outline_half_width = 2.0 * (u / rx).hypot(v / ry) / (u / rx);
+            for (channel, expected) in [
+                (0, boundary - outline_half_width),
+                (1, boundary + outline_half_width),
+                (2, boundary + 32.0),
+            ] {
+                let last_pixel = (600..1000)
+                    .rev()
+                    .find(|&x| {
+                        let pixel = pixel_at(&image, x, y);
+                        pixel[channel] > 128
+                            && pixel[(channel + 1) % 3] < 128
+                            && pixel[(channel + 2) % 3] < 128
+                    })
+                    .expect("coloured contour");
+                let edge = f64::from(last_pixel) + 1.0;
+                assert!(
+                    (edge - expected).abs() <= 1.25,
+                    "row {y}, channel {channel}: {edge} vs {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn web_object_draws_a_placeholder_card() {
         let course = make_course(serde_json::json!({
             "id": "slide1",

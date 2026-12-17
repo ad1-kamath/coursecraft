@@ -10,7 +10,9 @@ use egui::epaint::RectShape;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, pos2, vec2};
 
 use crate::compose::ResolvedFrame;
-use crate::frame_layout::{FrameMetrics, blob_outline, frame_metrics, torn_paper_outline};
+use crate::frame_layout::{
+    FrameMetrics, blob_outline_with_detail, frame_metrics, torn_paper_outline,
+};
 use crate::shape_fill::{fill_contours, fill_contours_shaded, stroke_contours};
 use crate::shape_geometry::Pt;
 
@@ -100,7 +102,7 @@ fn rect_contour(rect: Rect) -> Vec<Pt> {
 
 /// A rectangle with its own radius at each corner (top left, top right, bottom right,
 /// bottom left), clamped so the corners never overlap.
-fn rrect(rect: Rect, radii: [f32; 4]) -> Vec<Pt> {
+fn rrect(rect: Rect, radii: [f32; 4], ppp: f32) -> Vec<Pt> {
     if !(rect.width() > 0.0 && rect.height() > 0.0) {
         return Vec::new();
     }
@@ -141,7 +143,12 @@ fn rrect(rect: Rect, radii: [f32; 4]) -> Vec<Pt> {
             out.push((x, y));
             continue;
         }
-        let steps = ((r[i] * 0.9).ceil() as usize).clamp(4, 24);
+        let physical_radius = r[i] * ppp;
+        let steps = if physical_radius <= 8.0 {
+            4
+        } else {
+            super::ellipse_segment_count(physical_radius) / 4
+        };
         for k in 0..=steps {
             let a = start + std::f32::consts::FRAC_PI_2 * k as f32 / steps as f32;
             out.push((cx + r[i] * a.cos(), cy + r[i] * a.sin()));
@@ -150,9 +157,9 @@ fn rrect(rect: Rect, radii: [f32; 4]) -> Vec<Pt> {
     out
 }
 
-fn ellipse_contour(rect: Rect) -> Vec<Pt> {
+fn ellipse_contour(rect: Rect, ppp: f32) -> Vec<Pt> {
     let (rx, ry) = (rect.width() * 0.5, rect.height() * 0.5);
-    let n = (((rx + ry) * 0.5).ceil() as usize).clamp(48, 160);
+    let n = super::ellipse_segment_count(rx.max(ry) * ppp);
     (0..n)
         .map(|i| {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
@@ -257,7 +264,7 @@ impl<'a> FramePainter<'a> {
 
     fn fill_rect(&self, rect: Rect, radius: f32, c: Color32) {
         if rect.width() > 0.0 && rect.height() > 0.0 {
-            self.fill(&[rrect(rect, [radius; 4])], c);
+            self.fill(&[rrect(rect, [radius; 4], self.ppp)], c);
         }
     }
 
@@ -294,7 +301,7 @@ impl<'a> FramePainter<'a> {
         let inner = rect.shrink(width * 0.5);
         if inner.width() > 0.0 && inner.height() > 0.0 {
             self.stroke(
-                &[rrect(inner, [(radius - width * 0.5).max(0.0); 4])],
+                &[rrect(inner, [(radius - width * 0.5).max(0.0); 4], self.ppp)],
                 c,
                 width,
             );
@@ -369,16 +376,16 @@ impl<'a> FramePainter<'a> {
         let c = self.content();
         let u = self.u();
         match self.kind {
-            FrameKind::GradientRing => vec![ellipse_contour(c)],
-            FrameKind::Blob => vec![blob_outline(c, self.seed)],
-            FrameKind::Phone => vec![rrect(c, [(0.085 * u).max(0.0); 4])],
-            FrameKind::Laptop => vec![rrect(c, [0.012 * u; 4])],
-            FrameKind::SoftCard => vec![rrect(c, [0.06 * u; 4])],
+            FrameKind::GradientRing => vec![ellipse_contour(c, self.ppp)],
+            FrameKind::Blob => vec![blob_outline_with_detail(c, self.seed, self.ppp)],
+            FrameKind::Phone => vec![rrect(c, [(0.085 * u).max(0.0); 4], self.ppp)],
+            FrameKind::Laptop => vec![rrect(c, [0.012 * u; 4], self.ppp)],
+            FrameKind::SoftCard => vec![rrect(c, [0.06 * u; 4], self.ppp)],
             FrameKind::BrowserWindow => {
                 let r = 0.014 * u;
-                vec![rrect(c, [0.0, 0.0, r, r])]
+                vec![rrect(c, [0.0, 0.0, r, r], self.ppp)]
             }
-            FrameKind::Sticker => user.unwrap_or_else(|| vec![rrect(c, [0.08 * u; 4])]),
+            FrameKind::Sticker => user.unwrap_or_else(|| vec![rrect(c, [0.08 * u; 4], self.ppp)]),
             _ => user.unwrap_or_else(|| vec![rect_contour(c)]),
         }
     }
@@ -396,7 +403,7 @@ impl<'a> FramePainter<'a> {
                 let paper = self.colour.unwrap_or(rgb(0xFFFFFF));
                 self.drop_shadow(o, 0.008 * u, 0.30);
                 self.vgradient(
-                    &[rrect(o, [0.008 * u; 4])],
+                    &[rrect(o, [0.008 * u; 4], self.ppp)],
                     lighten(paper, 0.0),
                     darken(paper, 0.045),
                 );
@@ -437,14 +444,14 @@ impl<'a> FramePainter<'a> {
             }
             FrameKind::GradientRing => {
                 let sq = self.ring_square();
-                let o_c = ellipse_contour(sq);
+                let o_c = ellipse_contour(sq, self.ppp);
                 self.soft_poly(
                     &o_c,
                     Color32::from_black_alpha(46),
                     (0.0, 0.015 * u),
                     0.05 * u,
                 );
-                let inner = ellipse_contour(sq.shrink(0.035 * u));
+                let inner = ellipse_contour(sq.shrink(0.035 * u), self.ppp);
                 let (a, b) = (self.accent, hue_shift(self.accent, 40.0));
                 let angle = 40.0_f32.to_radians();
                 let dir = vec2(angle.cos(), angle.sin());
@@ -477,10 +484,10 @@ impl<'a> FramePainter<'a> {
                 let bar = self.colour.unwrap_or(rgb(0xECEEF1));
                 let r = 0.02 * u;
                 self.drop_shadow(o, r, 0.34);
-                self.fill(&[rrect(o, [r; 4])], rgb(0xFFFFFF));
+                self.fill(&[rrect(o, [r; 4], self.ppp)], rgb(0xFFFFFF));
                 let title = Rect::from_min_size(o.min, vec2(o.width(), 0.075 * u));
                 self.vgradient(
-                    &[rrect(title, [r, r, 0.0, 0.0])],
+                    &[rrect(title, [r, r, 0.0, 0.0], self.ppp)],
                     lighten(bar, 0.15),
                     darken(bar, 0.04),
                 );
@@ -493,7 +500,7 @@ impl<'a> FramePainter<'a> {
                 for (i, col) in [0xE5675F, 0xF1BE4F, 0x61C454].into_iter().enumerate() {
                     let cx = o.min.x + 0.038 * u + i as f32 * 0.038 * u;
                     let dot = Rect::from_center_size(pos2(cx, cy), vec2(0.026 * u, 0.026 * u));
-                    self.fill(&[ellipse_contour(dot)], rgb(col));
+                    self.fill(&[ellipse_contour(dot, self.ppp)], rgb(col));
                 }
                 let left = o.min.x + 0.165 * u;
                 let right = o.max.x - 0.035 * u;
@@ -543,7 +550,7 @@ impl<'a> FramePainter<'a> {
                     vec2(0.16 * u, 0.014 * u),
                 );
                 self.fill(
-                    &[rrect(notch, [0.0, 0.0, 0.007 * u, 0.007 * u])],
+                    &[rrect(notch, [0.0, 0.0, 0.007 * u, 0.007 * u], self.ppp)],
                     rgb(0x9A9EA6),
                 );
                 self.fill(
@@ -554,22 +561,26 @@ impl<'a> FramePainter<'a> {
                     Color32::from_white_alpha(150),
                 );
                 self.vgradient(
-                    &[rrect(lid, [0.035 * u, 0.035 * u, 0.008 * u, 0.008 * u])],
+                    &[rrect(
+                        lid,
+                        [0.035 * u, 0.035 * u, 0.008 * u, 0.008 * u],
+                        self.ppp,
+                    )],
                     lighten(body, 0.12),
                     darken(body, 0.2),
                 );
-                self.fill(&[rrect(c, [0.012 * u; 4])], rgb(0x0A0A0C));
+                self.fill(&[rrect(c, [0.012 * u; 4], self.ppp)], rgb(0x0A0A0C));
                 let cam = Rect::from_center_size(
                     pos2(o.center().x, o.min.y + 0.02 * u),
                     vec2(0.012 * u, 0.012 * u),
                 );
-                self.fill(&[ellipse_contour(cam)], rgb(0x3A3B42));
+                self.fill(&[ellipse_contour(cam, self.ppp)], rgb(0x3A3B42));
             }
             FrameKind::Phone => {
                 let body = self.colour.unwrap_or(rgb(0x1C1C1E));
                 let r = 0.12 * u;
                 self.drop_shadow(o, r, 0.4);
-                self.vgradient(&[rrect(o, [r; 4])], lighten(body, 0.1), body);
+                self.vgradient(&[rrect(o, [r; 4], self.ppp)], lighten(body, 0.1), body);
                 self.stroke_rect_in(o, r, Color32::from_white_alpha(34), self.hair(0.0));
                 let landscape = o.width() > o.height();
                 let (len, thick) = (0.12 * u, 0.01 * u);
@@ -589,7 +600,7 @@ impl<'a> FramePainter<'a> {
             FrameKind::FilmStrip => {
                 let film = self.colour.unwrap_or(rgb(0x111214));
                 self.drop_shadow(o, 0.01 * u, 0.32);
-                self.fill(&[rrect(o, [0.01 * u; 4])], film);
+                self.fill(&[rrect(o, [0.01 * u; 4], self.ppp)], film);
                 let hole = rgb(0xEDEBE6);
                 let (hw, hh) = (0.05 * u, 0.065 * u);
                 let usable = (o.width() - 0.06 * u).max(0.0);
@@ -625,7 +636,7 @@ impl<'a> FramePainter<'a> {
                 let r = 0.04 * u;
                 self.drop_shadow(o, r, 0.3);
                 self.vgradient(
-                    &[rrect(o, [r; 4])],
+                    &[rrect(o, [r; 4], self.ppp)],
                     lighten(plate, 0.08),
                     darken(plate, 0.1),
                 );
@@ -640,7 +651,7 @@ impl<'a> FramePainter<'a> {
                 let line = o.shrink(0.04 * u);
                 for (w, a) in [(0.085, 0.12), (0.055, 0.22), (0.032, 0.36), (0.016, 0.55)] {
                     self.stroke(
-                        &[rrect(line, [0.03 * u; 4])],
+                        &[rrect(line, [0.03 * u; 4], self.ppp)],
                         with_alpha(self.accent, a),
                         w * u,
                     );
@@ -659,9 +670,10 @@ impl<'a> FramePainter<'a> {
                 self.stroke(&[outline], Color32::from_black_alpha(14), self.hair(0.0));
             }
             FrameKind::Blob => {
-                let back = blob_outline(
+                let back = blob_outline_with_detail(
                     c.translate(vec2(0.05 * u, 0.05 * u)),
                     self.seed ^ 0x5bd1_e995,
+                    self.ppp,
                 );
                 let tint = self.colour.unwrap_or(self.accent);
                 self.fill(&[back], with_alpha(tint, 0.35));
@@ -690,7 +702,10 @@ impl<'a> FramePainter<'a> {
                     (0.0, 0.01 * u),
                     0.024 * u,
                 );
-                self.fill(&[rrect(o, [r; 4])], self.colour.unwrap_or(rgb(0xFFFFFF)));
+                self.fill(
+                    &[rrect(o, [r; 4], self.ppp)],
+                    self.colour.unwrap_or(rgb(0xFFFFFF)),
+                );
             }
             FrameKind::DoubleLine => {
                 let mat = self.colour.unwrap_or(rgb(0xFFFFFF));
@@ -774,12 +789,12 @@ impl<'a> FramePainter<'a> {
                 let inner = o.shrink(0.055 * u);
                 let w = (0.008 * u).max(1.5 / self.ppp);
                 self.stroke(
-                    &[rrect(outer, [0.03 * u; 4])],
+                    &[rrect(outer, [0.03 * u; 4], self.ppp)],
                     lighten(self.accent, 0.50),
                     w,
                 );
                 self.stroke(
-                    &[rrect(inner, [0.02 * u; 4])],
+                    &[rrect(inner, [0.02 * u; 4], self.ppp)],
                     lighten(self.accent, 0.78),
                     w * 0.75,
                 );
@@ -886,6 +901,11 @@ impl<'a> FramePainter<'a> {
         let u = self.u();
         let r = 0.02 * u;
         let pitch = (0.055 * u).max(1e-3);
+        let arc_steps = if r * self.ppp <= 20.0 {
+            10
+        } else {
+            super::ellipse_segment_count(r * self.ppp) / 2
+        };
         let mut out: Vec<Pt> = Vec::new();
         let sides = [
             (
@@ -920,8 +940,8 @@ impl<'a> FramePainter<'a> {
             out.push((start.x, start.y));
             for i in 0..n {
                 let centre = start + along * (2.0 * r + step * (i as f32 + 0.5));
-                for k in 0..=10 {
-                    let a = std::f32::consts::PI * k as f32 / 10.0;
+                for k in 0..=arc_steps {
+                    let a = std::f32::consts::PI * k as f32 / arc_steps as f32;
                     let p = centre - along * (r * a.cos()) + inward * (r * a.sin());
                     out.push((p.x, p.y));
                 }

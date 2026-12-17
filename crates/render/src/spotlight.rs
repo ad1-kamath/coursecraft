@@ -16,7 +16,7 @@ use coursecraft_logic::{HoleOutline, SpotlightHoleSample, SpotlightSample};
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Pos2, pos2};
 
-use crate::shape_geometry::{Pt, shape_contours_adjusted};
+use crate::shape_geometry::{Pt, shape_contours_with_detail};
 
 /// Holes beyond this many (counting only holes with a weight) are left out,
 /// so a hostile file stays bounded.
@@ -54,6 +54,12 @@ fn finite(v: f32) -> bool {
 /// moved by the offset. Empty when any number is unusable.
 #[must_use]
 pub fn hole_contours(hole: &SpotlightHoleSample) -> Vec<Vec<Pt>> {
+    hole_contours_with_detail(hole, 1.0)
+}
+
+/// Hole contours in slide space at the given physical pixels per slide unit.
+#[must_use]
+pub fn hole_contours_with_detail(hole: &SpotlightHoleSample, pixels_per_unit: f32) -> Vec<Vec<Pt>> {
     let f = hole.frame;
     if ![f.x, f.y, f.w, f.h].into_iter().all(finite) || f.w <= 0.0 || f.h <= 0.0 {
         return Vec::new();
@@ -78,25 +84,31 @@ pub fn hole_contours(hole: &SpotlightHoleSample) -> Vec<Vec<Pt>> {
     let (sin, cos) = turn.to_radians().sin_cos();
     let (cx, cy) = (f.w / 2.0, f.h / 2.0);
     let (centre_x, centre_y) = (f.x + cx, f.y + cy);
-    let contours: Vec<Vec<Pt>> = shape_contours_adjusted(kind, f.w, f.h, adjust)
-        .into_iter()
-        .map(|contour| {
-            contour
-                .into_iter()
-                .map(|(x, y)| {
-                    let (dx, dy) = ((x - cx) * sx, (y - cy) * sy);
-                    let (mut dx, mut dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
-                    if flip_h {
-                        dx = -dx;
-                    }
-                    if flip_v {
-                        dy = -dy;
-                    }
-                    (centre_x + dx + ox, centre_y + dy + oy)
-                })
-                .collect()
-        })
-        .collect();
+    let contours: Vec<Vec<Pt>> = shape_contours_with_detail(
+        kind,
+        f.w,
+        f.h,
+        adjust,
+        pixels_per_unit * sx.abs().max(sy.abs()),
+    )
+    .into_iter()
+    .map(|contour| {
+        contour
+            .into_iter()
+            .map(|(x, y)| {
+                let (dx, dy) = ((x - cx) * sx, (y - cy) * sy);
+                let (mut dx, mut dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+                if flip_h {
+                    dx = -dx;
+                }
+                if flip_v {
+                    dy = -dy;
+                }
+                (centre_x + dx + ox, centre_y + dy + oy)
+            })
+            .collect()
+    })
+    .collect();
     let all_finite = contours
         .iter()
         .flatten()
@@ -108,7 +120,13 @@ pub fn hole_contours(hole: &SpotlightHoleSample) -> Vec<Vec<Pt>> {
 /// area), for outlining it; see [`hole_contours`].
 #[must_use]
 pub fn hole_contour(hole: &SpotlightHoleSample) -> Vec<Pt> {
-    hole_contours(hole)
+    hole_contour_with_detail(hole, 1.0)
+}
+
+/// Outer hole contour at the given physical pixels per slide unit.
+#[must_use]
+pub fn hole_contour_with_detail(hole: &SpotlightHoleSample, pixels_per_unit: f32) -> Vec<Pt> {
+    hole_contours_with_detail(hole, pixels_per_unit)
         .into_iter()
         .map(|c| (area(&c).abs(), c))
         .fold(None::<(f32, Vec<Pt>)>, |best, (a, c)| match best {
@@ -308,7 +326,7 @@ pub fn veil_build(
             0.0
         },
     };
-    let polys = hole_polys(sample, slide);
+    let polys = hole_polys(sample, slide, pixels_per_unit);
     if let Some((mesh, slabs)) = sweep(&polys, slide, style) {
         return (
             mesh,
@@ -360,7 +378,7 @@ pub fn veil_build(
 /// The contours of the first [`MAX_HOLES`] holes that have a weight and an
 /// outline. A hole at its cover scale is the slide grown by 1 px, so no edge
 /// ties with the slide's own.
-fn hole_polys(sample: &SpotlightSample, slide: egui::Rect) -> Vec<Poly> {
+fn hole_polys(sample: &SpotlightSample, slide: egui::Rect, pixels_per_unit: f32) -> Vec<Poly> {
     let mut polys = Vec::new();
     for hole in &sample.holes {
         if polys.len() >= MAX_HOLES {
@@ -377,7 +395,7 @@ fn hole_polys(sample: &SpotlightSample, slide: egui::Rect) -> Vec<Poly> {
         let contours = if covers_slide(hole, slide) {
             vec![rect_contour(slide.expand(1.0))]
         } else {
-            hole_contours(hole)
+            hole_contours_with_detail(hole, pixels_per_unit)
         };
         if contours.iter().any(|c| c.len() >= 3) {
             polys.push((contours, weight));

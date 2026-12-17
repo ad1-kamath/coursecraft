@@ -15,9 +15,64 @@ use coursecraft_course::{ShapeKind, adjust_spec, clamp_adjust};
 /// A point in frame units.
 pub type Pt = (f32, f32);
 
-/// Segments used for a full circle. Cheap because this only runs for shapes on
-/// screen, and smooth enough at the sizes the editor and player draw.
-const CIRCLE_SEGMENTS: usize = 32;
+pub(crate) const MIN_CIRCLE_SEGMENTS: usize = 32;
+pub(crate) const MAX_CIRCLE_SEGMENTS: usize = 256;
+pub(crate) const CURVE_FLAT_TOLERANCE_PX: f64 = 0.25;
+
+/// Segments for a full ellipse, using its larger radius in physical pixels.
+#[must_use]
+pub fn ellipse_segment_count(radius_px: f32) -> usize {
+    let radius = f64::from(radius_px);
+    if !radius.is_finite() || radius <= CURVE_FLAT_TOLERANCE_PX {
+        return MIN_CIRCLE_SEGMENTS;
+    }
+    let cos_half = (1.0 - CURVE_FLAT_TOLERANCE_PX / radius).clamp(-1.0, 1.0);
+    let exact = (std::f64::consts::PI / cos_half.acos()).ceil() as usize;
+    [
+        MIN_CIRCLE_SEGMENTS,
+        48,
+        64,
+        96,
+        128,
+        160,
+        192,
+        MAX_CIRCLE_SEGMENTS,
+    ]
+    .into_iter()
+    .find(|&steps| steps >= exact)
+    .unwrap_or(MAX_CIRCLE_SEGMENTS)
+}
+
+fn curve_scale(pixels_per_unit: f32) -> f32 {
+    if pixels_per_unit.is_finite() && pixels_per_unit > 0.0 {
+        pixels_per_unit.min(16.0)
+    } else {
+        1.0
+    }
+}
+
+fn bezier_segment_count(
+    a: Pt,
+    control: Pt,
+    b: Pt,
+    pixels_per_unit: f32,
+    min_steps: usize,
+    max_steps: usize,
+) -> usize {
+    let x = f64::from(a.0) - 2.0 * f64::from(control.0) + f64::from(b.0);
+    let y = f64::from(a.1) - 2.0 * f64::from(control.1) + f64::from(b.1);
+    let exact = (x.hypot(y) * f64::from(pixels_per_unit) / (8.0 * CURVE_FLAT_TOLERANCE_PX))
+        .sqrt()
+        .ceil() as usize;
+    if exact <= min_steps {
+        return min_steps;
+    }
+    [4, 8, 12, 16, 24, 32, 48, 64]
+        .into_iter()
+        .find(|&steps| steps >= exact)
+        .unwrap_or(max_steps)
+        .min(max_steps)
+}
 
 fn finite(value: f32) -> bool {
     value.is_finite()
@@ -101,13 +156,25 @@ pub fn scale(points: &[Pt], sx: f32, sy: f32) -> Vec<Pt> {
     map_points(points, |(x, y)| (x * sx, y * sy))
 }
 
-/// A circular or elliptical arc, flattened at a fixed angle step.
+/// A circular or elliptical arc flattened at one pixel per frame unit.
 ///
-/// A full turn returns exactly [`CIRCLE_SEGMENTS`] points without repeating the
-/// first; a partial arc includes both endpoints and enough intermediate points
-/// for the requested sweep.
+/// A full turn omits the repeated first point. A partial arc includes both endpoints.
 #[must_use]
 pub fn arc(cx: f32, cy: f32, rx: f32, ry: f32, start: f32, end: f32) -> Vec<Pt> {
+    arc_with_detail(cx, cy, rx, ry, start, end, 1.0)
+}
+
+/// Flatten an arc at the given physical pixels per frame unit.
+#[must_use]
+pub fn arc_with_detail(
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    start: f32,
+    end: f32,
+    pixels_per_unit: f32,
+) -> Vec<Pt> {
     if !(finite(cx) && finite(cy) && finite(rx) && finite(ry) && finite(start) && finite(end))
         || rx <= 0.0
         || ry <= 0.0
@@ -119,8 +186,15 @@ pub fn arc(cx: f32, cy: f32, rx: f32, ry: f32, start: f32, end: f32) -> Vec<Pt> 
         return vec![(cx + rx * start.cos(), cy + ry * start.sin())];
     }
     let full = (sweep.abs() - TAU).abs() < 1e-4;
-    let steps = ((sweep.abs() / (TAU / CIRCLE_SEGMENTS as f32)).ceil() as usize).clamp(1, 256);
-    let count = if full { steps } else { steps.saturating_add(1) };
+    let radius_px = (f64::from(rx.max(ry)) * f64::from(curve_scale(pixels_per_unit)))
+        .min(f64::from(f32::MAX)) as f32;
+    let segments = ellipse_segment_count(radius_px);
+    let steps = if full {
+        segments
+    } else {
+        ((sweep.abs() / (TAU / segments as f32)).ceil() as usize).clamp(1, MAX_CIRCLE_SEGMENTS)
+    };
+    let count = if full { steps } else { steps + 1 };
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let t = i as f32 / steps as f32;
@@ -208,8 +282,8 @@ pub fn stroke_polyline(points: &[Pt], thickness: f32) -> Vec<Pt> {
     left
 }
 
-fn bezier2(a: Pt, control: Pt, b: Pt, steps: usize) -> Vec<Pt> {
-    let steps = steps.max(1);
+fn bezier2(a: Pt, control: Pt, b: Pt, min_steps: usize, ppu: f32) -> Vec<Pt> {
+    let steps = bezier_segment_count(a, control, b, ppu, min_steps, 64);
     (0..=steps)
         .map(|i| {
             let t = i as f32 / steps as f32;
@@ -229,6 +303,7 @@ fn push_corner(
     snip: &[usize],
     round: &[usize],
     radius: f32,
+    ppu: f32,
 ) {
     let n = points.len();
     if n < 3 {
@@ -262,7 +337,7 @@ fn push_corner(
         let cut = (radius.max(0.0)).min(len_in * 0.5).min(len_out * 0.5);
         let a = sub(p, mul(v_in, cut));
         let b = add(p, mul(v_out, cut));
-        out.extend(bezier2(a, p, b, 12));
+        out.extend(bezier2(a, p, b, 12, ppu));
     } else {
         out.push(p);
     }
@@ -271,17 +346,21 @@ fn push_corner(
 /// A polygon with the listed corners rounded by `radius`.
 #[must_use]
 pub fn rounded_polygon(points: &[Pt], radius: f32) -> Vec<Pt> {
-    let all: Vec<usize> = (0..points.len()).collect();
-    rounded_polygon_masked(points, &all, radius)
+    rounded_polygon_with_detail(points, radius, 1.0)
 }
 
-fn rounded_polygon_masked(points: &[Pt], round: &[usize], radius: f32) -> Vec<Pt> {
+fn rounded_polygon_with_detail(points: &[Pt], radius: f32, ppu: f32) -> Vec<Pt> {
+    let all: Vec<usize> = (0..points.len()).collect();
+    rounded_polygon_masked(points, &all, radius, ppu)
+}
+
+fn rounded_polygon_masked(points: &[Pt], round: &[usize], radius: f32, ppu: f32) -> Vec<Pt> {
     if points.len() < 3 || !finite(radius) || radius <= 0.0 {
         return points.to_vec();
     }
     let mut out = Vec::with_capacity(points.len() * 3);
     for i in 0..points.len() {
-        push_corner(&mut out, i, points, &[], round, radius);
+        push_corner(&mut out, i, points, &[], round, radius, ppu);
     }
     out
 }
@@ -289,7 +368,7 @@ fn rounded_polygon_masked(points: &[Pt], round: &[usize], radius: f32) -> Vec<Pt
 fn snip_polygon(points: &[Pt], snip: &[usize], cut_size: f32) -> Vec<Pt> {
     let mut out = Vec::with_capacity(points.len() + snip.len());
     for i in 0..points.len() {
-        push_corner(&mut out, i, points, snip, &[], cut_size);
+        push_corner(&mut out, i, points, snip, &[], cut_size, 1.0);
     }
     out
 }
@@ -306,16 +385,16 @@ fn rect_at(x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<Pt> {
     vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 }
 
-fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> Vec<Pt> {
-    arc(cx, cy, rx, ry, 0.0, TAU)
+fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32, ppu: f32) -> Vec<Pt> {
+    arc_with_detail(cx, cy, rx, ry, 0.0, TAU, ppu)
 }
 
-fn ellipse_from_top(cx: f32, cy: f32, rx: f32, ry: f32) -> Vec<Pt> {
-    arc(cx, cy, rx, ry, -TAU * 0.25, TAU * 0.75)
+fn ellipse_from_top(cx: f32, cy: f32, rx: f32, ry: f32, ppu: f32) -> Vec<Pt> {
+    arc_with_detail(cx, cy, rx, ry, -TAU * 0.25, TAU * 0.75, ppu)
 }
 
-fn ellipse_in_frame(w: f32, h: f32) -> Vec<Pt> {
-    ellipse(w * 0.5, h * 0.5, w * 0.5, h * 0.5)
+fn ellipse_in_frame(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
+    ellipse(w * 0.5, h * 0.5, w * 0.5, h * 0.5, ppu)
 }
 
 fn regular_in_frame(n: usize, w: f32, h: f32) -> Vec<Pt> {
@@ -389,23 +468,33 @@ fn plus_polygon(cx: f32, cy: f32, arm: f32, half: f32, angle: f32) -> Vec<Pt> {
 }
 
 /// A band along an elliptical arc, from `start` to `end`, `thickness` wide.
-fn arc_band(cx: f32, cy: f32, rx: f32, ry: f32, start: f32, end: f32, thickness: f32) -> Vec<Pt> {
+#[allow(clippy::too_many_arguments)]
+fn arc_band(
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    start: f32,
+    end: f32,
+    thickness: f32,
+    ppu: f32,
+) -> Vec<Pt> {
     let thin = thickness.max(0.0).min(rx * 0.8).min(ry * 0.8);
     if thin <= 0.0 || rx <= 0.0 || ry <= 0.0 {
         return Vec::new();
     }
     let inner_rx = (rx - thin).max(rx * 0.05);
     let inner_ry = (ry - thin).max(ry * 0.05);
-    let mut out = arc(cx, cy, rx, ry, start, end);
-    out.extend(arc(cx, cy, inner_rx, inner_ry, end, start));
+    let mut out = arc_with_detail(cx, cy, rx, ry, start, end, ppu);
+    out.extend(arc_with_detail(cx, cy, inner_rx, inner_ry, end, start, ppu));
     out
 }
 
-fn ring_contours(cx: f32, cy: f32, rx: f32, ry: f32, inner: f32) -> Vec<Vec<Pt>> {
+fn ring_contours(cx: f32, cy: f32, rx: f32, ry: f32, inner: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let ratio = inner.clamp(0.05, 0.95);
     vec![
-        ellipse(cx, cy, rx, ry),
-        ellipse(cx, cy, rx * ratio, ry * ratio),
+        ellipse(cx, cy, rx, ry, ppu),
+        ellipse(cx, cy, rx * ratio, ry * ratio, ppu),
     ]
 }
 
@@ -435,9 +524,15 @@ fn shrink_polygon(points: &[Pt], amount: f32) -> Vec<Pt> {
     })
 }
 
-fn wavy_document(w: f32, h: f32) -> Vec<Pt> {
+fn wavy_document(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let mut out = vec![(0.0, 0.0), (w, 0.0), (w, h * 0.82)];
-    let mut first = bezier2((w, h * 0.82), (w * 0.75, h * 1.02), (w * 0.5, h * 0.92), 12);
+    let mut first = bezier2(
+        (w, h * 0.82),
+        (w * 0.75, h * 1.02),
+        (w * 0.5, h * 0.92),
+        12,
+        ppu,
+    );
     if !first.is_empty() {
         first.remove(0);
     }
@@ -447,6 +542,7 @@ fn wavy_document(w: f32, h: f32) -> Vec<Pt> {
         (w * 0.25, h * 0.82),
         (0.0, h * 0.9),
         12,
+        ppu,
     );
     if !second.is_empty() {
         second.remove(0);
@@ -456,8 +552,16 @@ fn wavy_document(w: f32, h: f32) -> Vec<Pt> {
     out
 }
 
-fn wave_edge(x0: f32, x1: f32, y: f32, amplitude: f32, cycles: f32, invert: bool) -> Vec<Pt> {
-    let steps = 48usize;
+fn wave_edge(
+    x0: f32,
+    x1: f32,
+    y: f32,
+    amplitude: f32,
+    cycles: f32,
+    invert: bool,
+    ppu: f32,
+) -> Vec<Pt> {
+    let steps = ellipse_segment_count((x1 - x0).abs().max(amplitude.abs()) * 0.5 * ppu).max(48);
     (0..=steps)
         .map(|i| {
             let t = i as f32 / steps as f32;
@@ -470,11 +574,11 @@ fn wave_edge(x0: f32, x1: f32, y: f32, amplitude: f32, cycles: f32, invert: bool
 
 /// A solid flag about 75% of the frame tall. The top and bottom edges carry
 /// the same sine wave, so the body keeps a constant height.
-fn solid_wave(w: f32, h: f32, cycles: f32) -> Vec<Pt> {
+fn solid_wave(w: f32, h: f32, cycles: f32, ppu: f32) -> Vec<Pt> {
     let half = h * 0.375;
     let amplitude = h * 0.08;
     let mid = h * 0.5;
-    let steps = 64usize;
+    let steps = ellipse_segment_count(w.max(h) * 0.5 * ppu).max(64);
     let mut out = Vec::with_capacity(steps * 2 + 2);
     for i in 0..=steps {
         let t = i as f32 / steps as f32;
@@ -489,16 +593,16 @@ fn solid_wave(w: f32, h: f32, cycles: f32) -> Vec<Pt> {
     out
 }
 
-fn punched_tape(w: f32, h: f32) -> Vec<Pt> {
+fn punched_tape(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let amp = h * 0.08;
-    let mut out = wave_edge(0.0, w, h * 0.12, amp, 2.0, false);
+    let mut out = wave_edge(0.0, w, h * 0.12, amp, 2.0, false, ppu);
     out.push((w, h * 0.88));
-    let bottom = wave_edge(0.0, w, h * 0.88, amp, 2.0, true);
+    let bottom = wave_edge(0.0, w, h * 0.88, amp, 2.0, true, ppu);
     out.extend(bottom.into_iter().rev().skip(1));
     out
 }
 
-fn stored_data(w: f32, h: f32) -> Vec<Pt> {
+fn stored_data(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let d = detail(w, h);
     let cap = (d * 0.18).min(w * 0.25).max(0.01);
     let bow = (d * 0.18).min(w * 0.3).max(0.01);
@@ -506,10 +610,26 @@ fn stored_data(w: f32, h: f32) -> Vec<Pt> {
     let pi = std::f32::consts::PI;
     // Round on the left: a half ellipse from top to bottom via the left edge.
     let mut out = vec![(cap, 0.0)];
-    out.extend(arc(cap, cy, cap, h * 0.5, -pi * 0.5, -pi * 1.5));
+    out.extend(arc_with_detail(
+        cap,
+        cy,
+        cap,
+        h * 0.5,
+        -pi * 0.5,
+        -pi * 1.5,
+        ppu,
+    ));
     out.push((w, h));
     // The right edge bows inward, towards the left.
-    out.extend(arc(w, cy, bow, h * 0.5, pi * 0.5, pi * 1.5));
+    out.extend(arc_with_detail(
+        w,
+        cy,
+        bow,
+        h * 0.5,
+        pi * 0.5,
+        pi * 1.5,
+        ppu,
+    ));
     out
 }
 
@@ -543,15 +663,10 @@ fn outer_circle_hit(a: (f32, f32, f32), b: (f32, f32, f32), center: Pt) -> Pt {
     (ax + dir.0 * ar, ay + dir.1 * ar)
 }
 
-fn arc_mid_distance(points: &[Pt], center: Pt) -> f32 {
-    let mid = points.get(points.len() / 2).copied().unwrap_or(center);
-    distance(mid, center)
-}
-
 /// The cloud body: seven overlapping circles whose outer arcs meet in sharp
-/// inward creases. Built in unit space so the bumps stay round when the frame
-/// is not square.
-fn cloud_body(w: f32, h: f32) -> Vec<Pt> {
+/// inward creases. Intersections are found in unit space, then the lobes are
+/// sampled in frame units.
+fn cloud_body(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     const CIRCLES: [(f32, f32, f32); 7] = [
         (0.24, 0.40, 0.18),
         (0.45, 0.25, 0.21),
@@ -593,35 +708,25 @@ fn cloud_body(w: f32, h: f32) -> Vec<Pt> {
         } else {
             sweep + TAU
         };
-        let forward = arc(cx, cy, r, r, a0, a0 + sweep);
-        let backward = arc(cx, cy, r, r, a0, a0 + other);
-        let chosen = if arc_mid_distance(&forward, center) >= arc_mid_distance(&backward, center) {
-            forward
-        } else {
-            backward
+        let mid_distance = |turn: f32| {
+            let (sin, cos) = (a0 + turn * 0.5).sin_cos();
+            distance((cx + r * cos, cy + r * sin), center)
         };
-        for &point in &chosen {
-            if out
-                .last()
-                .is_none_or(|last: &Pt| distance(*last, point) > 1e-6)
-            {
-                out.push(point);
-            }
-        }
+        let turn = if mid_distance(sweep) >= mid_distance(other) {
+            sweep
+        } else {
+            other
+        };
+        let lobe = arc_with_detail(cx * w, cy * h, r * w, r * h, a0, a0 + turn, ppu);
+        // The next lobe starts at this lobe's endpoint.
+        let count = lobe.len().saturating_sub(1);
+        out.extend(lobe.into_iter().take(count));
     }
-    if out.len() > 2
-        && out
-            .first()
-            .zip(out.last())
-            .is_some_and(|(&first, &last)| distance(first, last) < 1e-4)
-    {
-        out.pop();
-    }
-    map_points(&out, |(x, y)| (x * w, y * h))
+    out
 }
 
-fn heart(w: f32, h: f32) -> Vec<Pt> {
-    let steps = 72usize;
+fn heart(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
+    let steps = ellipse_segment_count(w.max(h) * ppu).max(72);
     let mut points = Vec::with_capacity(steps);
     let mut min_x = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
@@ -656,15 +761,23 @@ fn lightning_bolt(w: f32, h: f32) -> Vec<Pt> {
     map_points(&base, |(x, y)| (x * w, y * h))
 }
 
-fn moon(w: f32, h: f32) -> Vec<Pt> {
+fn moon(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let cx = w * 0.5;
     let cy = h * 0.5;
     let rx = w * 0.5;
     let ry = h * 0.5;
-    let mut out = arc(cx, cy, rx, ry, TAU * 0.25, TAU * 0.75);
+    let mut out = arc_with_detail(cx, cy, rx, ry, TAU * 0.25, TAU * 0.75, ppu);
     let r2x = rx * 0.95;
     let r2y = ry * 0.95;
-    out.extend(arc(cx + rx * 0.45, cy, r2x, r2y, -TAU * 0.25, -TAU * 0.75));
+    out.extend(arc_with_detail(
+        cx + rx * 0.45,
+        cy,
+        r2x,
+        r2y,
+        -TAU * 0.25,
+        -TAU * 0.75,
+        ppu,
+    ));
     out
 }
 
@@ -707,35 +820,54 @@ fn ribbon(w: f32, h: f32, up: bool) -> Vec<Vec<Pt>> {
     }
 }
 
-fn curved_ribbon(w: f32, h: f32, up: bool) -> Vec<Vec<Pt>> {
+fn curved_ribbon(w: f32, h: f32, up: bool, ppu: f32) -> Vec<Vec<Pt>> {
     // Bend the straight ribbon along a shallow sine arc, keeping the whole
     // shape inside the frame.
     let sign = if up { 1.0 } else { -1.0 };
     let amplitude = h * 0.15;
     let pi = std::f32::consts::PI;
+    let span_steps = ellipse_segment_count(w.max(h) * 0.5 * ppu) / 2;
     ribbon(w, h, up)
         .into_iter()
         .map(|contour| {
-            map_points(&contour, |(x, y)| {
-                let bend = (pi * x / w).sin() * amplitude * sign;
-                (x, h * 0.5 + (y - h * 0.5) * 0.8 + bend)
-            })
+            let mut bent = Vec::new();
+            for (i, &(x0, y0)) in contour.iter().enumerate() {
+                let (x1, y1) = contour[(i + 1) % contour.len()];
+                let steps = (((x1 - x0).abs() / w) * span_steps as f32).ceil() as usize;
+                let steps = steps.clamp(1, span_steps);
+                for step in 0..steps {
+                    let t = step as f32 / steps as f32;
+                    let x = x0 + (x1 - x0) * t;
+                    let y = y0 + (y1 - y0) * t;
+                    let bend = (pi * x / w).sin() * amplitude * sign;
+                    bent.push((x, h * 0.5 + (y - h * 0.5) * 0.8 + bend));
+                }
+            }
+            bent
         })
         .collect()
 }
 
-fn scroll_vertical(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn scroll_vertical(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let body = rect_at(w * 0.16, h * 0.18, w * 0.84, h * 0.82);
     let roll = |y0: f32, y1: f32| {
-        rounded_polygon(&rect_at(w * 0.06, y0, w * 0.94, y1), detail(w, h) * 0.08)
+        rounded_polygon_with_detail(
+            &rect_at(w * 0.06, y0, w * 0.94, y1),
+            detail(w, h) * 0.08,
+            ppu,
+        )
     };
     vec![body, roll(0.0, h * 0.16), roll(h * 0.84, h)]
 }
 
-fn scroll_horizontal(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn scroll_horizontal(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let body = rect_at(w * 0.18, h * 0.16, w * 0.82, h * 0.84);
     let roll = |x0: f32, x1: f32| {
-        rounded_polygon(&rect_at(x0, h * 0.06, x1, h * 0.94), detail(w, h) * 0.08)
+        rounded_polygon_with_detail(
+            &rect_at(x0, h * 0.06, x1, h * 0.94),
+            detail(w, h) * 0.08,
+            ppu,
+        )
     };
     vec![body, roll(0.0, w * 0.16), roll(w * 0.84, w)]
 }
@@ -1319,8 +1451,8 @@ fn arrow_bent_up(w: f32, h: f32) -> Vec<Pt> {
     ]
 }
 
-fn sample_quad(p0: Pt, p1: Pt, p2: Pt) -> Vec<Pt> {
-    bezier2(p0, p1, p2, 20)
+fn sample_quad(p0: Pt, p1: Pt, p2: Pt, ppu: f32) -> Vec<Pt> {
+    bezier2(p0, p1, p2, 20, ppu)
 }
 
 fn tapered_arrow(centerline: &[Pt], thickness: f32, head_half: f32, head_len: f32) -> Vec<Pt> {
@@ -1381,26 +1513,26 @@ fn tapered_arrow(centerline: &[Pt], thickness: f32, head_half: f32, head_len: f3
     out
 }
 
-fn curved_arrow(w: f32, h: f32, kind: ShapeKind) -> Vec<Pt> {
+fn curved_arrow(w: f32, h: f32, kind: ShapeKind, ppu: f32) -> Vec<Pt> {
     let d = w.min(h);
     let thickness = d * 0.18;
     let head_half = d * 0.3;
     let head_len = d * 0.3;
     let (centerline, _direction) = match kind {
         ShapeKind::ArrowCurvedRight => (
-            sample_quad((0.0, h * 0.6), (w * 0.5, h * 0.75), (w, h * 0.45)),
+            sample_quad((0.0, h * 0.6), (w * 0.5, h * 0.75), (w, h * 0.45), ppu),
             ArrowDirection::Right,
         ),
         ShapeKind::ArrowCurvedLeft => (
-            sample_quad((w, h * 0.6), (w * 0.5, h * 0.75), (0.0, h * 0.45)),
+            sample_quad((w, h * 0.6), (w * 0.5, h * 0.75), (0.0, h * 0.45), ppu),
             ArrowDirection::Left,
         ),
         ShapeKind::ArrowCurvedUp => (
-            sample_quad((w * 0.3, h), (w * 0.5, h * 0.55), (w * 0.55, 0.0)),
+            sample_quad((w * 0.3, h), (w * 0.5, h * 0.55), (w * 0.55, 0.0), ppu),
             ArrowDirection::Up,
         ),
         _ => (
-            sample_quad((w * 0.3, 0.0), (w * 0.5, h * 0.45), (w * 0.55, h)),
+            sample_quad((w * 0.3, 0.0), (w * 0.5, h * 0.45), (w * 0.55, h), ppu),
             ArrowDirection::Down,
         ),
     };
@@ -1475,12 +1607,12 @@ fn chevron(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
     ]
 }
 
-fn circular_arrow(w: f32, h: f32) -> Vec<Pt> {
+fn circular_arrow(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let d = w.min(h);
     let cx = w * 0.5;
     let cy = h * 0.5;
     let radius = d * 0.34;
-    let centerline = arc(cx, cy, radius, radius, -TAU * 0.17, TAU * 0.66);
+    let centerline = arc_with_detail(cx, cy, radius, radius, -TAU * 0.17, TAU * 0.66, ppu);
     tapered_arrow(&centerline, d * 0.18, d * 0.32, d * 0.32)
 }
 
@@ -1529,21 +1661,29 @@ fn line_arrow_vertical(w: f32, h: f32, both: bool) -> Vec<Pt> {
     map_points(&source, |(x, y)| (y, h - x))
 }
 
-fn pie(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
+fn pie(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     let start = value(adjust, 0, 0.0);
     let end = value(adjust, 1, TAU * 0.75);
     let mut out = vec![(w * 0.5, h * 0.5)];
-    out.extend(arc(w * 0.5, h * 0.5, w * 0.5, h * 0.5, start, end));
+    out.extend(arc_with_detail(
+        w * 0.5,
+        h * 0.5,
+        w * 0.5,
+        h * 0.5,
+        start,
+        end,
+        ppu,
+    ));
     out
 }
 
-fn chord(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
+fn chord(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     let start = value(adjust, 0, 0.0);
     let end = value(adjust, 1, TAU * 0.75);
-    arc(w * 0.5, h * 0.5, w * 0.5, h * 0.5, start, end)
+    arc_with_detail(w * 0.5, h * 0.5, w * 0.5, h * 0.5, start, end, ppu)
 }
 
-fn teardrop(w: f32, h: f32) -> Vec<Pt> {
+fn teardrop(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     // A round body whose upper-right quarter is stretched into a point at the
     // frame's top-right corner.
     let r = detail(w, h) * 0.45;
@@ -1553,17 +1693,17 @@ fn teardrop(w: f32, h: f32) -> Vec<Pt> {
     let right = (cx + r, cy);
     let top = (cx, cy - r);
     let mut out = vec![tip];
-    let mut right_curve = bezier2(tip, (w * 0.98, cy * 0.55), right, 12);
+    let mut right_curve = bezier2(tip, (w * 0.98, cy * 0.55), right, 12, ppu);
     if !right_curve.is_empty() {
         right_curve.remove(0);
     }
     out.extend(right_curve);
-    let mut body = arc(cx, cy, r, r, 0.0, TAU * 0.75);
+    let mut body = arc_with_detail(cx, cy, r, r, 0.0, TAU * 0.75, ppu);
     if !body.is_empty() {
         body.remove(0);
     }
     out.extend(body);
-    let mut top_curve = bezier2(top, (cx + r * 0.7, 0.0), tip, 12);
+    let mut top_curve = bezier2(top, (cx + r * 0.7, 0.0), tip, 12, ppu);
     if !top_curve.is_empty() {
         top_curve.remove(0);
     }
@@ -1610,33 +1750,34 @@ fn corner_shape(w: f32, h: f32) -> Vec<Pt> {
     ]
 }
 
-fn plaque(w: f32, h: f32) -> Vec<Pt> {
+fn plaque(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     // Concave corners: quarter circles centred on the frame corners, so the
     // material is cut back into the shape rather than snip-cut out of it.
     let r = (detail(w, h) * 0.18).min(w * 0.45).min(h * 0.45);
     let pi = std::f32::consts::PI;
     let mut out = vec![(r, 0.0)];
-    out.extend(arc(w, 0.0, r, r, pi, pi * 0.5));
-    out.extend(arc(w, h, r, r, -pi * 0.5, -pi));
-    out.extend(arc(0.0, h, r, r, 0.0, -pi * 0.5));
-    out.extend(arc(0.0, 0.0, r, r, pi * 0.5, 0.0));
+    out.extend(arc_with_detail(w, 0.0, r, r, pi, pi * 0.5, ppu));
+    out.extend(arc_with_detail(w, h, r, r, -pi * 0.5, -pi, ppu));
+    out.extend(arc_with_detail(0.0, h, r, r, 0.0, -pi * 0.5, ppu));
+    out.extend(arc_with_detail(0.0, 0.0, r, r, pi * 0.5, 0.0, ppu));
     out
 }
 
-fn can(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
+fn can(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
     let ry = (h * value(adjust, 0, 0.12)).min(w * 0.4).max(0.01);
     let gap = detail(w, h) * 0.04;
-    let top = ellipse(w * 0.5, ry, w * 0.5, ry);
+    let top = ellipse(w * 0.5, ry, w * 0.5, ry, ppu);
     let cy_bottom = h - ry;
     let body_top = (ry * 2.0 + gap).min(cy_bottom);
     let mut body = vec![(0.0, body_top), (w, body_top)];
-    body.extend(arc(
+    body.extend(arc_with_detail(
         w * 0.5,
         cy_bottom,
         w * 0.5,
         ry,
         0.0,
         std::f32::consts::PI,
+        ppu,
     ));
     vec![top, body]
 }
@@ -1674,12 +1815,12 @@ fn folded_corner(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
     vec![page, triangle]
 }
 
-fn smiley(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn smiley(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
-    let mut contours = vec![ellipse_in_frame(w, h)];
+    let mut contours = vec![ellipse_in_frame(w, h, ppu)];
     let eye = (d * 0.075).max(0.01);
-    contours.push(ellipse(w * 0.34, h * 0.36, eye, eye));
-    contours.push(ellipse(w * 0.66, h * 0.36, eye, eye));
+    contours.push(ellipse(w * 0.34, h * 0.36, eye, eye, ppu));
+    contours.push(ellipse(w * 0.66, h * 0.36, eye, eye, ppu));
     // A smile low on the face: the lower arc of a circle, opening upward.
     contours.push(arc_band(
         w * 0.5,
@@ -1689,16 +1830,17 @@ fn smiley(w: f32, h: f32) -> Vec<Vec<Pt>> {
         std::f32::consts::PI * 0.18,
         std::f32::consts::PI * 0.82,
         (d * 0.09).max(0.01),
+        ppu,
     ));
     contours
 }
 
-fn sun(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn sun(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let cx = w * 0.5;
     let cy = h * 0.5;
     let body_x = w * 0.26;
     let body_y = h * 0.26;
-    let mut contours = vec![ellipse(cx, cy, body_x, body_y)];
+    let mut contours = vec![ellipse(cx, cy, body_x, body_y, ppu)];
     let rays = 8usize;
     let inner = 0.36;
     let outer = 0.5;
@@ -1719,7 +1861,7 @@ fn sun(w: f32, h: f32) -> Vec<Vec<Pt>> {
     contours
 }
 
-fn arc_shape(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
+fn arc_shape(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     // The top-right quarter of the frame's ellipse, drawn as a band.
     arc_band(
         w * 0.5,
@@ -1729,10 +1871,11 @@ fn arc_shape(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
         value(adjust, 0, -std::f32::consts::PI * 0.5),
         value(adjust, 1, 0.0),
         (detail(w, h) * 0.12).max(0.01),
+        ppu,
     )
 }
 
-fn block_arc(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
+fn block_arc(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     let d = detail(w, h);
     let cx = w * 0.5;
     let cy = h * 0.55;
@@ -1746,8 +1889,8 @@ fn block_arc(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
     let inner_ry = (ry - thickness).max(ry * 0.05);
     let start = value(adjust, 1, std::f32::consts::PI);
     let end = value(adjust, 2, TAU);
-    let mut out = arc(cx, cy, rx, ry, start, end);
-    out.extend(arc(cx, cy, inner_rx, inner_ry, end, start));
+    let mut out = arc_with_detail(cx, cy, rx, ry, start, end, ppu);
+    out.extend(arc_with_detail(cx, cy, inner_rx, inner_ry, end, start, ppu));
     out
 }
 
@@ -1762,18 +1905,30 @@ fn bracket(w: f32, h: f32, left: bool, arm_frac: f32) -> Vec<Pt> {
     stroke_polyline(&points, thickness)
 }
 
-fn brace(w: f32, h: f32, left: bool, arm: f32) -> Vec<Vec<Pt>> {
+fn brace(w: f32, h: f32, left: bool, arm: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let thickness = (detail(w, h) * 0.11).max(0.01);
     let arm = arm.max(thickness * 2.0).min(w * 0.92).max(0.01);
     let spine = arm * 0.30;
     let tip = (thickness * 0.95).min(arm * 0.55);
     let mid = h * 0.5;
     let neck = (h * 0.10).min(h * 0.3);
-    let mut top = bezier2((arm, 0.0), (spine, 0.0), (spine, h * 0.14), 12);
-    let top_curve = bezier2((spine, h * 0.14), (spine, mid - neck * 0.6), (tip, mid), 16);
+    let mut top = bezier2((arm, 0.0), (spine, 0.0), (spine, h * 0.14), 12, ppu);
+    let top_curve = bezier2(
+        (spine, h * 0.14),
+        (spine, mid - neck * 0.6),
+        (tip, mid),
+        16,
+        ppu,
+    );
     top.extend(top_curve.into_iter().skip(1));
-    let mut bottom = bezier2((arm, h), (spine, h), (spine, h * 0.86), 12);
-    let bottom_curve = bezier2((spine, h * 0.86), (spine, mid + neck * 0.6), (tip, mid), 16);
+    let mut bottom = bezier2((arm, h), (spine, h), (spine, h * 0.86), 12, ppu);
+    let bottom_curve = bezier2(
+        (spine, h * 0.86),
+        (spine, mid + neck * 0.6),
+        (tip, mid),
+        16,
+        ppu,
+    );
     bottom.extend(bottom_curve.into_iter().skip(1));
     let head = thickness * 1.2;
     let head_half = thickness * 0.55;
@@ -1826,12 +1981,12 @@ fn flow_internal_storage(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn flow_multidocument(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn flow_multidocument(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let step = (d * 0.16).min(w * 0.2).min(h * 0.2).max(0.01);
     let gap = (d * 0.08).min(step * 0.5).max(0.001);
     let front = translate(
-        &wavy_document(w - 2.0 * step, h - 2.0 * step),
+        &wavy_document(w - 2.0 * step, h - 2.0 * step, ppu),
         0.0,
         2.0 * step,
     );
@@ -1868,81 +2023,98 @@ fn flow_sort(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn flow_delay(w: f32, h: f32) -> Vec<Pt> {
+fn flow_delay(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let r = (h * 0.5).min(w * 0.45);
     let mut out = vec![(0.0, 0.0), (w - r, 0.0)];
-    out.extend(arc(w - r, h * 0.5, r, h * 0.5, -TAU * 0.25, TAU * 0.25));
+    out.extend(arc_with_detail(
+        w - r,
+        h * 0.5,
+        r,
+        h * 0.5,
+        -TAU * 0.25,
+        TAU * 0.25,
+        ppu,
+    ));
     out.push((0.0, h));
     out
 }
 
-fn flow_terminator(w: f32, h: f32) -> Vec<Pt> {
+fn flow_terminator(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let pi = std::f32::consts::PI;
     if w >= h {
         let r = h * 0.5;
         let cy = h * 0.5;
-        let mut out = arc(r, cy, r, r, pi * 0.5, pi * 1.5);
-        out.extend(arc(w - r, cy, r, r, -pi * 0.5, pi * 0.5));
+        let mut out = arc_with_detail(r, cy, r, r, pi * 0.5, pi * 1.5, ppu);
+        out.extend(arc_with_detail(w - r, cy, r, r, -pi * 0.5, pi * 0.5, ppu));
         out
     } else {
         let r = w * 0.5;
         let cx = w * 0.5;
-        let mut out = arc(cx, r, r, r, 0.0, -pi);
-        out.extend(arc(cx, h - r, r, r, pi, 0.0));
+        let mut out = arc_with_detail(cx, r, r, r, 0.0, -pi, ppu);
+        out.extend(arc_with_detail(cx, h - r, r, r, pi, 0.0, ppu));
         out
     }
 }
 
-fn flow_sequential_access(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn flow_sequential_access(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     // A circle whose lower right quadrant is squared off into the tape's tail.
     let cx = w * 0.5;
     let cy = h * 0.5;
     let r = (detail(w, h) * 0.5).max(0.01);
-    let mut out = arc(cx, cy, r, r, std::f32::consts::FRAC_PI_2, TAU);
+    let mut out = arc_with_detail(cx, cy, r, r, std::f32::consts::FRAC_PI_2, TAU, ppu);
     out.push((cx + r, cy + r));
     vec![out]
 }
 
-fn flow_magnetic_disk(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn flow_magnetic_disk(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     // A vertical cylinder, with the gap under the top ellipse that `can` has.
-    can(w, h, &[])
+    can(w, h, &[], ppu)
 }
 
-fn flow_direct_access(w: f32, h: f32) -> Vec<Vec<Pt>> {
-    stored_data_split(w, h)
+fn flow_direct_access(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    stored_data_split(w, h, ppu)
 }
 
-fn stored_data_split(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn stored_data_split(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let bar = (d * 0.02).max(0.01);
     let split = w * 0.78;
     let cap_x = (w * 0.18).min(w * 0.45);
     let cy = h * 0.5;
     let mut left_piece = vec![(cap_x, 0.0), (split - bar, 0.0), (split - bar, h)];
-    let mut left_cap = arc(cap_x, cy, cap_x, cy, TAU * 0.25, TAU * 0.75);
+    let mut left_cap = arc_with_detail(cap_x, cy, cap_x, cy, TAU * 0.25, TAU * 0.75, ppu);
     if !left_cap.is_empty() {
         left_cap.remove(0);
     }
     left_piece.extend(left_cap);
     let mut right_piece = vec![(split + bar, 0.0)];
-    right_piece.extend(arc(w - cap_x, cy, cap_x, cy, -TAU * 0.25, TAU * 0.25));
+    right_piece.extend(arc_with_detail(
+        w - cap_x,
+        cy,
+        cap_x,
+        cy,
+        -TAU * 0.25,
+        TAU * 0.25,
+        ppu,
+    ));
     right_piece.push((split + bar, h));
     vec![left_piece, right_piece]
 }
 
-fn flow_display(w: f32, h: f32) -> Vec<Pt> {
+fn flow_display(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let d = detail(w, h);
     let cap = (h * 0.5).min(w * 0.45).max(0.01);
     let point = (d * 0.15).max(0.01).min(w * 0.3);
     let right = (w - cap).max(point);
     let mut out = vec![(point, 0.0), (right, 0.0)];
-    out.extend(arc(
+    out.extend(arc_with_detail(
         right,
         h * 0.5,
         cap,
         h * 0.5,
         -std::f32::consts::PI * 0.5,
         std::f32::consts::PI * 0.5,
+        ppu,
     ));
     out.push((point, h));
     out.push((0.0, h * 0.5));
@@ -2025,26 +2197,29 @@ fn callout_line_thickness(w: f32, h: f32) -> f32 {
     (3.0_f32).min(detail(w, h) * 0.5).max(0.01)
 }
 
-fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32]) -> Vec<Vec<Pt>> {
+fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
     let tip = (value(adjust, 0, 0.14) * w, value(adjust, 1, 1.0) * h);
     match kind {
         ShapeKind::CalloutRectangle => callout_wedge(w, h, &rect_at(0.0, 0.0, w, h * 0.72), tip),
         ShapeKind::CalloutRounded => callout_wedge(
             w,
             h,
-            &rounded_polygon(&rect_at(0.0, 0.0, w, h * 0.72), detail(w, h) * 0.12),
+            &rounded_polygon_with_detail(&rect_at(0.0, 0.0, w, h * 0.72), detail(w, h) * 0.12, ppu),
             tip,
         ),
-        ShapeKind::CalloutOval => {
-            callout_wedge(w, h, &ellipse(w * 0.5, h * 0.36, w * 0.5, h * 0.36), tip)
-        }
+        ShapeKind::CalloutOval => callout_wedge(
+            w,
+            h,
+            &ellipse(w * 0.5, h * 0.36, w * 0.5, h * 0.36, ppu),
+            tip,
+        ),
         ShapeKind::CalloutCloud => {
             let d = detail(w, h);
             vec![
-                cloud_body(w, h * 0.74),
-                ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07),
-                ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05),
-                ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035),
+                cloud_body(w, h * 0.74, ppu),
+                ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07, ppu),
+                ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05, ppu),
+                ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035, ppu),
             ]
         }
         ShapeKind::CalloutLine | ShapeKind::CalloutLineBent | ShapeKind::CalloutLineDoubleBent => {
@@ -2058,8 +2233,8 @@ fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32]) -> Vec<Vec<Pt>>
     }
 }
 
-fn action_base(w: f32, h: f32) -> Vec<Pt> {
-    rounded_polygon(&rectangle_points(w, h), detail(w, h) * 0.18)
+fn action_base(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
+    rounded_polygon_with_detail(&rectangle_points(w, h), detail(w, h) * 0.18, ppu)
 }
 
 fn glyph_box(w: f32, h: f32) -> (f32, f32, f32) {
@@ -2088,7 +2263,7 @@ fn glyph_band(w: f32, h: f32, points: &[(f32, f32)], thickness: f32) -> Vec<Pt> 
     stroke_polyline(&mapped, s * thickness)
 }
 
-fn question_holes(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn question_holes(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
         glyph_band(
             w,
@@ -2105,24 +2280,24 @@ fn question_holes(w: f32, h: f32) -> Vec<Vec<Pt>> {
             ],
             0.15,
         ),
-        glyph_circle(w, h, 0.5, 0.86, 0.07),
+        glyph_circle(w, h, 0.5, 0.86, 0.07, ppu),
     ]
 }
 
-fn glyph_circle(w: f32, h: f32, x: f32, y: f32, r: f32) -> Vec<Pt> {
+fn glyph_circle(w: f32, h: f32, x: f32, y: f32, r: f32, ppu: f32) -> Vec<Pt> {
     let (_, _, s) = glyph_box(w, h);
     let c = glyph_point(w, h, x, y);
-    ellipse(c.0, c.1, s * r, s * r)
+    ellipse(c.0, c.1, s * r, s * r, ppu)
 }
 
-fn info_holes(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn info_holes(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
-        glyph_circle(w, h, 0.5, 0.18, 0.07),
+        glyph_circle(w, h, 0.5, 0.18, 0.07, ppu),
         glyph_rect(w, h, 0.44, 0.34, 0.56, 0.86),
     ]
 }
 
-fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
+fn action_holes(w: f32, h: f32, kind: ShapeKind, ppu: f32) -> Vec<Vec<Pt>> {
     match kind {
         ShapeKind::ActionBlank => Vec::new(),
         ShapeKind::ActionHome => vec![glyph_polygon(
@@ -2142,8 +2317,8 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
                 (0.05, 0.44),
             ],
         )],
-        ShapeKind::ActionHelp => question_holes(w, h),
-        ShapeKind::ActionInformation => info_holes(w, h),
+        ShapeKind::ActionHelp => question_holes(w, h, ppu),
+        ShapeKind::ActionInformation => info_holes(w, h, ppu),
         ShapeKind::ActionBack => vec![glyph_polygon(
             w,
             h,
@@ -2182,7 +2357,7 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
             let start = glyph_point(w, h, 0.82, 0.8);
             let control = glyph_point(w, h, 0.82, 0.18);
             let end = glyph_point(w, h, 0.3, 0.28);
-            let centerline = bezier2(start, control, end, 20);
+            let centerline = bezier2(start, control, end, 20, ppu);
             let (_, _, s) = glyph_box(w, h);
             vec![tapered_arrow(&centerline, s * 0.16, s * 0.22, s * 0.22)]
         }
@@ -2220,6 +2395,7 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
                 -TAU * 0.2,
                 TAU * 0.2,
                 s * 0.055,
+                ppu,
             ));
             holes.push(arc_band(
                 c.0,
@@ -2229,6 +2405,7 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
                 -TAU * 0.2,
                 TAU * 0.2,
                 s * 0.055,
+                ppu,
             ));
             holes
         }
@@ -2245,9 +2422,9 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
     }
 }
 
-fn action_button(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
-    let mut contours = vec![action_base(w, h)];
-    contours.extend(action_holes(w, h, kind));
+fn action_button(w: f32, h: f32, kind: ShapeKind, ppu: f32) -> Vec<Vec<Pt>> {
+    let mut contours = vec![action_base(w, h, ppu)];
+    contours.extend(action_holes(w, h, kind, ppu));
     contours
 }
 
@@ -2274,7 +2451,7 @@ fn cross_hole(w: f32, h: f32) -> Vec<Pt> {
     )
 }
 
-fn question_mark_hole(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn question_mark_hole(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
         stroke_polyline(
@@ -2290,19 +2467,19 @@ fn question_mark_hole(w: f32, h: f32) -> Vec<Vec<Pt>> {
             ],
             (d * 0.11).max(0.01),
         ),
-        ellipse(w * 0.5, h * 0.86, d * 0.06, d * 0.06),
+        ellipse(w * 0.5, h * 0.86, d * 0.06, d * 0.06, ppu),
     ]
 }
 
-fn info_holes_frame(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn info_holes_frame(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
-        ellipse(w * 0.5, h * 0.2, d * 0.06, d * 0.06),
+        ellipse(w * 0.5, h * 0.2, d * 0.06, d * 0.06, ppu),
         rect_at(w * 0.44, h * 0.34, w * 0.56, h * 0.84),
     ]
 }
 
-fn warning_triangle(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn warning_triangle(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let top = (d * 0.10).max(0.01);
     let bottom = (d * 0.14).max(top);
@@ -2317,23 +2494,24 @@ fn warning_triangle(w: f32, h: f32) -> Vec<Vec<Pt>> {
             (cx + bottom * 0.5, y1),
             (cx - bottom * 0.5, y1),
         ],
-        ellipse(cx, h * 0.84, d * 0.07, d * 0.07),
+        ellipse(cx, h * 0.84, d * 0.07, d * 0.07, ppu),
     ]
 }
 
-fn lightbulb(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn lightbulb(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let cx = w * 0.5;
     let r = (w.min(h) * 0.34).max(0.01);
     let cy = r + h * 0.01;
     let neck_half = r * 0.48;
     let neck_y = cy + r * 1.2;
-    let mut bulb = arc(
+    let mut bulb = arc_with_detail(
         cx,
         cy,
         r,
         r,
         std::f32::consts::PI * 0.8,
         std::f32::consts::PI * 2.2,
+        ppu,
     );
     bulb.push((cx + neck_half, neck_y));
     bulb.push((cx - neck_half, neck_y));
@@ -2353,25 +2531,25 @@ fn lightbulb(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn target(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn target(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let ratios = [1.0, 0.78, 0.56, 0.34, 0.14];
     let cx = w * 0.5;
     let cy = h * 0.5;
     ratios
         .iter()
-        .map(|r| ellipse(cx, cy, w * 0.5 * r, h * 0.5 * r))
+        .map(|r| ellipse(cx, cy, w * 0.5 * r, h * 0.5 * r, ppu))
         .collect()
 }
 
-fn ring_handle(cx: f32, cy: f32, outer: f32, inner: f32, left: bool) -> Vec<Vec<Pt>> {
+fn ring_handle(cx: f32, cy: f32, outer: f32, inner: f32, left: bool, ppu: f32) -> Vec<Vec<Pt>> {
     let start = if left { std::f32::consts::PI } else { 0.0 };
     vec![
-        arc(cx, cy, outer, outer, start, start + TAU),
-        arc(cx, cy, inner, inner, start, start + TAU),
+        arc_with_detail(cx, cy, outer, outer, start, start + TAU, ppu),
+        arc_with_detail(cx, cy, inner, inner, start, start + TAU, ppu),
     ]
 }
 
-fn trophy(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn trophy(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let cup_top = h * 0.10;
     let cup_bottom = h * 0.50;
@@ -2385,24 +2563,26 @@ fn trophy(w: f32, h: f32) -> Vec<Vec<Pt>> {
         (w * 0.5, h * 0.56),
         (w * 0.36, cup_bottom),
         10,
+        ppu,
     );
     cup.extend(rounded_bottom.into_iter().skip(1));
     let stem = rect_at(w * 0.45, h * 0.58, w * 0.55, h * 0.74);
-    let base = rounded_polygon(
+    let base = rounded_polygon_with_detail(
         &rect_at(w * 0.32, h * 0.80, w * 0.68, h * 0.92),
         (d * 0.03).max(0.01),
+        ppu,
     );
     let handle_r = (d * 0.13).max(0.01).min(w * 0.2);
     let handle_inner = (handle_r * 0.55).max(0.001);
     let mut contours = vec![cup, stem, base];
-    let left = ring_handle(w * 0.22, h * 0.24, handle_r, handle_inner, true);
-    let right = ring_handle(w * 0.78, h * 0.24, handle_r, handle_inner, false);
+    let left = ring_handle(w * 0.22, h * 0.24, handle_r, handle_inner, true, ppu);
+    let right = ring_handle(w * 0.78, h * 0.24, handle_r, handle_inner, false, ppu);
     contours.extend(left);
     contours.extend(right);
     contours
 }
 
-fn medal(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn medal(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let cx = w * 0.5;
     let cy = h * 0.58;
@@ -2422,7 +2602,7 @@ fn medal(w: f32, h: f32) -> Vec<Vec<Pt>> {
         (cx + d * 0.04, strap_bottom),
     ];
     let star = star_in_circle(5, 0.40, cx, cy, r * 0.55, r * 0.55);
-    vec![left_strap, right_strap, ellipse(cx, cy, r, r), star]
+    vec![left_strap, right_strap, ellipse(cx, cy, r, r, ppu), star]
 }
 
 fn flag(w: f32, h: f32) -> Vec<Vec<Pt>> {
@@ -2438,20 +2618,20 @@ fn flag(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn location_pin(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn location_pin(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let cx = w * 0.5;
     let cy = h * 0.38;
     let rx = w * 0.4;
     let ry = h * 0.38;
-    let mut outline = arc(cx, cy, rx, ry, std::f32::consts::PI * 0.8, TAU * 1.2);
+    let mut outline = arc_with_detail(cx, cy, rx, ry, std::f32::consts::PI * 0.8, TAU * 1.2, ppu);
     outline.push((w * 0.5, h));
-    vec![outline, ellipse(cx, cy, w * 0.15, h * 0.14)]
+    vec![outline, ellipse(cx, cy, w * 0.15, h * 0.14, ppu)]
 }
 
-fn clock(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn clock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
-        ellipse_in_frame(w, h),
+        ellipse_in_frame(w, h, ppu),
         stroke_polyline(
             &[(w * 0.5, h * 0.22), (w * 0.5, h * 0.5), (w * 0.72, h * 0.5)],
             (d * 0.09).max(0.01),
@@ -2459,11 +2639,12 @@ fn clock(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn lock(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn lock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
-    let body = rounded_polygon(
+    let body = rounded_polygon_with_detail(
         &rect_at(w * 0.16, h * 0.44, w * 0.84, h * 0.94),
         (d * 0.08).max(0.01),
+        ppu,
     );
     vec![
         arc_band(
@@ -2474,17 +2655,18 @@ fn lock(w: f32, h: f32) -> Vec<Vec<Pt>> {
             std::f32::consts::PI,
             TAU,
             (d * 0.06).max(0.01),
+            ppu,
         ),
         body,
-        ellipse(w * 0.5, h * 0.65, d * 0.05, d * 0.05),
+        ellipse(w * 0.5, h * 0.65, d * 0.05, d * 0.05, ppu),
         rect_at(w * 0.47, h * 0.65, w * 0.53, h * 0.8),
     ]
 }
 
-fn key(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn key(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let mut contours = vec![
-        ellipse_from_top(w * 0.28, h * 0.5, w * 0.2, h * 0.2),
-        ellipse_from_top(w * 0.28, h * 0.5, w * 0.1, h * 0.1),
+        ellipse_from_top(w * 0.28, h * 0.5, w * 0.2, h * 0.2, ppu),
+        ellipse_from_top(w * 0.28, h * 0.5, w * 0.1, h * 0.1, ppu),
         vec![
             (w * 0.96, h * 0.44),
             (w * 0.96, h * 0.56),
@@ -2535,7 +2717,7 @@ fn book(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn graduation_cap(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn graduation_cap(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
         vec![
@@ -2554,12 +2736,12 @@ fn graduation_cap(w: f32, h: f32) -> Vec<Vec<Pt>> {
             &[(w * 0.86, h * 0.72), (w * 0.86, h * 0.3)],
             (d * 0.025).max(0.01),
         ),
-        ellipse(w * 0.86, h * 0.76, d * 0.04, d * 0.04),
+        ellipse(w * 0.86, h * 0.76, d * 0.04, d * 0.04, ppu),
     ]
 }
 
-fn person_body(w: f32, h: f32) -> Vec<Pt> {
-    rounded_polygon(
+fn person_body(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
+    rounded_polygon_with_detail(
         &[
             (w * 0.18, h),
             (w * 0.24, h * 0.62),
@@ -2569,21 +2751,22 @@ fn person_body(w: f32, h: f32) -> Vec<Pt> {
             (w * 0.82, h),
         ],
         detail(w, h) * 0.1,
+        ppu,
     )
 }
 
-fn person_parts(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn person_parts(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
-        ellipse(w * 0.5, h * 0.2, w * 0.2, h * 0.2),
-        person_body(w, h),
+        ellipse(w * 0.5, h * 0.2, w * 0.2, h * 0.2, ppu),
+        person_body(w, h, ppu),
     ]
 }
 
-fn person(w: f32, h: f32) -> Vec<Vec<Pt>> {
-    person_parts(w, h)
+fn person(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    person_parts(w, h, ppu)
 }
 
-fn people(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn people(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let half = w * 0.5;
     let left_h = h * 0.92;
     let left_offset = h * 0.08;
@@ -2595,14 +2778,15 @@ fn people(w: f32, h: f32) -> Vec<Vec<Pt>> {
             left_offset + left_h * 0.2,
             left_head_r,
             left_head_r,
+            ppu,
         ),
-        translate(&person_body(half, left_h), 0.0, left_offset),
-        ellipse(half * 1.5, h * 0.2, right_head_r, right_head_r),
-        translate(&person_body(half, h), half, 0.0),
+        translate(&person_body(half, left_h, ppu), 0.0, left_offset),
+        ellipse(half * 1.5, h * 0.2, right_head_r, right_head_r, ppu),
+        translate(&person_body(half, h, ppu), half, 0.0),
     ]
 }
 
-fn thumbs_up(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn thumbs_up(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let gap = (d * 0.08).max(0.001);
     let fist_left = w * 0.20;
@@ -2610,25 +2794,28 @@ fn thumbs_up(w: f32, h: f32) -> Vec<Vec<Pt>> {
     let fist_top = h * 0.34;
     let fist_bottom = h * 0.94;
     let cuff_right = (fist_left - gap).max(w * 0.02);
-    let mut contours = vec![rounded_polygon(
+    let mut contours = vec![rounded_polygon_with_detail(
         &rect_at(w * 0.02, h * 0.36, cuff_right, h * 0.88),
         (d * 0.05).max(0.01),
+        ppu,
     )];
-    contours.push(rounded_polygon(
+    contours.push(rounded_polygon_with_detail(
         &rect_at(fist_left, fist_top, fist_right, fist_bottom),
         (d * 0.08).max(0.01),
+        ppu,
     ));
     let slot_half = (d * 0.04).max(0.005);
     let slot_x0 = w * 0.42;
     let slot_x1 = (fist_right - gap).max(slot_x0 + d * 0.01);
     for i in 0..4 {
         let cy = h * (0.45 + i as f32 * 0.14);
-        contours.push(rounded_polygon(
+        contours.push(rounded_polygon_with_detail(
             &rect_at(slot_x0, cy - slot_half, slot_x1, cy + slot_half),
             slot_half * 0.45,
+            ppu,
         ));
     }
-    contours.push(rounded_polygon(
+    contours.push(rounded_polygon_with_detail(
         &[
             (w * 0.38, h * 0.12),
             (w * 0.48, h * 0.16),
@@ -2639,14 +2826,16 @@ fn thumbs_up(w: f32, h: f32) -> Vec<Vec<Pt>> {
             (w * 0.29, h * 0.20),
         ],
         (d * 0.05).max(0.01),
+        ppu,
     ));
     contours
 }
 
-fn speech_bubble(w: f32, h: f32) -> Vec<Vec<Pt>> {
-    let body = rounded_polygon(
+fn speech_bubble(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    let body = rounded_polygon_with_detail(
         &rect_at(w * 0.04, h * 0.06, w * 0.96, h * 0.7),
         detail(w, h) * 0.12,
+        ppu,
     );
     vec![splice_wedge(
         &body,
@@ -2656,19 +2845,19 @@ fn speech_bubble(w: f32, h: f32) -> Vec<Vec<Pt>> {
     )]
 }
 
-fn thought_bubble(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn thought_bubble(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
-        cloud_body(w, h * 0.74),
-        ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07),
-        ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05),
-        ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035),
+        cloud_body(w, h * 0.74, ppu),
+        ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07, ppu),
+        ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05, ppu),
+        ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035, ppu),
     ]
 }
 
-fn play_circle(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn play_circle(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
-        ellipse_in_frame(w, h),
+        ellipse_in_frame(w, h, ppu),
         vec![
             (w * 0.38, h * 0.28),
             (w * 0.38, h * 0.72),
@@ -2677,15 +2866,15 @@ fn play_circle(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn pause_circle(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn pause_circle(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
-        ellipse_in_frame(w, h),
+        ellipse_in_frame(w, h, ppu),
         rect_at(w * 0.34, h * 0.28, w * 0.44, h * 0.72),
         rect_at(w * 0.56, h * 0.28, w * 0.66, h * 0.72),
     ]
 }
 
-fn gear(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn gear(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let teeth = 8usize;
     let step = TAU / teeth as f32;
     let cx = w * 0.5;
@@ -2703,14 +2892,14 @@ fn gear(w: f32, h: f32) -> Vec<Vec<Pt>> {
             ));
         }
     }
-    vec![points, ellipse(cx, cy, w * 0.22, h * 0.22)]
+    vec![points, ellipse(cx, cy, w * 0.22, h * 0.22, ppu)]
 }
 
-fn magnifier(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn magnifier(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     vec![
-        ellipse(w * 0.42, h * 0.4, w * 0.3, h * 0.3),
-        ellipse(w * 0.42, h * 0.4, w * 0.2, h * 0.2),
+        ellipse(w * 0.42, h * 0.4, w * 0.3, h * 0.3, ppu),
+        ellipse(w * 0.42, h * 0.4, w * 0.2, h * 0.2, ppu),
         stroke_polyline(
             &[(w * 0.92, h * 0.92), (w * 0.64, h * 0.62)],
             (d * 0.09).max(0.01),
@@ -2718,10 +2907,10 @@ fn magnifier(w: f32, h: f32) -> Vec<Vec<Pt>> {
     ]
 }
 
-fn star_badge(w: f32, h: f32) -> Vec<Vec<Pt>> {
+fn star_badge(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     vec![
-        ellipse_in_frame(w, h),
-        ellipse(w * 0.5, h * 0.5, w * 0.4, h * 0.4),
+        ellipse_in_frame(w, h, ppu),
+        ellipse(w * 0.5, h * 0.5, w * 0.4, h * 0.4, ppu),
         star_in_circle(5, 0.45, w * 0.5, h * 0.5, w * 0.28, h * 0.28),
     ]
 }
@@ -3349,9 +3538,22 @@ pub fn shape_contours(kind: ShapeKind, w: f32, h: f32) -> Vec<Vec<Pt>> {
 /// kind's defaults, so they draw exactly like [`shape_contours`].
 #[must_use]
 pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
+    shape_contours_with_detail(kind, w, h, adjust, 1.0)
+}
+
+/// Closed contours flattened at the given physical pixels per frame unit.
+#[must_use]
+pub fn shape_contours_with_detail(
+    kind: ShapeKind,
+    w: f32,
+    h: f32,
+    adjust: &[f32],
+    pixels_per_unit: f32,
+) -> Vec<Vec<Pt>> {
     if !finite(w) || !finite(h) || w <= 0.0 || h <= 0.0 {
         return Vec::new();
     }
+    let ppu = curve_scale(pixels_per_unit);
     let d = detail(w, h);
     let a = effective_adjust(kind, adjust);
     let raw: Vec<Vec<Pt>> = match kind {
@@ -3378,7 +3580,11 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         ShapeKind::Rectangle => vec![rectangle_points(w, h)],
         ShapeKind::RoundedRectangle => {
             let radius = d * value(&a, 0, 0.1);
-            vec![rounded_polygon(&rectangle_points(w, h), radius)]
+            vec![rounded_polygon_with_detail(
+                &rectangle_points(w, h),
+                radius,
+                ppu,
+            )]
         }
         ShapeKind::SnipSingleCorner => {
             let cut = d * value(&a, 0, 0.1);
@@ -3412,7 +3618,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             // by one: round the three remaining corners.
             let n = points.len();
             let round = [1, 2, n.saturating_sub(1)];
-            vec![rounded_polygon_masked(&points, &round, radius)]
+            vec![rounded_polygon_masked(&points, &round, radius, ppu)]
         }
         ShapeKind::RoundSingleCorner => {
             let radius = d * value(&a, 0, 0.1);
@@ -3420,6 +3626,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
                 &rectangle_points(w, h),
                 &[1],
                 radius,
+                ppu,
             )]
         }
         ShapeKind::RoundSameSide => {
@@ -3428,6 +3635,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
                 &rectangle_points(w, h),
                 &[0, 1],
                 radius,
+                ppu,
             )]
         }
         ShapeKind::RoundDiagonal => {
@@ -3436,9 +3644,10 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
                 &rectangle_points(w, h),
                 &[0, 2],
                 radius,
+                ppu,
             )]
         }
-        ShapeKind::Ellipse => vec![ellipse_in_frame(w, h)],
+        ShapeKind::Ellipse => vec![ellipse_in_frame(w, h, ppu)],
         ShapeKind::Triangle => {
             let apex = value(&a, 0, 0.5);
             vec![vec![(w * apex, 0.0), (w, h), (0.0, h)]]
@@ -3478,9 +3687,9 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         }
         ShapeKind::Decagon => vec![regular_in_frame(10, w, h)],
         ShapeKind::Dodecagon => vec![regular_in_frame(12, w, h)],
-        ShapeKind::Pie => vec![pie(w, h, &a)],
-        ShapeKind::Chord => vec![chord(w, h, &a)],
-        ShapeKind::Teardrop => vec![teardrop(w, h)],
+        ShapeKind::Pie => vec![pie(w, h, &a, ppu)],
+        ShapeKind::Chord => vec![chord(w, h, &a, ppu)],
+        ShapeKind::Teardrop => vec![teardrop(w, h, ppu)],
         ShapeKind::Frame => frame_contours(w, h, &a),
         ShapeKind::HalfFrame => vec![half_frame(w, h)],
         ShapeKind::Corner => vec![corner_shape(w, h)],
@@ -3492,8 +3701,8 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             let all: Vec<usize> = (0..points.len()).collect();
             vec![snip_polygon(&points, &all, d * value(&a, 0, 0.0))]
         }
-        ShapeKind::Plaque => vec![plaque(w, h)],
-        ShapeKind::Can => can(w, h, &a),
+        ShapeKind::Plaque => vec![plaque(w, h, ppu)],
+        ShapeKind::Can => can(w, h, &a, ppu),
         ShapeKind::Cube => cube(w, h, &a),
         ShapeKind::Bevel => {
             // A raised button: four mitred edges around a centre panel, split by gaps.
@@ -3508,11 +3717,16 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
                 vec![(w, g), (w, h - g), (w - e, h - t), (w - e, t)],
             ]
         }
-        ShapeKind::Donut => {
-            ring_contours(w * 0.5, h * 0.5, w * 0.5, h * 0.5, 1.0 - value(&a, 0, 0.45))
-        }
+        ShapeKind::Donut => ring_contours(
+            w * 0.5,
+            h * 0.5,
+            w * 0.5,
+            h * 0.5,
+            1.0 - value(&a, 0, 0.45),
+            ppu,
+        ),
         ShapeKind::NoSymbol => vec![
-            ellipse_in_frame(w, h),
+            ellipse_in_frame(w, h, ppu),
             plus_polygon(
                 w * 0.5,
                 h * 0.5,
@@ -3521,27 +3735,27 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
                 -TAU * 0.125,
             ),
         ],
-        ShapeKind::BlockArc => vec![block_arc(w, h, &a)],
+        ShapeKind::BlockArc => vec![block_arc(w, h, &a, ppu)],
         ShapeKind::FoldedCorner => folded_corner(w, h, &a),
-        ShapeKind::Smiley => smiley(w, h),
-        ShapeKind::Heart => vec![heart(w, h)],
+        ShapeKind::Smiley => smiley(w, h, ppu),
+        ShapeKind::Heart => vec![heart(w, h, ppu)],
         ShapeKind::LightningBolt => vec![lightning_bolt(w, h)],
-        ShapeKind::Sun => sun(w, h),
-        ShapeKind::Moon => vec![moon(w, h)],
-        ShapeKind::Cloud => vec![cloud_body(w, h)],
-        ShapeKind::Arc => vec![arc_shape(w, h, &a)],
+        ShapeKind::Sun => sun(w, h, ppu),
+        ShapeKind::Moon => vec![moon(w, h, ppu)],
+        ShapeKind::Cloud => vec![cloud_body(w, h, ppu)],
+        ShapeKind::Arc => vec![arc_shape(w, h, &a, ppu)],
         ShapeKind::BracketPair => {
             vec![bracket(w, h, true, 0.3), bracket(w, h, false, 0.3)]
         }
         ShapeKind::BracePair => {
-            let mut contours = brace(w, h, true, w * 0.40);
-            contours.extend(brace(w, h, false, w * 0.40));
+            let mut contours = brace(w, h, true, w * 0.40, ppu);
+            contours.extend(brace(w, h, false, w * 0.40, ppu));
             contours
         }
         ShapeKind::LeftBracket => vec![bracket(w, h, true, value(&a, 0, 0.3))],
         ShapeKind::RightBracket => vec![bracket(w, h, false, value(&a, 0, 0.3))],
-        ShapeKind::LeftBrace => brace(w, h, true, w * value(&a, 0, 0.85)),
-        ShapeKind::RightBrace => brace(w, h, false, w * value(&a, 0, 0.85)),
+        ShapeKind::LeftBrace => brace(w, h, true, w * value(&a, 0, 0.85), ppu),
+        ShapeKind::RightBrace => brace(w, h, false, w * value(&a, 0, 0.85), ppu),
         ShapeKind::ArrowRight => vec![arrow_right_adjusted(w, h, &a)],
         ShapeKind::ArrowLeft => vec![arrow_points(ArrowDirection::Left, w, h, &a)],
         ShapeKind::ArrowUp => vec![arrow_points(ArrowDirection::Up, w, h, &a)],
@@ -3557,7 +3771,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         ShapeKind::ArrowCurvedRight
         | ShapeKind::ArrowCurvedLeft
         | ShapeKind::ArrowCurvedUp
-        | ShapeKind::ArrowCurvedDown => vec![curved_arrow(w, h, kind)],
+        | ShapeKind::ArrowCurvedDown => vec![curved_arrow(w, h, kind, ppu)],
         ShapeKind::ArrowStripedRight => striped_right_arrow(w, h),
         ShapeKind::ArrowNotchedRight => vec![notched_right_arrow(w, h)],
         ShapeKind::ArrowPentagon => vec![pentagon_arrow(w, h, &a)],
@@ -3568,7 +3782,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         | ShapeKind::CalloutUpArrow => arrow_callout(w, h, kind),
         ShapeKind::CalloutLeftRightArrow => arrow_callout_left_right(w, h),
         ShapeKind::CalloutQuadArrow => arrow_callout_quad(w, h),
-        ShapeKind::ArrowCircular => vec![circular_arrow(w, h)],
+        ShapeKind::ArrowCircular => vec![circular_arrow(w, h, ppu)],
         ShapeKind::MathPlus => vec![plus_polygon(
             w * 0.5,
             h * 0.5,
@@ -3588,8 +3802,8 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             let d = detail(w, h);
             vec![
                 rect_at(w * 0.14, h * 0.44, w * 0.86, h * 0.56),
-                ellipse(w * 0.5, h * 0.2, d * 0.09, d * 0.09),
-                ellipse(w * 0.5, h * 0.8, d * 0.09, d * 0.09),
+                ellipse(w * 0.5, h * 0.2, d * 0.09, d * 0.09, ppu),
+                ellipse(w * 0.5, h * 0.8, d * 0.09, d * 0.09, ppu),
             ]
         }
         ShapeKind::MathEqual => math_bars(w, h, 2),
@@ -3604,9 +3818,10 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         }
         ShapeKind::FlowProcess => vec![rectangle_points(w, h)],
         ShapeKind::FlowAlternateProcess => {
-            vec![rounded_polygon(
+            vec![rounded_polygon_with_detail(
                 &rectangle_points(w, h),
                 detail(w, h) * 0.12,
+                ppu,
             )]
         }
         ShapeKind::FlowDecision => vec![vec![
@@ -3621,9 +3836,9 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         }
         ShapeKind::FlowPredefinedProcess => flow_predefined(w, h),
         ShapeKind::FlowInternalStorage => flow_internal_storage(w, h),
-        ShapeKind::FlowDocument => vec![wavy_document(w, h)],
-        ShapeKind::FlowMultidocument => flow_multidocument(w, h),
-        ShapeKind::FlowTerminator => vec![flow_terminator(w, h)],
+        ShapeKind::FlowDocument => vec![wavy_document(w, h, ppu)],
+        ShapeKind::FlowMultidocument => flow_multidocument(w, h, ppu),
+        ShapeKind::FlowTerminator => vec![flow_terminator(w, h, ppu)],
         ShapeKind::FlowPreparation => vec![vec![
             (w * 0.2, 0.0),
             (w * 0.8, 0.0),
@@ -3636,7 +3851,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         ShapeKind::FlowManualOperation => {
             vec![vec![(0.0, 0.0), (w, 0.0), (w * 0.8, h), (w * 0.2, h)]]
         }
-        ShapeKind::FlowConnector => vec![ellipse_in_frame(w, h)],
+        ShapeKind::FlowConnector => vec![ellipse_in_frame(w, h, ppu)],
         ShapeKind::FlowOffpageConnector => vec![vec![
             (0.0, 0.0),
             (w, 0.0),
@@ -3648,9 +3863,9 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             let f = detail(w, h) * 0.2;
             vec![vec![(f, 0.0), (w, 0.0), (w, h), (0.0, h), (0.0, f)]]
         }
-        ShapeKind::FlowPunchedTape => vec![punched_tape(w, h)],
+        ShapeKind::FlowPunchedTape => vec![punched_tape(w, h, ppu)],
         ShapeKind::FlowSummingJunction => vec![
-            ellipse_in_frame(w, h),
+            ellipse_in_frame(w, h, ppu),
             plus_polygon(
                 w * 0.5,
                 h * 0.5,
@@ -3660,7 +3875,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             ),
         ],
         ShapeKind::FlowOr => vec![
-            ellipse_in_frame(w, h),
+            ellipse_in_frame(w, h, ppu),
             plus_polygon(
                 w * 0.5,
                 h * 0.5,
@@ -3673,12 +3888,12 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         ShapeKind::FlowSort => flow_sort(w, h),
         ShapeKind::FlowExtract => vec![vec![(w * 0.5, 0.0), (w, h), (0.0, h)]],
         ShapeKind::FlowMerge => vec![vec![(0.0, 0.0), (w, 0.0), (w * 0.5, h)]],
-        ShapeKind::FlowStoredData => vec![stored_data(w, h)],
-        ShapeKind::FlowDelay => vec![flow_delay(w, h)],
-        ShapeKind::FlowSequentialAccess => flow_sequential_access(w, h),
-        ShapeKind::FlowMagneticDisk => flow_magnetic_disk(w, h),
-        ShapeKind::FlowDirectAccess => flow_direct_access(w, h),
-        ShapeKind::FlowDisplay => vec![flow_display(w, h)],
+        ShapeKind::FlowStoredData => vec![stored_data(w, h, ppu)],
+        ShapeKind::FlowDelay => vec![flow_delay(w, h, ppu)],
+        ShapeKind::FlowSequentialAccess => flow_sequential_access(w, h, ppu),
+        ShapeKind::FlowMagneticDisk => flow_magnetic_disk(w, h, ppu),
+        ShapeKind::FlowDirectAccess => flow_direct_access(w, h, ppu),
+        ShapeKind::FlowDisplay => vec![flow_display(w, h, ppu)],
         ShapeKind::Explosion1 => vec![burst(w, h, &BURST_1)],
         ShapeKind::Explosion2 => vec![burst(w, h, &BURST_2)],
         ShapeKind::Star4 => vec![star_in_frame(4, value(&a, 0, 0.3), w, h)],
@@ -3693,19 +3908,19 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         ShapeKind::Star32 => vec![star_in_frame(32, 0.58, w, h)],
         ShapeKind::RibbonUp => ribbon(w, h, true),
         ShapeKind::RibbonDown => ribbon(w, h, false),
-        ShapeKind::CurvedRibbonUp => curved_ribbon(w, h, true),
-        ShapeKind::CurvedRibbonDown => curved_ribbon(w, h, false),
-        ShapeKind::ScrollVertical => scroll_vertical(w, h),
-        ShapeKind::ScrollHorizontal => scroll_horizontal(w, h),
-        ShapeKind::Wave => vec![solid_wave(w, h, 1.0)],
-        ShapeKind::DoubleWave => vec![solid_wave(w, h, 2.0)],
+        ShapeKind::CurvedRibbonUp => curved_ribbon(w, h, true, ppu),
+        ShapeKind::CurvedRibbonDown => curved_ribbon(w, h, false, ppu),
+        ShapeKind::ScrollVertical => scroll_vertical(w, h, ppu),
+        ShapeKind::ScrollHorizontal => scroll_horizontal(w, h, ppu),
+        ShapeKind::Wave => vec![solid_wave(w, h, 1.0, ppu)],
+        ShapeKind::DoubleWave => vec![solid_wave(w, h, 2.0, ppu)],
         ShapeKind::CalloutRectangle
         | ShapeKind::CalloutRounded
         | ShapeKind::CalloutOval
         | ShapeKind::CalloutCloud
         | ShapeKind::CalloutLine
         | ShapeKind::CalloutLineBent
-        | ShapeKind::CalloutLineDoubleBent => callout_body(w, h, kind, &a),
+        | ShapeKind::CalloutLineDoubleBent => callout_body(w, h, kind, &a, ppu),
         ShapeKind::ActionBlank
         | ShapeKind::ActionHome
         | ShapeKind::ActionHelp
@@ -3717,7 +3932,7 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
         | ShapeKind::ActionReturn
         | ShapeKind::ActionDocument
         | ShapeKind::ActionSound
-        | ShapeKind::ActionMovie => action_button(w, h, kind),
+        | ShapeKind::ActionMovie => action_button(w, h, kind, ppu),
         ShapeKind::CheckMark => vec![stroke_polyline(
             &[
                 (w * 0.15, h * 0.55),
@@ -3733,41 +3948,41 @@ pub fn shape_contours_adjusted(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) 
             detail(w, h) * 0.1,
             TAU * 0.125,
         )],
-        ShapeKind::CheckCircle => vec![ellipse_in_frame(w, h), check_hole(w, h)],
-        ShapeKind::CrossCircle => vec![ellipse_in_frame(w, h), cross_hole(w, h)],
+        ShapeKind::CheckCircle => vec![ellipse_in_frame(w, h, ppu), check_hole(w, h)],
+        ShapeKind::CrossCircle => vec![ellipse_in_frame(w, h, ppu), cross_hole(w, h)],
         ShapeKind::InfoCircle => {
-            let mut contours = vec![ellipse_in_frame(w, h)];
-            contours.extend(info_holes_frame(w, h));
+            let mut contours = vec![ellipse_in_frame(w, h, ppu)];
+            contours.extend(info_holes_frame(w, h, ppu));
             contours
         }
         ShapeKind::QuestionCircle => {
-            let mut contours = vec![ellipse_in_frame(w, h)];
-            contours.extend(question_mark_hole(w, h));
+            let mut contours = vec![ellipse_in_frame(w, h, ppu)];
+            contours.extend(question_mark_hole(w, h, ppu));
             contours
         }
-        ShapeKind::WarningTriangle => warning_triangle(w, h),
-        ShapeKind::Lightbulb => lightbulb(w, h),
-        ShapeKind::Target => target(w, h),
-        ShapeKind::Trophy => trophy(w, h),
-        ShapeKind::Medal => medal(w, h),
+        ShapeKind::WarningTriangle => warning_triangle(w, h, ppu),
+        ShapeKind::Lightbulb => lightbulb(w, h, ppu),
+        ShapeKind::Target => target(w, h, ppu),
+        ShapeKind::Trophy => trophy(w, h, ppu),
+        ShapeKind::Medal => medal(w, h, ppu),
         ShapeKind::Flag => flag(w, h),
-        ShapeKind::LocationPin => location_pin(w, h),
-        ShapeKind::Clock => clock(w, h),
-        ShapeKind::Lock => lock(w, h),
-        ShapeKind::Key => key(w, h),
+        ShapeKind::LocationPin => location_pin(w, h, ppu),
+        ShapeKind::Clock => clock(w, h, ppu),
+        ShapeKind::Lock => lock(w, h, ppu),
+        ShapeKind::Key => key(w, h, ppu),
         ShapeKind::Shield => vec![shield(w, h)],
         ShapeKind::Book => book(w, h),
-        ShapeKind::GraduationCap => graduation_cap(w, h),
-        ShapeKind::Person => person(w, h),
-        ShapeKind::People => people(w, h),
-        ShapeKind::ThumbsUp => thumbs_up(w, h),
-        ShapeKind::SpeechBubble => speech_bubble(w, h),
-        ShapeKind::ThoughtBubble => thought_bubble(w, h),
-        ShapeKind::PlayCircle => play_circle(w, h),
-        ShapeKind::PauseCircle => pause_circle(w, h),
-        ShapeKind::Gear => gear(w, h),
-        ShapeKind::Magnifier => magnifier(w, h),
-        ShapeKind::StarBadge => star_badge(w, h),
+        ShapeKind::GraduationCap => graduation_cap(w, h, ppu),
+        ShapeKind::Person => person(w, h, ppu),
+        ShapeKind::People => people(w, h, ppu),
+        ShapeKind::ThumbsUp => thumbs_up(w, h, ppu),
+        ShapeKind::SpeechBubble => speech_bubble(w, h, ppu),
+        ShapeKind::ThoughtBubble => thought_bubble(w, h, ppu),
+        ShapeKind::PlayCircle => play_circle(w, h, ppu),
+        ShapeKind::PauseCircle => pause_circle(w, h, ppu),
+        ShapeKind::Gear => gear(w, h, ppu),
+        ShapeKind::Magnifier => magnifier(w, h, ppu),
+        ShapeKind::StarBadge => star_badge(w, h, ppu),
     };
     let tail_may_escape = matches!(
         kind,
@@ -3814,13 +4029,111 @@ mod tests {
 
     #[test]
     fn helpers_are_sane() {
-        assert_eq!(arc(10.0, 10.0, 5.0, 5.0, 0.0, TAU).len(), CIRCLE_SEGMENTS);
+        assert_eq!(
+            arc(10.0, 10.0, 5.0, 5.0, 0.0, TAU).len(),
+            MIN_CIRCLE_SEGMENTS
+        );
         assert_eq!(regular_polygon(5).len(), 5);
         assert_eq!(star(5, 0.5).len(), 10);
         let band = stroke_polyline(&[(0.0, 0.0), (10.0, 0.0)], 2.0);
         assert_eq!(band.len(), 4);
         assert!(stroke_polyline(&[(0.0, 0.0)], 2.0).is_empty());
         assert!(star(2, 0.5).is_empty());
+    }
+
+    #[test]
+    fn m100_s12_ellipse_flat_error_under_quarter_pixel_across_sizes_and_zooms() {
+        let max_gap = |points: &[Pt], w: f32, h: f32, ppu: f32| {
+            let (rx, ry) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+            points
+                .iter()
+                .zip(points.iter().cycle().skip(1))
+                .map(|(&(ax, ay), &(bx, by))| {
+                    let x = (f64::from(ax) + f64::from(bx)) / 2.0 - rx;
+                    let y = (f64::from(ay) + f64::from(by)) / 2.0 - ry;
+                    let normalized_radius = (x / rx).hypot(y / ry);
+                    x.hypot(y) * (normalized_radius.recip() - 1.0) * f64::from(ppu)
+                })
+                .fold(0.0, f64::max)
+        };
+        for (w, h) in [(843.0, 720.0), (400.0, 400.0), (1200.0, 300.0)] {
+            let coarse = shape_contours_with_detail(ShapeKind::Ellipse, w, h, &[], 0.001);
+            assert_eq!(coarse[0].len(), 32);
+            let mut previous = coarse[0].len();
+            for ppu in [0.5, 1.0, 2.0, 4.0] {
+                let contours = shape_contours_with_detail(ShapeKind::Ellipse, w, h, &[], ppu);
+                let points = &contours[0];
+                let gap = max_gap(points, w, h, ppu);
+                assert!(points.len() >= previous && points.len() <= MAX_CIRCLE_SEGMENTS);
+                assert!(gap < max_gap(&coarse[0], w, h, ppu));
+                assert!(
+                    gap <= 0.25 || points.len() == MAX_CIRCLE_SEGMENTS,
+                    "{w}×{h} at {ppu}: {gap}"
+                );
+                previous = points.len();
+            }
+        }
+        assert_eq!(ellipse_segment_count(421.5), 96);
+    }
+
+    #[test]
+    fn m100_s12_small_shapes_keep_exact_point_count() {
+        for size in [20.0, 60.0] {
+            let ellipse = shape_contours(ShapeKind::Ellipse, size, size);
+            assert_eq!(ellipse[0].len(), 32);
+            let rounded = shape_contours(ShapeKind::RoundedRectangle, size, size);
+            // Each corner has 12 chords and both endpoints.
+            assert_eq!(rounded[0].len(), 4 * 13);
+        }
+        assert_eq!(ellipse_segment_count(50.0), 32);
+        assert_eq!(
+            shape_contours(ShapeKind::Ellipse, 843.0, 720.0)[0].len(),
+            96
+        );
+    }
+
+    #[test]
+    fn m100_s12_curves_across_shapes_scale_with_detail() {
+        for kind in [
+            ShapeKind::Donut,
+            ShapeKind::Pie,
+            ShapeKind::Arc,
+            ShapeKind::Cloud,
+            ShapeKind::CalloutOval,
+            ShapeKind::RoundedRectangle,
+            ShapeKind::Heart,
+        ] {
+            let adjust: &[f32] = if kind == ShapeKind::RoundedRectangle {
+                &[0.25]
+            } else {
+                &[]
+            };
+            let count = |ppu| {
+                let contours = shape_contours_with_detail(kind, 843.0, 720.0, adjust, ppu);
+                assert!(
+                    contours
+                        .iter()
+                        .flatten()
+                        .all(|&(x, y)| x.is_finite() && y.is_finite())
+                );
+                let count = contours.iter().map(Vec::len).sum::<usize>();
+                assert!(count <= MAX_CIRCLE_SEGMENTS * 7, "{kind:?}: {count}");
+                count
+            };
+            assert!(count(2.0) > count(1.0), "{kind:?}");
+            for invalid in [f32::NAN, f32::INFINITY, 0.0, -5.0] {
+                assert_eq!(count(invalid), count(1.0));
+                assert!(shape_contours_with_detail(kind, invalid, 720.0, adjust, 2.0).is_empty());
+            }
+            assert_eq!(count(1e9), count(16.0));
+            let huge = shape_contours_with_detail(kind, 1e9, 1.0, adjust, 1e9);
+            assert!(huge.iter().flatten().count() <= MAX_CIRCLE_SEGMENTS * 7);
+            assert!(
+                huge.iter()
+                    .flatten()
+                    .all(|&(x, y)| x.is_finite() && y.is_finite())
+            );
+        }
     }
 
     #[test]

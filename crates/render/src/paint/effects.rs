@@ -89,6 +89,9 @@ pub(super) fn paint_shape_effect(
         && radius.is_finite()
         && radius > 0.1
         && let Some(corner) = rect_corner_radius(rect, kind, adjust)
+        && (kind == ShapeKind::Rectangle
+            || super::ellipse_segment_count((corner + radius * 0.25) * painter.pixels_per_point())
+                == crate::shape_geometry::MIN_CIRCLE_SEGMENTS)
     {
         paint_feathered_rect(painter, rect, corner, base, offset, radius, opacity);
         return;
@@ -231,8 +234,13 @@ fn paint_feathered_convex(
     if !rect.is_positive() || 0.75 * radius > rect.width().min(rect.height()) * 0.5 {
         return false;
     }
-    let contours =
-        crate::shape_geometry::shape_contours_adjusted(kind, rect.width(), rect.height(), adjust);
+    let contours = crate::shape_geometry::shape_contours_with_detail(
+        kind,
+        rect.width(),
+        rect.height(),
+        adjust,
+        painter.pixels_per_point(),
+    );
     let [contour] = contours.as_slice() else {
         return false;
     };

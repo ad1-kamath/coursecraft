@@ -104,7 +104,7 @@ fn point_line_distance(point: Pt, a: Pt, b: Pt) -> f32 {
 }
 
 /// Flatten one cubic Bézier iteratively with a hard point cap.
-fn flatten_cubic(p0: Pt, c1: Pt, c2: Pt, p1: Pt, out: &mut Vec<Pt>) {
+fn flatten_cubic(p0: Pt, c1: Pt, c2: Pt, p1: Pt, out: &mut Vec<Pt>, tolerance: f32) {
     let mut stack: Vec<(Pt, Pt, Pt, Pt, usize)> = vec![(p0, c1, c2, p1, 0)];
     let mut guard = 0usize;
     while let Some((a, b, c, d, depth)) = stack.pop() {
@@ -113,7 +113,7 @@ fn flatten_cubic(p0: Pt, c1: Pt, c2: Pt, p1: Pt, out: &mut Vec<Pt>) {
             break;
         }
         let flat = point_line_distance(b, a, d).max(point_line_distance(c, a, d));
-        if depth >= MAX_SPLIT_DEPTH || !flat.is_finite() || flat <= FLAT_TOLERANCE {
+        if depth >= MAX_SPLIT_DEPTH || !flat.is_finite() || flat <= tolerance {
             out.push(d);
             if out.len() >= MAX_FLAT_POINTS {
                 break;
@@ -169,7 +169,7 @@ pub fn arc_points(
     out
 }
 
-fn catmull_rom(points: &[Pt], closed: bool) -> Vec<Pt> {
+fn catmull_rom(points: &[Pt], closed: bool, tolerance: f32) -> Vec<Pt> {
     let count = points.len();
     if count < 2 {
         return points.to_vec();
@@ -199,7 +199,7 @@ fn catmull_rom(points: &[Pt], closed: bool) -> Vec<Pt> {
         };
         let c1 = add(p1, mul(sub(p2, p0), 1.0 / 6.0));
         let c2 = sub(p2, mul(sub(p3, p1), 1.0 / 6.0));
-        flatten_cubic(p1, c1, c2, p2, &mut out);
+        flatten_cubic(p1, c1, c2, p2, &mut out, tolerance);
         if out.len() >= MAX_FLAT_POINTS {
             break;
         }
@@ -211,7 +211,7 @@ fn catmull_rom(points: &[Pt], closed: bool) -> Vec<Pt> {
 /// polyline sampled adaptively at the scale of `points`. A segment whose controls
 /// sit on its ends stays one straight step. Segments with a non-finite point are
 /// skipped; points after the last full segment join straight.
-fn bezier_chain(points: &[Pt]) -> Vec<Pt> {
+fn bezier_chain(points: &[Pt], tolerance: f32) -> Vec<Pt> {
     let Some(first) = points.iter().position(|p| finite(*p)) else {
         return Vec::new();
     };
@@ -234,7 +234,7 @@ fn bezier_chain(points: &[Pt]) -> Vec<Pt> {
         if straight <= EPS {
             out.push(end);
         } else {
-            flatten_cubic(from, c1, c2, end, &mut out);
+            flatten_cubic(from, c1, c2, end, &mut out, tolerance);
         }
     }
     for &point in remainder {
@@ -264,7 +264,7 @@ fn elbow(points: &[Pt]) -> Vec<Pt> {
     vec![first, (mid_x, first.1), (mid_x, last.1), last]
 }
 
-fn curved_connector(points: &[Pt]) -> Vec<Pt> {
+fn curved_connector(points: &[Pt], tolerance: f32) -> Vec<Pt> {
     let Some(&first) = points.first() else {
         return Vec::new();
     };
@@ -276,7 +276,14 @@ fn curved_connector(points: &[Pt]) -> Vec<Pt> {
     }
     let mid_x = (first.0 + last.0) * 0.5;
     let mut out = vec![first];
-    flatten_cubic(first, (mid_x, first.1), (mid_x, last.1), last, &mut out);
+    flatten_cubic(
+        first,
+        (mid_x, first.1),
+        (mid_x, last.1),
+        last,
+        &mut out,
+        tolerance,
+    );
     out
 }
 
@@ -295,9 +302,20 @@ pub fn flatten(
     connector: Option<ConnectorStyle>,
     closed: bool,
 ) -> Vec<Pt> {
+    flatten_with_detail(points, style, connector, closed, 1.0)
+}
+
+pub(crate) fn flatten_with_detail(
+    points: &[Pt],
+    style: PathStyle,
+    connector: Option<ConnectorStyle>,
+    closed: bool,
+    pixels_per_point: f32,
+) -> Vec<Pt> {
+    let tolerance = FLAT_TOLERANCE / pixels_per_point.max(1.0);
     let points = if connector.is_none() && style == PathStyle::Bezier {
         // Controls may repeat an end point, so the chain is expanded before cleaning.
-        clean(&bezier_chain(points), closed)
+        clean(&bezier_chain(points, tolerance), closed)
     } else {
         clean(points, closed)
     };
@@ -306,11 +324,11 @@ pub fn flatten(
     }
     let mut flat = match connector {
         Some(ConnectorStyle::Elbow) => elbow(&points),
-        Some(ConnectorStyle::Curved) => curved_connector(&points),
+        Some(ConnectorStyle::Curved) => curved_connector(&points, tolerance),
         Some(ConnectorStyle::Straight) => points,
         None => match style {
             PathStyle::Straight => points,
-            PathStyle::Curved => catmull_rom(&points, closed),
+            PathStyle::Curved => catmull_rom(&points, closed, tolerance),
             PathStyle::Bezier => points,
         },
     };
@@ -493,8 +511,14 @@ fn append_mesh(target: &mut Mesh, source: &Mesh) {
     }
 }
 
-fn add_dot(mesh: &mut Mesh, centre: Pt, radius: f32, color: Color32) {
-    let segments = 16usize;
+fn add_dot(mesh: &mut Mesh, centre: Pt, radius: f32, color: Color32, ppp: f32) {
+    let radius_px = radius * ppp;
+    let sagitta = f64::from(radius_px) * (1.0 - (std::f64::consts::PI / 16.0).cos());
+    let segments = if sagitta <= crate::shape_geometry::CURVE_FLAT_TOLERANCE_PX {
+        16
+    } else {
+        crate::shape_geometry::ellipse_segment_count(radius_px).min(64)
+    };
     let step = std::f32::consts::TAU / segments as f32;
     let base = mesh.vertices.len() as u32;
     mesh.colored_vertex(pos2(centre.0, centre.1), color);
@@ -542,7 +566,15 @@ fn end_extent(end: LineEnd, width: f32) -> f32 {
     }
 }
 
-fn add_line_end(mesh: &mut Mesh, tip: Pt, forward: Pt, end: LineEnd, width: f32, color: Color32) {
+fn add_line_end(
+    mesh: &mut Mesh,
+    tip: Pt,
+    forward: Pt,
+    end: LineEnd,
+    width: f32,
+    color: Color32,
+    ppp: f32,
+) {
     let half = line_end_size(width);
     let head_len = half * 2.0;
     let back = sub(tip, mul(forward, head_len));
@@ -580,7 +612,7 @@ fn add_line_end(mesh: &mut Mesh, tip: Pt, forward: Pt, end: LineEnd, width: f32,
             let mid_minus = sub(mid_centre, mul(side, half));
             push_quad(mesh, [tip, mid_plus, back, mid_minus], color);
         }
-        LineEnd::Dot => add_dot(mesh, tip, two_thirds(half), color),
+        LineEnd::Dot => add_dot(mesh, tip, two_thirds(half), color, ppp),
     }
 }
 
@@ -617,7 +649,8 @@ pub fn path_mesh(
     spec: &PathMeshSpec,
 ) -> Mesh {
     let mut mesh = Mesh::default();
-    let flat = flatten(points, style, connector, closed);
+    let ppp = spec.pixels_per_point;
+    let flat = flatten_with_detail(points, style, connector, closed, ppp);
     if flat.len() < 2 {
         return mesh;
     }
@@ -690,10 +723,13 @@ pub fn path_mesh(
                 start_end,
                 spec.width,
                 spec.color,
+                ppp,
             );
         }
         if let (Some(&tip), Some(direction)) = (flat.last(), end_direction) {
-            add_line_end(&mut mesh, tip, direction, end_end, spec.width, spec.color);
+            add_line_end(
+                &mut mesh, tip, direction, end_end, spec.width, spec.color, ppp,
+            );
         }
     }
     mesh

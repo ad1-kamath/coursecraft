@@ -23,6 +23,31 @@ const WHITE: [u8; 3] = [255, 255, 255];
 /// White under a black veil at 0.6.
 const DIMMED: [u8; 3] = [102, 102, 102];
 
+#[test]
+fn m100_s12_spotlight_oval_scales_with_detail() {
+    use crate::spotlight::hole_contour_with_detail;
+
+    let oval = hole(
+        HoleOutline::Ellipse,
+        Rect {
+            x: 10.0,
+            y: 20.0,
+            w: 843.0,
+            h: 720.0,
+        },
+        1.0,
+    );
+    let rest = hole_contour(&oval);
+    let detailed = hole_contour_with_detail(&oval, 2.0);
+    assert_eq!(rest.len(), 96);
+    assert!(detailed.len() > rest.len());
+    for pixels_per_unit in [f32::NAN, f32::INFINITY, 0.0, -5.0, 1e9] {
+        let contour = hole_contour_with_detail(&oval, pixels_per_unit);
+        assert!((96..=256).contains(&contour.len()));
+        assert!(contour.iter().all(|&(x, y)| x.is_finite() && y.is_finite()));
+    }
+}
+
 fn course(objects: Value, triggers: Value) -> Course {
     let json = json!({
         "schema_version": 1,

@@ -1213,7 +1213,14 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     && let Some(pos) = current_pointer
                 {
                     let click_items = input_animated.as_deref().unwrap_or(&cached_items);
-                    handle_canvas_click(editor, pos, &t, click_items, modifiers);
+                    handle_canvas_click(
+                        editor,
+                        pos,
+                        &t,
+                        click_items,
+                        modifiers,
+                        ui.ctx().pixels_per_point(),
+                    );
                 }
             } else {
                 if !pointer_in_hud
@@ -1228,6 +1235,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                         &t,
                         input_animated.as_deref().unwrap_or(&cached_items),
                         modifiers,
+                        ui.ctx().pixels_per_point(),
                     );
                 }
 
@@ -1244,9 +1252,23 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                         .as_deref()
                         .unwrap_or(drag_items.as_deref().unwrap_or(&cached_items));
                     if response.double_clicked() {
-                        handle_canvas_double_click(editor, pos, &t, click_items, modifiers);
+                        handle_canvas_double_click(
+                            editor,
+                            pos,
+                            &t,
+                            click_items,
+                            modifiers,
+                            ui.ctx().pixels_per_point(),
+                        );
                     } else {
-                        handle_canvas_click(editor, pos, &t, click_items, modifiers);
+                        handle_canvas_click(
+                            editor,
+                            pos,
+                            &t,
+                            click_items,
+                            modifiers,
+                            ui.ctx().pixels_per_point(),
+                        );
                     }
                 }
             }
@@ -1270,6 +1292,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 pos,
                 &t,
                 input_animated.as_deref().unwrap_or(items),
+                ui.ctx().pixels_per_point(),
             );
         }
         response.context_menu(|ui| show_canvas_context_menu(editor, ui, special_mode));

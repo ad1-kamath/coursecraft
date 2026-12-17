@@ -1190,6 +1190,7 @@ pub(super) fn start_drag_if_pressed(
     t: &SlideTransform,
     items: &[DrawItem],
     modifiers: egui::Modifiers,
+    ppp: f32,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
     if let Some(session) = editor.editing_custom_state().cloned() {
@@ -1742,6 +1743,7 @@ pub(super) fn start_drag_if_pressed(
             slide_pos,
             items,
             t.scale(),
+            ppp,
         ) {
             let additive = modifiers.shift || modifiers.command;
             if additive && !editor.selection.contains(&id) {

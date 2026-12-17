@@ -266,6 +266,12 @@ pub fn torn_paper_outline(paper: Rect, unit: f32, seed: u64) -> Vec<Pt> {
 /// reaches the ellipse at its widest and never dips below about 80 % of it.
 #[must_use]
 pub fn blob_outline(rect: Rect, seed: u64) -> Vec<Pt> {
+    blob_outline_with_detail(rect, seed, 1.0)
+}
+
+/// Seeded blob sampled at the given physical pixels per point.
+#[must_use]
+pub fn blob_outline_with_detail(rect: Rect, seed: u64, ppp: f32) -> Vec<Pt> {
     if !usable(rect) {
         return Vec::new();
     }
@@ -287,7 +293,8 @@ pub fn blob_outline(rect: Rect, seed: u64) -> Vec<Pt> {
             rng.range(0.0, std::f32::consts::TAU),
         ),
     ];
-    let n = 96usize;
+    let n =
+        crate::shape_geometry::ellipse_segment_count(rect.width().max(rect.height()) * ppp).max(96);
     let radii: Vec<f32> = (0..n)
         .map(|i| {
             let theta = i as f32 / n as f32 * std::f32::consts::TAU;

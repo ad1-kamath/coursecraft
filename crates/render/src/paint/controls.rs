@@ -689,25 +689,37 @@ pub(super) fn paint_input_visual(
             let radius = (rect.width().min(rect.height()) * 0.5 - 10.0 * scale).max(1.0);
             let start = f64::from(*start_angle);
             let span = (f64::from(*end_angle) - start).max(0.0);
-            let steps = 48usize;
+            let full = super::ellipse_segment_count(radius * painter.pixels_per_point());
+            let arc_steps = |sweep: f64| {
+                ((full as f64 * sweep / 360.0).ceil() as usize)
+                    .clamp(1, crate::shape_geometry::MAX_CIRCLE_SEGMENTS)
+            };
+            let steps = arc_steps(span);
             let mut track_points = Vec::with_capacity(steps + 1);
-            let mut fill_points = Vec::with_capacity(steps + 1);
-            let fill_steps = ((steps as f32) * fraction).round() as usize;
+
             for i in 0..=steps {
                 let t = i as f64 / steps as f64;
                 let angle = start + span * t;
                 #[allow(clippy::cast_possible_truncation)]
                 let point = dial_point(center, radius, angle as f32);
                 track_points.push(point);
-                if i <= fill_steps {
-                    fill_points.push(point);
-                }
             }
             painter.add(PathShape::line(
                 track_points,
                 Stroke::new((6.0 * scale).max(2.0), track),
             ));
-            if fill_points.len() >= 2 {
+            if fraction > 0.0 {
+                let fill_span = span * f64::from(fraction);
+                let steps = arc_steps(fill_span);
+                let fill_points = (0..=steps)
+                    .map(|i| {
+                        dial_point(
+                            center,
+                            radius,
+                            (start + fill_span * i as f64 / steps as f64) as f32,
+                        )
+                    })
+                    .collect();
                 painter.add(PathShape::line(
                     fill_points,
                     Stroke::new((6.0 * scale).max(2.0), accent),

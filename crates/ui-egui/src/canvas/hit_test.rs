@@ -549,6 +549,7 @@ pub(super) fn spotlight_outlines(
     course: &Course,
     selection: &crate::Selection,
     only: Option<&[String]>,
+    pixels_per_unit: f32,
 ) -> Vec<SpotlightOutline> {
     let Some(slide) = course.slide(&selection.slide) else {
         return Vec::new();
@@ -574,10 +575,11 @@ pub(super) fn spotlight_outlines(
             continue;
         };
         for (target, hole) in holes {
-            let contour: Vec<Pos2> = coursecraft_render::spotlight::hole_contour(&hole)
-                .into_iter()
-                .map(|(x, y)| pos2(x, y))
-                .collect();
+            let contour: Vec<Pos2> =
+                coursecraft_render::spotlight::hole_contour_with_detail(&hole, pixels_per_unit)
+                    .into_iter()
+                    .map(|(x, y)| pos2(x, y))
+                    .collect();
             if contour.len() < 2 {
                 continue;
             }
@@ -625,6 +627,7 @@ fn spotlight_outline_hit(
     id: &str,
     slide_pos: Pos2,
     scale: f32,
+    ppp: f32,
 ) -> Option<(String, Rect)> {
     if !selection.contains(id) {
         return None;
@@ -639,7 +642,7 @@ fn spotlight_outline_hit(
         SPOTLIGHT_OUTLINE_HIT_PX
     };
     let only = [id.to_owned()];
-    let hit = spotlight_outlines(course, selection, Some(&only))
+    let hit = spotlight_outlines(course, selection, Some(&only), scale * ppp)
         .iter()
         .any(|o| {
             distance_to_contour(slide_pos, &o.contour) <= tolerance
@@ -695,6 +698,7 @@ pub(super) fn pick_object(
     slide_pos: Pos2,
     items: &[DrawItem],
     scale: f32,
+    ppp: f32,
 ) -> Option<(String, Rect)> {
     let slide = course.slide(&selection.slide)?;
     // In Master View a placeholder keeps its place in the master's object
@@ -726,7 +730,9 @@ pub(super) fn pick_object(
         // The veil passes clicks to what is below; only a selected spotlight's hole
         // outline, in its place in the drawing order, picks it.
         if let Visual::Spotlight { object, .. } = &item.visual {
-            if let Some(hit) = spotlight_outline_hit(course, selection, object, slide_pos, scale) {
+            if let Some(hit) =
+                spotlight_outline_hit(course, selection, object, slide_pos, scale, ppp)
+            {
                 return Some(hit);
             }
             continue;
@@ -989,6 +995,7 @@ pub(super) fn handle_canvas_secondary_click(
     pos: Pos2,
     t: &SlideTransform,
     items: &[DrawItem],
+    ppp: f32,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
     let inside = editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos);
@@ -1002,6 +1009,7 @@ pub(super) fn handle_canvas_secondary_click(
             slide_pos,
             items,
             t.scale(),
+            ppp,
         )
         .map(|(id, _)| id)
     } else {
@@ -1052,6 +1060,7 @@ pub(super) fn handle_canvas_click(
     t: &SlideTransform,
     items: &[DrawItem],
     modifiers: egui::Modifiers,
+    ppp: f32,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
     if let Some(session) = editor.editing_custom_state().cloned() {
@@ -1069,6 +1078,7 @@ pub(super) fn handle_canvas_click(
                 slide_pos,
                 items,
                 t.scale(),
+                ppp,
             )
             .map(|(id, _)| id);
             if picked.as_deref() == Some(session.object_id.as_str())
@@ -1110,6 +1120,7 @@ pub(super) fn handle_canvas_click(
             slide_pos,
             items,
             t.scale(),
+            ppp,
         )
         .map(|(id, _)| id);
         if let Some(session) = editor.editing_custom_state()
@@ -1220,6 +1231,7 @@ pub(super) fn handle_canvas_double_click(
     t: &SlideTransform,
     items: &[DrawItem],
     modifiers: egui::Modifiers,
+    ppp: f32,
 ) {
     if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos) {
         let slide_pos = t.to_slide_pos(pos);
@@ -1244,6 +1256,7 @@ pub(super) fn handle_canvas_double_click(
             slide_pos,
             items,
             t.scale(),
+            ppp,
         )
         .map(|(id, _)| id);
         if let Some(session) = editor.editing_custom_state()
@@ -1320,5 +1333,5 @@ pub(super) fn handle_canvas_double_click(
             }
         }
     }
-    handle_canvas_click(editor, pos, t, items, modifiers);
+    handle_canvas_click(editor, pos, t, items, modifiers, ppp);
 }

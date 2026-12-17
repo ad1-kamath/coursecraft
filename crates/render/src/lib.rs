@@ -263,9 +263,9 @@ pub use shape_fill::{
     stroke_contours_with_join, stroke_path, stroke_path_pattern, stroke_path_with_join,
 };
 pub use shape_geometry::{
-    Pt as ShapePoint, adjust_from_point, adjust_handle_name, adjust_handles, arc, regular_polygon,
-    rounded_polygon, scale, shape_contours, shape_contours_adjusted, shape_text_rect, star,
-    stroke_polyline, translate,
+    Pt as ShapePoint, adjust_from_point, adjust_handle_name, adjust_handles, arc, arc_with_detail,
+    regular_polygon, rounded_polygon, scale, shape_contours, shape_contours_adjusted,
+    shape_contours_with_detail, shape_text_rect, star, stroke_polyline, translate,
 };
 pub use snapshot::{PlayerSnapshotSelect, snapshot_player};
 pub use text_layout::{
