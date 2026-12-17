@@ -259,6 +259,10 @@ pub(super) struct TitleFollowBefore {
 }
 
 impl TitleFollowBefore {
+    pub(super) fn title_placeholder_id(&self) -> &str {
+        &self.title_placeholder_id
+    }
+
     pub(super) fn capture(course: &Course, slide_id: &str) -> Option<Self> {
         let slide = course.play_slide(slide_id)?;
         let title_placeholder_id = course.slide_title_placeholder(slide)?.id.clone();
@@ -298,6 +302,30 @@ impl TitleFollowBefore {
             }
         }
     }
+}
+
+fn effective_title_placeholder<'a>(
+    course: &'a Course,
+    slide: &Slide,
+    hide_master_graphics: bool,
+) -> Option<&'a Object> {
+    let mut placeholders: Vec<&'a Object> = Vec::new();
+    for master in course.slide_masters_with(slide.master.as_deref(), hide_master_graphics) {
+        for object in master.objects.iter().filter(|o| o.is_placeholder()) {
+            match placeholders.iter().position(|o| o.id == object.id) {
+                Some(i) => {
+                    if let Some(slot) = placeholders.get_mut(i) {
+                        *slot = object;
+                    }
+                }
+                None => placeholders.push(object),
+            }
+        }
+    }
+    placeholders
+        .into_iter()
+        .rev()
+        .find(|o| o.placeholder == Some(PlaceholderKind::Title) && !o.editor_hidden)
 }
 
 fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Result<Json> {
@@ -459,6 +487,7 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     }
+    let mut box_title = None;
     if let Some(tfs) = title_from_slide {
         let Some(target) = s.course.play_slide(&sid) else {
             if s.course.slide(&sid).is_some() {
@@ -470,20 +499,24 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
                 "slide {sid:?} does not exist"
             )));
         };
-        if tfs == Some(true) && s.course.slide_title_placeholder(target).is_none() {
-            return Err(EngineError::Invalid(
-                "slide has no layout title placeholder".into(),
-            ));
+        if tfs == Some(true) {
+            let effective_hide = hide_master_graphics.unwrap_or(target.hide_master_graphics);
+            let Some(ph) = effective_title_placeholder(&s.course, target, effective_hide) else {
+                return Err(EngineError::Invalid(
+                    "slide has no layout title placeholder".into(),
+                ));
+            };
+            if title.is_none() {
+                box_title = target
+                    .objects
+                    .iter()
+                    .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
+                    .and_then(|o| coursecraft_course::object_text_plain(&o.kind))
+                    .and_then(|raw| coursecraft_course::normalize_slide_title_from_text(&raw));
+            }
         }
     }
     let is_play = s.course.play_slide(&sid).is_some();
-    let box_title = if title_from_slide == Some(Some(true)) && title.is_none() {
-        s.course
-            .play_slide(&sid)
-            .and_then(|sl| s.course.slide_title_box_text(sl))
-    } else {
-        None
-    };
     let slide = slide_mut(s, &sid)?;
     if let Some(value) = cursor {
         slide.cursor = value;
@@ -615,10 +648,9 @@ pub(super) fn slide_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         .slide(&sid)
         .cloned()
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
-    let source_followed = s
-        .course
-        .play_slide(&sid)
-        .is_some_and(|sl| s.course.slide_follows_title_box(sl));
+    let source_followed = s.course.play_slide(&sid).is_some_and(|sl| {
+        s.course.slide_title_placeholder(sl).is_some() && s.course.slide_follows_title_box(sl)
+    });
     let mut copy = copy_slide(&s.course, source, &sid, false);
     if source_followed {
         copy.slide.title_from_slide = Some(true);
@@ -637,8 +669,9 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let after: Option<String> = opt(C, p, "after")?;
     let source: Slide = req(C, p, "slide")?;
     let old_id = source.id.clone();
-    let source_followed =
-        s.course.master(&old_id).is_none() && s.course.slide_follows_title_box(&source);
+    let source_followed = s.course.master(&old_id).is_none()
+        && s.course.slide_title_placeholder(&source).is_some()
+        && s.course.slide_follows_title_box(&source);
     let mut copy = copy_slide(&s.course, source, &old_id, false);
     if source_followed {
         copy.slide.title_from_slide = Some(true);
@@ -1318,6 +1351,9 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
             if uses_gone(slide) {
                 slide.master = None;
                 slide.hide_master_graphics = false;
+                if slide.title_from_slide == Some(true) {
+                    slide.title_from_slide = None;
+                }
             }
         }
     }
@@ -1325,6 +1361,9 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
         if uses_gone(template) {
             template.master = None;
             template.hide_master_graphics = false;
+            if template.title_from_slide == Some(true) {
+                template.title_from_slide = None;
+            }
         }
     }
     for bank in &mut s.course.banks {
@@ -1332,6 +1371,9 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
             if uses_gone(slide) {
                 slide.master = None;
                 slide.hide_master_graphics = false;
+                if slide.title_from_slide == Some(true) {
+                    slide.title_from_slide = None;
+                }
             }
         }
     }

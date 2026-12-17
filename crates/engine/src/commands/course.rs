@@ -1098,18 +1098,18 @@ pub(super) fn course_replace(s: &mut Session, p: &Json) -> Result<Json> {
             .filter(|location| only.as_ref().is_none_or(|set| set.contains(location)))
             .collect();
         let mut follow_snapshots: std::collections::BTreeMap<
-            String,
+            (String, String),
             super::slide::TitleFollowBefore,
         > = std::collections::BTreeMap::new();
         for location in &locations {
             if location.layer.is_none()
                 && location.field == "text"
-                && location.object.is_some()
-                && let Some(sid) = &location.slide
-                && !follow_snapshots.contains_key(sid)
+                && let (Some(sid), Some(oid)) = (&location.slide, &location.object)
+                && !follow_snapshots.contains_key(&(sid.clone(), oid.clone()))
                 && let Some(follow) = super::slide::TitleFollowBefore::capture(&before, sid)
+                && follow.title_placeholder_id() == oid
             {
-                follow_snapshots.insert(sid.clone(), follow);
+                follow_snapshots.insert((sid.clone(), oid.clone()), follow);
             }
         }
         for location in &locations {
@@ -1142,7 +1142,7 @@ pub(super) fn course_replace(s: &mut Session, p: &Json) -> Result<Json> {
                 if location.layer.is_none()
                     && location.field == "text"
                     && let (Some(sid), Some(oid)) = (&location.slide, &location.object)
-                    && let Some(follow) = follow_snapshots.remove(sid)
+                    && let Some(follow) = follow_snapshots.remove(&(sid.clone(), oid.clone()))
                 {
                     follow.apply(&mut s.course, sid, oid);
                 }

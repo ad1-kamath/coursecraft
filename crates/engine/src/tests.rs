@@ -21368,13 +21368,60 @@ fn m100_54_title_edit_updates_title_and_single_undo_restores_both() {
         "Via Object Update"
     );
 
-    // 5. course.replace updates Slide.title.
+    // 5. course.replace updates Slide.title even when slide.title does not match
+    //    and an earlier base-layer text object precedes the title placeholder.
+    let s_rep = ok(&mut s, "slide.add", json!({ "title": "Slide 5" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s_rep], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": s_rep,
+            "id": "body_before_title",
+            "kind": { "type": "text", "text": "Alpha body" },
+            "frame": { "x": 40.0, "y": 160.0, "w": 500.0, "h": 60.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s_rep,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Alpha heading" }
+        }),
+    );
+    // Reset to automatic title that does not match "Alpha" so only TitleFollowBefore can rename it.
+    s.course.play_slide_mut(&s_rep).unwrap().title = "Slide 5".to_owned();
+    s.course.play_slide_mut(&s_rep).unwrap().title_from_slide = None;
+    let before_replace = s.course.clone();
     ok(
         &mut s,
         "course.replace",
-        json!({ "query": "Via Object Update", "replacement": "Replaced Title" }),
+        json!({ "query": "Alpha", "replacement": "Beta" }),
     );
-    assert_eq!(s.course.play_slide(&sid).unwrap().title, "Replaced Title");
+    let rep_slide = s.course.play_slide(&s_rep).unwrap();
+    assert_eq!(rep_slide.title, "Beta heading");
+    assert_eq!(
+        coursecraft_course::object_text_plain(
+            &rep_slide.object("body_before_title").unwrap().0.kind
+        )
+        .as_deref(),
+        Some("Beta body")
+    );
+    assert_eq!(
+        coursecraft_course::object_text_plain(&rep_slide.object(&ph_id).unwrap().0.kind).as_deref(),
+        Some("Beta heading")
+    );
+    s.undo().unwrap();
+    assert_eq!(s.course, before_replace);
 
     // 6. object.add with title placeholder id and slide.fill_placeholder update Slide.title.
     let s2 = ok(&mut s, "slide.add", json!({ "title": "Slide 3" }))["id"]
@@ -21417,6 +21464,37 @@ fn m100_54_title_edit_updates_title_and_single_undo_restores_both() {
         }),
     );
     assert_eq!(s.course.play_slide(&s3).unwrap().title, "Filled Directly");
+
+    // 7. object.delete on the title placeholder keeps the last title and preserves following
+    //    so re-filling updates Slide.title again (and undo restores both).
+    let before_delete = s.course.clone();
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": s3, "object": ph_id }),
+    );
+    assert_eq!(s.course.play_slide(&s3).unwrap().title, "Filled Directly");
+    assert_eq!(
+        s.course.play_slide(&s3).unwrap().title_from_slide,
+        Some(true)
+    );
+    s.undo().unwrap();
+    assert_eq!(s.course, before_delete);
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": s3, "object": ph_id }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": s3,
+            "placeholder": ph_id,
+            "kind": { "type": "text", "text": "Reborn Title" }
+        }),
+    );
+    assert_eq!(s.course.play_slide(&s3).unwrap().title, "Reborn Title");
 }
 
 #[test]
@@ -21512,9 +21590,88 @@ fn m100_54_empty_title_box_not_given_slide_number() {
 }
 
 #[test]
-fn m100_54_duplicate_paste_layout_reset_and_imports_keep_names() {
-    let (mut s, m_id, _l_id, ph_id) = m100_54_session_with_title_layout();
+fn m100_54_slide_update_validates_title_from_slide_against_effective_hide_master_graphics() {
+    let (mut s, _m_id, _l_id, ph_id) = m100_54_session_with_title_layout();
     let sid = s.course.scenes[0].slides[1].id.clone();
+    ok(
+        &mut s,
+        "text.set",
+        json!({ "slide": sid, "object": ph_id, "text": "Visible Heading" }),
+    );
+
+    // Hiding master graphics in the same call removes the title placeholder, so
+    // enabling title_from_slide must be rejected without mutating the slide.
+    let before_reject = s.course.clone();
+    let err = s
+        .execute(
+            "slide.update",
+            &json!({
+                "slide": sid,
+                "hide_master_graphics": true,
+                "title_from_slide": true
+            }),
+        )
+        .unwrap_err();
+    assert!(matches!(err, EngineError::Invalid(_)), "{err}");
+    assert_eq!(s.course, before_reject);
+
+    // Turning master graphics back on in the same call makes the title placeholder
+    // visible again, so title_from_slide: true succeeds and adopts the box text in one undo step.
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": sid, "title": "Manual Name", "hide_master_graphics": true }),
+    );
+    let before_unhide = s.course.clone();
+    ok(
+        &mut s,
+        "slide.update",
+        json!({
+            "slide": sid,
+            "hide_master_graphics": false,
+            "title_from_slide": true
+        }),
+    );
+    let sl = s.course.play_slide(&sid).unwrap();
+    assert!(!sl.hide_master_graphics);
+    assert_eq!(sl.title_from_slide, Some(true));
+    assert_eq!(sl.title, "Visible Heading");
+    s.undo().unwrap();
+    assert_eq!(s.course, before_unhide);
+}
+
+#[test]
+fn m100_54_duplicate_paste_layout_reset_and_imports_keep_names() {
+    let (mut s, m_id, l_id, ph_id) = m100_54_session_with_title_layout();
+    let sid = s.course.scenes[0].slides[1].id.clone();
+
+    // Duplicating and pasting a default no-master slide ("Slide 1") must leave
+    // title_from_slide == None and emit zero title_from_slide validation warnings.
+    let plain_dup = ok(&mut s, "slide.duplicate", json!({ "slide": "slide1" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        s.course.play_slide(&plain_dup).unwrap().title_from_slide,
+        None
+    );
+    let plain_source = s.course.play_slide("slide1").unwrap().clone();
+    let plain_pasted = ok(&mut s, "slide.paste", json!({ "slide": plain_source }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        s.course.play_slide(&plain_pasted).unwrap().title_from_slide,
+        None
+    );
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.path.ends_with("/title_from_slide")),
+        "default no-master duplicate/paste must not emit title_from_slide warnings"
+    );
+
     ok(
         &mut s,
         "text.set",
@@ -21560,4 +21717,90 @@ fn m100_54_duplicate_paste_layout_reset_and_imports_keep_names() {
 
     ok(&mut s, "slide.reset_to_master", json!({ "slide": dup_id }));
     assert_eq!(s.course.play_slide(&dup_id).unwrap().title, "Chapter Two");
+
+    // Bank slides: bank.add_question and bank.move_slide keep their titles.
+    let bank = bank_id(&mut s);
+    let bq_id = ok(
+        &mut s,
+        "bank.add_question",
+        json!({ "bank": bank, "title": "Bank Q1" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(s.course.play_slide(&bq_id).unwrap().title, "Bank Q1");
+
+    let moved_q = ok(&mut s, "slide.add", json!({ "title": "Moved Question" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(&mut s, "question.insert", json!({ "slide": moved_q }));
+    ok(
+        &mut s,
+        "bank.move_slide",
+        json!({ "slide": moved_q, "bank": bank }),
+    );
+    assert_eq!(
+        s.course.play_slide(&moved_q).unwrap().title,
+        "Moved Question"
+    );
+
+    // course.import_xliff keeps the translated slide title.
+    let xliff = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="course.json" datatype="plaintext" source-language="en" target-language="fr">
+    <body>
+      <trans-unit id="slide/{dup_id}/title" xml:space="preserve"><source>Chapter Two</source><target>Chapitre Deux</target></trans-unit>
+    </body>
+  </file>
+</xliff>"#
+    );
+    let report = ok(&mut s, "course.import_xliff", json!({ "xliff": xliff }));
+    assert_eq!(report["applied"], json!(1));
+    assert_eq!(s.course.play_slide(&dup_id).unwrap().title, "Chapitre Deux");
+
+    // bank.import_csv keeps the imported CSV question title.
+    let csv =
+        "type,question,choice1,choice2,correct\nmultiple_choice,Capital of France?,Paris,Rome,1\n";
+    let csv_res = ok(&mut s, "bank.import_csv", json!({ "csv": csv }));
+    assert_eq!(csv_res["imported"], json!(1));
+    let imported_id = csv_res["slides"][0].as_str().unwrap().to_owned();
+    assert_eq!(
+        s.course.play_slide(&imported_id).unwrap().title,
+        "Capital of France?"
+    );
+
+    // master.delete clears title_from_slide == Some(true) on scene and bank slides
+    // using the deleted master (or its layouts), leaving no stale warnings.
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [bq_id], "master": l_id }),
+    );
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": bq_id, "title_from_slide": true }),
+    );
+    assert_eq!(
+        s.course.play_slide(&dup_id).unwrap().title_from_slide,
+        Some(true)
+    );
+    assert_eq!(
+        s.course.play_slide(&bq_id).unwrap().title_from_slide,
+        Some(true)
+    );
+    ok(&mut s, "master.delete", json!({ "master": m_id }));
+    assert_eq!(s.course.play_slide(&dup_id).unwrap().master, None);
+    assert_eq!(s.course.play_slide(&dup_id).unwrap().title_from_slide, None);
+    assert_eq!(s.course.play_slide(&bq_id).unwrap().master, None);
+    assert_eq!(s.course.play_slide(&bq_id).unwrap().title_from_slide, None);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.path.ends_with("/title_from_slide")),
+        "master.delete must clear stale title_from_slide warnings"
+    );
 }
