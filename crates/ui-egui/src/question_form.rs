@@ -500,6 +500,11 @@ fn answers(
     structural: &mut Vec<(&'static str, Json)>,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
+    let body_font = coursecraft_render::font::question_body_font(
+        ui.ctx(),
+        Some(&editor.session.course.theme),
+        14.0,
+    );
     match saved.kind {
         QuestionKind::MultipleChoice => choices_grid(
             editor,
@@ -537,12 +542,18 @@ fn answers(
             structural,
             (true, true, false),
         ),
-        QuestionKind::Sequence => question::show_sequence(editor, ui, slide, committed, structural),
-        QuestionKind::Matching => question::show_pairs(editor, ui, slide, committed, structural),
-        QuestionKind::FillIn => question::show_fill_in(editor, ui, slide, committed, structural),
+        QuestionKind::Sequence => {
+            question::show_sequence(editor, ui, slide, committed, structural, Some(&body_font));
+        }
+        QuestionKind::Matching => {
+            question::show_pairs(editor, ui, slide, committed, structural, Some(&body_font));
+        }
+        QuestionKind::FillIn => {
+            question::show_fill_in(editor, ui, slide, committed, structural, Some(&body_font));
+        }
         QuestionKind::Numeric => question::show_numeric(editor, ui, slide, committed, structural),
         QuestionKind::WordBank => {
-            question::show_word_bank(editor, ui, slide, committed, structural);
+            question::show_word_bank(editor, ui, slide, committed, structural, Some(&body_font));
         }
         QuestionKind::Hotspot | QuestionKind::DragDrop | QuestionKind::Freeform => {
             ui.label(

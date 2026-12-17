@@ -961,25 +961,30 @@ pub(crate) fn show_singleline_text_field(
     width: f32,
     id_salt: impl std::hash::Hash + std::fmt::Debug,
     narrow: bool,
+    font: Option<egui::FontId>,
 ) -> bool {
     if narrow {
-        let res = ui.add(
-            TextEdit::multiline(text)
-                .desired_rows(1)
-                .desired_width(width)
-                .id_salt(id_salt),
-        );
+        let mut edit = TextEdit::multiline(text)
+            .desired_rows(1)
+            .desired_width(width)
+            .id_salt(id_salt);
+        if let Some(font) = font {
+            edit = edit.font(font);
+        }
+        let res = ui.add(edit);
         let had_newline = text.contains(['\n', '\r']);
         if had_newline {
             text.retain(|ch| ch != '\n' && ch != '\r');
         }
         had_newline || singleline_done(ui, &res)
     } else {
-        let res = ui.add(
-            TextEdit::singleline(text)
-                .desired_width(width)
-                .id_salt(id_salt),
-        );
+        let mut edit = TextEdit::singleline(text)
+            .desired_width(width)
+            .id_salt(id_salt);
+        if let Some(font) = font {
+            edit = edit.font(font);
+        }
+        let res = ui.add(edit);
         singleline_done(ui, &res)
     }
 }
@@ -1044,11 +1049,15 @@ fn show_prompt_and_choices(
                 (true, false, true),
             );
         }
-        QuestionKind::FillIn => show_fill_in(editor, ui, slide, &mut committed, structural),
+        QuestionKind::FillIn => show_fill_in(editor, ui, slide, &mut committed, structural, None),
         QuestionKind::Numeric => show_numeric(editor, ui, slide, &mut committed, structural),
-        QuestionKind::WordBank => show_word_bank(editor, ui, slide, &mut committed, structural),
-        QuestionKind::Sequence => show_sequence(editor, ui, slide, &mut committed, structural),
-        QuestionKind::Matching => show_pairs(editor, ui, slide, &mut committed, structural),
+        QuestionKind::WordBank => {
+            show_word_bank(editor, ui, slide, &mut committed, structural, None);
+        }
+        QuestionKind::Sequence => {
+            show_sequence(editor, ui, slide, &mut committed, structural, None);
+        }
+        QuestionKind::Matching => show_pairs(editor, ui, slide, &mut committed, structural, None),
         QuestionKind::Hotspot => show_hotspot(editor, ui, slide, &mut committed, structural),
         QuestionKind::DragDrop => show_drag_drop(editor, ui, slide, &mut committed, structural),
         QuestionKind::Likert => show_choice_rows(
@@ -1315,6 +1324,7 @@ fn show_choice_rows(
                     text_w,
                     format!("choice_text_{cid}"),
                     narrow,
+                    None,
                 )
             };
             let current = editor.ui.question.choices.get(idx).map(|c| c.text.as_str());
@@ -1506,6 +1516,7 @@ pub(crate) fn show_fill_in(
     slide: &Slide,
     committed: &mut bool,
     structural: &mut Vec<(&'static str, Json)>,
+    answer_font: Option<&egui::FontId>,
 ) {
     let sid = slide.id.as_str();
     let n = editor.ui.question.accepted.len();
@@ -1553,7 +1564,14 @@ pub(crate) fn show_fill_in(
                 let Some(slot) = editor.ui.question.accepted.get_mut(idx) else {
                     return;
                 };
-                show_singleline_text_field(ui, slot, text_w, format!("accepted_{idx}"), stack)
+                show_singleline_text_field(
+                    ui,
+                    slot,
+                    text_w,
+                    format!("accepted_{idx}"),
+                    stack,
+                    answer_font.cloned(),
+                )
             };
             let current = editor.ui.question.accepted.get(idx).map(String::as_str);
             let saved = slide
@@ -1746,6 +1764,7 @@ pub(crate) fn show_word_bank(
     slide: &Slide,
     committed: &mut bool,
     structural: &mut Vec<(&'static str, Json)>,
+    answer_font: Option<&egui::FontId>,
 ) {
     let sid = slide.id.as_str();
     let p = coursecraft_render::palette(ui.ctx());
@@ -1756,12 +1775,14 @@ pub(crate) fn show_word_bank(
         ))
         .color(p.text_secondary),
     );
-    let response = ui.add(
-        TextEdit::multiline(&mut editor.ui.question.word_bank_text)
-            .desired_rows(3)
-            .desired_width(f32::INFINITY)
-            .id_salt("word_bank_sentence_edit"),
-    );
+    let mut sentence_edit = TextEdit::multiline(&mut editor.ui.question.word_bank_text)
+        .desired_rows(3)
+        .desired_width(f32::INFINITY)
+        .id_salt("word_bank_sentence_edit");
+    if let Some(font) = answer_font {
+        sentence_edit = sentence_edit.font(font.clone());
+    }
+    let response = ui.add(sentence_edit);
     let enter = response.has_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
     if (response.lost_focus() || enter)
@@ -1853,6 +1874,7 @@ pub(crate) fn show_word_bank(
                     text_w,
                     format!("word_bank_distractor_{idx}"),
                     stack,
+                    answer_font.cloned(),
                 )
             };
             let current = editor
@@ -1910,6 +1932,7 @@ pub(crate) fn show_sequence(
     slide: &Slide,
     committed: &mut bool,
     structural: &mut Vec<(&'static str, Json)>,
+    answer_font: Option<&egui::FontId>,
 ) {
     let sid = slide.id.as_str();
     let n = editor.ui.question.choices.len();
@@ -2007,6 +2030,7 @@ pub(crate) fn show_sequence(
                     text_w,
                     format!("seq_text_{cid}"),
                     narrow,
+                    answer_font.cloned(),
                 )
             };
             let current = editor.ui.question.choices.get(idx).map(|c| c.text.as_str());
@@ -2052,6 +2076,7 @@ pub(crate) fn show_pairs(
     slide: &Slide,
     committed: &mut bool,
     structural: &mut Vec<(&'static str, Json)>,
+    answer_font: Option<&egui::FontId>,
 ) {
     let sid = slide.id.as_str();
     let n = editor.ui.question.pairs.len();
@@ -2095,6 +2120,7 @@ pub(crate) fn show_pairs(
                         f32::INFINITY,
                         format!("pair_left_{pair_id}"),
                         true,
+                        answer_font.cloned(),
                     )
                 };
                 let current = editor.ui.question.pairs.get(idx).map(|p| p.left.as_str());
@@ -2121,6 +2147,7 @@ pub(crate) fn show_pairs(
                         f32::INFINITY,
                         format!("pair_right_{pair_id}"),
                         true,
+                        answer_font.cloned(),
                     )
                 };
                 let current = editor.ui.question.pairs.get(idx).map(|p| p.right.as_str());
@@ -2181,11 +2208,13 @@ pub(crate) fn show_pairs(
                 let Some(pair) = editor.ui.question.pairs.get_mut(idx) else {
                     return;
                 };
-                ui.add(
-                    TextEdit::singleline(&mut pair.left)
-                        .desired_width(text_w)
-                        .id_salt(format!("pair_left_{pair_id}")),
-                )
+                let mut edit = TextEdit::singleline(&mut pair.left)
+                    .desired_width(text_w)
+                    .id_salt(format!("pair_left_{pair_id}"));
+                if let Some(font) = answer_font {
+                    edit = edit.font(font.clone());
+                }
+                ui.add(edit)
             };
             let current = editor.ui.question.pairs.get(idx).map(|p| p.left.as_str());
             let saved = slide
@@ -2200,11 +2229,13 @@ pub(crate) fn show_pairs(
                 let Some(pair) = editor.ui.question.pairs.get_mut(idx) else {
                     return;
                 };
-                ui.add(
-                    TextEdit::singleline(&mut pair.right)
-                        .desired_width(text_w)
-                        .id_salt(format!("pair_right_{pair_id}")),
-                )
+                let mut edit = TextEdit::singleline(&mut pair.right)
+                    .desired_width(text_w)
+                    .id_salt(format!("pair_right_{pair_id}"));
+                if let Some(font) = answer_font {
+                    edit = edit.font(font.clone());
+                }
+                ui.add(edit)
             };
             let current = editor.ui.question.pairs.get(idx).map(|p| p.right.as_str());
             let saved = slide

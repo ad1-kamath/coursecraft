@@ -20634,3 +20634,106 @@ fn m100_s15a_answer_required_lifecycle_and_zero_attempts() {
     });
     assert!(!p2.answer_required());
 }
+
+#[test]
+fn m100_s15a_answer_required_clears_on_lightbox_open_and_close() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m100-s15a-lb-req",
+        "title": "Lightbox Answer Required",
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "base",
+                    "title": "Base Q",
+                    "objects": [
+                        {
+                            "id": "submit_base",
+                            "name": "Submit",
+                            "kind": { "type": "button", "label": "Submit" },
+                            "frame": { "x": 10, "y": 10, "w": 100, "h": 40 }
+                        },
+                        {
+                            "id": "open_lb",
+                            "name": "Help",
+                            "kind": { "type": "button", "label": "Help" },
+                            "frame": { "x": 120, "y": 10, "w": 100, "h": 40 }
+                        }
+                    ],
+                    "triggers": [
+                        {
+                            "when": { "event": "click", "object": "submit_base" },
+                            "action": { "action": "submit_question" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "open_lb" },
+                            "action": { "action": "lightbox_slide", "slide": "lb_q" }
+                        }
+                    ],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Base prompt",
+                        "choices": [
+                            { "id": "a", "text": "Yes", "correct": true },
+                            { "id": "b", "text": "No", "correct": false }
+                        ]
+                    }
+                },
+                {
+                    "id": "lb_q",
+                    "title": "Lightbox Q",
+                    "objects": [{
+                        "id": "submit_lb",
+                        "name": "Submit",
+                        "kind": { "type": "button", "label": "Submit" },
+                        "frame": { "x": 10, "y": 10, "w": 100, "h": 40 }
+                    }],
+                    "triggers": [{
+                        "when": { "event": "click", "object": "submit_lb" },
+                        "action": { "action": "submit_question" }
+                    }],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Lightbox prompt",
+                        "choices": [
+                            { "id": "x", "text": "One", "correct": true },
+                            { "id": "y", "text": "Two", "correct": false }
+                        ]
+                    }
+                }
+            ]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+
+    // Trigger answer_required on base slide, then open lightbox: must clear.
+    p.handle(&Input::Click {
+        object: "submit_base".into(),
+    });
+    assert!(p.answer_required());
+    p.handle(&Input::Click {
+        object: "open_lb".into(),
+    });
+    assert!(p.lightbox_open());
+    assert!(
+        !p.answer_required(),
+        "opening a lightbox must clear answer_required from the base slide"
+    );
+
+    // Trigger answer_required inside the lightbox, then close it: must clear on base slide.
+    p.handle(&Input::Click {
+        object: "submit_lb".into(),
+    });
+    assert!(p.answer_required());
+    p.handle(&Input::CloseLightbox);
+    assert!(!p.lightbox_open());
+    assert!(
+        !p.answer_required(),
+        "closing a lightbox must clear answer_required triggered inside the lightbox"
+    );
+}

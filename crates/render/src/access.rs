@@ -956,7 +956,7 @@ fn push_question_nodes(
         disabled: false,
         current: false,
         target: None,
-        rect: question_prompt_rect(player, slide, question),
+        rect: question_prompt_rect(player, slide, question, items),
         screen: false,
     });
     let grouped_choice = matches!(
@@ -3908,7 +3908,14 @@ fn question_prompt_rect(
     player: &Player<'_>,
     slide: &Slide,
     question: &coursecraft_course::Question,
+    items: &[DrawItem],
 ) -> Rect {
+    if let Some(prompt) = items
+        .iter()
+        .find(|item| matches!(item.visual, Visual::Prompt { .. }))
+    {
+        return prompt.rect;
+    }
     let size = player.course().slide_size;
     match coursecraft_course::question_layout::question_layout(
         slide,

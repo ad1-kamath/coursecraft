@@ -1494,7 +1494,7 @@ impl PlayerFrame {
             .unwrap_or_else(|| clamp_to_safe(safe_rect.min));
 
         let warning = palette(ui.ctx()).warning;
-        let painter = ui.painter();
+        let painter = ui.painter().with_clip_rect(card_rect);
         painter.rect_filled(card_rect, CornerRadius::same(6), bar);
         painter.rect_stroke(
             card_rect,

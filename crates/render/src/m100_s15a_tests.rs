@@ -10,7 +10,7 @@ use crate::access::{announcement, build_access_tree};
 use crate::compose::{Visual, adjust_question_prompt_layout, compose_authoring};
 use crate::font::{install_fonts, question_body_font, question_prompt_font, slide_font_weighted};
 use crate::media::{MediaCache, MediaFetch, MediaSource};
-use crate::offscreen::{RenderOptions, render_slide_rgba, render_ui};
+use crate::offscreen::{OffscreenRenderer, RenderOptions, render_slide_rgba, render_ui};
 use crate::player_frame::PlayerFrame;
 use crate::view::SlideView;
 
@@ -245,6 +245,88 @@ fn m100_s15a_long_prompt_wraps_without_overlapping_choices() {
         prompt_item.rect.max.y,
         choice0_item.rect.min.y
     );
+
+    // Accessibility tree must also use the adjusted prompt rect so a11y hit
+    // boxes match the drawn prompt and do not overlap the shifted choices.
+    let mut player = Player::new(&long_course).expect("player");
+    player.handle(&Input::Start);
+    let mut player_items = crate::compose::compose(&player);
+    render_ui(1280, 720, 1.0, install_fonts, |ctx| {
+        adjust_question_prompt_layout(
+            ctx,
+            &mut player_items,
+            long_slide,
+            Some(&long_course.theme),
+            long_course.slide_size,
+        );
+    })
+    .expect("render_ui");
+    let frame = PlayerFrame::new();
+    let tree = build_access_tree(&player, &frame, &player_items, false, false);
+    let prompt_node = tree
+        .nodes
+        .iter()
+        .find(|n| n.key == "prompt:s1")
+        .expect("prompt access node");
+    let choice_a_node = tree
+        .nodes
+        .iter()
+        .find(|n| n.target == Some(crate::focus::FocusTarget::Choice("a".to_owned())))
+        .expect("choice a access node");
+    let player_prompt_item = player_items
+        .iter()
+        .find(|it| matches!(it.visual, Visual::Prompt { .. }))
+        .expect("player prompt item");
+    assert_eq!(prompt_node.rect, player_prompt_item.rect);
+    assert!(
+        prompt_node.rect.height() > 80.0,
+        "expected a11y prompt height > 80, got {}",
+        prompt_node.rect.height()
+    );
+    assert!(
+        prompt_node.rect.max.y < choice_a_node.rect.min.y,
+        "a11y prompt bottom {} must be above choice a top {}",
+        prompt_node.rect.max.y,
+        choice_a_node.rect.min.y
+    );
+}
+
+#[test]
+fn m100_s15a_offscreen_renderer_first_frame_question_slide() {
+    let long_prompt = "This is a very long question prompt on the very first slide of a quiz course so that a fresh OffscreenRenderer must measure and render it safely on frame zero without panicking inside egui.";
+    let course: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m100-s15a-first-frame",
+        "title": "First Frame Question",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Q1",
+                "objects": [],
+                "question": {
+                    "kind": "multiple_choice",
+                    "prompt": long_prompt,
+                    "choices": [
+                        { "id": "a", "text": "Alpha", "correct": true },
+                        { "id": "b", "text": "Beta", "correct": false }
+                    ]
+                }
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+
+    let mut renderer = OffscreenRenderer::new();
+    let img = renderer
+        .render_player(&player, 640, &[], &EmptyMedia, None)
+        .expect("fresh OffscreenRenderer must render a first-frame question slide");
+    assert_eq!((img.width, img.height), (640, 360));
 }
 
 #[test]

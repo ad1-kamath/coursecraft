@@ -1430,12 +1430,7 @@ impl Playing {
                 show_nav,
                 show_menu,
             );
-            let mut recomposed = coursecraft_render::compose(&self.player);
-            coursecraft_render::fill_marker_card_rects(
-                ctx,
-                &mut recomposed,
-                self.player.course().slide_size,
-            );
+            let recomposed = recompose_for_a11y(ctx, &self.player);
             layer.after_frame(
                 &self.player,
                 &self.frame,
@@ -1953,6 +1948,26 @@ pub(crate) fn should_hide_dom_overlays(
     frame.awaiting_start || ended || frame.drawer_open()
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
+fn recompose_for_a11y(
+    ctx: &egui::Context,
+    player: &Player<'_>,
+) -> Vec<coursecraft_render::DrawItem> {
+    let mut recomposed = coursecraft_render::compose(player);
+    let course = player.course();
+    coursecraft_render::fill_marker_card_rects(ctx, &mut recomposed, course.slide_size);
+    if let Some(slide) = player.current_slide() {
+        coursecraft_render::adjust_question_prompt_layout(
+            ctx,
+            &mut recomposed,
+            slide,
+            Some(&course.theme),
+            course.slide_size,
+        );
+    }
+    recomposed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2168,5 +2183,65 @@ mod tests {
         );
         assert_eq!(warnings.len(), 1, "expected 1 warning, got {warnings:?}");
         assert!(warnings[0].contains("loop limit"));
+    }
+
+    #[test]
+    fn m100_s15a_recompose_for_a11y_adjusts_long_prompt() {
+        let long_prompt = "This is a very long question prompt that wraps across multiple lines in the standard slide width so that post-paint accessibility recomposition must grow the prompt rect and shift unplaced choices down without overlapping.";
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m100-s15a-a11y-recompose",
+            "title": "A11y Recompose",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Q1",
+                    "objects": [],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": long_prompt,
+                        "choices": [
+                            { "id": "a", "text": "Alpha", "correct": true },
+                            { "id": "b", "text": "Beta", "correct": false }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("valid course");
+
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+
+        let mut items = Vec::new();
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            items = recompose_for_a11y(ctx, &player);
+        });
+        output.textures_delta.clear();
+
+        let prompt = items
+            .iter()
+            .find(|it| matches!(it.visual, coursecraft_render::Visual::Prompt { .. }))
+            .expect("prompt item");
+        let choice0 = items
+            .iter()
+            .find(|it| matches!(it.visual, coursecraft_render::Visual::ChoiceRow { .. }))
+            .expect("choice0 item");
+        assert!(
+            prompt.rect.height() > 80.0,
+            "expected recomposed prompt height > 80, got {}",
+            prompt.rect.height()
+        );
+        assert!(
+            prompt.rect.max.y < choice0.rect.min.y,
+            "recomposed prompt bottom {} must sit above choice0 top {}",
+            prompt.rect.max.y,
+            choice0.rect.min.y
+        );
     }
 }

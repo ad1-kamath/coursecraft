@@ -12,7 +12,7 @@ use super::hit_test::{HANDLE_HIT_PX, get_handle_centers, handle_cursor};
 use super::overlays::draw_dashed_rect;
 use crate::Editor;
 use coursecraft_course::question_layout::{has_own_prompt, question_layout};
-use coursecraft_render::SlideTransform;
+use coursecraft_render::{DrawItem, Hit, SlideTransform, Visual};
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
 /// Key of the drawn prompt.
@@ -34,7 +34,7 @@ fn to_rect(r: coursecraft_course::Rect) -> Rect {
 }
 
 /// The items of the current slide's question, in slide coordinates, back to front.
-pub(crate) fn items(editor: &Editor) -> Vec<(String, Rect)> {
+pub(crate) fn items(editor: &Editor, composed: &[DrawItem]) -> Vec<(String, Rect)> {
     if editor.selection.layer.is_some() {
         return Vec::new();
     }
@@ -56,11 +56,29 @@ pub(crate) fn items(editor: &Editor) -> Vec<(String, Rect)> {
     };
     let mut out = Vec::new();
     if !layout.choices.is_empty() && !has_own_prompt(question) {
-        out.push((PROMPT_KEY.to_owned(), to_rect(layout.prompt)));
+        let prompt_rect = composed
+            .iter()
+            .find(|it| matches!(it.visual, Visual::Prompt { .. }))
+            .map_or_else(|| to_rect(layout.prompt), |it| it.rect);
+        out.push((PROMPT_KEY.to_owned(), prompt_rect));
     }
     for slot in &layout.choices {
         if slot.object.is_none() {
-            out.push((choice_key(&slot.id), to_rect(slot.rect)));
+            let rect = if !slot.placed {
+                composed
+                    .iter()
+                    .find(|it| {
+                        matches!(it.visual, Visual::ChoiceRow { .. })
+                            && matches!(
+                                &it.hit,
+                                Hit::Choice(id) | Hit::QuestionChrome(id) if id == &slot.id
+                            )
+                    })
+                    .map_or_else(|| to_rect(slot.rect), |it| it.rect)
+            } else {
+                to_rect(slot.rect)
+            };
+            out.push((choice_key(&slot.id), rect));
         }
     }
     out
@@ -76,8 +94,12 @@ fn selected(editor: &Editor, all: &[(String, Rect)]) -> Option<(String, Rect)> {
 }
 
 /// The top-most item under `slide_pos`.
-pub(crate) fn hit(editor: &Editor, slide_pos: Pos2) -> Option<(String, Rect)> {
-    items(editor)
+pub(crate) fn hit(
+    editor: &Editor,
+    composed: &[DrawItem],
+    slide_pos: Pos2,
+) -> Option<(String, Rect)> {
+    items(editor, composed)
         .into_iter()
         .rev()
         .find(|(_, rect)| rect.contains(slide_pos))
@@ -87,8 +109,13 @@ pub(crate) fn hit(editor: &Editor, slide_pos: Pos2) -> Option<(String, Rect)> {
 pub(crate) type PressTargets = (Option<(ResizeHandle, String, Rect)>, Option<(String, Rect)>);
 
 /// What a press at `start` grabs: a handle of the selected item, else an item's body.
-pub(crate) fn press_targets(editor: &Editor, t: &SlideTransform, start: Pos2) -> PressTargets {
-    let all = items(editor);
+pub(crate) fn press_targets(
+    editor: &Editor,
+    composed: &[DrawItem],
+    t: &SlideTransform,
+    start: Pos2,
+) -> PressTargets {
+    let all = items(editor, composed);
     if let Some((key, rect)) = selected(editor, &all) {
         for (h, c) in get_handle_centers(t.to_screen_rect(rect)) {
             if Rect::from_center_size(c, vec2(HANDLE_HIT_PX, HANDLE_HIT_PX)).contains(start) {
@@ -150,12 +177,13 @@ pub(crate) fn begin_drag(
 /// Outline every item while no object is selected; the picked item gets handles.
 pub(crate) fn draw(
     editor: &Editor,
+    composed: &[DrawItem],
     painter: &Painter,
     t: &SlideTransform,
     ui: &Ui,
     current_pointer: Option<Pos2>,
 ) {
-    let all = items(editor);
+    let all = items(editor, composed);
     if all.is_empty() {
         return;
     }

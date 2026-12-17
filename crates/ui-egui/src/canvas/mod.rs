@@ -1573,7 +1573,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 draw_hotspot_regions(editor, &painter, &t, q, ui, current_pointer);
             }
             if !base_hidden {
-                question_items::draw(editor, &painter, &t, ui, current_pointer);
+                question_items::draw(editor, view_items, &painter, &t, ui, current_pointer);
             }
 
             let layer_is_empty = match editor.selection.layer.as_deref() {

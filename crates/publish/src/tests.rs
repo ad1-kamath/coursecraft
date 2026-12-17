@@ -6090,4 +6090,31 @@ fn m100_s15a_publish_embeds_question_only_theme_fonts() {
         faces.contains(&("Montserrat", 700, false)),
         "expected Montserrat 700 embedded: {faces:?}"
     );
+
+    // Also verify when `heading_font_weight` is omitted (None): before s15a,
+    // `used_font_weights` did not emit bold heading_font without an explicit
+    // weight or a Text object, so `collect_question_faces` must ensure it is
+    // still embedded at default bold weight 700.
+    let mut default_weight_course = course;
+    default_weight_course.theme.heading_font_weight = None;
+    let default_result = auto_embed_fonts(&default_weight_course, Some(&QuestionFontProvider));
+    let default_faces: Vec<_> = default_result
+        .embedded_files
+        .iter()
+        .map(|(face, _)| {
+            (
+                face.family.as_str(),
+                face.weight_value(),
+                face.style.is_italic(),
+            )
+        })
+        .collect();
+    assert!(
+        default_faces.contains(&("Lato", 400, false)),
+        "expected Lato 400 embedded: {default_faces:?}"
+    );
+    assert!(
+        default_faces.contains(&("Montserrat", 700, false)),
+        "expected Montserrat 700 embedded when heading_font_weight is None: {default_faces:?}"
+    );
 }

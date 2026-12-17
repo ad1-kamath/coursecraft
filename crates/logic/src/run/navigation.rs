@@ -489,6 +489,7 @@ impl<'c> Player<'c> {
         self.st.visible_layers.clear();
         self.st.layer_clocks.clear();
         self.st.selected.clear();
+        self.st.answer_required = false;
         self.st.text_entry.clear();
         self.st.focused_object = None;
         self.st.sequence.clear();
@@ -590,6 +591,7 @@ impl<'c> Player<'c> {
         self.st.path_homes = lb.base_path_homes;
         self.st.finished_paths = lb.base_finished_paths;
         self.st.selected = lb.base_selected;
+        self.st.answer_required = false;
         self.st.text_entry = lb.base_text_entry;
         self.st.focused_object = None;
         self.st.sequence = lb.base_sequence;

@@ -1670,7 +1670,7 @@ pub(super) fn start_drag_if_pressed(
         && region_handle_hit.is_none()
         && region_hit.is_none()
     {
-        super::question_items::press_targets(editor, t, start_pos)
+        super::question_items::press_targets(editor, items, t, start_pos)
     } else {
         (None, None)
     };

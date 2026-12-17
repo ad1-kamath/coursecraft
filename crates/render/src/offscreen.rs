@@ -781,22 +781,11 @@ impl OffscreenRenderer {
             RenderError::InvalidDimensions(format!("cannot fit slide in {width}x{height}"))
         })?;
 
-        if !self.course_fonts_installed {
-            install_course_fonts(&self.ctx, course, source);
-            self.course_fonts_installed = true;
-        }
         let mut items = compose_with_layers(player, None);
         if !overlay.is_empty() {
             items.extend(overlay.iter().cloned());
         }
         apply_still_item_fixups(slide, &mut items);
-        crate::adjust_question_prompt_layout(
-            &self.ctx,
-            &mut items,
-            slide,
-            Some(&course.theme),
-            course.slide_size,
-        );
 
         let mut video_frames = Vec::new();
         for item in &items {
@@ -885,11 +874,25 @@ impl OffscreenRenderer {
             });
             let mut pending_fonts = false;
             let mut output = self.ctx.run_pass(raw_input.clone(), |ctx| {
+                let mut adjusted;
+                let paint_items = if slide.question.is_some() {
+                    adjusted = items.to_vec();
+                    crate::adjust_question_prompt_layout(
+                        ctx,
+                        &mut adjusted,
+                        slide,
+                        Some(&course.theme),
+                        course.slide_size,
+                    );
+                    adjusted.as_slice()
+                } else {
+                    items
+                };
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 paint(
                     &painter,
                     transform,
-                    items,
+                    paint_items,
                     Highlight::default(),
                     Some((&mut self.media_cache, source)),
                     Some(&course.theme),
@@ -1084,18 +1087,25 @@ pub(crate) fn render_items_rgba(
         time,
         |ctx| install_course_fonts(ctx, course, media),
         |ctx| {
-            crate::adjust_question_prompt_layout(
-                ctx,
-                &mut items,
-                slide,
-                Some(&course.theme),
-                course.slide_size,
-            );
+            let mut adjusted;
+            let paint_items = if slide.question.is_some() {
+                adjusted = items.clone();
+                crate::adjust_question_prompt_layout(
+                    ctx,
+                    &mut adjusted,
+                    slide,
+                    Some(&course.theme),
+                    course.slide_size,
+                );
+                adjusted.as_slice()
+            } else {
+                items.as_slice()
+            };
             let painter = ctx.layer_painter(egui::LayerId::background());
             paint(
                 &painter,
                 &transform,
-                &items,
+                paint_items,
                 Highlight::default(),
                 Some((&mut media_cache, media)),
                 Some(&course.theme),
@@ -1334,20 +1344,27 @@ pub fn render_slide_picture_png(
         None,
         |ctx| install_course_fonts(ctx, course, media),
         |ctx| {
-            crate::adjust_question_prompt_layout(
-                ctx,
-                &mut items,
-                slide,
-                Some(&course.theme),
-                course.slide_size,
-            );
+            let mut adjusted;
+            let paint_items = if slide.question.is_some() {
+                adjusted = items.clone();
+                crate::adjust_question_prompt_layout(
+                    ctx,
+                    &mut adjusted,
+                    slide,
+                    Some(&course.theme),
+                    course.slide_size,
+                );
+                adjusted.as_slice()
+            } else {
+                items.as_slice()
+            };
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(target_rect);
             paint(
                 &painter,
                 &transform,
-                &items,
+                paint_items,
                 Highlight::default(),
                 Some((&mut media_cache, media)),
                 Some(&course.theme),
@@ -1453,13 +1470,20 @@ pub fn render_objects_picture_png(
             install_course_fonts(ctx, course, media);
         },
         |ctx| {
-            crate::adjust_question_prompt_layout(
-                ctx,
-                &mut items,
-                slide,
-                Some(&course.theme),
-                course.slide_size,
-            );
+            let mut adjusted;
+            let paint_items = if slide.question.is_some() {
+                adjusted = items.clone();
+                crate::adjust_question_prompt_layout(
+                    ctx,
+                    &mut adjusted,
+                    slide,
+                    Some(&course.theme),
+                    course.slide_size,
+                );
+                adjusted.as_slice()
+            } else {
+                items.as_slice()
+            };
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(Rect::from_min_size(
@@ -1469,7 +1493,7 @@ pub fn render_objects_picture_png(
             crate::paint::paint_items_with_clip(
                 &painter,
                 &off_t,
-                &items,
+                paint_items,
                 Highlight::default(),
                 Some((&mut media_cache, media)),
                 Some(&course.theme),
