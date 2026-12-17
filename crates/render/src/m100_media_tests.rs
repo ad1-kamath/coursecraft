@@ -622,3 +622,311 @@ fn m100_s16d_box_untrimmed_starts_at_zero_and_forgets_saved_position() {
         }
     }
 }
+
+struct Missing;
+impl MediaSource for Missing {
+    fn get(&self, _: &str) -> MediaFetch {
+        MediaFetch::Missing
+    }
+}
+
+#[test]
+fn m100_s16e_missing_cued_desktop_video_ends_and_advances_slide() {
+    for has_cues in [true, false] {
+        let mut data = fixture();
+        let slides = &mut data["scenes"][0]["slides"];
+        slides[0]["objects"] = json!([{
+            "id": "v",
+            "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+            "kind": {
+                "type": "video",
+                "src": "v.mp4",
+                "autoplay": true,
+                "controls": "always",
+                "trim": {"start_ms": 2000},
+                "cues": if has_cues {
+                    json!([{"id": "q", "at_ms": 6000, "name": "Q"}])
+                } else {
+                    json!([])
+                }
+            }
+        }]);
+        slides[0]["triggers"] = json!([{
+            "when": {"event": "media_ends", "object": "v"},
+            "action": {"action": "jump_to_slide", "target": {"id": "b"}}
+        }]);
+        slides[1]["objects"] = json!([]);
+        slides[1]["triggers"] = json!([]);
+        let course: Course = serde_json::from_value(data).unwrap();
+        let mut player = Player::new(&course).unwrap();
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+
+        let start = player.handle(&Input::Start);
+        let followups = driver.apply(&player, &start, Some(&Missing));
+        assert_eq!(followups, vec![Input::MediaEnded { object: "v".into() }]);
+        assert!(driver.poll(Some(&Missing)).is_empty());
+        assert!(driver.media_time_inputs(&player, 7000).is_empty());
+
+        for input in followups {
+            let fx = player.handle(&input);
+            assert!(driver.apply(&player, &fx, Some(&Missing)).is_empty());
+        }
+        assert_eq!(player.current_slide().unwrap().id, "b");
+        assert!(!player.is_media_playing("v"));
+        assert!(!backend.is_playing("v"));
+    }
+}
+
+struct DurationBackend {
+    inner: NullBackend,
+    duration: Option<u64>,
+}
+
+impl MediaBackend for DurationBackend {
+    fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>) {
+        self.inner.play(object, src, kind, bytes);
+    }
+    fn pause(&mut self, object: &str) {
+        self.inner.pause(object);
+    }
+    fn stop(&mut self, object: &str) {
+        self.inner.stop(object);
+    }
+    fn stop_all(&mut self) {
+        self.inner.stop_all();
+    }
+    fn seek(&mut self, object: &str, ms: u64) {
+        self.inner.seek(object, ms);
+    }
+    fn set_volume(&mut self, volume: f32) {
+        self.inner.set_volume(volume);
+    }
+    fn set_object_volume(&mut self, object: &str, volume: f32) {
+        self.inner.set_object_volume(object, volume);
+    }
+    fn set_rate(&mut self, rate: f32) {
+        self.inner.set_rate(rate);
+    }
+    fn take_ended(&mut self) -> Vec<String> {
+        self.inner.take_ended()
+    }
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        self.inner.take_failures()
+    }
+    fn position_ms(&self, object: &str) -> Option<u64> {
+        self.inner.position_ms(object)
+    }
+    fn duration_ms(&self, _object: &str) -> Option<u64> {
+        self.duration
+    }
+    fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>) {
+        self.inner.layout_video(object, rect);
+    }
+}
+
+#[test]
+fn m100_s16e_simulated_cued_video_ends_at_duration_or_trim_and_fails_without_either() {
+    for (duration, trim_end, expect_immediate_fail) in [
+        (Some(4000), None, false),
+        (None, Some(3000), false),
+        (None, None, true),
+    ] {
+        let mut data = fixture();
+        let slides = &mut data["scenes"][0]["slides"];
+        slides[0]["objects"] = json!([{
+            "id": "v",
+            "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+            "kind": {
+                "type": "video",
+                "src": "v.mp4",
+                "autoplay": true,
+                "trim": trim_end.map_or_else(|| json!(null), |e| json!({"start_ms": 0, "end_ms": e})),
+                "cues": [{"id": "q", "at_ms": 1000, "name": "Q"}]
+            }
+        }]);
+        slides[0]["triggers"] = json!([{
+            "when": {"event": "media_ends", "object": "v"},
+            "action": {"action": "jump_to_slide", "target": {"id": "b"}}
+        }]);
+        slides[1]["objects"] = json!([]);
+        slides[1]["triggers"] = json!([]);
+        let course: Course = serde_json::from_value(data).unwrap();
+        let mut player = Player::new(&course).unwrap();
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(DurationBackend {
+            inner: backend,
+            duration,
+        }));
+
+        let start = player.handle(&Input::Start);
+        let followups = driver.apply(&player, &start, Some(&Ready));
+        if expect_immediate_fail {
+            assert_eq!(followups, vec![Input::MediaEnded { object: "v".into() }]);
+            for input in followups {
+                let fx = player.handle(&input);
+                let _ = driver.apply(&player, &fx, Some(&Ready));
+            }
+            assert_eq!(player.current_slide().unwrap().id, "b");
+            continue;
+        }
+        assert!(followups.is_empty());
+        let reports = driver.media_time_inputs(&player, 4500);
+        let signals = driver.signals(reports);
+        let _ = dispatch(&mut player, &mut driver, signals);
+        assert_eq!(player.current_slide().unwrap().id, "b");
+    }
+}
+
+#[test]
+fn m100_s16e_retry_restores_trim_seek_and_settings() {
+    for failure in [MediaFailure::LoadFailed, MediaFailure::AutoplayBlocked] {
+        // 1. Trimmed clip: retry restores trim.start_ms and volume/mute/rate.
+        let mut data = fixture();
+        let slides = &mut data["scenes"][0]["slides"];
+        slides[0]["objects"] = json!([{
+            "id": "v",
+            "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+            "kind": {
+                "type": "video",
+                "src": "v.mp4",
+                "autoplay": true,
+                "controls": "always",
+                "volume": 0.4,
+                "trim": {"start_ms": 2000}
+            }
+        }]);
+        slides[0]["triggers"] = json!([]);
+        let course: Course = serde_json::from_value(data).unwrap();
+        let mut player = Player::new(&course).unwrap();
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        driver.set_hold_failures(true);
+        driver.set_volume(0.75);
+        driver.set_rate(1.5);
+        send(&mut player, &mut driver, Input::Start);
+        send(
+            &mut player,
+            &mut driver,
+            Input::VideoToggleMute { object: "v".into() },
+        );
+
+        let calls_before = backend.recorded_calls().len();
+        backend.mark_failed("v", failure);
+        assert!(driver.poll(Some(&Ready)).is_empty());
+        assert_eq!(driver.issue(), Some(("v", failure)));
+        assert!(driver.retry(&player, "v", Some(&Ready)).is_empty());
+        assert_eq!(driver.issue(), None);
+        assert_eq!(backend.position_ms("v"), Some(2000));
+        let retry_calls = &backend.recorded_calls()[calls_before..];
+        let play_idx = retry_calls
+            .iter()
+            .position(|c| c.starts_with("play:v:"))
+            .expect("retry plays");
+        let seek_idx = retry_calls
+            .iter()
+            .position(|c| c == "seek:v:2000")
+            .expect("retry seeks to trim start");
+        assert!(
+            seek_idx > play_idx,
+            "seek must happen after replacement starts"
+        );
+        assert_eq!(backend.volume(), 0.75);
+        assert_eq!(backend.object_volume("v"), Some(0.0));
+        assert_eq!(
+            backend.recorded_play_rates().last(),
+            Some(&("v".into(), 1.5))
+        );
+
+        // Unmute and seek by learner, then fail and retry -> uses learner's seek.
+        send(
+            &mut player,
+            &mut driver,
+            Input::VideoToggleMute { object: "v".into() },
+        );
+        send(
+            &mut player,
+            &mut driver,
+            Input::VideoSeek {
+                object: "v".into(),
+                ms: 5500,
+                duration_ms: Some(10_000),
+            },
+        );
+        backend.mark_failed("v", failure);
+        assert!(driver.poll(Some(&Ready)).is_empty());
+        assert!(driver.retry(&player, "v", Some(&Ready)).is_empty());
+        assert_eq!(backend.position_ms("v"), Some(5500));
+        assert_eq!(backend.object_volume("v"), Some(0.4));
+    }
+
+    // 2. Untrimmed clip without seek: retry sends no needless seek.
+    let mut data = fixture();
+    data["scenes"][0]["slides"][0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {"type": "video", "src": "v.mp4", "autoplay": true}
+    }]);
+    data["scenes"][0]["slides"][0]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    send(&mut player, &mut driver, Input::Start);
+    let calls_before = backend.recorded_calls().len();
+    backend.mark_failed("v", MediaFailure::LoadFailed);
+    assert!(driver.poll(Some(&Ready)).is_empty());
+    assert!(driver.retry(&player, "v", Some(&Ready)).is_empty());
+    let retry_calls = &backend.recorded_calls()[calls_before..];
+    assert!(
+        !retry_calls.iter().any(|c| c.starts_with("seek:v:")),
+        "untrimmed retry must not send a needless seek: {retry_calls:?}"
+    );
+}
+
+#[test]
+fn m100_s16e_lottie_and_video_same_id_across_slides() {
+    // Video on slide a, Lottie with same id on slide b -> old video stops.
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {"type": "video", "src": "v.mp4", "autoplay": true, "trim": {"start_ms": 2000}}
+    }]);
+    slides[0]["triggers"] = json!([]);
+    slides[1]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {"type": "lottie", "src": "b.json", "autoplay": true}
+    }]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let (mut player, mut driver, backend) = start(&course);
+    assert!(backend.is_playing("v"));
+    send(&mut player, &mut driver, Input::Next);
+    assert_eq!(player.current_slide().unwrap().id, "b");
+    assert!(!backend.is_playing("v"));
+
+    // Reverse: Lottie on slide a, video with same id on slide b -> video plays.
+    let mut rev = fixture();
+    let rev_slides = &mut rev["scenes"][0]["slides"];
+    rev_slides[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {"type": "lottie", "src": "a.json", "autoplay": true}
+    }]);
+    rev_slides[0]["triggers"] = json!([]);
+    rev_slides[1]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {"type": "video", "src": "v.mp4", "autoplay": true}
+    }]);
+    let rev_course: Course = serde_json::from_value(rev).unwrap();
+    let (mut rev_player, mut rev_driver, rev_backend) = start(&rev_course);
+    assert!(!rev_backend.is_playing("v"));
+    send(&mut rev_player, &mut rev_driver, Input::Next);
+    assert_eq!(rev_player.current_slide().unwrap().id, "b");
+    assert!(rev_player.is_media_playing("v"));
+    assert!(rev_backend.is_playing("v"));
+}

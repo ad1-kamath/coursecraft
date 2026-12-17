@@ -28,6 +28,7 @@ fn video_cue_course(revisit: &str) -> Course {
                   "kind": {{
                     "type": "video",
                     "src": "stretch.mp4",
+                    "trim": {{ "start_ms": 0, "end_ms": 5000 }},
                     "cues": [{{ "id": "c1", "at_ms": 500, "name": "Cue 1" }}]
                   }},
                   "frame": {{ "x": 80, "y": 160, "w": 720, "h": 402 }}
@@ -56,6 +57,10 @@ fn video_cue_course(revisit: &str) -> Course {
 #[test]
 fn preview_video_click_plays_pauses_fires_cues_keyboard_starts_and_no_placeholder_text() {
     let mut harness = TestHarness::new(video_cue_course("reset"));
+    harness.editor.media.push(
+        "stretch.mp4".into(),
+        std::sync::Arc::from(b"stub".as_slice()),
+    );
     harness.idle_frame();
 
     // Editor canvas still shows the placeholder text.

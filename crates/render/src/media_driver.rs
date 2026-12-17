@@ -254,8 +254,13 @@ pub struct MediaDriver {
     /// desktop backend draws a poster instead of playing the file.
     #[cfg(not(target_arch = "wasm32"))]
     simulated_videos: HashMap<String, u64>,
+    #[cfg(not(target_arch = "wasm32"))]
+    cued_sim_ends: HashMap<String, (u64, Option<u64>)>,
     /// Seeks for objects that have not started yet; applied once they play.
     pending_seeks: HashMap<String, u64>,
+    /// Last wanted file position per object (trim start, resume position, or
+    /// learner seek), applied when a failed or blocked track is retried.
+    wanted_positions: HashMap<String, u64>,
     /// Objects currently muted by the learner's per-video mute toggle.
     muted_videos: HashSet<String>,
     volume: f32,
@@ -293,7 +298,10 @@ impl MediaDriver {
             live: HashSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
             simulated_videos: HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            cued_sim_ends: HashMap::new(),
             pending_seeks: HashMap::new(),
+            wanted_positions: HashMap::new(),
             muted_videos: HashSet::new(),
             volume: 1.0,
             rate: 1.0,
@@ -353,6 +361,9 @@ impl MediaDriver {
                 source.retry(&src);
             }
         }
+        if let Some(&pos) = self.wanted_positions.get(object) {
+            self.pending_seeks.entry(object.to_owned()).or_insert(pos);
+        }
         let mut followups = Vec::new();
         self.play(player, object, source, &mut followups);
         followups
@@ -379,6 +390,8 @@ impl MediaDriver {
         self.live.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.cued_sim_ends.clear();
         self.pending_seeks
             .retain(|id, _| self.pending.iter().any(|p| p.object == *id));
         self.muted_videos.clear();
@@ -405,7 +418,10 @@ impl MediaDriver {
         self.live.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.cued_sim_ends.clear();
         self.pending_seeks.clear();
+        self.wanted_positions.clear();
         self.muted_videos.clear();
         self.present_captions(None, false);
         self.backend.stop_all();
@@ -475,9 +491,27 @@ impl MediaDriver {
             if matches!(signal.input, Input::MediaEnded { .. }) {
                 self.plays.remove(object);
                 self.issues.remove(object);
+                self.wanted_positions.remove(object);
             }
         }
         Some(signal.input)
+    }
+
+    fn has_backend_track(&self, object: &str) -> bool {
+        let has_sim = {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.simulated_videos.contains_key(object)
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                false
+            }
+        };
+        has_sim
+            || self.live.contains(object)
+            || self.pending.iter().any(|p| p.object == object)
+            || self.issues.contains_key(object)
     }
 
     fn stop_track(&mut self, object: &str) {
@@ -486,8 +520,11 @@ impl MediaDriver {
         self.issues.remove(object);
         self.live.remove(object);
         self.pending_seeks.remove(object);
+        self.wanted_positions.remove(object);
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.remove(object);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.cued_sim_ends.remove(object);
         self.backend.stop(object);
     }
 
@@ -566,21 +603,33 @@ impl MediaDriver {
         let mut followups = Vec::new();
         for effect in effects {
             // Lottie playback is drawn by the compositor from the runtime's
-            // media clock; it has no audio/video backend track.
-            if !matches!(
-                effect,
-                Effect::Media {
-                    op: MediaOp::Stop,
-                    ..
-                }
-            ) && is_lottie(player, effect_object(effect))
-            {
-                if let Effect::Media {
-                    object,
-                    op: MediaOp::Play,
-                } = effect
-                {
-                    self.begin_play(object);
+            // media clock; it has no audio/video backend track. Still stop or
+            // pause any leftover backend track from a previous slide's object
+            // that shared this id.
+            if is_lottie(player, effect_object(effect)) {
+                match effect {
+                    Effect::Media {
+                        object,
+                        op: MediaOp::Play,
+                    } => {
+                        if self.has_backend_track(object) {
+                            self.stop_track(object);
+                        }
+                        self.begin_play(object);
+                    }
+                    Effect::Media {
+                        object,
+                        op: MediaOp::Pause,
+                    } if self.has_backend_track(object) => {
+                        self.pending.retain(|p| p.object != *object);
+                        self.issues.remove(object);
+                        self.backend.pause(object);
+                    }
+                    Effect::Media {
+                        object,
+                        op: MediaOp::Stop,
+                    } => self.stop_track(object),
+                    _ => {}
                 }
                 continue;
             }
@@ -602,6 +651,7 @@ impl MediaDriver {
                     MediaOp::Stop => self.stop_track(object),
                 },
                 Effect::MediaSeek { object, ms } => {
+                    self.wanted_positions.insert(object.clone(), *ms);
                     #[cfg(not(target_arch = "wasm32"))]
                     if self.simulated_videos.contains_key(object)
                         && !self.backend.is_video_decoding(object)
@@ -649,6 +699,8 @@ impl MediaDriver {
                 Effect::SlideEntered { .. } => {
                     self.plays.retain(|id, _| id == BACKGROUND_AUDIO_ID);
                     self.pending_seeks.retain(|id, _| id == BACKGROUND_AUDIO_ID);
+                    self.wanted_positions
+                        .retain(|id, _| id == BACKGROUND_AUDIO_ID);
                     self.issues.retain(|id, _| id == BACKGROUND_AUDIO_ID);
                     self.base_positions.clear();
                     self.muted_videos.clear();
@@ -659,6 +711,7 @@ impl MediaDriver {
                     } else {
                         for (id, position) in std::mem::take(&mut self.base_positions) {
                             self.stop_track(&id);
+                            self.wanted_positions.insert(id.clone(), position);
                             self.pending_seeks.insert(id, position);
                         }
                     }
@@ -682,10 +735,16 @@ impl MediaDriver {
         // A new play replaces an earlier failure; if it fails again it is reported again.
         // Drop a load-failed track so backends rebuild the element instead of reusing an
         // errored element, while keeping autoplay-blocked tracks reusable inside a gesture.
-        let load_failed = self.issues.remove(object) == Some(MediaFailure::LoadFailed);
+        let previous_issue = self.issues.remove(object);
+        let load_failed = previous_issue == Some(MediaFailure::LoadFailed);
         if load_failed {
             self.live.remove(object);
             self.backend.stop(object);
+        }
+        if previous_issue.is_some()
+            && let Some(&pos) = self.wanted_positions.get(object)
+        {
+            self.pending_seeks.entry(object.to_owned()).or_insert(pos);
         }
         let Some((src, kind, volume)) = find_media_target(player, object) else {
             log::warn!("Media object not found: {object}");
@@ -711,30 +770,52 @@ impl MediaDriver {
         #[cfg(not(target_arch = "wasm32"))]
         if kind == MediaKind::Video && video_has_cues(player, object) {
             self.pending.retain(|p| p.object != object);
-            self.live.insert(object.to_owned());
             let pending_position = self.pending_seeks.get(object).copied();
             // Start the real backend in parallel; the fallback clock drives
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
                 MediaFetch::Ready(bytes) => {
                     self.start(object, &src, kind, effective_volume, options, bytes);
+                    if !self.backend.is_video_decoding(object) {
+                        if options.trim_end_ms.is_some()
+                            || self.backend.duration_ms(object).is_some()
+                        {
+                            self.simulated_videos
+                                .entry(object.to_owned())
+                                .or_insert(pending_position.unwrap_or(options.trim_start_ms));
+                        } else {
+                            self.simulated_videos.remove(object);
+                            self.report_failure(object, MediaFailure::LoadFailed, followups);
+                        }
+                    } else {
+                        self.cued_sim_ends.insert(
+                            object.to_owned(),
+                            (
+                                pending_position.unwrap_or(options.trim_start_ms),
+                                options.trim_end_ms,
+                            ),
+                        );
+                    }
                 }
-                MediaFetch::Pending => self.pending.push(PendingPlay {
-                    object: object.to_owned(),
-                    src,
-                    kind,
-                    volume,
-                    options,
-                }),
+                MediaFetch::Pending => {
+                    self.pending.push(PendingPlay {
+                        object: object.to_owned(),
+                        src,
+                        kind,
+                        volume,
+                        options,
+                    });
+                    if !self.backend.is_video_decoding(object) {
+                        self.simulated_videos
+                            .entry(object.to_owned())
+                            .or_insert(pending_position.unwrap_or(options.trim_start_ms));
+                    }
+                }
                 MediaFetch::Missing => {
                     log::warn!("Media missing for object {object}: {src}");
-                    // Missing bytes: fall back to simulation (never ends).
+                    self.simulated_videos.remove(object);
+                    self.report_failure(object, MediaFailure::LoadFailed, followups);
                 }
-            }
-            if !self.backend.is_video_decoding(object) {
-                self.simulated_videos
-                    .entry(object.to_owned())
-                    .or_insert(pending_position.unwrap_or(0));
             }
             return;
         }
@@ -773,10 +854,15 @@ impl MediaDriver {
             self.issues.insert(object.to_owned(), failure);
             if failure == MediaFailure::LoadFailed {
                 self.live.remove(object);
+                #[cfg(not(target_arch = "wasm32"))]
+                self.simulated_videos.remove(object);
             }
         } else {
             self.live.remove(object);
             self.pending_seeks.remove(object);
+            self.wanted_positions.remove(object);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.simulated_videos.remove(object);
             out.push(Input::MediaEnded {
                 object: object.to_owned(),
             });
@@ -851,22 +937,25 @@ impl MediaDriver {
             .into_iter()
             // A cue-bearing fallback video never ends via decode failure;
             // its simulated clock keeps driving cues (as before).
-            .filter(|object| {
+            .filter_map(|object| {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    !self.simulated_videos.contains_key(object)
+                    if self.simulated_videos.contains_key(&object) {
+                        return None;
+                    }
+                    if self.backend.video_error(&object).is_some()
+                        && let Some(&(start_ms, end_ms)) = self.cued_sim_ends.get(&object)
+                        && (end_ms.is_some() || self.backend.duration_ms(&object).is_some())
+                    {
+                        let pos = self.pending_seeks.remove(&object).unwrap_or(start_ms);
+                        self.simulated_videos.entry(object).or_insert(pos);
+                        return None;
+                    }
                 }
-                #[cfg(target_arch = "wasm32")]
-                {
-                    let _ = object;
-                    true
-                }
-            })
-            .map(|object| {
                 self.live.remove(&object);
                 self.pending_seeks.remove(&object);
                 ended.insert(object.clone());
-                Input::MediaEnded { object }
+                Some(Input::MediaEnded { object })
             })
             .collect();
 
@@ -886,6 +975,15 @@ impl MediaDriver {
                         p.options,
                         bytes,
                     );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if self.simulated_videos.contains_key(&p.object)
+                        && !self.backend.is_video_decoding(&p.object)
+                        && p.options.trim_end_ms.is_none()
+                        && self.backend.duration_ms(&p.object).is_none()
+                    {
+                        self.simulated_videos.remove(&p.object);
+                        self.report_failure(&p.object, MediaFailure::LoadFailed, &mut inputs);
+                    }
                 }
                 MediaFetch::Pending => self.pending.push(p),
                 MediaFetch::Missing => {
@@ -974,16 +1072,23 @@ impl MediaDriver {
                 continue;
             }
             #[cfg(not(target_arch = "wasm32"))]
-            let position =
-                if video_has_cues(player, &object) && !self.backend.is_video_decoding(&object) {
-                    let position = self.simulated_videos.entry(object.clone()).or_insert(0);
-                    *position = position.saturating_add(dt_ms);
-                    Some(*position)
-                } else {
-                    self.backend.position_ms(&object)
-                };
+            let (position, sim_ended) = if video_has_cues(player, &object)
+                && !self.backend.is_video_decoding(&object)
+                && let Some(position) = self.simulated_videos.get_mut(&object)
+            {
+                *position = position.saturating_add(dt_ms);
+                let pos = *position;
+                let ended = opts.trim_end_ms.is_none()
+                    && self
+                        .backend
+                        .duration_ms(&object)
+                        .is_some_and(|dur| pos >= dur);
+                (Some(pos), ended)
+            } else {
+                (self.backend.position_ms(&object), false)
+            };
             #[cfg(target_arch = "wasm32")]
-            let position = self.backend.position_ms(&object);
+            let (position, sim_ended) = (self.backend.position_ms(&object), false);
             if let Some(position) = position {
                 if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
                     let clip_end = opts
@@ -1000,9 +1105,16 @@ impl MediaDriver {
                 }
                 if needs_time {
                     inputs.push(Input::MediaTime {
-                        object,
+                        object: object.clone(),
                         at_ms: position as f64,
                     });
+                }
+                if sim_ended {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.simulated_videos.remove(&object);
+                    self.live.remove(&object);
+                    self.pending_seeks.remove(&object);
+                    inputs.push(Input::MediaEnded { object });
                 }
             }
         }

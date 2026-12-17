@@ -930,6 +930,7 @@ fn player_click_and_keyboard_on_video_plays_pauses_and_fires_cues_without_placeh
               "kind": {
                 "type": "video",
                 "src": "stretch.mp4",
+                "trim": { "start_ms": 0, "end_ms": 5000 },
                 "cues": [{ "id": "c1", "at_ms": 500, "name": "Cue 1" }]
               },
               "frame": { "x": 80, "y": 160, "w": 720, "h": 402 }
@@ -953,7 +954,12 @@ fn player_click_and_keyboard_on_video_plays_pauses_and_fires_cues_without_placeh
     }"##;
     let course: &'static Course =
         Box::leak(Box::new(Course::from_json(json).expect("valid course")));
-    let mut playing = Playing::new(course, false, None).expect("playing");
+    let dir = std::env::temp_dir().join(format!("cc-h7-player-video-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(dir.join("media"));
+    let course_path = dir.join("course.json");
+    let _ = std::fs::write(&course_path, json);
+    let _ = std::fs::write(dir.join("media").join("stretch.mp4"), b"stub");
+    let mut playing = Playing::new(course, false, Some(&course_path)).expect("playing");
     playing.handle_input(&coursecraft_logic::Input::Start, None);
     let ctx = egui::Context::default();
     coursecraft_render::install_fonts(&ctx);
