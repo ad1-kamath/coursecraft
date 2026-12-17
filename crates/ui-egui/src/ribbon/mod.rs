@@ -2700,6 +2700,7 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
     let st = editor.ui.ribbon.text.clone().unwrap_or_default();
     let unit = editor.ui.prefs.text_unit;
     let mut picked: Option<Change> = None;
+    let mut weighted_system_font = false;
     let mut item = |ui: &mut Ui, label: &str, on: bool, change: Change| {
         if ui.add(egui::Button::selectable(on, label)).clicked() {
             picked = Some(change);
@@ -2725,6 +2726,7 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                 ui,
                 "ribbon_font",
                 &shown,
+                st.weight,
                 &state.properties_lists.font_families,
                 &mut state.properties.recent_fonts,
                 state.system_fonts.as_deref(),
@@ -2732,16 +2734,24 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                 &mut state.properties.system_font_search,
                 &mut requests,
             );
+            let font_change = |family: String, weight| match weight {
+                Some(w) => Change::FontWithWeight(family, w),
+                None => Change::Font(family),
+            };
             match action {
-                Some(FontPickerAction::PickCourseOrRecent(name)) => {
-                    picked = Some(Change::Font(name));
+                Some(FontPickerAction::PickCourseOrRecent { family, weight }) => {
+                    picked = Some(font_change(family, weight));
                 }
-                Some(FontPickerAction::PickSystem(name)) => {
-                    requests.push(EditorRequest::AddSystemFont {
-                        family: name.clone(),
-                        apply: None,
-                    });
-                    picked = Some(Change::Font(name));
+                Some(FontPickerAction::PickSystem { family, weight }) => {
+                    if weight.is_some() {
+                        weighted_system_font = true;
+                    } else {
+                        requests.push(EditorRequest::AddSystemFont {
+                            family: family.clone(),
+                            apply: None,
+                        });
+                    }
+                    picked = Some(font_change(family, weight));
                 }
                 Some(FontPickerAction::AddFont) => requests.push(EditorRequest::PickFonts),
                 None => {}
@@ -2867,7 +2877,11 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
         _ => {}
     }
     if let Some(change) = picked {
-        apply_text_change(editor, &change);
+        if weighted_system_font {
+            crate::text_format::apply_with_font_source(editor, &change, true);
+        } else {
+            apply_text_change(editor, &change);
+        }
         ui.close();
     }
 }

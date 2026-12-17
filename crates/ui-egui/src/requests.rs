@@ -387,6 +387,12 @@ pub enum EditorRequest {
         /// Command id and parameters to run after the font is added.
         apply: Option<(String, serde_json::Value)>,
     },
+    /// Embed the selected installed weight and apply the formatting in one undo step.
+    AddWeightedSystemFont {
+        family: String,
+        weight: u16,
+        steps: Vec<(String, serde_json::Value)>,
+    },
     /// Ask the desktop host shell to check for a newer release and report the outcome.
     CheckForUpdates,
     /// Persist whether CourseCraft checks for updates automatically on desktop startup.

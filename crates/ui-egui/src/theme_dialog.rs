@@ -163,6 +163,8 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                                 "theme_fonts_body"
                             },
                             &current,
+                            None,
+                            false,
                             &state.properties_lists.font_families,
                             &mut state.properties.recent_fonts,
                             state.system_fonts.as_deref(),
@@ -172,8 +174,10 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                         )
                     });
                     let name = match picked {
-                        Some(FontPickerAction::PickCourseOrRecent(name)) => Some(name),
-                        Some(FontPickerAction::PickSystem(name)) => {
+                        Some(FontPickerAction::PickCourseOrRecent { family: name, .. }) => {
+                            Some(name)
+                        }
+                        Some(FontPickerAction::PickSystem { family: name, .. }) => {
                             editor.pending_requests.push(EditorRequest::AddSystemFont {
                                 family: name.clone(),
                                 apply: None,
@@ -475,6 +479,8 @@ fn show_theme_body(
             ui,
             "theme_font",
             &state.course.theme_dialog.font,
+            None,
+            false,
             &state.properties_lists.font_families,
             &mut state.properties.recent_fonts,
             state.system_fonts.as_deref(),
@@ -487,11 +493,13 @@ fn show_theme_body(
         *open_fonts = true;
     }
     match picked {
-        Some(FontPickerAction::PickCourseOrRecent(name)) if state.theme_dialog.font != name => {
+        Some(FontPickerAction::PickCourseOrRecent { family: name, .. })
+            if state.theme_dialog.font != name =>
+        {
             state.theme_dialog.font = name;
             *update_theme = Some(serde_json::json!({ "font": state.theme_dialog.font }));
         }
-        Some(FontPickerAction::PickSystem(name)) => {
+        Some(FontPickerAction::PickSystem { family: name, .. }) => {
             // The host applies the command only after embedding succeeds.
             // The dialog then picks up the new font on revision sync.
             editor.pending_requests.push(EditorRequest::AddSystemFont {
@@ -505,7 +513,7 @@ fn show_theme_body(
         Some(FontPickerAction::AddFont) => {
             editor.pending_requests.push(EditorRequest::PickFonts);
         }
-        Some(FontPickerAction::PickCourseOrRecent(_)) | None => {}
+        Some(FontPickerAction::PickCourseOrRecent { .. }) | None => {}
     }
 }
 

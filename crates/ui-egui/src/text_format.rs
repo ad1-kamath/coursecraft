@@ -102,6 +102,7 @@ pub enum Change {
     Underline,
     Strikethrough,
     Font(String),
+    FontWithWeight(String, u16),
     Size(f32),
     Grow,
     Shrink,
@@ -912,6 +913,9 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         Change::Underline => json!({ "underline": now.underline != Some(true) }),
         Change::Strikethrough => json!({ "strikethrough": now.strikethrough != Some(true) }),
         Change::Font(name) => json!({ "font": name }),
+        Change::FontWithWeight(name, weight) => {
+            crate::font_picker::font_fields(name, Some(*weight))
+        }
         Change::Size(size) => json!({ "size": size }),
         Change::Grow => json!({ "size": step_size(size, true, unit) }),
         Change::Shrink => json!({ "size": step_size(size, false, unit) }),
@@ -1140,6 +1144,10 @@ fn dirty_flush_step(
 /// Apply `change` to what the text controls act on, as one undo step.
 /// Returns whether anything changed.
 pub fn apply(editor: &mut Editor, change: &Change) -> bool {
+    apply_with_font_source(editor, change, false)
+}
+
+pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, system: bool) -> bool {
     let Ok(targets) = targets(editor) else {
         return false;
     };
@@ -1337,12 +1345,26 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
         }
         push_routed(&mut steps, "text.set_paragraph", params);
     }
+    if !steps.is_empty()
+        && let Some((state_name, slide, object, text)) = dirty
+    {
+        steps.insert(0, dirty_flush_step(state_name, slide, object, text));
+    }
+    if let Change::FontWithWeight(family, weight) = change
+        && system
+    {
+        editor
+            .pending_requests
+            .push(crate::EditorRequest::AddWeightedSystemFont {
+                family: family.clone(),
+                weight: *weight,
+                steps,
+            });
+        return true;
+    }
     if steps.is_empty() {
         // A caret style: nothing to run until text is typed.
         return editor.ui.properties.pending_caret_style.is_some();
-    }
-    if let Some((state_name, slide, object, text)) = dirty {
-        steps.insert(0, dirty_flush_step(state_name, slide, object, text));
     }
     let done = editor.run_batch(&steps).is_some();
     if done && matches!(change, Change::Case(_)) {

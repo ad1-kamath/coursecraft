@@ -80,7 +80,7 @@ Counted from the tables below; recount when a row changes.
 | Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Text panel › Text Box converts to area text) | ✅ | — |
 | Font family and size, grow/shrink | `text.style_range`; Home › Font through `text_format.rs`; sizes shown in points (default) or px per Preferences › Interface › Text size unit | ✅ | — |
 | Bold, italic, underline, strikethrough | `text.style_range` | ✅ | — |
-| Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {weight}`; Weight ▾ in the Format inspector and the Text panel lists the weights the font has (course faces, installed faces, Inter's four) drawn in each weight; Bold clears a chosen weight; course fonts and auto-embedding keep each face's weight | ✅ | — |
+| Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font picker in the ribbon, Format inspector and Text panel exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | — |
 | Superscript, subscript | `text.style_range` | ✅ | — |
 | Character spacing | `letter_spacing` | ✅ | — |
 | Font colour with theme colours and eyedropper | `eyedropper.rs`, plus hex entry for text and text box outlines in the Format inspector | ✅ | — |

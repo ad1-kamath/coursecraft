@@ -47,6 +47,8 @@ Modes replace the tab strip:
 
 ## Drawing Tools › Format
 
+The text controls use the shared font picker described in [Panels](panels.md).
+
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Insert Shapes | shape gallery | G | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |

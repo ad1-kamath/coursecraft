@@ -1774,6 +1774,16 @@ impl EditorApp {
             EditorRequest::AddSystemFont { family, apply } => {
                 self.add_system_font(&family, apply);
             }
+            EditorRequest::AddWeightedSystemFont {
+                family,
+                weight,
+                steps,
+            } => {
+                if let Some(index) = self.system_font_index.as_ref() {
+                    self.editor
+                        .apply_installed_font_weight(index, &family, weight, steps);
+                }
+            }
             EditorRequest::CheckForUpdates => self.check_for_updates(),
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
@@ -1822,6 +1832,23 @@ impl EditorApp {
     /// Copy every face of an installed family into the course, warn if its
     /// maker restricts embedding, then run the queued `apply` command.
     fn add_system_font(&mut self, family: &str, apply: Option<(String, serde_json::Value)>) {
+        if let Some((cmd, params)) = apply.as_ref()
+            && cmd == "text.style_range"
+            && let Some(weight) = params
+                .get("weight")
+                .and_then(serde_json::Value::as_f64)
+                .and_then(coursecraft_course::normalize_weight)
+        {
+            if let Some(index) = self.system_font_index.as_ref() {
+                self.editor.apply_installed_font_weight(
+                    index,
+                    family,
+                    weight,
+                    apply.into_iter().collect(),
+                );
+            }
+            return;
+        }
         let already_in_course = self
             .editor
             .session

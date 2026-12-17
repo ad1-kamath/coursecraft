@@ -825,13 +825,16 @@ fn style_for(bold: bool, italic: bool) -> FontStyle {
 }
 
 fn family_exists(ctx: &egui::Context, family: &FontFamily) -> bool {
-    let installed = ctx.data(|data| {
-        data.get_temp::<Arc<HashSet<FontFamily>>>(egui::Id::unique(INSTALLED_FAMILIES_ID))
-    });
-    if let Some(families) = installed {
+    if let Some(families) = registered_families(ctx) {
         return families.contains(family);
     }
     ctx.fonts(|f| f.definitions().families.contains_key(family))
+}
+
+fn registered_families(ctx: &egui::Context) -> Option<Arc<HashSet<FontFamily>>> {
+    ctx.data(|data| {
+        data.get_temp::<Arc<HashSet<FontFamily>>>(egui::Id::unique(INSTALLED_FAMILIES_ID))
+    })
 }
 
 /// Register `data` as egui family `target` (with Inter after it) unless it exists.
@@ -905,6 +908,45 @@ pub fn slide_font_weighted(
     size: f32,
 ) -> FontId {
     slide_font_styled(ctx, family, weight, italic, size).0
+}
+
+/// Resolve a preview from registered font families, without loading a face.
+#[must_use]
+pub fn slide_font_weighted_loaded(
+    ctx: &egui::Context,
+    family: Option<&str>,
+    weight: u16,
+    italic: bool,
+    size: f32,
+) -> Option<FontId> {
+    let registered = registered_families(ctx)?;
+    let name = family.map_or("", str::trim);
+    if name.is_empty() || name.eq_ignore_ascii_case("Inter") || is_legacy_default_font(name) {
+        let family = inter_weight_family(weight, italic);
+        return registered
+            .contains(&family)
+            .then(|| FontId::new(size, family));
+    }
+    let loaded = |name, weight| {
+        [
+            course_weight_family(name, weight, italic),
+            system_weight_family(name, weight, italic),
+            course_weight_family(name, weight, !italic),
+            system_weight_family(name, weight, !italic),
+        ]
+        .into_iter()
+        .find(|family| registered.contains(family))
+        .map(|family| FontId::new(size, family))
+    };
+    loaded(name, weight).or_else(|| {
+        let (base, named) = coursecraft_course::split_font_weight(name)?;
+        let weight = match weight {
+            400 => named,
+            700 => named.max(700),
+            other => other,
+        };
+        loaded(base, weight)
+    })
 }
 
 /// [`slide_font_weighted`], and whether the text must be slanted by the layout
@@ -1089,9 +1131,25 @@ pub fn font_weights(ctx: &egui::Context, family: &str, italic: bool) -> Vec<u16>
     out
 }
 
+/// Whether this weight is already registered from a course font.
+#[must_use]
+pub fn course_has_font_weight(ctx: &egui::Context, family: &str, weight: u16) -> bool {
+    course_weights(ctx, family).is_some_and(|faces| faces.iter().any(|(w, _)| *w == weight))
+}
+
 /// The bundled Inter face closest to `weight`: regular, medium, semibold and bold
 /// upright; regular and bold italic.
 fn inter_font(ctx: &egui::Context, weight: u16, italic: bool, size: f32) -> FontId {
+    let target = inter_weight_family(weight, italic);
+    let font_family = if family_exists(ctx, &target) {
+        target
+    } else {
+        FontFamily::Proportional
+    };
+    FontId::new(size, font_family)
+}
+
+fn inter_weight_family(weight: u16, italic: bool) -> FontFamily {
     let name = match (italic, weight) {
         (true, w) => inter_family(w >= 600, true),
         (false, 0..=449) => "inter",
@@ -1099,13 +1157,7 @@ fn inter_font(ctx: &egui::Context, weight: u16, italic: bool, size: f32) -> Font
         (false, 550..=649) => "inter-semibold",
         (false, _) => "inter-bold",
     };
-    let target = FontFamily::Name(name.into());
-    let font_family = if family_exists(ctx, &target) {
-        target
-    } else {
-        FontFamily::Proportional
-    };
-    FontId::new(size, font_family)
+    FontFamily::Name(name.into())
 }
 
 /// Choose the appropriate slide text font, falling back to [`FontFamily::Proportional`]

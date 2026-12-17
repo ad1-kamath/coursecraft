@@ -703,6 +703,8 @@ pub(crate) fn show_caption_style_rows(
                 ui,
                 "course_caption_font",
                 &shown,
+                None,
+                false,
                 &state.properties_lists.font_families,
                 &mut state.properties.recent_fonts,
                 state.system_fonts.as_deref(),
@@ -711,8 +713,8 @@ pub(crate) fn show_caption_style_rows(
                 &mut editor.pending_requests,
             );
             let name = match picked {
-                Some(FontPickerAction::PickCourseOrRecent(name)) => Some(name),
-                Some(FontPickerAction::PickSystem(name)) => {
+                Some(FontPickerAction::PickCourseOrRecent { family: name, .. }) => Some(name),
+                Some(FontPickerAction::PickSystem { family: name, .. }) => {
                     editor
                         .pending_requests
                         .push(crate::EditorRequest::AddSystemFont {

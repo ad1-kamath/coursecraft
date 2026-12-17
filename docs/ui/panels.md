@@ -59,6 +59,13 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 
 Every other group has no ↘.
 
+The Text panel and Format inspector share the font picker with Home › Font. Use the chevron
+or Right Arrow to expand a family with weights beyond Regular and Bold. Left Arrow collapses
+the family, including from a weight row. Search accepts names such as `montserrat extra`.
+Left and Right Arrow move the cursor while editing search text. Up and Down Arrow move
+through the results, and Enter applies the highlighted row. The Weight dropdown is also
+available beside the picker.
+
 ## Categories
 
 Every panel belongs to one of three families. View › Panels lists them in this order, one heading

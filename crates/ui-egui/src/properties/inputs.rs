@@ -661,6 +661,8 @@ pub(super) fn show_timer_controls(
             ui,
             "timer",
             &shown,
+            None,
+            false,
             font_families,
             &mut props.recent_fonts,
             system_fonts,
@@ -669,13 +671,15 @@ pub(super) fn show_timer_controls(
             font_requests,
         ) {
             match picked {
-                crate::font_picker::FontPickerAction::PickCourseOrRecent(name) => {
+                crate::font_picker::FontPickerAction::PickCourseOrRecent {
+                    family: name, ..
+                } => {
                     if shown != name {
                         props.timer_font = name;
                         action_to_run = Some(commit(props));
                     }
                 }
-                crate::font_picker::FontPickerAction::PickSystem(name) => {
+                crate::font_picker::FontPickerAction::PickSystem { family: name, .. } => {
                     props.timer_font = name.clone();
                     action_to_run = Some(commit(props));
                     font_requests.push(crate::EditorRequest::AddSystemFont {

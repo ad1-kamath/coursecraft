@@ -1665,6 +1665,39 @@ pub(super) fn route_text_set_to_state(
     patch_state_action(ctx, Json::Object(patch))
 }
 
+/// Route a deferred installed-font edit through the same state patch as a course font.
+fn route_state_font_requests(
+    requests: &mut [crate::EditorRequest],
+    route: impl Fn((&'static str, Json)) -> (&'static str, Json),
+) {
+    for request in requests {
+        let crate::EditorRequest::AddSystemFont {
+            family,
+            apply: Some((cmd, params)),
+        } = request
+        else {
+            continue;
+        };
+        if cmd != "text.style_range" {
+            continue;
+        }
+        let weight = params
+            .get("weight")
+            .and_then(Json::as_f64)
+            .and_then(coursecraft_course::normalize_weight);
+        let (cmd, routed) = route(("text.style_range", std::mem::take(params)));
+        if let Some(weight) = weight {
+            *request = crate::EditorRequest::AddWeightedSystemFont {
+                family: std::mem::take(family),
+                weight,
+                steps: vec![(cmd.to_owned(), routed)],
+            };
+        } else if let crate::EditorRequest::AddSystemFont { apply, .. } = request {
+            *apply = Some((cmd.to_owned(), routed));
+        }
+    }
+}
+
 struct OverrideIndicator<'a> {
     state_name: &'a str,
     reset_tooltip: String,
@@ -4363,6 +4396,15 @@ fn show_multi_properties(
         inspector_separator(ui);
         show_text_section_header(ui, &mut open_text_panel);
 
+        // One weight when every text box draws at the same one.
+        let mut weights = objects.iter().filter_map(|object| match &object.kind {
+            ObjectKind::Text {
+                text, style, runs, ..
+            } => Some(weight_for_range(runs, style, (0, text.chars().count()))),
+            _ => None,
+        });
+        let first_weight = weights.next().flatten();
+        let multi_weight = first_weight.filter(|w| weights.all(|o| o == Some(*w)));
         inspector_row(ui, "Font", |ui| {
             let label = if props.multi_font_mixed {
                 tl!("Mixed")
@@ -4375,6 +4417,8 @@ fn show_multi_properties(
                 ui,
                 "multi_text",
                 label,
+                multi_weight,
+                true,
                 &font_families,
                 &mut props.recent_fonts,
                 system_fonts,
@@ -4382,61 +4426,54 @@ fn show_multi_properties(
                 &mut props.system_font_search,
                 &mut font_requests,
             ) {
-                match picked {
-                    crate::font_picker::FontPickerAction::PickCourseOrRecent(name) => {
-                        if props.multi_font_mixed || props.multi_font != name {
-                            props.multi_font = name.clone();
-                            props.multi_font_mixed = false;
-                            for object in &objects {
-                                actions_to_run.push((
-                                    "text.style_range",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": object.id,
-                                        "start": 0,
-                                        "end": 0,
-                                        "font": name,
-                                    }),
-                                ));
-                            }
-                        }
+                use crate::font_picker::FontPickerAction;
+                let (family, weight, system) = match picked {
+                    FontPickerAction::PickCourseOrRecent { family, weight } => {
+                        (family, weight, false)
                     }
-                    crate::font_picker::FontPickerAction::PickSystem(name) => {
-                        props.multi_font = name.clone();
-                        props.multi_font_mixed = false;
-                        font_requests.push(crate::EditorRequest::AddSystemFont {
-                            family: name.clone(),
-                            apply: None,
-                        });
-                        for object in &objects {
-                            actions_to_run.push((
-                                "text.style_range",
-                                serde_json::json!({
-                                    "slide": slide.id,
-                                    "object": object.id,
-                                    "start": 0,
-                                    "end": 0,
-                                    "font": name,
-                                }),
-                            ));
-                        }
-                    }
-                    crate::font_picker::FontPickerAction::AddFont => {
+                    FontPickerAction::PickSystem { family, weight } => (family, weight, true),
+                    FontPickerAction::AddFont => {
                         props.add_font_requested = true;
+                        return;
+                    }
+                };
+                if system
+                    || props.multi_font_mixed
+                    || props.multi_font != family
+                    || weight.is_some()
+                {
+                    props.multi_font = family.clone();
+                    props.multi_font_mixed = false;
+                    let steps = objects.iter().map(|object| {
+                        let mut params = crate::font_picker::font_fields(&family, weight);
+                        params["slide"] = serde_json::json!(slide.id);
+                        params["object"] = serde_json::json!(object.id);
+                        params["start"] = serde_json::json!(0);
+                        params["end"] = serde_json::json!(0);
+                        ("text.style_range", params)
+                    });
+                    if system && let Some(weight) = weight {
+                        let steps = steps
+                            .map(|(cmd, params)| (cmd.to_owned(), params))
+                            .collect();
+                        font_requests.push(crate::EditorRequest::AddWeightedSystemFont {
+                            family,
+                            weight,
+                            steps,
+                        });
+                    } else {
+                        actions_to_run.extend(steps);
+                        if system {
+                            font_requests.push(crate::EditorRequest::AddSystemFont {
+                                family,
+                                apply: None,
+                            });
+                        }
                     }
                 }
             }
         });
 
-        // One weight when every text box draws at the same one.
-        let mut weights = objects.iter().filter_map(|object| match &object.kind {
-            ObjectKind::Text {
-                text, style, runs, ..
-            } => Some(weight_for_range(runs, style, (0, text.chars().count()))),
-            _ => None,
-        });
-        let first_weight = weights.next().flatten();
-        let multi_weight = first_weight.filter(|w| weights.all(|o| o == Some(*w)));
         let multi_family = if props.multi_font_mixed || props.multi_font.is_empty() {
             "Inter".to_owned()
         } else {
@@ -5519,6 +5556,9 @@ fn show_object_properties(
             }
             if let Some(ctx) = state_ctx_ref {
                 let view = state_text_view(ctx, style, runs, paragraphs, text);
+                route_state_font_requests(&mut font_requests, |action| {
+                    route_text_set_to_state(action, ctx, &view)
+                });
                 route_pending_color_draft(
                     props,
                     ui.ctx().cumulative_pass_nr(),
@@ -6003,6 +6043,9 @@ fn show_object_properties(
                 if let Some(ctx) = state_ctx_ref {
                     let base_paras = text.as_ref().map_or(&[][..], |t| &t.paragraphs[..]);
                     let view = state_text_view(ctx, base_style, base_runs, base_paras, base_text);
+                    route_state_font_requests(&mut font_requests, |action| {
+                        route_text_set_to_state(action, ctx, &view)
+                    });
                     route_pending_color_draft(
                         props,
                         ui.ctx().cumulative_pass_nr(),

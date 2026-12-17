@@ -4,6 +4,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+### Features
+- Expand a font family in the CourseCraft font picker or search for a face such as Montserrat ExtraBold. Picking a weight changes the font and weight together in one undo step (#51). Thanks to nexariusol.
+
 ### Fixes
 - Slide and layer cue edits keep the editor timeline and its audio playing. Press C at successive playhead positions to add several cues in one pass (#49). Thanks to nexariusol.
 - CourseCraft recognizes distinct installed font weights such as Thin and ExtraLight when their files share an unusual weight value. Import and publishing use the resolved weight too (#51). Thanks to nexariusol.

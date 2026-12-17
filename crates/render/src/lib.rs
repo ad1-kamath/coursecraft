@@ -213,10 +213,10 @@ pub use focus::{
 pub use font::IndexFontProvider;
 pub use font::{
     SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift, course_face_family,
-    course_has_open_sans_faces, course_weight_family, font_epoch, font_weights,
-    install_course_fonts, install_fonts, is_legacy_default_font, set_system_font_provider,
-    slide_font, slide_font_named, slide_font_styled, slide_font_weighted, system_face_family,
-    system_weight_family, undrawable_chars,
+    course_has_font_weight, course_has_open_sans_faces, course_weight_family, font_epoch,
+    font_weights, install_course_fonts, install_fonts, is_legacy_default_font,
+    set_system_font_provider, slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
+    slide_font_weighted_loaded, system_face_family, system_weight_family, undrawable_chars,
 };
 pub use frame_layout::{
     FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,

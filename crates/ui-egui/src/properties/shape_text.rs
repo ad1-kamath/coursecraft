@@ -885,6 +885,9 @@ fn text_panel_sections(
                 });
             }
             if !target.is_button {
+                super::route_state_font_requests(&mut font_requests, |action| {
+                    route(action, target)
+                });
                 super::route_pending_color_draft(
                     props,
                     ui.ctx().cumulative_pass_nr(),
@@ -2668,32 +2671,38 @@ fn shadow_and_highlight(
 }
 
 /// Turns a font-picker choice in the text controls into the command to run (or a request).
+#[allow(clippy::too_many_arguments)]
 fn font_pick_action(
     picked: crate::font_picker::FontPickerAction,
     shown_font: &str,
     slide_id: &str,
     obj_id: &str,
     char_range: (usize, usize),
+    cell: Option<(usize, usize)>,
     props: &mut PropertiesState,
     font_requests: &mut Vec<crate::EditorRequest>,
 ) -> Option<(&'static str, serde_json::Value)> {
-    let params = |name: &str| {
-        serde_json::json!({
-            "slide": slide_id,
-            "object": obj_id,
-            "start": char_range.0,
-            "end": char_range.1,
-            "font": name,
-        })
+    let params = |family: &str, weight| {
+        let mut params = crate::font_picker::font_fields(family, weight);
+        params["slide"] = serde_json::json!(slide_id);
+        params["object"] = serde_json::json!(obj_id);
+        params["start"] = serde_json::json!(char_range.0);
+        params["end"] = serde_json::json!(char_range.1);
+        if let Some((row, column)) = cell {
+            params["row"] = serde_json::json!(row);
+            params["column"] = serde_json::json!(column);
+        }
+        params
     };
     match picked {
-        crate::font_picker::FontPickerAction::PickCourseOrRecent(name) => {
-            (shown_font != name).then(|| ("text.style_range", params(&name)))
+        crate::font_picker::FontPickerAction::PickCourseOrRecent { family, weight } => {
+            (shown_font != family || weight.is_some())
+                .then(|| ("text.style_range", params(&family, weight)))
         }
-        crate::font_picker::FontPickerAction::PickSystem(name) => {
+        crate::font_picker::FontPickerAction::PickSystem { family, weight } => {
             font_requests.push(crate::EditorRequest::AddSystemFont {
-                apply: Some(("text.style_range".to_owned(), params(&name))),
-                family: name,
+                apply: Some(("text.style_range".to_owned(), params(&family, weight))),
+                family,
             });
             None
         }
@@ -2791,48 +2800,101 @@ pub(super) fn show_text_controls(
         ],
     );
 
-    // Font picker: Inter plus every course family, each name drawn in its own
-    // face. "Add font…" opens the same picker the File menu uses.
-    let current_font = font_at_cursor(runs, cursor_pos).unwrap_or_else(|| style.font.clone());
-    let shown_font = crate::font_picker::displayed_font(&current_font);
-    inspector_row(ui, "Font", |ui| {
-        if let Some(picked) = crate::font_picker::show_font_picker(
-            ui,
-            id_prefix,
-            &shown_font,
-            font_families,
-            &mut props.recent_fonts,
-            system_fonts,
-            &mut props.system_fonts_list_requested,
-            &mut props.system_font_search,
-            font_requests,
-        ) && let Some(action) = font_pick_action(
-            picked,
-            &shown_font,
-            slide_id,
-            obj_id,
-            char_range,
-            props,
-            font_requests,
-        ) {
-            action_to_run = Some(action);
-        }
-    });
-
     let weight_range = match target {
         TextStyleTarget::Selection(s, e) => (s, e),
         TextStyleTarget::Caret(pos) => (pos, pos),
         TextStyleTarget::WholeObject => (0, total_chars),
     };
     let mut weight_now = weight_for_range(runs, style, weight_range);
-    if let TextStyleTarget::Caret(pos) = target
-        && let Some(pending) = props.pending_caret_style.as_ref().filter(|p| {
-            p.slide == slide_id && p.object == obj_id && p.cell == cell && p.cursor == pos
-        })
-        && let Some(w) = pending.patch.weight
-    {
+    let pending = props.pending_caret_style.as_ref().filter(|p| {
+        matches!(target, TextStyleTarget::Caret(pos) if pos == p.cursor)
+            && p.slide == slide_id
+            && p.object == obj_id
+            && p.cell == cell
+    });
+    if let Some(w) = pending.and_then(|p| p.patch.weight) {
         weight_now = Some(w.unwrap_or(if tri_bold == Some(true) { 700 } else { 400 }));
     }
+    let current_font = pending
+        .and_then(|p| p.patch.font.clone())
+        .or_else(|| font_at_cursor(runs, cursor_pos))
+        .unwrap_or_else(|| style.font.clone());
+    let shown_font = crate::font_picker::displayed_font(&current_font);
+    let set_pending =
+        |props: &mut PropertiesState,
+         pos: usize,
+         apply: &dyn Fn(&mut coursecraft_course::TextRunPatch)| {
+            let entry = props
+                .pending_caret_style
+                .get_or_insert_with(|| PendingCaretStyle {
+                    slide: slide_id.to_owned(),
+                    object: obj_id.to_owned(),
+                    cell,
+                    cursor: pos,
+                    patch: coursecraft_course::TextRunPatch::default(),
+                });
+            entry.slide = slide_id.to_owned();
+            entry.object = obj_id.to_owned();
+            entry.cell = cell;
+            entry.cursor = pos;
+            apply(&mut entry.patch);
+        };
+    inspector_row(ui, "Font", |ui| {
+        if let Some(picked) = crate::font_picker::show_font_picker(
+            ui,
+            id_prefix,
+            &shown_font,
+            weight_now,
+            true,
+            font_families,
+            &mut props.recent_fonts,
+            system_fonts,
+            &mut props.system_fonts_list_requested,
+            &mut props.system_font_search,
+            font_requests,
+        ) {
+            use crate::font_picker::FontPickerAction;
+            let weighted = match &picked {
+                FontPickerAction::PickCourseOrRecent {
+                    family,
+                    weight: Some(w),
+                } => Some((family, *w, false)),
+                FontPickerAction::PickSystem {
+                    family,
+                    weight: Some(w),
+                } => Some((family, *w, true)),
+                _ => None,
+            };
+            if let (TextStyleTarget::Caret(pos), Some((family, weight, system))) =
+                (target, weighted)
+            {
+                set_pending(props, pos, &|patch| {
+                    patch.font = Some(family.clone());
+                    patch.weight = Some(Some(weight));
+                    patch.bold = Some(weight >= 600);
+                });
+                if system {
+                    font_requests.push(crate::EditorRequest::AddWeightedSystemFont {
+                        family: family.clone(),
+                        weight,
+                        steps: Vec::new(),
+                    });
+                }
+            } else if let Some(action) = font_pick_action(
+                picked,
+                &shown_font,
+                slide_id,
+                obj_id,
+                char_range,
+                cell,
+                props,
+                font_requests,
+            ) {
+                action_to_run = Some(action);
+            }
+        }
+    });
+
     inspector_row(ui, "Weight", |ui| {
         if let Some(w) = weight_combo(
             ui,
@@ -2881,25 +2943,6 @@ pub(super) fn show_text_controls(
     }
 
     // Formatting toolbar
-    let set_pending =
-        |props: &mut PropertiesState,
-         pos: usize,
-         apply: &dyn Fn(&mut coursecraft_course::TextRunPatch)| {
-            let entry = props
-                .pending_caret_style
-                .get_or_insert_with(|| PendingCaretStyle {
-                    slide: slide_id.to_owned(),
-                    object: obj_id.to_owned(),
-                    cell,
-                    cursor: pos,
-                    patch: coursecraft_course::TextRunPatch::default(),
-                });
-            entry.slide = slide_id.to_owned();
-            entry.object = obj_id.to_owned();
-            entry.cell = cell;
-            entry.cursor = pos;
-            apply(&mut entry.patch);
-        };
     if let Some(action) = show_style_toggles_row(
         ui,
         props,

@@ -534,6 +534,8 @@ The slide cue commands also accept a layer ID. Moving a cue updates linked timel
 
 `text.set`, `text.change_case`, `text.style_range`, `text.set_paragraph` and `text.clear_formatting` also accept a `button` object (whole label only). The first formatting command materialises the button's default `TextStyle` (`Inter`, `20`, automatic contrast colour, centred), and `text.clear_formatting` restores automatic styling (`style: null`). Paragraph lists, line spacing, links, highlight, shadow, baseline, autofit and named text styles are refused on buttons.
 
+Set `font` and `weight` together in one `text.style_range` call to apply a family and weight in one undo step. For example, `"font": "Montserrat", "weight": 800` selects ExtraBold. Supplying only `font` preserves the existing weight.
+
 `text.set_paragraphs` applies to the `\n`-separated paragraphs `start..end` (all paragraphs when omitted). Its bullet fields (`bullet`, `bullet_icon`, `bullet_scale`, `bullet_color`, `margin_left`, `indent`) each take `null` to clear them; `bullet` and `bullet_icon` exclude each other (giving both is refused, and setting one clears the other), and `bullet_scale` clears the absolute `bullet_size`. Ranges are the same as in the file format, and a refused call changes nothing. `text.set_link` applies a URL or slide link to the character range `start..end` (`0,0` means the whole text); `link: null` removes it. A URL must start with `http://`, `https://` or `mailto:` and a slide must exist. `object.set_autofit` switches between `none` and `shrink` (never below 40 %).
 
 A `table` is a grid of rich-text cells:

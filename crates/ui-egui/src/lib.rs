@@ -3610,6 +3610,31 @@ impl Editor {
         keep: &str,
         installed: &dyn Fn(&str) -> bool,
     ) -> usize {
+        let families = self.unused_installed_font_families(keep, installed);
+        if families.is_empty() {
+            return 0;
+        }
+        let steps: Vec<(String, Json)> = families
+            .iter()
+            .map(|family| {
+                (
+                    "course.remove_font".to_owned(),
+                    serde_json::json!({ "family": family }),
+                )
+            })
+            .collect();
+        if self.run_batch(&steps).is_some() {
+            families.len()
+        } else {
+            0
+        }
+    }
+
+    fn unused_installed_font_families(
+        &self,
+        keep: &str,
+        installed: &dyn Fn(&str) -> bool,
+    ) -> Vec<String> {
         let mut families: Vec<String> = Vec::new();
         for face in &self.session.course.fonts {
             let family = face.family.trim();
@@ -3627,10 +3652,36 @@ impl Editor {
                 && !family.eq_ignore_ascii_case("Open Sans")
                 && !self.font_family_in_use(family)
         });
-        if families.is_empty() {
-            return 0;
-        }
-        let steps: Vec<(String, serde_json::Value)> = families
+        families
+    }
+
+    /// Embed installed faces and apply the chosen text style in the same engine batch.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn apply_installed_font_weight(
+        &mut self,
+        index: &coursecraft_media::system_fonts::SystemFontIndex,
+        family: &str,
+        weight: u16,
+        mut formatting: Vec<(String, Json)>,
+    ) {
+        let Some(found) = index.find_family(family) else {
+            return;
+        };
+        let unused =
+            self.unused_installed_font_families(family, &|name| index.find_family(name).is_some());
+        let retained = self
+            .session
+            .course
+            .fonts
+            .iter()
+            .filter(|face| {
+                !unused
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&face.family))
+            })
+            .count();
+        let capacity = coursecraft_course::MAX_FONT_FACES.saturating_sub(retained);
+        let mut steps: Vec<_> = unused
             .iter()
             .map(|family| {
                 (
@@ -3639,10 +3690,82 @@ impl Editor {
                 )
             })
             .collect();
-        if self.run_batch(&steps).is_some() {
-            families.len()
-        } else {
-            0
+        let mut faces = found.faces_by_priority();
+        // Reserve room for the selected weight even when the course is nearly full.
+        faces.sort_by_key(|face| face.weight != weight);
+        let mut registered: std::collections::HashSet<_> = self
+            .session
+            .course
+            .fonts
+            .iter()
+            .filter(|face| face.family.eq_ignore_ascii_case(family))
+            .map(|face| (face.weight_value(), face.style.is_italic()))
+            .collect();
+        let original_media_len = self.media.len();
+        for face in faces {
+            if self.media.len() - original_media_len == capacity {
+                break;
+            }
+            if registered.contains(&(face.weight, face.italic)) {
+                continue;
+            }
+            let Some(bytes) = index.load_face_bytes(face) else {
+                continue;
+            };
+            let Ok(info) = coursecraft_media::font_info_at(&bytes, face.face_index) else {
+                continue;
+            };
+            if info.weight != face.weight || info.style != face.style {
+                continue;
+            }
+            let file_name = face
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("font.ttf");
+            let src = sanitize_font_src(file_name, &self.media);
+            let style = match face.style {
+                coursecraft_media::FontFileStyle::Regular => FontStyle::Regular,
+                coursecraft_media::FontFileStyle::Bold => FontStyle::Bold,
+                coursecraft_media::FontFileStyle::Italic => FontStyle::Italic,
+                coursecraft_media::FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+            };
+            steps.push((
+                "course.add_font".to_owned(),
+                serde_json::json!({ "src": src, "family": family, "style": style, "weight": face.weight }),
+            ));
+            self.media.push(src, bytes);
+            registered.insert((face.weight, face.italic));
+        }
+        if !registered.iter().any(|(w, _)| *w == weight) {
+            self.media.truncate(original_media_len);
+            self.set_status(tl!(
+                "The selected font weight could not be added to the course"
+            ));
+            return;
+        }
+        let flushed_inline = formatting.first().is_some_and(|(cmd, params)| {
+            self.ui.inline_edit.as_ref().is_some_and(|edit| {
+                let text = match cmd.as_str() {
+                    "text.set" => &params["text"],
+                    "object.patch_state" => &params["patch"]["text"],
+                    _ => return false,
+                };
+                params["slide"].as_str() == Some(&edit.slide)
+                    && params["object"].as_str() == Some(&edit.object)
+                    && text.as_str() == Some(&edit.buffer)
+            })
+        });
+        steps.append(&mut formatting);
+        if !steps.is_empty() && self.run_batch(&steps).is_none() {
+            self.media.truncate(original_media_len);
+            return;
+        }
+        if flushed_inline && let Some(edit) = self.ui.inline_edit.as_mut() {
+            edit.original = edit.buffer.clone();
+        }
+        if found.embedding_restricted {
+            self.set_status(RESTRICTED_FONT_NOTE);
         }
     }
 

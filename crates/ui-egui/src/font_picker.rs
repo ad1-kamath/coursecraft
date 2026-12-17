@@ -4,7 +4,7 @@
 //! at the top, "In this course", "Recent", and "On this computer" (A–Z)
 //! sections, and a pinned "Add font…" button at the bottom.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use coursecraft_render::{CONTROL_COMPACT, RADIUS_SM, SIZE_BODY, SIZE_SMALL, palette};
 use egui::{
@@ -22,6 +22,7 @@ const MAX_RECENT_FONTS: usize = 8;
 /// Persistent UI state for one font picker instance.
 #[derive(Debug, Clone, Default)]
 pub struct FontPickerState {
+    expanded: BTreeSet<String>,
     pub was_open: bool,
     pub highlighted: Option<usize>,
     pub last_query: String,
@@ -51,6 +52,9 @@ enum FontRow {
         section: FontSection,
         embedding_restricted: bool,
         is_current: bool,
+        weight: Option<u16>,
+        expandable: bool,
+        expanded: bool,
     },
     Status(&'static str),
 }
@@ -59,11 +63,19 @@ enum FontRow {
 #[derive(Debug, Clone)]
 pub enum FontPickerAction {
     /// A course or recent font already available (or Inter) was chosen.
-    PickCourseOrRecent(String),
+    PickCourseOrRecent { family: String, weight: Option<u16> },
     /// An installed system font was chosen and must be embedded/applied.
-    PickSystem(String),
+    PickSystem { family: String, weight: Option<u16> },
     /// User clicked "Add font…".
     AddFont,
+}
+
+/// Character style fields for a family pick. Omit the weight fields for a family row.
+pub(crate) fn font_fields(family: &str, weight: Option<u16>) -> serde_json::Value {
+    match weight {
+        Some(w) => serde_json::json!({ "font": family, "weight": w, "bold": w >= 600 }),
+        None => serde_json::json!({ "font": family }),
+    }
 }
 
 /// The font name the UI shows for a stored font family. The legacy default
@@ -174,141 +186,169 @@ fn combo_button(ui: &mut Ui, shown_font: &str, selected_font: FontId) -> Respons
     crate::widgets::with_pointer(response, true)
 }
 
+const PICKER_WEIGHT_NAMES: [(u16, &str); 9] = [
+    (100, "Thin"),
+    (200, "ExtraLight"),
+    (300, "Light"),
+    (400, "Regular"),
+    (500, "Medium"),
+    (600, "SemiBold"),
+    (700, "Bold"),
+    (800, "ExtraBold"),
+    (900, "Black"),
+];
+
+#[allow(clippy::too_many_arguments)]
 fn build_rows(
+    ctx: &egui::Context,
     theme_fonts: Option<&(String, String)>,
     shown_font: &str,
+    current_weight: Option<u16>,
+    include_weights: bool,
     font_families: &[String],
     recent_fonts: &[String],
     system_fonts: Option<&[crate::SystemFontChoice]>,
     query: &str,
+    expanded_families: &BTreeSet<String>,
 ) -> Vec<FontRow> {
     let needle = query.trim().to_lowercase();
     let matches = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
+    let restricted: HashSet<_> = system_fonts
+        .into_iter()
+        .flatten()
+        .filter(|choice| choice.embedding_restricted)
+        .map(|choice| choice.name.to_ascii_lowercase())
+        .collect();
 
     let mut rows = Vec::new();
-    let mut restricted_lookup: HashSet<String> = HashSet::new();
-    if let Some(choices) = system_fonts {
-        for choice in choices {
-            if choice.embedding_restricted {
-                restricted_lookup.insert(choice.name.to_ascii_lowercase());
-            }
-        }
-    }
-
-    // 0. "Theme Fonts": the heading and body fonts.
     if let Some((heading, body)) = theme_fonts {
-        let theme_rows: Vec<(String, String)> = theme_font_rows(heading, body)
+        let mut theme_rows = theme_font_rows(heading, body)
             .into_iter()
             .filter(|(label, name)| matches(label) || matches(name))
-            .collect();
-        if !theme_rows.is_empty() {
+            .map(|(label, name)| FontRow::Font {
+                embedding_restricted: restricted.contains(&name.to_ascii_lowercase()),
+                name,
+                label: Some(label),
+                section: FontSection::Course,
+                is_current: false,
+                weight: None,
+                expandable: false,
+                expanded: false,
+            })
+            .peekable();
+        if theme_rows.peek().is_some() {
             rows.push(FontRow::Header(tl!("Theme Fonts")));
-            for (label, name) in theme_rows {
-                let restricted = restricted_lookup.contains(&name.to_ascii_lowercase());
-                // A text style stores only a family name, so it cannot say
-                // whether the text follows the theme. The named font row in
-                // "In this course" or below is the one that shows as current.
-                let is_current = false;
+            rows.extend(theme_rows);
+        }
+    }
+
+    let mut add_section = |section, title, families: Vec<&str>| {
+        let start = rows.len();
+        rows.push(FontRow::Header(title));
+        for name in families {
+            let key = name.to_lowercase();
+            let is_current = name.eq_ignore_ascii_case(shown_font);
+            let embedding_restricted = restricted.contains(&name.to_ascii_lowercase());
+            let mut weights = if include_weights {
+                coursecraft_render::font_weights(ctx, name, false)
+            } else {
+                Vec::new()
+            };
+            if include_weights && weights.is_empty() {
+                weights = coursecraft_render::font_weights(ctx, name, true);
+            }
+            let has_weights = weights.iter().any(|&w| w != 400 && w != 700);
+            let expandable = has_weights && needle.is_empty();
+            let expanded = expandable && expanded_families.contains(&key);
+            let children: Vec<_> = if has_weights && (expanded || !needle.is_empty()) {
+                PICKER_WEIGHT_NAMES
+                    .iter()
+                    .filter(|(w, _)| weights.contains(w))
+                    .filter_map(|&(weight, weight_name)| {
+                        let label = craft_i18n::fmt(
+                            tl!("{family} {weight}"),
+                            &[("family", name), ("weight", tl!(weight_name))],
+                        );
+                        matches(&label).then(|| FontRow::Font {
+                            name: name.to_owned(),
+                            label: Some(label),
+                            section,
+                            embedding_restricted,
+                            is_current: is_current && current_weight == Some(weight),
+                            weight: Some(weight),
+                            expandable: false,
+                            expanded: false,
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if key.contains(&needle) {
+                let child_is_current = children.iter().any(|row| {
+                    matches!(
+                        row,
+                        FontRow::Font {
+                            is_current: true,
+                            ..
+                        }
+                    )
+                });
                 rows.push(FontRow::Font {
-                    name,
-                    label: Some(label),
-                    section: FontSection::Course,
-                    embedding_restricted: restricted,
-                    is_current,
+                    name: name.to_owned(),
+                    label: None,
+                    section,
+                    embedding_restricted,
+                    is_current: is_current && !child_is_current,
+                    weight: None,
+                    expandable,
+                    expanded,
                 });
             }
+            rows.extend(children);
         }
-    }
+        if rows.len() == start + 1 {
+            rows.pop();
+        }
+    };
 
-    // 1. "In this course": Inter + course-embedded families (deduplicated).
-    let mut course_names: Vec<String> = Vec::with_capacity(1 + font_families.len());
-    course_names.push("Inter".to_owned());
-    for fam in font_families {
-        if !fam.eq_ignore_ascii_case("Inter")
-            && !coursecraft_render::is_legacy_default_font(fam)
-            && !course_names.iter().any(|n| n.eq_ignore_ascii_case(fam))
-        {
-            course_names.push(fam.clone());
-        }
-    }
-    let matching_course: Vec<String> = course_names
-        .into_iter()
-        .filter(|name| matches(name))
+    let mut course_keys = HashSet::from(["inter".to_owned()]);
+    let course_names = std::iter::once("Inter")
+        .chain(font_families.iter().map(String::as_str).filter(|family| {
+            !coursecraft_render::is_legacy_default_font(family)
+                && course_keys.insert(family.to_ascii_lowercase())
+        }))
         .collect();
-    if !matching_course.is_empty() {
-        rows.push(FontRow::Header("In this course"));
-        for name in matching_course {
-            let restricted = restricted_lookup.contains(&name.to_ascii_lowercase());
-            let is_current = name.eq_ignore_ascii_case(shown_font);
-            rows.push(FontRow::Font {
-                name,
-                label: None,
-                section: FontSection::Course,
-                embedding_restricted: restricted,
-                is_current,
-            });
-        }
-    }
-
-    // 2. "Recent"
-    let matching_recent: Vec<&String> = recent_fonts.iter().filter(|name| matches(name)).collect();
-    if !matching_recent.is_empty() {
-        rows.push(FontRow::Header("Recent"));
-        for name in matching_recent {
-            let restricted = restricted_lookup.contains(&name.to_ascii_lowercase());
-            let is_current = name.eq_ignore_ascii_case(shown_font);
-            rows.push(FontRow::Font {
-                name: name.clone(),
-                label: None,
-                section: FontSection::Recent,
-                embedding_restricted: restricted,
-                is_current,
-            });
-        }
-    }
-
-    // 3. "On this computer" (A–Z)
+    add_section(FontSection::Course, tl!("In this course"), course_names);
+    add_section(
+        FontSection::Recent,
+        tl!("Recent"),
+        recent_fonts.iter().map(String::as_str).collect(),
+    );
+    let system_title = tl!("On this computer");
     match system_fonts {
         None => {
-            rows.push(FontRow::Header("On this computer"));
-            rows.push(FontRow::Status("Loading fonts…"));
+            rows.push(FontRow::Header(system_title));
+            rows.push(FontRow::Status(tl!("Loading fonts…")));
         }
         Some([]) => {
-            rows.push(FontRow::Header("On this computer"));
-            rows.push(FontRow::Status("Not available here"));
+            rows.push(FontRow::Header(system_title));
+            rows.push(FontRow::Status(tl!("Not available here")));
         }
         Some(choices) => {
-            let mut filtered: Vec<&crate::SystemFontChoice> = choices
+            let mut names: Vec<&str> = choices
                 .iter()
-                .filter(|choice| matches(&choice.name))
-                .filter(|choice| {
-                    !choice.name.eq_ignore_ascii_case("Inter")
-                        && !font_families
-                            .iter()
-                            .any(|name| name.eq_ignore_ascii_case(&choice.name))
-                })
+                .map(|choice| choice.name.as_str())
+                .filter(|name| !course_keys.contains(&name.to_ascii_lowercase()))
                 .collect();
-            filtered.sort_by_cached_key(|c| c.name.to_lowercase());
-            if !filtered.is_empty() {
-                rows.push(FontRow::Header("On this computer"));
-                for choice in filtered {
-                    let is_current = choice.name.eq_ignore_ascii_case(shown_font);
-                    rows.push(FontRow::Font {
-                        name: choice.name.clone(),
-                        label: None,
-                        section: FontSection::System,
-                        embedding_restricted: choice.embedding_restricted,
-                        is_current,
-                    });
-                }
-            }
+            names.sort_by_cached_key(|name| name.to_lowercase());
+            add_section(FontSection::System, system_title, names);
         }
     }
 
     if rows.is_empty() {
-        rows.push(FontRow::Status("No matching fonts"));
+        rows.push(FontRow::Status(tl!("No matching fonts")));
     }
-
     rows
 }
 
@@ -326,37 +366,72 @@ fn next_font_row(rows: &[FontRow], from: Option<usize>, delta: isize) -> Option<
             .find(|&i| is_font_row(&rows[i]))
             .or(from)
     } else {
-        let end = from.unwrap_or(rows.len());
+        let end = from.unwrap_or(rows.len()).min(rows.len());
         (0..end).rfind(|&i| is_font_row(&rows[i])).or(from)
     }
 }
 
-/// Resolve a preview font for a visible row, falling back to the UI font if
-/// loading a new system font exceeds the per-frame budget.
-fn preview_font_for_row(
+fn preview_font_for_row(ctx: &egui::Context, name: &str, weight: Option<u16>) -> FontId {
+    coursecraft_render::slide_font_weighted_loaded(
+        ctx,
+        Some(name),
+        weight.unwrap_or(400),
+        false,
+        SIZE_BODY,
+    )
+    .unwrap_or_else(|| FontId::proportional(SIZE_BODY))
+}
+
+fn pick_row(
     ctx: &egui::Context,
+    row: &FontRow,
+    font_families: &[String],
+    recent_fonts: &mut Vec<String>,
+) -> Option<FontPickerAction> {
+    let FontRow::Font {
+        name,
+        weight,
+        section,
+        ..
+    } = row
+    else {
+        return None;
+    };
+    remember_recent_font(recent_fonts, name);
+    let family = name.clone();
+    let weight = *weight;
+    Some(
+        if *section != FontSection::System
+            && (name.eq_ignore_ascii_case("Inter")
+                || (font_families.iter().any(|f| f.eq_ignore_ascii_case(name))
+                    && weight
+                        .is_none_or(|w| coursecraft_render::course_has_font_weight(ctx, name, w))))
+        {
+            FontPickerAction::PickCourseOrRecent { family, weight }
+        } else {
+            FontPickerAction::PickSystem { family, weight }
+        },
+    )
+}
+
+fn toggle_family(
+    state: &mut FontPickerState,
     name: &str,
     section: FontSection,
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] loads_this_frame: &mut usize,
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] budget_exhausted: &mut bool,
-) -> FontId {
-    if section != FontSection::System || name.eq_ignore_ascii_case("Inter") {
-        return coursecraft_render::slide_font_named(ctx, Some(name), false, false, SIZE_BODY);
+    expand: bool,
+    rebuild: impl FnOnce(&BTreeSet<String>) -> Vec<FontRow>,
+) -> Vec<FontRow> {
+    if expand {
+        state.expanded.insert(name.to_lowercase());
+    } else {
+        state.expanded.remove(&name.to_lowercase());
     }
-
-    if *budget_exhausted || *loads_this_frame >= 2 {
-        return FontId::proportional(SIZE_BODY);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    let start = std::time::Instant::now();
-    *loads_this_frame += 1;
-    let font = coursecraft_render::slide_font_named(ctx, Some(name), false, false, SIZE_BODY);
-    #[cfg(not(target_arch = "wasm32"))]
-    if start.elapsed().as_millis() > 3 {
-        *budget_exhausted = true;
-    }
-    font
+    let rows = rebuild(&state.expanded);
+    state.highlighted = rows.iter().position(|row| {
+        matches!(row, FontRow::Font { name: family, section: group, weight: None, label: None, .. }
+            if family == name && *group == section)
+    });
+    rows
 }
 
 /// Render the Font picker button and its large, single-scroll popup.
@@ -365,6 +440,8 @@ pub fn show_font_picker(
     ui: &mut Ui,
     id_prefix: &str,
     shown_font: &str,
+    current_weight: Option<u16>,
+    include_weights: bool,
     font_families: &[String],
     recent_fonts: &mut Vec<String>,
     system_fonts: Option<&[crate::SystemFontChoice]>,
@@ -372,8 +449,7 @@ pub fn show_font_picker(
     search_query: &mut String,
     font_requests: &mut Vec<crate::EditorRequest>,
 ) -> Option<FontPickerAction> {
-    let selected_font =
-        coursecraft_render::slide_font_named(ui.ctx(), Some(shown_font), false, false, SIZE_BODY);
+    let selected_font = preview_font_for_row(ui.ctx(), shown_font, current_weight);
     let button_resp = combo_button(ui, shown_font, selected_font);
     let popup_id = ui.make_persistent_id(("prop_font_popup", id_prefix));
     let state_id = ui.make_persistent_id(("prop_font_picker_state", id_prefix));
@@ -405,6 +481,8 @@ pub fn show_font_picker(
                 &mut state,
                 just_opened,
                 shown_font,
+                current_weight,
+                include_weights,
                 font_families,
                 recent_fonts,
                 system_fonts,
@@ -426,6 +504,7 @@ pub fn show_font_list(
     ui: &mut Ui,
     id_prefix: &str,
     shown_font: &str,
+    current_weight: Option<u16>,
     font_families: &[String],
     recent_fonts: &mut Vec<String>,
     system_fonts: Option<&[crate::SystemFontChoice]>,
@@ -454,6 +533,8 @@ pub fn show_font_list(
         &mut state,
         just_opened,
         shown_font,
+        current_weight,
+        true,
         font_families,
         recent_fonts,
         system_fonts,
@@ -473,6 +554,8 @@ fn font_list_body(
     state: &mut FontPickerState,
     just_opened: bool,
     shown_font: &str,
+    current_weight: Option<u16>,
+    include_weights: bool,
     font_families: &[String],
     recent_fonts: &mut Vec<String>,
     system_fonts: Option<&[crate::SystemFontChoice]>,
@@ -493,10 +576,22 @@ fn font_list_body(
     ui.set_max_width(popup_w);
     ui.set_max_height(popup_max_h);
 
+    // Let the search field handle cursor movement whenever it contains text.
+    let (left, right) =
+        if include_weights && search_query.is_empty() && ui.input(|i| i.modifiers.is_none()) {
+            ui.input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft),
+                    i.consume_key(egui::Modifiers::NONE, Key::ArrowRight),
+                )
+            })
+        } else {
+            (false, false)
+        };
     // Sticky search field at the top.
     let search_resp = ui.add(
         TextEdit::singleline(search_query)
-            .hint_text("Search fonts")
+            .hint_text(tl!("Search fonts"))
             .desired_width(f32::INFINITY)
             .id_salt(("font_picker_search", id_prefix)),
     );
@@ -506,14 +601,22 @@ fn font_list_body(
     ui.add_space(4.0);
 
     let theme_fonts: Option<(String, String)> = ui.ctx().data(|d| d.get_temp(theme_fonts_id()));
-    let rows = build_rows(
-        theme_fonts.as_ref(),
-        shown_font,
-        font_families,
-        recent_fonts,
-        system_fonts,
-        search_query,
-    );
+    let ctx = ui.ctx().clone();
+    let rebuild = |recent_fonts: &[String], expanded: &BTreeSet<String>| {
+        build_rows(
+            &ctx,
+            theme_fonts.as_ref(),
+            shown_font,
+            current_weight,
+            include_weights,
+            font_families,
+            recent_fonts,
+            system_fonts,
+            search_query,
+            expanded,
+        )
+    };
+    let mut rows = rebuild(recent_fonts, &state.expanded);
     let row_height = 24.0;
     let row_stride = row_height + ui.spacing().item_spacing.y;
     // Reserve vertical space for sticky search (~28px), spacing (4px),
@@ -563,11 +666,14 @@ fn font_list_body(
     if esc {
         ui.close();
     } else {
+        if down || up || left || right {
+            search_resp.request_focus();
+        }
         if down {
             let next = next_font_row(&rows, state.highlighted, 1);
             if let Some(idx) = next {
                 state.highlighted = Some(idx);
-                if idx + 1 > state.visible_range.end {
+                if idx >= state.visible_range.end {
                     #[allow(clippy::cast_precision_loss)]
                     let target = ((idx + 1) as f32 * row_stride - scroll_max_h).max(0.0);
                     state.pending_scroll_offset = Some(target);
@@ -587,26 +693,57 @@ fn font_list_body(
             }
         }
 
-        if enter
+        if (left || right)
             && let Some(idx) = state.highlighted
-            && let Some(FontRow::Font { name, section, .. }) = rows.get(idx)
+            && let Some(FontRow::Font {
+                name,
+                section,
+                weight,
+                expandable,
+                expanded,
+                ..
+            }) = rows.get(idx)
         {
-            let chosen_name = name.clone();
-            remember_recent_font(recent_fonts, &chosen_name);
-            action = Some(match section {
-                FontSection::System => FontPickerAction::PickSystem(chosen_name),
-                FontSection::Course | FontSection::Recent => {
-                    if font_families
-                        .iter()
-                        .any(|f| f.eq_ignore_ascii_case(&chosen_name))
-                        || chosen_name.eq_ignore_ascii_case("Inter")
-                    {
-                        FontPickerAction::PickCourseOrRecent(chosen_name)
-                    } else {
-                        FontPickerAction::PickSystem(chosen_name)
-                    }
+            if (right && *expandable && !expanded) || (left && (*expanded || weight.is_some())) {
+                rows = toggle_family(state, name, *section, right, |expanded| {
+                    rebuild(recent_fonts, expanded)
+                });
+                if let Some(idx) = state.highlighted {
+                    #[allow(clippy::cast_precision_loss)]
+                    let target = (idx as f32 * row_stride - scroll_max_h * 0.5).max(0.0);
+                    state.pending_scroll_offset = Some(target);
+                    state.scroll_apply_frames = 1;
                 }
-            });
+            } else if right
+                && *expanded
+                && rows.get(idx + 1).is_some_and(|row| {
+                    matches!(
+                        row,
+                        FontRow::Font {
+                            weight: Some(_),
+                            ..
+                        }
+                    )
+                })
+            {
+                state.highlighted = Some(idx + 1);
+                if idx + 1 >= state.visible_range.end {
+                    #[allow(clippy::cast_precision_loss)]
+                    let target = ((idx + 2) as f32 * row_stride - scroll_max_h).max(0.0);
+                    state.pending_scroll_offset = Some(target);
+                    state.scroll_apply_frames = 1;
+                }
+            }
+        }
+
+        if enter
+            && (search_resp.has_focus()
+                || search_resp.lost_focus()
+                || ui.memory(|m| m.focused().is_none()))
+            && let Some(row) = state.highlighted.and_then(|idx| rows.get(idx))
+            && let Some(picked) = pick_row(&ctx, row, font_families, recent_fonts)
+        {
+            action = Some(picked);
             ui.close();
         }
     }
@@ -627,8 +764,7 @@ fn font_list_body(
         }
     }
 
-    let mut loads_this_frame = 0usize;
-    let mut budget_exhausted = false;
+    let mut toggle = None;
     let p = palette(ui.ctx());
 
     scroll.show_rows(ui, row_height, rows.len(), |ui, row_range| {
@@ -669,10 +805,61 @@ fn font_list_body(
                     section,
                     embedding_restricted,
                     is_current,
+                    weight,
+                    expandable,
+                    expanded,
                 } => {
                     let shown_name = label.as_ref().unwrap_or(name);
-                    let (rect, mut resp) =
-                        ui.allocate_exact_size(vec2(row_w, row_height), Sense::click());
+                    let (id, rect) = ui.allocate_space(vec2(row_w, row_height));
+                    let mut select_rect = rect;
+                    if *expandable {
+                        let mut chevron = rect;
+                        chevron.set_right(rect.left() + row_height);
+                        select_rect.set_left(chevron.right());
+                        let button = ui.interact(chevron, id.with("expand"), Sense::click());
+                        let label = if *expanded {
+                            tl!("Collapse weights for {family}")
+                        } else {
+                            tl!("Expand weights for {family}")
+                        };
+                        button.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                craft_i18n::fmt(label, &[("family", name)]),
+                            )
+                        });
+                        ui.ctx()
+                            .accesskit_node_builder(button.id, |node| node.set_expanded(*expanded));
+                        let c = chevron.center();
+                        let points = if *expanded {
+                            [
+                                c + vec2(-4.0, -2.0),
+                                c + vec2(0.0, 2.0),
+                                c + vec2(4.0, -2.0),
+                            ]
+                        } else {
+                            [
+                                c + vec2(-2.0, -4.0),
+                                c + vec2(2.0, 0.0),
+                                c + vec2(-2.0, 4.0),
+                            ]
+                        };
+                        if button.clicked() {
+                            toggle = Some((name, *section, !expanded));
+                            ui.ctx().request_repaint();
+                        }
+                        let button = crate::widgets::with_pointer(button, true);
+                        ui.painter()
+                            .add(egui::Shape::line(points.to_vec(), Stroke::new(1.5, p.text)));
+                        crate::widgets::paint_focus_ring(
+                            ui,
+                            chevron,
+                            CornerRadius::same(RADIUS_SM as u8),
+                            &button,
+                        );
+                    }
+                    let mut resp = ui.interact(select_rect, id, Sense::click());
                     resp.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::Role::Button,
@@ -684,6 +871,8 @@ fn font_list_body(
                             ),
                         )
                     });
+                    ui.ctx()
+                        .accesskit_node_builder(resp.id, |node| node.set_selected(*is_current));
                     let is_highlighted = state.highlighted == Some(idx);
                     // The current font is an accent tint with a left accent bar; the keyboard
                     // highlight and the pointer use the neutral hover tone, so both can show.
@@ -695,7 +884,7 @@ fn font_list_body(
                         } else {
                             p.accent_subtle
                         };
-                        ui.painter().rect_filled(rect, row_radius, fill);
+                        ui.painter().rect_filled(select_rect, row_radius, fill);
                         // A short accent mark at the left edge, centred on the row.
                         ui.painter().rect_filled(
                             egui::Rect::from_center_size(
@@ -707,7 +896,7 @@ fn font_list_body(
                         );
                     } else if hot {
                         ui.painter().rect_filled(
-                            rect,
+                            select_rect,
                             row_radius,
                             crate::widgets::hover_fill(ui, &p),
                         );
@@ -715,14 +904,13 @@ fn font_list_body(
                     resp = crate::widgets::with_pointer(resp, true);
 
                     let badge_reserve = if *embedding_restricted { 68.0 } else { 12.0 };
-                    let text_max_w = (rect.width() - badge_reserve - 8.0).max(20.0);
-                    let font = preview_font_for_row(
-                        ui.ctx(),
-                        name,
-                        *section,
-                        &mut loads_this_frame,
-                        &mut budget_exhausted,
-                    );
+                    let indent = if weight.is_some() && search_query.is_empty() {
+                        row_height
+                    } else {
+                        0.0
+                    };
+                    let text_max_w = (select_rect.width() - badge_reserve - 8.0 - indent).max(20.0);
+                    let font = preview_font_for_row(ui.ctx(), name, *weight);
                     let mut job = egui::text::LayoutJob::single_section(
                         shown_name.clone(),
                         egui::TextFormat {
@@ -740,7 +928,10 @@ fn font_list_body(
                     let galley = ui.painter().layout_job(job);
                     let is_truncated = galley.elided;
                     ui.painter().galley(
-                        pos2(rect.left() + 8.0, rect.center().y - galley.size().y * 0.5),
+                        pos2(
+                            select_rect.left() + 8.0 + indent,
+                            rect.center().y - galley.size().y * 0.5,
+                        ),
                         galley,
                         p.text,
                     );
@@ -750,7 +941,7 @@ fn font_list_body(
 
                     if *embedding_restricted {
                         let badge_galley = ui.painter().layout_no_wrap(
-                            "restricted".to_owned(),
+                            tl!("restricted").to_owned(),
                             FontId::proportional(SIZE_SMALL),
                             p.text_secondary,
                         );
@@ -765,19 +956,7 @@ fn font_list_body(
                     }
 
                     if resp.clicked() {
-                        remember_recent_font(recent_fonts, name);
-                        action = Some(match section {
-                            FontSection::System => FontPickerAction::PickSystem(name.clone()),
-                            FontSection::Course | FontSection::Recent => {
-                                if font_families.iter().any(|f| f.eq_ignore_ascii_case(name))
-                                    || name.eq_ignore_ascii_case("Inter")
-                                {
-                                    FontPickerAction::PickCourseOrRecent(name.clone())
-                                } else {
-                                    FontPickerAction::PickSystem(name.clone())
-                                }
-                            }
-                        });
+                        action = pick_row(&ctx, row, font_families, recent_fonts);
                         ui.close();
                     }
                 }
@@ -786,15 +965,21 @@ fn font_list_body(
     });
 
     // Pinned footer outside the scroll area.
+    if let Some((name, section, expand)) = toggle {
+        toggle_family(state, name, section, expand, |expanded| {
+            rebuild(recent_fonts, expanded)
+        });
+        search_resp.request_focus();
+    }
     ui.separator();
     ui.horizontal(|ui| {
-        if ui.button("Add font…").clicked() {
+        if ui.button(tl!("Add font…")).clicked() {
             action = Some(FontPickerAction::AddFont);
             ui.close();
         }
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
             ui.label(
-                egui::RichText::new("↑↓ Enter  Esc")
+                egui::RichText::new(tl!("↑↓ Enter  Esc"))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
             );
@@ -824,7 +1009,18 @@ mod row_tests {
     #[test]
     fn only_the_named_font_row_is_current() {
         let theme = ("Inter".to_owned(), "Inter".to_owned());
-        let rows = build_rows(Some(&theme), "Inter", &[], &[], None, "");
+        let rows = build_rows(
+            &egui::Context::default(),
+            Some(&theme),
+            "Inter",
+            None,
+            true,
+            &[],
+            &[],
+            None,
+            "",
+            &BTreeSet::new(),
+        );
         let current = current_rows(&rows);
         assert_eq!(current, vec![(None, "Inter".to_owned())]);
     }

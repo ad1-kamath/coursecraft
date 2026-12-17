@@ -1524,7 +1524,8 @@ impl EditorApp {
                     EditorRequest::ListSystemFonts => {
                         self.editor.ui.system_fonts = Some(Vec::new());
                     }
-                    EditorRequest::AddSystemFont { .. } => {}
+                    EditorRequest::AddSystemFont { .. }
+                    | EditorRequest::AddWeightedSystemFont { .. } => {}
                     EditorRequest::Open => {
                         self.guard_web_unsaved(web_state::WebPendingAction::Open, ui.ctx());
                     }

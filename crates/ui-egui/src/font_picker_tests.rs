@@ -8,6 +8,274 @@ use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::{Key, Modifiers, Popup, Rect, epaint::Shape};
 
+fn montserrat_harness(font: &str) -> TestHarness {
+    let mut course = course_with_text(font, &[]);
+    let bytes: std::sync::Arc<[u8]> = include_bytes!("../../render/fonts/Inter-Medium.ttf")
+        .as_slice()
+        .into();
+    // Use a bundled face as test data for each synthetic family/weight declaration.
+    let src = "fonts/test.ttf".to_owned();
+    course.fonts = (1..=9)
+        .map(|step| coursecraft_course::FontFace {
+            family: "Montserrat".to_owned(),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: Some(step * 100),
+            src: src.clone(),
+        })
+        .collect();
+    let mut harness = TestHarness::new(course);
+    harness.editor.set_media(vec![(src, bytes)]);
+    harness.editor.ui.system_fonts = Some(vec![]);
+    harness
+}
+
+#[test]
+fn m100_51_font_picker_expands_weights_and_searches_directly() {
+    let mut harness = montserrat_harness("Montserrat");
+    open_font_picker(&mut harness, "Montserrat");
+    assert!(harness.find_text("Montserrat Thin").is_none());
+    harness.press(Key::ArrowRight, Modifiers::NONE);
+    assert!(harness.find_text("Montserrat Thin").is_some());
+    harness.press(Key::ArrowRight, Modifiers::NONE);
+    harness.press(Key::ArrowLeft, Modifiers::NONE);
+    assert!(harness.find_text("Montserrat Thin").is_none());
+
+    // Click the accessible expander. Clicking it keeps the picker open.
+    harness.idle_frame();
+    let chevron = harness
+        .last_widgets
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Expand weights for Montserrat"))
+        .expect("expand button")
+        .bounds
+        .center();
+    harness.click_at(chevron);
+    assert!(Popup::is_any_open(&harness.ctx));
+    assert!(harness.find_text("Montserrat Thin").is_some());
+    harness.press(Key::ArrowLeft, Modifiers::NONE);
+    assert!(harness.find_text("Montserrat Thin").is_none());
+    harness.type_text("montserrat extr");
+    // Left/Right must still move the cursor when editing a nonempty query.
+    harness.press(Key::ArrowLeft, Modifiers::NONE);
+    harness.press(Key::ArrowRight, Modifiers::NONE);
+    harness.type_text("a");
+    assert!(harness.find_text("Montserrat ExtraLight").is_some());
+    assert!(harness.find_text("Montserrat ExtraBold").is_some());
+    assert!(harness.find_text("Montserrat Thin").is_none());
+    harness.press(Key::ArrowDown, Modifiers::NONE);
+    harness.press(Key::ArrowUp, Modifiers::NONE);
+    harness.press(Key::ArrowDown, Modifiers::NONE);
+    harness.press(Key::Enter, Modifiers::NONE);
+    assert!(!Popup::is_any_open(&harness.ctx));
+    assert_eq!(text_font(&harness), ("Montserrat".into(), Some(800)));
+}
+
+fn text_font(harness: &TestHarness) -> (String, Option<u16>) {
+    let (object, _) = harness
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .unwrap()
+        .object("t1")
+        .unwrap();
+    let coursecraft_course::ObjectKind::Text { style, runs, .. } = &object.kind else {
+        panic!("expected text");
+    };
+    (
+        runs.first()
+            .and_then(|run| run.font.as_ref())
+            .unwrap_or(&style.font)
+            .clone(),
+        runs.first().and_then(|run| run.weight).or(style.weight),
+    )
+}
+
+#[test]
+fn m100_51_picking_weight_row_sets_family_and_weight_in_one_undo() {
+    let mut harness = montserrat_harness("Inter");
+    let history = harness.editor.session.undo_len();
+    open_font_picker(&mut harness, "Inter");
+    harness.type_text("extrabold");
+    let row = harness
+        .find_text("Montserrat ExtraBold")
+        .expect("weight search result");
+    harness.click_at(row);
+    assert_eq!(text_font(&harness), ("Montserrat".into(), Some(800)));
+    assert_eq!(harness.editor.session.undo_len(), history + 1);
+
+    open_font_picker(&mut harness, "Montserrat");
+    harness.type_text("extrabold");
+    let input = harness.next_raw_input(vec![]);
+    let output = harness.ctx.run_ui(input, |ui| {
+        let _ = harness.editor.show(ui);
+    });
+    let update = output
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .expect("accessibility update");
+    assert!(update.nodes.iter().any(|(_, node)| {
+        node.label() == Some("Font Montserrat ExtraBold") && node.is_selected() == Some(true)
+    }));
+    output.drop_without_applying_deltas();
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness
+        .editor
+        .run("edit.undo", serde_json::json!({}))
+        .expect("undo");
+    assert_eq!(text_font(&harness), ("Inter".into(), None));
+
+    harness
+        .editor
+        .run("edit.redo", serde_json::json!({}))
+        .expect("redo");
+    open_font_picker(&mut harness, "Montserrat");
+    harness.type_text("inter");
+    harness.press(Key::Enter, Modifiers::NONE);
+    assert_eq!(text_font(&harness), ("Inter".into(), Some(800)));
+}
+
+#[test]
+fn m100_51_legacy_combined_family_name_still_renders() {
+    let mut harness = montserrat_harness("Montserrat ExtraBold");
+    harness.idle_frame();
+    let input = harness.next_raw_input(vec![]);
+    let output = harness.ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx();
+        let exact = coursecraft_render::slide_font_weighted_loaded(
+            ctx,
+            Some("Montserrat"),
+            800,
+            false,
+            18.0,
+        )
+        .expect("loaded ExtraBold face");
+        assert_eq!(
+            coursecraft_render::slide_font_weighted(
+                ctx,
+                Some("Montserrat ExtraBold"),
+                400,
+                false,
+                18.0
+            ),
+            exact,
+        );
+        assert_ne!(
+            coursecraft_render::slide_font_weighted(ctx, Some("Montserrat"), 400, false, 18.0),
+            exact,
+        );
+    });
+    output.drop_without_applying_deltas();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m100_51_installed_weight_embedding_and_formatting_share_undo() {
+    let folder = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../render/fonts");
+    let index = coursecraft_media::system_fonts::SystemFontIndex::from_folders(&[folder]);
+    let family = index
+        .families()
+        .iter()
+        .find(|family| {
+            family
+                .faces
+                .iter()
+                .any(|face| face.weight == 600 && !face.italic)
+        })
+        .expect("bundled semibold face");
+    let mut harness = TestHarness::new(course_with_text("Georgia", &[]));
+    let mut params = crate::font_picker::font_fields(&family.name, Some(600));
+    params["slide"] = serde_json::json!("slide1");
+    params["object"] = serde_json::json!("t1");
+    params["start"] = serde_json::json!(0);
+    params["end"] = serde_json::json!(0);
+    harness.editor.apply_installed_font_weight(
+        &index,
+        &family.name,
+        600,
+        vec![("text.style_range".into(), params)],
+    );
+    assert_eq!(text_font(&harness), (family.name.clone(), Some(600)));
+    assert!(
+        harness
+            .editor
+            .session
+            .course
+            .fonts
+            .iter()
+            .any(|face| face.weight_value() == 600)
+    );
+    assert_eq!(harness.editor.session.undo_len(), 1);
+    harness
+        .editor
+        .run("edit.undo", serde_json::json!({}))
+        .expect("undo both");
+    assert_eq!(text_font(&harness), ("Georgia".into(), None));
+    assert!(harness.editor.session.course.fonts.is_empty());
+}
+
+#[test]
+fn m100_51_font_picker_1000_families_fast_and_zero_disk_reads() {
+    use coursecraft_render::SystemFontData;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    #[derive(Default)]
+    struct CountingProvider(AtomicUsize);
+
+    impl crate::SystemFontProvider for CountingProvider {
+        fn load_face(
+            &self,
+            _: &str,
+            _: coursecraft_course::FontStyle,
+        ) -> Option<(coursecraft_course::FontStyle, SystemFontData)> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+
+        fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
+            if !italic && family.starts_with("Installed ") {
+                (1..=9).map(|step| step * 100).collect()
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    let mut harness = TestHarness::new(course_with_text("Inter", &[]));
+    let provider = Arc::new(CountingProvider::default());
+    harness
+        .editor
+        .set_system_font_provider(Some(provider.clone()));
+    harness.editor.ui.system_fonts = Some(
+        (0..1000)
+            .map(|i| SystemFontChoice {
+                name: format!("Installed {i:04}"),
+                embedding_restricted: false,
+            })
+            .collect(),
+    );
+    let start = Instant::now();
+    open_font_picker(&mut harness, "Inter");
+    harness.press(Key::ArrowDown, Modifiers::NONE);
+    harness.press(Key::ArrowRight, Modifiers::NONE);
+    assert!(harness.find_text("Installed 0000 Thin").is_some());
+    harness.type_text("installed 0999 black");
+    assert!(harness.find_text("Installed 0999 Black").is_some());
+    for _ in 0..4 {
+        harness.idle_frame();
+    }
+    assert!(
+        start.elapsed().as_secs_f32() < 2.0,
+        "picker took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(provider.0.load(Ordering::Relaxed), 0);
+}
+
 fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {
     let fonts_json: Vec<serde_json::Value> = extra_fonts
         .iter()
