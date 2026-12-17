@@ -1293,10 +1293,22 @@ pub fn sanitize_volume(volume: f32) -> f32 {
     }
 }
 
+// The reserved course soundtrack id is shared with coursecraft-course,
+// which is deliberately not a dependency of this backend crate.
+fn track_rate(object: &str, rate: f32) -> f32 {
+    if object == "Course.BackgroundAudio" {
+        1.0
+    } else {
+        rate
+    }
+}
+
 // ---------------------------------------------------------------- NullBackend
 
 #[derive(Debug, Default)]
 struct NullBackendInner {
+    rate: f32,
+    play_rates: Vec<(String, f32)>,
     calls: Vec<String>,
     ended: Vec<String>,
     failures: Vec<(String, MediaFailure)>,
@@ -1317,6 +1329,7 @@ impl Default for NullBackend {
     fn default() -> Self {
         Self {
             inner: Arc::new(std::sync::Mutex::new(NullBackendInner {
+                rate: 1.0,
                 volume: 1.0,
                 ..NullBackendInner::default()
             })),
@@ -1325,6 +1338,15 @@ impl Default for NullBackend {
 }
 
 impl NullBackend {
+    /// Snapshot the effective rate at each start or resume.
+    #[must_use]
+    pub fn recorded_play_rates(&self) -> Vec<(String, f32)> {
+        self.inner
+            .lock()
+            .map(|inner| inner.play_rates.clone())
+            .unwrap_or_default()
+    }
+
     /// Create a new empty [`NullBackend`].
     #[must_use]
     pub fn new() -> Self {
@@ -1400,8 +1422,21 @@ impl NullBackend {
 }
 
 impl MediaBackend for NullBackend {
+    fn set_rate(&mut self, rate: f32) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.rate = rate;
+        }
+    }
+
+    fn play_url(&mut self, object: &str, src: &str, kind: MediaKind, _url: &str) -> bool {
+        self.play(object, src, kind, Arc::from([]));
+        true
+    }
+
     fn play(&mut self, object: &str, src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {
         if let Ok(mut inner) = self.inner.lock() {
+            let rate = track_rate(object, inner.rate);
+            inner.play_rates.push((object.to_owned(), rate));
             if inner.paused.remove(object) {
                 inner.calls.push(format!("resume:{object}:{src}"));
             } else {
@@ -1921,7 +1956,7 @@ impl RodioBackend {
     fn start_sound(&mut self, object: &str, src: &str, pcm: SoundPcm, start_ms: u64, paused: bool) {
         let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
         let volume = sanitize_volume(self.volume) * sanitize_volume(object_volume);
-        let rate = self.rate;
+        let rate = track_rate(object, self.rate);
         let fade = self.fade_configs.get(object).copied().unwrap_or_default();
         let Some(stream) = self.ensure_stream() else {
             self.tracks.remove(object);
@@ -2041,7 +2076,9 @@ impl MediaBackend for RodioBackend {
         {
             track.sink.play();
             track.is_paused = false;
-            track.clock.resume(std::time::Instant::now(), self.rate);
+            track
+                .clock
+                .resume(std::time::Instant::now(), track_rate(object, self.rate));
             return;
         }
 
@@ -2140,7 +2177,7 @@ impl MediaBackend for RodioBackend {
         }
         if let Some(track) = self.tracks.get_mut(object) {
             let now = std::time::Instant::now();
-            let position = rodio_seek_duration(ms, self.rate);
+            let position = rodio_seek_duration(ms, track_rate(object, self.rate));
             if let Err(error) = track.sink.try_seek(position) {
                 log::warn!("seek to {ms} ms failed for object '{object}' ({error})");
                 // A format that cannot seek plays from the start instead.
@@ -2206,9 +2243,10 @@ impl MediaBackend for RodioBackend {
             1.0
         };
         let now = std::time::Instant::now();
-        for track in self.tracks.values_mut() {
-            track.sink.set_speed(self.rate);
-            track.clock.set_rate(now, self.rate);
+        for (object, track) in &mut self.tracks {
+            let rate = track_rate(object, self.rate);
+            track.sink.set_speed(rate);
+            track.clock.set_rate(now, rate);
         }
         for worker in self.videos.values() {
             let _ = worker.cmd_tx.send(WorkerCmd::SetRate(self.rate));
@@ -2523,7 +2561,7 @@ pub struct WebBackend {
     /// Lazily created Web Audio context for `GainNode` fades.
     audio_ctx: Option<web_sys::AudioContext>,
     /// Playback rate applied to every element.
-    rate: f64,
+    rate: f32,
     /// The resolved caption look applied on every layout pass.
     caption_look: CaptionLook,
     /// Optional host callback woken on asynchronous DOM media events.
@@ -2679,8 +2717,19 @@ impl WebBackend {
         Self::notify_repaint(&self.repaint_cb);
     }
 
+    // load() restores the default, including on a later source reload.
+    fn apply_rate(element: &web_sys::HtmlMediaElement, rate: f64) {
+        if element.default_playback_rate() != rate {
+            element.set_default_playback_rate(rate);
+        }
+        if element.playback_rate() != rate {
+            element.set_playback_rate(rate);
+        }
+    }
+
     /// Start `track.element`, attaching the track's shared settle handlers.
-    fn start_track_element(track: &WebTrack, object: &str, kind: &str) -> Result<(), ()> {
+    fn start_track_element(&self, track: &WebTrack, object: &str, kind: &str) -> Result<(), ()> {
+        Self::apply_rate(&track.element, f64::from(track_rate(object, self.rate)));
         match track.element.play() {
             Ok(promise) => {
                 if let (Some(resolve), Some(reject)) =
@@ -2740,7 +2789,6 @@ impl WebBackend {
             };
             video.set_preload("auto");
             video.set_controls(false);
-            video.set_src(&media_url);
             let _ = video.set_attribute("playsinline", "");
             let style = video.style();
             let _ = style.set_property("position", "absolute");
@@ -2755,7 +2803,7 @@ impl WebBackend {
             }
             video
         } else {
-            match web_sys::HtmlAudioElement::new_with_src(&media_url) {
+            match web_sys::HtmlAudioElement::new() {
                 Ok(a) => {
                     a.set_preload("auto");
                     a.unchecked_into::<web_sys::HtmlMediaElement>()
@@ -2779,7 +2827,8 @@ impl WebBackend {
                 (None, None)
             }
         };
-        element.set_playback_rate(self.rate);
+        let rate = f64::from(track_rate(object, self.rate));
+        Self::apply_rate(&element, rate);
 
         let queue = Arc::clone(&self.ended_queue);
         let repaint = self.repaint_cb.clone();
@@ -2821,6 +2870,8 @@ impl WebBackend {
         let loadedmetadata_closure =
             wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
                 move |_e: web_sys::Event| {
+                    // The learner may have changed speed since loading began.
+                    Self::apply_rate(&elem_cb, elem_cb.default_playback_rate());
                     if let Some(seconds) = pending_seek_cb.take()
                         && Self::apply_seek_to_element(&elem_cb, seconds)
                     {
@@ -2836,8 +2887,10 @@ impl WebBackend {
             Self::closure_as_function(&loadedmetadata_closure),
         );
 
+        element.set_src(&media_url);
         if blob_url.is_none() {
             element.load();
+            Self::apply_rate(&element, rate);
         }
 
         let caption = if is_video {
@@ -2936,7 +2989,7 @@ impl WebBackend {
         if reusable && let Some(track) = self.tracks.get(object) {
             let generation = track.generation;
             self.apply_track_volume(object, track, false);
-            if Self::start_track_element(track, object, label).is_err() {
+            if self.start_track_element(track, object, label).is_err() {
                 track.load_failed.set(true);
                 self.push_failure(object, generation, MediaFailure::LoadFailed);
             }
@@ -2954,7 +3007,7 @@ impl WebBackend {
         if let Some(ctx) = &self.audio_ctx {
             let _ = ctx.resume();
         }
-        if Self::start_track_element(&track, object, label).is_ok() {
+        if self.start_track_element(&track, object, label).is_ok() {
             if let Ok(mut live) = self.live.lock() {
                 live.insert(object.to_string(), generation);
             }
@@ -3088,12 +3141,12 @@ impl MediaBackend for WebBackend {
 
     fn set_rate(&mut self, rate: f32) {
         self.rate = if rate.is_finite() {
-            f64::from(rate.clamp(0.5, 2.0))
+            rate.clamp(0.5, 2.0)
         } else {
             1.0
         };
-        for track in self.tracks.values() {
-            track.element.set_playback_rate(self.rate);
+        for (object, track) in &self.tracks {
+            Self::apply_rate(&track.element, f64::from(track_rate(object, self.rate)));
         }
     }
 

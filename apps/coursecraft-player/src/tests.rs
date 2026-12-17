@@ -2753,6 +2753,51 @@ fn web_player_index_html_has_loading_indicator_and_reduced_motion() {
 }
 
 #[test]
+fn m100_s16c_speed_tracks_navigation_retry_and_start_over() {
+    let mut raw: serde_json::Value =
+        serde_json::from_str(include_str!("../../../examples/hello-course/course.json")).unwrap();
+    raw["scenes"][0]["slides"][1]["triggers"] = serde_json::json!([{
+        "when": {"event":"click","object":"tab1"}, "action":{"action":"retry_quiz"}
+    }]);
+    let mut playing = Playing::from_course(serde_json::from_value(raw).unwrap(), false).unwrap();
+    playing.handle_input(&Input::Start, None);
+    playing.handle_input(&Input::SetSpeed { rate: 2.0 }, None);
+    for (input, expected) in [
+        (Input::Next, "s-tabs"),
+        (Input::Previous, "s-intro"),
+        (
+            Input::GoTo {
+                slide: "s-tabs".into(),
+            },
+            "s-tabs",
+        ),
+        (
+            Input::Click {
+                object: "tab1".into(),
+            },
+            "s-quiz",
+        ),
+    ] {
+        // Also exercise recovery when the host is out of sync before a turn.
+        playing.media.set_rate(1.0);
+        playing.handle_input(&input, None);
+        assert_eq!(playing.player.current_slide().unwrap().id, expected);
+        assert_eq!(playing.player.speed(), 2.0);
+        assert_eq!(playing.media.rate(), 2.0);
+    }
+    let course = Box::leak(Box::new(playing.player.course().clone()));
+    playing.player =
+        coursecraft_logic::Player::resume(course, playing.player.state().clone()).unwrap();
+    playing.media.set_rate(1.0);
+    playing.handle_input(&Input::Start, None);
+    assert_eq!(playing.player.speed(), 2.0);
+    assert_eq!(playing.media.rate(), 2.0);
+    playing.finish_restart(coursecraft_logic::Player::new(course).unwrap(), None);
+    assert_eq!(playing.player.speed(), 1.0);
+    assert_eq!(playing.media.rate(), 1.0);
+}
+
+#[test]
 fn set_speed_applies_the_new_speed_to_media_at_once() {
     let raw = include_str!("../../../examples/hello-course/course.json");
     let course: Course = serde_json::from_str(raw).expect("valid hello-course json");

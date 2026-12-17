@@ -338,6 +338,77 @@ impl coursecraft_playback::MediaBackend for StreamBackend {
 }
 
 #[test]
+fn m100_s16c_rate_at_streamed_buffered_and_deferred_starts() {
+    let mut raw: serde_json::Value = serde_json::from_str(STREAM_COURSE).unwrap();
+    raw["background_audio"] = serde_json::json!({"src":"music.mp3"});
+    let slides = &mut raw["scenes"][0]["slides"];
+    let mut second = slides[0].clone();
+    second["id"] = "second".into();
+    second["objects"][1]["kind"]["autoplay"] = true.into();
+    second["objects"][1]["kind"]["controls"] = "always".into();
+    let mut layer_audio = second["objects"][0].clone();
+    layer_audio["id"] = "layer_audio".into();
+    second["layers"] = serde_json::json!([{"id":"layer","name":"Layer","objects":[layer_audio]}]);
+    second["triggers"] = serde_json::json!([
+        {"when":{"event":"timeline_starts"},"action":{"action":"show_layer","layer":"layer"}},
+        {"when":{"event":"click","object":"vid1"},"action":{"action":"lightbox_slide","slide":"box"}}
+    ]);
+    let mut lightbox = slides[0].clone();
+    lightbox["id"] = "box".into();
+    lightbox["objects"][0]["id"] = "box_audio".into();
+    slides.as_array_mut().unwrap().extend([second, lightbox]);
+    let course: Course = serde_json::from_value(raw).unwrap();
+    let stream = StreamSource::new();
+    let bytes = LateSource::new(
+        ["media/narration.mp3", "media/clip.mp4", "music.mp3"]
+            .map(|src| (src.to_owned(), vec![1]))
+            .into(),
+    );
+    for source in [Some(&stream as &dyn MediaSource), Some(&bytes), None] {
+        let mut player = Player::new(&course).unwrap();
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        driver.set_rate(2.0);
+        for input in [
+            Input::Start,
+            Input::Next,
+            Input::Click {
+                object: "vid1".into(),
+            },
+        ] {
+            let effects = player.handle(&input);
+            assert!(driver.apply(&player, &effects, source).is_empty());
+            if source.is_none() {
+                assert!(driver.pending_len() > 0);
+                assert!(driver.poll(Some(&bytes)).is_empty());
+            }
+        }
+        assert!(player.lightbox_open());
+        let rates = backend.recorded_play_rates();
+        for id in [
+            "vid1",
+            "layer_audio",
+            "box_audio",
+            coursecraft_course::BACKGROUND_AUDIO_ID,
+        ] {
+            assert!(rates.iter().any(|(object, _)| object == id), "{rates:?}");
+        }
+        assert_eq!(rates.iter().filter(|(id, _)| id == "aud1").count(), 2);
+        for (object, rate) in rates {
+            assert_eq!(
+                rate,
+                if object == coursecraft_course::BACKGROUND_AUDIO_ID {
+                    1.0
+                } else {
+                    2.0
+                }
+            );
+        }
+    }
+    assert_eq!(stream.get_calls.get(), 0);
+}
+
+#[test]
 fn m90_t2_media_driver_streams_via_play_url_and_keeps_m89_states() {
     use coursecraft_logic::{Effect, MediaOp};
     use coursecraft_playback::MediaKind;

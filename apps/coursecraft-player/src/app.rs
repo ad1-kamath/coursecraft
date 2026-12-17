@@ -340,6 +340,7 @@ impl Playing {
         // The web player never reports a blocked or failed play as "ended": it keeps
         // the failure and shows a tap-to-play or Retry control (see `media_prompt`).
         let mut media = MediaDriver::new();
+        media.set_rate(player.speed());
         media.set_hold_failures(true);
         media.set_repaint_callback(std::sync::Arc::new(move || repaint_ctx.request_repaint()));
         Self {
@@ -485,19 +486,26 @@ impl Playing {
                 learner_name: None,
                 date: Some(crate::lms::today_date()),
             });
-            self.player = player;
-            self.ended = false;
-            self.ticker = Ticker::new();
-            self.swipe_tracker = crate::swipe::SwipeTracker::new();
-            self.last_frame_time = None;
-            self.view = SlideView::new();
-            self.frame.restart();
-            self.media.set_rate(1.0);
+            self.finish_restart(player, ctx);
+        }
+    }
+
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(crate) fn finish_restart(&mut self, player: Player<'static>, ctx: Option<&egui::Context>) {
+        self.player = player;
+        self.ended = false;
+        self.ticker = Ticker::new();
+        self.swipe_tracker = crate::swipe::SwipeTracker::new();
+        self.last_frame_time = None;
+        self.view = SlideView::new();
+        self.frame.restart();
+        #[cfg(target_arch = "wasm32")]
+        {
             self.last_slide_id = None;
             self.last_prefetched_slide_id = None;
             self.pending_a11y_announcements.clear();
-            self.handle_input(&Input::Start, ctx);
         }
+        self.handle_input(&Input::Start, ctx);
     }
 
     /// Replace the media playback backend (useful for injecting [`NullBackend`] in tests).
@@ -680,6 +688,9 @@ impl Playing {
                         _ => {}
                     }
                 }
+                if media.rate() != player.speed() {
+                    media.set_rate(player.speed());
+                }
                 followups.extend(media.apply(player, effects, Some(media_source)));
                 #[cfg(target_arch = "wasm32")]
                 if has_a11y
@@ -703,10 +714,6 @@ impl Playing {
             // A finger still down from the old slide must not swipe the new
             // one when it lifts.
             self.swipe_tracker.reset();
-        }
-        // Read the speed after the runtime handled the input, so media never lags a change.
-        if matches!(input, Input::SetSpeed { .. }) {
-            self.media.set_rate(self.player.speed());
         }
     }
 

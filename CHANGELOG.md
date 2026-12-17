@@ -19,6 +19,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Editing the title box on a slide automatically updates the slide's title in Course Map, the slide list, Slide Properties and the player menu in one undo step, while hand-typed slide names stay untouched and **Use the title on the slide** in Slide Properties lets you switch syncing on or off (#54). Thanks to nexariusol.
 
 ### Fixes
+- Published courses keep audio, narration and video at the selected playback speed when learners change slides or reload media. Thanks to nexariusol.
 - Question prompts now use the theme's heading font and weight, question choices, inputs, and buttons use the theme's body font and weight (and publish embeds them even when only a question uses them), long prompts wrap and measure with the real font so choices never overlap them, and clicking Submit with nothing chosen shows a visible `answerRequired` notice near Submit without covering choices or costing an attempt (#55). Thanks to nexariusol.
 - Large circles and curved shapes stay smooth across sizes and zoom levels. Thanks to Noe and yudark.
 - Slide and layer cue edits keep the editor timeline and its audio playing. Press C at successive playhead positions to add several cues in one pass (#49). Thanks to nexariusol.
