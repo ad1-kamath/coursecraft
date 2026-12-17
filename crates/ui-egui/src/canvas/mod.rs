@@ -59,7 +59,9 @@ use self::overlays::{
 use self::path_edit::process_draw_tool;
 use crate::{Editor, PlacementTool};
 use coursecraft_course::{Course, QuestionKind};
-use coursecraft_render::{DrawItem, Highlight, Hit, SlideTransform, Visual, paint};
+use coursecraft_render::{
+    DrawItem, Highlight, Hit, PaintClip, SlideTransform, Visual, paint, paint_with_clip,
+};
 use egui::{
     Align2, Area, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
@@ -254,6 +256,216 @@ pub fn object_screen_rect(
     Some(transform.to_screen_rect(obj_slide_rect))
 }
 
+/// Raw slide-space bounds covering the slide and, when enabled, every item's
+/// drawn frame. Hostile or non-finite frames are ignored or clamped.
+pub(crate) fn slide_work_bounds(
+    slide_size: coursecraft_course::Size,
+    items: &[DrawItem],
+    show_off_slide: bool,
+) -> Rect {
+    let sw = slide_size.w as f32;
+    let sh = slide_size.h as f32;
+    if !sw.is_finite() || !sh.is_finite() || sw <= 0.0 || sh <= 0.0 {
+        return Rect::NOTHING;
+    }
+    let mut bounds = Rect::from_min_size(pos2(0.0, 0.0), vec2(sw, sh));
+    if !show_off_slide {
+        return bounds;
+    }
+    let limit = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+    if !limit.is_finite() || limit <= 0.0 {
+        return bounds;
+    }
+    for item in items {
+        let item_rect = coursecraft_render::item_bounds(item);
+        if !item_rect.min.x.is_finite()
+            || !item_rect.min.y.is_finite()
+            || !item_rect.max.x.is_finite()
+            || !item_rect.max.y.is_finite()
+            || item_rect.max.x < item_rect.min.x
+            || item_rect.max.y < item_rect.min.y
+        {
+            continue;
+        }
+        let clamped = Rect::from_min_max(
+            pos2(
+                item_rect.min.x.clamp(-limit, limit),
+                item_rect.min.y.clamp(-limit, limit),
+            ),
+            pos2(
+                item_rect.max.x.clamp(-limit, limit),
+                item_rect.max.y.clamp(-limit, limit),
+            ),
+        );
+        if clamped.is_positive() {
+            bounds = bounds.union(clamped);
+        }
+    }
+    bounds
+}
+
+/// The slide-space work area around the slide: the slide, any off-slide
+/// objects when enabled, and pasteboard padding on all four sides.
+#[must_use]
+pub fn work_area_slide_bounds(
+    slide_size: coursecraft_course::Size,
+    items: &[DrawItem],
+    show_off_slide: bool,
+) -> Rect {
+    let sw = slide_size.w as f32;
+    let sh = slide_size.h as f32;
+    if !sw.is_finite() || !sh.is_finite() || sw <= 0.0 || sh <= 0.0 {
+        return Rect::NOTHING;
+    }
+    if !show_off_slide {
+        return Rect::from_min_size(pos2(0.0, 0.0), vec2(sw, sh));
+    }
+    let bounds = slide_work_bounds(slide_size, items, true);
+    let pad_x = (sw * 0.25).max(120.0);
+    let pad_y = (sh * 0.25).max(120.0);
+    Rect::from_min_max(
+        pos2(bounds.min.x - pad_x, bounds.min.y - pad_y),
+        pos2(bounds.max.x + pad_x, bounds.max.y + pad_y),
+    )
+}
+
+/// Where the slide sits inside the scroll area at one zoom level.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CanvasLayout {
+    /// Scrollable content size in screen pixels.
+    pub(crate) content: egui::Vec2,
+    /// Scaled slide size in screen pixels.
+    pub(crate) slide: egui::Vec2,
+    /// Slide top-left relative to the content origin.
+    pub(crate) origin: egui::Vec2,
+    /// Slide top-left in the unexpanded work area (used to keep the slide still).
+    pub(crate) base_origin: egui::Vec2,
+    /// Uniform slide-to-screen scale.
+    pub(crate) scale: f32,
+}
+
+impl CanvasLayout {
+    /// Scroll offset that puts the slide where it sits without extra work-room.
+    fn default_scroll(&self) -> egui::Vec2 {
+        self.origin - self.base_origin
+    }
+}
+
+/// Lay out the slide and optional work area inside the canvas viewport.
+///
+/// The zoom scale always depends only on the slide, never on off-slide objects.
+/// The scrollable content grows past its usual range only when an object really
+/// lies beyond the visible viewport, and then only far enough to reach it with
+/// a small margin.
+pub(crate) fn canvas_layout(
+    available: egui::Vec2,
+    slide_size: coursecraft_course::Size,
+    zoom: ZoomLevel,
+    bounds: Rect,
+) -> Option<CanvasLayout> {
+    if !available.x.is_finite()
+        || !available.y.is_finite()
+        || available.x <= 0.0
+        || available.y <= 0.0
+    {
+        return None;
+    }
+    let sw = slide_size.w as f32;
+    let sh = slide_size.h as f32;
+    if !sw.is_finite() || !sh.is_finite() || sw <= 0.0 || sh <= 0.0 {
+        return None;
+    }
+    let fit_rect = canvas_fit_rect(Rect::from_min_size(pos2(0.0, 0.0), available));
+    let fit = SlideTransform::fit(fit_rect, slide_size)?.scale();
+    let is_fit = matches!(zoom, ZoomLevel::Fit);
+    let scale = if is_fit {
+        fit
+    } else {
+        zoom.fixed_scale().filter(|s| s.is_finite() && *s > 0.0)?
+    };
+    let scaled = vec2(sw * scale, sh * scale);
+    if !scaled.x.is_finite() || !scaled.y.is_finite() || scaled.x <= 0.0 || scaled.y <= 0.0 {
+        return None;
+    }
+    let base_content = if is_fit {
+        // Fit fits the slide in the viewport; the work area only adds scroll
+        // room when an object actually needs it.
+        available
+    } else {
+        vec2(
+            (scaled.x + 64.0).max(available.x),
+            (scaled.y + 96.0).max(available.y),
+        )
+    };
+    let base_origin = ((base_content - scaled) * 0.5).max(egui::Vec2::ZERO);
+
+    let mut left = 0.0_f32;
+    let mut right = 0.0_f32;
+    let mut top = 0.0_f32;
+    let mut bottom = 0.0_f32;
+    let finite_bounds = bounds.min.x.is_finite()
+        && bounds.min.y.is_finite()
+        && bounds.max.x.is_finite()
+        && bounds.max.y.is_finite()
+        && bounds.max.x >= bounds.min.x
+        && bounds.max.y >= bounds.min.y;
+    if finite_bounds {
+        let view_min = -base_origin / scale;
+        let view_max = (base_content - base_origin) / scale;
+        let margin = 24.0 / scale;
+        let reach_left = if bounds.min.x < view_min.x {
+            (view_min.x - bounds.min.x + margin) * scale
+        } else {
+            0.0
+        };
+        let reach_right = if bounds.max.x > view_max.x {
+            (bounds.max.x - view_max.x + margin) * scale
+        } else {
+            0.0
+        };
+        let reach_top = if bounds.min.y < view_min.y {
+            (view_min.y - bounds.min.y + margin) * scale
+        } else {
+            0.0
+        };
+        let reach_bottom = if bounds.max.y > view_max.y {
+            (bounds.max.y - view_max.y + margin) * scale
+        } else {
+            0.0
+        };
+        if reach_left.is_finite() && reach_left > 0.0 {
+            left = reach_left;
+        }
+        if reach_right.is_finite() && reach_right > 0.0 {
+            right = reach_right;
+        }
+        if reach_top.is_finite() && reach_top > 0.0 {
+            top = reach_top;
+        }
+        if reach_bottom.is_finite() && reach_bottom > 0.0 {
+            bottom = reach_bottom;
+        }
+    }
+    let content = vec2(base_content.x + left + right, base_content.y + top + bottom);
+    let origin = base_origin + vec2(left, top);
+    if !content.x.is_finite()
+        || !content.y.is_finite()
+        || content.x <= 0.0
+        || content.y <= 0.0
+        || !origin.x.is_finite()
+        || !origin.y.is_finite()
+    {
+        return None;
+    }
+    Some(CanvasLayout {
+        content,
+        slide: scaled,
+        origin,
+        base_origin,
+        scale,
+    })
+}
+
 /// Apply a trackpad pinch (or Ctrl+scroll) over the canvas. Returns the scroll
 /// offset that keeps the point under the pointer still.
 fn pinch_canvas_zoom(
@@ -261,7 +473,8 @@ fn pinch_canvas_zoom(
     ui: &Ui,
     viewport: Rect,
     available: egui::Vec2,
-    slide: egui::Vec2,
+    slide_size: coursecraft_course::Size,
+    bounds: Rect,
 ) -> Option<egui::Vec2> {
     let delta = ui.input(|i| i.zoom_delta());
     if !delta.is_finite() || delta <= 0.0 || (delta - 1.0).abs() < 0.0001 {
@@ -272,11 +485,15 @@ fn pinch_canvas_zoom(
     }
     let pointer = ui.input(|i| i.pointer.hover_pos())?;
     let slide_rect = editor.ui.last_slide_rect?;
+    let slide_w = slide_size.w as f32;
+    if !slide_w.is_finite() || slide_w <= 0.0 {
+        return None;
+    }
     let current = editor
         .ui
         .zoom
         .fixed_scale()
-        .unwrap_or_else(|| slide_rect.width() / slide.x);
+        .unwrap_or_else(|| slide_rect.width() / slide_w);
     if !current.is_finite() || current <= 0.0 {
         return None;
     }
@@ -287,48 +504,32 @@ fn pinch_canvas_zoom(
     editor.ui.zoom = ZoomLevel::Custom(scale);
 
     let in_slide = (pointer - slide_rect.min) / current;
-    let (content, _) = canvas_content_size(available, slide, scale);
-    let origin = (content - slide * scale) * 0.5;
-    Some(origin + in_slide * scale - (pointer - viewport.min))
+    let layout = canvas_layout(available, slide_size, editor.ui.zoom, bounds)?;
+    Some(layout.origin + in_slide * scale - (pointer - viewport.min))
 }
 
 /// The scroll offset that keeps the slide point under the viewport centre in place
-/// after the zoom level changed (a zoom button or key). Fit has no scroll, so
-/// zooming back to Fit resets it.
+/// after the zoom level changed (a zoom button or key). Fit puts the slide back
+/// in the centre, with the work area reachable by scrolling.
 fn keep_centre_on_zoom(
-    editor: &Editor,
+    previous: Rect,
+    previous_scale: f32,
     viewport: Rect,
-    available: egui::Vec2,
-    slide: egui::Vec2,
+    layout: &CanvasLayout,
+    zoom: ZoomLevel,
 ) -> Option<egui::Vec2> {
-    let Some(scale) = editor.ui.zoom.fixed_scale() else {
-        return Some(egui::Vec2::ZERO);
-    };
-    let slide_rect = editor.ui.last_slide_rect?;
-    let before = slide_rect.width() / slide.x;
-    if !before.is_finite() || before <= 0.0 || !scale.is_finite() || scale <= 0.0 {
+    if zoom.fixed_scale().is_none() {
+        return Some(layout.default_scroll());
+    }
+    if !previous_scale.is_finite()
+        || previous_scale <= 0.0
+        || !layout.scale.is_finite()
+        || layout.scale <= 0.0
+    {
         return None;
     }
-    let in_slide = (viewport.center() - slide_rect.min) / before;
-    let (content, _) = canvas_content_size(available, slide, scale);
-    let origin = (content - slide * scale) * 0.5;
-    Some(origin + in_slide * scale - viewport.size() * 0.5)
-}
-
-/// The scrollable size of the canvas at `scale`, and that scale's slide size.
-fn canvas_content_size(
-    available: egui::Vec2,
-    slide: egui::Vec2,
-    scale: f32,
-) -> (egui::Vec2, egui::Vec2) {
-    let scaled = slide * scale;
-    (
-        vec2(
-            (scaled.x + 64.0).max(available.x),
-            (scaled.y + 96.0).max(available.y),
-        ),
-        scaled,
-    )
+    let in_slide = (viewport.center() - previous.min) / previous_scale;
+    Some(layout.origin + in_slide * layout.scale - viewport.size() * 0.5)
 }
 
 pub(super) fn screen_rect_to_slide(t: &SlideTransform, rect: Rect) -> Rect {
@@ -452,34 +653,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     let eyedropper_owns_input = crate::eyedropper::swallows_canvas_input(ui.ctx());
 
     let slide_size = editor.session.course.slide_size;
-    let (sw, sh) = (slide_size.w as f32, slide_size.h as f32);
-
-    let pinch_scroll = pinch_canvas_zoom(editor, ui, viewport_rect, available_size, vec2(sw, sh));
-    // A zoom step from a button or key keeps the slide point at the view centre in place.
-    let pinch_scroll = pinch_scroll.or_else(|| {
-        let changed = editor
-            .ui
-            .zoom_drawn
-            .is_some_and(|drawn| drawn != editor.ui.zoom);
-        editor.ui.zoom_drawn = Some(editor.ui.zoom);
-        if !changed {
-            return None;
-        }
-        keep_centre_on_zoom(editor, viewport_rect, available_size, vec2(sw, sh))
-    });
-    editor.ui.zoom_drawn = Some(editor.ui.zoom);
-
-    let (content_size, scale_override) = match editor.ui.zoom.fixed_scale() {
-        None => {
-            // Fit mode: slide fits available viewport with at least 32 px margin
-            (available_size, None)
-        }
-        Some(scale) => (
-            canvas_content_size(available_size, vec2(sw, sh), scale).0,
-            Some(scale),
-        ),
-    };
-
+    let show_off_slide = editor.ui.prefs.show_off_slide_objects;
     let screen = ui
         .ctx()
         .data(|d| d.get_temp::<Rect>(egui::Id::unique("coursecraft_screen_rect")))
@@ -493,75 +667,335 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     );
     let zoom_hud_rect = Rect::from_min_size(zoom_hud_pos, vec2(zoom_hud_w, zoom_hud_h));
 
+    editor.sync_drag_preview(ui.ctx());
+    let drag_preview_seq = editor
+        .ui
+        .drag_preview
+        .seq_for(editor.session.revision, &editor.selection.slide);
+    let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
+    editor
+        .ui
+        .drag_preview
+        .note_canvas_pass(pass, drag_preview_seq.is_some());
+    let Some(course_slide) = editor.session.course.slide(&editor.selection.slide) else {
+        let painter = ui.painter_at(viewport_rect);
+        painter.rect_filled(viewport_rect, CornerRadius::ZERO, p.canvas);
+        painter.text(
+            viewport_rect.center(),
+            Align2::CENTER_CENTER,
+            crate::tl!("No slide selected"),
+            FontId::proportional(16.0),
+            p.text_secondary,
+        );
+        return;
+    };
+    let slide = editor
+        .ui
+        .drag_preview
+        .slide_for(editor.session.revision, &editor.selection.slide)
+        .unwrap_or(course_slide);
+
+    let extra_layers = editor
+        .ui
+        .layers
+        .extra_layer_ids(slide, editor.selection.layer.as_deref());
+    let base_slide_view = editor.session.course.editor.base_slide_view;
+    let hide_base_view = editor.selection.layer.is_some()
+        && base_slide_view == coursecraft_course::BaseSlideView::Hide;
+    let selected_marker_id = editor.selection.object.as_deref().filter(|sel| {
+        slide.object(sel).is_some_and(|(obj, _)| {
+            matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
+        })
+    });
+    let eyedropper_active = crate::eyedropper::is_active(ui.ctx());
+    let dim_edit_object = editor
+        .ui
+        .editing_state
+        .as_ref()
+        .filter(|_| editor.ui.dim_other_objects_in_edit_state && !eyedropper_active)
+        .map(|session| session.object_id.as_str());
+    let inline_edit_target =
+        editor
+            .ui
+            .inline_edit
+            .as_ref()
+            .map(|edit| crate::InlineEditTargetRef {
+                object: edit.object.as_str(),
+                cell: edit.cell,
+                is_extra: edit.extra_id.is_some(),
+            });
+    let media_fp = canvas_media_fingerprint(&editor.media);
+    editor
+        .ui
+        .hover_preview
+        .set_enabled(editor.ui.prefs.preview_choices_on_hover);
+    editor
+        .ui
+        .anim_preview
+        .set_hover_enabled(editor.ui.prefs.preview_choices_on_hover);
+    let active_hover = editor
+        .ui
+        .hover_preview
+        .active(now, pass, editor.session.revision, &editor.selection.slide)
+        .cloned();
+    let hover_preview_key = active_hover.as_ref().and_then(|target| match target {
+        crate::hover_preview::HoverTarget::Transition(_) => None,
+        other => Some(other.key()),
+    });
+    let hovered_state = if editor.ui.editing_state.is_none()
+        && !editor.selection.is_multi()
+        && editor
+            .ui
+            .states
+            .hovered_state_pass
+            .is_some_and(|p| p.saturating_add(1) >= pass)
+    {
+        editor
+            .ui
+            .states
+            .hovered_state_preview
+            .as_deref()
+            .filter(|name| {
+                editor
+                    .selection
+                    .object
+                    .as_deref()
+                    .and_then(|id| slide.object(id))
+                    .is_some_and(|(obj, _)| obj.has_state(name))
+            })
+    } else {
+        None
+    };
+    let preview_state = editor
+        .selection
+        .object
+        .as_deref()
+        .zip(hovered_state.or(editor.ui.preview_state.as_deref()));
+
+    let cached_items = if let Some(hit) = editor.ui.canvas_compose_cache.get_if_matching(
+        editor.session.revision,
+        &editor.selection.slide,
+        editor.selection.layer.as_deref(),
+        &extra_layers,
+        base_slide_view,
+        selected_marker_id,
+        preview_state,
+        dim_edit_object,
+        inline_edit_target,
+        media_fp,
+        hover_preview_key.as_ref(),
+        drag_preview_seq,
+    ) {
+        hit
+    } else {
+        let dim_base = editor.selection.layer.is_some()
+            && base_slide_view == coursecraft_course::BaseSlideView::Dim;
+        #[cfg(test)]
+        crate::guard_counters::note_canvas_compose();
+        let mut local_theme = None;
+        let mut local_style = None;
+        let ov = build_hover_override(
+            &editor.session.course,
+            active_hover.as_ref(),
+            &mut local_theme,
+            &mut local_style,
+        );
+        let mut composed = coursecraft_render::compose_authoring_layers_with_override(
+            &editor.session.course,
+            slide,
+            editor.selection.layer.as_deref(),
+            &extra_layers,
+            dim_base,
+            !hide_base_view,
+            &ov,
+        );
+        // One pass over the slide's objects, not a lookup per composed item.
+        // The first object with an id wins, like `Slide::object`.
+        let mut hidden_by_id: std::collections::HashMap<&str, bool> =
+            std::collections::HashMap::new();
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+        {
+            hidden_by_id
+                .entry(object.id.as_str())
+                .or_insert(object.editor_hidden);
+        }
+        if hidden_by_id.values().any(|hidden| *hidden) {
+            composed.retain(|item| {
+                !matches!(&item.hit, Hit::Object(id)
+                        if hidden_by_id.get(id.as_str()).copied().unwrap_or(false))
+            });
+        }
+        for item in &mut composed {
+            if matches!(item.visual, Visual::Table(_)) {
+                item.show_table_overflow = true;
+            }
+        }
+        if let Some((sel_obj_id, preview_state_name)) = preview_state
+            && let Some((obj, _)) = slide.object(sel_obj_id)
+        {
+            apply_canvas_state_preview(
+                &mut composed,
+                obj,
+                preview_state_name,
+                ov.theme.or(Some(&editor.session.course.theme)),
+                crate::states::course_input_value(&editor.session.course, obj),
+            );
+        }
+        if let Some(selected) = selected_marker_id
+            && let Some((_, layer)) = slide.object(selected)
+            && let Some(index) = composed.iter().position(|item| {
+                matches!(&item.hit, Hit::Object(id) if id == selected)
+                    && matches!(item.visual, Visual::Marker { .. })
+            })
+        {
+            let siblings = layer
+                .and_then(|id| slide.layer(id))
+                .map_or(slide.objects.as_slice(), |layer| layer.objects.as_slice());
+            let ids: std::collections::HashSet<&str> =
+                siblings.iter().map(|object| object.id.as_str()).collect();
+            let top = composed.iter().rposition(|item| {
+                    matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id) if ids.contains(id.as_str()))
+                }).unwrap_or(index);
+            let mut marker = composed.remove(index);
+            if let Visual::Marker { open, .. } = &mut marker.visual {
+                *open = true;
+            }
+            composed.insert(top, marker);
+        }
+        if let Some(edit) = &editor.ui.inline_edit {
+            hide_edited_text(&mut composed, edit);
+        }
+        missing_images_as_placeholders(&mut composed, &editor.media, Some(editor.media.index()));
+        if let Some(edit_obj_id) = dim_edit_object {
+            for item in &mut composed {
+                item.dimmed = !matches!(&item.hit, Hit::Object(id) if id == edit_obj_id);
+            }
+        }
+        let arc_items: std::sync::Arc<[DrawItem]> = std::sync::Arc::from(composed);
+        let selected_marker_owned = selected_marker_id.map(str::to_owned);
+        let preview_state_owned = preview_state.map(|(o, s)| (o.to_owned(), s.to_owned()));
+        let editing_state_owned = dim_edit_object.map(str::to_owned);
+        let inline_edit_owned = inline_edit_target
+            .map(|target| (target.object.to_owned(), target.cell, target.is_extra));
+        editor.ui.canvas_compose_cache.store(
+            editor.session.revision,
+            &editor.selection.slide,
+            editor.selection.layer.as_deref(),
+            extra_layers,
+            base_slide_view,
+            selected_marker_owned.as_deref(),
+            preview_state_owned
+                .as_ref()
+                .map(|(o, s)| (o.as_str(), s.as_str())),
+            editing_state_owned.as_deref(),
+            inline_edit_owned
+                .as_ref()
+                .map(|(o, cell, extra)| crate::InlineEditTargetRef {
+                    object: o.as_str(),
+                    cell: *cell,
+                    is_extra: *extra,
+                }),
+            media_fp,
+            hover_preview_key,
+            drag_preview_seq,
+            std::sync::Arc::clone(&arc_items),
+        );
+        arc_items
+    };
+    let dragging = editor.ui.canvas_drag.is_some()
+        || editor.ui.placement_drag.is_some()
+        || editor.ui.drag_preview.is_active();
+    let bounds = if dragging && show_off_slide {
+        editor
+            .ui
+            .work_area_bounds
+            .unwrap_or_else(|| slide_work_bounds(slide_size, &cached_items, true))
+    } else {
+        slide_work_bounds(slide_size, &cached_items, show_off_slide)
+    };
+    editor.ui.work_area_bounds = Some(bounds);
+    let pinch_scroll = pinch_canvas_zoom(
+        editor,
+        ui,
+        viewport_rect,
+        available_size,
+        slide_size,
+        bounds,
+    );
+    let zoom_changed = editor
+        .ui
+        .zoom_drawn
+        .is_some_and(|drawn| drawn != editor.ui.zoom);
+    editor.ui.zoom_drawn = Some(editor.ui.zoom);
+    let Some(layout) = canvas_layout(available_size, slide_size, editor.ui.zoom, bounds) else {
+        return;
+    };
+    let slide_w = slide_size.w as f32;
+    let offset = pinch_scroll
+        .or_else(|| {
+            let previous = editor.ui.last_slide_rect?;
+            if zoom_changed {
+                let previous_scale = if slide_w.is_finite() && slide_w > 0.0 {
+                    previous.width() / slide_w
+                } else {
+                    0.0
+                };
+                return keep_centre_on_zoom(
+                    previous,
+                    previous_scale,
+                    viewport_rect,
+                    &layout,
+                    editor.ui.zoom,
+                );
+            }
+            (editor.ui.work_area_origin != Some(layout.origin))
+                .then(|| layout.origin - (previous.min - viewport_rect.min))
+        })
+        .or_else(|| {
+            editor
+                .ui
+                .last_slide_rect
+                .is_none()
+                .then(|| layout.default_scroll())
+        });
+    editor.ui.work_area_origin = Some(layout.origin);
     let mut scroll_area = ScrollArea::both()
         .id_salt("canvas_scroll_area")
         .auto_shrink([false, false]);
-    if let Some(offset) = pinch_scroll {
-        scroll_area = scroll_area.scroll_offset(offset.max(egui::Vec2::ZERO));
+    if let Some(offset) = offset {
+        scroll_area = scroll_area.scroll_offset(
+            offset
+                .max(egui::Vec2::ZERO)
+                .min((layout.content - available_size).max(egui::Vec2::ZERO)),
+        );
     }
     scroll_area.show(ui, |ui| {
-        let (canvas_rect, response) = ui.allocate_exact_size(content_size, Sense::click_and_drag());
+        let (canvas_rect, response) =
+            ui.allocate_exact_size(layout.content, Sense::click_and_drag());
         let painter = ui.painter_at(canvas_rect);
-
         painter.rect_filled(canvas_rect, CornerRadius::ZERO, p.canvas);
-
-        let has_slide = editor
-            .session
-            .course
-            .slide(&editor.selection.slide)
-            .is_some();
-        if !has_slide {
-            painter.text(
-                canvas_rect.center(),
-                Align2::CENTER_CENTER,
-                "No slide selected",
-                FontId::proportional(16.0),
-                p.text_secondary,
-            );
-            return;
-        }
-
-        let t = if let Some(scale) = scale_override {
-            let slide_w = sw * scale;
-            let slide_h = sh * scale;
-            let offset_x = canvas_rect.min.x + (canvas_rect.width() - slide_w) * 0.5;
-            let offset_y = canvas_rect.min.y + (canvas_rect.height() - slide_h) * 0.5;
-            let slide_rect = Rect::from_min_size(pos2(offset_x, offset_y), vec2(slide_w, slide_h));
-            SlideTransform::fit(slide_rect, slide_size)
-        } else {
-            let fit_rect = canvas_fit_rect(canvas_rect);
-            SlideTransform::fit(fit_rect, slide_size)
-        };
-
-        let Some(t) = t else {
+        let slide_rect = Rect::from_min_size(canvas_rect.min + layout.origin, layout.slide);
+        let Some(t) = SlideTransform::fit(slide_rect, slide_size) else {
             return;
         };
-
         let crop_cancelled =
             editor.ui.crop_edit.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         if crop_cancelled {
             editor.cancel_crop();
         }
-
         editor.ui.last_slide_rect = Some(t.slide_rect());
-        editor.ui.last_canvas_rect = Some(canvas_rect.intersect(hud_bounds));
+        editor.ui.last_canvas_rect = Some(
+            canvas_rect
+                .intersect(hud_bounds)
+                .intersect(painter.clip_rect()),
+        );
         crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), t.slide_rect());
         editor.ui.last_zoom_hud_rect = Some(zoom_hud_rect);
-
-        // Enter edits the selected text-bearing object in place, like a
-        // double click. Text fields and other modals keep their own Enter.
         enter_edits_selection(editor, ui);
 
-        editor.sync_drag_preview(ui.ctx());
-        let drag_preview_seq = editor
-            .ui
-            .drag_preview
-            .seq_for(editor.session.revision, &editor.selection.slide);
-        let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
-        editor
-            .ui
-            .drag_preview
-            .note_canvas_pass(pass, drag_preview_seq.is_some());
         let scroll_to_object = editor.ui.scroll_to_object.take();
         let Some(course_slide) = editor.session.course.slide(&editor.selection.slide) else {
             return;
@@ -571,7 +1005,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             .drag_preview
             .slide_for(editor.session.revision, &editor.selection.slide)
             .unwrap_or(course_slide);
-
         if let Some(target_id) = scroll_to_object
             && let Some((obj, _)) = slide.object(&target_id)
         {
@@ -582,219 +1015,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             ui.scroll_to_rect(obj_rect, Some(egui::Align::Center));
         }
 
-        let extra_layers = editor
-            .ui
-            .layers
-            .extra_layer_ids(slide, editor.selection.layer.as_deref());
-        let base_slide_view = editor.session.course.editor.base_slide_view;
-        let hide_base_view = editor.selection.layer.is_some()
-            && base_slide_view == coursecraft_course::BaseSlideView::Hide;
-        let selected_marker_id = editor.selection.object.as_deref().filter(|sel| {
-            slide.object(sel).is_some_and(|(obj, _)| {
-                matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
-            })
-        });
-        let eyedropper_active = crate::eyedropper::is_active(ui.ctx());
-        let dim_edit_object = editor
-            .ui
-            .editing_state
-            .as_ref()
-            .filter(|_| editor.ui.dim_other_objects_in_edit_state && !eyedropper_active)
-            .map(|session| session.object_id.as_str());
-        let inline_edit_target =
-            editor
-                .ui
-                .inline_edit
-                .as_ref()
-                .map(|edit| crate::InlineEditTargetRef {
-                    object: edit.object.as_str(),
-                    cell: edit.cell,
-                    is_extra: edit.extra_id.is_some(),
-                });
-        let media_fp = canvas_media_fingerprint(&editor.media);
-        editor
-            .ui
-            .hover_preview
-            .set_enabled(editor.ui.prefs.preview_choices_on_hover);
-        editor
-            .ui
-            .anim_preview
-            .set_hover_enabled(editor.ui.prefs.preview_choices_on_hover);
-        let active_hover = editor
-            .ui
-            .hover_preview
-            .active(now, pass, editor.session.revision, &editor.selection.slide)
-            .cloned();
-        let hover_preview_key = active_hover.as_ref().and_then(|target| match target {
-            crate::hover_preview::HoverTarget::Transition(_) => None,
-            other => Some(other.key()),
-        });
-        let hovered_state = if editor.ui.editing_state.is_none()
-            && !editor.selection.is_multi()
-            && editor
-                .ui
-                .states
-                .hovered_state_pass
-                .is_some_and(|p| p.saturating_add(1) >= pass)
-        {
-            editor
-                .ui
-                .states
-                .hovered_state_preview
-                .as_deref()
-                .filter(|name| {
-                    editor
-                        .selection
-                        .object
-                        .as_deref()
-                        .and_then(|id| slide.object(id))
-                        .is_some_and(|(obj, _)| obj.has_state(name))
-                })
-        } else {
-            None
-        };
-        let preview_state = editor
-            .selection
-            .object
-            .as_deref()
-            .zip(hovered_state.or(editor.ui.preview_state.as_deref()));
-
-        let cached_items = if let Some(hit) = editor.ui.canvas_compose_cache.get_if_matching(
-            editor.session.revision,
-            &editor.selection.slide,
-            editor.selection.layer.as_deref(),
-            &extra_layers,
-            base_slide_view,
-            selected_marker_id,
-            preview_state,
-            dim_edit_object,
-            inline_edit_target,
-            media_fp,
-            hover_preview_key.as_ref(),
-            drag_preview_seq,
-        ) {
-            hit
-        } else {
-            let dim_base = editor.selection.layer.is_some()
-                && base_slide_view == coursecraft_course::BaseSlideView::Dim;
-            #[cfg(test)]
-            crate::guard_counters::note_canvas_compose();
-            let mut local_theme = None;
-            let mut local_style = None;
-            let ov = build_hover_override(
-                &editor.session.course,
-                active_hover.as_ref(),
-                &mut local_theme,
-                &mut local_style,
-            );
-            let mut composed = coursecraft_render::compose_authoring_layers_with_override(
-                &editor.session.course,
-                slide,
-                editor.selection.layer.as_deref(),
-                &extra_layers,
-                dim_base,
-                !hide_base_view,
-                &ov,
-            );
-            // One pass over the slide's objects, not a lookup per composed item.
-            // The first object with an id wins, like `Slide::object`.
-            let mut hidden_by_id: std::collections::HashMap<&str, bool> =
-                std::collections::HashMap::new();
-            for object in slide
-                .objects
-                .iter()
-                .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
-            {
-                hidden_by_id
-                    .entry(object.id.as_str())
-                    .or_insert(object.editor_hidden);
-            }
-            if hidden_by_id.values().any(|hidden| *hidden) {
-                composed.retain(|item| {
-                    !matches!(&item.hit, Hit::Object(id)
-                        if hidden_by_id.get(id.as_str()).copied().unwrap_or(false))
-                });
-            }
-            for item in &mut composed {
-                if matches!(item.visual, Visual::Table(_)) {
-                    item.show_table_overflow = true;
-                }
-            }
-            if let Some((sel_obj_id, preview_state_name)) = preview_state
-                && let Some((obj, _)) = slide.object(sel_obj_id)
-            {
-                apply_canvas_state_preview(
-                    &mut composed,
-                    obj,
-                    preview_state_name,
-                    ov.theme.or(Some(&editor.session.course.theme)),
-                    crate::states::course_input_value(&editor.session.course, obj),
-                );
-            }
-            if let Some(selected) = selected_marker_id
-                && let Some((_, layer)) = slide.object(selected)
-                && let Some(index) = composed.iter().position(|item| {
-                    matches!(&item.hit, Hit::Object(id) if id == selected)
-                        && matches!(item.visual, Visual::Marker { .. })
-                })
-            {
-                let siblings = layer.and_then(|id| slide.layer(id))
-                    .map_or(slide.objects.as_slice(), |layer| layer.objects.as_slice());
-                let ids: std::collections::HashSet<&str> =
-                    siblings.iter().map(|object| object.id.as_str()).collect();
-                let top = composed.iter().rposition(|item| {
-                    matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id) if ids.contains(id.as_str()))
-                }).unwrap_or(index);
-                let mut marker = composed.remove(index);
-                if let Visual::Marker { open, .. } = &mut marker.visual {
-                    *open = true;
-                }
-                composed.insert(top, marker);
-            }
-            if let Some(edit) = &editor.ui.inline_edit {
-                hide_edited_text(&mut composed, edit);
-            }
-            missing_images_as_placeholders(
-                &mut composed,
-                &editor.media,
-                Some(editor.media.index()),
-            );
-            if let Some(edit_obj_id) = dim_edit_object {
-                for item in &mut composed {
-                    item.dimmed = !matches!(&item.hit, Hit::Object(id) if id == edit_obj_id);
-                }
-            }
-            let arc_items: std::sync::Arc<[DrawItem]> = std::sync::Arc::from(composed);
-            let selected_marker_owned = selected_marker_id.map(str::to_owned);
-            let preview_state_owned = preview_state.map(|(o, s)| (o.to_owned(), s.to_owned()));
-            let editing_state_owned = dim_edit_object.map(str::to_owned);
-            let inline_edit_owned = inline_edit_target
-                .map(|target| (target.object.to_owned(), target.cell, target.is_extra));
-            editor.ui.canvas_compose_cache.store(
-                editor.session.revision,
-                &editor.selection.slide,
-                editor.selection.layer.as_deref(),
-                extra_layers,
-                base_slide_view,
-                selected_marker_owned.as_deref(),
-                preview_state_owned
-                    .as_ref()
-                    .map(|(o, s)| (o.as_str(), s.as_str())),
-                editing_state_owned.as_deref(),
-                inline_edit_owned
-                    .as_ref()
-                    .map(|(o, cell, extra)| crate::InlineEditTargetRef {
-                        object: o.as_str(),
-                        cell: *cell,
-                        is_extra: *extra,
-                    }),
-                media_fp,
-                hover_preview_key,
-                drag_preview_seq,
-                std::sync::Arc::clone(&arc_items),
-            );
-            arc_items
-        };
         let mut drag_items: Option<Vec<DrawItem>> = None;
 
         let popup_was_open = ui
@@ -1126,9 +1346,9 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             if editor.ui.anim_preview.is_playing()
                 && ui.input(|i| {
                     i.pointer.any_pressed()
-                        && i.pointer
-                            .interact_pos()
-                            .is_some_and(|p| t.slide_rect().contains(p))
+                        && i.pointer.interact_pos().is_some_and(|p| {
+                            editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(p)
+                        })
                 })
             {
                 editor.ui.anim_preview.stop();
@@ -1201,6 +1421,17 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 Some((&mut editor.media_cache, &source)),
             );
             ui.ctx().request_repaint();
+        } else if show_off_slide {
+            paint_with_clip(
+                &painter,
+                &t,
+                view_items,
+                Highlight::default(),
+                Some((&mut editor.media_cache, &source)),
+                theme,
+                slide_bg,
+                PaintClip::Painter,
+            );
         } else {
             paint(
                 &painter,
@@ -1225,6 +1456,22 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             Stroke::new(1.0, p.border),
             StrokeKind::Outside,
         );
+        if show_off_slide {
+            // Keep the slide edge readable where objects straddle it.
+            let canvas_luma =
+                u32::from(p.canvas.r()) + u32::from(p.canvas.g()) + u32::from(p.canvas.b());
+            let contrast = if canvas_luma > 382 {
+                Color32::from_black_alpha(120)
+            } else {
+                Color32::from_white_alpha(120)
+            };
+            painter.rect_stroke(
+                t.slide_rect(),
+                CornerRadius::ZERO,
+                Stroke::new(1.0, contrast),
+                StrokeKind::Inside,
+            );
+        }
 
         crate::rulers::draw_grid(editor, &painter, &t);
         draw_marquee(editor, &painter, ui);

@@ -390,6 +390,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "view.flow_arrows",
         "Show or hide jump and link flow arrows in the Scenes panel.",
     ),
+    (
+        "view.show_off_slide_objects",
+        "Show or hide objects in the work area around the slide.",
+    ),
     ("view.panel_slides", "Show or hide the Scenes panel."),
     ("view.panel_timeline", "Show or hide the Timeline panel."),
     ("view.panel_format", "Show or hide the Format inspector."),

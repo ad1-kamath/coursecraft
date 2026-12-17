@@ -1109,6 +1109,8 @@ fn an_armed_tool_takes_the_press_even_over_an_existing_object() {
 fn a_drag_starting_outside_the_slide_leaves_the_tool_armed() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    // With work-area objects hidden, the grey margin is not a placement surface.
+    harness.editor.set_show_off_slide_objects(false);
     harness.editor.ui.snap_to_guides = false;
     harness.editor.ui.placement_tool = Some(PlacementTool::Shape(ShapeKind::Rectangle));
     harness.idle_frame();
@@ -1267,9 +1269,11 @@ fn vertical_arrow_placement_defaults_to_a_tall_frame() {
 
 #[test]
 fn placement_drag_clamps_to_the_slide_and_respects_the_minimum() {
-    // A drag that runs off the bottom-right corner stops at the slide edge.
+    // A drag that runs off the bottom-right corner stops at the slide edge when
+    // work-area placement is hidden.
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_show_off_slide_objects(false);
     harness.editor.ui.snap_to_guides = false;
     harness.editor.ui.placement_tool = Some(PlacementTool::Shape(ShapeKind::Rectangle));
     harness.idle_frame();
@@ -1303,6 +1307,7 @@ fn placement_drag_clamps_to_the_slide_and_respects_the_minimum() {
     // A tiny drag at the top-left edge still makes an 8-unit frame inside it.
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_show_off_slide_objects(false);
     harness.editor.ui.snap_to_guides = false;
     harness.editor.ui.placement_tool = Some(PlacementTool::Shape(ShapeKind::Rectangle));
     harness.idle_frame();
@@ -4560,6 +4565,8 @@ fn bottom_panel_is_resizable_and_bounded() {
 fn canvas_clips_objects_to_the_slide_rect() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    // Work-area objects show by default in M100; this checks the hidden state.
+    harness.editor.set_show_off_slide_objects(false);
     harness.idle_frame();
     harness
         .editor

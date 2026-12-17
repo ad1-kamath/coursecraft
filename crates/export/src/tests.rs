@@ -1279,3 +1279,90 @@ fn m90_t5_publish_and_export_scoped_single_slide() {
     assert!(report.frames > 0);
     assert!(out.exists());
 }
+
+fn off_slide_export_course() -> Course {
+    Course::from_json(
+        r##"{
+            "schema_version": 1, "id": "s14a-export", "title": "S14a export",
+            "slide_size": {"w": 400, "h": 300},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 200,
+                "objects": [
+                    { "id": "off", "kind": {"type": "shape", "shape": "rectangle", "fill": "#FF0000"},
+                      "frame": {"x": -100, "y": 50, "w": 80, "h": 80} },
+                    { "id": "on", "kind": {"type": "shape", "shape": "rectangle", "fill": "#0000FF"},
+                      "frame": {"x": 300, "y": 20, "w": 40, "h": 40} }
+                ]
+            }]}]
+        }"##,
+    )
+    .expect("export course")
+}
+
+fn red_count(pixels: &[u8]) -> usize {
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[0] > 200 && p[1] < 80 && p[2] < 80)
+        .count()
+}
+
+#[test]
+fn m100_s14a_learners_never_see_off_slide_in_print_pdf_word_export() {
+    let course = off_slide_export_course();
+    let opts = coursecraft_render::RenderOptions {
+        width: 400,
+        mode: coursecraft_render::RenderMode::Authoring,
+        layers: Vec::new(),
+        at_ms: None,
+    };
+    let slide_img = coursecraft_render::render_slide_rgba(&course, "slide", &opts, &NoRenderMedia)
+        .expect("slide picture");
+    assert_eq!(
+        red_count(&slide_img.pixels),
+        0,
+        "print/PDF/Word slide picture clips the off-slide object"
+    );
+
+    let pages =
+        review_pages(&course, &NoRenderMedia, &ReviewOptions::default()).expect("review pages");
+    assert_eq!(pages.len(), 1);
+    let page = &pages[0];
+    let decoded =
+        coursecraft_media::decode_image(&page.jpeg, &coursecraft_media::Limits::default())
+            .expect("decode page jpeg");
+    assert_eq!(
+        red_count(&decoded.pixels),
+        0,
+        "the review-page picture embedded by PDF and Word clips the off-slide object"
+    );
+    assert!(
+        decoded.pixels.as_chunks::<4>().0.iter().any(|p| p[2] > 200),
+        "the on-slide blue object is still in the exported page"
+    );
+    let pdf = write_pdf(&course, &pages).expect("write pdf");
+    assert!(pdf.starts_with(b"%PDF"));
+    let docx = write_docx(&course, &pages).expect("write docx");
+    assert!(docx.starts_with(b"PK"));
+}
+
+#[test]
+fn m100_s14a_learners_never_see_off_slide_in_video_export() {
+    let course = off_slide_export_course();
+    let mut exporter = crate::mp4::Exporter::new(&course, 400).expect("exporter");
+    exporter.player.handle(&coursecraft_logic::Input::Start);
+    let frame = exporter
+        .render_frame(0, 400, &NoMedia)
+        .expect("export frame");
+    assert_eq!(frame.width, 400);
+    assert_eq!(
+        red_count(&frame.pixels),
+        0,
+        "video export must not show an object parked off the slide"
+    );
+    assert!(
+        frame.pixels.as_chunks::<4>().0.iter().any(|p| p[2] > 200),
+        "the on-slide object is rendered in the exported video frame"
+    );
+}

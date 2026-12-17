@@ -765,7 +765,8 @@ pub(super) fn process_draw_tool(
     };
     let pointer = ui.input(|i| i.pointer.interact_pos());
     let slide_pos = pointer.map(|pos| t.to_slide_pos(pos));
-    let inside = pointer.is_some_and(|pos| t.slide_rect().contains(pos));
+    let inside = pointer
+        .is_some_and(|pos| editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos));
     let primary_pressed = ui.input(|i| i.pointer.primary_pressed());
     let primary_released = ui.input(|i| i.pointer.primary_released());
     let primary_down = ui.input(|i| i.pointer.primary_down());

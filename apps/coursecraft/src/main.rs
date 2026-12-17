@@ -1575,6 +1575,9 @@ impl EditorApp {
                         self.editor.set_preview_device(device);
                         wasm_app::persist_web_preview_device(device);
                     }
+                    EditorRequest::SetShowOffSlideObjects(show) => {
+                        wasm_app::persist_show_off_slide_objects(show);
+                    }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)
                     | EditorRequest::SetFlowArrows(_)

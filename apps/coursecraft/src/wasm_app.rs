@@ -56,6 +56,17 @@ pub(crate) fn should_prevent_browser_file_shortcut(
 const WEB_SAVE_NOTICE_STORAGE_KEY: &str = "coursecraft:web_save_notice_seen";
 #[cfg(target_arch = "wasm32")]
 const WEB_PREVIEW_DEVICE_STORAGE_KEY: &str = "coursecraft:preview_device";
+#[cfg(target_arch = "wasm32")]
+const OFF_SLIDE_STORAGE_KEY: &str = "coursecraft:show_off_slide_objects";
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist_show_off_slide_objects(show: bool) {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
+        let _ = storage.set_item(OFF_SLIDE_STORAGE_KEY, if show { "true" } else { "false" });
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn web_save_notice_seen() -> bool {
@@ -192,6 +203,11 @@ pub(crate) fn run_main() {
         editor.set_media(media);
         editor.set_publish_available(player_bundle::has_player());
         editor.set_preview_device(web_preview_device());
+        editor.ui.prefs.show_off_slide_objects = web_sys::window()
+            .and_then(|window| window.local_storage().ok().flatten())
+            .and_then(|storage| storage.get_item(OFF_SLIDE_STORAGE_KEY).ok().flatten())
+            .as_deref()
+            != Some("false");
         editor.set_coach_marks_done(false);
         if !blank {
             editor.ui.show_welcome = true;

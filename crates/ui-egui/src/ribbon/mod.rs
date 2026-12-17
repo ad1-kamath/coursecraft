@@ -721,6 +721,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::SnapToGrid
         | UiAction::SnapToGuides
         | UiAction::FlowArrows
+        | UiAction::ShowOffSlideObjects
         | UiAction::ThemeLight
         | UiAction::ThemeDark
         | UiAction::ThemeSystem
@@ -1092,6 +1093,9 @@ fn run_ui(
             editor.set_flow_arrows(on);
             requests.push(EditorRequest::SetFlowArrows(on));
         }
+        UiAction::ShowOffSlideObjects => {
+            editor.set_show_off_slide_objects(!editor.ui.prefs.show_off_slide_objects);
+        }
         UiAction::Panel(panel) => toggle_panel(editor, panel),
         UiAction::PanelAt(panel, section) => crate::panels::open_at(editor, panel, section),
         UiAction::ResetPanels => crate::dock::reset(editor),
@@ -1331,6 +1335,7 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::SnapToGrid => view.snap_to_grid,
         UiAction::SnapToGuides => editor.ui.snap_to_guides,
         UiAction::FlowArrows => editor.ui.prefs.flow_arrows,
+        UiAction::ShowOffSlideObjects => editor.ui.prefs.show_off_slide_objects,
         UiAction::Panel(panel) => crate::panels::is_shown(editor, panel),
         UiAction::ThemeLight => editor.theme_pref == ThemePref::Light,
         UiAction::ThemeDark => editor.theme_pref == ThemePref::Dark,

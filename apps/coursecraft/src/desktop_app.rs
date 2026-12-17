@@ -223,6 +223,7 @@ impl EditorApp {
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
         editor.set_flow_arrows(prefs.flow_arrows);
+        editor.ui.prefs.show_off_slide_objects = prefs.show_off_slide_objects;
         editor.set_preview_device(prefs.preview_device);
         editor.set_text_unit(prefs.text_unit);
         editor.set_renderer(prefs.renderer);
@@ -1790,6 +1791,10 @@ impl EditorApp {
             EditorRequest::SetFlowArrows(enabled) => {
                 self.prefs.flow_arrows = enabled;
                 self.editor.set_flow_arrows(enabled);
+                self.save_prefs();
+            }
+            EditorRequest::SetShowOffSlideObjects(show) => {
+                self.prefs.show_off_slide_objects = show;
                 self.save_prefs();
             }
             EditorRequest::SetPreviewDevice(device) => {

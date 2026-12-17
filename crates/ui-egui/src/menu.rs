@@ -1147,6 +1147,16 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 editor.set_flow_arrows(flow_arrows);
                 requests.push(EditorRequest::SetFlowArrows(flow_arrows));
             }
+            let mut show_off_slide = editor.ui.prefs.show_off_slide_objects;
+            if ui
+                .checkbox(
+                    &mut show_off_slide,
+                    crate::tl!("Show objects off the slide"),
+                )
+                .changed()
+            {
+                editor.set_show_off_slide_objects(show_off_slide);
+            }
             ui.separator();
             let mut show_rulers = editor.session.course.editor.show_rulers;
             if ui.checkbox(&mut show_rulers, "Rulers").changed() {

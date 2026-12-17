@@ -166,7 +166,8 @@ fn gh39_a_drop_point_on_the_slide_sets_the_centre_and_stays_inside() {
     let (_, frame) = last_frame(&h, is_image);
     assert!(frame.x >= 0.0 && frame.y >= 0.0, "{frame:?}");
 
-    // A point outside the slide falls back to the middle.
+    // A point outside the slide falls back to the middle when work-area drops are hidden.
+    h.editor.set_show_off_slide_objects(false);
     h.editor.ui.media_drop_point = Some(pos2(-50.0, 99999.0));
     h.editor.import_image("c.svg", &svg()).expect("imports");
     let (_, frame) = last_frame(&h, is_image);

@@ -316,6 +316,8 @@ mod kokoro_voice_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
+mod m100_s14a_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
@@ -1028,6 +1030,15 @@ impl Editor {
     /// Set whether the Scenes panel draws slide-flow arrows (a saved view preference).
     pub fn set_flow_arrows(&mut self, enabled: bool) {
         self.ui.prefs.flow_arrows = enabled;
+    }
+
+    /// Change the work-area visibility and persist it through the app shell.
+    pub fn set_show_off_slide_objects(&mut self, show: bool) {
+        if self.ui.prefs.show_off_slide_objects != show {
+            self.ui.prefs.show_off_slide_objects = show;
+            self.pending_requests
+                .push(EditorRequest::SetShowOffSlideObjects(show));
+        }
     }
 
     /// Set the unit font sizes are shown in.
@@ -3408,7 +3419,12 @@ impl Editor {
                     && rect.height() > 0.0
                     && p.x.is_finite()
                     && p.y.is_finite()
-                    && rect.contains(*p)
+                    && (rect.contains(*p)
+                        || (self.ui.prefs.show_off_slide_objects
+                            && self
+                                .ui
+                                .last_canvas_rect
+                                .is_some_and(|canvas| canvas.contains(*p))))
             })
             .map(|(rect, p)| {
                 egui::pos2(

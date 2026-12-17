@@ -912,6 +912,14 @@ fn placement_delta(
     centre: egui::Pos2,
     slide_size: coursecraft_course::Size,
 ) -> Option<(f32, f32)> {
+    placement_delta_in(objects, centre, Some(slide_size))
+}
+
+fn placement_delta_in(
+    objects: &[Object],
+    centre: egui::Pos2,
+    slide_size: Option<coursecraft_course::Size>,
+) -> Option<(f32, f32)> {
     if !centre.x.is_finite() || !centre.y.is_finite() {
         return None;
     }
@@ -940,6 +948,29 @@ fn placement_delta(
     {
         return None;
     }
+    let Some(slide_size) = slide_size else {
+        let limit = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+        let box_centre = egui::pos2(min_x + (max_x - min_x) * 0.5, min_y + (max_y - min_y) * 0.5);
+        let max_origin_x = objects
+            .iter()
+            .map(|object| object.frame.x)
+            .fold(min_x, f32::max);
+        let max_origin_y = objects
+            .iter()
+            .map(|object| object.frame.y)
+            .fold(min_y, f32::max);
+        let dx = coursecraft_course::safe_clamp(
+            centre.x - box_centre.x,
+            -limit - min_x,
+            limit - max_origin_x,
+        );
+        let dy = coursecraft_course::safe_clamp(
+            centre.y - box_centre.y,
+            -limit - min_y,
+            limit - max_origin_y,
+        );
+        return (dx.is_finite() && dy.is_finite()).then_some((dx, dy));
+    };
     let slide_w = slide_size.w as f32;
     let slide_h = slide_size.h as f32;
     if !slide_w.is_finite() || !slide_h.is_finite() || slide_w <= 0.0 || slide_h <= 0.0 {
@@ -1005,9 +1036,23 @@ fn paste_objects(
     } else {
         clipboard.objects.clone()
     };
-    if let Some(point) = centre
-        && let Some((dx, dy)) = placement_delta(&objects, point, editor.session.course.slide_size)
-    {
+    let slide_size = editor.session.course.slide_size;
+    let off_slide = editor.ui.prefs.show_off_slide_objects
+        && centre.is_some_and(|point| {
+            !egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(slide_size.w as f32, slide_size.h as f32),
+            )
+            .contains(point)
+        });
+    let mut clamp = true;
+    if let Some((dx, dy)) = centre.and_then(|point| {
+        if off_slide {
+            placement_delta_in(&objects, point, None)
+        } else {
+            placement_delta(&objects, point, slide_size)
+        }
+    }) {
         for object in &mut objects {
             let mut frame = object.frame;
             frame.x += dx;
@@ -1015,6 +1060,7 @@ fn paste_objects(
             object.set_frame_moving_states(frame);
         }
         offset = 0.0;
+        clamp = !off_slide;
     }
     let imported = clipboard_media::bring_in_for_objects(editor, &clipboard.media, &objects);
     clipboard_media::rename_in_objects(&mut objects, &imported.renames);
@@ -1027,6 +1073,7 @@ fn paste_objects(
         "slide": target,
         "objects": objects,
         "offset": offset,
+        "clamp": clamp,
     });
     if let Some(ref source) = clipboard.source_slide {
         params["source_slide"] = serde_json::json!(source);

@@ -659,6 +659,15 @@ fn default_placement_frame(editor: &Editor, slide_pos: Pos2, w: f32, h: f32) -> 
     } else {
         PLACEMENT_MIN_SIZE
     };
+    if editor.ui.prefs.show_off_slide_objects
+        && !slide_space_rect(editor).contains(slide_pos)
+        && finite_pos(slide_pos)
+    {
+        let limit = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+        let size = vec2(w.min(limit), h.min(limit));
+        let origin = (slide_pos - size * 0.5).clamp(pos2(-limit, -limit), pos2(limit, limit));
+        return Rect::from_min_size(origin, size);
+    }
     let pos_x = if slide_pos.x.is_finite() {
         slide_pos.x
     } else {
@@ -690,7 +699,9 @@ pub(crate) fn place_media_now(editor: &mut Editor, tool: PlacementTool, at: Opti
     let slide = slide_space_rect(editor);
     let (_, (w, h)) = placement_kind_and_size(editor, &tool);
     let centre = at
-        .filter(|p| p.x.is_finite() && p.y.is_finite() && slide.contains(*p))
+        .filter(|p| {
+            finite_pos(*p) && (editor.ui.prefs.show_off_slide_objects || slide.contains(*p))
+        })
         .unwrap_or_else(|| slide.center());
     let frame = default_placement_frame(editor, centre, w, h);
     place_object(editor, &tool, frame, true);
@@ -712,6 +723,9 @@ fn point_text_click_frame(editor: &Editor, ctx: &egui::Context, slide_pos: Pos2)
     };
     let (w, h) =
         measure_point_text_box_size(ctx, "Text", &style, &[], &[], &editor.session.course.theme);
+    if editor.ui.prefs.show_off_slide_objects && !slide_space_rect(editor).contains(slide_pos) {
+        return default_placement_frame(editor, slide_pos, w, h);
+    }
     let slide_size = editor.session.course.slide_size;
     let slide_w = slide_size.w.max(1) as f32;
     let slide_h = slide_size.h.max(1) as f32;
@@ -750,6 +764,7 @@ pub(crate) fn insert_text_box_at_pointer_or_center(editor: &mut Editor, ctx: &eg
         && let Some(canvas_rect) = editor.ui.last_canvas_rect
         && canvas_rect.contains(p)
         && let Some(slide_rect) = editor.ui.last_slide_rect
+        && (editor.ui.prefs.show_off_slide_objects || slide_rect.contains(p))
         && let Some(t) = SlideTransform::fit(slide_rect, editor.session.course.slide_size)
     {
         let slide_pos = t.to_slide_pos(p);
@@ -1081,7 +1096,8 @@ pub(super) fn process_placement_drag(editor: &mut Editor, t: &SlideTransform, ui
     let moved = (pointer - start_screen).length();
     let is_click = !moved.is_finite() || moved < PLACEMENT_CLICK_SLOP;
     let slide = slide_space_rect(editor);
-    if !slide.contains(drag.start_slide) {
+    let allow_work_area = editor.ui.prefs.show_off_slide_objects;
+    if !allow_work_area && !slide.contains(drag.start_slide) {
         // A press outside the slide never places anything. A drag leaves the
         // tool armed; a plain click outside still cancels it as before.
         if primary_released || !primary_down {
@@ -1095,7 +1111,21 @@ pub(super) fn process_placement_drag(editor: &mut Editor, t: &SlideTransform, ui
     }
     let end_slide = t.to_slide_pos(pointer);
     let ratio = placement_aspect(&tool, shift);
-    let computed = placement_frame_from_drag(drag.start_slide, end_slide, slide, ratio);
+    let bounds = if allow_work_area {
+        let limit = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+        Rect::from_min_max(pos2(-limit, -limit), pos2(limit, limit))
+    } else {
+        slide
+    };
+    let computed =
+        placement_frame_from_drag(drag.start_slide, end_slide, bounds, ratio).map(|frame| {
+            Rect::from_min_size(
+                frame.min,
+                frame
+                    .size()
+                    .min(egui::Vec2::splat(coursecraft_course::MAX_OBJECT_FRAME_SIZE)),
+            )
+        });
 
     let placed_frame = if is_click {
         None
@@ -1204,7 +1234,7 @@ pub(super) fn start_drag_if_pressed(
                 }
             }
         }
-        if t.slide_rect().contains(start_pos) {
+        if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(start_pos) {
             let slide_pos = t.to_slide_pos(start_pos);
             if let Some((extra_id, world_rect, _)) = pick_state_extra(editor, slide_pos) {
                 if let Some(active) = editor.ui.editing_state.as_mut() {
@@ -1573,7 +1603,9 @@ pub(super) fn start_drag_if_pressed(
                 }
             }
         }
-        if region_handle_hit.is_none() && t.slide_rect().contains(start_pos) {
+        if region_handle_hit.is_none()
+            && (editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(start_pos))
+        {
             let slide_pos = t.to_slide_pos(start_pos);
             for region in q.regions.iter().rev() {
                 let r_rect =
@@ -1702,7 +1734,7 @@ pub(super) fn start_drag_if_pressed(
         );
     } else if let Some((key, orig_frame)) = item_hit {
         super::question_items::begin_drag(editor, DragOp::RegionMove, key, orig_frame, start_pos);
-    } else if t.slide_rect().contains(start_pos) {
+    } else if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(start_pos) {
         let slide_pos = t.to_slide_pos(start_pos);
         if let Some((id, orig_frame)) = pick_object(
             &editor.session.course,

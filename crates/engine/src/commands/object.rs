@@ -2006,6 +2006,7 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let groups_param: Vec<Group> = opt(C, p, "groups")?.unwrap_or_default();
     let offset: Option<f32> = opt(C, p, "offset")?;
     let source_slide: Option<String> = opt(C, p, "source_slide")?;
+    let clamp = opt::<bool>(C, p, "clamp")?.unwrap_or(true);
 
     if objects.is_empty() {
         return Err(bad(C, "`objects` is empty"));
@@ -2128,7 +2129,14 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         let mut frame = object.frame;
         frame.x += offset;
         frame.y += offset;
-        clamp_frame(&mut frame, slide_size);
+        if clamp {
+            clamp_frame(&mut frame, slide_size);
+        } else {
+            let limit = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+            if frame.x.abs() > limit || frame.y.abs() > limit {
+                return Err(bad(C, "offset puts an object outside ±100000"));
+            }
+        }
         object.set_frame_moving_states(frame);
         ids.push(new_id);
         pasted.push(object);

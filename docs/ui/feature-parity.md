@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 27 | 1 | 1 | 0 |
+| Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **238** | **7** | **4** | **12** |
+| **Total** | **239** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -320,6 +320,7 @@ Counted from the tables below; recount when a row changes.
 | Graphics renderer choice | Preferences › Graphics (Automatic, DirectX 12, Vulkan, Metal, OpenGL; only those the OS has), `--renderer <auto\|dx12\|vulkan\|metal\|gl>`, `COURSECRAFT_RENDERER`; flag beats variable beats preference; takes effect on the next start, falls back to Automatic if the chosen one cannot start; desktop only | ✅ | — |
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | `slide_flow.rs` + `slides.rs`: thin arrows in the left gutter for jumps and slide links inside a scene (not the plain move to the next slide); a link icon with a tooltip for another scene or an `open_url`; View › Flow arrows (on by default, saved in the preferences); capped at 400 arrows | ✅ | M88 |
+| Work area around the slide | `canvas/mod.rs`, `crates/render/src/paint/mod.rs`: objects outside the slide draw and edit in the grey work area (click, marquee, move, resize, rotate, nudge, align, right-click, inline typing, paste, insert and file drops), scrolling reaches them while Fit and the zoom percentages still fit the slide; View › Show objects off the slide (on by default, saved per computer) hides them; Preview, both players, thumbnails, print/PDF/Word and video export stay clipped to the slide and viewport culling skips off-screen media | ✅ | M100 |
 | Comments tab | — | ⛔ needs review workflow | — |
 
 ## AI

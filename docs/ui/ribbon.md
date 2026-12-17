@@ -302,6 +302,7 @@ For an entrance with **By paragraph** selected, expand the object's row in the [
 | | Guides | K | `view.set` `{guides}` | ✅ |
 | | Snap to Grid / Snap to Guides | K | `view.set` | ✅ |
 | | Flow arrows | K | `UiAction::FlowArrows`, `EditorRequest::SetFlowArrows` | ✅ (Scenes panel arrows between slides; saved in the preferences, on by default) |
+| | Show objects off the slide | K | `UiAction::ShowOffSlideObjects`, `EditorRequest::SetShowOffSlideObjects` | ✅ (draws objects in the work area around the slide; saved per computer, on by default; learners, Preview, thumbnails and exports stay clipped to the slide) |
 | | ↘ Show | — | `UiAction::PanelAt(GridGuides, Grid)` | ✅ (opens the Grid and Guides settings panel: grid spacing, snapping, the guide list, rulers; [panels.md](panels.md)) |
 | Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
 | | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Inspectors, Settings; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |

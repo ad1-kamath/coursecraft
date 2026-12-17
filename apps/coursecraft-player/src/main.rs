@@ -121,6 +121,8 @@ mod web_object;
 mod web_resume;
 
 #[cfg(test)]
+mod m100_s14a_tests;
+#[cfg(test)]
 mod m94_t3_player_tests;
 #[cfg(test)]
 mod m95_t6_hidden_base_player_tests;

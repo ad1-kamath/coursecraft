@@ -477,13 +477,49 @@ pub fn paint_items(
     t: &SlideTransform,
     items: &[DrawItem],
     highlight: Highlight,
-    mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
+    media: Option<(&mut MediaCache, &dyn MediaSource)>,
     theme: Option<&Theme>,
     slide_bg: Option<&Color>,
     offset: (f32, f32),
 ) {
+    paint_items_with_clip(
+        painter,
+        t,
+        items,
+        highlight,
+        media,
+        theme,
+        slide_bg,
+        offset,
+        PaintClip::Slide,
+    );
+}
+
+/// Controls whether items can extend into the editor's work area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaintClip {
+    Slide,
+    Painter,
+}
+
+/// Paint items with the requested clipping boundary.
+#[allow(clippy::cognitive_complexity, clippy::too_many_arguments)]
+pub fn paint_items_with_clip(
+    painter: &Painter,
+    t: &SlideTransform,
+    items: &[DrawItem],
+    highlight: Highlight,
+    mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
+    theme: Option<&Theme>,
+    slide_bg: Option<&Color>,
+    offset: (f32, f32),
+    clip: PaintClip,
+) {
     let slide_rect = t.slide_rect();
-    let slide_painter = painter.with_clip_rect(slide_rect);
+    let slide_painter = match clip {
+        PaintClip::Slide => painter.with_clip_rect(slide_rect),
+        PaintClip::Painter => painter.clone(),
+    };
     let scale = t.scale();
 
     let slide_bg_rgba =
@@ -746,7 +782,7 @@ fn outline_margin(item: &DrawItem, scale: f32) -> f32 {
 
 fn group_run_bounds(
     t: &SlideTransform,
-    slide_rect: Rect,
+    source_clip: Rect,
     scale: f32,
     run: &[DrawItem],
     offset: (f32, f32),
@@ -761,7 +797,7 @@ fn group_run_bounds(
             item.rect.size(),
         );
         let visual = t.to_screen_rect(shifted);
-        let margin = effect_margin(item, scale).max(outline_margin(item, scale));
+        let margin = effect_margin(item, scale) + outline_margin(item, scale);
         let rot = if item.rotation.is_finite() {
             item.rotation
         } else {
@@ -773,8 +809,7 @@ fn group_run_bounds(
             Some(b) => b.union(item_bounds),
         });
     }
-    let sane_limit = slide_rect.expand(slide_rect.width().max(slide_rect.height()));
-    let clipped = bounds?.expand(2.0).intersect(sane_limit);
+    let clipped = bounds?.expand(2.0).intersect(source_clip);
     clipped.is_positive().then_some(clipped)
 }
 
@@ -812,6 +847,19 @@ fn paint_group_run(
 
     let shifted_group_frame = ga.frame.translate(vec2(offset.0, offset.1));
     let group_screen_frame = t.to_screen_rect(shifted_group_frame);
+    // Cull in the group's untransformed space so moving groups can enter the viewport.
+    let group_center = group_screen_frame.center();
+    let clip = slide_painter.clip_rect().translate(-screen_off);
+    let mut source_clip = Rect::NOTHING;
+    for corner in [
+        clip.left_top(),
+        clip.right_top(),
+        clip.left_bottom(),
+        clip.right_bottom(),
+    ] {
+        let p = crate::compose::rotate_point(corner, group_center, -rot) - group_center;
+        source_clip.extend_with(group_center + vec2(p.x / sx, p.y / sy));
+    }
 
     let translated_frame = shifted_group_frame.translate(slide_off);
     let anim_slide_frame = Rect::from_center_size(
@@ -883,10 +931,15 @@ fn paint_group_run(
 
     if !use_offscreen {
         let group_marker = slide_painter.add(egui::Shape::Noop);
+        let source_painter = Painter::new(
+            slide_painter.ctx().clone(),
+            slide_painter.layer_id(),
+            source_clip,
+        );
         for item in run {
             paint_single_item(
                 painter,
-                slide_painter,
+                &source_painter,
                 slide_rect,
                 t,
                 scale,
@@ -903,7 +956,7 @@ fn paint_group_run(
         return false;
     }
 
-    let Some(bounds) = group_run_bounds(t, slide_rect, scale, run, offset) else {
+    let Some(bounds) = group_run_bounds(t, source_clip, scale, run, offset) else {
         return false;
     };
     let ppp = {
@@ -1086,6 +1139,32 @@ fn paint_single_item(
     } else {
         0.0
     };
+    let slide_effect = matches!(
+        item.visual,
+        Visual::Spotlight { .. } | Visual::DialogScrim { .. }
+    );
+    let effect_painter;
+    let slide_painter = if slide_effect {
+        effect_painter =
+            slide_painter.with_clip_rect(slide_rect.translate(vec2(offset.0, offset.1) * scale));
+        &effect_painter
+    } else {
+        slide_painter
+    };
+    let effective_clip = slide_painter.clip_rect();
+    let margin = effect_margin(item, scale) + outline_margin(item, scale) + 2.0;
+    if !slide_effect
+        && !matches!(item.visual, Visual::Marker { open: true, .. })
+        && !transformed_bounds(
+            visual_rect.expand(margin),
+            rotation,
+            item.flip_h,
+            item.flip_v,
+        )
+        .intersects(effective_clip)
+    {
+        return;
+    }
     let animated = !look.is_identity();
     let transformed = rotation != 0.0 || item.flip_h || item.flip_v || animated;
     let mut mask_polys: Option<Vec<Vec<egui::Pos2>>> = look.mask.as_ref().map(|m| {
@@ -1156,7 +1235,7 @@ fn paint_single_item(
                 item.flip_h,
                 item.flip_v,
             );
-            let bounds = bounds.intersect(slide_rect);
+            let bounds = bounds.intersect(effective_clip);
             if turned {
                 // The quad in the mask does the cutting.
                 bounds
@@ -1164,7 +1243,7 @@ fn paint_single_item(
                 bounds.intersect(screen_sub)
             }
         } else {
-            screen_sub.intersect(slide_rect)
+            screen_sub.intersect(effective_clip)
         };
         slide_painter.with_clip_rect(clip)
     } else {
@@ -2671,9 +2750,33 @@ pub fn paint(
     t: &SlideTransform,
     items: &[DrawItem],
     highlight: Highlight,
+    media: Option<(&mut MediaCache, &dyn MediaSource)>,
+    theme: Option<&Theme>,
+    slide_bg: Option<&Color>,
+) {
+    paint_with_clip(
+        painter,
+        t,
+        items,
+        highlight,
+        media,
+        theme,
+        slide_bg,
+        PaintClip::Slide,
+    );
+}
+
+/// Paint the slide background and items with the requested item clipping boundary.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_with_clip(
+    painter: &Painter,
+    t: &SlideTransform,
+    items: &[DrawItem],
+    highlight: Highlight,
     mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
     theme: Option<&Theme>,
     slide_bg: Option<&Color>,
+    clip: PaintClip,
 ) {
     // The static entry point always shows an animation's first frame. The
     // player and preview paint through `paint_items` with a clock instead.
@@ -2681,7 +2784,7 @@ pub fn paint(
         cache.set_animation_time(None);
     }
     paint_background(painter, t, theme, slide_bg, (0.0, 0.0));
-    paint_items(
+    paint_items_with_clip(
         painter,
         t,
         items,
@@ -2690,6 +2793,7 @@ pub fn paint(
         theme,
         slide_bg,
         (0.0, 0.0),
+        clip,
     );
 }
 

@@ -647,6 +647,10 @@ pub struct CourseUiState {
     pub show_shortcuts_dialog: bool,
     pub last_slide_rect: Option<egui::Rect>,
     pub last_canvas_rect: Option<egui::Rect>,
+    /// Slide-space bounds used for the canvas work area scroll range.
+    pub(crate) work_area_bounds: Option<egui::Rect>,
+    /// Slide offset inside the scroll content last frame.
+    pub(crate) work_area_origin: Option<egui::Vec2>,
     pub last_zoom_hud_rect: Option<egui::Rect>,
     /// Slide point under the pointer when the canvas context menu opened.
     pub canvas_context_pos: Option<egui::Pos2>,
@@ -853,6 +857,8 @@ impl Default for CourseUiState {
             show_shortcuts_dialog: false,
             last_slide_rect: None,
             last_canvas_rect: None,
+            work_area_bounds: None,
+            work_area_origin: None,
             last_zoom_hud_rect: None,
             canvas_context_pos: None,
             last_active_area: ActiveArea::Canvas,

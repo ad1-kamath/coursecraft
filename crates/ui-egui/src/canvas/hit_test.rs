@@ -991,7 +991,7 @@ pub(super) fn handle_canvas_secondary_click(
     items: &[DrawItem],
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
-    let inside = t.slide_rect().contains(pos);
+    let inside = editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos);
     let slide_pos = t.to_slide_pos(pos);
     editor.ui.canvas_context_pos =
         (slide_pos.x.is_finite() && slide_pos.y.is_finite()).then_some(slide_pos);
@@ -1055,7 +1055,7 @@ pub(super) fn handle_canvas_click(
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
     if let Some(session) = editor.editing_custom_state().cloned() {
-        if t.slide_rect().contains(pos) {
+        if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos) {
             let slide_pos = t.to_slide_pos(pos);
             if let Some((extra_id, _, _)) = pick_state_extra(editor, slide_pos) {
                 if let Some(active) = editor.ui.editing_state.as_mut() {
@@ -1080,7 +1080,7 @@ pub(super) fn handle_canvas_click(
         return;
     }
     let additive = modifiers.shift || modifiers.command;
-    if t.slide_rect().contains(pos) {
+    if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos) {
         let slide_pos = t.to_slide_pos(pos);
         if let Some(slide) = editor.session.course.slide(&editor.selection.slide)
             && let Some(ref q) = slide.question
@@ -1221,7 +1221,7 @@ pub(super) fn handle_canvas_double_click(
     items: &[DrawItem],
     modifiers: egui::Modifiers,
 ) {
-    if t.slide_rect().contains(pos) {
+    if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos) {
         let slide_pos = t.to_slide_pos(pos);
         if let Some(session) = editor.editing_custom_state().cloned()
             && let Some((extra_id, _, _)) = pick_state_extra(editor, slide_pos)

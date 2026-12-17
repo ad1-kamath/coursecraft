@@ -84,6 +84,7 @@ enum ViewToggleKind {
     ThemeSystem,
     Rulers,
     Grid,
+    ShowOffSlideObjects,
     Guides,
     SnapToGrid,
     SnapToGuides,
@@ -630,6 +631,12 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
         ),
         (UiAction::Grid, ViewToggleKind::Grid, "toggle.grid", "Grid"),
         (
+            UiAction::ShowOffSlideObjects,
+            ViewToggleKind::ShowOffSlideObjects,
+            "toggle.show_off_slide_objects",
+            "Show objects off the slide",
+        ),
+        (
             UiAction::Guides,
             ViewToggleKind::Guides,
             "toggle.guides",
@@ -1021,6 +1028,9 @@ fn execute_entry(
             ViewToggleKind::Grid => {
                 let on = !editor.session.course.editor.show_grid;
                 editor.run("view.set", json!({ "show_grid": on }));
+            }
+            ViewToggleKind::ShowOffSlideObjects => {
+                editor.set_show_off_slide_objects(!editor.ui.prefs.show_off_slide_objects);
             }
             ViewToggleKind::Guides => {
                 let on = !editor.session.course.editor.show_guides;

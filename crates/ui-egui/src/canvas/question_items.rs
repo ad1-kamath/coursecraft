@@ -96,7 +96,7 @@ pub(crate) fn press_targets(editor: &Editor, t: &SlideTransform, start: Pos2) ->
             }
         }
     }
-    if t.slide_rect().contains(start) {
+    if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(start) {
         let slide_pos = t.to_slide_pos(start);
         if let Some(found) = all.into_iter().rev().find(|(_, r)| r.contains(slide_pos)) {
             return (None, Some(found));

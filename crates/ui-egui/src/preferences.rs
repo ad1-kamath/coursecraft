@@ -41,6 +41,7 @@ pub struct PrefsState {
     pub preview_choices_on_hover: bool,
     /// Draw slide-flow arrows in the Scenes panel.
     pub flow_arrows: bool,
+    pub show_off_slide_objects: bool,
     /// The unit font sizes are shown in.
     pub text_unit: crate::text_units::TextUnit,
     /// Graphics backend used the next time CourseCraft starts (desktop only).
@@ -59,6 +60,7 @@ impl Default for PrefsState {
             auto_check_updates: true,
             preview_choices_on_hover: true,
             flow_arrows: true,
+            show_off_slide_objects: true,
             text_unit: crate::text_units::TextUnit::default(),
             renderer: crate::renderer::RendererPref::default(),
         }

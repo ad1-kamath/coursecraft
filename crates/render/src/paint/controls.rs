@@ -1173,6 +1173,9 @@ pub(super) fn paint_marker_card(
         return;
     };
     let card = t.to_screen_rect(layout.card_rect);
+    if !card.intersects(painter.clip_rect()) {
+        return;
+    }
     let scale = t.scale();
     let pad = MARKER_CARD_PAD * scale;
     let text_width = layout.text_width * scale;

@@ -1101,9 +1101,14 @@ pub(crate) fn render_group_to_rgba(
             }
         },
         |ctx| {
-            let painter = ctx.layer_painter(egui::LayerId::background());
+            let painter = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(pixel_w as f32, pixel_h as f32),
+                ));
             let media_arg = media_source.map(|src| (&mut local_cache, src));
-            crate::paint::paint_items(
+            crate::paint::paint_items_with_clip(
                 &painter,
                 &off_t,
                 &local_items,
@@ -1112,6 +1117,7 @@ pub(crate) fn render_group_to_rgba(
                 theme,
                 slide_bg,
                 offset,
+                crate::paint::PaintClip::Painter,
             );
         },
     )

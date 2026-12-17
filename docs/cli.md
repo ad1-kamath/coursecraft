@@ -343,7 +343,7 @@ object.regroup       Arrange/Regroup          -          {"slide": id, "object"?
 group.set_interactive -                        -          {"slide": id, "group": id, "interactive": bool, "name"?: string}
 group.update         -                        -          {"slide": id, "group": id, "name"?: string, "initial_state"?: string, "focus_order"?: u32|null, "description"?: string|null}
 object.duplicate     Edit/Duplicate           Ctrl+D     {"slide": id, "object"?: id, "objects"?: id[]}
-object.paste         -                        -          {"slide": id, "layer"?: id, "objects": Object[], "triggers"?: Trigger[], "offset"?: number, "source_slide"?: id}
+object.paste         -                        -          {"slide": id, "layer"?: id, "objects": Object[], "triggers"?: Trigger[], "offset"?: number, "source_slide"?: id, "clamp"?: bool}
 object.set_frame     -                        -          {"slide": id, "object": id, "frame": Rect}
 object.set_rotation  -                        -          {"slide": id, "object"?: id, "objects"?: id[], "degrees": number}
 object.flip          -                        -          {"slide": id, "object"?: id, "objects"?: id[], "axis": "horizontal"|"vertical"}
@@ -591,6 +591,7 @@ A `spotlight` dims the slide with a veil and leaves holes. Add one with `object.
 - The frame of a linked spotlight follows its targets: `object.set_frame`, `object.align`, `object.distribute`, `object.match_size`, `object.set_path` and `object.set_crop` update it in the same undo step.
 - `object.delete` removes the object from every spotlight's `targets`; when the last target goes, the spotlight becomes standalone (`rounded_rectangle` on the removed frame). `object.ungroup` replaces a group target with one target per former member, and `object.group` replaces the groups it merges with the new group, both in the same undo step.
 - `object.duplicate` and `object.paste` link a copied spotlight to the copies of its targets when both are copied together; a spotlight copied alone keeps its original targets.
+- `object.paste` clamps frames to the slide by default. Set `"clamp": false` to preserve off-slide positions within ±100,000 slide units.
 
 ### Web objects and JavaScript
 

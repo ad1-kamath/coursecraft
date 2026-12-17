@@ -339,6 +339,7 @@ pub enum UiAction {
     SnapToGuides,
     /// Draw slide-flow arrows in the Scenes panel.
     FlowArrows,
+    ShowOffSlideObjects,
     /// Show or hide a dock panel.
     Panel(crate::dock::Panel),
     /// A ↘ launcher: open a panel (a settings panel at one of its sections)
@@ -2113,6 +2114,13 @@ const VIEW: &[Group] = &[
                 Icon::ArrowRight,
                 Small,
                 Ui(UiAction::FlowArrows),
+            ),
+            item(
+                "view.show_off_slide_objects",
+                "Show objects off the slide",
+                Icon::Selection,
+                Small,
+                Ui(UiAction::ShowOffSlideObjects),
             ),
         ],
     },
