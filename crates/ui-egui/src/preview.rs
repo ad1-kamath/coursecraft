@@ -556,8 +556,7 @@ fn dispatch_media_effects(
     why: Option<(&Course, &mut Vec<WhyEntry>)>,
     out_effects: Option<&mut Vec<Effect>>,
 ) -> FeedOutcome {
-    let mut queue: std::collections::VecDeque<Input> =
-        media.apply(player, effects, media_source).into();
+    let mut queue = media.apply_signals(player, effects, media_source).into();
     feed_inputs(
         media,
         player,
@@ -575,7 +574,7 @@ fn dispatch_media_effects(
 fn feed_inputs(
     media: &mut MediaDriver,
     player: &mut Player<'_>,
-    queue: &mut std::collections::VecDeque<Input>,
+    queue: &mut std::collections::VecDeque<coursecraft_render::MediaSignal>,
     media_source: Option<&dyn MediaSource>,
     log: &mut Vec<String>,
     ended: &mut bool,
@@ -585,7 +584,10 @@ fn feed_inputs(
 ) -> FeedOutcome {
     let mut outcome = FeedOutcome::default();
     let mut budget = MAX_MEDIA_FOLLOWUPS;
-    while let Some(input) = queue.pop_front() {
+    while let Some(signal) = queue.pop_front() {
+        let Some(input) = media.current_input(signal) else {
+            continue;
+        };
         if budget == 0 {
             break;
         }
@@ -604,7 +606,7 @@ fn feed_inputs(
             outcome.slide_entered = true;
         }
         record_effects(&effects, log, ended, ctx);
-        queue.extend(media.apply(player, &effects, media_source));
+        queue.extend(media.apply_signals(player, &effects, media_source));
         if let Some(sink) = out_effects.as_deref_mut() {
             sink.extend(effects);
         }
@@ -623,7 +625,7 @@ fn poll_media_events(
     why: Option<(&Course, &mut Vec<WhyEntry>)>,
     out_effects: Option<&mut Vec<Effect>>,
 ) -> FeedOutcome {
-    let mut queue: std::collections::VecDeque<Input> = media.poll(media_source).into();
+    let mut queue = media.poll(media_source).into();
     feed_inputs(
         media,
         player,
@@ -955,8 +957,7 @@ impl Preview {
                 record_effects(&effects, &mut log, &mut ended, None);
                 queue_prints(&effects, &player, &NoMedia, &mut requests);
                 let mut media = MediaDriver::new();
-                let mut queue: std::collections::VecDeque<Input> =
-                    media.apply(&player, &effects, None).into();
+                let mut queue = media.apply_signals(&player, &effects, None).into();
                 feed_inputs(
                     &mut media,
                     &mut player,
@@ -1195,8 +1196,7 @@ impl Preview {
             self.ended = false;
             record_effects(&effects, &mut self.log, &mut self.ended, None);
             queue_prints(&effects, &player, &NoMedia, &mut self.requests);
-            let mut queue: std::collections::VecDeque<Input> =
-                self.media.apply(&player, &effects, None).into();
+            let mut queue = self.media.apply_signals(&player, &effects, None).into();
             feed_inputs(
                 &mut self.media,
                 &mut player,
@@ -1942,22 +1942,6 @@ impl Preview {
                                                     boundary_hit = true;
                                                 }
                                             }
-                                            if let Some((cache, _)) = media.as_mut() {
-                                                for input in cache.lottie_ended(&player) {
-                                                    post_paint_dispatched = true;
-                                                    let effects = handle_player_input(
-                                                        &mut player,
-                                                        &input,
-                                                        (*show_why)
-                                                            .then_some((course, why_entries)),
-                                                    );
-                                                    record_effects(&effects, log, ended, Some(ctx));
-                                                    frame_effects.extend(effects);
-                                                    if player.take_preview_boundary() {
-                                                        boundary_hit = true;
-                                                    }
-                                                }
-                                            }
                                         },
                                     );
 
@@ -2460,8 +2444,10 @@ impl Preview {
                     } else {
                         0
                     };
-                    let mut queue: std::collections::VecDeque<Input> =
-                        self.media.media_time_inputs(&player, dt_ms).into();
+                    let mut reports =
+                        media_cache.map_or_else(Vec::new, |cache| cache.lottie_ended(&player));
+                    reports.extend(self.media.media_time_inputs(&player, dt_ms));
+                    let mut queue = self.media.signals(reports).into();
                     media_outcome.merge(feed_inputs(
                         &mut self.media,
                         &mut player,
@@ -2750,6 +2736,39 @@ fn handle_resize_grips(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn m100_s16d_preview_drops_old_end_before_exit() {
+        struct Ready;
+        impl MediaSource for Ready {
+            fn get(&self, _: &str) -> MediaFetch {
+                MediaFetch::Ready(vec![1].into())
+            }
+        }
+        let course =
+            Course::from_json(include_str!("../../render/tests/data/m100-media.json")).unwrap();
+        let mut player = Player::new(&course).unwrap();
+        let backend = coursecraft_playback::NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        let effects = player.handle(&Input::Start);
+        driver.apply(&player, &effects, Some(&Ready));
+        backend.mark_ended("w");
+        backend.mark_ended("v");
+        let mut ended = false;
+        poll_media_events(
+            &mut driver,
+            &mut player,
+            Some(&Ready),
+            &mut Vec::new(),
+            &mut ended,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(player.current_slide().unwrap().id, "b");
+        assert!(!ended && !player.state().exited);
+        assert!(player.is_media_playing("v") && backend.is_playing("v"));
+    }
+
     use super::*;
 
     #[test]

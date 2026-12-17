@@ -65,6 +65,8 @@ mod justify_tests;
 #[cfg(test)]
 mod m100_52_link_render_tests;
 #[cfg(test)]
+mod m100_media_tests;
+#[cfg(test)]
 mod m100_s14a_tests;
 #[cfg(test)]
 mod m100_s15a_tests;
@@ -235,7 +237,7 @@ pub use lottie::{LottieInfo, MAX_LOTTIE_BYTES, frame_at, info_of, parse_composit
 pub use media::test_counts;
 pub use media::{LottieView, MediaCache, MediaEntry, MediaFetch, MediaSource, MediaView};
 pub use media_driver::{
-    CaptionFrame, CaptionStore, MediaDriver, PlaybackMediaSource, collect_video_ids,
+    CaptionFrame, CaptionStore, MediaDriver, MediaSignal, PlaybackMediaSource, collect_video_ids,
     find_media_target, slide_has_captions,
 };
 pub use offscreen::{

@@ -577,6 +577,7 @@ impl Playing {
         let mut slide_entered = false;
         sequence_input(
             &mut self.player,
+            media,
             input,
             &mut |player, effects| {
                 #[cfg(not(target_arch = "wasm32"))]
@@ -616,7 +617,7 @@ impl Playing {
                     }
                 }
             },
-            &mut |player, effects| {
+            &mut |media, player, effects| {
                 let mut followups = Vec::new();
                 for effect in effects {
                     if want_log && let Ok(line) = serde_json::to_string(effect) {
@@ -649,7 +650,9 @@ impl Playing {
                         Effect::RunJavaScript { code } => {
                             #[cfg(target_arch = "wasm32")]
                             {
-                                followups.extend(crate::web_object::run_javascript(player, code));
+                                followups.extend(
+                                    media.signals(crate::web_object::run_javascript(player, code)),
+                                );
                             }
                             #[cfg(not(target_arch = "wasm32"))]
                             {
@@ -691,7 +694,7 @@ impl Playing {
                 if media.rate() != player.speed() {
                     media.set_rate(player.speed());
                 }
-                followups.extend(media.apply(player, effects, Some(media_source)));
+                followups.extend(media.apply_signals(player, effects, Some(media_source)));
                 #[cfg(target_arch = "wasm32")]
                 if has_a11y
                     && let Some(msg) =
@@ -792,11 +795,20 @@ impl Playing {
     /// Poll media events, resolve pending media fetches, and update video layouts.
     pub fn poll_media(&mut self, ctx: Option<&egui::Context>) -> bool {
         let mut dispatched = false;
-        for input in self.media.poll(Some(&self.media_source)) {
+        for signal in self.media.poll(Some(&self.media_source)) {
+            let Some(input) = self.media.current_input(signal) else {
+                continue;
+            };
             self.handle_input(&input, ctx);
             dispatched = true;
         }
-        for input in self.media_cache.lottie_ended(&self.player) {
+        for signal in self
+            .media
+            .signals(self.media_cache.lottie_ended(&self.player))
+        {
+            let Some(input) = self.media.current_input(signal) else {
+                continue;
+            };
             self.handle_input(&input, ctx);
             dispatched = true;
         }
@@ -808,7 +820,11 @@ impl Playing {
     /// after [`Playing::poll_media`], next to the video element layout.
     pub fn poll_media_time(&mut self, ctx: Option<&egui::Context>, dt_ms: u64) -> bool {
         let mut dispatched = false;
-        for input in self.media.media_time_inputs(&self.player, dt_ms) {
+        let reports = self.media.media_time_inputs(&self.player, dt_ms);
+        for signal in self.media.signals(reports) {
+            let Some(input) = self.media.current_input(signal) else {
+                continue;
+            };
             self.handle_input(&input, ctx);
             dispatched = true;
         }
@@ -1896,18 +1912,31 @@ pub(crate) const MAX_FOLLOWUP_DISPATCHES: usize = 64;
 /// effect-forwarding order is identical across targets.
 pub(crate) fn sequence_input<'a>(
     player: &mut Player<'a>,
+    media: &mut MediaDriver,
     input: &Input,
     forward_effects: &mut impl FnMut(&Player<'a>, &[Effect]),
-    handle_effects: &mut impl FnMut(&Player<'a>, &[Effect]) -> Vec<Input>,
+    handle_effects: &mut impl FnMut(
+        &mut MediaDriver,
+        &Player<'a>,
+        &[Effect],
+    ) -> Vec<coursecraft_render::MediaSignal>,
 ) {
-    let mut queue = std::collections::VecDeque::from([input.clone()]);
+    let mut queue = std::collections::VecDeque::new();
+    let mut initial = Some(input.clone());
     let mut followups_queued = 0usize;
     let mut limit_reached = false;
 
-    while let Some(next) = queue.pop_front() {
+    while let Some(next) = initial.take().or_else(|| {
+        while let Some(signal) = queue.pop_front() {
+            if let Some(input) = media.current_input(signal) {
+                return Some(input);
+            }
+        }
+        None
+    }) {
         let effects = player.handle(&next);
         forward_effects(player, &effects);
-        let followups = handle_effects(player, &effects);
+        let followups = handle_effects(media, player, &effects);
         if limit_reached {
             continue;
         }
@@ -1928,7 +1957,7 @@ pub(crate) fn sequence_input<'a>(
             ),
         }];
         forward_effects(player, &warning);
-        let _ = handle_effects(player, &warning);
+        let _ = handle_effects(media, player, &warning);
     }
 }
 
@@ -2076,6 +2105,7 @@ mod tests {
 
         sequence_input(
             &mut player,
+            &mut MediaDriver::new(),
             &Input::SetVariable {
                 variable: "v".to_owned(),
                 value: coursecraft_course::Value::Number(1.0),
@@ -2093,17 +2123,17 @@ mod tests {
                     dispatches += 1;
                 }
             },
-            &mut |_player, effects| {
+            &mut |media, _player, effects| {
                 if effects
                     .iter()
                     .any(|e| matches!(e, Effect::RunJavaScript { .. }))
                 {
                     let val = next_val;
                     next_val += 1.0;
-                    vec![Input::SetVariable {
+                    media.signals(vec![Input::SetVariable {
                         variable: "v".to_owned(),
                         value: coursecraft_course::Value::Number(val),
-                    }]
+                    }])
                 } else {
                     Vec::new()
                 }
@@ -2150,6 +2180,7 @@ mod tests {
 
         sequence_input(
             &mut player,
+            &mut MediaDriver::new(),
             &Input::Start,
             &mut |_player, effects| {
                 let mut is_warning_only = !effects.is_empty();
@@ -2164,19 +2195,21 @@ mod tests {
                     dispatches += 1;
                 }
             },
-            &mut |_player, effects| {
+            &mut |media, _player, effects| {
                 if !triggered_burst
                     && effects
                         .iter()
                         .any(|e| matches!(e, Effect::RunJavaScript { .. }))
                 {
                     triggered_burst = true;
-                    (1..=2000)
-                        .map(|i| Input::SetVariable {
-                            variable: "v".to_owned(),
-                            value: coursecraft_course::Value::Number(f64::from(i)),
-                        })
-                        .collect()
+                    media.signals(
+                        (1..=2000)
+                            .map(|i| Input::SetVariable {
+                                variable: "v".to_owned(),
+                                value: coursecraft_course::Value::Number(f64::from(i)),
+                            })
+                            .collect(),
+                    )
                 } else {
                     Vec::new()
                 }

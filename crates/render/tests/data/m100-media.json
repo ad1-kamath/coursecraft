@@ -1,0 +1,19 @@
+{
+  "schema_version": 1, "id": "media", "title": "Media",
+  "scenes": [{"id": "sc", "title": "Scene", "slides": [
+    {"id": "a", "title": "A", "duration_ms": 15000, "objects": [
+      {"id": "w", "frame": {"x": 0, "y": 0, "w": 100, "h": 100},
+       "kind": {"type": "video", "src": "intro.mp4", "autoplay": true}},
+      {"id": "v", "frame": {"x": 0, "y": 110, "w": 100, "h": 100},
+       "kind": {"type": "video", "src": "intro.mp4", "autoplay": true, "controls": "always", "trim": {"start_ms": 2000}}}
+    ], "triggers": [
+      {"when": {"event": "media_ends", "object": "w"}, "action": {"action": "jump_to_slide", "target": {"id": "b"}}}
+    ]},
+    {"id": "b", "title": "B", "duration_ms": 15000, "objects": [
+      {"id": "v", "frame": {"x": 0, "y": 0, "w": 100, "h": 100},
+       "kind": {"type": "video", "src": "intro.mp4", "autoplay": true}}
+    ], "triggers": [
+      {"when": {"event": "media_ends", "object": "v"}, "action": {"action": "exit_course"}}
+    ]}
+  ]}]
+}

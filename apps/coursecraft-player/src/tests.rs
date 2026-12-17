@@ -13,6 +13,31 @@ use crate::app::{
 use crate::load::{learner_name_from_query, parse_args, parse_course};
 
 #[test]
+fn m100_s16d_playing_drops_old_end_before_exit() {
+    let course = Course::from_json(include_str!(
+        "../../../crates/render/tests/data/m100-media.json"
+    ))
+    .unwrap();
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/showcase/course.json");
+    let backend = coursecraft_playback::NullBackend::new();
+    let mut playing = Playing::new(Box::leak(Box::new(course)), false, Some(&path))
+        .unwrap()
+        .with_backend(Box::new(backend.clone()));
+    playing.frame.awaiting_start = false;
+    playing.handle_input(&Input::Start, None);
+    backend.mark_ended("w");
+    backend.mark_ended("v");
+    assert!(playing.poll_media(None));
+    assert_eq!(playing.player.current_slide().unwrap().id, "b");
+    assert!(!playing.player.state().exited);
+    assert!(playing.player.is_media_playing("v") && backend.is_playing("v"));
+    backend.mark_ended("v");
+    assert!(playing.poll_media(None));
+    assert!(playing.player.state().exited);
+}
+
+#[test]
 fn arg_parsing_default() {
     let config = parse_args([] as [&str; 0]).expect("default args valid");
     assert_eq!(

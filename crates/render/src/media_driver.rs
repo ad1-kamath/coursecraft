@@ -235,8 +235,17 @@ pub fn slide_has_captions(slide: &Slide) -> bool {
         })
 }
 
+/// A queued report belongs to one play, even across reentrant navigation.
+pub struct MediaSignal {
+    input: Input,
+    token: u64,
+}
+
 /// Drives a [`MediaBackend`] from runtime effects.
 pub struct MediaDriver {
+    next_token: u64,
+    plays: HashMap<String, u64>,
+    base_positions: HashMap<String, u64>,
     backend: Box<dyn MediaBackend>,
     pending: Vec<PendingPlay>,
     /// Objects that currently have a live backend track (playing or paused).
@@ -277,6 +286,9 @@ impl MediaDriver {
     pub fn new() -> Self {
         Self {
             backend: create_default_backend(),
+            next_token: 0,
+            plays: HashMap::new(),
+            base_positions: HashMap::new(),
             pending: Vec::new(),
             live: HashSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -367,7 +379,8 @@ impl MediaDriver {
         self.live.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
-        self.pending_seeks.clear();
+        self.pending_seeks
+            .retain(|id, _| self.pending.iter().any(|p| p.object == *id));
         self.muted_videos.clear();
         self.issues.clear();
         self.shown_video = None;
@@ -385,6 +398,8 @@ impl MediaDriver {
 
     /// Stop everything and forget plays that are still waiting for bytes.
     pub fn stop_all(&mut self) {
+        self.plays.clear();
+        self.base_positions.clear();
         self.pending.clear();
         self.issues.clear();
         self.live.clear();
@@ -430,6 +445,94 @@ impl MediaDriver {
         self.volume
     }
 
+    fn begin_play(&mut self, object: &str) {
+        self.next_token = self.next_token.wrapping_add(1);
+        self.plays.insert(object.to_owned(), self.next_token);
+    }
+
+    /// Stamp position reports and compositor ends before dispatching any of them.
+    pub fn signals(&self, inputs: Vec<Input>) -> Vec<MediaSignal> {
+        inputs
+            .into_iter()
+            .filter_map(|input| {
+                let token = match &input {
+                    Input::MediaEnded { object } | Input::MediaTime { object, .. } => {
+                        *self.plays.get(object)?
+                    }
+                    _ => 0,
+                };
+                Some(MediaSignal { input, token })
+            })
+            .collect()
+    }
+
+    /// Check at dequeue time. An earlier input may have replaced this play.
+    pub fn current_input(&mut self, signal: MediaSignal) -> Option<Input> {
+        if let Input::MediaEnded { object } | Input::MediaTime { object, .. } = &signal.input {
+            if self.plays.get(object) != Some(&signal.token) {
+                return None;
+            }
+            if matches!(signal.input, Input::MediaEnded { .. }) {
+                self.plays.remove(object);
+            }
+        }
+        Some(signal.input)
+    }
+
+    fn stop_track(&mut self, object: &str) {
+        self.plays.remove(object);
+        self.pending.retain(|p| p.object != object);
+        self.issues.remove(object);
+        self.live.remove(object);
+        self.pending_seeks.remove(object);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.simulated_videos.remove(object);
+        self.backend.stop(object);
+    }
+
+    fn save_base_positions(&mut self, player: &Player<'_>) {
+        let Some(base) = player.lightbox_base_slide() else {
+            return;
+        };
+        let Some(box_slide) = player.current_slide() else {
+            return;
+        };
+        for obj in box_slide
+            .objects
+            .iter()
+            .chain(box_slide.layers.iter().flat_map(|l| &l.objects))
+        {
+            let id = &obj.id;
+            if !matches!(
+                obj.kind,
+                ObjectKind::Audio { .. } | ObjectKind::Video { .. } | ObjectKind::Lottie { .. }
+            ) || self.base_positions.contains_key(id)
+                || !(self.plays.contains_key(id)
+                    || self.pending_seeks.contains_key(id)
+                    || self.live.contains(id))
+            {
+                continue;
+            }
+            let Some((original, _)) = base.object(id) else {
+                continue;
+            };
+            let start = match &original.kind {
+                ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => {
+                    trim.as_ref().map_or(0, |t| t.start_ms)
+                }
+                _ => continue,
+            };
+            let position = self.pending_seeks.get(id).copied();
+            #[cfg(not(target_arch = "wasm32"))]
+            let position = position.or_else(|| self.simulated_videos.get(id).copied());
+            let position = position
+                .or_else(|| self.backend.position_ms(id))
+                .unwrap_or(start);
+            self.base_positions.insert(id.clone(), position.max(start));
+            self.stop_track(id);
+        }
+    }
+
     /// Dispatch the media effects in `effects` (emitted by `player`).
     ///
     /// A missing or unknown media object yields a follow-up
@@ -442,16 +545,47 @@ impl MediaDriver {
         effects: &[Effect],
         source: Option<&dyn MediaSource>,
     ) -> Vec<Input> {
+        self.apply_signals(player, effects, source)
+            .into_iter()
+            .map(|s| s.input)
+            .collect()
+    }
+
+    /// Keep the originating play on immediate failures queued by a host.
+    pub fn apply_signals(
+        &mut self,
+        player: &Player<'_>,
+        effects: &[Effect],
+        source: Option<&dyn MediaSource>,
+    ) -> Vec<MediaSignal> {
         let mut followups = Vec::new();
         for effect in effects {
             // Lottie playback is drawn by the compositor from the runtime's
             // media clock; it has no audio/video backend track.
-            if is_lottie(player, effect_object(effect)) {
+            if !matches!(
+                effect,
+                Effect::Media {
+                    op: MediaOp::Stop,
+                    ..
+                }
+            ) && is_lottie(player, effect_object(effect))
+            {
+                if let Effect::Media {
+                    object,
+                    op: MediaOp::Play,
+                } = effect
+                {
+                    self.begin_play(object);
+                }
                 continue;
             }
             match effect {
                 Effect::Media { object, op } => match op {
-                    MediaOp::Play => self.play(player, object, source, &mut followups),
+                    MediaOp::Play => {
+                        let mut inputs = Vec::new();
+                        self.play(player, object, source, &mut inputs);
+                        followups.extend(self.signals(inputs));
+                    }
                     MediaOp::Pause => {
                         // The runtime re-sends Play on resume. A held failure prompt goes:
                         // a tap on it while the runtime thinks the object is paused would
@@ -460,15 +594,7 @@ impl MediaDriver {
                         self.issues.remove(object);
                         self.backend.pause(object);
                     }
-                    MediaOp::Stop => {
-                        self.pending.retain(|p| p.object != *object);
-                        self.issues.remove(object);
-                        self.live.remove(object);
-                        self.pending_seeks.remove(object);
-                        #[cfg(not(target_arch = "wasm32"))]
-                        self.simulated_videos.remove(object);
-                        self.backend.stop(object);
-                    }
+                    MediaOp::Stop => self.stop_track(object),
                 },
                 Effect::MediaSeek { object, ms } => {
                     #[cfg(not(target_arch = "wasm32"))]
@@ -516,9 +642,17 @@ impl MediaDriver {
                         .set_object_volume(object, if *muted { 0.0 } else { obj_volume });
                 }
                 Effect::SlideEntered { .. } => {
+                    self.plays.retain(|id, _| id == BACKGROUND_AUDIO_ID);
+                    self.pending_seeks.retain(|id, _| id == BACKGROUND_AUDIO_ID);
+                    self.base_positions.clear();
                     self.muted_videos.clear();
                 }
                 Effect::LightboxOpened { .. } | Effect::LightboxClosed { .. } => {
+                    if matches!(effect, Effect::LightboxOpened { .. }) {
+                        self.save_base_positions(player);
+                    } else {
+                        self.pending_seeks.extend(self.base_positions.drain());
+                    }
                     self.muted_videos = player.state().muted_videos.iter().cloned().collect();
                 }
                 Effect::Exit | Effect::Restarted => self.stop_all(),
@@ -535,6 +669,7 @@ impl MediaDriver {
         source: Option<&dyn MediaSource>,
         followups: &mut Vec<Input>,
     ) {
+        self.begin_play(object);
         // A new play replaces an earlier failure; if it fails again it is reported again.
         // Drop a load-failed track so backends rebuild the element instead of reusing an
         // errored element, while keeping autoplay-blocked tracks reusable inside a gesture.
@@ -568,9 +703,7 @@ impl MediaDriver {
         if kind == MediaKind::Video && video_has_cues(player, object) {
             self.pending.retain(|p| p.object != object);
             self.live.insert(object.to_owned());
-            if let Some(ms) = self.pending_seeks.remove(object) {
-                self.simulated_videos.insert(object.to_owned(), ms);
-            }
+            let pending_position = self.pending_seeks.get(object).copied();
             // Start the real backend in parallel; the fallback clock drives
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
@@ -590,7 +723,9 @@ impl MediaDriver {
                 }
             }
             if !self.backend.is_video_decoding(object) {
-                self.simulated_videos.entry(object.to_owned()).or_insert(0);
+                self.simulated_videos
+                    .entry(object.to_owned())
+                    .or_insert(pending_position.unwrap_or(0));
             }
             return;
         }
@@ -699,7 +834,7 @@ impl MediaDriver {
     /// Collect finished media and start plays whose bytes have arrived.
     ///
     /// Returns [`Input::MediaEnded`] for every finished or missing media object.
-    pub fn poll(&mut self, source: Option<&dyn MediaSource>) -> Vec<Input> {
+    pub fn poll(&mut self, source: Option<&dyn MediaSource>) -> Vec<MediaSignal> {
         let mut inputs: Vec<Input> = self
             .backend
             .take_ended()
@@ -749,9 +884,11 @@ impl MediaDriver {
             }
         }
         for (object, failure) in self.backend.take_failures() {
-            self.report_failure(&object, failure, &mut inputs);
+            if self.plays.contains_key(&object) {
+                self.report_failure(&object, failure, &mut inputs);
+            }
         }
-        inputs
+        self.signals(inputs)
     }
 
     /// Report each playing media object's current position as a runtime input.

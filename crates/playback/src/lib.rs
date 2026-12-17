@@ -1435,6 +1435,8 @@ impl MediaBackend for NullBackend {
 
     fn play(&mut self, object: &str, src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {
         if let Ok(mut inner) = self.inner.lock() {
+            inner.ended.retain(|id| id != object);
+            inner.failures.retain(|(id, _)| id != object);
             let rate = track_rate(object, inner.rate);
             inner.play_rates.push((object.to_owned(), rate));
             if inner.paused.remove(object) {
@@ -1458,6 +1460,8 @@ impl MediaBackend for NullBackend {
 
     fn stop(&mut self, object: &str) {
         if let Ok(mut inner) = self.inner.lock() {
+            inner.ended.retain(|id| id != object);
+            inner.failures.retain(|(id, _)| id != object);
             inner.playing.remove(object);
             inner.paused.remove(object);
             inner.positions.remove(object);
@@ -1467,6 +1471,8 @@ impl MediaBackend for NullBackend {
 
     fn stop_all(&mut self) {
         if let Ok(mut inner) = self.inner.lock() {
+            inner.ended.clear();
+            inner.failures.clear();
             inner.playing.clear();
             inner.paused.clear();
             inner.positions.clear();
@@ -2028,6 +2034,7 @@ impl RodioBackend {
 #[cfg(not(target_arch = "wasm32"))]
 impl MediaBackend for RodioBackend {
     fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>) {
+        self.ended.retain(|id| id != object);
         if kind == MediaKind::Video {
             // Returns true immediately (worker owns decoding); UI never blocks.
             if self.start_video(object, src, bytes) {
@@ -2133,6 +2140,7 @@ impl MediaBackend for RodioBackend {
     }
 
     fn stop(&mut self, object: &str) {
+        self.ended.retain(|id| id != object);
         self.pending.remove(object);
         if let Some(track) = self.tracks.remove(object) {
             track.sink.stop();
@@ -3214,7 +3222,10 @@ impl MediaBackend for WebBackend {
         if track.element.ended() {
             return None;
         }
-        let seconds = track.element.current_time();
+        let seconds = track
+            .pending_seek_secs
+            .get()
+            .unwrap_or_else(|| track.element.current_time());
         if !seconds.is_finite() || seconds < 0.0 {
             return None;
         }

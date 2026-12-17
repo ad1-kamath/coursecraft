@@ -1542,7 +1542,8 @@ fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
 
     // When backend reports ended, looping audio restarts at 0 without firing OnMediaEnds.
     state.borrow_mut().ended.push("aud1".into());
-    for input in driver.poll(Some(&DummyMediaSource)) {
+    for signal in driver.poll(Some(&DummyMediaSource)) {
+        let input = driver.current_input(signal).expect("current audio");
         let effects = player.handle(&input);
         let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
     }

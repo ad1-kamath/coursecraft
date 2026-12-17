@@ -97,7 +97,7 @@ fn m89_held_missing_bytes_are_a_failure_not_an_end_and_retry_plays_them() {
     let followups = driver.apply(&player, &effects, Some(&source));
     assert_eq!(ended(&followups), 0, "a failed load is not an end");
     assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(plays(&backend), 0);
 
     // The file is there on the second try: Retry starts it and clears the issue.
@@ -137,7 +137,7 @@ fn m89_blocked_autoplay_waits_for_a_tap_and_a_real_end_still_ends() {
 
     // The browser refuses to autoplay: no end, a tap-to-play issue.
     backend.mark_failed("aud1", MediaFailure::AutoplayBlocked);
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(
         driver.issue(),
         Some(("aud1", MediaFailure::AutoplayBlocked))
@@ -155,7 +155,7 @@ fn m89_blocked_autoplay_waits_for_a_tap_and_a_real_end_still_ends() {
 
     // It plays to the end: that, and only that, is "ended".
     backend.mark_ended("aud1");
-    assert_eq!(ended(&driver.poll(Some(&source))), 1);
+    assert_eq!(driver.poll(Some(&source)).len(), 1);
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn m89_load_failure_from_the_backend_is_kept_apart_and_stop_clears_it() {
     let _ = driver.apply(&player, &effects, Some(&source));
 
     backend.mark_failed("aud1", MediaFailure::LoadFailed);
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
 
     // Retry drops the broken track and plays again.
@@ -183,7 +183,7 @@ fn m89_load_failure_from_the_backend_is_kept_apart_and_stop_clears_it() {
     let mut plain = MediaDriver::new().with_backend(Box::new(backend.clone()));
     let _ = plain.apply(&player, &effects, Some(&source));
     backend.mark_failed("aud1", MediaFailure::AutoplayBlocked);
-    assert_eq!(ended(&plain.poll(Some(&source))), 1);
+    assert_eq!(plain.poll(Some(&source)).len(), 1);
     assert!(plain.issue().is_none());
 }
 
@@ -488,7 +488,7 @@ fn m90_t2_media_driver_streams_via_play_url_and_keeps_m89_states() {
         .borrow_mut()
         .failures
         .push(("aud1".to_owned(), MediaFailure::LoadFailed));
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
     assert_eq!(ended(&driver.retry(&player, "aud1", Some(&source))), 0);
     assert!(driver.issue().is_none());
@@ -504,7 +504,7 @@ fn m90_t2_media_driver_streams_via_play_url_and_keeps_m89_states() {
         .borrow_mut()
         .failures
         .push(("aud1".to_owned(), MediaFailure::AutoplayBlocked));
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(
         driver.issue(),
         Some(("aud1", MediaFailure::AutoplayBlocked))
@@ -520,7 +520,7 @@ fn m90_t2_media_driver_streams_via_play_url_and_keeps_m89_states() {
         state.ended.push("aud1".to_owned());
         state.ended.push("vid1".to_owned());
     }
-    assert_eq!(ended(&driver.poll(Some(&source))), 2);
+    assert_eq!(driver.poll(Some(&source)).len(), 2);
     assert_eq!(source.get_calls.get(), 0);
 }
 
@@ -549,7 +549,7 @@ fn m90_t2_fresh_play_after_load_failed_stops_errored_track_but_not_autoplay_bloc
         .borrow_mut()
         .failures
         .push(("aud1".to_owned(), MediaFailure::LoadFailed));
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
     let replayed = driver.apply(&player, std::slice::from_ref(&fresh_play), Some(&source));
     assert_eq!(ended(&replayed), 0);
@@ -576,7 +576,7 @@ fn m90_t2_fresh_play_after_load_failed_stops_errored_track_but_not_autoplay_bloc
         .borrow_mut()
         .failures
         .push(("aud1".to_owned(), MediaFailure::AutoplayBlocked));
-    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert!(driver.poll(Some(&source)).is_empty());
     assert_eq!(
         driver.issue(),
         Some(("aud1", MediaFailure::AutoplayBlocked))

@@ -2997,7 +2997,8 @@ mod media_driver {
 
         // Slide 1's audio ends, the trigger jumps to slide 2 whose `audio1` autoplays.
         backend.mark_ended("audio1");
-        for input in driver.poll(Some(&AlwaysReady)) {
+        for signal in driver.poll(Some(&AlwaysReady)) {
+            let input = driver.current_input(signal).expect("current audio");
             let effects = player.handle(&input);
             driver.apply(&player, &effects, Some(&AlwaysReady));
         }
@@ -14484,7 +14485,8 @@ fn m91_t2_media_driver_looping_audio_restarts_and_fades_each_cycle() {
     assert!((state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4);
 
     state.borrow_mut().ended.push("aud1".into());
-    for input in driver.poll(Some(&ReadyBytes)) {
+    for signal in driver.poll(Some(&ReadyBytes)) {
+        let input = driver.current_input(signal).expect("current audio");
         let fx = player.handle(&input);
         let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
     }

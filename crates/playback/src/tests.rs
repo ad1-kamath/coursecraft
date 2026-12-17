@@ -6,6 +6,26 @@ use crate::{
 };
 
 #[test]
+fn m100_s16d_replay_discards_only_its_own_queued_reports() {
+    let mut backend = NullBackend::new();
+    for id in ["v", "w"] {
+        backend.mark_ended(id);
+        backend.mark_failed(id, crate::MediaFailure::LoadFailed);
+    }
+    backend.play(
+        "v",
+        "v.wav",
+        crate::MediaKind::Audio,
+        std::sync::Arc::from([]),
+    );
+    assert_eq!(backend.take_ended(), ["w"]);
+    assert_eq!(
+        backend.take_failures(),
+        [("w".into(), crate::MediaFailure::LoadFailed)]
+    );
+}
+
+#[test]
 fn null_backend_state_machine() {
     let mut backend = NullBackend::new();
     let bytes: Arc<[u8]> = tiny_wav_bytes().into();
