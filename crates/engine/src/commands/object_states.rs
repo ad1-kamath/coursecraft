@@ -1378,15 +1378,20 @@ pub(super) fn object_set_paragraph_starts(s: &mut Session, p: &Json) -> Result<J
     if has_list {
         let starts: Option<Vec<u32>> = opt(C, p, "starts_ms")?;
         check_paragraph_start_limit(C, starts.as_deref())?;
-        anim.paragraph_starts_ms = starts;
+        anim.paragraph_starts_ms = starts.filter(|starts| !starts.is_empty());
     } else {
         let count = object
             .kind
             .paragraph_animation_text()
             .map_or(1, |text| coursecraft_course::bullet_paragraph_count(&text));
-        let mut starts = anim.paragraph_starts_ms.clone().unwrap_or_else(|| {
-            coursecraft_course::even_paragraph_starts_ms(count, anim.duration_ms)
-        });
+        let mut starts = anim
+            .paragraph_starts_ms
+            .as_ref()
+            .filter(|starts| !starts.is_empty())
+            .cloned()
+            .unwrap_or_else(|| {
+                coursecraft_course::even_paragraph_starts_ms(count, anim.duration_ms)
+            });
         check_paragraph_start_limit(C, Some(&starts))?;
         if starts.len() < count {
             let missing: Vec<_> = (starts.len()..count)

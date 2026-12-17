@@ -257,6 +257,9 @@ fn entrance_finish_ms(
         return start.saturating_add(anim.duration_ms);
     };
     let end = obj.timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
+    if start > end {
+        return start.saturating_add(anim.duration_ms);
+    }
     paragraph_start_ms(anim, starts, count.saturating_sub(1), start, end)
         .saturating_add(anim.duration_ms)
         .min(end)
@@ -3676,17 +3679,19 @@ fn clock_next_wake(
             let finish = start.saturating_add(ent.duration_ms);
             if let (Some(starts), Some(object)) = (ent.custom_paragraph_starts(), object) {
                 let end = timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
-                let count = player.animated_paragraph_count(object);
-                for index in 0..count {
-                    let start = paragraph_start_ms(ent, starts, index, timing.start_ms, end);
-                    let finish = start.saturating_add(ent.duration_ms).min(end);
-                    if clock.ms < start {
-                        best = best.min(start - clock.ms);
-                    } else if clock.ms < finish {
-                        if !player.reduced_motion() {
-                            return Some(0);
+                if end > timing.start_ms {
+                    let count = player.animated_paragraph_count(object);
+                    for index in 0..count {
+                        let start = paragraph_start_ms(ent, starts, index, timing.start_ms, end);
+                        let finish = start.saturating_add(ent.duration_ms).min(end);
+                        if clock.ms < start {
+                            best = best.min(start - clock.ms);
+                        } else if clock.ms < finish {
+                            if !player.reduced_motion() {
+                                return Some(0);
+                            }
+                            best = best.min(finish - clock.ms);
                         }
-                        best = best.min(finish - clock.ms);
                     }
                 }
             } else if clock.ms >= start && clock.ms < finish {

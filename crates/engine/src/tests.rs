@@ -4254,6 +4254,88 @@ fn m100_50_set_paragraph_starts_and_text_edit_alignment_undo() {
 }
 
 #[test]
+fn m100_50_empty_paragraph_starts_preserves_even_spacing_on_patch_and_text_edit() {
+    let course = coursecraft_course::Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 800, "h": 600},
+            "scenes": [{"id": "scene1", "title": "Scene 1", "slides": [{
+                "id": "slide1", "title": "Slide 1", "duration_ms": 5000,
+                "objects": [{
+                    "id": "bullets", "kind": {"type": "text", "text": "A\nB\nC"},
+                    "frame": {"x": 10, "y": 10, "w": 200, "h": 100},
+                    "entrance": {
+                        "effect": {"type": "fade"},
+                        "sequence": "by_paragraph",
+                        "duration_ms": 600,
+                        "paragraph_starts_ms": []
+                    }
+                }]
+            }]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut session = Session::new(course);
+    let starts = |session: &Session| {
+        session
+            .course
+            .slide("slide1")
+            .unwrap()
+            .object("bullets")
+            .unwrap()
+            .0
+            .entrance
+            .as_ref()
+            .unwrap()
+            .paragraph_starts_ms
+            .clone()
+    };
+    assert_eq!(starts(&session), Some(vec![]));
+
+    // Editing text on an object loaded with empty `paragraph_starts_ms: []` must keep even spacing
+    // instead of converting it into simultaneous [0, 0, 0, 0] custom starts.
+    ok(
+        &mut session,
+        "text.set",
+        json!({"slide": "slide1", "object": "bullets", "text": "A\nB\nC\nD"}),
+    );
+    assert_eq!(starts(&session), Some(vec![]));
+    ok(&mut session, "edit.undo", json!({}));
+
+    // Patching one bullet on an object loaded with empty `paragraph_starts_ms: []` must seed from
+    // even spacing [0, 200, 400] rather than zeros [0, 500, 0].
+    ok(
+        &mut session,
+        "object.set_paragraph_starts",
+        json!({"slide": "slide1", "object": "bullets", "index": 1, "start_ms": 500}),
+    );
+    assert_eq!(starts(&session), Some(vec![0, 500, 400]));
+
+    // Passing `starts_ms: []` resets to even spacing cleanly (`None`), preserves even spacing on
+    // text edits, and seeds from even spacing on subsequent patches.
+    ok(
+        &mut session,
+        "object.set_paragraph_starts",
+        json!({"slide": "slide1", "object": "bullets", "starts_ms": []}),
+    );
+    assert_eq!(starts(&session), None);
+    ok(
+        &mut session,
+        "text.set",
+        json!({"slide": "slide1", "object": "bullets", "text": "A\nB\nC\nD"}),
+    );
+    assert_eq!(starts(&session), None);
+    ok(&mut session, "edit.undo", json!({}));
+    ok(
+        &mut session,
+        "object.set_paragraph_starts",
+        json!({"slide": "slide1", "object": "bullets", "index": 1, "start_ms": 500}),
+    );
+    assert_eq!(starts(&session), Some(vec![0, 500, 400]));
+}
+
+#[test]
 fn motion_path_lifecycle_and_triggers() {
     let mut s = Session::blank("Test");
     let obj_id = s

@@ -472,7 +472,9 @@ pub(super) fn align_object_paragraph_starts(
     old_plain: &str,
 ) {
     if let Some(anim) = &mut object.entrance
+        && anim.sequence == coursecraft_course::Sequence::ByParagraph
         && let Some(starts) = &mut anim.paragraph_starts_ms
+        && !starts.is_empty()
         && let Some(new_plain) = object.kind.paragraph_animation_text()
         && old_plain != new_plain
     {

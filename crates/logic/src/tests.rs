@@ -135,6 +135,73 @@ fn m100_50_bullet_starts_playback_seek_reduced_motion_and_clamping() {
     );
 }
 
+#[test]
+fn m100_50_late_object_does_not_fire_animation_completes() {
+    let mut course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 800, "h": 600},
+            "player": {"show_seekbar": false},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "duration_ms": 2000,
+                "objects": [{
+                    "id": "late", "kind": {"type": "text", "text": "A\nB"},
+                    "frame": {"x": 0, "y": 0, "w": 200, "h": 100},
+                    "timing": {"start_ms": 2500},
+                    "entrance": {
+                        "effect": {"type": "fade"},
+                        "duration_ms": 200,
+                        "sequence": "by_paragraph",
+                        "paragraph_starts_ms": [0, 300]
+                    }
+                }]
+            }]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    course.variables.push(VariableDef {
+        name: "completed".into(),
+        value: Value::Number(0.0),
+    });
+    course.slide_mut("slide").unwrap().triggers.push(Trigger {
+        when: Event::AnimationCompletes {
+            object: "late".into(),
+            path: None,
+        },
+        action: Action::SetVariable {
+            variable: "completed".into(),
+            op: VarOp::Add,
+            value: Some(Value::Number(1.0).into()),
+        },
+        condition: None,
+        disabled: false,
+    });
+
+    // Valid playable course: object starts past timeline end and must never fire AnimationCompletes.
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    assert_eq!(player.next_wake_ms(), Some(2000));
+    player.handle(&Input::Tick { ms: 2000 });
+    assert_eq!(player.value("completed"), Some(Value::Number(0.0)));
+
+    // Unvalidated inverted window (end_ms < start_ms) must not clamp downward or fire early at end_ms.
+    let mut inverted = course.clone();
+    let late = &mut inverted.slide_mut("slide").unwrap().objects[0];
+    late.timing.start_ms = 1500;
+    late.timing.end_ms = Some(800);
+    assert_eq!(
+        crate::entrance_finish_ms(late, late.entrance.as_ref().unwrap(), 2000, 2),
+        1700
+    );
+    let mut player = Player::new_unvalidated(&inverted);
+    player.handle(&Input::Start);
+    player.handle(&Input::Tick { ms: 900 });
+    assert_eq!(player.value("completed"), Some(Value::Number(0.0)));
+    // Once past end_ms (800), next wake is the object's start_ms (1500), never 0 from clamped starts.
+    assert_eq!(player.next_wake_ms(), Some(600));
+}
+
 fn course() -> Course {
     Course::from_json(HELLO).unwrap()
 }
