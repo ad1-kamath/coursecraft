@@ -209,6 +209,7 @@ fn blank_master(id: &str, title: String, parent: Option<String>, objects: Vec<Ob
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,

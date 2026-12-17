@@ -53,7 +53,33 @@ fn check_cursor(cx: &mut Ctx<'_>, slide: &Slide) {
     });
 }
 
+fn check_hidden_placeholders(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    const MAX_HIDDEN_PLACEHOLDERS: usize = 256;
+    if slide.hidden_placeholders.len() > MAX_HIDDEN_PLACEHOLDERS {
+        cx.err_at(
+            "hidden_placeholders",
+            "at most 256 placeholders may be hidden",
+        );
+    } else if !slide.hidden_placeholders.is_empty() {
+        let mut seen = BTreeSet::new();
+        let available = (!cx.skip_warnings).then(|| course.all_slide_placeholders(slide));
+        for id in &slide.hidden_placeholders {
+            if id.len() > 128 || id.trim().is_empty() || !seen.insert(id) {
+                cx.err_at(
+                    "hidden_placeholders",
+                    "expected unique nonblank ids of at most 128 bytes",
+                );
+            } else if let Some(ref placeholders) = available
+                && !placeholders.iter().any(|ph| ph.id == *id)
+            {
+                cx.warn_at("hidden_placeholders", format!("unknown placeholder {id:?}"));
+            }
+        }
+    }
+}
+
 pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    check_hidden_placeholders(course, cx, slide);
     if slide.preserve {
         cx.err_at(
             "preserve",
@@ -676,6 +702,12 @@ fn check_master_disallowed_fields(cx: &mut Ctx<'_>, master: &Slide) {
 }
 
 pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
+    if !master.hidden_placeholders.is_empty() {
+        cx.err_at(
+            "hidden_placeholders",
+            "only play slides can hide placeholders",
+        );
+    }
     check_master_disallowed_fields(cx, master);
     if cx.should_stop() {
         return;
@@ -1302,6 +1334,12 @@ fn check_slide_draggable_objects(cx: &mut Ctx<'_>, slide: &Slide) {
 /// `incorrect` and `try_again` (each at most once), and nothing else on the slide. Each
 /// layer then gets the ordinary slide checks, as a layer of any slide would.
 pub(super) fn check_feedback_layouts(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    if !slide.hidden_placeholders.is_empty() {
+        cx.err_at(
+            "hidden_placeholders",
+            "only play slides can hide placeholders",
+        );
+    }
     let name = crate::FEEDBACK_LAYOUTS_ID;
     if slide.id != name {
         cx.err(format!(

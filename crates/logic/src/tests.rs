@@ -13549,6 +13549,7 @@ fn gb_03_course() -> Course {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -14019,6 +14020,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -14410,6 +14412,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,

@@ -296,6 +296,7 @@ struct SlideSummary {
     title: String,
     is_question: bool,
     has_master: bool,
+    has_hidden_placeholders: bool,
     /// This slide is its scene's effective start slide.
     is_start: bool,
     /// This slide is the course's effective start slide.
@@ -528,6 +529,7 @@ impl NavigatorIndex {
                             id: slide.id.clone(),
                             title: slide.title.clone(),
                             is_question: slide.question.is_some(),
+                            has_hidden_placeholders: !slide.hidden_placeholders.is_empty(),
                             has_master: slide
                                 .master
                                 .as_deref()
@@ -2374,6 +2376,7 @@ pub(crate) struct SlideMenuInput<'a> {
     pub(crate) can_paste: bool,
     pub(crate) has_question: bool,
     pub(crate) has_master: bool,
+    pub(crate) has_hidden_placeholders: bool,
     pub(crate) is_start: bool,
     pub(crate) scenes: &'a [(String, String)],
     pub(crate) banks: &'a [(String, String)],
@@ -2469,6 +2472,13 @@ fn show_slide_menu_items(
         *action_to_run = Some((
             "slide.reset_to_master",
             serde_json::json!({ "slide": slide_id }),
+        ));
+        ui.close();
+    }
+    if input.has_hidden_placeholders && ui.button(crate::tl!("Restore placeholders")).clicked() {
+        *action_to_run = Some((
+            "slide.restore_placeholders",
+            serde_json::json!({"slide":slide_id}),
         ));
         ui.close();
     }
@@ -2877,6 +2887,7 @@ pub(crate) fn show_slide_context_menu_for_id(
         can_paste,
         has_question,
         has_master,
+        has_hidden_placeholders: !slide.hidden_placeholders.is_empty(),
         is_start,
         scenes: &scenes,
         banks: &banks,
@@ -3436,6 +3447,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 can_paste,
                 has_question: slide.is_question,
                 has_master: slide.has_master,
+                has_hidden_placeholders: slide.has_hidden_placeholders,
                 is_start: slide.is_start,
                 scenes: &nav.scene_menu,
                 banks: &nav.bank_menu,

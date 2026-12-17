@@ -130,6 +130,7 @@ fn make_empty_slide(id: &str, title: &str) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -256,6 +257,12 @@ fn make_table_obj(id: &str) -> Object {
 /// layouts to exist.
 fn fixture_for(id: &str) -> Session {
     let mut s = fixture_session();
+    if id == "slide.restore_placeholders" {
+        s.course.scenes[0].slides[0]
+            .hidden_placeholders
+            .push("ph_text".into());
+        s = Session::new(s.course.clone());
+    }
     if id == "object.set_paragraph_starts" {
         s.execute(
             "object.set_animation",
@@ -1442,6 +1449,11 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             "slide.fill_placeholder",
             json!({ "slide": "slide1", "placeholder": "ph_text" }),
         ),
+        (
+            "slide.hide_placeholder",
+            json!({"slide":"slide1","placeholder":"ph_text"}),
+        ),
+        ("slide.restore_placeholders", json!({"slide":"slide1"})),
         ("bank.create", json!({ "title": "Bank 2" })),
         (
             "bank.update",
@@ -2225,6 +2237,163 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "query": "Hello", "replacement": "Hi" }),
         ),
     ]
+}
+
+fn placeholder_session() -> Session {
+    let mut course = Session::blank("Placeholders").course;
+    let mut a = make_empty_slide("a", "Layout A");
+    let title: Object = serde_json::from_value(json!({"id":"title","placeholder":"title","kind":{"type":"text","text":""},"frame":{"x":20,"y":20,"w":400,"h":80}})).unwrap();
+    a.objects.push(title);
+    let mut b = a.clone();
+    b.id = "b".into();
+    b.objects.push(serde_json::from_value(json!({"id":"picture","placeholder":"picture","kind":{"type":"image","src":"","alt":""},"frame":{"x":20,"y":120,"w":400,"h":300}})).unwrap());
+    course.masters = vec![a, b];
+    let mut first = make_empty_slide("slide1", "First");
+    first.master = Some("a".into());
+    let mut second = first.clone();
+    second.id = "slide2".into();
+    course.scenes[0].slides = vec![first, second];
+    Session::new(course)
+}
+
+#[test]
+fn m100_s15c_hide_restore_reset_and_single_undo() {
+    let mut s = placeholder_session();
+    let params = json!({"slide":"slide1","placeholder":"title"});
+    let visible = |s: &Session, id: &str| {
+        !s.course
+            .slide_placeholders(s.course.play_slide(id).unwrap())
+            .is_empty()
+    };
+    s.execute("slide.hide_placeholder", &params).unwrap();
+    assert!(!visible(&s, "slide1") && visible(&s, "slide2"));
+    assert!(s.execute("slide.fill_placeholder", &params).is_err());
+    assert_eq!(
+        s.execute("slide.hide_placeholder", &params).unwrap(),
+        json!({"hidden":false})
+    );
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(visible(&s, "slide1"));
+    s.execute("slide.hide_placeholder", &params).unwrap();
+    for cmd in ["slide.restore_placeholders", "slide.reset_to_master"] {
+        s.execute(cmd, &json!({"slide":"slide1"})).unwrap();
+        assert!(visible(&s, "slide1"));
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(!visible(&s, "slide1"));
+    }
+}
+
+#[test]
+fn m100_s15c_apply_layout_duplicate_and_paste_preserve_removed_ids() {
+    let mut s = placeholder_session();
+    s.execute(
+        "slide.hide_placeholder",
+        &json!({"slide":"slide1","placeholder":"title"}),
+    )
+    .unwrap();
+    s.execute(
+        "slide.set_master",
+        &json!({"slides":["slide1"],"master":"b"}),
+    )
+    .unwrap();
+    let source = s.course.play_slide("slide1").unwrap().clone();
+    assert_eq!(
+        s.course
+            .slide_placeholders(&source)
+            .iter()
+            .map(|o| o.id.as_str())
+            .collect::<Vec<_>>(),
+        ["picture"]
+    );
+    for (cmd, params) in [
+        ("slide.duplicate", json!({"slide":"slide1"})),
+        ("slide.paste", json!({"slide":source,"scene":"scene1"})),
+    ] {
+        let result = s.execute(cmd, &params).unwrap();
+        assert_eq!(
+            s.course
+                .play_slide(result["id"].as_str().unwrap())
+                .unwrap()
+                .hidden_placeholders,
+            ["title"]
+        );
+    }
+}
+
+#[test]
+fn m100_s15c_selective_restore_and_master_cleanup() {
+    let mut s = placeholder_session();
+    s.execute(
+        "slide.set_master",
+        &json!({"slides":["slide1"],"master":"b"}),
+    )
+    .unwrap();
+    for id in ["title", "picture"] {
+        s.execute(
+            "slide.hide_placeholder",
+            &json!({"slide":"slide1","placeholder":id}),
+        )
+        .unwrap();
+    }
+    let source = s.course.play_slide("slide1").unwrap().clone();
+    let params = json!({"slide":"slide1","placeholder":"picture"});
+    assert_eq!(
+        s.execute("slide.restore_placeholders", &params).unwrap(),
+        json!({"restored":1})
+    );
+    assert_eq!(
+        s.execute("slide.restore_placeholders", &params).unwrap(),
+        json!({"restored":0})
+    );
+    assert_eq!(
+        s.course.play_slide("slide1").unwrap().hidden_placeholders,
+        ["title"]
+    );
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(
+        s.course.play_slide("slide1").unwrap().hidden_placeholders,
+        source.hidden_placeholders
+    );
+    s.execute(
+        "slide.set_master",
+        &json!({"slides":["slide1"],"master":"a"}),
+    )
+    .unwrap();
+    assert_eq!(
+        s.course.play_slide("slide1").unwrap().hidden_placeholders,
+        ["title"]
+    );
+    s.execute("master.delete", &json!({"master":"a"})).unwrap();
+    assert!(
+        s.course
+            .play_slide("slide1")
+            .unwrap()
+            .hidden_placeholders
+            .is_empty()
+    );
+
+    let mut target = Session::blank("Destination");
+    let result = target
+        .execute("slide.paste", &json!({"slide":source,"scene":"scene1"}))
+        .unwrap();
+    assert!(
+        target
+            .course
+            .play_slide(result["id"].as_str().unwrap())
+            .unwrap()
+            .hidden_placeholders
+            .is_empty()
+    );
+}
+
+#[test]
+fn m100_s15c_cli_and_mcp_expose_placeholder_commands() {
+    let guide = include_str!("../../../docs/cli.md");
+    for id in ["slide.hide_placeholder", "slide.restore_placeholders"] {
+        assert!(registry().iter().any(|cmd| cmd.id == id));
+        assert!(guide.lines().any(|line| line.starts_with(id)));
+        assert!(command_cases().iter().any(|(name, _)| *name == id));
+    }
 }
 
 #[test]

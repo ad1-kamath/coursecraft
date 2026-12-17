@@ -127,9 +127,17 @@ Pressing `Shift+F10` opens the canvas context menu (anchored at the selected obj
 | Edit States… | `ui:states` | ✅ (M29) |
 | Format Shape / Picture… | `ui:inspector.format` | ✅ |
 
+### Unfilled placeholder
+
+Unfilled placeholders are never shown to learners, so removing them is optional.
+Click inside to fill one, or click its border to select it and press Delete or Backspace.
+Right-click anywhere on the placeholder and choose **Delete**, or open the selected
+placeholder's menu with Shift+F10 or the Menu key. Only the current slide changes.
+
 ### Empty canvas
 
 Paste ✅ · Paste Special… ✅ · Insert Picture… (places at the right-clicked point) ✅ · Save Slide as Picture ▸ (`1×`, `2×`, `4×`) ✅ · Select all ✅.
+**Restore placeholders** appears on the base canvas only when the slide has removed placeholders. It restores them together in one undo step.
 
 ### Timeline row
 
@@ -148,6 +156,7 @@ Accessibility… ✅.
 
 New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to Scene ▸, Save as template, Save Slide as Picture ▸ (`1×`, `2×`, `4×`), Preview ▸
 ✅.
+**Restore placeholders** appears beside **Reset slide** only on slides with removed placeholders.
 
 ## Dialogs
 

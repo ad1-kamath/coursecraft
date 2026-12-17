@@ -1553,6 +1553,7 @@ pub(super) fn draw_placeholder_hints(
     painter: &Painter,
     t: &SlideTransform,
     ui: &Ui,
+    hovered_border: Option<&str>,
 ) {
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         return;
@@ -1567,7 +1568,32 @@ pub(super) fn draw_placeholder_hints(
         if !rect.is_finite() || !rect.is_positive() {
             return;
         }
-        draw_dashed_rect(painter, rect, stroke);
+        if !editor.ui.master_view
+            && editor.ui.selected_placeholder.as_deref() == Some(object.id.as_str())
+        {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(2.0, p.accent),
+                egui::StrokeKind::Inside,
+            );
+            for corner in [
+                rect.left_top(),
+                rect.right_top(),
+                rect.left_bottom(),
+                rect.right_bottom(),
+            ] {
+                painter.rect_filled(
+                    Rect::from_center_size(corner, egui::Vec2::splat(5.0)),
+                    0.0,
+                    p.accent,
+                );
+            }
+        } else if hovered_border == Some(object.id.as_str()) {
+            draw_dashed_rect(painter, rect, Stroke::new(2.0, p.accent));
+        } else {
+            draw_dashed_rect(painter, rect, stroke);
+        }
         let clip = painter.clip_rect().intersect(rect);
         if !clip.is_positive() {
             return;

@@ -4229,11 +4229,46 @@ impl Editor {
         self.selection.ids()
     }
 
+    fn reconcile_placeholder_selection(&mut self) {
+        let Some(id) = self.ui.selected_placeholder.as_ref() else {
+            self.ui.context_placeholder = None;
+            return;
+        };
+        let course = &self.session.course;
+        if self.selection.object.is_some()
+            || self.selection.layer.is_some()
+            || self.ui.master_view
+            || self.ui.placeholder_slide.as_ref() != Some(&self.selection.slide)
+            || !course
+                .play_slide(&self.selection.slide)
+                .is_some_and(|slide| {
+                    slide.object(id).is_none()
+                        && !course.question_claimed_placeholder_ids(slide).contains(id)
+                        && course
+                            .slide_placeholders(slide)
+                            .iter()
+                            .any(|o| &o.id == id && !o.editor_hidden)
+                })
+        {
+            self.ui.selected_placeholder = None;
+            self.ui.context_placeholder = None;
+        }
+    }
+
     /// Delete every selected object as one undo step.
     ///
     /// In point-edit mode, Delete removes the selected point instead, refusing
     /// to leave a path with fewer than two.
     pub fn delete_selection(&mut self) {
+        self.reconcile_placeholder_selection();
+        if let Some(ph) = self.ui.selected_placeholder.take() {
+            self.ui.context_placeholder = None;
+            self.run(
+                "slide.hide_placeholder",
+                serde_json::json!({"slide": self.selection.slide, "placeholder":ph}),
+            );
+            return;
+        }
         if let Some(session) = self.editing_custom_state().cloned() {
             if let Some(extra_id) = session.selected_extra
                 && self
@@ -5251,6 +5286,7 @@ impl Editor {
         let mut requests = Vec::new();
         triggers::handle_focused_keys(self, ui);
         layers::handle_focused_keys(self, ui);
+        self.reconcile_placeholder_selection();
         self.handle_shortcuts(ui, &mut requests);
 
         // The layer eyes follow the slide even while the Slide Layers panel is closed, so a

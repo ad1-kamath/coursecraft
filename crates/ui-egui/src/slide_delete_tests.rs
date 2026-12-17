@@ -12,6 +12,7 @@ fn course_with_slides(count: usize) -> Course {
         course.scenes[0].slides.push(Slide {
             hide_from_menu: false,
             hide_master_graphics: false,
+            hidden_placeholders: Vec::new(),
             preserve: false,
             cursor: None,
             title_from_slide: None,
@@ -144,6 +145,7 @@ fn multi_scene_course(counts: &[usize]) -> Course {
             slides.push(Slide {
                 hide_from_menu: false,
                 hide_master_graphics: false,
+                hidden_placeholders: Vec::new(),
                 preserve: false,
                 cursor: None,
                 title_from_slide: None,

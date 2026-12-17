@@ -68,6 +68,98 @@ fn slide_point(h: &TestHarness, x: f32, y: f32) -> egui::Pos2 {
 }
 
 #[test]
+fn m100_s15c_right_click_delete_and_restore_on_canvas() {
+    let mut h = harness();
+    h.right_click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    assert_eq!(h.editor.ui.context_placeholder.as_deref(), Some("ph_text"));
+    let delete = h.find_text_last("Delete").expect("placeholder menu");
+    h.click_at(delete);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.scenes[0].slides[0].hidden_placeholders,
+        ["ph_text"]
+    );
+    // Stay clear of the empty slide's central quick-insert buttons.
+    h.right_click_at(slide_point(&h, 1100.0, 390.0));
+    h.idle_frame();
+    assert_eq!(h.editor.ui.context_placeholder, None);
+    let restore = h
+        .find_text("Restore placeholders")
+        .expect("background menu");
+    h.click_at(restore);
+    h.idle_frame();
+    assert!(
+        h.editor.session.course.scenes[0].slides[0]
+            .hidden_placeholders
+            .is_empty()
+    );
+}
+
+#[test]
+fn m100_s15c_ui_border_click_selects_inside_click_types_and_delete_removes() {
+    let mut h = TestHarness::new_with_size(course(), (1280.0, 720.0));
+    h.idle_frame();
+    let menu = |h: &mut TestHarness, navigator: bool| {
+        if navigator {
+            let pos = h
+                .last_widgets
+                .iter()
+                .find(|w| {
+                    w.label
+                        .as_deref()
+                        .is_some_and(|l| l.contains("Slide Hello Title"))
+                })
+                .unwrap()
+                .bounds
+                .center();
+            h.right_click_at(pos);
+        } else {
+            h.editor.ui.last_active_area = crate::ActiveArea::Canvas;
+            h.press(egui::Key::F10, egui::Modifiers::SHIFT);
+        }
+        h.idle_frame();
+        let expected = if navigator {
+            "Reset slide"
+        } else {
+            "Insert Picture…"
+        };
+        assert!(h.find_text(expected).is_some(), "missing {expected}");
+        h.find_text("Restore placeholders")
+    };
+    for navigator in [false, true] {
+        assert!(menu(&mut h, navigator).is_none());
+        h.press(egui::Key::Escape, egui::Modifiers::NONE);
+        h.idle_frame();
+    }
+    h.click_at(slide_point(&h, 102.0, 165.0));
+    assert_eq!(h.editor.ui.selected_placeholder.as_deref(), Some("ph_text"));
+    assert!(h.editor.ui.inline_edit.is_none());
+    h.press(egui::Key::Delete, egui::Modifiers::NONE);
+    for navigator in [false, true] {
+        h.idle_frame();
+        assert_eq!(
+            h.editor.session.course.scenes[0].slides[0].hidden_placeholders,
+            ["ph_text"]
+        );
+        let restore = menu(&mut h, navigator)
+            .unwrap_or_else(|| panic!("missing restore, navigator={navigator}"));
+        h.click_at(restore);
+        h.idle_frame();
+        assert!(
+            h.editor.session.course.scenes[0].slides[0]
+                .hidden_placeholders
+                .is_empty()
+        );
+        h.editor.session.execute("edit.undo", &json!({})).unwrap();
+    }
+    h.editor.session.execute("edit.undo", &json!({})).unwrap();
+    h.idle_frame();
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    assert!(h.editor.ui.inline_edit.is_some());
+}
+
+#[test]
 fn slide_canvas_click_fills_text_placeholder_and_selects_it() {
     let mut h = harness();
     assert!(

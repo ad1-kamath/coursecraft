@@ -2448,6 +2448,18 @@ pub(crate) fn paste_enabled(editor: &Editor) -> bool {
     editor.ui.clipboard.is_some() && !editor.ui.master_view
 }
 
+pub(crate) fn show_placeholder_menu(editor: &mut Editor, ui: &mut Ui) {
+    if menu_button(ui, tl!("Delete"), Some("Del"), true, None)
+        .on_hover_text(tl!(
+            "Unfilled placeholders are never shown to learners, so removing them is optional."
+        ))
+        .clicked()
+    {
+        editor.delete_selection();
+        ui.close();
+    }
+}
+
 /// Items for the canvas background context menu: paste, insert picture, save slide as picture, and select all.
 pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
     let can_paste = paste_enabled(editor);
@@ -2470,6 +2482,21 @@ pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
     render_paste_special_menu_item(editor, ui);
+    if !editor.ui.master_view
+        && editor.selection.layer.is_none()
+        && editor
+            .session
+            .course
+            .play_slide(&editor.selection.slide)
+            .is_some_and(|slide| !slide.hidden_placeholders.is_empty())
+        && ui.button(tl!("Restore placeholders")).clicked()
+    {
+        editor.run(
+            "slide.restore_placeholders",
+            serde_json::json!({"slide":editor.selection.slide}),
+        );
+        ui.close();
+    }
 
     let insert_enabled = !editor.is_editing_custom_state();
     if menu_button(

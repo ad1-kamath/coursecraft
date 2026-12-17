@@ -189,6 +189,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) player: Option<Option<SlidePlayerOverrides>>,
     pub(crate) hide_from_menu: Option<bool>,
     pub(crate) hide_master_graphics: Option<bool>,
+    pub(crate) hidden_placeholders: Option<Vec<String>>,
     pub(crate) preserve: Option<bool>,
     pub(crate) cursor: Option<Option<SlideCursor>>,
     pub(crate) title_from_slide: Option<Option<bool>>,
@@ -215,6 +216,7 @@ impl SlideFieldPatch {
             player,
             hide_from_menu,
             hide_master_graphics,
+            hidden_placeholders,
             preserve,
             cursor,
             title_from_slide,
@@ -238,6 +240,7 @@ impl SlideFieldPatch {
             && player.is_none()
             && hide_from_menu.is_none()
             && hide_master_graphics.is_none()
+            && hidden_placeholders.is_none()
             && preserve.is_none()
             && cursor.is_none()
             && title_from_slide.is_none()
@@ -269,6 +272,7 @@ impl SlideFieldPatch {
             player: p_player,
             hide_from_menu: p_hide_from_menu,
             hide_master_graphics: p_hide_master_graphics,
+            hidden_placeholders: p_hidden_placeholders,
             preserve: p_preserve,
             cursor: p_cursor,
             title_from_slide: p_title_from_slide,
@@ -294,6 +298,7 @@ impl SlideFieldPatch {
             player,
             hide_from_menu,
             hide_master_graphics,
+            hidden_placeholders,
             preserve,
             cursor,
             title_from_slide,
@@ -316,6 +321,7 @@ impl SlideFieldPatch {
         swap_if_some(p_player, player);
         swap_if_some(p_hide_from_menu, hide_from_menu);
         swap_if_some(p_hide_master_graphics, hide_master_graphics);
+        swap_if_some(p_hidden_placeholders, hidden_placeholders);
         swap_if_some(p_preserve, preserve);
         swap_if_some(p_cursor, cursor);
         swap_if_some(p_title_from_slide, title_from_slide);
@@ -356,6 +362,9 @@ impl SlideFieldPatch {
         }
         if let Some(Some(draw)) = &self.draw {
             total = total.saturating_add(draw.bank.capacity());
+        }
+        if let Some(ids) = &self.hidden_placeholders {
+            total = total.saturating_add(estimate_placeholder_ids(ids));
         }
         if let Some(notes) = &self.notes {
             total = total.saturating_add(notes.capacity());
@@ -438,6 +447,7 @@ impl SlideDelta {
             player: b_player,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            hidden_placeholders: b_hidden_placeholders,
             preserve: b_preserve,
             cursor: b_cursor,
             title_from_slide: b_title_from_slide,
@@ -463,6 +473,7 @@ impl SlideDelta {
             player: a_player,
             hide_from_menu: a_hide_from_menu,
             hide_master_graphics: a_hide_master_graphics,
+            hidden_placeholders: a_hidden_placeholders,
             preserve: a_preserve,
             cursor: a_cursor,
             title_from_slide: a_title_from_slide,
@@ -486,6 +497,7 @@ impl SlideDelta {
             || b_player != *a_player
             || b_hide_from_menu != *a_hide_from_menu
             || b_hide_master_graphics != *a_hide_master_graphics
+            || b_hidden_placeholders != *a_hidden_placeholders
             || b_preserve != *a_preserve
             || b_cursor != *a_cursor
             || b_title_from_slide != *a_title_from_slide;
@@ -516,6 +528,11 @@ impl SlideDelta {
                 revisit: diff_field(b_revisit, a_revisit, &mut any),
                 player: diff_field(b_player, a_player, &mut any),
                 hide_from_menu: diff_field(b_hide_from_menu, a_hide_from_menu, &mut any),
+                hidden_placeholders: diff_field(
+                    b_hidden_placeholders,
+                    a_hidden_placeholders,
+                    &mut any,
+                ),
                 hide_master_graphics: diff_field(
                     b_hide_master_graphics,
                     a_hide_master_graphics,
@@ -549,6 +566,7 @@ impl SlideDelta {
             background_fill: b_background_fill,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            hidden_placeholders: b_hidden_placeholders,
             preserve: b_preserve,
             cursor: b_cursor,
             title_from_slide: b_title_from_slide,
@@ -704,6 +722,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         player,
         hide_from_menu,
         hide_master_graphics,
+        hidden_placeholders,
         preserve,
         cursor,
         title_from_slide,
@@ -728,6 +747,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         || player != &after.player
         || hide_from_menu != &after.hide_from_menu
         || hide_master_graphics != &after.hide_master_graphics
+        || hidden_placeholders != &after.hidden_placeholders
         || preserve != &after.preserve
         || cursor != &after.cursor
         || title_from_slide != &after.title_from_slide
@@ -3135,6 +3155,12 @@ fn estimate_vec_plain<T>(vec: &[T]) -> usize {
     vec.len().saturating_mul(size_of::<T>())
 }
 
+fn estimate_placeholder_ids(ids: &[String]) -> usize {
+    ids.iter().fold(estimate_vec_plain(ids), |bytes, id| {
+        bytes.saturating_add(id.capacity())
+    })
+}
+
 fn estimate_opt_string(opt: &Option<String>) -> usize {
     opt.as_ref().map_or(0, String::capacity)
 }
@@ -3334,6 +3360,7 @@ pub(crate) fn estimate_slide(slide: &Slide) -> usize {
         .saturating_add(slide.id.capacity())
         .saturating_add(slide.title.capacity())
         .saturating_add(slide.notes.capacity())
+        .saturating_add(estimate_placeholder_ids(&slide.hidden_placeholders))
         .saturating_add(estimate_opt_string(&slide.master))
         .saturating_add(obj_bytes)
         .saturating_add(layer_bytes)
@@ -3516,6 +3543,7 @@ mod tests {
         Slide {
             hide_from_menu: false,
             hide_master_graphics: false,
+            hidden_placeholders: Vec::new(),
             preserve: false,
             cursor: None,
             title_from_slide: None,
@@ -3759,6 +3787,21 @@ mod tests {
             "expected SlideDelta::Fields, got {delta:?}"
         );
         assert!(delta.estimated_bytes() > 0);
+    }
+
+    #[test]
+    fn m100_s15c_hidden_placeholders_are_not_cue_edits() {
+        let before = sample_slide();
+        let mut after = before.clone();
+        after.hidden_placeholders.push("title".into());
+        after.cue_points.push(SlideCue {
+            id: "cue1".into(),
+            name: "Intro".into(),
+            at_ms: 1500,
+        });
+        assert!(!slide_cue_changes_only(&before, &after));
+        let delta = assert_slide_roundtrip(before, after.clone());
+        assert!(!delta.is_cue_only(&after));
     }
 
     /// U-02: Mutate each of the 15 `Slide` fields individually and verify delta + exact roundtrip.
@@ -4493,6 +4536,7 @@ mod tests {
         let valid_slide_delta = SlideDelta::Fields(Box::new(SlideFieldPatch {
             hide_from_menu: None,
             hide_master_graphics: None,
+            hidden_placeholders: None,
             preserve: None,
             cursor: None,
             title_from_slide: None,

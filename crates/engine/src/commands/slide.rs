@@ -365,6 +365,7 @@ fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Res
     let new = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -901,6 +902,7 @@ pub(crate) fn blank_master(id: String, title: String, parent: Option<String>) ->
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -1384,6 +1386,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
         for slide in &mut scene.slides {
             if uses_gone(slide) {
                 slide.master = None;
+                slide.hidden_placeholders.clear();
                 slide.hide_master_graphics = false;
                 if slide.title_from_slide == Some(true) {
                     slide.title_from_slide = None;
@@ -1394,6 +1397,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
     for template in &mut s.course.templates {
         if uses_gone(template) {
             template.master = None;
+            template.hidden_placeholders.clear();
             template.hide_master_graphics = false;
             if template.title_from_slide == Some(true) {
                 template.title_from_slide = None;
@@ -1404,6 +1408,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
         for slide in &mut bank.slides {
             if uses_gone(slide) {
                 slide.master = None;
+                slide.hidden_placeholders.clear();
                 slide.hide_master_graphics = false;
                 if slide.title_from_slide == Some(true) {
                     slide.title_from_slide = None;
@@ -1759,6 +1764,59 @@ pub(super) fn master_set_title_placeholder(s: &mut Session, p: &Json) -> Result<
     Ok(json!({ "id": Option::<String>::None }))
 }
 
+pub(super) fn slide_hide_placeholder(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "slide.hide_placeholder";
+    let sid: String = req(C, p, "slide")?;
+    let ph: String = req(C, p, "placeholder")?;
+    let slide = s
+        .course
+        .play_slide(&sid)
+        .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+    if slide.hidden_placeholders.contains(&ph) {
+        s.skip_undo = true;
+        return Ok(json!({"hidden":false}));
+    }
+    if slide.object(&ph).is_some()
+        || !s
+            .course
+            .all_slide_placeholders(slide)
+            .iter()
+            .any(|o| o.id == ph && !o.editor_hidden)
+    {
+        return Err(bad(C, "expected a visible unfilled placeholder"));
+    }
+    let was_valid = s.is_playable();
+    slide_mut(s, &sid)?.hidden_placeholders.push(ph);
+    keep_valid(s, was_valid)?;
+    Ok(json!({"hidden":true}))
+}
+
+pub(super) fn slide_restore_placeholders(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "slide.restore_placeholders";
+    let sid: String = req(C, p, "slide")?;
+    let ph: Option<String> = opt(C, p, "placeholder")?;
+    if s.course.play_slide(&sid).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "slide {sid:?} does not exist"
+        )));
+    }
+    let was_valid = s.is_playable();
+    let ids = &mut slide_mut(s, &sid)?.hidden_placeholders;
+    let before = ids.len();
+    if let Some(ph) = ph {
+        ids.retain(|id| *id != ph);
+    } else {
+        ids.clear();
+    }
+    let restored = before - ids.len();
+    if restored == 0 {
+        s.skip_undo = true;
+    } else {
+        keep_valid(s, was_valid)?;
+    }
+    Ok(json!({"restored":restored}))
+}
+
 /// Fill one placeholder of the slide's master: create a normal slide object with
 /// the placeholder's id and frame (and, for text, its formatting), in one undo
 /// step. `kind` is the filled object kind the caller picked (a picture or video
@@ -2107,6 +2165,9 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
                     slide.title_from_slide = None;
                 }
             }
+            slide
+                .hidden_placeholders
+                .retain(|id| effective_placeholders.iter().any(|ph| ph.id == *id));
             slide.master = master.clone();
             if master.is_some() && !slide.hide_master_graphics {
                 for obj in &mut slide.objects {
@@ -2832,6 +2893,7 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
     // (`keep_valid` re-runs the master media cue check for this slide, so
     // unhiding past a cue limit is refused like any other invalid edit.)
     slide.hide_master_graphics = false;
+    slide.hidden_placeholders.clear();
     let mut reset = 0usize;
     for object in &mut slide.objects {
         if let Some(master_object) = chain
@@ -3119,6 +3181,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -3724,6 +3787,7 @@ fn outline_slide(
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -4326,6 +4390,14 @@ fn sanitize_copied_slide_links_and_player(
     self_pair: (&str, &str),
     allow_missing_jump: bool,
 ) {
+    if slide
+        .master
+        .as_deref()
+        .and_then(|id| course.master(id))
+        .is_none()
+    {
+        slide.hidden_placeholders.clear();
+    }
     for obj in &mut slide.objects {
         sanitize_copied_object_links(obj, course, self_pair, allow_missing_jump);
     }
@@ -4829,6 +4901,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -5084,6 +5157,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,

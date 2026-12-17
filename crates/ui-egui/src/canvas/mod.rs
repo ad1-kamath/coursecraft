@@ -1302,6 +1302,30 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 ui.ctx().pixels_per_point(),
             );
         }
+        editor.reconcile_placeholder_selection();
+        let mut hovered_border = None;
+        if !special_mode
+            && !eyedropper_owns_input
+            && editor.ui.format_painter.is_none()
+            && let Some(pos) = response.hover_pos()
+            && let Some((id, _)) = hit_test::unfilled_placeholder_at(editor, t.to_slide_pos(pos))
+            && hit_test::pick_object(
+                &editor.session.course,
+                &editor.selection,
+                t.to_slide_pos(pos),
+                input_animated.as_deref().unwrap_or(items),
+                t.scale(),
+                ui.ctx().pixels_per_point(),
+            ).is_none()
+        {
+            response.clone().on_hover_text(crate::tl!(
+                "Unfilled placeholders are never shown to learners, so removing them is optional. Click the border to select, or right-click to delete."
+            ));
+            if hit_test::unfilled_placeholder_border_at(editor, t.to_slide_pos(pos), t.scale()).is_some() {
+                hovered_border = Some(id);
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            }
+        }
         response.context_menu(|ui| show_canvas_context_menu(editor, ui, special_mode));
         let kb_menu_id = response.id.with("keyboard_context_menu");
         let kb_trigger = !eyedropper_owns_input
@@ -1310,6 +1334,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             && editor.ui.last_active_area == crate::ActiveArea::Canvas
             && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
         if kb_trigger {
+            editor.ui.context_placeholder = editor.ui.selected_placeholder.clone();
             let slide_anchor = keyboard_context_slide_pos(editor, &t);
             editor.ui.canvas_context_pos = Some(slide_anchor);
             let screen_anchor = t.to_screen_pos(slide_anchor);
@@ -1517,7 +1542,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
 
         // Dashed master-placeholder hints (and the content choice menu) sit over
         // the painted slide, under the selection handles drawn below.
-        draw_placeholder_hints(editor, &painter, &t, ui);
+        draw_placeholder_hints(editor, &painter, &t, ui, hovered_border.as_deref());
         draw_placeholder_choice(editor, ui);
 
         // 1 px border outline around the slide
@@ -1984,6 +2009,16 @@ fn build_hover_override<'a>(
 
 fn keyboard_context_slide_pos(editor: &Editor, t: &SlideTransform) -> egui::Pos2 {
     if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
+        if let Some(id) = &editor.ui.selected_placeholder
+            && let Some(ph) = editor
+                .session
+                .course
+                .slide_placeholders(slide)
+                .into_iter()
+                .find(|o| o.id == *id)
+        {
+            return egui::pos2(ph.frame.x + ph.frame.w * 0.5, ph.frame.y + ph.frame.h * 0.5);
+        }
         let ids = editor.selection.ids();
         let mut union: Option<egui::Rect> = None;
         for id in &ids {

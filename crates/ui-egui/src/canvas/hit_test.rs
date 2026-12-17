@@ -776,7 +776,7 @@ pub(super) fn pick_object(
 /// The topmost unfilled master placeholder under `slide_pos` on the slide being
 /// edited (never in Master View, never when the slide hides its master's
 /// graphics). A placeholder is filled when the slide has an object with its id.
-fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, PlaceholderKind)> {
+fn placeholder_hit(editor: &Editor, slide_pos: Pos2) -> Option<(&Object, PlaceholderKind, Rect)> {
     // Editing a slide layer: master placeholder hints are not click
     // targets there (a fill would strand `selection.object` on the base
     // layer while `selection.layer` stays set).
@@ -813,10 +813,42 @@ fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, 
             && rect.contains(slide_pos)
             && slide.object(&object.id).is_none()
         {
-            return Some((object.id.clone(), kind));
+            return Some((object, kind, rect));
         }
     }
     None
+}
+
+pub(super) fn unfilled_placeholder_at(
+    editor: &Editor,
+    slide_pos: Pos2,
+) -> Option<(String, PlaceholderKind)> {
+    placeholder_hit(editor, slide_pos).map(|(object, kind, _)| (object.id.clone(), kind))
+}
+
+pub(super) fn unfilled_placeholder_border_at(
+    editor: &Editor,
+    slide_pos: Pos2,
+    scale: f32,
+) -> Option<(String, PlaceholderKind)> {
+    let (object, kind, rect) = placeholder_hit(editor, slide_pos)?;
+    let band_slide = (8.0 / scale.max(0.1)).clamp(4.0, 20.0);
+    let band = (rect.width().min(rect.height()) * 0.25).min(band_slide);
+    let offset = slide_pos - rect.min;
+    (offset.x <= band
+        || offset.y <= band
+        || rect.max.x - slide_pos.x <= band
+        || rect.max.y - slide_pos.y <= band)
+        .then(|| (object.id.clone(), kind))
+}
+
+fn select_placeholder(editor: &mut Editor, id: String) {
+    editor.selection.clear_objects();
+    editor.ui.group_focus = None;
+    editor.ui.timeline.cue_selected = None;
+    editor.ui.timeline.slide_cue_selected = None;
+    editor.ui.placeholder_slide = Some(editor.selection.slide.clone());
+    editor.ui.selected_placeholder = Some(id);
 }
 
 /// Start filling a placeholder on `slide_id` by clicking its dashed hint:
@@ -1003,6 +1035,8 @@ pub(super) fn handle_canvas_secondary_click(
     ppp: f32,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
+    editor.ui.context_placeholder = None;
+    editor.ui.selected_placeholder = None;
     let inside = editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos);
     let slide_pos = t.to_slide_pos(pos);
     editor.ui.canvas_context_pos =
@@ -1038,6 +1072,9 @@ pub(super) fn handle_canvas_secondary_click(
         if !editor.selection.contains(&id) {
             editor.select_object_group(&id);
         }
+    } else if inside && let Some((id, _)) = unfilled_placeholder_at(editor, slide_pos) {
+        editor.ui.context_placeholder = Some(id.clone());
+        select_placeholder(editor, id);
     } else {
         editor.selection.clear_objects();
         editor.ui.group_focus = None;
@@ -1054,9 +1091,23 @@ pub(super) fn show_canvas_context_menu(editor: &mut Editor, ui: &mut Ui, special
         crate::menu::show_state_extra_menu(editor, ui);
     } else if editor.selection.object.is_some() {
         crate::menu::show_object_row_menu(editor, ui);
+    } else if editor.ui.context_placeholder.is_some() || editor.ui.selected_placeholder.is_some() {
+        crate::menu::show_placeholder_menu(editor, ui);
     } else {
         crate::menu::show_canvas_background_menu(editor, ui);
     }
+}
+
+fn click_placeholder(editor: &mut Editor, slide_pos: Pos2, scale: f32, pos: Pos2) -> bool {
+    if let Some((id, _)) = unfilled_placeholder_border_at(editor, slide_pos, scale) {
+        select_placeholder(editor, id);
+    } else if let Some((id, kind)) = unfilled_placeholder_at(editor, slide_pos) {
+        let slide = editor.selection.slide.clone();
+        start_placeholder_fill(editor, &slide, &id, kind, pos);
+    } else {
+        return false;
+    }
+    true
 }
 
 pub(super) fn handle_canvas_click(
@@ -1068,6 +1119,8 @@ pub(super) fn handle_canvas_click(
     ppp: f32,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
+    editor.ui.selected_placeholder = None;
+    editor.ui.context_placeholder = None;
     if let Some(session) = editor.editing_custom_state().cloned() {
         if editor.ui.prefs.show_off_slide_objects || t.slide_rect().contains(pos) {
             let slide_pos = t.to_slide_pos(pos);
@@ -1133,15 +1186,11 @@ pub(super) fn handle_canvas_click(
         {
             return;
         }
-        // Nothing picked and no painter armed: a click on an unfilled master
-        // placeholder's dashed hint fills it instead of selecting nothing.
         if picked.is_none()
             && editor.ui.format_painter.is_none()
             && !editor.is_editing_custom_state()
-            && let Some((placeholder_id, ph_kind)) = unfilled_placeholder_at(editor, slide_pos)
+            && click_placeholder(editor, slide_pos, t.scale(), pos)
         {
-            let slide_id = editor.selection.slide.clone();
-            start_placeholder_fill(editor, &slide_id, &placeholder_id, ph_kind, pos);
             return;
         }
         if editor.ui.format_painter.is_some() {

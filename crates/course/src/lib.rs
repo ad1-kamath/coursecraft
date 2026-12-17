@@ -680,7 +680,7 @@ impl Course {
     /// it ([`Course::slide_masters`]), a layout's placeholder replacing its parent's of the
     /// same id (the order stays the parent's). Empty when the slide hides master graphics.
     #[must_use]
-    pub fn slide_placeholders<'a>(&'a self, slide: &Slide) -> Vec<&'a Object> {
+    pub fn all_slide_placeholders<'a>(&'a self, slide: &Slide) -> Vec<&'a Object> {
         let mut out: Vec<&'a Object> = Vec::new();
         for master in self.slide_masters(slide) {
             for object in master.objects.iter().filter(|o| o.is_placeholder()) {
@@ -694,6 +694,13 @@ impl Course {
                 }
             }
         }
+        out
+    }
+    /// Layout placeholders remaining after this slide's removals.
+    #[must_use]
+    pub fn slide_placeholders<'a>(&'a self, slide: &Slide) -> Vec<&'a Object> {
+        let mut out = self.all_slide_placeholders(slide);
+        out.retain(|ph| !slide.hidden_placeholders.contains(&ph.id));
         out
     }
 

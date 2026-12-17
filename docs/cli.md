@@ -309,6 +309,8 @@ master.set_title_placeholder -                        -          {"master": id, 
 slide.set_master     -                        -          {"slides": id[], "master": id|null}
 slide.reset_to_master -                        -          {"slide": id}
 slide.fill_placeholder -                        -          {"slide": id, "placeholder": id, "kind"?: ObjectKind}
+slide.hide_placeholder -                        -          {"slide": id, "placeholder": id}
+slide.restore_placeholders -                    -          {"slide": id, "placeholder"?: id}
 bank.create          -                        -          {"title"?: string}
 bank.update          -                        -          {"bank": id, "title"?: string}
 bank.delete          -                        -          {"bank": id}

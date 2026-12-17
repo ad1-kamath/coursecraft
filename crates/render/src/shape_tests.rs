@@ -390,6 +390,7 @@ fn outline_text_slide() -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -457,6 +458,7 @@ fn adjust_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -580,6 +582,7 @@ fn category_slide(category: ShapeCategory, text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,
@@ -1016,6 +1019,7 @@ fn draw_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        hidden_placeholders: Vec::new(),
         preserve: false,
         cursor: None,
         title_from_slide: None,

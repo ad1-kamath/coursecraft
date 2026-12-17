@@ -905,6 +905,7 @@ pub fn import_pptx_with_limits(
         let slide = Slide {
             hide_from_menu: false,
             hide_master_graphics: slide_hide_master,
+            hidden_placeholders: Vec::new(),
             preserve: false,
             cursor: None,
             title_from_slide: None,

@@ -11,6 +11,47 @@ fn m100_s15b_course() -> Course {
 }
 
 #[test]
+fn m100_s15c_model_omits_empty_and_validates_hidden_placeholders() {
+    let mut c = Course::from_json(HELLO).unwrap();
+    assert!(!c.to_json().unwrap().contains("hidden_placeholders"));
+    let mut m = c.scenes[0].slides[0].clone();
+    m.id = "layout".into();
+    m.objects = vec![serde_json::from_value(serde_json::json!({"id":"ph","placeholder":"text","kind":{"type":"text","text":""},"frame":{"x":10,"y":10,"w":200,"h":80}})).unwrap()];
+    c.masters.push(m.clone());
+    let slide = &mut c.scenes[0].slides[0];
+    slide.master = Some(m.id.clone());
+    slide.hidden_placeholders = vec!["ph".into()];
+    let slide = &c.scenes[0].slides[0];
+    assert_eq!(c.all_slide_placeholders(slide).len(), 1);
+    assert!(c.slide_placeholders(slide).is_empty());
+    let issue = |course: &Course, severity| {
+        course
+            .validate()
+            .iter()
+            .any(|i| i.severity == severity && i.path.ends_with("/hidden_placeholders"))
+    };
+    for ids in [
+        vec!["".into()],
+        vec![" ".into()],
+        vec!["x".repeat(129)],
+        vec!["ph".into(); 2],
+        (0..257).map(|n| n.to_string()).collect(),
+    ] {
+        c.scenes[0].slides[0].hidden_placeholders = ids;
+        assert!(issue(&c, crate::Severity::Error));
+    }
+    c.scenes[0].slides[0].hidden_placeholders = vec!["unknown".into()];
+    assert!(issue(&c, crate::Severity::Warning));
+    c.masters[0].hidden_placeholders.push("ph".into());
+    assert!(issue(&c, crate::Severity::Error));
+    c.masters[0].hidden_placeholders.clear();
+    m.id = crate::FEEDBACK_LAYOUTS_ID.into();
+    m.hidden_placeholders.push("ph".into());
+    c.feedback_layouts = Some(m);
+    assert!(issue(&c, crate::Severity::Error));
+}
+
+#[test]
 fn m100_s15b_old_course_opens_unchanged_and_unmoved() {
     let c = m100_s15b_course();
     let slide = c.slide("s").unwrap();

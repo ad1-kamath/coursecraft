@@ -1624,6 +1624,9 @@ pub struct Slide {
     /// picture) still applies. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_master_graphics: bool,
+    /// Master placeholder ids suppressed on this play slide only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_placeholders: Vec<String>,
     /// On a master: keep it when unused masters are deleted (`master.delete_unused`).
     /// Meaningless on other slides. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
