@@ -933,11 +933,11 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     let Some(layout) = canvas_layout(available_size, slide_size, editor.ui.zoom, bounds) else {
         return;
     };
+    let default_scroll = layout.default_scroll();
     let slide_w = slide_size.w as f32;
-    let offset = pinch_scroll
-        .or_else(|| {
-            let previous = editor.ui.last_slide_rect?;
-            if zoom_changed {
+    let offset = pinch_scroll.or_else(|| {
+        if zoom_changed {
+            if let Some(previous) = editor.ui.last_slide_rect {
                 let previous_scale = if slide_w.is_finite() && slide_w > 0.0 {
                     previous.width() / slide_w
                 } else {
@@ -951,28 +951,36 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     editor.ui.zoom,
                 );
             }
-            (editor.ui.work_area_origin != Some(layout.origin))
-                .then(|| layout.origin - (previous.min - viewport_rect.min))
-        })
-        .or_else(|| {
-            editor
-                .ui
-                .last_slide_rect
-                .is_none()
-                .then(|| layout.default_scroll())
-        });
-    editor.ui.work_area_origin = Some(layout.origin);
+            return Some(default_scroll);
+        }
+        match editor.ui.work_area_default_scroll {
+            None => Some(default_scroll),
+            Some(prev_default) if prev_default != default_scroll => Some(
+                editor
+                    .ui
+                    .work_area_scroll_offset
+                    .map_or(default_scroll, |prev_scroll| {
+                        prev_scroll + (default_scroll - prev_default)
+                    }),
+            ),
+            Some(_) => None,
+        }
+    });
+    editor.ui.work_area_default_scroll = Some(default_scroll);
     let mut scroll_area = ScrollArea::both()
         .id_salt("canvas_scroll_area")
         .auto_shrink([false, false]);
-    if let Some(offset) = offset {
+    if let Some(offset) = offset
+        && offset.x.is_finite()
+        && offset.y.is_finite()
+    {
         scroll_area = scroll_area.scroll_offset(
             offset
                 .max(egui::Vec2::ZERO)
                 .min((layout.content - available_size).max(egui::Vec2::ZERO)),
         );
     }
-    scroll_area.show(ui, |ui| {
+    let scroll_output = scroll_area.show(ui, |ui| {
         let (canvas_rect, response) =
             ui.allocate_exact_size(layout.content, Sense::click_and_drag());
         let painter = ui.painter_at(canvas_rect);
@@ -1516,6 +1524,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
 
         draw_inline_edit(editor, ui, &t);
     });
+    let scroll_offset = scroll_output.state.clamped_offset();
+    if scroll_offset.x.is_finite() && scroll_offset.y.is_finite() {
+        editor.ui.work_area_scroll_offset = Some(scroll_offset);
+    }
 
     // Floating zoom HUD at bottom-right of viewport
     let shadow_mode = coursecraft_render::theme_mode(ui.ctx());

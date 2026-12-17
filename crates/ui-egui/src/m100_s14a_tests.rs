@@ -341,6 +341,20 @@ fn m100_s14a_off_slide_click_marquee_drag_resize_rotate_right_click_nudge_align_
     assert_eq!(aligned.y, 0.0, "aligned to the slide top");
     assert!(aligned.x < 0.0, "alignment keeps the x in the work area");
 
+    // Body-drag the off-slide shape to a new off-slide (x, y).
+    let body_drag_start = screen_rect_of(&h, aligned.x, aligned.y, aligned.w, aligned.h).center();
+    h.drag_by(body_drag_start, vec2(-10.0, 32.0), 4, Modifiers::NONE);
+    h.idle_frame();
+    let moved = frame_of(&h, "off-shape");
+    assert!(
+        moved.x < aligned.x - 8.0 && moved.y > aligned.y + 20.0,
+        "body drag moved off-slide shape cleanly in both axes: {aligned:?} -> {moved:?}"
+    );
+    assert!(
+        moved.x < 0.0,
+        "body-dragged shape remains off-slide: {moved:?}"
+    );
+
     // Placement tool drag starting in the grey work area creates an off-slide object.
     h.editor.ui.placement_tool = Some(crate::PlacementTool::Shape(
         coursecraft_course::ShapeKind::Rectangle,
@@ -745,6 +759,147 @@ fn m100_s14a_slide_does_not_jump_when_bounds_grow() {
         (after_left.size() - before.size()).length() < 1.0,
         "zoom did not change"
     );
+
+    // Dragging an object from inside the slide far past the left edge must keep
+    // scroll bounds frozen mid-drag and must not jump the slide on release.
+    let mut drag_h = TestHarness::new(plain_course());
+    drag_h.editor.selection.slide = "s1".into();
+    drag_h.editor.ui.snap_to_guides = false;
+    drag_h.idle_frame();
+    drag_h.idle_frame();
+    let before_drag_slide = drag_h.editor.ui.last_slide_rect.expect("slide rect");
+    let before_drag_bounds = drag_h.editor.ui.work_area_bounds.expect("work bounds");
+    let btn_start = screen_rect_of(&drag_h, 100.0, 100.0, 220.0, 64.0).center();
+    let scale = before_drag_slide.width() / drag_h.editor.session.course.slide_size.w as f32;
+    let drag_end = pos2(btn_start.x - 500.0 * scale, btn_start.y);
+
+    drag_h.frame(vec![egui::Event::PointerMoved(btn_start)]);
+    drag_h.frame(vec![egui::Event::PointerButton {
+        pos: btn_start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    for step in 1..=4 {
+        let frac = step as f32 / 4.0;
+        let pos = pos2(
+            btn_start.x + (drag_end.x - btn_start.x) * frac,
+            btn_start.y + (drag_end.y - btn_start.y) * frac,
+        );
+        drag_h.frame(vec![egui::Event::PointerMoved(pos)]);
+        assert!(
+            drag_h.editor.ui.canvas_drag.is_some(),
+            "canvas drag stays active at step {step}"
+        );
+        assert_eq!(
+            drag_h.editor.ui.work_area_bounds,
+            Some(before_drag_bounds),
+            "scroll area bounds must stay frozen mid-drag (step {step})"
+        );
+        let mid_slide = drag_h.editor.ui.last_slide_rect.expect("mid-drag slide");
+        assert!(
+            (mid_slide.min - before_drag_slide.min).length() < 1.0,
+            "slide must not jump mid-drag: {before_drag_slide:?} -> {mid_slide:?}"
+        );
+    }
+    drag_h.frame(vec![egui::Event::PointerButton {
+        pos: drag_end,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    drag_h.idle_frame();
+    drag_h.idle_frame();
+    let moved_btn = drag_h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .expect("btn1")
+        .0
+        .frame;
+    assert!(
+        moved_btn.x < -300.0,
+        "object dragged far off the left edge: {moved_btn:?}"
+    );
+    let after_drag_bounds = drag_h.editor.ui.work_area_bounds.expect("expanded bounds");
+    assert!(
+        after_drag_bounds.min.x < -300.0,
+        "work bounds expanded after drag release: {after_drag_bounds:?}"
+    );
+    let after_drag_slide = drag_h.editor.ui.last_slide_rect.expect("post-drag slide");
+    assert!(
+        (after_drag_slide.min - before_drag_slide.min).length() < 1.0,
+        "releasing an off-slide drag must not jump the slide: {before_drag_slide:?} -> {after_drag_slide:?}"
+    );
+
+    // Collapsing/expanding the Scenes panel and toggling Edit-State Mode on a
+    // slide with parked objects at x = -400 and x = 1800 must keep the slide
+    // centered and fully visible in the new viewport (never shifted by panel width).
+    let mut panel_h = TestHarness::new(view_course());
+    panel_h
+        .editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    panel_h.editor.selection.slide = "s1".into();
+    panel_h.idle_frame();
+    panel_h.idle_frame();
+
+    let assert_slide_centered_in_canvas = |harness: &TestHarness, label: &str| {
+        let slide = harness.editor.ui.last_slide_rect.expect("slide rect");
+        let canvas = harness.editor.ui.last_canvas_rect.expect("canvas rect");
+        assert!(
+            slide.min.x >= canvas.min.x - 1.0 && slide.max.x <= canvas.max.x + 1.0,
+            "{label}: slide clipped horizontally: slide={slide:?} canvas={canvas:?}"
+        );
+        assert!(
+            slide.min.y >= canvas.min.y - 1.0 && slide.max.y <= canvas.max.y + 1.0,
+            "{label}: slide clipped vertically: slide={slide:?} canvas={canvas:?}"
+        );
+        assert!(
+            (slide.center().x - canvas.center().x).abs() < 2.0,
+            "{label}: slide off-centre horizontally: slide={slide:?} canvas={canvas:?}"
+        );
+    };
+
+    assert_slide_centered_in_canvas(&panel_h, "initial docked layout");
+    let canvas_expanded = panel_h.editor.ui.last_canvas_rect.expect("canvas");
+    let slide_expanded = panel_h.editor.ui.last_slide_rect.expect("slide");
+
+    crate::dock::set_edge_collapsed(&mut panel_h.editor, crate::dock::CollapseEdge::Left, true);
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "first frame after collapsing Scenes panel");
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "settled after collapsing Scenes panel");
+    let canvas_collapsed = panel_h.editor.ui.last_canvas_rect.expect("canvas");
+    assert!(
+        canvas_collapsed.min.x < canvas_expanded.min.x - 50.0,
+        "collapsing Scenes panel shifted viewport_rect.min.x: {canvas_expanded:?} -> {canvas_collapsed:?}"
+    );
+
+    crate::dock::set_edge_collapsed(&mut panel_h.editor, crate::dock::CollapseEdge::Left, false);
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "first frame after re-expanding Scenes panel");
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "settled after re-expanding Scenes panel");
+    let slide_restored = panel_h.editor.ui.last_slide_rect.expect("slide");
+    assert!(
+        (slide_restored.min - slide_expanded.min).length() < 1.5,
+        "re-expanding Scenes panel restores slide rect: {slide_expanded:?} -> {slide_restored:?}"
+    );
+
+    panel_h.editor.selection.set_many(["btn1".to_owned()]);
+    panel_h.editor.enter_edit_state("s1", "btn1", "hover");
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "first frame in Edit-State Mode");
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "settled in Edit-State Mode");
+
+    panel_h.editor.exit_edit_state();
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "first frame after exiting Edit-State Mode");
+    panel_h.idle_frame();
+    assert_slide_centered_in_canvas(&panel_h, "settled after exiting Edit-State Mode");
 }
 
 fn preview_and_thumb_course() -> Course {

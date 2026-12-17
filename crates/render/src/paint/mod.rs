@@ -780,8 +780,13 @@ fn outline_margin(item: &DrawItem, scale: f32) -> f32 {
     }
 }
 
+fn rect_is_finite(r: Rect) -> bool {
+    r.min.x.is_finite() && r.min.y.is_finite() && r.max.x.is_finite() && r.max.y.is_finite()
+}
+
 fn group_run_bounds(
     t: &SlideTransform,
+    slide_rect: Rect,
     source_clip: Rect,
     scale: f32,
     run: &[DrawItem],
@@ -804,13 +809,34 @@ fn group_run_bounds(
             0.0
         };
         let item_bounds = transformed_bounds(visual.expand(margin), rot, item.flip_h, item.flip_v);
+        if !rect_is_finite(item_bounds) || !item_bounds.is_positive() {
+            continue;
+        }
         bounds = Some(match bounds {
             None => item_bounds,
             Some(b) => b.union(item_bounds),
         });
     }
-    let clipped = bounds?.expand(2.0).intersect(source_clip);
-    clipped.is_positive().then_some(clipped)
+    let expanded = bounds?.expand(2.0);
+    let clipped = if rect_is_finite(source_clip) {
+        expanded.intersect(source_clip)
+    } else if rect_is_finite(expanded) {
+        let max_extent = (coursecraft_course::MAX_OBJECT_FRAME_SIZE * scale.max(1.0)).min(1e6);
+        let origin = if rect_is_finite(slide_rect) {
+            slide_rect.center()
+        } else {
+            Pos2::ZERO
+        };
+        let sane = Rect::from_center_size(origin, vec2(max_extent * 2.0, max_extent * 2.0));
+        expanded.intersect(sane)
+    } else {
+        return None;
+    };
+    (rect_is_finite(clipped)
+        && clipped.is_positive()
+        && clipped.width().is_finite()
+        && clipped.height().is_finite())
+    .then_some(clipped)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -844,22 +870,50 @@ fn paint_group_run(
     let rot = fin(ga.sample.rotation_deg, 0.0);
     let slide_off = vec2(fin(ga.sample.offset.0, 0.0), fin(ga.sample.offset.1, 0.0));
     let screen_off = slide_off * scale;
+    if !screen_off.x.is_finite() || !screen_off.y.is_finite() {
+        return false;
+    }
 
     let shifted_group_frame = ga.frame.translate(vec2(offset.0, offset.1));
     let group_screen_frame = t.to_screen_rect(shifted_group_frame);
     // Cull in the group's untransformed space so moving groups can enter the viewport.
     let group_center = group_screen_frame.center();
-    let clip = slide_painter.clip_rect().translate(-screen_off);
-    let mut source_clip = Rect::NOTHING;
-    for corner in [
-        clip.left_top(),
-        clip.right_top(),
-        clip.left_bottom(),
-        clip.right_bottom(),
-    ] {
-        let p = crate::compose::rotate_point(corner, group_center, -rot) - group_center;
-        source_clip.extend_with(group_center + vec2(p.x / sx, p.y / sy));
+    let raw_clip = slide_painter.clip_rect();
+    if !raw_clip.is_positive() {
+        return false;
     }
+    let source_clip =
+        if rect_is_finite(raw_clip) && group_center.x.is_finite() && group_center.y.is_finite() {
+            let clip = raw_clip.translate(-screen_off);
+            if rect_is_finite(clip) {
+                let mut computed = Rect::NOTHING;
+                let mut all_finite = true;
+                for corner in [
+                    clip.left_top(),
+                    clip.right_top(),
+                    clip.left_bottom(),
+                    clip.right_bottom(),
+                ] {
+                    let p = crate::compose::rotate_point(corner, group_center, -rot) - group_center;
+                    let mapped = group_center + vec2(p.x / sx, p.y / sy);
+                    if mapped.x.is_finite() && mapped.y.is_finite() {
+                        computed.extend_with(mapped);
+                    } else {
+                        all_finite = false;
+                        break;
+                    }
+                }
+                if all_finite && rect_is_finite(computed) {
+                    computed
+                } else {
+                    Rect::EVERYTHING
+                }
+            } else {
+                Rect::EVERYTHING
+            }
+        } else {
+            Rect::EVERYTHING
+        };
 
     let translated_frame = shifted_group_frame.translate(slide_off);
     let anim_slide_frame = Rect::from_center_size(
@@ -956,7 +1010,7 @@ fn paint_group_run(
         return false;
     }
 
-    let Some(bounds) = group_run_bounds(t, source_clip, scale, run, offset) else {
+    let Some(bounds) = group_run_bounds(t, slide_rect, source_clip, scale, run, offset) else {
         return false;
     };
     let ppp = {

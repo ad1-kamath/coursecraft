@@ -9,11 +9,11 @@ use coursecraft_logic::{Input, Player};
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use serde_json::json;
 
-use crate::compose::compose_authoring;
+use crate::compose::{GroupAnim, compose_authoring};
 use crate::layout::SlideTransform;
 use crate::media::{MediaCache, MediaFetch, MediaSource};
 use crate::offscreen::{OffscreenRenderer, RgbaImage, render_ui};
-use crate::paint::{Highlight, PaintClip, paint_with_clip};
+use crate::paint::{Highlight, PaintClip, paint_items_with_clip, paint_with_clip};
 use crate::view::SlideView;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -357,4 +357,146 @@ fn m100_s14a_preview_slide_view_clips_and_ignores_off_slide_pointer() {
         0,
         "Preview never shows off-slide objects outside the slide"
     );
+}
+
+#[test]
+fn m100_s14a_paint_group_run_handles_unbounded_painter_clip_with_rotation() {
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1,
+            "id": "s14a-group-unbounded",
+            "title": "S14a group unbounded clip",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "background": "#FFFFFF",
+                    "objects": [
+                        {
+                            "id": "g1",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                            "frame": { "x": 220, "y": 110, "w": 100, "h": 80 }
+                        },
+                        {
+                            "id": "g2",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                            "frame": { "x": 280, "y": 150, "w": 100, "h": 80 }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid group course");
+    let slide = course.slide("s1").expect("slide");
+    let base_items = compose_authoring(&course, slide, None);
+    let group_frame = Rect::from_min_max(pos2(220.0, 110.0), pos2(380.0, 230.0));
+
+    let count_reddish = |img: &RgbaImage| -> usize {
+        img.pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0] > 200 && p[1] < 190 && p[2] < 190)
+            .count()
+    };
+
+    for (rot, opacity) in [(90.0_f32, 1.0_f32), (180.0, 1.0), (90.0, 0.5), (180.0, 0.5)] {
+        let mut items = base_items.clone();
+        let ga = Arc::new(GroupAnim {
+            id: format!("grp-{rot}-{opacity}"),
+            frame: group_frame,
+            sample: coursecraft_logic::ObjectSample {
+                opacity,
+                rotation_deg: rot,
+                ..coursecraft_logic::ObjectSample::IDENTITY
+            },
+        });
+        for item in &mut items {
+            item.group_anim = Some(Arc::clone(&ga));
+        }
+
+        let img = render_ui(
+            640,
+            360,
+            1.0,
+            |_| {},
+            |ctx| {
+                ctx.root_ui(|ui| {
+                    let rect = Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0));
+                    ui.painter().rect_filled(rect, 0.0, egui::Color32::WHITE);
+                    let painter = egui::Painter::new(ctx.clone(), ui.layer_id(), Rect::EVERYTHING);
+                    assert_eq!(painter.clip_rect(), Rect::EVERYTHING);
+                    let t = SlideTransform::fit(rect, course.slide_size).expect("transform");
+                    paint_items_with_clip(
+                        &painter,
+                        &t,
+                        &items,
+                        Highlight::default(),
+                        None,
+                        Some(&course.theme),
+                        None,
+                        (0.0, 0.0),
+                        PaintClip::Painter,
+                    );
+                });
+            },
+        )
+        .expect("offscreen render");
+
+        let drawn = count_reddish(&img);
+        assert!(
+            drawn > 500,
+            "rotated group (rot={rot}, opacity={opacity}) must draw on unbounded PaintClip::Painter (got {drawn} reddish px)"
+        );
+    }
+
+    // Also confirm a huge finite clip with tiny scale doesn't overflow p / sx to NaN/inf.
+    let mut items = base_items;
+    let ga = Arc::new(GroupAnim {
+        id: "grp-overflow".to_owned(),
+        frame: group_frame,
+        sample: coursecraft_logic::ObjectSample {
+            opacity: 1.0,
+            rotation_deg: 90.0,
+            scale: (0.001, 0.001),
+            ..coursecraft_logic::ObjectSample::IDENTITY
+        },
+    });
+    for item in &mut items {
+        item.group_anim = Some(Arc::clone(&ga));
+    }
+    let _ = render_ui(
+        640,
+        360,
+        1.0,
+        |_| {},
+        |ctx| {
+            ctx.root_ui(|ui| {
+                let rect = Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0));
+                let painter = egui::Painter::new(
+                    ctx.clone(),
+                    ui.layer_id(),
+                    Rect::from_min_max(pos2(-1e36, -1e36), pos2(1e36, 1e36)),
+                );
+                let t = SlideTransform::fit(rect, course.slide_size).expect("transform");
+                paint_items_with_clip(
+                    &painter,
+                    &t,
+                    &items,
+                    Highlight::default(),
+                    None,
+                    Some(&course.theme),
+                    None,
+                    (0.0, 0.0),
+                    PaintClip::Painter,
+                );
+            });
+        },
+    )
+    .expect("offscreen render with huge finite clip");
 }
