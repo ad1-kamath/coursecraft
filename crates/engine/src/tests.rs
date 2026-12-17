@@ -21822,7 +21822,19 @@ fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
     let mut s = Session::blank("Replace Pic");
     let slide_id = s.course.scenes[0].slides[0].id.clone();
 
-    // Shape with text, outline, shadow, and states
+    // Background object at index 0 so sh1 sits at non-zero z-order index 1
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "bg1",
+            "slide": slide_id,
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#EEEEEE" },
+            "frame": { "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
+
+    // Shape with text, outline, shadow, timing, animation, states, and trigger
     ok(
         &mut s,
         "object.add",
@@ -21838,11 +21850,37 @@ fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
                 "text": { "text": "Old label" }
             },
             "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 100.0 },
+            "timing": { "start_ms": 500, "end_ms": 4000 },
             "shadow": { "color": "#00000080", "offset_x": 4.0, "offset_y": 4.0, "blur": 6.0 },
             "states": [
                 { "name": "hover", "fill": "#4477AA", "opacity": 0.8 },
                 { "name": "custom", "opacity": 0.5 }
             ]
+        }),
+    );
+    ok(
+        &mut s,
+        "object.set_animation",
+        json!({
+            "slide": slide_id,
+            "object": "sh1",
+            "which": "entrance",
+            "animation": {
+                "effect": { "type": "fade" },
+                "duration_ms": 600,
+                "easing": "linear"
+            }
+        }),
+    );
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide_id,
+            "trigger": {
+                "action": { "action": "change_state", "object": "sh1", "state": "hover" },
+                "when": { "event": "click", "object": "sh1" }
+            }
         }),
     );
     ok(
@@ -21876,6 +21914,16 @@ fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
         }),
     );
 
+    let sh1_index_before = s
+        .course
+        .slide(&slide_id)
+        .unwrap()
+        .objects
+        .iter()
+        .position(|o| o.id == "sh1")
+        .unwrap();
+    assert_eq!(sh1_index_before, 1);
+
     // Replace shape with 100x200 (portrait) picture inside 200x100 frame -> fitted 50x100 centred at (200, 150)
     let res = ok(
         &mut s,
@@ -21891,12 +21939,25 @@ fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
     assert_eq!(res["lost_text"], json!(true));
     assert_eq!(res["lost_states"], json!(["hover"]));
 
-    let obj = s.course.slide(&slide_id).unwrap().object("sh1").unwrap().0;
-    assert_eq!(obj.frame.x, 175.0);
-    assert_eq!(obj.frame.y, 100.0);
-    assert_eq!(obj.frame.w, 50.0);
-    assert_eq!(obj.frame.h, 100.0);
+    let slide = s.course.slide(&slide_id).unwrap();
+    assert_eq!(
+        slide.objects.iter().position(|o| o.id == "sh1"),
+        Some(sh1_index_before),
+        "z-order index must be preserved"
+    );
+    assert_eq!(
+        slide.triggers.len(),
+        1,
+        "triggers referencing sh1 must survive"
+    );
+    let obj = slide.object("sh1").unwrap().0;
+    assert_eq!(
+        (obj.frame.x, obj.frame.y, obj.frame.w, obj.frame.h),
+        (175.0, 100.0, 50.0, 100.0)
+    );
     assert_eq!(obj.name, "Hero Card");
+    assert_eq!((obj.timing.start_ms, obj.timing.end_ms), (500, Some(4000)));
+    assert_eq!(obj.entrance.as_ref().unwrap().duration_ms, 600);
     assert!(obj.shadow.is_some());
     assert!(matches!(
         &obj.kind,
@@ -21906,44 +21967,62 @@ fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
     assert!(hover.fill.is_none());
     assert_eq!(hover.opacity, Some(0.8));
 
-    // Single undo restores the shape
+    // Single undo restores the shape and redo re-applies the picture
     ok(&mut s, "edit.undo", json!({}));
     let obj_undone = s.course.slide(&slide_id).unwrap().object("sh1").unwrap().0;
     assert!(matches!(obj_undone.kind, ObjectKind::Shape { .. }));
     assert_eq!(obj_undone.frame.w, 200.0);
+    ok(&mut s, "edit.redo", json!({}));
+    let obj_redone = s.course.slide(&slide_id).unwrap().object("sh1").unwrap().0;
+    assert!(matches!(obj_redone.kind, ObjectKind::Image { .. }));
+    assert_eq!(obj_redone.frame.w, 50.0);
 
-    // Icon and text box can also be replaced
+    assert_replace_with_picture_kinds_and_refusals(&mut s, &slide_id);
+}
+
+fn assert_replace_with_picture_kinds_and_refusals(s: &mut Session, slide_id: &str) {
+    // Refuses locked text object with a locked error before converting tx1
+    ok(
+        s,
+        "object.lock",
+        json!({ "slide": slide_id, "object": "tx1", "locked": true }),
+    );
+    let locked_err = s
+        .execute(
+            "object.replace_with_picture",
+            &json!({ "slide": slide_id, "object": "tx1", "src": "media/c.png" }),
+        )
+        .expect_err("locked text object must be refused");
+    assert!(
+        locked_err.to_string().contains("locked"),
+        "expected locked error, got: {locked_err}"
+    );
+    ok(
+        s,
+        "object.lock",
+        json!({ "slide": slide_id, "object": "tx1", "locked": false }),
+    );
+
+    // Icon and unlocked text box can also be replaced
     let res_ic = ok(
-        &mut s,
+        s,
         "object.replace_with_picture",
         json!({ "slide": slide_id, "object": "ic1", "src": "media/a.png" }),
     );
     assert_eq!(res_ic["lost_text"], json!(false));
 
     let res_tx = ok(
-        &mut s,
+        s,
         "object.replace_with_picture",
         json!({ "slide": slide_id, "object": "tx1", "src": "media/b.png" }),
     );
     assert_eq!(res_tx["lost_text"], json!(true));
 
-    // Refuses Image and locked objects
+    // Refuses Image objects
     assert!(
         s.execute(
             "object.replace_with_picture",
             &json!({ "slide": slide_id, "object": "im1", "src": "media/c.png" }),
-        )
-        .is_err()
-    );
-    ok(
-        &mut s,
-        "object.lock",
-        json!({ "slide": slide_id, "object": "tx1", "locked": true }),
-    );
-    assert!(
-        s.execute(
-            "object.replace_with_picture",
-            &json!({ "slide": slide_id, "object": "tx1", "src": "media/c.png" }),
         )
         .is_err()
     );
@@ -21983,6 +22062,28 @@ fn m100_s13a_set_and_reset_default_shape_undo_and_leaves_existing_unchanged() {
             "frame": { "x": 240.0, "y": 40.0, "w": 100.0, "h": 100.0 }
         }),
     );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "existing_text",
+            "slide": slide_id,
+            "kind": { "type": "text", "text": "Note" },
+            "frame": { "x": 40.0, "y": 160.0, "w": 160.0, "h": 40.0 }
+        }),
+    );
+
+    // Non-shape object is refused
+    let non_shape_err = s
+        .execute(
+            "course.set_default_shape",
+            &json!({ "slide": slide_id, "object": "existing_text" }),
+        )
+        .expect_err("non-shape object must be rejected");
+    assert!(
+        non_shape_err.to_string().contains("not a shape"),
+        "expected not a shape error, got: {non_shape_err}"
+    );
 
     let before_existing = s
         .course
@@ -22010,6 +22111,15 @@ fn m100_s13a_set_and_reset_default_shape_undo_and_leaves_existing_unchanged() {
     assert!(ds.glow.is_some());
     assert_eq!(ds.text_style.as_ref().unwrap().size, 22.0);
 
+    // No-op re-setting the same style does not push an extra undo entry
+    let rev_after_set = s.revision;
+    ok(
+        &mut s,
+        "course.set_default_shape",
+        json!({ "slide": slide_id, "object": "styled" }),
+    );
+    assert_eq!(s.revision, rev_after_set);
+
     // Existing shape is untouched
     let after_existing = s
         .course
@@ -22026,7 +22136,10 @@ fn m100_s13a_set_and_reset_default_shape_undo_and_leaves_existing_unchanged() {
     ok(&mut s, "edit.redo", json!({}));
     assert!(s.course.editor.default_shape.is_some());
 
-    // Reset clears to None
+    // Reset clears to None, and a repeated reset is a no-op (no extra undo entry)
     ok(&mut s, "course.set_default_shape", json!({}));
     assert!(s.course.editor.default_shape.is_none());
+    let rev_after_reset = s.revision;
+    ok(&mut s, "course.set_default_shape", json!({}));
+    assert_eq!(s.revision, rev_after_reset);
 }

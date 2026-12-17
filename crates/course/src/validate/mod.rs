@@ -1214,9 +1214,7 @@ fn check_editor_settings(course: &Course, cx: &mut Ctx<'_>) {
                 );
             }
             if let Some(effect_3d) = &ds.effect_3d {
-                cx.with_field("effect_3d", |cx| {
-                    objects::check_effect_3d(cx, Some(effect_3d))
-                });
+                objects::check_effect_3d_at(cx, "effect_3d", Some(effect_3d));
             }
             if !ds.opacity.is_finite() || !(0.0..=1.0).contains(&ds.opacity) {
                 cx.err_at("opacity", "opacity must be finite and within 0..=1");
@@ -1230,7 +1228,7 @@ fn check_editor_settings(course: &Course, cx: &mut Ctx<'_>) {
                 }
                 objects::check_font_size(cx, "text_style/size", style.size);
                 check_font_name(course, cx, &style.font, "text_style/font");
-                objects::check_insets(cx, style.insets.as_ref());
+                objects::check_insets_at(cx, "text_style/insets", style.insets.as_ref());
                 objects::check_text_style_extras(cx, "text_style", style);
             }
         });

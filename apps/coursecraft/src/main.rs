@@ -1543,15 +1543,7 @@ impl EditorApp {
                         png,
                         suggested_name,
                     } => {
-                        let file_name = if suggested_name
-                            .rsplit('.')
-                            .next()
-                            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-                        {
-                            suggested_name
-                        } else {
-                            format!("{suggested_name}.png")
-                        };
+                        let file_name = ensure_png_filename(&suggested_name);
                         match wasm_app::web_download_bytes(&file_name, &png, "image/png") {
                             Ok(()) => {
                                 self.editor
@@ -1898,4 +1890,35 @@ impl EditorApp {
                 )),
         }
     }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn ensure_png_filename(suggested_name: &str) -> String {
+    let trimmed = suggested_name.trim();
+    if let Some((stem, ext)) = trimmed.rsplit_once('.')
+        && ext.eq_ignore_ascii_case("png")
+    {
+        if stem.trim().is_empty() {
+            "picture.png".to_owned()
+        } else {
+            trimmed.to_owned()
+        }
+    } else if trimmed.is_empty() {
+        "picture.png".to_owned()
+    } else {
+        format!("{trimmed}.png")
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn m100_s13a_ensure_png_filename_handles_bare_png_and_empty() {
+    assert_eq!(ensure_png_filename("Card"), "Card.png");
+    assert_eq!(ensure_png_filename("Card.PNG"), "Card.PNG");
+    assert_eq!(ensure_png_filename("png"), "png.png");
+    assert_eq!(ensure_png_filename("PNG"), "PNG.png");
+    assert_eq!(ensure_png_filename(".png"), "picture.png");
+    assert_eq!(ensure_png_filename("  .PNG  "), "picture.png");
+    assert_eq!(ensure_png_filename(""), "picture.png");
+    assert_eq!(ensure_png_filename("   "), "picture.png");
 }

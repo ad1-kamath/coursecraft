@@ -579,7 +579,7 @@ pub(super) fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>)
     check_insets_at(cx, "style/insets", insets);
 }
 
-fn check_insets_at(cx: &mut Ctx<'_>, prefix: &str, insets: Option<&crate::TextInsets>) {
+pub(super) fn check_insets_at(cx: &mut Ctx<'_>, prefix: &str, insets: Option<&crate::TextInsets>) {
     let Some(insets) = insets else {
         return;
     };
@@ -1078,6 +1078,10 @@ fn check_picture_effects(
 }
 
 pub(super) fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>) {
+    check_effect_3d_at(cx, "kind/effect_3d", effect);
+}
+
+pub(super) fn check_effect_3d_at(cx: &mut Ctx<'_>, prefix: &str, effect: Option<&crate::Effect3d>) {
     let Some(effect) = effect else {
         return;
     };
@@ -1096,7 +1100,7 @@ pub(super) fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>
     for (name, value, min, max) in numbers {
         if !value.is_finite() || !(min..=max).contains(&value) {
             cx.err_at(
-                &format!("kind/effect_3d/{name}"),
+                &format!("{prefix}/{name}"),
                 format!("3-D {name} must be a finite number in {min}..={max}"),
             );
         }
@@ -1105,7 +1109,7 @@ pub(super) fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>
         && !color.is_valid()
     {
         cx.err_at(
-            "kind/effect_3d/depth_color",
+            &format!("{prefix}/depth_color"),
             format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
         );
     }
@@ -1113,7 +1117,7 @@ pub(super) fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>
         for (name, value) in [("width", bevel.width), ("height", bevel.height)] {
             if !value.is_finite() || !(0.0..=crate::MAX_BEVEL_SIZE).contains(&value) {
                 cx.err_at(
-                    &format!("kind/effect_3d/bevel/{name}"),
+                    &format!("{prefix}/bevel/{name}"),
                     format!(
                         "bevel {name} must be a finite number in 0..={}",
                         crate::MAX_BEVEL_SIZE

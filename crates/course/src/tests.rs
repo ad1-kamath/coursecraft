@@ -12837,12 +12837,20 @@ fn m100_s13a_default_shape_serde_omitted_validation_and_media_ref() {
         "default_shape picture fill must appear in media_references: {refs:?}"
     );
 
-    // Validation catches invalid opacity, soft_edge, outline, and fill color
+    // Validation catches invalid opacity, soft_edge, outline, fill color, effect_3d, and text_style insets
     let ds = course.editor.default_shape.as_mut().expect("ds");
     ds.fill = Color("not-a-color".to_owned());
     ds.opacity = 1.5;
     ds.soft_edge = Some(-1.0);
     ds.outline.as_mut().expect("outline").width = 999.0;
+    ds.effect_3d = Some(crate::Effect3d {
+        rot_x: 999.0,
+        ..crate::Effect3d::default()
+    });
+    ds.text_style.as_mut().expect("text_style").insets = Some(crate::TextInsets {
+        left: -5.0,
+        ..crate::TextInsets::default()
+    });
     let issues = course.validate();
     assert!(
         issues
@@ -12863,5 +12871,17 @@ fn m100_s13a_default_shape_serde_omitted_validation_and_media_ref() {
         issues
             .iter()
             .any(|i| i.path == "/editor/default_shape/outline/width")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/effect_3d/rot_x"),
+        "expected /editor/default_shape/effect_3d/rot_x, got: {issues:#?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/text_style/insets/left"),
+        "expected /editor/default_shape/text_style/insets/left, got: {issues:#?}"
     );
 }
