@@ -340,13 +340,18 @@ fn default_text_color() -> Color {
     Color("#1F1F1F".to_owned())
 }
 
-/// A named optional colour slot on the theme.
+/// A named colour slot on the theme: the three base colours (`text`,
+/// `background`, `accent`) and nine optional slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ThemeColorSlot {
+    Text,
+    Background,
     #[serde(rename = "text_2")]
     Text2,
     #[serde(rename = "background_2")]
     Background2,
+    Accent,
     #[serde(rename = "accent_2")]
     Accent2,
     #[serde(rename = "accent_3")]
@@ -357,14 +362,28 @@ pub enum ThemeColorSlot {
     Accent5,
     #[serde(rename = "accent_6")]
     Accent6,
-    #[serde(rename = "link")]
     Link,
-    #[serde(rename = "visited_link")]
     VisitedLink,
 }
 
 /// Every theme colour slot, in display order.
-pub const ALL_THEME_COLOR_SLOTS: [ThemeColorSlot; 9] = [
+pub const ALL_THEME_COLOR_SLOTS: [ThemeColorSlot; 12] = [
+    ThemeColorSlot::Text,
+    ThemeColorSlot::Background,
+    ThemeColorSlot::Text2,
+    ThemeColorSlot::Background2,
+    ThemeColorSlot::Accent,
+    ThemeColorSlot::Accent2,
+    ThemeColorSlot::Accent3,
+    ThemeColorSlot::Accent4,
+    ThemeColorSlot::Accent5,
+    ThemeColorSlot::Accent6,
+    ThemeColorSlot::Link,
+    ThemeColorSlot::VisitedLink,
+];
+
+/// The nine optional theme colour slots (omitted from JSON when unset).
+pub const OPTIONAL_THEME_COLOR_SLOTS: [ThemeColorSlot; 9] = [
     ThemeColorSlot::Text2,
     ThemeColorSlot::Background2,
     ThemeColorSlot::Accent2,
@@ -381,8 +400,11 @@ impl ThemeColorSlot {
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
+            Self::Text => "text",
+            Self::Background => "background",
             Self::Text2 => "text_2",
             Self::Background2 => "background_2",
+            Self::Accent => "accent",
             Self::Accent2 => "accent_2",
             Self::Accent3 => "accent_3",
             Self::Accent4 => "accent_4",
@@ -391,6 +413,13 @@ impl ThemeColorSlot {
             Self::Link => "link",
             Self::VisitedLink => "visited_link",
         }
+    }
+
+    /// Whether `self` is one of the three always-present base theme colours
+    /// (`text`, `background`, `accent`).
+    #[must_use]
+    pub const fn is_required(self) -> bool {
+        matches!(self, Self::Text | Self::Background | Self::Accent)
     }
 
     /// Parse a slot key.
@@ -562,12 +591,16 @@ impl Theme {
         }
     }
 
-    /// The explicitly set colour of `slot`, if any.
+    /// The explicitly set colour of `slot`, if any. The three required base
+    /// slots (`Text`, `Background`, `Accent`) always return `Some`.
     #[must_use]
     pub fn slot(&self, slot: ThemeColorSlot) -> Option<&Color> {
         match slot {
+            ThemeColorSlot::Text => Some(&self.text),
+            ThemeColorSlot::Background => Some(&self.background),
             ThemeColorSlot::Text2 => self.text_2.as_ref(),
             ThemeColorSlot::Background2 => self.background_2.as_ref(),
+            ThemeColorSlot::Accent => Some(&self.accent),
             ThemeColorSlot::Accent2 => self.accent_2.as_ref(),
             ThemeColorSlot::Accent3 => self.accent_3.as_ref(),
             ThemeColorSlot::Accent4 => self.accent_4.as_ref(),
@@ -578,9 +611,22 @@ impl Theme {
         }
     }
 
-    /// Set or clear `slot`.
-    pub fn set_slot(&mut self, slot: ThemeColorSlot, color: Option<Color>) {
+    /// Set or clear `slot`. Returns `false` without changing the theme when
+    /// asked to clear (`None`) one of the three required base slots.
+    pub fn set_slot(&mut self, slot: ThemeColorSlot, color: Option<Color>) -> bool {
         match slot {
+            ThemeColorSlot::Text => {
+                let Some(color) = color else { return false };
+                self.text = color;
+            }
+            ThemeColorSlot::Background => {
+                let Some(color) = color else { return false };
+                self.background = color;
+            }
+            ThemeColorSlot::Accent => {
+                let Some(color) = color else { return false };
+                self.accent = color;
+            }
             ThemeColorSlot::Text2 => self.text_2 = color,
             ThemeColorSlot::Background2 => self.background_2 = color,
             ThemeColorSlot::Accent2 => self.accent_2 = color,
@@ -591,17 +637,24 @@ impl Theme {
             ThemeColorSlot::Link => self.link = color,
             ThemeColorSlot::VisitedLink => self.visited_link = color,
         }
+        true
     }
 
-    /// The colour of `slot` including its derived value when unset. Pickers
-    /// show this, and rendering falls back to it where the slot has a runtime
-    /// meaning (link falls back to accent).
+    /// The colour of `slot` including its derived value when unset (or when a
+    /// stored colour is invalid). Always returns a valid normalised `#RRGGBB`
+    /// or `#RRGGBBAA` colour. Pickers show this, and rendering falls back to
+    /// it where the slot has a runtime meaning (link falls back to accent).
     #[must_use]
     pub fn effective_slot(&self, slot: ThemeColorSlot) -> Color {
-        if let Some(color) = self.slot(slot) {
-            return color.clone();
+        if let Some(color) = self.slot(slot)
+            && let Some(normal) = crate::recolor::normalize_hex(&color.0)
+        {
+            return Color(normal);
         }
         match slot {
+            ThemeColorSlot::Text => default_theme_text_color(),
+            ThemeColorSlot::Background => default_background_color(),
+            ThemeColorSlot::Accent => default_accent_color(),
             ThemeColorSlot::Text2 => derived_blend(
                 &self.text,
                 &self.background,
@@ -619,13 +672,9 @@ impl Theme {
             ThemeColorSlot::Accent4 => derived_accent(&self.accent, 180.0),
             ThemeColorSlot::Accent5 => derived_accent(&self.accent, 210.0),
             ThemeColorSlot::Accent6 => derived_accent(&self.accent, 330.0),
-            ThemeColorSlot::Link => {
-                if parse_rgb(&self.accent.0).is_some() {
-                    self.accent.clone()
-                } else {
-                    default_accent_color()
-                }
-            }
+            ThemeColorSlot::Link => crate::recolor::normalize_hex(&self.accent.0)
+                .map(Color)
+                .unwrap_or_else(default_accent_color),
             ThemeColorSlot::VisitedLink => {
                 derived_blend(&self.accent, &self.text, 0.35, default_accent_color())
             }
@@ -686,7 +735,7 @@ fn derived_accent(color: &Color, degrees: f32) -> Color {
     let min = rf.min(gf).min(bf);
     let lightness = (max + min) * 0.5;
     if (max - min).abs() < f32::EPSILON || !degrees.is_finite() {
-        return color.clone();
+        return Color(format!("#{r:02X}{g:02X}{b:02X}"));
     }
     let delta = max - min;
     let saturation = if lightness > 0.5 {

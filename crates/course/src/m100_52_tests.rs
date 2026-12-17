@@ -4,7 +4,10 @@
 
 use serde_json::json;
 
-use crate::{ALL_THEME_COLOR_SLOTS, Color, Course, Severity, Theme, ThemeColorSlot};
+use crate::{
+    ALL_THEME_COLOR_SLOTS, Color, Course, OPTIONAL_THEME_COLOR_SLOTS, Severity, Theme,
+    ThemeColorSlot,
+};
 
 fn minimal_course() -> Course {
     Course::from_json(
@@ -66,11 +69,11 @@ fn m100_52_theme_slots_roundtrip_derived_and_validation() {
         assert_eq!(back.slot(slot), Some(&Color(color.to_owned())));
     }
 
-    // Old JSON without slots stays without slot keys and keeps default behaviour.
+    // Old JSON without slots stays without optional slot keys and keeps default behaviour.
     let mut old = minimal_course();
     old.theme = Theme::default();
     let old_json = old.to_json().expect("old course serialises");
-    for slot in ALL_THEME_COLOR_SLOTS {
+    for slot in OPTIONAL_THEME_COLOR_SLOTS {
         assert!(
             !old_json.contains(&format!("\"{}\"", slot.key())),
             "unset {} must be omitted: {old_json}",
@@ -80,9 +83,9 @@ fn m100_52_theme_slots_roundtrip_derived_and_validation() {
     let old_back = Course::from_json(&old_json).expect("old course parses");
     assert_eq!(old_back.theme.slot(ThemeColorSlot::Text2), None);
 
-    // Every unset slot has a valid derived colour; hostile base colours do not panic.
+    // Every unset optional slot has a valid derived colour; hostile base colours do not panic.
     let default = Theme::default();
-    for slot in ALL_THEME_COLOR_SLOTS {
+    for slot in OPTIONAL_THEME_COLOR_SLOTS {
         assert_eq!(default.slot(slot), None);
         let derived = default.effective_slot(slot);
         assert!(derived.is_valid(), "{slot:?} derived {:?}", derived.0);
@@ -138,6 +141,72 @@ fn m100_52_theme_slots_roundtrip_derived_and_validation() {
     assert!(
         paths.iter().any(|p| p == "/theme/visited_link"),
         "{paths:?}"
+    );
+}
+
+#[test]
+fn m100_52_theme_slots_include_base_and_normalize_short_hex() {
+    assert_eq!(ALL_THEME_COLOR_SLOTS.len(), 12);
+    assert_eq!(OPTIONAL_THEME_COLOR_SLOTS.len(), 9);
+    for slot in ALL_THEME_COLOR_SLOTS {
+        assert_eq!(ThemeColorSlot::parse(slot.key()), Some(slot));
+        let wire = serde_json::to_string(&slot).expect("slot serialises");
+        assert_eq!(wire, format!("\"{}\"", slot.key()));
+        let back_slot: ThemeColorSlot = serde_json::from_str(&wire).expect("slot parses");
+        assert_eq!(back_slot, slot);
+        assert_eq!(
+            slot.is_required(),
+            matches!(
+                slot,
+                ThemeColorSlot::Text | ThemeColorSlot::Background | ThemeColorSlot::Accent
+            )
+        );
+    }
+
+    let mut theme = Theme::default();
+    assert_eq!(theme.slot(ThemeColorSlot::Text), Some(&theme.text));
+    assert_eq!(
+        theme.slot(ThemeColorSlot::Background),
+        Some(&theme.background)
+    );
+    assert_eq!(theme.slot(ThemeColorSlot::Accent), Some(&theme.accent));
+    for slot in [
+        ThemeColorSlot::Text,
+        ThemeColorSlot::Background,
+        ThemeColorSlot::Accent,
+    ] {
+        let before = theme.slot(slot).cloned();
+        assert!(!theme.set_slot(slot, None));
+        assert_eq!(theme.slot(slot), before.as_ref());
+    }
+
+    // Short hex base colours always produce valid normalised effective colours,
+    // including Link and achromatic hue-rotated accents.
+    let short_hex = Theme {
+        accent: Color("#888".into()),
+        background: Color("#fff".into()),
+        text: Color("#111".into()),
+        ..Theme::default()
+    };
+    for slot in ALL_THEME_COLOR_SLOTS {
+        let derived = short_hex.effective_slot(slot);
+        assert!(
+            derived.is_valid(),
+            "{slot:?} short-hex derived {:?}",
+            derived.0
+        );
+    }
+    assert_eq!(
+        short_hex.effective_slot(ThemeColorSlot::Accent),
+        Color("#888888".into())
+    );
+    assert_eq!(
+        short_hex.effective_slot(ThemeColorSlot::Link),
+        Color("#888888".into())
+    );
+    assert_eq!(
+        short_hex.effective_slot(ThemeColorSlot::Accent2),
+        Color("#888888".into())
     );
 }
 

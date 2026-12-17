@@ -260,7 +260,7 @@ static REGISTRY: &[Command] = &[
         label: "Set theme colour slot",
         menu: "",
         shortcut: None,
-        params: r##"{"slot": "text_2"|"background_2"|"accent_2"|"accent_3"|"accent_4"|"accent_5"|"accent_6"|"link"|"visited_link", "color": "#RRGGBB"|null, "recolor"?: bool}"##,
+        params: r##"{"slot": "text"|"background"|"text_2"|"background_2"|"accent"|"accent_2"|"accent_3"|"accent_4"|"accent_5"|"accent_6"|"link"|"visited_link", "color": "#RRGGBB"|null, "recolor"?: bool}"##,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,

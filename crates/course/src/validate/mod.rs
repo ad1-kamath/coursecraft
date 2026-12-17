@@ -831,7 +831,7 @@ impl Course {
                 );
             }
         }
-        for slot in crate::ALL_THEME_COLOR_SLOTS {
+        for slot in crate::OPTIONAL_THEME_COLOR_SLOTS {
             if let Some(color) = self.theme.slot(slot)
                 && !color.is_valid()
             {

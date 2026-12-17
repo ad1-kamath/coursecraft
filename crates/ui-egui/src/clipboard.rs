@@ -63,8 +63,11 @@ impl SourceTheme {
     fn slot(&self, slot: coursecraft_course::ThemeColorSlot) -> Option<&str> {
         use coursecraft_course::ThemeColorSlot as S;
         match slot {
+            S::Text => Some(&self.text),
+            S::Background => Some(&self.background),
             S::Text2 => self.text_2.as_deref(),
             S::Background2 => self.background_2.as_deref(),
+            S::Accent => Some(&self.accent),
             S::Accent2 => self.accent_2.as_deref(),
             S::Accent3 => self.accent_3.as_deref(),
             S::Accent4 => self.accent_4.as_deref(),
@@ -797,20 +800,14 @@ fn map_color(value: &str, source: &SourceTheme, dest: &SourceTheme) -> Option<St
     }
     let rgb = value.get(..7)?;
     let alpha = value.get(7..).unwrap_or_default();
-    for (from, to) in [
-        (&source.accent, &dest.accent),
-        (&source.text, &dest.text),
-        (&source.background, &dest.background),
-    ] {
-        if from.len() >= 7
-            && to.len() >= 7
-            && from.get(..7)?.eq_ignore_ascii_case(rgb)
-            && !from.get(..7)?.eq_ignore_ascii_case(to.get(..7)?)
-        {
-            return Some(format!("{}{}", to.get(..7)?, alpha));
-        }
-    }
-    for slot in coursecraft_course::ALL_THEME_COLOR_SLOTS {
+    for slot in [
+        coursecraft_course::ThemeColorSlot::Accent,
+        coursecraft_course::ThemeColorSlot::Text,
+        coursecraft_course::ThemeColorSlot::Background,
+    ]
+    .into_iter()
+    .chain(coursecraft_course::OPTIONAL_THEME_COLOR_SLOTS)
+    {
         let (Some(from), Some(to)) = (source.slot(slot), dest.slot(slot)) else {
             continue;
         };

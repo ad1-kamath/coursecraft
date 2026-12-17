@@ -857,14 +857,18 @@ pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
             EngineError::Invalid(format!("{C}: player_mode must be \"dark\" or \"light\""))
         })?;
     }
-    for slot in coursecraft_course::ALL_THEME_COLOR_SLOTS {
+    for slot in coursecraft_course::OPTIONAL_THEME_COLOR_SLOTS {
         if let Some(value) = p.get(slot.key()) {
             let color = match value {
                 Json::Null => None,
                 Json::String(raw) => {
-                    let col = Color(raw.clone());
-                    validate_color(C, &col)?;
-                    Some(col)
+                    let normal = coursecraft_course::normalize_hex(raw).ok_or_else(|| {
+                        EngineError::Invalid(format!(
+                            "{C}: {} {raw:?} is not a colour such as #2F6FEB",
+                            slot.key()
+                        ))
+                    })?;
+                    Some(Color(normal))
                 }
                 _ => {
                     return Err(EngineError::Invalid(format!(

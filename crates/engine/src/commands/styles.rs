@@ -142,19 +142,8 @@ pub(super) fn theme_set_palette_color(s: &mut Session, p: &Json) -> Result<Json>
     Ok(json!({ "changed": changed }))
 }
 
-/// Whether another theme colour (the base colours, player chrome or another
-/// optional slot) has the same RGB digits as `color`.
+/// Whether another theme colour slot has the same RGB digits as `color`.
 fn another_theme_colour_holds(theme: &Theme, target: ThemeColorSlot, color: &str) -> bool {
-    let base = [
-        &theme.accent,
-        &theme.background,
-        &theme.text,
-        &theme.player.bar,
-        &theme.player.bar_text,
-    ];
-    if base.iter().any(|c| same_rgb(&c.0, color)) {
-        return true;
-    }
     ALL_THEME_COLOR_SLOTS
         .into_iter()
         .filter(|slot| *slot != target)
@@ -175,31 +164,38 @@ pub(super) fn theme_set_color_slot(s: &mut Session, p: &Json) -> Result<Json> {
     let recolor: bool = opt(C, p, "recolor")?.unwrap_or(true);
     let new = match p.get("color") {
         None => return Err(bad(C, "missing required parameter `color`")),
-        Some(Json::Null) => None,
+        Some(Json::Null) => {
+            if slot.is_required() {
+                return Err(bad(
+                    C,
+                    format!("slot `{}` is required and cannot be cleared", slot.key()),
+                ));
+            }
+            None
+        }
         Some(Json::String(raw)) => Some(color_param(C, "colour", raw)?),
         Some(_) => return Err(bad(C, "`color` must be a colour string or null")),
     };
     let old = s.course.theme.slot(slot).cloned();
     let mut changed = 0;
     let mut ambiguous = false;
-    if let Some(old) = &old {
+    if recolor
+        && let (Some(old), Some(new)) = (&old, &new)
+        && normalize_hex(&old.0).is_some()
+        && !same_rgb(&old.0, &new.0)
+    {
         ambiguous = another_theme_colour_holds(&s.course.theme, slot, &old.0)
             || s.course
                 .theme
                 .palette
                 .iter()
                 .any(|entry| same_rgb(&entry.color.0, &old.0));
-    }
-    if recolor
-        && let (Some(old), Some(new)) = (&old, &new)
-        && !same_rgb(&old.0, &new.0)
-    {
         let uses = count_color_uses(&s.course, &old.0).map_err(|e| bad(C, e.to_string()))?;
         if uses > 0 {
             let (mut course, _) = recolor_course(&s.course, &old.0, &new.0, false)
                 .map_err(|e| bad(C, e.to_string()))?;
-            // Restore the theme snapshot (other slots and base colours keep
-            // their values) and write only the target slot.
+            // Restore the theme snapshot (other slots, player chrome, and
+            // palette keep their values) and write only the target slot.
             course.theme = s.course.theme.clone();
             course.theme.set_slot(slot, Some(new.clone()));
             s.course = course;

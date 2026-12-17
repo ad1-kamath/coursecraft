@@ -237,15 +237,13 @@ fn recolor_theme(theme: &mut crate::Theme, from_rgb: &str, to_rgb: &str) -> usiz
             changed += 1;
         }
     };
-    recolor_one(&mut theme.accent);
-    recolor_one(&mut theme.background);
-    recolor_one(&mut theme.text);
-    recolor_one(&mut theme.player.bar);
-    recolor_one(&mut theme.player.bar_text);
     for slot in crate::ALL_THEME_COLOR_SLOTS {
         if let Some(color) = match slot {
+            crate::ThemeColorSlot::Text => Some(&mut theme.text),
+            crate::ThemeColorSlot::Background => Some(&mut theme.background),
             crate::ThemeColorSlot::Text2 => theme.text_2.as_mut(),
             crate::ThemeColorSlot::Background2 => theme.background_2.as_mut(),
+            crate::ThemeColorSlot::Accent => Some(&mut theme.accent),
             crate::ThemeColorSlot::Accent2 => theme.accent_2.as_mut(),
             crate::ThemeColorSlot::Accent3 => theme.accent_3.as_mut(),
             crate::ThemeColorSlot::Accent4 => theme.accent_4.as_mut(),
@@ -257,5 +255,7 @@ fn recolor_theme(theme: &mut crate::Theme, from_rgb: &str, to_rgb: &str) -> usiz
             recolor_one(color);
         }
     }
+    recolor_one(&mut theme.player.bar);
+    recolor_one(&mut theme.player.bar_text);
     changed
 }

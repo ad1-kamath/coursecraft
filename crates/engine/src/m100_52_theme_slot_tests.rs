@@ -192,16 +192,21 @@ fn check_recolor_false_and_clear(s: &mut Session) {
 }
 
 fn check_course_set_theme_and_hostile_args(s: &mut Session) {
-    // course.set_theme accepts the slot keys and null to clear them.
+    // course.set_theme accepts the slot keys (normalising hex) and null to clear them.
     run(
         s,
         "course.set_theme",
-        json!({ "link": "#22AA44", "text_2": "#111111" }),
+        json!({ "link": "#2a4", "accent_2": "#1122aa", "text_2": "#111111" }),
     );
     assert_eq!(s.course.theme.link, Some(Color("#22AA44".into())));
+    assert_eq!(s.course.theme.accent_2, Some(Color("#1122AA".into())));
     assert_eq!(s.course.theme.text_2, Some(Color("#111111".into())));
     run(s, "course.set_theme", json!({ "text_2": null }));
     assert_eq!(s.course.theme.text_2, None);
+    assert!(
+        s.execute("course.set_theme", &json!({ "link": "nope" }))
+            .is_err()
+    );
 
     // Hostile arguments fail cleanly instead of panicking.
     assert!(
@@ -238,4 +243,125 @@ fn m100_52_set_color_slot_recolor_alpha_unset_and_ambiguity() {
     check_recolor_ambiguous(&mut s);
     check_recolor_false_and_clear(&mut s);
     check_course_set_theme_and_hostile_args(&mut s);
+}
+
+#[test]
+fn m100_52_base_slots_recolor_and_refuse_null() {
+    let mut s = Session::new(course());
+
+    // Recolouring `accent` updates matching object uses preserving alpha,
+    // reports ambiguity (accent_2 and palette share #336699), leaves other
+    // slots and palette untouched, and is one undo step.
+    let undo_before = s.undo_len();
+    let result = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "accent", "color": "#118844" }),
+    );
+    assert!(result["changed"].as_u64().unwrap_or(0) >= 3, "{result}");
+    assert_eq!(result["ambiguous"], true, "{result}");
+    assert_eq!(s.undo_len(), undo_before + 1);
+    assert_eq!(s.course.theme.accent, Color("#118844".into()));
+    assert_eq!(s.course.theme.accent_2, Some(Color("#336699".into())));
+    assert_eq!(s.course.theme.palette[0].color, Color("#336699".into()));
+    assert_eq!(object_text_style(&s.course), Color("#118844".into()));
+    assert_eq!(run_colors(&s.course), vec!["#11884480".to_string()]);
+    assert_eq!(box_fill(&s.course), Color("#118844".into()));
+
+    s.undo().expect("undo base accent recolour");
+    assert_eq!(s.course.theme.accent, Color("#336699".into()));
+    assert_eq!(object_text_style(&s.course), Color("#336699".into()));
+
+    // `text` and `background` also work via theme.set_color_slot.
+    let res_text = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "text", "color": "#101010" }),
+    );
+    assert_eq!(res_text["ambiguous"], false, "{res_text}");
+    assert_eq!(s.course.theme.text, Color("#101010".into()));
+
+    let res_bg = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "background", "color": "#F8F9FA" }),
+    );
+    assert_eq!(res_bg["ambiguous"], false, "{res_bg}");
+    assert_eq!(s.course.theme.background, Color("#F8F9FA".into()));
+
+    // Clearing any of the three required base slots with null is rejected.
+    for required in ["text", "background", "accent"] {
+        assert!(
+            s.execute(
+                "theme.set_color_slot",
+                &json!({ "slot": required, "color": null })
+            )
+            .is_err(),
+            "{required} must reject null"
+        );
+    }
+}
+
+#[test]
+fn m100_52_set_color_slot_ambiguity_excludes_player_chrome_and_repairs_invalid_old() {
+    // Default theme has player.bar_text == #FFFFFF and background == #FFFFFF.
+    // Recolouring background (or background_2 set to #FFFFFF) must NOT report
+    // ambiguity from player chrome.
+    let mut s = Session::new(course());
+    assert_eq!(s.course.theme.player.bar_text, Color("#FFFFFF".into()));
+    let res_bg = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "background", "color": "#F5F5F5" }),
+    );
+    assert_eq!(res_bg["ambiguous"], false, "{res_bg}");
+
+    // Now background is #F5F5F5 and bar_text is still #FFFFFF; set background_2
+    // to #FFFFFF, then recolour it — still not ambiguous.
+    run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "background_2", "color": "#FFFFFF" }),
+    );
+    let res_bg2 = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "background_2", "color": "#EEEEEE" }),
+    );
+    assert_eq!(res_bg2["ambiguous"], false, "{res_bg2}");
+
+    // Non-recolouring calls (recolor: false, same RGB, or color: null) report
+    // ambiguous: false even when the slot's old colour is shared with another slot.
+    let res_no_recolor = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "accent_2", "color": "#445566", "recolor": false }),
+    );
+    assert_eq!(res_no_recolor["changed"], 0, "{res_no_recolor}");
+    assert_eq!(res_no_recolor["ambiguous"], false, "{res_no_recolor}");
+    s.undo().expect("undo no_recolor");
+
+    let res_clear = run(
+        &mut s,
+        "theme.set_color_slot",
+        json!({ "slot": "accent_2", "color": null }),
+    );
+    assert_eq!(res_clear["changed"], 0, "{res_clear}");
+    assert_eq!(res_clear["ambiguous"], false, "{res_clear}");
+
+    // Repairing a malformed stored slot colour succeeds with default recolor: true.
+    let mut broken = course();
+    broken.theme.accent_2 = Some(Color("not-a-color".into()));
+    let mut s_broken = Session::new(broken);
+    let res_repair = run(
+        &mut s_broken,
+        "theme.set_color_slot",
+        json!({ "slot": "accent_2", "color": "#445566" }),
+    );
+    assert_eq!(res_repair["changed"], 0, "{res_repair}");
+    assert_eq!(res_repair["ambiguous"], false, "{res_repair}");
+    assert_eq!(
+        s_broken.course.theme.accent_2,
+        Some(Color("#445566".into()))
+    );
 }
