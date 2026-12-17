@@ -34,20 +34,37 @@ pub(crate) fn sanitized_rect(r: egui::Rect) -> (f32, f32, f32, f32) {
 }
 
 /// Inline CSS for one per-video control bar container (`position: fixed`).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn bar_container_css(view: &VideoBarView) -> String {
+    bar_container_css_with_clip(view, &coursecraft_playback::OverlayClip::Full)
+}
+
+/// Inline CSS for one per-video control bar container with an optional overlay clip.
+#[must_use]
+pub(crate) fn bar_container_css_with_clip(
+    view: &VideoBarView,
+    clip: &coursecraft_playback::OverlayClip,
+) -> String {
+    if matches!(clip, coursecraft_playback::OverlayClip::Hidden) {
+        return "display:none;".to_owned();
+    }
     let (left, top, width, height) = sanitized_rect(view.layout.bar_rect);
     let width = width.max(1.0);
     let height = height.max(1.0);
     let [r, g, b, a] = view.colors.bar.to_srgba_unmultiplied();
     let alpha = f32::from(a) / 255.0;
     let [tr, tg, tb, _] = view.colors.text.to_srgba_unmultiplied();
-    format!(
+    let mut css = format!(
         "position:fixed;left:{left:.1}px;top:{top:.1}px;width:{width:.1}px;height:{height:.1}px;\
          z-index:{VIDEO_CONTROLS_Z_INDEX};pointer-events:auto;box-sizing:border-box;\
          background:rgba({r},{g},{b},{alpha:.3});color:rgb({tr},{tg},{tb});\
          user-select:none;overflow:hidden;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;"
-    )
+    );
+    if let coursecraft_playback::OverlayClip::Cutout(path) = clip {
+        css.push_str(&format!("clip-path:{path};-webkit-clip-path:{path};"));
+    }
+    css
 }
 
 /// Seek progress percentage in `0.0..=100.0` for `view`, safe when
@@ -304,7 +321,7 @@ pub(crate) fn hovered_object() -> Option<String> {
 /// all when `hide == true`). Updates mounted bars in place so clicks and hover
 /// are never dropped during playback.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn sync(bars: &[VideoBarView], hide: bool, ctx: &egui::Context) {
+pub(crate) fn sync(bars: &[VideoBarView], hide: bool, cutouts: &[[f32; 4]], ctx: &egui::Context) {
     if hide {
         clear_hover_and_drag();
         MOUNTED_BARS.with(|m| {
@@ -316,15 +333,27 @@ pub(crate) fn sync(bars: &[VideoBarView], hide: bool, ctx: &egui::Context) {
     }
 
     prune_hover_and_drag(bars);
+    let supports_clip = coursecraft_playback::overlay_clip::browser_supports_clip_path_evenodd();
     MOUNTED_BARS.with(|m| {
         let Ok(mut map) = m.try_borrow_mut() else {
             return;
         };
         map.retain(|obj, _| bars.iter().any(|b| &b.object == obj));
         for view in bars {
+            let clip = if cutouts.is_empty() {
+                coursecraft_playback::OverlayClip::Full
+            } else {
+                let (left, top, width, height) = sanitized_rect(view.layout.bar_rect);
+                coursecraft_playback::overlay_clip::compute_overlay_clip(
+                    [left, top, width.max(1.0), height.max(1.0)],
+                    None,
+                    cutouts,
+                    supports_clip,
+                )
+            };
             if let Some(mounted) = map.get_mut(&view.object) {
-                mounted.update(view);
-            } else if let Some(mounted) = MountedBar::mount(view, ctx) {
+                mounted.update(view, &clip);
+            } else if let Some(mounted) = MountedBar::mount(view, &clip, ctx) {
                 map.insert(view.object.clone(), mounted);
             }
         }
@@ -676,7 +705,11 @@ fn mount_seek_elements(
 
 #[cfg(target_arch = "wasm32")]
 impl MountedBar {
-    fn mount(view: &VideoBarView, ctx: &egui::Context) -> Option<Self> {
+    fn mount(
+        view: &VideoBarView,
+        clip: &coursecraft_playback::OverlayClip,
+        ctx: &egui::Context,
+    ) -> Option<Self> {
         let document = web_sys::window()?.document()?;
         let body = document.body()?;
         let mut listeners = Vec::new();
@@ -727,12 +760,12 @@ impl MountedBar {
             mute_style: String::new(),
             mute_svg_key: None,
         };
-        mounted.update(view);
+        mounted.update(view, clip);
         let _ = body.append_child(&mounted.root);
         Some(mounted)
     }
 
-    fn update(&mut self, view: &VideoBarView) {
+    fn update(&mut self, view: &VideoBarView, clip: &coursecraft_playback::OverlayClip) {
         if let Ok(mut state) = self.seek_state.try_borrow_mut() {
             *state = BarSeekState::from_view(view);
         }
@@ -740,7 +773,11 @@ impl MountedBar {
         let text_rgba = view.colors.text.to_srgba_unmultiplied();
         let accent_rgba = view.colors.accent.to_srgba_unmultiplied();
 
-        update_style_if_changed(&self.root, &mut self.root_style, bar_container_css(view));
+        update_style_if_changed(
+            &self.root,
+            &mut self.root_style,
+            bar_container_css_with_clip(view, clip),
+        );
 
         let play_focused = view.focused_control == Some(VideoControlKind::PlayPause);
         let next_play_style = relative_rect_css(

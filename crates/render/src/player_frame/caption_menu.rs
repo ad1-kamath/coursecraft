@@ -319,9 +319,9 @@ pub(super) fn draw_caption(
     slide_rect: Rect,
     strip_top: Option<f32>,
     look: &ResolvedCaption,
-) {
+) -> Option<Rect> {
     if !valid_rect(slide_rect) || text.is_empty() {
-        return;
+        return None;
     }
     let font =
         crate::font::slide_font_weighted(ui.ctx(), look.font.as_deref(), 400, false, look.font_px);
@@ -346,7 +346,7 @@ pub(super) fn draw_caption(
     };
     let rect = Rect::from_min_size(Pos2::new(x, y), box_size);
     if !valid_rect(rect) {
-        return;
+        return None;
     }
     if look.background_alpha > 0.0 {
         let alpha = (look.background_alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -364,6 +364,7 @@ pub(super) fn draw_caption(
         galley,
         color,
     );
+    Some(rect)
 }
 
 /// The look the frame draws with: the author's style, the learner's choice and

@@ -190,6 +190,17 @@ impl Default for FrameOutput {
     }
 }
 
+/// Screen-space overlays painted by [`PlayerFrame`] above the slide this frame.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrameOverlays {
+    /// True when a full-frame overlay (start gate, end card, open/closing
+    /// outline drawer + scrim, or zoomed picture) covers the slide.
+    pub hide_all: bool,
+    /// Screen-space rectangles of partial-frame chrome overlays, focus rings,
+    /// captions, notices, close buttons, tooltips, and egui popups.
+    pub cutouts: Vec<Rect>,
+}
+
 /// Presentational state of the learner player chrome.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerFrame {
@@ -285,6 +296,8 @@ pub struct PlayerFrame {
     last_video_window_close: Option<Rect>,
     /// View data for the open caption (`Aa`) menu, when painted.
     last_caption_menu_view: Option<CaptionMenuView>,
+    /// Screen-space overlays painted above the slide on the most recent frame.
+    last_overlays: FrameOverlays,
 }
 
 impl Default for PlayerFrame {
@@ -339,6 +352,7 @@ impl Default for PlayerFrame {
             last_zoom_close: None,
             last_video_window_close: None,
             last_caption_menu_view: None,
+            last_overlays: FrameOverlays::default(),
         }
     }
 }
@@ -598,6 +612,12 @@ impl PlayerFrame {
         self.last_video_window_close
     }
 
+    /// Screen-space overlays painted above the slide on the most recent frame.
+    #[must_use]
+    pub fn overlays(&self) -> &FrameOverlays {
+        &self.last_overlays
+    }
+
     /// Per-video control bars visible in the most recent frame.
     #[must_use]
     pub fn video_bars(&self) -> &[crate::video_controls::VideoBarView] {
@@ -647,6 +667,7 @@ impl PlayerFrame {
         self.last_zoom_close = None;
         self.last_video_window_close = None;
         self.last_caption_menu_view = None;
+        self.last_overlays = FrameOverlays::default();
         self.seek_drag = None;
         self.seek_drag_slide = None;
         self.restart = false;
@@ -941,37 +962,8 @@ impl PlayerFrame {
             self.update_visibility(dt, now, over_strip, focused, player.player_paused());
 
         let drawer = drawer_rect(full, self.drawer_progress);
-        let mut covered = Vec::new();
-        if self.strip_opacity > 0.01
-            && let Some(l) = &layout
-        {
-            covered.push(l.rect);
-        }
-        if self.drawer_progress > 0.01 && show_menu {
-            // The scrim covers the whole frame, so nothing reaches the slide.
-            covered.push(full);
-        }
-        if docked {
-            covered.push(dock);
-        }
-        if gated || self.ended {
-            // The gate and the end card cover everything, so nothing reaches the slide.
-            covered.push(full);
-        }
-        if self.speed_open
-            && self.strip_opacity > 0.01
-            && let Some(anchor) = layout.as_ref().and_then(|l| l.speed)
-        {
-            // The popup is drawn above the slide; keep its presses off the slide.
-            covered.push(speed_popup_rect(full, anchor));
-        }
-        if self.caption_menu_open
-            && self.strip_opacity > 0.01
-            && let Some(anchor) = layout.as_ref().and_then(|l| l.caption_style)
-        {
-            covered.push(caption_menu::menu_rect(full, anchor));
-        }
-        let (notice_text, notice_banner) = self.notice_area(ui, player, full, &mut covered);
+        let (notice_text, notice_banner) = self.notice_area_layout(ui, player, full);
+        let notice_banner_rect = notice_banner.as_ref().map(|l| l.rect);
         let review_text = review_banner_text(player);
         let review_base = match &notice_banner {
             Some(l) => Rect::from_min_max(Pos2::new(full.min.x, l.rect.max.y), full.max),
@@ -980,9 +972,7 @@ impl PlayerFrame {
         let review_banner = review_text
             .as_deref()
             .and_then(|text| notice_layout(ui, review_base, player, text));
-        if let Some(l) = &review_banner {
-            covered.push(l.rect);
-        }
+        let review_banner_rect = review_banner.as_ref().map(|l| l.rect);
         let slide_area = if !self.overlay_strip
             && let Some(l) = &layout
         {
@@ -1006,19 +996,28 @@ impl PlayerFrame {
         } else {
             None
         };
-        if let Some(rect) = close_rect {
-            // The × is drawn above the canvas; keep its press off the box.
-            covered.push(rect);
-        }
         let zoom_close = crate::view::zoom_layout(player, slide_rect).map(|layout| layout.close);
-        if let Some(rect) = zoom_close {
-            covered.push(rect);
-        }
         let video_window_close =
             crate::view::video_window_layout(player, slide_rect).map(|layout| layout.close);
-        if let Some(rect) = video_window_close {
-            covered.push(rect);
-        }
+
+        let (covered, _) = collect_press_covered_rects(
+            full,
+            dock,
+            docked,
+            gated,
+            self.ended,
+            player.zoomed_object().is_some(),
+            self.strip_opacity,
+            layout.as_ref(),
+            self.drawer_progress > 0.01 && show_menu,
+            self.speed_open,
+            self.caption_menu_open,
+            notice_banner_rect,
+            review_banner_rect,
+            close_rect,
+            zoom_close,
+            video_window_close,
+        );
         view.set_reduced_motion(self.reduced_motion);
         let slide_inputs = show_slide(ui, player, view, media, slide_rect, &covered);
         self.focus.set_video_bars(view.last_video_bars().to_vec());
@@ -1082,7 +1081,7 @@ impl PlayerFrame {
             self.focus
                 .paint(ui, player, view.last_items(), focus_transform.as_ref());
         }
-        self.show_captions(ui, player, layout.as_ref(), slide_rect);
+        let caption_rect = self.show_captions(ui, player, layout.as_ref(), slide_rect);
         if !self.ended && !gated && player.answer_required() && !player.dialog_layer_open() {
             self.show_answer_required(
                 ui,
@@ -1262,6 +1261,59 @@ impl PlayerFrame {
         self.show_review(ui, player, review_text, review_banner, &mut inputs);
         self.show_notice(ui, player, notice_text, notice_banner);
 
+        let (mut cutouts, hide_all) = collect_press_covered_rects(
+            full,
+            dock,
+            docked,
+            gated,
+            self.ended,
+            player.zoomed_object().is_some(),
+            self.strip_opacity,
+            layout.as_ref(),
+            (self.drawer_progress > 0.01 || self.drawer_open) && show_menu,
+            self.speed_open,
+            self.caption_menu_open,
+            (!self.notice_dismissed)
+                .then_some(notice_banner_rect)
+                .flatten(),
+            review_banner_rect,
+            close_rect,
+            zoom_close,
+            video_window_close,
+        );
+        if !hide_all {
+            if let Some(rect) = caption_rect {
+                cutouts.push(rect);
+            }
+            if let Some(rect) = self.last_answer_required_rect {
+                cutouts.push(rect);
+            }
+            if !self.ended && !gated {
+                cutouts.extend_from_slice(self.focus.ring_cutout_rects());
+            }
+            let mut popup_layers: Vec<(egui::LayerId, Rect)> = Vec::new();
+            ui.ctx().memory(|m| {
+                for layer_id in m.layer_ids() {
+                    if matches!(
+                        layer_id.order,
+                        egui::Order::Foreground | egui::Order::Tooltip
+                    ) && let Some(rect) = m.area_rect(layer_id.id)
+                        && valid_rect(rect)
+                    {
+                        popup_layers.push((layer_id, rect));
+                    }
+                }
+            });
+            ui.ctx().graphics(|g| {
+                for (layer_id, rect) in &popup_layers {
+                    if g.get(*layer_id).is_some_and(|list| !list.is_empty()) {
+                        cutouts.push(*rect);
+                    }
+                }
+            });
+        }
+        self.last_overlays = FrameOverlays { hide_all, cutouts };
+
         let drawer_target = if self.drawer_open { 1.0 } else { 0.0 };
         let drawer_animating = (self.drawer_progress - drawer_target).abs() > 0.001;
         let strip_animating = self.overlay_strip
@@ -1294,22 +1346,17 @@ impl PlayerFrame {
         }
     }
 
-    /// The notice banner's text and layout for this frame, adding the banner's
-    /// rect to `covered` so presses on it never reach the slide.
-    fn notice_area(
+    /// The notice banner's text and layout for this frame.
+    fn notice_area_layout(
         &self,
         ui: &Ui,
         player: &Player<'_>,
         full: Rect,
-        covered: &mut Vec<Rect>,
     ) -> (Option<String>, Option<NoticeLayout>) {
         let notice_text = self.showing_notice().map(str::to_owned);
         let notice_layout = notice_text
             .as_deref()
             .and_then(|text| notice_layout(ui, full, player, text));
-        if let Some(l) = &notice_layout {
-            covered.push(l.rect);
-        }
         (notice_text, notice_layout)
     }
 
@@ -1779,15 +1826,15 @@ impl PlayerFrame {
         player: &Player<'_>,
         layout: Option<&StripLayout>,
         slide_rect: Rect,
-    ) {
+    ) -> Option<Rect> {
         if self.ended || !self.captions_on {
-            return;
+            return None;
         }
         let Some(caption) = &self.caption else {
-            return;
+            return None;
         };
         if caption.dom {
-            return;
+            return None;
         }
         let strip_top = if self.strip_opacity > 0.01 {
             layout.map(|layout| layout.rect.top())
@@ -1795,7 +1842,7 @@ impl PlayerFrame {
             None
         };
         let look = caption_menu::frame_look(player, self.caption_prefs, slide_rect);
-        caption_menu::draw_caption(ui, &caption.text, slide_rect, strip_top, &look);
+        caption_menu::draw_caption(ui, &caption.text, slide_rect, strip_top, &look)
     }
 
     fn update_visibility(
@@ -1935,6 +1982,77 @@ pub(crate) fn review_banner_text(player: &Player<'_>) -> Option<String> {
         result,
         points
     ))
+}
+
+/// Collect every press-blocking chrome rectangle above the slide, and report
+/// whether a full-frame overlay covers the entire stage.
+#[allow(clippy::too_many_arguments)]
+fn collect_press_covered_rects(
+    full: Rect,
+    dock: Rect,
+    docked: bool,
+    gated: bool,
+    ended: bool,
+    zoomed: bool,
+    strip_opacity: f32,
+    layout: Option<&StripLayout>,
+    drawer_active: bool,
+    speed_open: bool,
+    caption_menu_open: bool,
+    notice_rect: Option<Rect>,
+    review_rect: Option<Rect>,
+    close_rect: Option<Rect>,
+    zoom_close: Option<Rect>,
+    video_window_close: Option<Rect>,
+) -> (Vec<Rect>, bool) {
+    let mut covered = Vec::new();
+    if strip_opacity > 0.01
+        && let Some(l) = layout
+    {
+        covered.push(l.rect);
+    }
+    if drawer_active {
+        // The scrim covers the whole frame, so nothing reaches the slide.
+        covered.push(full);
+    }
+    if docked {
+        covered.push(dock);
+    }
+    if gated || ended {
+        // The gate and the end card cover everything, so nothing reaches the slide.
+        covered.push(full);
+    }
+    if speed_open
+        && strip_opacity > 0.01
+        && let Some(anchor) = layout.and_then(|l| l.speed)
+    {
+        // The popup is drawn above the slide; keep its presses off the slide.
+        covered.push(speed_popup_rect(full, anchor));
+    }
+    if caption_menu_open
+        && strip_opacity > 0.01
+        && let Some(anchor) = layout.and_then(|l| l.caption_style)
+    {
+        covered.push(caption_menu::menu_rect(full, anchor));
+    }
+    if let Some(rect) = notice_rect {
+        covered.push(rect);
+    }
+    if let Some(rect) = review_rect {
+        covered.push(rect);
+    }
+    if let Some(rect) = close_rect {
+        // The × is drawn above the canvas; keep its press off the box.
+        covered.push(rect);
+    }
+    if let Some(rect) = zoom_close {
+        covered.push(rect);
+    }
+    if let Some(rect) = video_window_close {
+        covered.push(rect);
+    }
+    let hide_all = gated || ended || drawer_active || zoomed;
+    (covered, hide_all)
 }
 
 /// Screen layout of the notice banner: the whole banner and its close button.

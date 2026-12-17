@@ -186,6 +186,8 @@ pub struct Playing {
     last_prefetched_slide_id: Option<String>,
     /// The caption choice last saved, to save again only when it changes.
     caption_prefs_saved: coursecraft_course::CaptionPrefs,
+    /// Reusable screen-space chrome cutout rectangles `[x, y, w, h]` for DOM overlays.
+    chrome_cutouts: Vec<[f32; 4]>,
 }
 
 impl Drop for Playing {
@@ -273,6 +275,7 @@ impl Playing {
             ended: false,
             log_effects,
             caption_prefs_saved: caption_prefs,
+            chrome_cutouts: Vec::new(),
         })
     }
 
@@ -370,6 +373,7 @@ impl Playing {
             last_slide_id: None,
             last_prefetched_slide_id: None,
             caption_prefs_saved: caption_prefs,
+            chrome_cutouts: Vec::new(),
         }
     }
 
@@ -835,7 +839,7 @@ impl Playing {
     pub fn layout_videos(&mut self) {
         let hide = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
         self.media
-            .layout_videos_with_visibility(&self.player, &self.view, hide);
+            .layout_videos_with_cutouts(&self.player, &self.view, hide, &self.chrome_cutouts);
     }
 
     /// Set the canvas CSS cursor from the slide cursor resolved this frame.
@@ -1676,6 +1680,16 @@ impl Playing {
                     Some((&mut playing.media_cache, &source as &dyn MediaSource)),
                 );
             });
+        playing.chrome_cutouts.clear();
+        playing.chrome_cutouts.extend(
+            playing
+                .frame
+                .overlays()
+                .cutouts
+                .iter()
+                .filter(|r| r.is_finite() && r.is_positive())
+                .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
+        );
         // The learner's caption size and background: the DOM caption box follows
         // the frame, and the choice is kept per course (browser storage or the desktop prefs file).
         let caption_prefs = playing.frame.caption_prefs();
@@ -1705,7 +1719,7 @@ impl Playing {
                 })
                 .cloned()
                 .collect();
-            crate::video_controls_dom::sync(&bars, hide_dom, ui.ctx());
+            crate::video_controls_dom::sync(&bars, hide_dom, &playing.chrome_cutouts, ui.ctx());
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -1806,9 +1820,12 @@ impl Playing {
         #[cfg(target_arch = "wasm32")]
         {
             let hide = should_hide_dom_overlays(&playing.player, &playing.frame, playing.ended);
-            playing
-                .web_objects
-                .layout(&playing.player, &playing.view, hide);
+            playing.web_objects.layout(
+                &playing.player,
+                &playing.view,
+                hide,
+                &playing.chrome_cutouts,
+            );
         }
 
         // Schedule the next wake only when time-driven work is pending.
@@ -1981,7 +1998,7 @@ pub(crate) fn should_hide_dom_overlays(
     frame: &PlayerFrame,
     ended: bool,
 ) -> bool {
-    frame.awaiting_start || ended || frame.drawer_open()
+    frame.overlays().hide_all || frame.awaiting_start || ended || frame.drawer_open()
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -2283,5 +2300,126 @@ mod tests {
             prompt.rect.max.y,
             choice0.rect.min.y
         );
+    }
+
+    #[test]
+    fn m100_s16a_should_hide_dom_overlays_covers_closing_drawer_and_full_overlays() {
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m100-s16a-hide-dom",
+            "title": "Hide DOM",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": []
+                }]
+            }]
+        }))
+        .expect("valid course");
+
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let mut view = SlideView::new();
+        let mut frame = PlayerFrame::new();
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+
+        // Open drawer, then close it so drawer_open == false while drawer_progress > 0.01.
+        frame.open_drawer();
+        let mut out1 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = frame.show(ui, &player, &mut view, None);
+        });
+        out1.textures_delta.clear();
+        assert!(should_hide_dom_overlays(&player, &frame, false));
+
+        // Simulate closing via Escape so drawer_open becomes false while drawer_progress is still > 0.01.
+        let mut esc = egui::RawInput::default();
+        esc.events.push(egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        let mut out2 = ctx.run_ui(esc, |ui| {
+            let _ = frame.show(ui, &player, &mut view, None);
+        });
+        out2.textures_delta.clear();
+        assert!(!frame.drawer_open());
+        assert!(
+            frame.overlays().hide_all,
+            "closing drawer must keep overlays().hide_all == true"
+        );
+        assert!(should_hide_dom_overlays(&player, &frame, false));
+
+        // Start gate and end card also hide DOM overlays.
+        let mut gate_frame = PlayerFrame::new();
+        gate_frame.awaiting_start = true;
+        assert!(should_hide_dom_overlays(&player, &gate_frame, false));
+        let plain_frame = PlayerFrame::new();
+        assert!(should_hide_dom_overlays(&player, &plain_frame, true));
+        assert!(!should_hide_dom_overlays(&player, &plain_frame, false));
+    }
+
+    #[test]
+    fn m100_s16a_video_controls_dom_css_applies_clip_path_and_hides_when_covered() {
+        use coursecraft_playback::OverlayClip;
+        use coursecraft_render::video_controls::{VideoBarColors, VideoBarLayout, VideoBarView};
+
+        let view = VideoBarView {
+            object: "v1".to_owned(),
+            video_rect: egui::Rect::from_min_size(
+                egui::pos2(100.0, 20.0),
+                egui::vec2(300.0, 216.0),
+            ),
+            layout: VideoBarLayout {
+                bar_rect: egui::Rect::from_min_size(
+                    egui::pos2(100.0, 200.0),
+                    egui::vec2(300.0, 36.0),
+                ),
+                play_rect: egui::Rect::from_min_size(
+                    egui::pos2(104.0, 204.0),
+                    egui::vec2(28.0, 28.0),
+                ),
+                seek_rect: None,
+                time_rect: None,
+                mute_rect: None,
+            },
+            playing: false,
+            muted: false,
+            elapsed_ms: 0,
+            duration_ms: None,
+            trim_start_ms: 0,
+            clip_end_ms: None,
+            scale: 1.0,
+            time_text: "0:00".to_owned(),
+            colors: VideoBarColors {
+                bar: egui::Color32::from_rgb(20, 20, 20),
+                text: egui::Color32::WHITE,
+                accent: egui::Color32::from_rgb(47, 111, 235),
+            },
+            focused_control: None,
+        };
+
+        let full_css =
+            crate::video_controls_dom::bar_container_css_with_clip(&view, &OverlayClip::Full);
+        assert!(!full_css.contains("clip-path:"));
+        assert!(!full_css.contains("display:none"));
+
+        let path = "path(evenodd, \"M0.0 0.0 H300.0 V36.0 H0.0 Z M10.0 0.0 H60.0 V36.0 H10.0 Z\")";
+        let cut_css = crate::video_controls_dom::bar_container_css_with_clip(
+            &view,
+            &OverlayClip::Cutout(path.to_owned()),
+        );
+        assert!(cut_css.contains(&format!("clip-path:{path};")));
+        assert!(cut_css.contains(&format!("-webkit-clip-path:{path};")));
+
+        let hidden_css =
+            crate::video_controls_dom::bar_container_css_with_clip(&view, &OverlayClip::Hidden);
+        assert_eq!(hidden_css, "display:none;");
     }
 }

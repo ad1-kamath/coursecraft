@@ -266,6 +266,7 @@ pub struct MediaDriver {
     volume: f32,
     rate: f32,
     laid_out: HashSet<String>,
+    scratch_cutouts: Vec<[f32; 4]>,
     captions: CaptionStore,
     shown_video: Option<String>,
     shown_text: Option<String>,
@@ -306,6 +307,7 @@ impl MediaDriver {
             volume: 1.0,
             rate: 1.0,
             laid_out: HashSet::new(),
+            scratch_cutouts: Vec::new(),
             captions: CaptionStore::new(),
             shown_video: None,
             shown_text: None,
@@ -1164,11 +1166,32 @@ impl MediaDriver {
         view: &SlideView,
         hide_overlays: bool,
     ) {
+        self.layout_videos_with_cutouts(player, view, hide_overlays, &[]);
+    }
+
+    /// Position the current slide's video elements over the slide with chrome
+    /// cutout rectangles, or hide all laid-out videos when `hide_overlays` is true.
+    pub fn layout_videos_with_cutouts(
+        &mut self,
+        player: &Player<'_>,
+        view: &SlideView,
+        hide_overlays: bool,
+        chrome_cutouts: &[[f32; 4]],
+    ) {
         // A start gate, open drawer, or ended card needs the UI above every
         // DOM element, so all video elements hide while active.
         if hide_overlays || player.zoomed_object().is_some() {
             for vid in self.laid_out.drain() {
-                self.backend.layout_video(&vid, None);
+                self.backend.layout_video_clipped(
+                    &vid,
+                    coursecraft_playback::VideoOverlayLayout {
+                        rect: None,
+                        visible_clip: None,
+                        cutouts: &[],
+                        caption_cutouts: &[],
+                        needs_still: false,
+                    },
+                );
             }
             return;
         }
@@ -1187,18 +1210,29 @@ impl MediaDriver {
             );
             self.backend.set_caption_look(&caption_look(&look));
         }
+        self.scratch_cutouts.clear();
+        self.scratch_cutouts.extend_from_slice(chrome_cutouts);
+
         // HTML video sits above the canvas and can't follow a sliding slide, so it
         // stays hidden until the transition ends.
         let transitioning = view.transition_active();
         if let Some(open_vid) = player.video_window_object() {
             for vid in self.laid_out.drain() {
                 if vid != open_vid {
-                    self.backend.layout_video(&vid, None);
+                    self.backend.layout_video_clipped(
+                        &vid,
+                        coursecraft_playback::VideoOverlayLayout {
+                            rect: None,
+                            visible_clip: None,
+                            cutouts: &[],
+                            caption_cutouts: &[],
+                            needs_still: false,
+                        },
+                    );
                 }
             }
-            let rect = view
-                .last_transform()
-                .filter(|_| !transitioning)
+            let win_transform = view.last_transform().filter(|_| !transitioning);
+            let rect = win_transform
                 .and_then(|t| crate::view::video_window_layout(player, t.slide_rect()))
                 .map(|l| {
                     [
@@ -1208,7 +1242,20 @@ impl MediaDriver {
                         l.video.height(),
                     ]
                 });
-            self.backend.layout_video(open_vid, rect);
+            let visible_clip = win_transform.map(|t| {
+                let r = t.slide_rect();
+                [r.min.x, r.min.y, r.width(), r.height()]
+            });
+            self.backend.layout_video_clipped(
+                open_vid,
+                coursecraft_playback::VideoOverlayLayout {
+                    rect,
+                    visible_clip,
+                    cutouts: &self.scratch_cutouts,
+                    caption_cutouts: &self.scratch_cutouts,
+                    needs_still: false,
+                },
+            );
             self.laid_out.insert(open_vid.to_owned());
             return;
         }
@@ -1217,27 +1264,54 @@ impl MediaDriver {
         let items = view.last_items();
 
         for gone in self.laid_out.difference(&current.iter().cloned().collect()) {
-            self.backend.layout_video(gone, None);
+            self.backend.layout_video_clipped(
+                gone,
+                coursecraft_playback::VideoOverlayLayout {
+                    rect: None,
+                    visible_clip: None,
+                    cutouts: &[],
+                    caption_cutouts: &[],
+                    needs_still: false,
+                },
+            );
         }
         for vid in &current {
-            let rect = transform.filter(|_| !transitioning).and_then(|t| {
-                items.iter().find_map(|item| match &item.hit {
-                    Hit::Object(id)
-                        if id == vid
-                            && matches!(
-                                item.visual,
-                                Visual::Video {
-                                    new_window: false,
-                                    ..
-                                }
-                            ) =>
-                    {
-                        crate::compose::overlay_screen_rect(&t, item)
-                    }
-                    _ => None,
+            let (rect, visible_clip) = transform
+                .filter(|_| !transitioning)
+                .and_then(|t| {
+                    items.iter().find_map(|item| match &item.hit {
+                        Hit::Object(id)
+                            if id == vid
+                                && matches!(
+                                    item.visual,
+                                    Visual::Video {
+                                        new_window: false,
+                                        ..
+                                    }
+                                ) =>
+                        {
+                            let rect = crate::compose::overlay_screen_rect(&t, item)?;
+                            let mut clip = t.slide_rect();
+                            if let Some(item_clip) = item.clip_rect {
+                                clip = clip.intersect(t.to_screen_rect(item_clip));
+                            }
+                            let vis = [clip.min.x, clip.min.y, clip.width(), clip.height()];
+                            Some((Some(rect), Some(vis)))
+                        }
+                        _ => None,
+                    })
                 })
-            });
-            self.backend.layout_video(vid, rect);
+                .unwrap_or((None, None));
+            self.backend.layout_video_clipped(
+                vid,
+                coursecraft_playback::VideoOverlayLayout {
+                    rect,
+                    visible_clip,
+                    cutouts: &self.scratch_cutouts,
+                    caption_cutouts: &self.scratch_cutouts,
+                    needs_still: false,
+                },
+            );
         }
         self.laid_out = current.into_iter().collect();
     }

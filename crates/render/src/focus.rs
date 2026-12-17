@@ -963,6 +963,7 @@ pub struct FocusManager {
     last_drag_over: Option<(String, Option<String>)>,
     hotspot_cursor: Option<(f32, f32)>,
     last_ring: Option<Rect>,
+    last_ring_cutouts: Vec<Rect>,
     /// Events pushed by the web DOM layer, processed on the next update.
     external: Vec<ExternalFocus>,
     /// The DOM owns typing in the fill-in, so egui must not request focus for it.
@@ -3170,6 +3171,7 @@ impl FocusManager {
         transform: Option<&SlideTransform>,
     ) {
         self.last_ring = None;
+        self.last_ring_cutouts.clear();
         if !self.keyboard_mode {
             return;
         }
@@ -3178,19 +3180,27 @@ impl FocusManager {
         };
         let accent = parse_color(&player.course().theme.accent).unwrap_or(FALLBACK_ACCENT);
         let contrast = ring_contrast(player);
-        let painter = ui.painter().with_clip_rect(transform.slide_rect());
+        let slide_rect = transform.slide_rect();
+        let painter = ui.painter().with_clip_rect(slide_rect);
+        let scale = transform.scale();
+        let inner = (2.0 * scale).max(1.0);
+        let outer = (1.0 * scale).max(1.0);
+        let ring_outside = inner + outer + 1.0;
+        let corners_inside = (inner + outer * 2.0) * 0.5 + 1.0;
 
         if matches!(self.focused, Some(FocusTarget::Hotspot))
             && let Some((x, y)) = self.hotspot_cursor
         {
             let center = transform.to_screen_pos(pos2(x, y));
-            let radius = (12.0 * transform.scale()).max(6.0);
+            let radius = (12.0 * scale).max(6.0);
             painter.circle_stroke(center, radius + 1.0, Stroke::new(1.0, contrast));
             painter.circle_stroke(center, radius, Stroke::new(2.0, accent));
-            self.last_ring = Some(Rect::from_center_size(
-                center,
-                vec2(radius * 2.0, radius * 2.0),
-            ));
+            let ring_rect = Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0));
+            self.last_ring = Some(ring_rect);
+            let clipped = ring_rect.expand(2.0).intersect(slide_rect);
+            if clipped.is_finite() && clipped.is_positive() {
+                self.last_ring_cutouts.push(clipped);
+            }
             return;
         }
 
@@ -3198,13 +3208,19 @@ impl FocusManager {
             return;
         };
         if matches!(target, FocusTarget::DialogLayer(_)) {
-            let slide_rect = transform.slide_rect();
             if slide_rect.is_finite() && slide_rect.is_positive() {
-                let inset = (4.0 * transform.scale()).max(2.0);
+                let inset = (4.0 * scale).max(2.0);
                 let rect = slide_rect.shrink(inset);
                 if rect.is_finite() && rect.is_positive() {
-                    draw_ring(&painter, rect, accent, contrast, transform.scale());
+                    draw_ring(&painter, rect, accent, contrast, scale);
                     self.last_ring = Some(rect);
+                    push_ring_cutout_strips(
+                        &mut self.last_ring_cutouts,
+                        rect,
+                        0.0,
+                        ring_outside,
+                        slide_rect,
+                    );
                 }
             }
             return;
@@ -3241,23 +3257,44 @@ impl FocusManager {
                     .is_some_and(|dot| card.intersect(dot).is_positive())
             {
                 let rect = transform.to_screen_rect(card);
-                draw_ring(&painter, rect, accent, contrast, transform.scale());
+                draw_ring(&painter, rect, accent, contrast, scale);
                 self.last_ring = Some(rect);
+                push_ring_cutout_strips(
+                    &mut self.last_ring_cutouts,
+                    rect,
+                    0.0,
+                    ring_outside,
+                    slide_rect,
+                );
                 return;
             }
             let corners = crate::compose::item_content_corners(item)
                 .map(|point| transform.to_screen_pos(point));
-            draw_ring_corners(&painter, corners, accent, contrast, transform.scale());
-            self.last_ring =
-                Some(transform.to_screen_rect(crate::compose::item_content_bounds(item)));
+            draw_ring_corners(&painter, corners, accent, contrast, scale);
+            let bounds = transform.to_screen_rect(crate::compose::item_content_bounds(item));
+            self.last_ring = Some(bounds);
+            push_ring_cutout_strips(
+                &mut self.last_ring_cutouts,
+                bounds,
+                corners_inside,
+                ring_outside,
+                slide_rect,
+            );
             return;
         }
         if let FocusTarget::VideoControl { object, control } = target
             && let Some(bar) = self.video_bars.iter().find(|b| b.object == *object)
             && let Some(rect) = bar.control_rect(*control)
         {
-            draw_ring(&painter, rect, accent, contrast, transform.scale());
+            draw_ring(&painter, rect, accent, contrast, scale);
             self.last_ring = Some(rect);
+            push_ring_cutout_strips(
+                &mut self.last_ring_cutouts,
+                rect,
+                0.0,
+                ring_outside,
+                slide_rect,
+            );
             return;
         }
         if let FocusTarget::Link { object, index, .. } = target
@@ -3267,17 +3304,34 @@ impl FocusManager {
             && let Some(corners) = crate::compose::link_group_corners(item, *index)
         {
             let corners = corners.map(|point| transform.to_screen_pos(point));
-            draw_ring_corners(&painter, corners, accent, contrast, transform.scale());
-            self.last_ring = crate::compose::link_group_bounds(item, *index)
+            draw_ring_corners(&painter, corners, accent, contrast, scale);
+            let bounds = crate::compose::link_group_bounds(item, *index)
                 .map(|bounds| transform.to_screen_rect(bounds));
+            self.last_ring = bounds;
+            if let Some(b) = bounds {
+                push_ring_cutout_strips(
+                    &mut self.last_ring_cutouts,
+                    b,
+                    corners_inside,
+                    ring_outside,
+                    slide_rect,
+                );
+            }
             return;
         }
         let Some(rect) = target_rect(player, target, items) else {
             return;
         };
         let screen = transform.to_screen_rect(rect);
-        draw_ring(&painter, screen, accent, contrast, transform.scale());
+        draw_ring(&painter, screen, accent, contrast, scale);
         self.last_ring = Some(screen);
+        push_ring_cutout_strips(
+            &mut self.last_ring_cutouts,
+            screen,
+            0.0,
+            ring_outside,
+            slide_rect,
+        );
         if let FocusTarget::HotspotChoice(region_id) = target
             && let Some(region) = player
                 .current_slide()
@@ -3320,9 +3374,20 @@ impl FocusManager {
                     let pill_rect = Rect::from_min_size(pos2(min_x, min_y), size);
                     painter.rect_filled(pill_rect, 4.0 * scale, pill_bg);
                     painter.galley(pill_rect.min + pad, galley, pill_fg);
+                    let clipped = pill_rect.intersect(slide_rect);
+                    if clipped.is_finite() && clipped.is_positive() {
+                        self.last_ring_cutouts.push(clipped);
+                    }
                 }
             }
         }
+    }
+
+    /// Screen-space cutout rectangles for the focus ring (4 hollow border strips)
+    /// and any hotspot caption pill painted this frame.
+    #[must_use]
+    pub fn ring_cutout_rects(&self) -> &[Rect] {
+        &self.last_ring_cutouts
     }
 
     /// Paint the ring around one chrome button when it owns focus.
@@ -3376,6 +3441,47 @@ fn contrast_for(background: Color32) -> Color32 {
         DARK_RING
     } else {
         LIGHT_RING
+    }
+}
+
+/// Four thin border strips (top, bottom, left, right) around `rect`,
+/// spanning from `rect.shrink(inside)` out to `rect.expand(outside)`.
+#[must_use]
+pub fn ring_border_rects(rect: Rect, inside: f32, outside: f32) -> [Rect; 4] {
+    let outer = rect.expand(outside.max(0.0));
+    let inner = rect.shrink(inside.max(0.0));
+    let inner_min_y = inner.min.y.clamp(outer.min.y, outer.max.y);
+    let inner_max_y = inner.max.y.clamp(inner_min_y, outer.max.y);
+    let inner_min_x = inner.min.x.clamp(outer.min.x, outer.max.x);
+    let inner_max_x = inner.max.x.clamp(inner_min_x, outer.max.x);
+    let top = Rect::from_min_max(outer.min, pos2(outer.max.x, inner_min_y));
+    let bottom = Rect::from_min_max(pos2(outer.min.x, inner_max_y), outer.max);
+    let left = Rect::from_min_max(
+        pos2(outer.min.x, inner_min_y),
+        pos2(inner_min_x, inner_max_y),
+    );
+    let right = Rect::from_min_max(
+        pos2(inner_max_x, inner_min_y),
+        pos2(outer.max.x, inner_max_y),
+    );
+    [top, bottom, left, right]
+}
+
+fn push_ring_cutout_strips(
+    out: &mut Vec<Rect>,
+    rect: Rect,
+    inside: f32,
+    outside: f32,
+    clip_rect: Rect,
+) {
+    if !rect.is_finite() || !rect.is_positive() {
+        return;
+    }
+    for strip in ring_border_rects(rect, inside, outside) {
+        let clipped = strip.intersect(clip_rect);
+        if clipped.is_finite() && clipped.is_positive() {
+            out.push(clipped);
+        }
     }
 }
 

@@ -71,6 +71,8 @@ mod m100_s14a_tests;
 #[cfg(test)]
 mod m100_s15a_tests;
 #[cfg(test)]
+mod m100_s16a_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -259,9 +261,9 @@ pub use path_geometry::{
     route_connector,
 };
 pub use player_frame::{
-    CaptionMenuView, ChromePalette, FrameOutput, PlayerFrame, caption_menu_choice_keys,
-    caption_menu_header_keys, is_choice_index_selected, layout_docks_sidebar, show_loading,
-    show_loading_text,
+    CaptionMenuView, ChromePalette, FrameOutput, FrameOverlays, PlayerFrame,
+    caption_menu_choice_keys, caption_menu_header_keys, is_choice_index_selected,
+    layout_docks_sidebar, show_loading, show_loading_text,
 };
 pub use shape_fill::{
     StrokeJoin, even_odd_area, fill_contours, stroke_contours, stroke_contours_pattern,

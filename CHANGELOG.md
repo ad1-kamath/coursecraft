@@ -19,6 +19,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Editing the title box on a slide automatically updates the slide's title in Course Map, the slide list, Slide Properties and the player menu in one undo step, while hand-typed slide names stay untouched and **Use the title on the slide** in Slide Properties lets you switch syncing on or off (#54). Thanks to nexariusol.
 
 ### Fixes
+- Player controls, popups, tooltips, notices, captions, close buttons, and focus rings stay visible and clickable above web videos and web objects.
 - Missing desktop or preview videos with cue points now end right away instead of hanging on a simulated clock, and undecodable fallback videos end at their trim end or known duration; retrying a failed or blocked trimmed or seeked clip restores its start or seeked position; and switching from audio or video to a Lottie object with the same id stops the previous slide's sound.
 - A late media end can no longer finish a new clip or close the course after a slide change. Opening a lightbox with a matching media id also preserves the original clip’s position.
 - Published courses keep audio, narration and video at the selected playback speed when learners change slides or reload media. Thanks to nexariusol.

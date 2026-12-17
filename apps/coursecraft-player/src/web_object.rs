@@ -8,6 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use coursecraft_course::{Course, ObjectKind, Value, ValueKind};
 use coursecraft_logic::{Input, Player};
+use coursecraft_playback::overlay_clip::{
+    OverlayClip, OverlayClipKey, apply_element_overlay_clip, browser_supports_clip_path_evenodd,
+    compute_overlay_clip,
+};
 use coursecraft_render::{Hit, SlideView, Visual};
 use eframe::wasm_bindgen::closure::Closure;
 use eframe::wasm_bindgen::{JsCast as _, JsValue};
@@ -20,6 +24,8 @@ struct WebFrame {
     is_pdf: bool,
     card: Option<VideoCard>,
     pdf_link: Option<web_sys::HtmlElement>,
+    last_frame_key: Option<OverlayClipKey>,
+    last_pdf_key: Option<OverlayClipKey>,
 }
 
 /// What a video embed shows instead of the iframe when the course is opened
@@ -96,15 +102,21 @@ impl WebObjects {
     /// Position the current slide's web frames, creating or removing elements as
     /// objects appear, change source, or leave the slide. When `hide_overlays`
     /// is true, existing frames are hidden and no new iframes are created.
-    pub fn layout(&mut self, player: &Player<'_>, view: &SlideView, hide_overlays: bool) {
+    pub fn layout(
+        &mut self,
+        player: &Player<'_>,
+        view: &SlideView,
+        hide_overlays: bool,
+        chrome_cutouts: &[[f32; 4]],
+    ) {
         // The start gate, drawer, and ended card draw over the page,
         // so every iframe hides while any of them is active.
         if hide_overlays
             || player.zoomed_object().is_some()
             || player.video_window_object().is_some()
         {
-            for frame in self.frames.values() {
-                layout_frame(&frame.element, frame.pdf_link.as_ref(), None);
+            for frame in self.frames.values_mut() {
+                hide_frame(frame);
             }
             self.laid_out.clear();
             return;
@@ -215,8 +227,8 @@ impl WebObjects {
                     continue;
                 }
             } else if behind_dialog {
-                if let Some(frame) = self.frames.get(&key) {
-                    layout_frame(&frame.element, frame.pdf_link.as_ref(), None);
+                if let Some(frame) = self.frames.get_mut(&key) {
+                    hide_frame(frame);
                     set_inert_hidden(&frame.element, true);
                     if let Some(link) = frame.pdf_link.as_ref() {
                         set_inert_hidden(link, true);
@@ -224,7 +236,7 @@ impl WebObjects {
                 }
                 continue;
             }
-            let Some(frame) = self.frames.get(&key) else {
+            let Some(frame) = self.frames.get_mut(&key) else {
                 continue;
             };
             set_inert_hidden(&frame.element, false);
@@ -232,16 +244,27 @@ impl WebObjects {
                 set_inert_hidden(link, false);
             }
             let (_, ref object_id) = key;
-            let rect = transform.filter(|_| !transitioning).and_then(|t| {
-                items.iter().find_map(|item| match &item.hit {
-                    Hit::Object(object) if object == object_id => match item.visual {
-                        Visual::Web { .. } => coursecraft_render::overlay_screen_rect(&t, item),
+            let (rect, visible_clip) = transform
+                .filter(|_| !transitioning)
+                .and_then(|t| {
+                    items.iter().find_map(|item| match &item.hit {
+                        Hit::Object(object) if object == object_id => match item.visual {
+                            Visual::Web { .. } => {
+                                let r = coursecraft_render::overlay_screen_rect(&t, item)?;
+                                let mut clip = t.slide_rect();
+                                if let Some(item_clip) = item.clip_rect {
+                                    clip = clip.intersect(t.to_screen_rect(item_clip));
+                                }
+                                let vis = [clip.min.x, clip.min.y, clip.width(), clip.height()];
+                                Some((Some(r), Some(vis)))
+                            }
+                            _ => None,
+                        },
                         _ => None,
-                    },
-                    _ => None,
+                    })
                 })
-            });
-            layout_frame(&frame.element, frame.pdf_link.as_ref(), rect);
+                .unwrap_or((None, None));
+            layout_frame_clipped(frame, rect, visible_clip, chrome_cutouts);
             self.laid_out.insert(key);
         }
     }
@@ -272,6 +295,8 @@ fn create_frame(
             is_pdf,
             card: Some(video),
             pdf_link: None,
+            last_frame_key: None,
+            last_pdf_key: None,
         });
     }
     let element = document
@@ -313,6 +338,8 @@ fn create_frame(
         is_pdf,
         card: None,
         pdf_link,
+        last_frame_key: None,
+        last_pdf_key: None,
     })
 }
 
@@ -405,36 +432,107 @@ fn create_pdf_link(document: &web_sys::Document, src: &str) -> Option<web_sys::H
     Some(link)
 }
 
-fn layout_frame(
-    element: &web_sys::HtmlElement,
-    pdf_link: Option<&web_sys::HtmlElement>,
+fn hide_frame(frame: &mut WebFrame) {
+    frame.last_frame_key = None;
+    frame.last_pdf_key = None;
+    let style = frame.element.style();
+    let _ = style.set_property("display", "none");
+    let _ = style.remove_property("clip-path");
+    let _ = style.remove_property("-webkit-clip-path");
+    if let Some(link) = &frame.pdf_link {
+        let link_style = link.style();
+        let _ = link_style.set_property("display", "none");
+        let _ = link_style.remove_property("clip-path");
+        let _ = link_style.remove_property("-webkit-clip-path");
+    }
+}
+
+fn layout_frame_clipped(
+    frame: &mut WebFrame,
     rect: Option<[f32; 4]>,
+    visible_clip: Option<[f32; 4]>,
+    chrome_cutouts: &[[f32; 4]],
 ) {
-    let style = element.style();
-    match rect {
-        Some([x, y, w, h]) => {
-            let _ = style.set_property("display", "block");
-            let _ = style.set_property("left", &format!("{x}px"));
-            let _ = style.set_property("top", &format!("{y}px"));
-            let _ = style.set_property("width", &format!("{w}px"));
-            let _ = style.set_property("height", &format!("{h}px"));
-            if let Some(link) = pdf_link {
-                #[allow(clippy::cast_possible_truncation)]
-                let viewport_height = web_sys::window()
-                    .and_then(|window| window.inner_height().ok())
-                    .and_then(|height| height.as_f64())
-                    .map(|height| height as f32);
-                let (left, top) = crate::web_object_pdf_link_pos([x, y, w, h], viewport_height);
-                let link_style = link.style();
-                let _ = link_style.set_property("display", "inline-block");
-                let _ = link_style.set_property("left", &format!("{left}px"));
-                let _ = link_style.set_property("top", &format!("{top}px"));
-            }
+    let Some(rect) = rect else {
+        hide_frame(frame);
+        return;
+    };
+    let supports_clip = browser_supports_clip_path_evenodd();
+    let style = frame.element.style();
+    let frame_unchanged = frame
+        .last_frame_key
+        .as_ref()
+        .is_some_and(|key| key.matches_inputs(rect, visible_clip, chrome_cutouts, supports_clip));
+    let frame_hidden = if frame_unchanged {
+        style.get_property_value("display").ok().as_deref() == Some("none")
+    } else {
+        let key = frame
+            .last_frame_key
+            .get_or_insert_with(OverlayClipKey::default);
+        key.update_from_inputs(rect, visible_clip, chrome_cutouts, supports_clip);
+        let clip = compute_overlay_clip(rect, visible_clip, chrome_cutouts, supports_clip);
+        apply_element_overlay_clip(&style, rect, &clip);
+        matches!(clip, OverlayClip::Hidden)
+    };
+
+    if let Some(link) = &frame.pdf_link {
+        let link_style = link.style();
+        if frame_hidden {
+            frame.last_pdf_key = None;
+            let _ = link_style.set_property("display", "none");
+            let _ = link_style.remove_property("clip-path");
+            let _ = link_style.remove_property("-webkit-clip-path");
+            return;
         }
-        None => {
-            let _ = style.set_property("display", "none");
-            if let Some(link) = pdf_link {
-                let _ = link.style().set_property("display", "none");
+        #[allow(clippy::cast_possible_truncation)]
+        let viewport_height = web_sys::window()
+            .and_then(|window| window.inner_height().ok())
+            .and_then(|height| height.as_f64())
+            .map(|height| height as f32);
+        let (left, top) = crate::web_object_pdf_link_pos(rect, viewport_height);
+        let _ = link_style.set_property("display", "inline-block");
+        let _ = link_style.set_property("left", &format!("{left}px"));
+        let _ = link_style.set_property("top", &format!("{top}px"));
+        if chrome_cutouts.is_empty() {
+            if frame.last_pdf_key.take().is_some() {
+                let _ = link_style.remove_property("clip-path");
+                let _ = link_style.remove_property("-webkit-clip-path");
+            }
+        } else {
+            let dom_rect = link.get_bounding_client_rect();
+            let link_rect = [
+                dom_rect.left() as f32,
+                dom_rect.top() as f32,
+                dom_rect.width() as f32,
+                dom_rect.height() as f32,
+            ];
+            let pdf_unchanged = frame.last_pdf_key.as_ref().is_some_and(|key| {
+                key.matches_inputs(link_rect, visible_clip, chrome_cutouts, supports_clip)
+            });
+            if !pdf_unchanged {
+                let key = frame
+                    .last_pdf_key
+                    .get_or_insert_with(OverlayClipKey::default);
+                key.update_from_inputs(link_rect, visible_clip, chrome_cutouts, supports_clip);
+                let clip =
+                    compute_overlay_clip(link_rect, visible_clip, chrome_cutouts, supports_clip);
+                match clip {
+                    OverlayClip::Hidden => {
+                        let _ = link_style.set_property("display", "none");
+                        let _ = link_style.remove_property("clip-path");
+                        let _ = link_style.remove_property("-webkit-clip-path");
+                    }
+                    OverlayClip::Full => {
+                        let _ = link_style.set_property("display", "inline-block");
+                        let _ = link_style.remove_property("clip-path");
+                        let _ = link_style.remove_property("-webkit-clip-path");
+                    }
+                    OverlayClip::Cutout(path) => {
+                        let _ = link_style.set_property("display", "inline-block");
+                        let _ = link_style.set_property("clip-path", &path);
+                        let _ = link_style.set_property("-webkit-clip-path", &path);
+                    }
+                }
             }
         }
     }
