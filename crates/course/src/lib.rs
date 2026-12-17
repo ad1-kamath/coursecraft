@@ -31,6 +31,7 @@ mod media;
 mod media_edit;
 mod model;
 mod named_styles;
+mod off_slide;
 pub mod outline;
 mod player_settings;
 pub mod question_layout;
@@ -159,6 +160,7 @@ pub use model::{
     timer_remaining_seconds, timer_remaining_variable, video_host, video_watch_url,
     web_folder_within_caps, word_bank_blanks_of, word_bank_segments, youtube_embed_id,
 };
+pub use off_slide::{OffSlideObject, off_slide_summary, off_slide_unreachable_objects};
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,
     OutlineProblem, OutlineQuestion, OutlineScene, OutlineSlide, outline_from_markdown,
@@ -1343,6 +1345,8 @@ mod bughunt_m25_strings;
 mod icon_tests;
 #[cfg(test)]
 mod m100_52_tests;
+#[cfg(test)]
+mod m100_s14b_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

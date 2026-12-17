@@ -768,6 +768,7 @@ A slide may set the mouse cursor shown over it (`cursor`, omitted when unset, so
 | `decorative-interactive` | error | WCAG 4.1.2 | a `decorative` object is a pointer target or button, a control or video, has a drag, is a question target, has an enabled `click`, hover or object `key_pressed` trigger, or carries a text link |
 | `hotspot-alternative` | warning | WCAG 1.1.1 / 2.1.1 | a hotspot question has no labelled areas, only labelled correct areas, a labelled area whose centre is outside the hotspot image, or a labelled incorrect area whose centre lies inside a correct area |
 | `timed-advance` | warning | WCAG 2.2.1 | a slide's base timeline or a timer automatically jumps, exits, or submits without a pause or reset control |
+| `off-slide-objects` | note | WCAG 2.4.3 | one finding per slide when objects rest completely off the slide and no motion path, trigger or state can bring them onto it; `objects` lists every id |
 
 Large text is at least 24 slide px, or at least 18.66 slide px and bold (WCAG's 18 pt and 14 pt bold). Slide pixels are treated as CSS pixels; the player may scale text, so the measured size is a floor. Backgrounds are measured from the slide background and from shapes that fully cover the text frame, with sRGB alpha compositing. Images, videos and partly covering shapes make contrast unknown rather than guessed.
 
@@ -1039,7 +1040,9 @@ Events: `timeline_starts`, `timeline_ends`, `timeline_reaches {ms}` (each with o
 
 ## Validation
 
-`Course::validate()` returns issues with a path like `/scenes/0/slides/2/triggers/1/action`. Errors block playing and publishing; warnings don't. Engine commands refuse any edit that would turn a valid course invalid. For example, deleting an object a trigger still uses is refused, and the error names that trigger.
+`Course::validate()` returns issues with a path like `/scenes/0/slides/2/triggers/1/action`. Errors block playing and publishing; warnings and notes don't. Engine commands refuse any edit that would turn a valid course invalid. For example, deleting an object a trigger still uses is refused, and the error names that trigger.
+
+Notes are non-blocking remarks. One per slide (base and layer objects together) is emitted at the slide's path when objects rest completely outside the slide and no timeline or trigger-started motion path, trigger or reachable state can bring them onto it (`objects` lists their ids; audio and spotlight objects, placeholders, scrolling-panel children and editor-hidden objects are skipped). The same check backs the accessibility `off-slide-objects` note.
 
 Animation window warnings (never errors). An object's window runs from `timing.start_ms` to `timing.end_ms`, or to the end of its slide or layer timeline. Validation warns, at the path `…/entrance`, `…/exit` or `…/emphasis/<i>` of the object, when: an entrance does not finish before the window ends (a 1000 ms entrance on an object that starts at 1800 ms on a 2000 ms slide); an exit is longer than the window, so it would start before the object appears; an emphasis starts before the object's start or ends after the window's end, so it is cut off or never plays. Each message names the object id and the slide id (masters name only the object, and the master adds its own prefix).
 

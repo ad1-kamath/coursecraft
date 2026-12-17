@@ -117,6 +117,7 @@ fn push_warning(issues: &mut Vec<Issue>, path: String, message: String) {
         path,
         message,
         font: None,
+        objects: Vec::new(),
     });
 }
 

@@ -124,6 +124,7 @@ fn u17_check_course_issue_on_state_path_opens_states_tab_and_previews_state() {
         severity: "warning".to_owned(),
         path: "scenes/0/slides/1/objects/1/states/0/src".to_owned(),
         message: "State image missing".to_owned(),
+        objects: Vec::new(),
     }];
     h.idle_frame();
 

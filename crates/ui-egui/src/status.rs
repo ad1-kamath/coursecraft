@@ -203,6 +203,70 @@ fn finish_slide_navigation(editor: &mut Editor, previous: String) {
         editor.ui.master_view = false;
         editor.ui.master_view_return_slide = None;
     }
+    if let Some(object_id) = editor.selection.object.clone() {
+        editor.ui.scroll_to_object = Some(object_id);
+    }
+}
+
+fn slide_id_for_issue_path(course: &Course, path: &str) -> Option<String> {
+    let mut selection = crate::Selection::new("");
+    navigate_to_issue_path(course, &mut selection, path).then_some(selection.slide)
+}
+
+fn render_object_jump_buttons(
+    ui: &mut Ui,
+    course: &Course,
+    slide_id: &str,
+    objects: &[String],
+    clicked: &mut Option<(String, String)>,
+) {
+    let Some(slide) = course.slide(slide_id) else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(12.0);
+        for object_id in objects {
+            let label = slide
+                .object(object_id)
+                .map(|(object, _)| {
+                    if object.name.trim().is_empty() {
+                        object.id.clone()
+                    } else {
+                        object.name.clone()
+                    }
+                })
+                .unwrap_or_else(|| object_id.clone());
+            if ui
+                .small_button(label)
+                .on_hover_text(tl!("Jump to this object"))
+                .clicked()
+            {
+                *clicked = Some((slide_id.to_owned(), object_id.clone()));
+            }
+        }
+    });
+}
+
+fn show_object_jump_buttons(
+    ui: &mut Ui,
+    course: &Course,
+    slide_id: Option<&str>,
+    objects: &[String],
+    clicked: &mut Option<(String, String)>,
+) {
+    let Some(slide_id) = slide_id else {
+        return;
+    };
+    if objects.len() > 12 {
+        egui::ScrollArea::vertical()
+            .id_salt(("object_jump_buttons", slide_id))
+            .max_height(72.0)
+            .show(ui, |ui| {
+                render_object_jump_buttons(ui, course, slide_id, objects, clicked);
+            });
+    } else {
+        render_object_jump_buttons(ui, course, slide_id, objects, clicked);
+    }
 }
 
 /// Select the slide and object named by an accessibility finding.
@@ -464,8 +528,9 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         if editor.ui.audit_dirty {
             editor.refresh_audit_now();
         }
-        let mut path_to_navigate = None;
+        let mut path_to_navigate: Option<(String, Option<String>)> = None;
         let mut audit_to_navigate = None;
+        let mut jump_to: Option<(String, String)> = None;
         let mut fix_to_apply: Option<LogicFix> = None;
         let mut suggest_alt = false;
         let has_missing_alt = editor
@@ -483,10 +548,10 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                     ui.label("No validation issues found.");
                 } else {
                     for (idx, issue) in editor.ui.validation_issues.iter().enumerate() {
-                        let color = if issue.severity == "error" {
-                            p.danger
-                        } else {
-                            p.warning
+                        let color = match issue.severity.as_str() {
+                            "error" => p.danger,
+                            "warning" => p.warning,
+                            _ => p.text_secondary,
                         };
                         let path_label = format_issue_path(&editor.session.course, &issue.path);
                         let label = format!("{path_label} — {}", issue.message);
@@ -495,7 +560,23 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             .on_hover_text("Click to select referenced slide/object")
                             .clicked()
                         {
-                            path_to_navigate = Some(issue.path.clone());
+                            let single = if issue.objects.len() == 1 {
+                                issue.objects.first().cloned()
+                            } else {
+                                None
+                            };
+                            path_to_navigate = Some((issue.path.clone(), single));
+                        }
+                        if !issue.objects.is_empty() {
+                            let slide_id =
+                                slide_id_for_issue_path(&editor.session.course, &issue.path);
+                            show_object_jump_buttons(
+                                ui,
+                                &editor.session.course,
+                                slide_id.as_deref(),
+                                &issue.objects,
+                                &mut jump_to,
+                            );
                         }
                         if let Some(fix) = coursecraft_course::logic_guard::suggest_logic_fix(
                             &editor.session.course,
@@ -555,8 +636,23 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             .on_hover_text("Click to select the referenced slide and object")
                             .clicked()
                         {
-                            audit_to_navigate =
-                                Some((finding.slide.clone(), finding.object.clone()));
+                            let target_object = if finding.objects.len() == 1 {
+                                finding.objects.first().cloned()
+                            } else if finding.objects.is_empty() {
+                                finding.object.clone()
+                            } else {
+                                None
+                            };
+                            audit_to_navigate = Some((finding.slide.clone(), target_object));
+                        }
+                        if !finding.objects.is_empty() {
+                            show_object_jump_buttons(
+                                ui,
+                                &editor.session.course,
+                                finding.slide.as_deref(),
+                                &finding.objects,
+                                &mut jump_to,
+                            );
                         }
                         ui.label(
                             coursecraft_render::small(format!("Fix: {}", finding.fix))
@@ -580,7 +676,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             });
         editor.ui.show_validation_window = open;
 
-        if let Some(path) = path_to_navigate {
+        if let Some((path, single_object)) = path_to_navigate {
             let previous = editor.selection.slide.clone();
             let navigated =
                 navigate_to_issue_path(&editor.session.course, &mut editor.selection, &path)
@@ -596,6 +692,18 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             )
                         });
             if navigated {
+                if let Some(object_id) = single_object {
+                    let slide_id = editor.selection.slide.clone();
+                    if let Some((object, layer)) = editor
+                        .session
+                        .course
+                        .slide(&slide_id)
+                        .and_then(|slide| slide.object(&object_id))
+                    {
+                        editor.selection.object = Some(object.id.clone());
+                        editor.selection.layer = layer.map(str::to_owned);
+                    }
+                }
                 finish_slide_navigation(editor, previous);
                 if !editor.ui.master_view
                     && (path.contains("/triggers/") || path.ends_with("/triggers"))
@@ -637,6 +745,17 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 ) {
                     finish_slide_navigation(editor, previous);
                 }
+            }
+        }
+        if let Some((slide_id, object_id)) = jump_to {
+            let previous = editor.selection.slide.clone();
+            if navigate_to_audit_finding(
+                &editor.session.course,
+                &mut editor.selection,
+                Some(&slide_id),
+                Some(&object_id),
+            ) {
+                finish_slide_navigation(editor, previous);
             }
         }
         if suggest_alt {

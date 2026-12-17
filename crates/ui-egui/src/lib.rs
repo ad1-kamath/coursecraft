@@ -318,6 +318,8 @@ mod layout_tests;
 #[cfg(test)]
 mod m100_s14a_tests;
 #[cfg(test)]
+mod m100_s14b_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
@@ -4967,11 +4969,13 @@ impl Editor {
                     warns += 1;
                     "warning"
                 }
+                coursecraft_course::Severity::Note => "note",
             };
             issues.push(ValidationIssueSummary {
                 severity: severity.to_owned(),
                 path: issue.path.clone(),
                 message: issue.message.clone(),
+                objects: issue.objects.clone(),
             });
         }
         for r in coursecraft_course::media_references(&self.session.course) {
@@ -4984,6 +4988,7 @@ impl Editor {
                     severity: "warning".to_owned(),
                     path: r.place.clone(),
                     message: format!("Missing media \u{201C}{}\u{201D} in {}.", r.src, r.place),
+                    objects: Vec::new(),
                 });
             }
         }
@@ -6391,6 +6396,16 @@ fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
                         .to_owned(),
                     slide: item.get("slide").and_then(Json::as_str).map(str::to_owned),
                     object: item.get("object").and_then(Json::as_str).map(str::to_owned),
+                    objects: item
+                        .get("objects")
+                        .and_then(Json::as_array)
+                        .map(|ids| {
+                            ids.iter()
+                                .filter_map(Json::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                     message: item
                         .get("message")
                         .and_then(Json::as_str)

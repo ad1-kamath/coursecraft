@@ -464,6 +464,7 @@ fn issue_finding(course: &Course, issue: &Issue, logic: bool) -> ReportFinding {
     let (bucket, check) = match issue.severity {
         Severity::Error => (Bucket::FixBeforePublishing, "error"),
         Severity::Warning => (Bucket::CheckInPreview, "warning"),
+        Severity::Note => (Bucket::CheckInPreview, "note"),
     };
     let fix = suggest_logic_fix(course, &issue.path, &issue.message).map(|fix| {
         match fix {

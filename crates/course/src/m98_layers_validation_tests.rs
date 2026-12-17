@@ -146,6 +146,7 @@ fn m98_m11_missing_slide_reference_issue_matcher_is_strict() {
         path: "/scenes/0/slides/0/layers/0/triggers/0".to_owned(),
         message: message.to_owned(),
         font: None,
+        objects: Vec::new(),
     };
     assert!(is_missing_slide_reference_issue(&err(
         r#"object "btn1" is not on slide "s1""#
@@ -181,5 +182,6 @@ fn m98_m11_missing_slide_reference_issue_matcher_is_strict() {
         path: "/scenes/0/slides/0/layers/0/triggers/0".to_owned(),
         message: r#"object "btn1" is not on slide "s1""#.to_owned(),
         font: None,
+        objects: Vec::new(),
     }));
 }

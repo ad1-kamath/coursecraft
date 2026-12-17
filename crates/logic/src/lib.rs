@@ -1621,6 +1621,7 @@ impl<'c> Player<'c> {
                 message: "course masters must be resolved with Course::for_play before playing"
                     .into(),
                 font: None,
+                objects: Vec::new(),
             }]);
         }
         Ok(())
@@ -1830,6 +1831,7 @@ impl<'c> Player<'c> {
                 path: "/slide".into(),
                 message: "saved slide index is outside this course".into(),
                 font: None,
+                objects: Vec::new(),
             }]);
         }
         // Hosts rebuild a `Player` from its state every frame, so the learner's pause must

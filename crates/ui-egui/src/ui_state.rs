@@ -61,6 +61,7 @@ pub struct ValidationIssueSummary {
     pub severity: String,
     pub path: String,
     pub message: String,
+    pub objects: Vec<String>,
 }
 
 /// Summary of one accessibility finding parsed from `course.audit`.
@@ -71,6 +72,7 @@ pub struct AuditFindingSummary {
     pub criterion: String,
     pub slide: Option<String>,
     pub object: Option<String>,
+    pub objects: Vec<String>,
     pub message: String,
     pub fix: String,
 }

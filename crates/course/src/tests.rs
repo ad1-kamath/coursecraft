@@ -7202,26 +7202,31 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
     let issues = course.validate();
     let off_slide: Vec<&Issue> = issues
         .iter()
-        .filter(|i| i.message.contains("lies outside"))
+        .filter(|i| i.severity == Severity::Note)
         .collect();
-    assert!(
-        off_slide.iter().all(|i| i.severity == Severity::Warning),
-        "all off-slide issues must be warnings: {off_slide:#?}"
+    assert_eq!(
+        off_slide.len(),
+        2,
+        "one note per slide and master: {off_slide:#?}"
     );
     let paths: Vec<&str> = off_slide.iter().map(|i| i.path.as_str()).collect();
     assert_eq!(
         paths,
-        vec![
-            "/scenes/0/slides/0/objects/0/frame",
-            "/scenes/0/slides/0/objects/1/frame",
-            "/scenes/0/slides/0/objects/2/frame",
-            "/scenes/0/slides/0/objects/3/frame",
-            "/scenes/0/slides/0/objects/9/frame",
-            "/scenes/0/slides/0/layers/0/objects/0/frame",
-            "/masters/0/objects/0/frame",
-        ],
-        "unexpected off-slide warnings: {off_slide:#?}"
+        vec!["/scenes/0/slides/0", "/masters/0"],
+        "unexpected off-slide notes: {off_slide:#?}"
     );
+    assert_eq!(
+        off_slide[0].objects,
+        vec![
+            "off-right",
+            "off-left",
+            "off-top",
+            "off-bottom",
+            "rotated-outside",
+            "layer-off-obj",
+        ]
+    );
+    assert_eq!(off_slide[1].objects, vec!["master-off-obj"]);
 }
 
 #[test]
@@ -7242,11 +7247,11 @@ fn all_bundled_examples_emit_zero_off_slide_warnings() {
         let off_slide: Vec<_> = course
             .validate()
             .into_iter()
-            .filter(|i| i.message.contains("lies outside"))
+            .filter(|i| i.severity == Severity::Note)
             .collect();
         assert!(
             off_slide.is_empty(),
-            "{name} emitted unexpected off-slide warnings: {off_slide:#?}"
+            "{name} emitted unexpected off-slide notes: {off_slide:#?}"
         );
     }
 }

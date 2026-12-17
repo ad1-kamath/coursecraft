@@ -200,6 +200,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     if cx.skip_warnings || cx.should_stop() {
         return;
     }
+    check_off_slide_objects_note(course, cx, slide);
     if slide.revisit == crate::RevisitMode::Auto
         && slide_changes_states_from_timeline_or_media(slide)
     {
@@ -220,6 +221,25 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     check_zoomable_pictures(cx, slide);
     check_video_new_window(cx, slide);
     check_button_sets(cx, slide);
+}
+
+/// One non-blocking note per slide when objects rest completely off the slide
+/// and no motion path, trigger or state can bring them onto it.
+fn check_off_slide_objects_note(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    if cx.skip_warnings {
+        return;
+    }
+    let off = crate::off_slide_unreachable_objects(course, slide);
+    if off.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = off.iter().map(|object| object.id.clone()).collect();
+    let message = crate::off_slide_summary(&off);
+    if ids.is_empty() {
+        cx.note_at("", message);
+    } else {
+        cx.note_at_with_objects("", message, ids);
+    }
 }
 
 /// Warns when a zoomable picture cannot zoom: a decorative picture is out of the
@@ -810,6 +830,9 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
     }
     if !cx.should_stop() {
         check_base_triggers(course, cx, master);
+    }
+    if !cx.skip_warnings && !cx.should_stop() {
+        check_off_slide_objects_note(course, cx, master);
     }
     if cx.issues.len() > first_new {
         let label = master_label(master);

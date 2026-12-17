@@ -56,6 +56,7 @@ pub(super) const MAX_VALIDATION_TEXT_BYTES: usize = 32 * 1024;
 pub enum Severity {
     Error,
     Warning,
+    Note,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -67,6 +68,9 @@ pub struct Issue {
     /// installed fonts (and embeds them at publish) can drop the warning.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Object ids an off-slide note lists (empty for every other issue).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -286,6 +290,7 @@ impl<'a> Ctx<'a> {
             path,
             message: message.into(),
             font: None,
+            objects: Vec::new(),
         });
     }
 
@@ -300,6 +305,7 @@ impl<'a> Ctx<'a> {
             path,
             message: message.into(),
             font: None,
+            objects: Vec::new(),
         });
     }
 
@@ -313,6 +319,7 @@ impl<'a> Ctx<'a> {
             path,
             message: message.into(),
             font: None,
+            objects: Vec::new(),
         });
     }
 
@@ -326,6 +333,7 @@ impl<'a> Ctx<'a> {
             path,
             message,
             font: Some(family.to_owned()),
+            objects: Vec::new(),
         });
     }
 
@@ -339,6 +347,30 @@ impl<'a> Ctx<'a> {
             path,
             message: message.into(),
             font: None,
+            objects: Vec::new(),
+        });
+    }
+
+    pub(super) fn note_at(&mut self, suffix: &str, message: impl Into<String>) {
+        self.note_at_with_objects(suffix, message, Vec::new());
+    }
+
+    pub(super) fn note_at_with_objects(
+        &mut self,
+        suffix: &str,
+        message: impl Into<String>,
+        objects: Vec<String>,
+    ) {
+        if self.skip_warnings || self.should_stop() {
+            return;
+        }
+        let path = self.materialize_path(Some(suffix));
+        self.push_issue(Issue {
+            severity: Severity::Note,
+            path,
+            message: message.into(),
+            font: None,
+            objects,
         });
     }
 }
@@ -448,6 +480,7 @@ impl Course {
                         path: "/triggers".to_owned(),
                         message: format!("layer {lid:?} is not on slide {:?}", slide.id),
                         font: None,
+                        objects: Vec::new(),
                     });
                 }
             },
@@ -1568,6 +1601,7 @@ fn check_single_slide_draw_total(
                 bank.id
             ),
             font: None,
+            objects: Vec::new(),
         })
     } else {
         None

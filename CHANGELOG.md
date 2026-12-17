@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Features
+- Use the work area around the slide to park drafts and spare objects: off-slide objects draw and edit on the canvas but stay hidden from learners, Preview, thumbnails, print and video export. **View › Show objects off the slide** hides them for a clean view and stays on by default. Validation and the Accessibility check list objects that cannot be reached onto the slide once per slide, with a jump to each; these are notes and never block publishing. Thanks to Noe and yudark.
 - Set each bullet's entrance time in the Animate inspector or expand the object on the Timeline to drag its starts, nudge them with arrow keys or align them to cues. Reset to even spacing restores automatic timing. Preview and video export follow the same timings, and text edits keep the timing of retained paragraphs (#50). Thanks to nexariusol.
 - Set marker card width and position in the Format inspector, preview the card on the canvas, and edit multiple markers together (#53). Thanks to nexariusol.
 - Choose separate heading and body font weights in CourseCraft theme settings. Published courses include those weights (#51). Thanks to nexariusol.

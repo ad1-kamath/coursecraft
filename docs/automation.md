@@ -540,11 +540,11 @@ Returns the course document model or a value at an RFC 6901 JSON pointer:
 **Result**: `"Safety Guidelines"`
 
 #### `course.validate`
-Validates the course and returns any errors or warnings:
+Validates the course and returns any errors, warnings or notes (notes never block publishing):
 ```json
 { "jsonrpc": "2.0", "id": 5, "method": "course.validate", "params": { "token": "..." } }
 ```
-**Result**: `[{ "severity": "error"|"warning", "path": "/...", "message": "..." }]`
+**Result**: `[{ "severity": "error"|"warning"|"note", "path": "/...", "message": "...", "objects": [...] }]` (`objects` lists the ids an off-slide note covers and is empty otherwise)
 
 #### `selection.get` & `selection.set`
 Inspects or updates the current slide, layer, and object selection:

@@ -1575,38 +1575,6 @@ fn check_cues(cx: &mut Ctx<'_>, cues: &[crate::Cue], timeline_ms: u32) {
     });
 }
 
-fn object_completely_outside_slide(frame: crate::Rect, rotation: f32, slide: crate::Size) -> bool {
-    if ![frame.x, frame.y, frame.w, frame.h, rotation]
-        .iter()
-        .all(|v| v.is_finite())
-        || frame.w < 0.0
-        || frame.h < 0.0
-    {
-        return false;
-    }
-    let sw = slide.w as f32;
-    let sh = slide.h as f32;
-    let cx = frame.x + frame.w * 0.5;
-    let cy = frame.y + frame.h * 0.5;
-    let hw = frame.w * 0.5;
-    let hh = frame.h * 0.5;
-    let (sin, cos) = rotation.to_radians().sin_cos();
-    let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)];
-    let mut min_x = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
-    for (lx, ly) in corners {
-        let x = cx + lx * cos - ly * sin;
-        let y = cy + lx * sin + ly * cos;
-        min_x = min_x.min(x);
-        max_x = max_x.max(x);
-        min_y = min_y.min(y);
-        max_y = max_y.max(y);
-    }
-    max_x <= 0.0 || min_x >= sw || max_y <= 0.0 || min_y >= sh
-}
-
 pub(crate) fn frame_dimensions_allowed(f: crate::Rect, kind: &ObjectKind) -> bool {
     match kind {
         // Audio objects are non-visual timeline items and routinely carry 0x0 frames.
@@ -1685,23 +1653,6 @@ pub(super) fn check_object(
         cx.err_at(
             "rotation",
             "rotation must be a finite number of degrees in 0..360",
-        );
-    }
-    if !cx.skip_warnings
-        && !matches!(o.kind, ObjectKind::Audio { .. })
-        && o.panel.is_none()
-        && object_completely_outside_slide(f, o.rotation, course.slide_size)
-    {
-        let label = if o.name.trim().is_empty() {
-            o.id.as_str()
-        } else {
-            o.name.as_str()
-        };
-        let sw = course.slide_size.w;
-        let sh = course.slide_size.h;
-        cx.warn_at(
-            "frame",
-            format!("object {label:?} lies outside the {sw}×{sh} slide"),
         );
     }
     check_object_effects(cx, o);

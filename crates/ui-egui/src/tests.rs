@@ -3916,6 +3916,7 @@ fn m54_i01_replace_course_invalidates_spell_cache_video_probe_publish_and_audit(
             criterion: "1.1.1".into(),
             slide: Some("s1".into()),
             object: Some("img1".into()),
+            objects: Vec::new(),
             message: "Missing alt text".into(),
             fix: "Add alt text".into(),
         });
@@ -19804,7 +19805,7 @@ fn check_course_off_slide_warning_navigates_to_stranded_object() {
         .ui
         .validation_issues
         .iter()
-        .find(|i| i.message.contains("lies outside the 800×600 slide"))
+        .find(|i| i.message.contains("1 object is off the slide"))
         .map(|i| {
             format!(
                 "{} — {}",
@@ -19814,7 +19815,7 @@ fn check_course_off_slide_warning_navigates_to_stranded_object() {
         })
         .unwrap_or_else(|| {
             panic!(
-                "expected off-slide warning, got {:?}",
+                "expected off-slide note, got {:?}",
                 h.editor.ui.validation_issues
             )
         });
@@ -19824,7 +19825,7 @@ fn check_course_off_slide_warning_navigates_to_stranded_object() {
 
     let warning_pos = h
         .find_text(&issue_label)
-        .expect("off-slide warning row in Check Course");
+        .expect("off-slide note row in Check Course");
     h.click_at(warning_pos);
     h.idle_frame();
 

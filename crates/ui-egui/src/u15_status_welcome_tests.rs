@@ -178,6 +178,7 @@ fn t12_2_check_course_and_error_history_single_scroll_wrap_and_esc() {
             message: format!(
                 "Validation issue #{i}: very long description explaining what is missing on this slide object"
             ),
+            objects: Vec::new(),
         })
         .collect();
     h.editor.ui.audit_findings = (0..15)
@@ -186,6 +187,7 @@ fn t12_2_check_course_and_error_history_single_scroll_wrap_and_esc() {
             criterion: "1.1.1".to_owned(),
             slide: Some("s1".to_owned()),
             object: Some(format!("obj_{i}")),
+            objects: Vec::new(),
             check: "alt-text".to_owned(),
             message: format!(
                 "Accessibility finding #{i}: missing descriptive alternative text for screen reader users"

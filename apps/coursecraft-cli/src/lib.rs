@@ -2631,10 +2631,10 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     };
     let issues = c.validate();
     for i in &issues {
-        let tag = if i.severity == Severity::Error {
-            "error"
-        } else {
-            "warning"
+        let tag = match i.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Note => "note",
         };
         let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
     }
@@ -2669,7 +2669,12 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         .iter()
         .filter(|i| i.severity == Severity::Error)
         .count();
-    let warnings = issues.len() - errors + font_warnings.len() + glyph_warnings.len();
+    let warnings = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Warning)
+        .count()
+        + font_warnings.len()
+        + glyph_warnings.len();
     let _ = writeln!(out, "{errors} error(s), {warnings} warning(s)");
     Ok(if errors == 0 {
         ExitCode::SUCCESS

@@ -722,9 +722,14 @@ fn dispatch_course_validate(id: Json, course: &Course) -> Json {
         .into_iter()
         .map(|i| {
             serde_json::json!({
-                "severity": if i.severity == Severity::Error { "error" } else { "warning" },
+                "severity": match i.severity {
+                    Severity::Error => "error",
+                    Severity::Warning => "warning",
+                    Severity::Note => "note",
+                },
                 "path": i.path,
                 "message": i.message,
+                "objects": i.objects,
             })
         })
         .collect();

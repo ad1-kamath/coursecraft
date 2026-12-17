@@ -35,6 +35,9 @@ pub struct AuditFinding {
     pub criterion: &'static str,
     pub slide: Option<String>,
     pub object: Option<String>,
+    /// Object ids an off-slide note lists (empty for every other finding).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<String>,
     pub message: String,
     pub fix: String,
 }
@@ -235,6 +238,30 @@ impl Audit<'_> {
         message: impl Into<String>,
         fix: impl Into<String>,
     ) {
+        self.push_finding(
+            severity,
+            check,
+            criterion,
+            slide,
+            object.map(|o| o.id.clone()),
+            Vec::new(),
+            message,
+            fix,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_finding(
+        &mut self,
+        severity: AuditSeverity,
+        check: &'static str,
+        criterion: &'static str,
+        slide: Option<&Slide>,
+        object: Option<String>,
+        objects: Vec<String>,
+        message: impl Into<String>,
+        fix: impl Into<String>,
+    ) {
         let mut message = message.into();
         if let Some(slide) = slide
             && self.course.master(&slide.id).is_some()
@@ -246,7 +273,8 @@ impl Audit<'_> {
             check,
             criterion,
             slide: slide.map(|s| s.id.clone()),
-            object: object.map(|o| o.id.clone()),
+            object,
+            objects,
             message,
             fix: fix.into(),
         });
@@ -281,6 +309,26 @@ impl Audit<'_> {
         self.check_focus_order(slide);
         self.check_timed_advance(slide);
         self.check_double_click_keyboard(slide);
+        let off = crate::off_slide_unreachable_objects(self.course, slide);
+        if !off.is_empty() {
+            let ids: Vec<String> = off.iter().map(|object| object.id.clone()).collect();
+            let object = if ids.len() == 1 {
+                ids.first().cloned()
+            } else {
+                None
+            };
+            let message = crate::off_slide_summary(&off);
+            self.push_finding(
+                AuditSeverity::Note,
+                "off-slide-objects",
+                "2.4.3",
+                Some(slide),
+                object,
+                ids,
+                message,
+                "Move the object onto the slide, hide it in the editor, or remove it if it is a draft.",
+            );
+        }
     }
 
     fn check_double_click_keyboard(&mut self, slide: &Slide) {
