@@ -26,6 +26,124 @@ const MAX_CURVE_ANCHORS: usize = 256;
 /// Most path points sampled for one object before giving up.
 const MAX_OBJECT_SAMPLES: usize = 100_000;
 
+type Aabb = (f64, f64, f64, f64);
+
+fn rotated_aabb_f64(x: f64, y: f64, w: f64, h: f64, rotation_deg: f64) -> Option<Aabb> {
+    if ![x, y, w, h, rotation_deg].iter().all(|v| v.is_finite()) || w < 0.0 || h < 0.0 {
+        return None;
+    }
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let cx = x + hw;
+    let cy = y + hh;
+    let (sin, cos) = rotation_deg.to_radians().sin_cos();
+    let ex = hw * cos.abs() + hh * sin.abs();
+    let ey = hw * sin.abs() + hh * cos.abs();
+    let min_x = cx - ex;
+    let max_x = cx + ex;
+    let min_y = cy - ey;
+    let max_y = cy + ey;
+    if ![min_x, max_x, min_y, max_y].iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    Some((min_x, max_x, min_y, max_y))
+}
+
+fn rotated_aabb(frame: Rect, rotation: f32) -> Option<Aabb> {
+    rotated_aabb_f64(
+        f64::from(frame.x),
+        f64::from(frame.y),
+        f64::from(frame.w),
+        f64::from(frame.h),
+        f64::from(rotation),
+    )
+}
+
+fn translate_aabb(aabb: Aabb, dx: f64, dy: f64) -> Option<Aabb> {
+    let translated = (aabb.0 + dx, aabb.1 + dx, aabb.2 + dy, aabb.3 + dy);
+    [translated.0, translated.1, translated.2, translated.3]
+        .iter()
+        .all(|v| v.is_finite())
+        .then_some(translated)
+}
+
+fn aabb_intersects_slide(aabb: Aabb, slide: crate::Size) -> bool {
+    let (min_x, max_x, min_y, max_y) = aabb;
+    let sw = f64::from(slide.w);
+    let sh = f64::from(slide.h);
+    max_x > 0.0 && min_x < sw && max_y > 0.0 && min_y < sh
+}
+
+/// Whether translating `aabb` linearly from offset `start` to `end` intersects
+/// the open slide interior `(0, slide.w) × (0, slide.h)` at any `t ∈ [0, 1]`.
+fn segment_aabb_intersects_slide(
+    aabb: Aabb,
+    start: (f64, f64),
+    end: (f64, f64),
+    slide: crate::Size,
+) -> bool {
+    let (min_x, max_x, min_y, max_y) = aabb;
+    let sw = f64::from(slide.w);
+    let sh = f64::from(slide.h);
+    let rx_min = -max_x;
+    let rx_max = sw - min_x;
+    let ry_min = -max_y;
+    let ry_max = sh - min_y;
+    if ![
+        rx_min, rx_max, ry_min, ry_max, start.0, start.1, end.0, end.1,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
+        || rx_min >= rx_max
+        || ry_min >= ry_max
+    {
+        return false;
+    }
+
+    let mut t_min = 0.0_f64;
+    let mut t_min_strict = false;
+    let mut t_max = 1.0_f64;
+    let mut t_max_strict = false;
+
+    for (u0, u1, lo, hi) in [
+        (start.0, end.0, rx_min, rx_max),
+        (start.1, end.1, ry_min, ry_max),
+    ] {
+        let du = u1 - u0;
+        if !du.is_finite() {
+            return false;
+        }
+        if du == 0.0 {
+            if !(u0 > lo && u0 < hi) {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = if du > 0.0 {
+            ((lo - u0) / du, (hi - u0) / du)
+        } else {
+            ((hi - u0) / du, (lo - u0) / du)
+        };
+        if a.is_nan() || b.is_nan() {
+            return false;
+        }
+        if a > t_min {
+            t_min = a;
+            t_min_strict = true;
+        } else if a == t_min {
+            t_min_strict = true;
+        }
+        if b < t_max {
+            t_max = b;
+            t_max_strict = true;
+        } else if b == t_max {
+            t_max_strict = true;
+        }
+    }
+
+    t_min < t_max || (t_min == t_max && !t_min_strict && !t_max_strict)
+}
+
 /// Whether `frame` rotated by `rotation` degrees lies completely outside `slide`
 /// (touching an edge counts as outside). Non-finite frames or negative sizes are
 /// reported as not outside, so hostile input never claims to be off-slide.
@@ -34,35 +152,7 @@ pub(crate) fn object_completely_outside_slide(
     rotation: f32,
     slide: crate::Size,
 ) -> bool {
-    if ![frame.x, frame.y, frame.w, frame.h, rotation]
-        .iter()
-        .all(|v| v.is_finite())
-        || frame.w < 0.0
-        || frame.h < 0.0
-    {
-        return false;
-    }
-    let sw = slide.w as f32;
-    let sh = slide.h as f32;
-    let cx = frame.x + frame.w * 0.5;
-    let cy = frame.y + frame.h * 0.5;
-    let hw = frame.w * 0.5;
-    let hh = frame.h * 0.5;
-    let (sin, cos) = rotation.to_radians().sin_cos();
-    let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)];
-    let mut min_x = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
-    for (lx, ly) in corners {
-        let x = cx + lx * cos - ly * sin;
-        let y = cy + lx * sin + ly * cos;
-        min_x = min_x.min(x);
-        max_x = max_x.max(x);
-        min_y = min_y.min(y);
-        max_y = max_y.max(y);
-    }
-    max_x <= 0.0 || min_x >= sw || max_y <= 0.0 || min_y >= sh
+    rotated_aabb(frame, rotation).is_some_and(|aabb| !aabb_intersects_slide(aabb, slide))
 }
 
 /// The objects on `slide` that rest completely off the slide and cannot be
@@ -190,18 +280,30 @@ fn object_can_reach_slide(
         .filter(|path| path.start_ms.is_some())
         .collect();
     timeline.sort_by_key(|path| path.start_ms.unwrap_or(0));
-    let mut base_offset = (0.0_f32, 0.0_f32);
+    let mut base_offset = (0.0_f64, 0.0_f64);
     for path in timeline {
         let points = sampled_points(path);
         if path_reaches(object, slide_size, path, base_offset, &points, &mut samples) {
             return true;
         }
-        if let Some(rest) = resting_point(path, &points) {
-            base_offset = if path.relative {
-                (base_offset.0 + rest.x, base_offset.1 + rest.y)
+        if let Some(rest) = resting_point(path, &points)
+            && rest.x.is_finite()
+            && rest.y.is_finite()
+        {
+            let next = if path.relative {
+                (
+                    base_offset.0 + f64::from(rest.x),
+                    base_offset.1 + f64::from(rest.y),
+                )
             } else {
-                (rest.x - object.frame.x, rest.y - object.frame.y)
+                (
+                    f64::from(rest.x) - f64::from(object.frame.x),
+                    f64::from(rest.y) - f64::from(object.frame.y),
+                )
             };
+            if next.0.is_finite() && next.1.is_finite() {
+                base_offset = next;
+            }
         }
     }
 
@@ -274,81 +376,134 @@ fn path_reaches(
     object: &Object,
     slide_size: crate::Size,
     path: &MotionPath,
-    base_offset: (f32, f32),
+    base_offset: (f64, f64),
     points: &[Point],
     samples: &mut usize,
 ) -> bool {
+    let Some(base_aabb) = rotated_aabb(object.frame, object.rotation) else {
+        return false;
+    };
+    let orient_aabb = if path.orient {
+        let w = f64::from(object.frame.w);
+        let h = f64::from(object.frame.h);
+        let cx = f64::from(object.frame.x) + w * 0.5;
+        let cy = f64::from(object.frame.y) + h * 0.5;
+        let radius = w.hypot(h) * 0.5;
+        let swept = (cx - radius, cx + radius, cy - radius, cy + radius);
+        [swept.0, swept.1, swept.2, swept.3]
+            .iter()
+            .all(|v| v.is_finite())
+            .then_some(swept)
+    } else {
+        None
+    };
+
+    let mut prev_offset: Option<(f64, f64)> = None;
     for point in points {
         if *samples >= MAX_OBJECT_SAMPLES {
             return false;
         }
         *samples = samples.saturating_add(1);
+        if !point.x.is_finite() || !point.y.is_finite() {
+            prev_offset = None;
+            continue;
+        }
         let (dx, dy) = if path.relative {
-            (base_offset.0 + point.x, base_offset.1 + point.y)
+            (
+                base_offset.0 + f64::from(point.x),
+                base_offset.1 + f64::from(point.y),
+            )
         } else {
-            (point.x - object.frame.x, point.y - object.frame.y)
+            (
+                f64::from(point.x) - f64::from(object.frame.x),
+                f64::from(point.y) - f64::from(object.frame.y),
+            )
         };
-        let moved = Rect {
-            x: object.frame.x + dx,
-            y: object.frame.y + dy,
-            w: object.frame.w,
-            h: object.frame.h,
-        };
-        if !object_completely_outside_slide(moved, object.rotation, slide_size) {
+        if !dx.is_finite() || !dy.is_finite() {
+            prev_offset = None;
+            continue;
+        }
+        if translate_aabb(base_aabb, dx, dy)
+            .is_some_and(|aabb| aabb_intersects_slide(aabb, slide_size))
+        {
             return true;
         }
-        if path.orient {
-            // Turning along the path can sweep the frame by up to its bounding
-            // radius: test a conservative square about the centre.
-            let diagonal = object.frame.w * object.frame.w + object.frame.h * object.frame.h;
-            let radius = diagonal.max(0.0).sqrt() * 0.5;
-            if radius.is_finite() {
-                let cx = moved.x + object.frame.w * 0.5;
-                let cy = moved.y + object.frame.h * 0.5;
-                let swept = Rect {
-                    x: cx - radius,
-                    y: cy - radius,
-                    w: radius * 2.0,
-                    h: radius * 2.0,
-                };
-                if !object_completely_outside_slide(swept, 0.0, slide_size) {
-                    return true;
-                }
+        if let Some(swept) = orient_aabb
+            && translate_aabb(swept, dx, dy)
+                .is_some_and(|aabb| aabb_intersects_slide(aabb, slide_size))
+        {
+            return true;
+        }
+        if let Some(prev) = prev_offset {
+            if segment_aabb_intersects_slide(base_aabb, prev, (dx, dy), slide_size) {
+                return true;
+            }
+            if let Some(swept) = orient_aabb
+                && segment_aabb_intersects_slide(swept, prev, (dx, dy), slide_size)
+            {
+                return true;
             }
         }
+        prev_offset = Some((dx, dy));
     }
     false
 }
 
 fn state_reaches(object: &Object, slide_size: crate::Size, state: &StateDef) -> bool {
     let base = state.frame.unwrap_or(object.frame);
-    let scale = state.scale.map_or(1.0, |value| {
+    let rotation = state.rotation.unwrap_or(object.rotation);
+    if ![base.x, base.y, base.w, base.h, rotation]
+        .iter()
+        .all(|v| v.is_finite())
+        || base.w < 0.0
+        || base.h < 0.0
+    {
+        return false;
+    }
+    let scale = state.scale.map_or(1.0_f64, |value| {
         if value.is_finite() {
-            value.clamp(crate::MIN_STATE_SCALE, crate::MAX_STATE_SCALE)
+            f64::from(value.clamp(crate::MIN_STATE_SCALE, crate::MAX_STATE_SCALE))
         } else {
             1.0
         }
     });
-    let cx = base.x + base.w * 0.5;
-    let cy = base.y + base.h * 0.5;
-    let scaled = Rect {
-        x: cx - base.w * scale * 0.5,
-        y: cy - base.h * scale * 0.5,
-        w: base.w * scale,
-        h: base.h * scale,
-    };
-    let rotation = state.rotation.unwrap_or(object.rotation);
-    if !object_completely_outside_slide(scaled, rotation, slide_size) {
+    let bw = f64::from(base.w);
+    let bh = f64::from(base.h);
+    let sw = bw * scale;
+    let sh = bh * scale;
+    let cx = f64::from(base.x) + bw * 0.5;
+    let cy = f64::from(base.y) + bh * 0.5;
+    let sx = cx - sw * 0.5;
+    let sy = cy - sh * 0.5;
+    let rot = f64::from(rotation);
+    if rotated_aabb_f64(sx, sy, sw, sh, rot)
+        .is_some_and(|aabb| aabb_intersects_slide(aabb, slide_size))
+    {
         return true;
     }
     for extra in &state.extras {
-        let frame = Rect {
-            x: scaled.x + extra.frame.x,
-            y: scaled.y + extra.frame.y,
-            w: extra.frame.w,
-            h: extra.frame.h,
-        };
-        if !object_completely_outside_slide(frame, rotation + extra.rotation, slide_size) {
+        if ![
+            extra.frame.x,
+            extra.frame.y,
+            extra.frame.w,
+            extra.frame.h,
+            extra.rotation,
+        ]
+        .iter()
+        .all(|v| v.is_finite())
+            || extra.frame.w < 0.0
+            || extra.frame.h < 0.0
+        {
+            continue;
+        }
+        let ex = sx + f64::from(extra.frame.x);
+        let ey = sy + f64::from(extra.frame.y);
+        let ew = f64::from(extra.frame.w);
+        let eh = f64::from(extra.frame.h);
+        let erot = rot + f64::from(extra.rotation);
+        if rotated_aabb_f64(ex, ey, ew, eh, erot)
+            .is_some_and(|aabb| aabb_intersects_slide(aabb, slide_size))
+        {
             return true;
         }
     }

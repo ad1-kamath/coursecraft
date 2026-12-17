@@ -250,6 +250,7 @@ fn render_object_jump_buttons(
 fn show_object_jump_buttons(
     ui: &mut Ui,
     course: &Course,
+    salt: (&str, usize),
     slide_id: Option<&str>,
     objects: &[String],
     clicked: &mut Option<(String, String)>,
@@ -257,16 +258,19 @@ fn show_object_jump_buttons(
     let Some(slide_id) = slide_id else {
         return;
     };
-    if objects.len() > 12 {
-        egui::ScrollArea::vertical()
-            .id_salt(("object_jump_buttons", slide_id))
-            .max_height(72.0)
-            .show(ui, |ui| {
-                render_object_jump_buttons(ui, course, slide_id, objects, clicked);
-            });
-    } else {
-        render_object_jump_buttons(ui, course, slide_id, objects, clicked);
-    }
+    ui.push_id(("object_jump_buttons", salt, slide_id), |ui| {
+        if objects.len() > 12 {
+            egui::ScrollArea::vertical()
+                .id_salt(("object_jump_buttons", salt, slide_id))
+                .max_height(72.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    render_object_jump_buttons(ui, course, slide_id, objects, clicked);
+                });
+        } else {
+            render_object_jump_buttons(ui, course, slide_id, objects, clicked);
+        }
+    });
 }
 
 /// Select the slide and object named by an accessibility finding.
@@ -573,6 +577,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             show_object_jump_buttons(
                                 ui,
                                 &editor.session.course,
+                                ("validation", idx),
                                 slide_id.as_deref(),
                                 &issue.objects,
                                 &mut jump_to,
@@ -617,7 +622,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             .color(p.text_secondary),
                     );
                 } else {
-                    for finding in &editor.ui.audit_findings {
+                    for (idx, finding) in editor.ui.audit_findings.iter().enumerate() {
                         let color = match finding.severity.as_str() {
                             "error" => p.danger,
                             "warning" => p.warning,
@@ -649,6 +654,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             show_object_jump_buttons(
                                 ui,
                                 &editor.session.course,
+                                ("audit", idx),
                                 finding.slide.as_deref(),
                                 &finding.objects,
                                 &mut jump_to,

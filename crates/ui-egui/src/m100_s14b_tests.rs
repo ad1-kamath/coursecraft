@@ -199,3 +199,113 @@ fn m100_s14b_check_course_shows_one_note_with_jump_buttons_and_scrolls_to_each_o
         "Publish button stays enabled with off-slide notes: {requests:?}"
     );
 }
+
+#[test]
+fn m100_s14b_check_course_many_off_slide_objects_scroll_areas_have_unique_ids() {
+    let mut objects = vec![json!({
+        "id": "inside",
+        "name": "Inside",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+        "frame": { "x": 100, "y": 100, "w": 100, "h": 80 }
+    })];
+    for idx in 1..=15 {
+        objects.push(json!({
+            "id": format!("off_{idx:02}"),
+            "name": format!("Off-slide Draft Item {idx:02}"),
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#EF4444" },
+            "frame": { "x": -900 - idx * 120, "y": 100, "w": 100, "h": 100 }
+        }));
+    }
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1,
+            "id": "m100-s14b-many",
+            "title": "Many off-slide objects",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "background": "#FFFFFF",
+                    "objects": objects
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course with 15 off-slide objects");
+
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.refresh_validate_only();
+    h.editor.ui.show_validation_window = true;
+    h.idle_frame();
+    h.idle_frame();
+
+    // Egui debug builds paint an ID clash warning if two ScrollAreas share an ID.
+    assert!(
+        h.find_text_containing("ID clash").is_none() && h.find_text_containing("same id").is_none(),
+        "Validation and Accessibility jump-button scroll areas must not collide in egui IDs"
+    );
+
+    // Find the two jump buttons for "Off-slide Draft Item 01" inside the Check Course window
+    // (one in Validation, one in Accessibility), excluding the timeline by matching the
+    // dialog's x range.
+    let note_pos = h
+        .find_text_containing("15 objects are off the slide")
+        .expect("off-slide note in Check Course");
+    let dialog_buttons = |h: &mut TestHarness, label: &str| -> Vec<Pos2> {
+        let mut pts: Vec<Pos2> = h
+            .find_texts(label)
+            .into_iter()
+            .filter(|p| (p.x - note_pos.x).abs() < 300.0 && p.y > note_pos.y - 20.0)
+            .collect();
+        pts.sort_by(|a, b| a.y.total_cmp(&b.y));
+        pts
+    };
+
+    let before = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    assert_eq!(
+        before.len(),
+        2,
+        "both Validation and Accessibility render Off-slide Draft Item 01 jump buttons: {before:?}"
+    );
+    let val_btn_before = before[0];
+    let audit_btn_before = before[1];
+    assert!(
+        audit_btn_before.y > val_btn_before.y + 20.0,
+        "Accessibility scroll area lies below Validation scroll area: {before:?}"
+    );
+
+    // Scroll only the Validation jump-button ScrollArea down via mouse wheel.
+    // If both ScrollAreas shared an ID, the Accessibility ScrollArea would move in lockstep.
+    h.scroll_over(val_btn_before, -40.0);
+
+    let after = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    assert!(
+        after.iter().any(|p| (p.y - audit_btn_before.y).abs() < 0.5),
+        "Accessibility scroll area must stay unmoved when Validation scroll area scrolls: before={before:?}, after={after:?}"
+    );
+    assert!(
+        !after.iter().any(|p| (p.y - val_btn_before.y).abs() < 0.5),
+        "Validation scroll area should have scrolled away from its initial y: before={before:?}, after={after:?}"
+    );
+
+    // Click a jump button in the Accessibility section (unscrolled Off-slide Draft Item 01)
+    // and one visible in the Validation section (Off-slide Draft Item 05).
+    h.editor.selection.object = None;
+    h.click_at(audit_btn_before);
+    assert_eq!(h.editor.selection.slide, "s1");
+    assert_eq!(h.editor.selection.object.as_deref(), Some("off_01"));
+
+    let val_fifth = dialog_buttons(&mut h, "Off-slide Draft Item 05")
+        .into_iter()
+        .find(|p| p.y < audit_btn_before.y)
+        .expect("visible Off-slide Draft Item 05 button in Validation scroll area");
+    h.editor.selection.object = None;
+    h.click_at(val_fifth);
+    assert_eq!(h.editor.selection.slide, "s1");
+    assert_eq!(h.editor.selection.object.as_deref(), Some("off_05"));
+}

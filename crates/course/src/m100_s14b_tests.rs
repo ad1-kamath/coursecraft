@@ -309,6 +309,10 @@ fn m100_s14b_hostile_coords_and_hidden_or_audio_objects_safe() {
         listed.contains(&"huge_frame".to_owned()),
         "finite huge-coordinate objects are handled safely: {listed:?}"
     );
+    assert!(
+        listed.contains(&"hostile_path".to_owned()),
+        "non-finite path points must not falsely mark an off-slide object reachable: {listed:?}"
+    );
 
     // Validation and the audit must also survive hostile input without panicking.
     let _ = course.validate();
@@ -317,4 +321,154 @@ fn m100_s14b_hostile_coords_and_hidden_or_audio_objects_safe() {
         slide.objects.first().map(|o| &o.kind),
         Some(ObjectKind::Shape { .. })
     ));
+}
+
+#[test]
+fn m100_s14b_hostile_path_and_state_do_not_hide_off_slide_object() {
+    let mut course = base_course();
+    {
+        let slide = &mut course.scenes[0].slides[0];
+
+        // Overflowing relative path arithmetic (-1e38 + -1e38 -> -Infinity in f32).
+        slide.objects.push(shape_from_json(json!({
+            "id": "overflow_path",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -1.0e38, "y": 100, "w": 100, "h": 80 },
+            "motion_paths": [{
+                "id": "p_over",
+                "points": [{ "x": 0, "y": 0 }, { "x": -1.0e38, "y": 0 }],
+                "start_ms": 0,
+                "duration_ms": 1000
+            }]
+        })));
+
+        // Huge finite frame whose center x + w * 0.5 overflows f32.
+        slide.objects.push(shape_from_json(json!({
+            "id": "huge_center_overflow",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": 3.0e38, "y": 100, "w": 2.0e38, "h": 80 }
+        })));
+
+        // Reachable state with non-finite frame coordinates must not hide off-slide object.
+        slide.objects.push(shape_from_json(json!({
+            "id": "nan_state",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -500, "y": 100, "w": 100, "h": 80 },
+            "states": [{
+                "name": "broken",
+                "frame": { "x": 100, "y": 100, "w": 100, "h": 80 }
+            }]
+        })));
+        if let Some(object) = object_mut(slide, "nan_state")
+            && let Some(frame) = object.states[0].frame.as_mut()
+        {
+            frame.x = f32::NAN;
+        }
+        slide.triggers.push(Trigger {
+            action: Action::ChangeState {
+                object: "nan_state".to_owned(),
+                state: "broken".to_owned(),
+            },
+            when: Event::Click {
+                object: "inside".to_owned(),
+            },
+            condition: None,
+            disabled: false,
+        });
+
+        // A non-finite resting point on an earlier path must not poison base_offset
+        // for a later relative timeline path that genuinely brings the object on-slide.
+        slide.objects.push(shape_from_json(json!({
+            "id": "second_path_reaches",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -300, "y": 100, "w": 100, "h": 80 },
+            "motion_paths": [
+                {
+                    "id": "p_nan",
+                    "points": [{ "x": 0, "y": 0 }, { "x": 10, "y": 0 }],
+                    "start_ms": 0,
+                    "duration_ms": 500
+                },
+                {
+                    "id": "p_good",
+                    "points": [{ "x": 0, "y": 0 }, { "x": 500, "y": 0 }],
+                    "start_ms": 500,
+                    "duration_ms": 500
+                }
+            ]
+        })));
+        if let Some(object) = object_mut(slide, "second_path_reaches") {
+            object.motion_paths[0].points[1].x = f32::NAN;
+        }
+    }
+
+    let slide = &course.scenes[0].slides[0];
+    let listed: Vec<String> = crate::off_slide_unreachable_objects(&course, slide)
+        .into_iter()
+        .map(|object| object.id)
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            "overflow_path".to_owned(),
+            "huge_center_overflow".to_owned(),
+            "nan_state".to_owned(),
+        ],
+        "hostile path/state coordinates must not falsely hide off-slide objects: {listed:?}"
+    );
+}
+
+#[test]
+fn m100_s14b_straight_fly_across_motion_path_is_excluded() {
+    let mut course = base_course();
+    {
+        let slide = &mut course.scenes[0].slides[0];
+        // Starts off the left edge and flies straight across the slide to off the right edge.
+        slide.objects.push(shape_from_json(json!({
+            "id": "fly_across",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -200, "y": 300, "w": 100, "h": 100 },
+            "motion_paths": [{
+                "id": "across",
+                "points": [{ "x": 0, "y": 0 }, { "x": 1700, "y": 0 }],
+                "start_ms": 0,
+                "duration_ms": 1000
+            }]
+        })));
+        // Starts off top-left and flies straight horizontally above the slide.
+        slide.objects.push(shape_from_json(json!({
+            "id": "fly_above",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -400, "y": -300, "w": 100, "h": 100 },
+            "motion_paths": [{
+                "id": "above",
+                "points": [{ "x": 0, "y": 0 }, { "x": 2000, "y": 0 }],
+                "start_ms": 0,
+                "duration_ms": 1000
+            }]
+        })));
+        // Grazes the top-left corner (0, 0) without ever entering the slide interior.
+        slide.objects.push(shape_from_json(json!({
+            "id": "graze_corner",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": -100, "y": -100, "w": 100, "h": 100 },
+            "motion_paths": [{
+                "id": "graze",
+                "points": [{ "x": -100, "y": 100 }, { "x": 100, "y": -100 }],
+                "start_ms": 0,
+                "duration_ms": 1000
+            }]
+        })));
+    }
+
+    let slide = &course.scenes[0].slides[0];
+    let listed: Vec<String> = crate::off_slide_unreachable_objects(&course, slide)
+        .into_iter()
+        .map(|object| object.id)
+        .collect();
+    assert_eq!(
+        listed,
+        vec!["fly_above".to_owned(), "graze_corner".to_owned()],
+        "straight fly-across path reaches the slide, while above-slide and corner-grazing stay off-slide: {listed:?}"
+    );
 }
