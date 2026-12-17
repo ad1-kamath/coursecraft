@@ -673,6 +673,10 @@ impl Course {
         if cx.should_stop() {
             return;
         }
+        check_editor_settings(self, cx);
+        if cx.should_stop() {
+            return;
+        }
         check_font_name(self, cx, &self.theme.font, "theme/font");
         if let Some(heading) = &self.theme.heading_font {
             check_font_name(self, cx, heading, "theme/heading_font");
@@ -1166,6 +1170,68 @@ fn check_palette(course: &Course, cx: &mut Ctx<'_>) {
                 if cx.should_stop() {
                     return;
                 }
+            }
+        });
+    });
+}
+
+fn check_editor_settings(course: &Course, cx: &mut Ctx<'_>) {
+    let Some(ds) = &course.editor.default_shape else {
+        return;
+    };
+    cx.with_field("editor", |cx| {
+        cx.with_field("default_shape", |cx| {
+            if !ds.fill.is_valid() {
+                cx.err_at(
+                    "fill",
+                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", ds.fill.0),
+                );
+            }
+            if let Some(fill_style) = &ds.fill_style {
+                objects::check_fill_style_at(cx, "fill_style", fill_style);
+            }
+            if let Some(outline) = &ds.outline {
+                cx.with_field("outline", |cx| objects::check_outline(cx, outline));
+            }
+            if let Some(shadow) = &ds.shadow {
+                cx.with_field("shadow", |cx| objects::check_shadow(cx, shadow));
+            }
+            if let Some(glow) = &ds.glow {
+                cx.with_field("glow", |cx| objects::check_glow(cx, glow));
+            }
+            if let Some(reflection) = &ds.reflection {
+                cx.with_field("reflection", |cx| objects::check_reflection(cx, reflection));
+            }
+            if let Some(soft_edge) = ds.soft_edge
+                && (!soft_edge.is_finite() || !(0.0..=crate::MAX_SOFT_EDGE).contains(&soft_edge))
+            {
+                cx.err_at(
+                    "soft_edge",
+                    format!(
+                        "soft edge must be a finite number in 0..={}",
+                        crate::MAX_SOFT_EDGE
+                    ),
+                );
+            }
+            if let Some(effect_3d) = &ds.effect_3d {
+                cx.with_field("effect_3d", |cx| {
+                    objects::check_effect_3d(cx, Some(effect_3d))
+                });
+            }
+            if !ds.opacity.is_finite() || !(0.0..=1.0).contains(&ds.opacity) {
+                cx.err_at("opacity", "opacity must be finite and within 0..=1");
+            }
+            if let Some(style) = &ds.text_style {
+                if !style.color.is_valid() {
+                    cx.err_at(
+                        "text_style/color",
+                        format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
+                    );
+                }
+                objects::check_font_size(cx, "text_style/size", style.size);
+                check_font_name(course, cx, &style.font, "text_style/font");
+                objects::check_insets(cx, style.insets.as_ref());
+                objects::check_text_style_extras(cx, "text_style", style);
             }
         });
     });

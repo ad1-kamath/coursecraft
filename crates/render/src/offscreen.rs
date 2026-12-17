@@ -23,6 +23,32 @@ pub const MIN_RENDER_WIDTH: u32 = 16;
 pub const MAX_RENDER_WIDTH: u32 = 4096;
 /// Default rendering width in pixels.
 pub const DEFAULT_RENDER_WIDTH: u32 = 1280;
+/// Maximum pixel width or height for **Save as Picture** exports.
+pub const SAVE_PICTURE_MAX_SIDE: u32 = 8192;
+/// Maximum total pixels for **Save as Picture** exports (32 MiPx: allows 4× on 1280×720 and 1920×1080).
+pub const SAVE_PICTURE_MAX_PIXELS: u64 = 33_554_432;
+
+/// Scale specification for **Save as Picture** PNG exports.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SavePictureSpec {
+    /// Output scale factor in `0.5..=4.0` (typically `1.0`, `2.0`, or `4.0`).
+    pub scale: f32,
+}
+
+impl SavePictureSpec {
+    /// Validate a save-picture scale factor in `0.5..=4.0`.
+    ///
+    /// # Errors
+    /// Returns [`RenderError::InvalidDimensions`] when `scale` is non-finite or out of range.
+    pub fn new(scale: f32) -> Result<Self, RenderError> {
+        if !scale.is_finite() || !(0.5..=4.0).contains(&scale) {
+            return Err(RenderError::InvalidDimensions(format!(
+                "save picture scale must be finite and between 0.5 and 4.0, got {scale}"
+            )));
+        }
+        Ok(Self { scale })
+    }
+}
 
 /// Tolerance, in pixel-area units, for a pixel centre lying on a triangle edge.
 const EDGE_EPSILON: f32 = 1e-3;
@@ -414,10 +440,31 @@ fn render_ui_at(
     pixels_per_point: f32,
     time: Option<f64>,
     setup: impl FnOnce(&egui::Context),
+    ui: impl FnMut(&egui::Context),
+) -> Result<RgbaImage, RenderError> {
+    render_ui_at_bounded(
+        width,
+        height,
+        MAX_RENDER_WIDTH,
+        pixels_per_point,
+        time,
+        setup,
+        ui,
+    )
+}
+
+fn render_ui_at_bounded(
+    width: u32,
+    height: u32,
+    max_side: u32,
+    pixels_per_point: f32,
+    time: Option<f64>,
+    setup: impl FnOnce(&egui::Context),
     mut ui: impl FnMut(&egui::Context),
 ) -> Result<RgbaImage, RenderError> {
-    let width = width.clamp(MIN_RENDER_WIDTH, MAX_RENDER_WIDTH);
-    let height = height.clamp(MIN_RENDER_WIDTH, MAX_RENDER_WIDTH);
+    let max_side = max_side.max(MIN_RENDER_WIDTH);
+    let width = width.clamp(MIN_RENDER_WIDTH, max_side);
+    let height = height.clamp(MIN_RENDER_WIDTH, max_side);
     let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
         pixels_per_point
     } else {
@@ -1142,6 +1189,267 @@ pub(crate) fn render_group_to_rgba(
         height: pixel_h,
         pixels: cropped,
     })
+}
+
+/// Convert premultiplied RGBA pixels to straight (unpremultiplied) RGBA for PNG encoding.
+pub(crate) fn unpremultiply_rgba(pixels: &mut [u8]) {
+    for px in pixels.as_chunks_mut::<4>().0 {
+        let a = px[3];
+        if a == 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        } else if a < 255 {
+            let a32 = u32::from(a);
+            let half = a32 / 2;
+            px[0] = ((u32::from(px[0]) * 255 + half) / a32).min(255) as u8;
+            px[1] = ((u32::from(px[1]) * 255 + half) / a32).min(255) as u8;
+            px[2] = ((u32::from(px[2]) * 255 + half) / a32).min(255) as u8;
+        }
+    }
+}
+
+fn crop_rgba_image(img: RgbaImage, width: u32, height: u32) -> RgbaImage {
+    if img.width == width && img.height == height {
+        return img;
+    }
+    let mut cropped = vec![0u8; width as usize * height as usize * 4];
+    let row_bytes = width as usize * 4;
+    for y in 0..height as usize {
+        let src_start = y * img.width as usize * 4;
+        let dst_start = y * width as usize * 4;
+        if let (Some(src), Some(dst)) = (
+            img.pixels.get(src_start..src_start + row_bytes),
+            cropped.get_mut(dst_start..dst_start + row_bytes),
+        ) {
+            dst.copy_from_slice(src);
+        }
+    }
+    RgbaImage {
+        width,
+        height,
+        pixels: cropped,
+    }
+}
+
+fn validate_save_picture_size(raw_w: f32, raw_h: f32) -> Result<(u32, u32), RenderError> {
+    if !raw_w.is_finite() || !raw_h.is_finite() || raw_w < 1.0 || raw_h < 1.0 {
+        return Err(RenderError::InvalidDimensions(format!(
+            "invalid picture dimensions: {raw_w}x{raw_h}"
+        )));
+    }
+    if raw_w > SAVE_PICTURE_MAX_SIDE as f32 || raw_h > SAVE_PICTURE_MAX_SIDE as f32 {
+        return Err(RenderError::InvalidDimensions(format!(
+            "picture size {}×{} exceeds the {SAVE_PICTURE_MAX_SIDE}px side cap ({SAVE_PICTURE_MAX_PIXELS} pixels max); try a lower scale such as 1× or 2×",
+            raw_w as u64, raw_h as u64
+        )));
+    }
+    let w = raw_w as u32;
+    let h = raw_h as u32;
+    let pixels = u64::from(w).saturating_mul(u64::from(h));
+    if pixels > SAVE_PICTURE_MAX_PIXELS {
+        return Err(RenderError::InvalidDimensions(format!(
+            "picture size {w}×{h} ({pixels} pixels) exceeds the {SAVE_PICTURE_MAX_PIXELS} pixel cap; try a lower scale such as 1× or 2×"
+        )));
+    }
+    Ok((w, h))
+}
+
+fn expand_selected_object_ids(
+    slide: &Slide,
+    layer_id: Option<&str>,
+    object_ids: &[String],
+) -> std::collections::HashSet<String> {
+    let mut selected: std::collections::HashSet<String> = object_ids.iter().cloned().collect();
+    let objects: &[coursecraft_course::Object] = match layer_id.and_then(|id| slide.layer(id)) {
+        Some(layer) => &layer.objects,
+        None => &slide.objects,
+    };
+    for obj in objects {
+        if let Some(gid) = obj.group.as_deref()
+            && selected.contains(gid)
+        {
+            selected.insert(obj.id.clone());
+        }
+    }
+    selected
+}
+
+/// Render an entire slide (with its background, clipped to slide bounds) as PNG bytes.
+///
+/// # Errors
+/// Returns [`RenderError::InvalidDimensions`] if `scale`, slide dimensions, or the output
+/// pixel count exceed [`SAVE_PICTURE_MAX_SIDE`] / [`SAVE_PICTURE_MAX_PIXELS`], or
+/// [`RenderError::Media`] if PNG encoding fails.
+pub fn render_slide_picture_png(
+    course: &Course,
+    slide: &Slide,
+    media: &dyn MediaSource,
+    scale: f32,
+) -> Result<Vec<u8>, RenderError> {
+    let spec = SavePictureSpec::new(scale)?;
+    let slide_w = course.slide_size.w as f32;
+    let slide_h = course.slide_size.h as f32;
+    if slide_w <= 0.0 || slide_h <= 0.0 || !slide_w.is_finite() || !slide_h.is_finite() {
+        return Err(RenderError::InvalidDimensions(format!(
+            "invalid course slide dimensions: {slide_w}x{slide_h}"
+        )));
+    }
+    let (pixel_w, pixel_h) = validate_save_picture_size(
+        (slide_w * spec.scale).round(),
+        (slide_h * spec.scale).round(),
+    )?;
+    let buf_w = pixel_w.max(MIN_RENDER_WIDTH);
+    let buf_h = pixel_h.max(MIN_RENDER_WIDTH);
+    let target_rect = Rect::from_min_size(Pos2::ZERO, vec2(pixel_w as f32, pixel_h as f32));
+    let transform = SlideTransform::from_parts(spec.scale, target_rect, vec2(slide_w, slide_h));
+
+    let mut items = compose_authoring(course, slide, None);
+    apply_still_item_fixups(slide, &mut items);
+
+    let mut media_cache = MediaCache::new();
+    let img = render_ui_at_bounded(
+        buf_w,
+        buf_h,
+        SAVE_PICTURE_MAX_SIDE,
+        1.0,
+        None,
+        |ctx| install_course_fonts(ctx, course, media),
+        |ctx| {
+            let painter = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(target_rect);
+            paint(
+                &painter,
+                &transform,
+                &items,
+                Highlight::default(),
+                Some((&mut media_cache, media)),
+                Some(&course.theme),
+                Some(course.slide_background(slide)),
+            );
+        },
+    )?;
+    let img = crop_rgba_image(img, pixel_w, pixel_h);
+    encode_png(&img)
+}
+
+/// Render selected objects (or a group) on a transparent background, tightly cropped to their
+/// drawn bounds (including shadow, glow, outline, reflection, frame, 3-D tilt, and rotation),
+/// as straight-alpha PNG bytes.
+///
+/// # Errors
+/// Returns [`RenderError::InvalidDimensions`] if `scale`, slide dimensions, selection, or the
+/// output pixel count exceed [`SAVE_PICTURE_MAX_SIDE`] / [`SAVE_PICTURE_MAX_PIXELS`], or
+/// [`RenderError::Media`] if PNG encoding fails.
+pub fn render_objects_picture_png(
+    course: &Course,
+    slide: &Slide,
+    layer_id: Option<&str>,
+    object_ids: &[String],
+    active_state: Option<(&str, &str)>,
+    media: &dyn MediaSource,
+    scale: f32,
+) -> Result<Vec<u8>, RenderError> {
+    let spec = SavePictureSpec::new(scale)?;
+    let slide_w = course.slide_size.w as f32;
+    let slide_h = course.slide_size.h as f32;
+    if slide_w <= 0.0 || slide_h <= 0.0 || !slide_w.is_finite() || !slide_h.is_finite() {
+        return Err(RenderError::InvalidDimensions(format!(
+            "invalid course slide dimensions: {slide_w}x{slide_h}"
+        )));
+    }
+    let selected_ids = expand_selected_object_ids(slide, layer_id, object_ids);
+    if selected_ids.is_empty() {
+        return Err(RenderError::InvalidDimensions(
+            "no objects selected for Save as Picture".to_string(),
+        ));
+    }
+
+    let ov = crate::compose::AuthoringPreviewOverride {
+        active_state,
+        ..crate::compose::AuthoringPreviewOverride::default()
+    };
+    let mut items = crate::compose::compose_authoring_layers_with_override(
+        course,
+        slide,
+        layer_id,
+        &[],
+        false,
+        layer_id.is_none(),
+        &ov,
+    );
+    items.retain(|item| match &item.hit {
+        crate::compose::Hit::Object(id) => selected_ids.contains(id),
+        _ => false,
+    });
+    if items.is_empty() {
+        return Err(RenderError::InvalidDimensions(
+            "no drawable objects selected for Save as Picture".to_string(),
+        ));
+    }
+    apply_still_item_fixups(slide, &mut items);
+
+    let identity_rect = Rect::from_min_size(Pos2::ZERO, vec2(slide_w, slide_h));
+    let identity_t = SlideTransform::from_parts(1.0, identity_rect, vec2(slide_w, slide_h));
+    let raw_bounds =
+        crate::paint::items_drawn_bounds(&identity_t, &items, (0.0, 0.0)).ok_or_else(|| {
+            RenderError::InvalidDimensions("selected objects have no visible bounds".to_string())
+        })?;
+    let margin_slide = 2.0 / spec.scale;
+    let bounds = raw_bounds.expand(margin_slide);
+    let (pixel_w, pixel_h) = validate_save_picture_size(
+        (bounds.width() * spec.scale).ceil(),
+        (bounds.height() * spec.scale).ceil(),
+    )?;
+    let buf_w = pixel_w.max(MIN_RENDER_WIDTH);
+    let buf_h = pixel_h.max(MIN_RENDER_WIDTH);
+
+    let off_slide_rect = Rect::from_min_size(
+        Pos2::new(-bounds.min.x * spec.scale, -bounds.min.y * spec.scale),
+        vec2(slide_w * spec.scale, slide_h * spec.scale),
+    );
+    let off_t = SlideTransform::from_parts(spec.scale, off_slide_rect, vec2(slide_w, slide_h));
+
+    let mut media_cache = MediaCache::new();
+    let img = render_ui_at_bounded(
+        buf_w,
+        buf_h,
+        SAVE_PICTURE_MAX_SIDE,
+        1.0,
+        None,
+        |ctx| {
+            ctx.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::unique("coursecraft-clear-color"),
+                    egui::Color32::TRANSPARENT,
+                );
+            });
+            install_course_fonts(ctx, course, media);
+        },
+        |ctx| {
+            let painter = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(Rect::from_min_size(
+                    Pos2::ZERO,
+                    vec2(pixel_w as f32, pixel_h as f32),
+                ));
+            crate::paint::paint_items_with_clip(
+                &painter,
+                &off_t,
+                &items,
+                Highlight::default(),
+                Some((&mut media_cache, media)),
+                Some(&course.theme),
+                Some(course.slide_background(slide)),
+                (0.0, 0.0),
+                crate::paint::PaintClip::Painter,
+            );
+        },
+    )?;
+    let mut img = crop_rgba_image(img, pixel_w, pixel_h);
+    unpremultiply_rgba(&mut img.pixels);
+    encode_png(&img)
 }
 
 /// Encode an [`RgbaImage`] to PNG bytes.
@@ -2013,5 +2321,340 @@ mod tests {
                 "resized SVG (t1={t1:?}, t2={t2:?}) must re-rasterise cleanly without debounce"
             );
         }
+    }
+
+    struct TestNoMedia;
+    impl MediaSource for TestNoMedia {
+        fn get(&self, _src: &str) -> crate::media::MediaFetch {
+            crate::media::MediaFetch::Missing
+        }
+    }
+
+    #[test]
+    fn m100_s13a_save_object_png_transparent_and_cropped_with_shadow_glow_rotation() {
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "c1",
+            "title": "Save Pic",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "sl1",
+                    "title": "Slide",
+                    "duration_ms": 1000,
+                    "objects": [{
+                        "id": "s1",
+                        "name": "Card",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#E03030" },
+                        "frame": { "x": 4.0, "y": 4.0, "w": 80.0, "h": 60.0 },
+                        "rotation": 25.0,
+                        "shadow": { "color": "#00000080", "offset_x": 10.0, "offset_y": 12.0, "blur": 8.0 },
+                        "glow": { "color": "#3080FF80", "size": 10.0 }
+                    }]
+                }]
+            }]
+        }"##,
+        )
+        .expect("course");
+
+        let slide_ref = &course.scenes[0].slides[0];
+        let png1 = render_objects_picture_png(
+            &course,
+            slide_ref,
+            None,
+            &["s1".to_string()],
+            None,
+            &TestNoMedia,
+            1.0,
+        )
+        .expect("1x png");
+        let png2 = render_objects_picture_png(
+            &course,
+            slide_ref,
+            None,
+            &["s1".to_string()],
+            None,
+            &TestNoMedia,
+            2.0,
+        )
+        .expect("2x png");
+
+        let img1 = decode_png(&png1).expect("decode 1x");
+        let img2 = decode_png(&png2).expect("decode 2x");
+
+        // Transparent corners
+        assert_eq!(img1.pixels[3], 0, "top-left corner must be transparent");
+        let tr = ((img1.width as usize - 1) * 4) + 3;
+        assert_eq!(img1.pixels[tr], 0, "top-right corner must be transparent");
+
+        // 2x dimensions roughly double 1x (output safety margin is constant in output px)
+        assert!(
+            (img2.width as i32 - (img1.width as i32 * 2)).abs() <= 8,
+            "2x width {} vs 1x {}",
+            img2.width,
+            img1.width
+        );
+        assert!(
+            (img2.height as i32 - (img1.height as i32 * 2)).abs() <= 8,
+            "2x height {} vs 1x {}",
+            img2.height,
+            img1.height
+        );
+
+        // Straight-alpha edge check on a rotated shape without shadow/glow:
+        // semi-transparent red edge pixels over TRANSPARENT must retain bright red (>= 170)
+        // rather than dark premultiplied RGB.
+        let mut plain_course = course.clone();
+        let plain_obj = &mut plain_course.scenes[0].slides[0].objects[0];
+        plain_obj.shadow = None;
+        plain_obj.glow = None;
+        let plain_png = render_objects_picture_png(
+            &plain_course,
+            &plain_course.scenes[0].slides[0],
+            None,
+            &["s1".to_string()],
+            None,
+            &TestNoMedia,
+            2.0,
+        )
+        .expect("plain 2x png");
+        let plain_img = decode_png(&plain_png).expect("decode plain 2x");
+        let mut saw_semi_red = false;
+        for px in plain_img.pixels.as_chunks::<4>().0 {
+            let (r, g, b, a) = (px[0], px[1], px[2], px[3]);
+            if a > 20 && a < 220 && r > g.saturating_add(80) && r > b.saturating_add(80) {
+                assert!(
+                    r >= 170,
+                    "straight-alpha red edge should not be darkened by premultiplication: rgba=({r},{g},{b},{a})"
+                );
+                saw_semi_red = true;
+            }
+        }
+        assert!(
+            saw_semi_red,
+            "expected anti-aliased straight-alpha red edge pixels"
+        );
+
+        // Shadow pixels must appear (not clipped at x=0 or y=0).
+        let has_shadow = img1
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] > 0 && px[0] < 40 && px[1] < 40 && px[2] < 40);
+        assert!(has_shadow, "expected shadow pixels in saved PNG");
+    }
+
+    #[test]
+    fn m100_s13a_save_slide_png_keeps_background_and_clips_to_slide() {
+        let mut course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "c1",
+            "title": "Slide Pic",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "sl1",
+                    "title": "Slide",
+                    "duration_ms": 1000,
+                    "background": "#11AA55",
+                    "objects": [{
+                        "id": "overhang",
+                        "name": "Overhang",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": -50.0, "y": 20.0, "w": 100.0, "h": 100.0 }
+                    }]
+                }]
+            }]
+        }"##,
+        )
+        .expect("course");
+
+        let slide = &course.scenes[0].slides[0];
+        let png1 =
+            render_slide_picture_png(&course, slide, &TestNoMedia, 1.0).expect("1x slide png");
+        let img1 = decode_png(&png1).expect("decode 1x slide");
+        assert_eq!((img1.width, img1.height), (1280, 720));
+
+        // Background pixel at bottom-right must match #11AA55
+        let idx = ((700 * 1280 + 1200) * 4) as usize;
+        assert_eq!(img1.pixels[idx], 0x11);
+        assert_eq!(img1.pixels[idx + 1], 0xAA);
+        assert_eq!(img1.pixels[idx + 2], 0x55);
+        assert_eq!(img1.pixels[idx + 3], 0xFF);
+
+        // 4x works for 1280x720 (5120x2880) and 1920x1080 (7680x4320)
+        let png4_hd = render_slide_picture_png(&course, slide, &TestNoMedia, 4.0)
+            .expect("4x 1280x720 slide png");
+        let img4_hd = decode_png(&png4_hd).expect("decode 4x hd");
+        assert_eq!((img4_hd.width, img4_hd.height), (5120, 2880));
+
+        course.slide_size = coursecraft_course::Size { w: 1920, h: 1080 };
+        let slide_fhd = &course.scenes[0].slides[0];
+        let png4_fhd = render_slide_picture_png(&course, slide_fhd, &TestNoMedia, 4.0)
+            .expect("4x 1920x1080 slide png");
+        let img4_fhd = coursecraft_media::decode_image(
+            &png4_fhd,
+            &coursecraft_media::Limits {
+                max_width: SAVE_PICTURE_MAX_SIDE,
+                max_height: SAVE_PICTURE_MAX_SIDE,
+                max_decoded_bytes: SAVE_PICTURE_MAX_PIXELS * 4,
+            },
+        )
+        .expect("decode 4x fhd");
+        assert_eq!((img4_fhd.width, img4_fhd.height), (7680, 4320));
+    }
+
+    #[test]
+    fn m100_s13a_slide_picture_is_clipped_to_the_slide() {
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "c1",
+            "title": "Off-slide Clip",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "sl1",
+                    "title": "Slide",
+                    "duration_ms": 1000,
+                    "background": "#FFFFFF",
+                    "objects": [{
+                        "id": "off",
+                        "name": "Off Slide",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": -200.0, "y": 40.0, "w": 150.0, "h": 100.0 }
+                    }]
+                }]
+            }]
+        }"##,
+        )
+        .expect("course");
+        let slide = &course.scenes[0].slides[0];
+        let png =
+            render_slide_picture_png(&course, slide, &TestNoMedia, 2.0).expect("2x slide png");
+        let img = decode_png(&png).expect("decode");
+        assert_eq!((img.width, img.height), (1280, 720));
+        assert!(
+            img.pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| px[0] == 255 && px[1] == 255 && px[2] == 255 && px[3] == 255),
+            "off-slide red object must not appear in saved slide picture"
+        );
+    }
+
+    #[test]
+    fn m100_s13a_save_picture_group_video_poster_web_placeholder_and_pixel_cap() {
+        let mut course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "c1",
+            "title": "Multi & Cap",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "sl1",
+                    "title": "Slide",
+                    "duration_ms": 1000,
+                    "objects": [
+                        {
+                            "id": "tiny",
+                            "name": "Tiny",
+                            "group": "g1",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#224488" },
+                            "frame": { "x": 20.0, "y": 20.0, "w": 4.0, "h": 4.0 }
+                        },
+                        {
+                            "id": "web1",
+                            "name": "Web",
+                            "group": "g1",
+                            "kind": { "type": "web", "source": { "type": "url", "url": "https://example.com" } },
+                            "frame": { "x": 100.0, "y": 20.0, "w": 120.0, "h": 80.0 }
+                        },
+                        {
+                            "id": "vid1",
+                            "name": "Video",
+                            "kind": { "type": "video", "src": "media/clip.mp4" },
+                            "frame": { "x": 250.0, "y": 20.0, "w": 120.0, "h": 80.0 }
+                        }
+                    ],
+                    "groups": [{
+                        "id": "g1",
+                        "name": "Group 1"
+                    }]
+                }]
+            }]
+        }"##,
+        )
+        .expect("course");
+
+        let slide_ref = &course.scenes[0].slides[0];
+        // Tiny < 16 px object renders cleanly without panic
+        let tiny_png = render_objects_picture_png(
+            &course,
+            slide_ref,
+            None,
+            &["tiny".to_string()],
+            None,
+            &TestNoMedia,
+            1.0,
+        )
+        .expect("tiny png");
+        let tiny_img = decode_png(&tiny_png).expect("decode tiny");
+        assert!(tiny_img.width < 16 && tiny_img.height < 16);
+
+        // Group render captures web placeholder + tiny shape
+        let group_png = render_objects_picture_png(
+            &course,
+            slide_ref,
+            None,
+            &["g1".to_string()],
+            None,
+            &TestNoMedia,
+            1.0,
+        )
+        .expect("group png");
+        let group_img = decode_png(&group_png).expect("decode group");
+        assert!(group_img.width >= 200);
+
+        // Video placeholder render
+        let vid_png = render_objects_picture_png(
+            &course,
+            slide_ref,
+            None,
+            &["vid1".to_string()],
+            None,
+            &TestNoMedia,
+            1.0,
+        )
+        .expect("video placeholder png");
+        assert!(!vid_png.is_empty());
+
+        // Hostile scales rejected
+        for bad_scale in [f32::NAN, f32::INFINITY, 0.0, -1.0, 99.0] {
+            let err = render_slide_picture_png(&course, slide_ref, &TestNoMedia, bad_scale)
+                .expect_err("hostile scale must fail");
+            assert!(matches!(err, RenderError::InvalidDimensions(_)));
+        }
+
+        // Hard pixel cap rejected with clear message
+        course.slide_size = coursecraft_course::Size { w: 4000, h: 3000 };
+        let slide_huge = &course.scenes[0].slides[0];
+        let cap_err = render_slide_picture_png(&course, slide_huge, &TestNoMedia, 4.0)
+            .expect_err("exceeding cap must fail");
+        let msg = cap_err.to_string();
+        assert!(msg.contains("cap") && msg.contains("1×"), "got: {msg}");
     }
 }

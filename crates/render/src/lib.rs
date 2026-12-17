@@ -238,8 +238,9 @@ pub use media_driver::{
 };
 pub use offscreen::{
     DEFAULT_RENDER_WIDTH, MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, OffscreenRenderer, RenderError,
-    RenderMode, RenderOptions, RgbaImage, decode_png, encode_png, render_player_rgba,
-    render_slide_rgba, render_ui,
+    RenderMode, RenderOptions, RgbaImage, SAVE_PICTURE_MAX_PIXELS, SAVE_PICTURE_MAX_SIDE,
+    SavePictureSpec, decode_png, encode_png, render_objects_picture_png, render_player_rgba,
+    render_slide_picture_png, render_slide_rgba, render_ui,
 };
 pub use paint::{
     DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, MarkerCardLayout, PaintClip,

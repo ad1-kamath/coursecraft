@@ -784,16 +784,14 @@ fn rect_is_finite(r: Rect) -> bool {
     r.min.x.is_finite() && r.min.y.is_finite() && r.max.x.is_finite() && r.max.y.is_finite()
 }
 
-fn group_run_bounds(
+pub(crate) fn items_drawn_bounds(
     t: &SlideTransform,
-    slide_rect: Rect,
-    source_clip: Rect,
-    scale: f32,
-    run: &[DrawItem],
+    items: &[DrawItem],
     offset: (f32, f32),
 ) -> Option<Rect> {
+    let scale = t.scale();
     let mut bounds: Option<Rect> = None;
-    for item in run {
+    for item in items {
         if item.opacity <= 0.0 {
             continue;
         }
@@ -808,7 +806,20 @@ fn group_run_bounds(
         } else {
             0.0
         };
-        let item_bounds = transformed_bounds(visual.expand(margin), rot, item.flip_h, item.flip_v);
+        let mut item_bounds =
+            transformed_bounds(visual.expand(margin), rot, item.flip_h, item.flip_v);
+        if matches!(item.visual, Visual::Marker { open: true, .. })
+            && let Some(card) = item.marker_card_rect()
+        {
+            let shifted_card = Rect::from_min_size(
+                pos2(card.min.x + offset.0, card.min.y + offset.1),
+                card.size(),
+            );
+            let card_screen = t.to_screen_rect(shifted_card);
+            if rect_is_finite(card_screen) {
+                item_bounds = item_bounds.union(card_screen);
+            }
+        }
         if !rect_is_finite(item_bounds) || !item_bounds.is_positive() {
             continue;
         }
@@ -817,7 +828,18 @@ fn group_run_bounds(
             Some(b) => b.union(item_bounds),
         });
     }
-    let expanded = bounds?.expand(2.0);
+    bounds
+}
+
+fn group_run_bounds(
+    t: &SlideTransform,
+    slide_rect: Rect,
+    source_clip: Rect,
+    scale: f32,
+    run: &[DrawItem],
+    offset: (f32, f32),
+) -> Option<Rect> {
+    let expanded = items_drawn_bounds(t, run, offset)?.expand(2.0);
     let clipped = if rect_is_finite(source_clip) {
         expanded.intersect(source_clip)
     } else if rect_is_finite(expanded) {

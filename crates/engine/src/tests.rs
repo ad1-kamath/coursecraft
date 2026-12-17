@@ -12528,7 +12528,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 257, "unexpected registry command count");
+    assert_eq!(cmds.len(), 259, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14052,7 +14052,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 257);
+    assert_eq!(reg.len(), 259);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14060,6 +14060,12 @@ fn r5_01_registry_golden_lock() {
         ("course.validate", false, UndoScope::FullCourse, false),
         ("course.audit", false, UndoScope::FullCourse, false),
         ("course.update", true, UndoScope::CourseHeader, false),
+        (
+            "course.set_default_shape",
+            true,
+            UndoScope::CourseHeader,
+            false,
+        ),
         ("course.set_slide_size", true, UndoScope::FullCourse, false),
         ("course.set_title", true, UndoScope::CourseHeader, false),
         ("course.set_player", true, UndoScope::CourseHeader, false),
@@ -14189,6 +14195,12 @@ fn r5_01_registry_golden_lock() {
         ("layer.duplicate", true, UndoScope::SingleSlide, true),
         ("layer.paste", true, UndoScope::SingleSlide, false),
         ("object.add", true, UndoScope::SingleSlide, true),
+        (
+            "object.replace_with_picture",
+            true,
+            UndoScope::SingleSlide,
+            true,
+        ),
         ("object.update", true, UndoScope::SingleSlide, true),
         ("object.reorder", true, UndoScope::SingleSlide, true),
         ("object.align", true, UndoScope::SingleSlide, true),
@@ -14602,10 +14614,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 38_168, "registry golden table byte length");
+    assert_eq!(table.len(), 38_524, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        12_736_584_046_456_047_628,
+        3_474_635_953_797_412_988,
         "registry golden table FNV-1a hash"
     );
 }
@@ -21803,4 +21815,218 @@ fn m100_54_duplicate_paste_layout_reset_and_imports_keep_names() {
             .any(|i| i.path.ends_with("/title_from_slide")),
         "master.delete must clear stale title_from_slide warnings"
     );
+}
+
+#[test]
+fn m100_s13a_replace_with_picture_fits_preserves_metadata_and_single_undo() {
+    let mut s = Session::blank("Replace Pic");
+    let slide_id = s.course.scenes[0].slides[0].id.clone();
+
+    // Shape with text, outline, shadow, and states
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "sh1",
+            "slide": slide_id,
+            "name": "Hero Card",
+            "kind": {
+                "type": "shape",
+                "shape": "rectangle",
+                "fill": "#336699",
+                "outline": { "color": "#000000", "width": 2.0 },
+                "text": { "text": "Old label" }
+            },
+            "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 100.0 },
+            "shadow": { "color": "#00000080", "offset_x": 4.0, "offset_y": 4.0, "blur": 6.0 },
+            "states": [
+                { "name": "hover", "fill": "#4477AA", "opacity": 0.8 },
+                { "name": "custom", "opacity": 0.5 }
+            ]
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "ic1",
+            "slide": slide_id,
+            "kind": { "type": "icon", "name": "star", "style": "filled", "path": "M 0 0 L 24 24", "fill": "#FFCC00" },
+            "frame": { "x": 350.0, "y": 100.0, "w": 80.0, "h": 80.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "tx1",
+            "slide": slide_id,
+            "kind": { "type": "text", "text": "Hello" },
+            "frame": { "x": 100.0, "y": 250.0, "w": 200.0, "h": 100.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "im1",
+            "slide": slide_id,
+            "kind": { "type": "image", "src": "media/existing.png", "alt": "Existing" },
+            "frame": { "x": 400.0, "y": 250.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
+
+    // Replace shape with 100x200 (portrait) picture inside 200x100 frame -> fitted 50x100 centred at (200, 150)
+    let res = ok(
+        &mut s,
+        "object.replace_with_picture",
+        json!({
+            "slide": slide_id,
+            "object": "sh1",
+            "src": "media/portrait.png",
+            "natural_w": 100.0,
+            "natural_h": 200.0
+        }),
+    );
+    assert_eq!(res["lost_text"], json!(true));
+    assert_eq!(res["lost_states"], json!(["hover"]));
+
+    let obj = s.course.slide(&slide_id).unwrap().object("sh1").unwrap().0;
+    assert_eq!(obj.frame.x, 175.0);
+    assert_eq!(obj.frame.y, 100.0);
+    assert_eq!(obj.frame.w, 50.0);
+    assert_eq!(obj.frame.h, 100.0);
+    assert_eq!(obj.name, "Hero Card");
+    assert!(obj.shadow.is_some());
+    assert!(matches!(
+        &obj.kind,
+        ObjectKind::Image { src, outline: Some(_), .. } if src == "media/portrait.png"
+    ));
+    let hover = obj.states.iter().find(|st| st.name == "hover").unwrap();
+    assert!(hover.fill.is_none());
+    assert_eq!(hover.opacity, Some(0.8));
+
+    // Single undo restores the shape
+    ok(&mut s, "edit.undo", json!({}));
+    let obj_undone = s.course.slide(&slide_id).unwrap().object("sh1").unwrap().0;
+    assert!(matches!(obj_undone.kind, ObjectKind::Shape { .. }));
+    assert_eq!(obj_undone.frame.w, 200.0);
+
+    // Icon and text box can also be replaced
+    let res_ic = ok(
+        &mut s,
+        "object.replace_with_picture",
+        json!({ "slide": slide_id, "object": "ic1", "src": "media/a.png" }),
+    );
+    assert_eq!(res_ic["lost_text"], json!(false));
+
+    let res_tx = ok(
+        &mut s,
+        "object.replace_with_picture",
+        json!({ "slide": slide_id, "object": "tx1", "src": "media/b.png" }),
+    );
+    assert_eq!(res_tx["lost_text"], json!(true));
+
+    // Refuses Image and locked objects
+    assert!(
+        s.execute(
+            "object.replace_with_picture",
+            &json!({ "slide": slide_id, "object": "im1", "src": "media/c.png" }),
+        )
+        .is_err()
+    );
+    ok(
+        &mut s,
+        "object.lock",
+        json!({ "slide": slide_id, "object": "tx1", "locked": true }),
+    );
+    assert!(
+        s.execute(
+            "object.replace_with_picture",
+            &json!({ "slide": slide_id, "object": "tx1", "src": "media/c.png" }),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn m100_s13a_set_and_reset_default_shape_undo_and_leaves_existing_unchanged() {
+    let mut s = Session::blank("Default Shape");
+    let slide_id = s.course.scenes[0].slides[0].id.clone();
+
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "styled",
+            "slide": slide_id,
+            "kind": {
+                "type": "shape",
+                "shape": "rectangle",
+                "fill": "#AA2244",
+                "outline": { "color": "#111111", "width": 3.0 },
+                "text": { "text": "Template", "style": { "size": 22.0 } }
+            },
+            "frame": { "x": 40.0, "y": 40.0, "w": 160.0, "h": 90.0 },
+            "opacity": 0.75,
+            "shadow": { "color": "#00000080", "offset_x": 3.0, "offset_y": 5.0, "blur": 4.0 },
+            "glow": { "color": "#FFCC0080", "size": 6.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "id": "existing_shape",
+            "slide": slide_id,
+            "kind": { "type": "shape", "shape": "ellipse", "fill": "#00FF00" },
+            "frame": { "x": 240.0, "y": 40.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
+
+    let before_existing = s
+        .course
+        .slide(&slide_id)
+        .unwrap()
+        .object("existing_shape")
+        .unwrap()
+        .0
+        .clone();
+
+    ok(
+        &mut s,
+        "course.set_default_shape",
+        json!({ "slide": slide_id, "object": "styled" }),
+    );
+    let ds = s
+        .course
+        .editor
+        .default_shape
+        .as_ref()
+        .expect("default_shape");
+    assert_eq!(ds.fill.0, "#AA2244");
+    assert_eq!(ds.opacity, 0.75);
+    assert!(ds.shadow.is_some());
+    assert!(ds.glow.is_some());
+    assert_eq!(ds.text_style.as_ref().unwrap().size, 22.0);
+
+    // Existing shape is untouched
+    let after_existing = s
+        .course
+        .slide(&slide_id)
+        .unwrap()
+        .object("existing_shape")
+        .unwrap()
+        .0;
+    assert_eq!(after_existing, &before_existing);
+
+    // Undo clears default_shape; redo restores it
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(s.course.editor.default_shape.is_none());
+    ok(&mut s, "edit.redo", json!({}));
+    assert!(s.course.editor.default_shape.is_some());
+
+    // Reset clears to None
+    ok(&mut s, "course.set_default_shape", json!({}));
+    assert!(s.course.editor.default_shape.is_none());
 }

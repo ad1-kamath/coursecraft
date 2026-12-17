@@ -1257,6 +1257,15 @@ fn command_cases() -> Vec<(&'static str, Json)> {
     vec![
         ("course.update", json!({ "title": "Updated Title" })),
         (
+            "course.set_default_shape",
+            json!({
+                "style": {
+                    "fill": "#336699",
+                    "opacity": 0.9
+                }
+            }),
+        ),
+        (
             "course.set_slide_size",
             json!({ "w": 1920, "h": 1080, "mode": "scale" }),
         ),
@@ -1511,6 +1520,16 @@ fn command_cases() -> Vec<(&'static str, Json)> {
                 "slide": "slide1",
                 "kind": { "type": "shape", "shape": "ellipse", "fill": "#123456" },
                 "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 80.0 }
+            }),
+        ),
+        (
+            "object.replace_with_picture",
+            json!({
+                "slide": "slide1",
+                "object": "obj_shape",
+                "src": "media/replaced.png",
+                "natural_w": 100.0,
+                "natural_h": 50.0
             }),
         ),
         (

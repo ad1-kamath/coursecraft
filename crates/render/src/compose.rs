@@ -5868,6 +5868,7 @@ pub struct AuthoringPreviewOverride<'a> {
     pub theme: Option<&'a coursecraft_course::Theme>,
     pub master: Option<Option<&'a str>>,
     pub text_style: Option<(&'a coursecraft_course::NamedTextStyle, &'a [String])>,
+    pub active_state: Option<(&'a str, &'a str)>,
 }
 
 /// The slide's gradient, picture or pattern background as a rectangle over the slide,
@@ -5938,6 +5939,7 @@ fn compose_authoring_object(
     obj: &Object,
     theme: Option<&coursecraft_course::Theme>,
     text_style: Option<(&coursecraft_course::NamedTextStyle, &[String])>,
+    active_state: Option<(&str, &str)>,
 ) -> Vec<DrawItem> {
     // A placeholder object composes to nothing: the editor canvas draws its
     // dashed hint (and, in Master View, its kind label) itself.
@@ -5953,25 +5955,18 @@ fn compose_authoring_object(
             .into_iter()
             .collect();
     }
+    let state = active_state
+        .filter(|(id, _)| *id == obj.id)
+        .map_or(obj.initial_state.as_str(), |(_, st)| st);
     if let Some((style, target_ids)) = text_style
         && matches!(obj.kind, ObjectKind::Text { .. })
         && target_ids.iter().any(|id| id == &obj.id)
     {
         let mut temp = obj.clone();
         coursecraft_course::apply_named_style(&mut temp.kind, style, false);
-        return compose_object_items(
-            &temp,
-            &temp.initial_state,
-            theme,
-            course_input_value(course, &temp),
-        );
+        return compose_object_items(&temp, state, theme, course_input_value(course, &temp));
     }
-    compose_object_items(
-        obj,
-        &obj.initial_state,
-        theme,
-        course_input_value(course, obj),
-    )
+    compose_object_items(obj, state, theme, course_input_value(course, obj))
 }
 
 /// Like [`compose_authoring_layers`], with `show_base` controlling whether the
@@ -6040,9 +6035,14 @@ pub fn compose_authoring_layers_with_override(
             if focused_layer.is_some_and(|layer| layer.hides_base_object(&obj.id)) {
                 continue;
             }
-            let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);
+            let mut obj_items =
+                compose_authoring_object(course, slide, obj, theme, ov.text_style, ov.active_state);
+            let is_hidden_state = ov
+                .active_state
+                .filter(|(id, _)| *id == obj.id)
+                .map_or(obj.initial_state == "hidden", |(_, st)| st == "hidden");
             for item in &mut obj_items {
-                item.dimmed = item.dimmed || dim_base || obj.initial_state == "hidden";
+                item.dimmed = item.dimmed || dim_base || is_hidden_state;
             }
             items.extend(obj_items);
         }
@@ -6158,13 +6158,18 @@ pub fn compose_authoring_layers_with_override(
             );
         }
         for obj in &layer.objects {
-            let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);
+            let mut obj_items =
+                compose_authoring_object(course, slide, obj, theme, ov.text_style, ov.active_state);
+            let is_hidden_state = ov
+                .active_state
+                .filter(|(id, _)| *id == obj.id)
+                .map_or(obj.initial_state == "hidden", |(_, st)| st == "hidden");
             for item in &mut obj_items {
                 if is_extra {
                     item.hit = Hit::None;
                     item.dimmed = true;
                 } else {
-                    item.dimmed = item.dimmed || obj.initial_state == "hidden";
+                    item.dimmed = item.dimmed || is_hidden_state;
                 }
             }
             items.extend(obj_items);

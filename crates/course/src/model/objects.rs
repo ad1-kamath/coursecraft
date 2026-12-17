@@ -296,11 +296,11 @@ where
     Ok(Option::<f32>::deserialize(deserializer)?.map(clamp_opacity))
 }
 
-fn is_default_opacity(value: &f32) -> bool {
+pub(super) fn is_default_opacity(value: &f32) -> bool {
     !value.is_finite() || (*value - 1.0).abs() <= f32::EPSILON
 }
 
-fn default_opacity() -> f32 {
+pub(super) fn default_opacity() -> f32 {
     1.0
 }
 

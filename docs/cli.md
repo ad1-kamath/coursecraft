@@ -249,6 +249,7 @@ course.map           -                        -          {}
 course.validate      File/Check course        -          {}
 course.audit         -                        -          {}
 course.update        Project/Course settings… -          {"title"?: string, "id"?: string, "start_slide"?: id|null, "language"?: string|null}
+course.set_default_shape -                    -          {"slide"?: id, "object"?: id, "style"?: DefaultShapeStyle|null}
 course.set_title     -                        -          {"title": string}
 course.set_player    Project/Player settings… -          {"show_bar"?: bool, "show_nav"?: bool, "show_menu"?: bool, "show_seekbar"?: bool, "show_speed"?: bool, "show_fullscreen"?: bool, "show_transcript"?: bool, "show_title"?: bool, "show_volume"?: bool, "show_captions"?: bool, "swipe_to_navigate"?: bool, "swipe_prev"?: bool, "swipe_next"?: bool, "logo"?: string|null, "cover"?: string|null, "layout"?: "classic"|"sidebar", "navigation"?: "free"|"restricted"|"locked", "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}, "seekbar"?: "free"|"locked"|"until_timeline_ends", "caption_style"?: {"font"?: string|null, "size_permille"?: int 15..=150, "text_color"?: "#RRGGBB", "background_color"?: "#RRGGBB", "background_opacity"?: int 0..=100, "position"?: "bottom"|"top"}|null}
 course.clear_slide_player_overrides -               -          {"field"?: "next_requires"|"show_bar"|"show_nav"|"show_seekbar"|"show_menu"|"swipe_prev"|"swipe_next"}  (clears that per-slide override, or all of them, on every slide; returns {cleared})
@@ -329,7 +330,8 @@ layer.delete         Edit/Delete layer        -          {"slide": id, "layer": 
 layer.move           -                        -          {"slide": id, "layer": id, "to": usize}
 layer.duplicate      -                        -          {"slide": id, "layer": id}
 layer.paste          -                        -          {"slide": id, "layer": Layer, "source_slide"?: id}
-object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing, "placeholder"?: PlaceholderKind, "states"?: StateDef[]}
+object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing, "placeholder"?: PlaceholderKind, "states"?: StateDef[], "opacity"?: f32, "shadow"?: Shadow, "glow"?: Glow}
+object.replace_with_picture -                 -          {"slide": id, "object": id, "src": str, "natural_w"?: f32, "natural_h"?: f32, "alt"?: str}
 object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null, "button_set"?: string|null, "placeholder"?: PlaceholderKind|null}
 object.reorder       Arrange/Bring forward    -          {"slide": id, "object": id, "index": usize}
 object.align         -                        -          {"slide": id, "objects": id[], "edge": "left"|"center"|"right"|"top"|"middle"|"bottom", "to"?: "selection"|"slide"}

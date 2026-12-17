@@ -47,7 +47,7 @@ Course
 ├─ fonts[]?         {family, style: regular|bold|italic|bold_italic, src} (omitted when empty)
 ├─ background_audio? {src, volume=0.5, loop=true} (omitted when unset)
 ├─ start_slide?     slide id (default: first slide)
-├─ editor?          {last_publish?: {standard, lms_status?="auto", output?, image_quality? (legacy)}, retired_ids?: [id…]} (omitted when default)
+├─ editor?          {last_publish?: {standard, lms_status?="auto", output?, image_quality? (legacy)}, retired_ids?: [id…], default_shape?: DefaultShapeStyle} (omitted when default)
 ├─ build_id?        identity of the build being played (omitted when unset; authoring files do not carry it).
 │                   The player sets it from a hash of the package's course.json text; a value in the file pins it.
 ├─ scenes[] {id, title, start_slide?}
@@ -80,6 +80,8 @@ Course
 A scene may name its start slide: `start_slide` on the scene is a slide id inside that scene, omitted when unset (the scene's first slide is then its start). Entering the scene from outside (course start, a scene jump, Next crossing the boundary) lands there, while Previous always goes to the adjacent slide and a slide-menu row always opens the slide it names — see "Start slides" in [triggers.md](triggers.md#start-slides); like the course `start_slide`, it is set or cleared by `scene.update {start_slide}` (null clears) in one undo step. Validation rejects a scene start slide that does not name a slide in the same scene. `scene.start_slide` is settable by agents and scripts through that command and appears on the scene in saved files (`"start_slide": "s2"`), while files without it load unchanged.
 
 `editor.retired_ids` (omitted when empty, so courses that never delete a slide or scene are byte-identical) lists the ids of slides, masters, bank slides, templates and scenes the author deleted (by `slide.delete`, `scene.delete`, `master.delete`, `master.delete_unused`, `bank.remove_slide`, `bank.delete` and `template.delete`). The editor never gives a new slide or scene one of those ids (`fresh_id` for slides, masters, layouts, templates, scenes, and the outline and question-bank importers skip them), because learner bookmarks and outside references may still name the old one. An id typed in by hand (`"id"` in `slide.add`) is still accepted. Undo of a delete restores the list with the slide. Object, layer and group ids are not retired: they are only unique on their own slide, and deleting one removes every trigger that names it, whether or not the course was valid before (deleting a slide or scene likewise removes every jump, lightbox and text link to it, on every slide, layer, master and bank slide).
+
+`editor.default_shape` (`Option<DefaultShapeStyle>`, omitted when unset) stores the course-wide default styling for newly inserted shapes (`fill`, `fill_style?`, `outline?`, `shadow?`, `glow?`, `reflection?`, `soft_edge?`, `effect_3d?`, `opacity=1.0`, `text_style?`, `autofit?`). It is authoring-only (never affects existing shapes, buttons, or text boxes, and ignored by the player/publish, though `visit_course_media` in `AllIncludingTemplates` scope tracks any `FillStyle::Picture` reference so save-pruning keeps it). Set or cleared by `course.set_default_shape`.
 
 ## Objects
 

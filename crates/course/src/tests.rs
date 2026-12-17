@@ -12788,3 +12788,80 @@ fn m100_54_validation_rejects_master_and_warns_without_placeholder() {
         "play slide with title_from_slide=true and no title placeholder must warn: {issues:?}"
     );
 }
+
+#[test]
+fn m100_s13a_default_shape_serde_omitted_validation_and_media_ref() {
+    use crate::{Autofit, Color, DashStyle, DefaultShapeStyle, FillStyle, Outline, TextStyle};
+
+    let mut course = Course::from_json(HELLO).expect("hello course");
+    let json_unset = serde_json::to_string(&course).expect("serialize");
+    assert!(
+        !json_unset.contains("default_shape"),
+        "default_shape must be omitted when None"
+    );
+
+    course.editor.default_shape = Some(DefaultShapeStyle {
+        fill: Color("#225588".to_owned()),
+        fill_style: Some(FillStyle::Picture {
+            src: "media/pattern.png".to_owned(),
+            mode: crate::PictureFillMode::Tile,
+            tile_scale: [1.0, 1.0],
+        }),
+        outline: Some(Outline {
+            color: Color("#112233".to_owned()),
+            width: 2.0,
+            dash: DashStyle::Solid,
+            dash_pattern: None,
+            join: crate::LineJoin::Miter,
+            miter_limit: Some(4.0),
+        }),
+        shadow: None,
+        glow: None,
+        reflection: None,
+        soft_edge: Some(4.0),
+        effect_3d: None,
+        opacity: 0.85,
+        text_style: Some(TextStyle::default()),
+        autofit: Some(Autofit::Shrink),
+    });
+
+    let json_set = serde_json::to_string(&course).expect("serialize set");
+    assert!(json_set.contains("default_shape"));
+    let roundtrip: Course = serde_json::from_str(&json_set).expect("deserialize");
+    assert_eq!(roundtrip.editor.default_shape, course.editor.default_shape);
+
+    // Media reference tracking in AllIncludingTemplates scope
+    let refs = crate::media_references(&course);
+    assert!(
+        refs.iter().any(|r| r.src == "media/pattern.png"),
+        "default_shape picture fill must appear in media_references: {refs:?}"
+    );
+
+    // Validation catches invalid opacity, soft_edge, outline, and fill color
+    let ds = course.editor.default_shape.as_mut().expect("ds");
+    ds.fill = Color("not-a-color".to_owned());
+    ds.opacity = 1.5;
+    ds.soft_edge = Some(-1.0);
+    ds.outline.as_mut().expect("outline").width = 999.0;
+    let issues = course.validate();
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/fill")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/opacity")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/soft_edge")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.path == "/editor/default_shape/outline/width")
+    );
+}

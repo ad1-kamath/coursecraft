@@ -1539,10 +1539,38 @@ impl EditorApp {
                             ui.ctx().request_repaint();
                         }
                     }
-                    EditorRequest::SaveImage { .. } => {
-                        self.editor.set_status(coursecraft_ui_egui::tl!(
-                            "Saving works in the desktop app."
-                        ));
+                    EditorRequest::SaveImage {
+                        png,
+                        suggested_name,
+                    } => {
+                        let file_name = if suggested_name
+                            .rsplit('.')
+                            .next()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+                        {
+                            suggested_name
+                        } else {
+                            format!("{suggested_name}.png")
+                        };
+                        match wasm_app::web_download_bytes(&file_name, &png, "image/png") {
+                            Ok(()) => {
+                                self.editor
+                                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                        "Downloaded {name}",
+                                        &[("name", &coursecraft_ui_egui::i18n::ltr(&file_name))],
+                                    ))
+                            }
+                            Err(e) => {
+                                self.editor
+                                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                        "Couldn't download {name}: {error}",
+                                        &[
+                                            ("name", &coursecraft_ui_egui::i18n::ltr(&file_name)),
+                                            ("error", &e),
+                                        ],
+                                    ))
+                            }
+                        }
                     }
                     EditorRequest::ExportMedia { src } => self.web_export_media(&src),
                     EditorRequest::SaveText { text, file_name } => {

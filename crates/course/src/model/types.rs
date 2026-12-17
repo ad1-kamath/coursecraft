@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::objects::{
-    Animation, Direction, Emphasis, InOut, Object, Orientation, RevealShape, d500, half_volume,
-    is_half_volume, is_normal_state, normal_state,
+    Animation, Autofit, Direction, Effect3d, Emphasis, FillStyle, Glow, InOut, Object, ObjectKind,
+    Orientation, Outline, Reflection, RevealShape, Shadow, d500, default_opacity, half_volume,
+    is_default_opacity, is_half_volume, is_normal_state, normal_state,
 };
 use super::questions::Question;
 use super::theme::{
-    Color, NamedTextStyle, Theme, deserialize_weight, effective_weight, is_default_theme,
+    Color, NamedTextStyle, TextStyle, Theme, deserialize_weight, effective_weight, is_default_theme,
 };
 use super::triggers::Trigger;
 
@@ -771,6 +772,69 @@ fn is_default_base_slide_view(v: &BaseSlideView) -> bool {
     *v == BaseSlideView::Dim
 }
 
+/// Course-wide default styling for newly inserted shapes (`editor.default_shape`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DefaultShapeStyle {
+    pub fill: Color,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_style: Option<FillStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Outline>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glow: Option<Glow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflection: Option<Reflection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soft_edge: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_3d: Option<Effect3d>,
+    #[serde(
+        default = "default_opacity",
+        skip_serializing_if = "is_default_opacity"
+    )]
+    pub opacity: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_style: Option<TextStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autofit: Option<Autofit>,
+}
+
+impl DefaultShapeStyle {
+    /// Capture shape styling from an [`Object`] when it is an [`ObjectKind::Shape`].
+    #[must_use]
+    pub fn from_object(object: &Object) -> Option<Self> {
+        let ObjectKind::Shape {
+            fill,
+            fill_style,
+            outline,
+            text,
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        } = &object.kind
+        else {
+            return None;
+        };
+        Some(Self {
+            fill: fill.clone(),
+            fill_style: fill_style.clone(),
+            outline: outline.clone(),
+            shadow: object.shadow.clone(),
+            glow: object.glow.clone(),
+            reflection: reflection.clone(),
+            soft_edge: *soft_edge,
+            effect_3d: effect_3d.clone(),
+            opacity: object.opacity,
+            text_style: text.as_ref().map(|t| t.style.clone()),
+            autofit: text.as_ref().map(|t| t.autofit),
+        })
+    }
+}
+
 /// Authoring view settings saved with the course. Ignored by the player and publish.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -797,6 +861,9 @@ pub struct EditorSettings {
     /// still name the old one). Omitted when empty.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub retired_ids: BTreeSet<String>,
+    /// Course-wide default styling for newly inserted shapes. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_shape: Option<DefaultShapeStyle>,
     /// Load diagnostics by slide and object id. Never written to course.json.
     #[serde(skip)]
     pub(crate) load_clamps: LoadClampMap,
@@ -884,6 +951,7 @@ impl EditorSettings {
             && self.guides.is_empty()
             && self.last_publish.is_none()
             && self.retired_ids.is_empty()
+            && self.default_shape.is_none()
     }
 }
 

@@ -88,6 +88,38 @@ pub(super) fn course_update(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+pub(super) fn course_set_default_shape(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.set_default_shape";
+    let was_valid = s.is_playable();
+    let sid: Option<String> = opt(C, p, "slide")?;
+    let oid: Option<String> = opt(C, p, "object")?;
+    let next_style: Option<coursecraft_course::DefaultShapeStyle> = match (sid, oid) {
+        (Some(sid), Some(oid)) => {
+            let slide = slide_mut(s, &sid)?;
+            let (obj, _) = slide
+                .object(&oid)
+                .ok_or_else(|| EngineError::NotFound(format!("object {oid:?}")))?;
+            let captured = coursecraft_course::DefaultShapeStyle::from_object(obj)
+                .ok_or_else(|| EngineError::Invalid(format!("object {oid:?} is not a shape")))?;
+            Some(captured)
+        }
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(bad(
+                C,
+                "both `slide` and `object` are required when capturing from an object",
+            ));
+        }
+        (None, None) => opt(C, p, "style")?,
+    };
+    if s.course.editor.default_shape == next_style {
+        s.skip_undo = true;
+    } else {
+        s.course.editor.default_shape = next_style;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "default_shape": s.course.editor.default_shape }))
+}
+
 pub(super) fn course_set_slide_size(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "course.set_slide_size";
     let was_valid = s.is_playable();

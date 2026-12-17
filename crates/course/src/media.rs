@@ -126,6 +126,8 @@ pub enum MediaOwner<'a> {
         id: &'a str,
         title: &'a str,
     },
+    /// Course-wide default shape picture fill (`editor.default_shape`).
+    DefaultShape,
     /// A slide's (or master's) picture `background_fill`.
     SlideBackground {
         container: SlideContainer<'a>,
@@ -222,6 +224,17 @@ pub fn visit_course_media<'a>(
                 web_entry: None,
             });
         }
+    }
+    if scope == MediaScope::AllIncludingTemplates
+        && let Some(default_shape) = &course.editor.default_shape
+        && let Some(FillStyle::Picture { src, .. }) = &default_shape.fill_style
+    {
+        visit(MediaRef {
+            src,
+            role: MediaRole::PictureFill,
+            owner: MediaOwner::DefaultShape,
+            web_entry: None,
+        });
     }
     let mut number = 0usize;
     for scene in &course.scenes {

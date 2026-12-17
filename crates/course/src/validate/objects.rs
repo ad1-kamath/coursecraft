@@ -469,7 +469,7 @@ fn check_icon(
     }
 }
 
-fn check_outline(cx: &mut Ctx<'_>, outline: &crate::Outline) {
+pub(super) fn check_outline(cx: &mut Ctx<'_>, outline: &crate::Outline) {
     if !outline.color.is_valid() {
         cx.err_at(
             "color",
@@ -993,7 +993,7 @@ fn row_heights_sum(rows: &[crate::TableRow]) -> bool {
             .all(|row| row.height.is_finite() && row.height > 0.0)
 }
 
-fn check_shadow(cx: &mut Ctx<'_>, shadow: &crate::Shadow) {
+pub(super) fn check_shadow(cx: &mut Ctx<'_>, shadow: &crate::Shadow) {
     if !shadow.color.is_valid() {
         cx.err_at(
             "color",
@@ -1036,7 +1036,7 @@ fn check_picture_adjust(cx: &mut Ctx<'_>, adjust: &crate::PictureAdjust) {
     }
 }
 
-fn check_reflection(cx: &mut Ctx<'_>, reflection: &crate::Reflection) {
+pub(super) fn check_reflection(cx: &mut Ctx<'_>, reflection: &crate::Reflection) {
     let (min_size, max_size) = crate::REFLECTION_SIZE_RANGE;
     let checks = [
         ("size", reflection.size, min_size, max_size),
@@ -1077,7 +1077,7 @@ fn check_picture_effects(
     }
 }
 
-fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>) {
+pub(super) fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>) {
     let Some(effect) = effect else {
         return;
     };
@@ -1144,7 +1144,7 @@ fn check_picture_frame(cx: &mut Ctx<'_>, frame: &crate::PictureFrame) {
     }
 }
 
-fn check_glow(cx: &mut Ctx<'_>, glow: &crate::Glow) {
+pub(super) fn check_glow(cx: &mut Ctx<'_>, glow: &crate::Glow) {
     if !glow.color.is_valid() {
         cx.err_at(
             "color",

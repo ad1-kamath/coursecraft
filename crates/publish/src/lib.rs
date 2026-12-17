@@ -547,6 +547,7 @@ fn build_package_entries(
             MediaOwner::PlayerLogo => logo_refs.push(("player-logo", r.src)),
             MediaOwner::PlayerCover => logo_refs.push(("player-cover", r.src)),
             MediaOwner::Resource { id, .. } => resource_refs.push((id, r.src)),
+            MediaOwner::DefaultShape => {}
         }
     });
 

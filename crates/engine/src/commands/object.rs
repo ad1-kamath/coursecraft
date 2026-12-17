@@ -177,6 +177,12 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let name: Option<String> = opt(C, p, "name")?;
     let timing: Option<Timing> = opt(C, p, "timing")?;
     let id: Option<String> = opt(C, p, "id")?;
+    let opacity: f32 = opt(C, p, "opacity")?.unwrap_or(1.0);
+    if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
+        return Err(bad(C, "opacity must be finite and within 0..=1"));
+    }
+    let shadow: Option<Shadow> = opt(C, p, "shadow")?;
+    let glow: Option<Glow> = opt(C, p, "glow")?;
     let mut states: Vec<StateDef> = opt(C, p, "states")?.unwrap_or_default();
     if states.len() > coursecraft_course::MAX_STATES_PER_OBJECT {
         return Err(bad(
@@ -277,9 +283,9 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         rotation: 0.0,
         flip_h: false,
         flip_v: false,
-        opacity: 1.0,
-        shadow: None,
-        glow: None,
+        opacity,
+        shadow,
+        glow,
         drag: None,
         locked: false,
         editor_hidden: false,
@@ -2977,6 +2983,156 @@ pub(super) fn object_set_glow(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "changed": changed }))
+}
+
+fn fit_picture_frame(frame: Rect, natural_w: Option<f32>, natural_h: Option<f32>) -> Rect {
+    let (Some(nw), Some(nh)) = (natural_w, natural_h) else {
+        return frame;
+    };
+    if !nw.is_finite() || !nh.is_finite() || nw <= 0.0 || nh <= 0.0 {
+        return frame;
+    }
+    let fw = frame.w.max(1.0);
+    let fh = frame.h.max(1.0);
+    let img_aspect = nw / nh;
+    let frame_aspect = fw / fh;
+    let (w, h) = if img_aspect > frame_aspect {
+        (fw, (fw / img_aspect).max(1.0))
+    } else {
+        ((fh * img_aspect).max(1.0), fh)
+    };
+    let cx = frame.x + frame.w * 0.5;
+    let cy = frame.y + frame.h * 0.5;
+    Rect {
+        x: cx - w * 0.5,
+        y: cy - h * 0.5,
+        w,
+        h,
+    }
+}
+
+pub(super) fn object_replace_with_picture(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.replace_with_picture";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let src: String = req(C, p, "src")?;
+    if src.trim().is_empty() {
+        return Err(bad(C, "image src is empty"));
+    }
+    let natural_w: Option<f32> = opt(C, p, "natural_w")?;
+    let natural_h: Option<f32> = opt(C, p, "natural_h")?;
+    if natural_w.is_some_and(|w| !w.is_finite() || w <= 0.0)
+        || natural_h.is_some_and(|h| !h.is_finite() || h <= 0.0)
+    {
+        return Err(bad(
+            C,
+            "natural_w and natural_h must be positive finite numbers",
+        ));
+    }
+    let alt: Option<String> = opt(C, p, "alt")?;
+
+    let (new_frame, lost_text, lost_states) = {
+        let slide = slide_mut(s, &sid)?;
+        let obj = find_object_mut(slide, &oid)?;
+        if obj.locked {
+            return Err(EngineError::Invalid(format!("object {oid:?} is locked")));
+        }
+
+        let (lost_text, new_outline, new_reflection, new_soft_edge, new_effect_3d) = match &obj.kind
+        {
+            ObjectKind::Shape {
+                outline,
+                text,
+                reflection,
+                soft_edge,
+                effect_3d,
+                ..
+            } => (
+                text.as_ref()
+                    .is_some_and(|t| !t.text.is_empty() || !t.runs.is_empty()),
+                outline.clone(),
+                reflection.clone(),
+                *soft_edge,
+                effect_3d.clone(),
+            ),
+            ObjectKind::Icon { .. } => (false, None, None, None, None),
+            ObjectKind::Text {
+                text,
+                runs,
+                outline,
+                ..
+            } => (
+                !text.is_empty() || !runs.is_empty(),
+                outline.clone(),
+                None,
+                None,
+                None,
+            ),
+            _ => {
+                return Err(EngineError::Invalid(format!(
+                    "object {oid:?} cannot be replaced with a picture"
+                )));
+            }
+        };
+
+        let resolved_alt = alt
+            .filter(|a| !a.trim().is_empty())
+            .or_else(|| obj.description.clone().filter(|d| !d.trim().is_empty()))
+            .unwrap_or_else(|| obj.name.clone());
+
+        let new_kind = ObjectKind::Image {
+            src,
+            alt: resolved_alt,
+            crop: None,
+            outline: new_outline,
+            shape: None,
+            adjust: None,
+            reflection: new_reflection,
+            soft_edge: new_soft_edge,
+            effect_3d: new_effect_3d,
+            zoomable: false,
+            frame: None,
+            compression: None,
+        };
+        let new_frame = fit_picture_frame(obj.frame, natural_w, natural_h);
+        validate_object_frame(C, new_frame, &new_kind)?;
+
+        let mut lost_states = Vec::new();
+        for st in &mut obj.states {
+            let had_unsupported = st.text.is_some()
+                || st.runs.is_some()
+                || st.paragraphs.is_some()
+                || st.text_style.is_some()
+                || st.autofit.is_some()
+                || st.fill.is_some()
+                || st.fill_style.is_some()
+                || st.clear_fill_style;
+            if had_unsupported {
+                lost_states.push(st.name.clone());
+            }
+            st.text = None;
+            st.runs = None;
+            st.paragraphs = None;
+            st.text_style = None;
+            st.autofit = None;
+            st.fill = None;
+            st.fill_style = None;
+            st.clear_fill_style = false;
+        }
+
+        obj.kind = new_kind;
+        obj.set_frame_moving_states(new_frame);
+        (new_frame, lost_text, lost_states)
+    };
+
+    keep_valid(s, was_valid)?;
+    Ok(json!({
+        "id": oid,
+        "frame": new_frame,
+        "lost_text": lost_text,
+        "lost_states": lost_states,
+    }))
 }
 
 pub(super) fn object_set_drag(s: &mut Session, p: &Json) -> Result<Json> {
