@@ -2021,32 +2021,34 @@ fn render_default_shape_menu_items(editor: &mut Editor, ui: &mut Ui) {
         return;
     };
     let slide_id = editor.selection.slide.clone();
-    if menu_button(ui, tl!("Set as Default Shape"), None, true, None).clicked() {
-        if editor
-            .run(
-                "course.set_default_shape",
-                serde_json::json!({ "slide": slide_id, "object": obj_id }),
-            )
-            .is_some()
-        {
-            editor.set_status(tl!("Saved as the default shape for new shapes."));
+    ui.menu_button(tl!("Default shape"), |ui| {
+        if menu_button(ui, tl!("Set as Default Shape"), None, true, None).clicked() {
+            if editor
+                .run(
+                    "course.set_default_shape",
+                    serde_json::json!({ "slide": slide_id, "object": obj_id }),
+                )
+                .is_some()
+            {
+                editor.set_status(tl!("Saved as the default shape for new shapes."));
+            }
+            ui.close();
         }
-        ui.close();
-    }
-    if editor.session.course.editor.default_shape.is_some()
-        && menu_button(ui, tl!("Reset Default Shape"), None, true, None).clicked()
-    {
-        if editor
-            .run(
-                "course.set_default_shape",
-                serde_json::json!({ "style": null }),
-            )
-            .is_some()
+        if editor.session.course.editor.default_shape.is_some()
+            && menu_button(ui, tl!("Reset Default Shape"), None, true, None).clicked()
         {
-            editor.set_status(tl!("Reset the default shape."));
+            if editor
+                .run(
+                    "course.set_default_shape",
+                    serde_json::json!({ "style": null }),
+                )
+                .is_some()
+            {
+                editor.set_status(tl!("Reset the default shape."));
+            }
+            ui.close();
         }
-        ui.close();
-    }
+    });
 }
 
 fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
@@ -2067,6 +2069,34 @@ fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
 
 fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
     if editor.selection.is_multi() {
+        let all_replaceable = editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .is_some_and(|slide| {
+                let ids = editor.selection.ids();
+                !ids.is_empty()
+                    && ids.iter().all(|id| {
+                        slide.object(id).is_some_and(|(obj, _)| {
+                            matches!(
+                                obj.kind,
+                                coursecraft_course::ObjectKind::Shape { .. }
+                                    | coursecraft_course::ObjectKind::Icon { .. }
+                                    | coursecraft_course::ObjectKind::Text { .. }
+                            )
+                        })
+                    })
+            });
+        if all_replaceable {
+            let reason = if editor.ui.master_view {
+                tl!("Not available in slide masters")
+            } else if editor.is_editing_custom_state() {
+                crate::STATE_LOCK_TOOLTIP
+            } else {
+                tl!("Select a single object")
+            };
+            menu_button(ui, tl!("Replace with Picture…"), None, false, Some(reason));
+        }
         return;
     }
     let Some(obj_id) = editor.selection.object.clone() else {

@@ -297,27 +297,6 @@ pub(super) fn start_table_cell_edit(
     editor.ui.inline_edit_live_rect = None;
 }
 
-/// A shape text style that contrasts with the shape's fill, centred both ways.
-pub(super) fn default_shape_text_style(
-    fill: &coursecraft_course::Color,
-) -> coursecraft_course::TextStyle {
-    let dark = coursecraft_course::Color("#1F1F1F".to_owned());
-    let light = coursecraft_course::Color("#FFFFFF".to_owned());
-    let color = match coursecraft_course::parse_color(fill) {
-        Some(fill) if fill.a > 0 => {
-            let luminance = coursecraft_course::relative_luminance(fill);
-            if luminance < 0.45 { light } else { dark }
-        }
-        _ => dark,
-    };
-    coursecraft_course::TextStyle {
-        color,
-        align: coursecraft_course::Align::Center,
-        valign: coursecraft_course::VAlign::Middle,
-        ..coursecraft_course::TextStyle::default()
-    }
-}
-
 /// Commit the active in-place edit through the same command the inspector uses.
 /// Enter edits the selected text-bearing object in place, like a double click.
 /// Text fields and other modals keep their own Enter.
@@ -390,12 +369,17 @@ fn commit_state_extra_inline_edit(
         coursecraft_course::StateExtraKind::Shape {
             shape, fill, text, ..
         } if coursecraft_course::shape_allows_text(*shape) => {
+            let (default_style, default_autofit) =
+                crate::properties::default_shape_text_style_for_default(
+                    editor.session.course.editor.default_shape.as_ref(),
+                    fill,
+                );
             let st = text.get_or_insert_with(|| coursecraft_course::ShapeText {
                 text: String::new(),
-                style: default_shape_text_style(fill),
+                style: default_style,
                 runs: Vec::new(),
                 paragraphs: Vec::new(),
-                autofit: coursecraft_course::Autofit::None,
+                autofit: default_autofit,
             });
             if !edit.live_runs.is_empty() && live_plain == edit.buffer {
                 st.runs = coursecraft_course::normalize_runs(&edit.live_runs);
@@ -1798,13 +1782,13 @@ fn inline_edit_text_props(
             coursecraft_course::StateExtraKind::Shape {
                 shape, fill, text, ..
             } if coursecraft_course::shape_allows_text(*shape) => {
+                let (default_style, default_autofit) =
+                    crate::properties::default_shape_text_style_for_default(default_shape, fill);
                 let st = text
                     .as_ref()
                     .map(|t| t.style.clone())
-                    .unwrap_or_else(|| default_shape_text_style(fill));
-                let af = text
-                    .as_ref()
-                    .map_or(coursecraft_course::Autofit::None, |t| t.autofit);
+                    .unwrap_or(default_style);
+                let af = text.as_ref().map_or(default_autofit, |t| t.autofit);
                 Some(InlineEditTextProps {
                     align: align_for(st.align),
                     valign: valign_for(st.valign),

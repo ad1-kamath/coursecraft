@@ -414,7 +414,7 @@ fn shape_size(kind: ShapeKind) -> (f32, f32) {
     }
 }
 
-fn default_shape_kind_json(editor: &Editor, kind: ShapeKind) -> Json {
+fn default_state_extra_shape_kind_json(editor: &Editor, kind: ShapeKind) -> Json {
     let mut obj = serde_json::json!({
         "type": "shape",
         "shape": kind,
@@ -433,6 +433,27 @@ fn default_shape_kind_json(editor: &Editor, kind: ShapeKind) -> Json {
         if let Some(outline) = &ds.outline {
             obj["outline"] = serde_json::json!(outline);
         }
+    }
+    obj
+}
+
+fn apply_default_shape_visuals(editor: &Editor, target: &mut Json) {
+    if let Some(ds) = &editor.session.course.editor.default_shape {
+        if (ds.opacity - 1.0).abs() > f32::EPSILON {
+            target["opacity"] = serde_json::json!(ds.opacity);
+        }
+        if let Some(shadow) = &ds.shadow {
+            target["shadow"] = serde_json::json!(shadow);
+        }
+        if let Some(glow) = &ds.glow {
+            target["glow"] = serde_json::json!(glow);
+        }
+    }
+}
+
+fn default_shape_kind_json(editor: &Editor, kind: ShapeKind) -> Json {
+    let mut obj = default_state_extra_shape_kind_json(editor, kind);
+    if let Some(ds) = &editor.session.course.editor.default_shape {
         if let Some(reflection) = &ds.reflection {
             obj["reflection"] = serde_json::json!(reflection);
         }
@@ -861,7 +882,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
                 "Text".to_owned(),
             ),
             PlacementTool::Shape(kind) => (
-                default_shape_kind_json(editor, *kind),
+                default_state_extra_shape_kind_json(editor, *kind),
                 shape_label(*kind).to_owned(),
             ),
             PlacementTool::Image { src, .. } => (
@@ -885,6 +906,9 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
                 "rotation": extra_rot,
             }
         });
+        if matches!(tool, PlacementTool::Shape(_)) {
+            apply_default_shape_visuals(editor, &mut params["extra"]);
+        }
         if matches!(tool, PlacementTool::TextBox)
             && frame.width().is_finite()
             && frame.height().is_finite()
@@ -962,17 +986,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         }
         PlacementTool::Shape(kind) => {
             params["name"] = serde_json::json!(next_shape_name(editor, *kind));
-            if let Some(ds) = &editor.session.course.editor.default_shape {
-                if (ds.opacity - 1.0).abs() > f32::EPSILON {
-                    params["opacity"] = serde_json::json!(ds.opacity);
-                }
-                if let Some(shadow) = &ds.shadow {
-                    params["shadow"] = serde_json::json!(shadow);
-                }
-                if let Some(glow) = &ds.glow {
-                    params["glow"] = serde_json::json!(glow);
-                }
-            }
+            apply_default_shape_visuals(editor, &mut params);
         }
         PlacementTool::Spotlight(_) => {
             params["name"] =

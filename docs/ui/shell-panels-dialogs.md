@@ -119,7 +119,7 @@ Pressing `Shift+F10` opens the canvas context menu (anchored at the selected obj
 | Replace Picture… / Add states from pictures… / Export Picture… | `object.update` / `object.add_state` / `ui:media.export` (pictures) | ✅ |
 | Replace with Picture… | `object.replace_with_picture` (shapes, icons, text boxes) | ✅ |
 | Save as Picture ▸ (`1×`, `2×`, `4×`) | `coursecraft_render::render_objects_picture_png` (`SaveImage`, transparent PNG) | ✅ |
-| Set as Default Shape / Reset Default Shape | `course.set_default_shape` (single shape) | ✅ |
+| Default shape ▸ Set as Default Shape / Reset Default Shape | `course.set_default_shape` (single shape) | ✅ |
 | Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
 | Size and Position… | `UiAction::PanelAt(SizePosition, Size)` | ✅ (`size_panel.rs`, `show_object_row_menu`) |

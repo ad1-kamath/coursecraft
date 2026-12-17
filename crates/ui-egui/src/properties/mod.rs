@@ -2695,12 +2695,16 @@ fn collect_state_extra_pending_edits(
                     text: ref mut st, ..
                 } = new_kind
                 {
+                    let (default_style, default_autofit) = default_shape_text_style_for_default(
+                        editor.session.course.editor.default_shape.as_ref(),
+                        &fill_color,
+                    );
                     let entry = st.get_or_insert_with(|| coursecraft_course::ShapeText {
                         text: String::new(),
-                        style: default_shape_text_style(&fill_color),
+                        style: default_style,
                         runs: Vec::new(),
                         paragraphs: Vec::new(),
-                        autofit: coursecraft_course::Autofit::None,
+                        autofit: default_autofit,
                     });
                     entry.text = props.extra_text.clone();
                     entry.runs.clear();

@@ -3409,14 +3409,23 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             thumb_response.context_menu(|ui| {
                 show_slide_menu_items(ui, &slide_menu_input, &mut action_to_run, &mut slide_action);
             });
-            let kb_active = is_selected
-                && slide.id == editor.selection.slide
-                && editor.ui.last_active_area == crate::ActiveArea::Navigator
-                && !editor.edit_keys_blocked()
-                && !ui.ctx().egui_wants_keyboard_input();
-            crate::timeline_menu::keyboard_menu(ui, &thumb_response, kb_active, |ui| {
-                show_slide_menu_items(ui, &slide_menu_input, &mut action_to_run, &mut slide_action);
-            });
+            let kb_allowed = !editor.edit_keys_blocked()
+                && (!ui.ctx().egui_wants_keyboard_input() || thumb_response.has_focus());
+            let kb_menu_id = thumb_response.id.with("keyboard_menu");
+            if kb_allowed || egui::Popup::is_id_open(ui.ctx(), kb_menu_id) {
+                let kb_active = kb_allowed
+                    && is_selected
+                    && slide.id == editor.selection.slide
+                    && editor.ui.last_active_area == crate::ActiveArea::Navigator;
+                crate::timeline_menu::keyboard_menu(ui, &thumb_response, kb_active, |ui| {
+                    show_slide_menu_items(
+                        ui,
+                        &slide_menu_input,
+                        &mut action_to_run,
+                        &mut slide_action,
+                    );
+                });
+            }
 
             // Outline strokes based on states:
             // normal: 1 px border; hover: 1 px border_strong

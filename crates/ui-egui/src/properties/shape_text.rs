@@ -1,8 +1,8 @@
 use super::{
     LABEL_COL_WIDTH, PropertiesState, StateEditCtx, add_drag_left, color_swatch_picker,
-    color_to_hex, default_shape_text_style, finish, flush_state_extra_pending_edits, inspector_row,
-    inspector_row_state, inspector_section_header, inspector_separator, is_committed,
-    patch_state_action, prepare, route_text_set_to_state, show_color_field,
+    color_to_hex, finish, flush_state_extra_pending_edits, inspector_row, inspector_row_state,
+    inspector_section_header, inspector_separator, is_committed, patch_state_action, prepare,
+    route_text_set_to_state, show_color_field,
 };
 use crate::Editor;
 use coursecraft_course::{
@@ -1216,6 +1216,7 @@ pub(super) fn show_state_extra_properties(
             _ => String::new(),
         };
     }
+    let default_shape = editor.session.course.editor.default_shape.as_ref();
     let props = &mut editor.ui.properties;
 
     let build_patch = |patch: Json| {
@@ -1507,12 +1508,17 @@ pub(super) fn show_state_extra_properties(
                             text: ref mut st, ..
                         } = new_kind
                         {
+                            let (default_style, default_autofit) =
+                                crate::properties::default_shape_text_style_for_default(
+                                    default_shape,
+                                    &fill_color,
+                                );
                             let entry = st.get_or_insert_with(|| coursecraft_course::ShapeText {
                                 text: String::new(),
-                                style: default_shape_text_style(&fill_color),
+                                style: default_style,
                                 runs: Vec::new(),
                                 paragraphs: Vec::new(),
-                                autofit: coursecraft_course::Autofit::None,
+                                autofit: default_autofit,
                             });
                             entry.text = props.extra_text.clone();
                             entry.runs.clear();
