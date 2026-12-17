@@ -60,23 +60,28 @@ pub fn question_face<'a>(
     theme: Option<&'a crate::Theme>,
     heading: bool,
 ) -> (Option<&'a str>, u16) {
-    let family =
-        if style.font.trim().is_empty() || style.font.trim().eq_ignore_ascii_case("Open Sans") {
-            theme.map(|t| {
-                if heading {
-                    t.heading_font_or_body()
-                } else {
-                    t.font.as_str()
-                }
-            })
-        } else {
-            Some(style.font.as_str())
-        };
+    let uses_theme_family =
+        style.font.trim().is_empty() || style.font.trim().eq_ignore_ascii_case("Open Sans");
+    let family = if uses_theme_family {
+        theme.map(|t| {
+            if heading {
+                t.heading_font_or_body()
+            } else {
+                t.font.as_str()
+            }
+        })
+    } else {
+        Some(style.font.as_str())
+    };
     let inherited = theme.and_then(|t| {
-        if heading {
-            t.heading_font_weight
+        if uses_theme_family {
+            if heading {
+                t.heading_font_weight
+            } else {
+                t.font_weight
+            }
         } else {
-            t.font_weight
+            t.effective_font_weight(style.font.as_str())
         }
     });
     (
@@ -277,8 +282,9 @@ pub fn question_layout(
                 available: af.h,
                 ..grid
             };
-        } else if !own_prompt && question.layout_prompt_frame.is_some() {
-            grid.row_top = (prompt.y + prompt.h + 20.0).max(160.0).min(grid.bottom);
+        } else if !own_prompt && let Some(lp) = usable_frame(question.layout_prompt_frame.as_ref())
+        {
+            grid.row_top = (lp.y + lp.h + 20.0).max(160.0).min(grid.bottom);
             grid.available = (grid.bottom - grid.row_top).max(0.0);
         }
     }

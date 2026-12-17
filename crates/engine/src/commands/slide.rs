@@ -253,34 +253,35 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
 /// the same undo step when appropriate.
 #[derive(Debug, Clone)]
 pub(super) struct TitleFollowBefore {
-    title_placeholder_id: String,
+    title_placeholder_id: Option<String>,
+    prompt_object_id: Option<String>,
     was_following: bool,
     old_box_text: Option<String>,
 }
 
 impl TitleFollowBefore {
-    pub(super) fn title_placeholder_id(&self) -> &str {
-        &self.title_placeholder_id
+    pub(super) fn watches(&self, object_id: &str) -> bool {
+        self.title_placeholder_id.as_deref() == Some(object_id)
+            || self.prompt_object_id.as_deref() == Some(object_id)
     }
 
     pub(super) fn capture(course: &Course, slide_id: &str) -> Option<Self> {
         let slide = course.play_slide(slide_id)?;
-        let title_placeholder_id = course
-            .slide_title_object(slide)
-            .filter(|_| course.slide_title_box_text(slide).is_some())
-            .map(|o| o.id.clone())
-            .or_else(|| slide.question.as_ref()?.prompt_object.clone())
-            .or_else(|| course.slide_title_placeholder(slide).map(|o| o.id.clone()))
-            .unwrap_or_default();
+        let title_placeholder_id = course.slide_title_placeholder(slide).map(|o| o.id.clone());
+        let prompt_object_id = slide
+            .question
+            .as_ref()
+            .and_then(|q| q.prompt_object.clone());
         Some(Self {
             title_placeholder_id,
+            prompt_object_id,
             was_following: course.slide_follows_title_box(slide),
             old_box_text: course.slide_title_source_text(slide),
         })
     }
 
     pub(super) fn apply(self, course: &mut Course, slide_id: &str, object_id: &str) {
-        if !self.was_following || object_id != self.title_placeholder_id {
+        if !self.was_following || !self.watches(object_id) {
             return;
         }
         self.apply_source(course, slide_id);
@@ -510,7 +511,28 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
             )));
         };
         if tfs == Some(true) && target.question.is_some() {
-            box_title = s.course.slide_title_source_text(target);
+            if title.is_none() {
+                let effective_hide = hide_master_graphics.unwrap_or(target.hide_master_graphics);
+                let ph_text = effective_title_placeholder(&s.course, target, effective_hide)
+                    .and_then(|ph| {
+                        target
+                            .objects
+                            .iter()
+                            .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
+                    })
+                    .and_then(|o| coursecraft_course::object_text_plain(&o.kind))
+                    .and_then(|raw| coursecraft_course::normalize_slide_title_from_text(&raw));
+                let question_text = target.question.as_ref().and_then(|q| {
+                    if let Some(id) = &q.prompt_object {
+                        let obj = target.objects.iter().find(|o| &o.id == id)?;
+                        let raw = coursecraft_course::object_text_plain(&obj.kind)?;
+                        coursecraft_course::normalize_slide_title_from_text(&raw)
+                    } else {
+                        coursecraft_course::normalize_slide_title_from_text(&q.prompt)
+                    }
+                });
+                box_title = ph_text.or(question_text);
+            }
         } else if tfs == Some(true) {
             let effective_hide = hide_master_graphics.unwrap_or(target.hide_master_graphics);
             let Some(ph) = effective_title_placeholder(&s.course, target, effective_hide) else {

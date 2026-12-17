@@ -750,9 +750,10 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
             }
             TileAction::Question(kind) => {
                 let new_id = first_free_slide_id(&mut taken, "slide_item");
+                let kind_name = crate::question::question_kind_name(*kind);
                 let mut slide_params = serde_json::json!({
                     "id": new_id,
-                    "title": crate::question::question_kind_name(*kind),
+                    "title": kind_name,
                 });
                 add_placement(&mut slide_params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
@@ -762,6 +763,14 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
                     serde_json::json!({
                         "slide": new_id,
                         "kind": kind,
+                    }),
+                ));
+                steps.push((
+                    "slide.update".to_owned(),
+                    serde_json::json!({
+                        "slide": new_id,
+                        "title": kind_name,
+                        "title_from_slide": true,
                     }),
                 ));
                 saw_question = true;

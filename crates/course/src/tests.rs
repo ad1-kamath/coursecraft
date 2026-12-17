@@ -102,6 +102,80 @@ fn m100_s15b_validation_rejects_bad_layout_frames_and_styles() {
 }
 
 #[test]
+fn m100_s15b_hand_moved_prompt_does_not_shift_grid_and_explicit_font_weight() {
+    let mut c = m100_s15b_course();
+    let slide = c.play_slide_mut("s").unwrap();
+    let q = slide.question.as_mut().unwrap();
+    q.layout_prompt_frame = Some(crate::Rect {
+        x: 40.0,
+        y: 40.0,
+        w: 700.0,
+        h: 80.0,
+    });
+    q.answers_frame = None;
+    q.prompt_frame = None;
+    let baseline = crate::question_layout::question_layout(slide, 800.0, 600.0, &[]).unwrap();
+    assert_eq!(baseline.grid.row_top, 160.0);
+
+    slide.question.as_mut().unwrap().prompt_frame = Some(crate::Rect {
+        x: 40.0,
+        y: 500.0,
+        w: 700.0,
+        h: 80.0,
+    });
+    let moved = crate::question_layout::question_layout(slide, 800.0, 600.0, &[]).unwrap();
+    assert_eq!(moved.prompt.y, 500.0);
+    assert_eq!(moved.grid.row_top, 160.0);
+    assert_eq!(moved.choices, baseline.choices);
+
+    let theme = crate::Theme {
+        font: "Inter".to_owned(),
+        font_weight: Some(600),
+        heading_font: Some("Montserrat".to_owned()),
+        heading_font_weight: Some(800),
+        ..crate::Theme::default()
+    };
+    let explicit = crate::TextStyle {
+        font: "Georgia".to_owned(),
+        bold: false,
+        weight: None,
+        ..crate::TextStyle::default()
+    };
+    assert_eq!(
+        crate::question_layout::question_face(&explicit, Some(&theme), true),
+        (Some("Georgia"), 400)
+    );
+    assert_eq!(
+        crate::question_layout::question_face(&explicit, Some(&theme), false),
+        (Some("Georgia"), 400)
+    );
+    let themed_heading = crate::TextStyle {
+        font: "Montserrat".to_owned(),
+        bold: false,
+        weight: None,
+        ..crate::TextStyle::default()
+    };
+    assert_eq!(
+        crate::question_layout::question_face(&themed_heading, Some(&theme), true),
+        (Some("Montserrat"), 800)
+    );
+    let legacy = crate::TextStyle {
+        font: "Open Sans".to_owned(),
+        bold: false,
+        weight: None,
+        ..crate::TextStyle::default()
+    };
+    assert_eq!(
+        crate::question_layout::question_face(&legacy, Some(&theme), true),
+        (Some("Montserrat"), 800)
+    );
+    assert_eq!(
+        crate::question_layout::question_face(&legacy, Some(&theme), false),
+        (Some("Inter"), 600)
+    );
+}
+
+#[test]
 fn m100_50_paragraph_starts_validation_and_alignment() {
     use crate::{align_paragraph_starts, bullet_paragraph_texts, even_paragraph_starts_ms};
     use serde_json::json;

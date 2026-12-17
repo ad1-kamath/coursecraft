@@ -1144,7 +1144,7 @@ pub(super) fn course_replace(s: &mut Session, p: &Json) -> Result<Json> {
                 && let (Some(sid), Some(oid)) = (&location.slide, &location.object)
                 && !follow_snapshots.contains_key(&(sid.clone(), oid.clone()))
                 && let Some(follow) = super::slide::TitleFollowBefore::capture(&before, sid)
-                && follow.title_placeholder_id() == oid
+                && follow.watches(oid)
             {
                 follow_snapshots.insert((sid.clone(), oid.clone()), follow);
             }

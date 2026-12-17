@@ -23893,6 +23893,47 @@ fn m100_s15b_ui_no_second_empty_title_and_properties_checkbox() {
 }
 
 #[test]
+fn m100_s15b_insert_question_dialog_follows_prompt() {
+    use crate::insert_slide_dialog::{build_catalog, insert_selected};
+    use serde_json::json;
+
+    let mut h = TestHarness::new_with_size(
+        coursecraft_engine::Session::blank("Course").course,
+        (1280.0, 720.0),
+    );
+    let before_insert = h.editor.session.course.clone();
+    let mc_tile = build_catalog(&h.editor)
+        .into_iter()
+        .find(|t| t.id == "question:MultipleChoice")
+        .expect("multiple choice tile in catalog");
+    insert_selected(&mut h.editor, &[mc_tile]);
+
+    let new_id = h.editor.selection.slide.clone();
+    let sl = h.editor.session.course.slide(&new_id).unwrap();
+    assert_eq!(sl.title, "Multiple choice");
+    assert_eq!(sl.title_from_slide, Some(true));
+    assert!(sl.question.is_some());
+
+    let mut q = sl.question.clone().unwrap();
+    q.prompt = "What is the capital of France?".to_owned();
+    let before_edit = h.editor.session.course.clone();
+    h.editor
+        .session
+        .execute("question.set", &json!({"slide": new_id, "question": q}))
+        .unwrap();
+    assert_eq!(
+        h.editor.session.course.slide(&new_id).unwrap().title,
+        "What is the capital of France?"
+    );
+
+    h.editor.session.undo().unwrap();
+    assert_eq!(h.editor.session.course, before_edit);
+
+    h.editor.session.undo().unwrap();
+    assert_eq!(h.editor.session.course, before_insert);
+}
+
+#[test]
 fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
     let mut s = coursecraft_engine::Session::blank("Course");
     let m_id = s

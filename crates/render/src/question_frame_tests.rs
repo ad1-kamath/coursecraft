@@ -90,6 +90,103 @@ fn m100_s15b_hover_previews_inherited_frames_and_styles_without_editing() {
 }
 
 #[test]
+fn m100_s15b_hostile_prompt_and_answer_styles_render_without_panic() {
+    use crate::compose::{adjust_question_prompt_layout, compose_authoring};
+    use crate::font::{install_fonts, question_label_font};
+    use crate::media::{MediaFetch, MediaSource};
+    use crate::offscreen::{RenderOptions, render_slide_rgba};
+    use coursecraft_course::{MAX_TEXT_SIZE, TextInsets, TextStyle};
+
+    struct EmptyMedia;
+    impl MediaSource for EmptyMedia {
+        fn get(&self, _src: &str) -> MediaFetch {
+            MediaFetch::Missing
+        }
+    }
+
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let mut init_out = ctx.run_ui(egui::RawInput::default(), |_| {});
+    init_out.textures_delta.clear();
+
+    for size in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -10.0, 1e20] {
+        let style = TextStyle {
+            size,
+            ..TextStyle::default()
+        };
+        for scale in [1.0, f32::NAN, f32::INFINITY, -2.0, 1e20] {
+            for heading in [true, false] {
+                let fid = question_label_font(&ctx, None, Some(&style), heading, scale);
+                assert!(
+                    fid.size.is_finite() && (1.0..=MAX_TEXT_SIZE).contains(&fid.size),
+                    "unclamped font size {:?} for size={size:?} scale={scale:?}",
+                    fid.size
+                );
+                let fid_none = question_label_font(&ctx, None, None, heading, scale);
+                assert!(
+                    fid_none.size.is_finite() && (1.0..=MAX_TEXT_SIZE).contains(&fid_none.size),
+                    "unclamped default font size {:?} for scale={scale:?}",
+                    fid_none.size
+                );
+            }
+        }
+    }
+
+    let hostile_insets = [
+        TextInsets {
+            left: f32::NAN,
+            top: f32::INFINITY,
+            right: -20.0,
+            bottom: 1e10,
+        },
+        TextInsets {
+            left: 5000.0,
+            top: -50.0,
+            right: 5000.0,
+            bottom: f32::NEG_INFINITY,
+        },
+    ];
+    for size in [f32::NAN, f32::INFINITY, -10.0, 1e20] {
+        for insets in hostile_insets {
+            let mut c = course(None);
+            let style = TextStyle {
+                size,
+                insets: Some(insets),
+                ..TextStyle::default()
+            };
+            let q = c.scenes[0].slides[0].question.as_mut().unwrap();
+            q.prompt_style = Some(style.clone());
+            q.answer_style = Some(style);
+
+            let slide = c.slide("slide1").unwrap();
+            let mut items = compose_authoring(&c, slide, None);
+            adjust_question_prompt_layout(&ctx, &mut items, slide, Some(&c.theme), c.slide_size);
+            for item in &items {
+                assert!(
+                    item.rect.min.x.is_finite()
+                        && item.rect.min.y.is_finite()
+                        && item.rect.max.x.is_finite()
+                        && item.rect.max.y.is_finite(),
+                    "non-finite rect {:?} for size={size:?} insets={insets:?}",
+                    item.rect
+                );
+            }
+            let img = render_slide_rgba(
+                &c,
+                "slide1",
+                &RenderOptions {
+                    width: 320,
+                    ..Default::default()
+                },
+                &EmptyMedia,
+            )
+            .expect("hostile prompt/answer styles render cleanly");
+            assert_eq!(img.width, 320);
+        }
+    }
+}
+
+#[test]
 fn a_question_without_a_frame_keeps_the_original_grid() {
     let c = course(None);
     let player = started(&c);

@@ -1734,6 +1734,10 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
         s.course.feedback_layout(FeedbackKind::Correct).cloned(),
         s.course.feedback_layout(FeedbackKind::Incorrect).cloned(),
     ];
+    let has_title_ph = s
+        .course
+        .slide(&sid)
+        .is_some_and(|slide| s.course.slide_title_placeholder(slide).is_some());
     let slide = slide_mut(s, &sid)?;
     if slide.question.is_none() {
         return Err(EngineError::NotFound(format!(
@@ -1741,6 +1745,9 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
         )));
     }
     slide.question = None;
+    if slide.title_from_slide == Some(true) && !has_title_ph {
+        slide.title_from_slide = None;
+    }
 
     // Objects named by submit_question triggers may have been there only to
     // submit. Remember them before the triggers go.

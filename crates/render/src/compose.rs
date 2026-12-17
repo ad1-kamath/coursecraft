@@ -4328,15 +4328,21 @@ pub fn adjust_question_prompt_layout(
     };
     let font_id = crate::font::question_label_font(ctx, theme, style, true, 1.0);
     let insets = style.and_then(|s| s.insets).unwrap_or_default();
-    let galley = ctx.fonts_mut(|f| {
-        f.layout(
-            prompt_text,
-            font_id,
-            egui::Color32::WHITE,
-            (prompt_rect.width() - insets.left - insets.right).max(1.0),
-        )
-    });
-    let measured_h = galley.size().y + insets.top + insets.bottom;
+    let sanitize_inset = |v: f32| {
+        if v.is_finite() {
+            v.clamp(0.0, 200.0)
+        } else {
+            0.0
+        }
+    };
+    let inset_left = sanitize_inset(insets.left);
+    let inset_top = sanitize_inset(insets.top);
+    let inset_right = sanitize_inset(insets.right);
+    let inset_bottom = sanitize_inset(insets.bottom);
+    let wrap_w = (prompt_rect.width() - inset_left - inset_right).max(1.0);
+    let wrap_w = if wrap_w.is_finite() { wrap_w } else { 1.0 };
+    let galley = ctx.fonts_mut(|f| f.layout(prompt_text, font_id, egui::Color32::WHITE, wrap_w));
+    let measured_h = galley.size().y + inset_top + inset_bottom;
     if !measured_h.is_finite() || measured_h <= prompt_rect.height() {
         return;
     }

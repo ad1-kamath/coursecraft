@@ -2543,8 +2543,23 @@ fn paint_single_item(
             let text_color = apply_dim(color, item.dimmed, op);
             let mut bounds = screen_rect;
             if let Some(i) = style.as_ref().and_then(|s| s.insets) {
-                bounds.min += vec2(i.left, i.top) * scale;
-                bounds.max -= vec2(i.right, i.bottom) * scale;
+                let sanitize = |v: f32| {
+                    if v.is_finite() {
+                        v.clamp(0.0, 200.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let safe_scale = if scale.is_finite() && scale > 0.0 {
+                    scale
+                } else {
+                    1.0
+                };
+                bounds.min.x =
+                    (bounds.min.x + sanitize(i.left) * safe_scale).min(screen_rect.max.x);
+                bounds.min.y = (bounds.min.y + sanitize(i.top) * safe_scale).min(screen_rect.max.y);
+                bounds.max.x = (bounds.max.x - sanitize(i.right) * safe_scale).max(bounds.min.x);
+                bounds.max.y = (bounds.max.y - sanitize(i.bottom) * safe_scale).max(bounds.min.y);
             }
             let mut job = egui::text::LayoutJob::simple(
                 text.clone(),

@@ -21383,6 +21383,188 @@ fn m100_s15b_slide_title_follows_question_text_s11_rules() {
 }
 
 #[test]
+fn m100_s15b_slide_update_question_hide_master_and_explicit_title() {
+    let (mut s, id, _, title) = m100_s15b_layout();
+    ok(
+        &mut s,
+        "text.set",
+        json!({"slide": id, "object": title, "text": "Section"}),
+    );
+    ok(
+        &mut s,
+        "question.insert",
+        json!({"slide": id, "prompt": "Pick one"}),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Section");
+
+    let before_hide = s.course.clone();
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide": id, "hide_master_graphics": true, "title_from_slide": true}),
+    );
+    let sl = s.course.slide(&id).unwrap();
+    assert!(sl.hide_master_graphics);
+    assert_eq!(sl.title_from_slide, Some(true));
+    assert_eq!(sl.title, "Pick one");
+
+    s.undo().unwrap();
+    assert_eq!(s.course, before_hide);
+
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide": id, "title": "Multiple choice", "title_from_slide": true}),
+    );
+    let sl = s.course.slide(&id).unwrap();
+    assert_eq!(sl.title, "Multiple choice");
+    assert_eq!(sl.title_from_slide, Some(true));
+}
+
+#[test]
+fn m100_s15b_title_follow_watches_both_title_placeholder_and_prompt_object() {
+    let (mut s, id, _, title_ph) = m100_s15b_layout();
+    // Remove the empty title placeholder object so it is unfilled on the slide.
+    if s.course.slide(&id).unwrap().object(&title_ph).is_some() {
+        ok(
+            &mut s,
+            "object.delete",
+            json!({"slide": id, "object": title_ph}),
+        );
+    }
+    let prompt_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": id,
+            "kind": {"type": "text", "text": "Prompt A"},
+            "frame": {"x": 60, "y": 120, "w": 500, "h": 50}
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let answers: Vec<_> = ["A", "B"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| {
+            ok(
+                &mut s,
+                "object.add",
+                json!({
+                    "slide": id,
+                    "kind": {"type": "text", "text": label},
+                    "frame": {"x": 80, "y": 200 + i * 80, "w": 200, "h": 50}
+                }),
+            )["id"]
+                .clone()
+        })
+        .collect();
+    ok(
+        &mut s,
+        "question.convert_slide",
+        json!({
+            "slide": id,
+            "type": "pick_one",
+            "answers": answers,
+            "correct": [answers[0]],
+            "prompt_object": prompt_id
+        }),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Prompt A");
+
+    // Editing prompt_object updates slide.title.
+    ok(
+        &mut s,
+        "text.set",
+        json!({"slide": id, "object": prompt_id, "text": "Prompt B"}),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Prompt B");
+
+    // course.replace on prompt_object updates slide.title.
+    ok(
+        &mut s,
+        "course.replace",
+        json!({"query": "Prompt B", "replacement": "Prompt C"}),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Prompt C");
+
+    // Filling the layout title placeholder updates slide.title in one undo step.
+    let before_fill = s.course.clone();
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": id,
+            "placeholder": title_ph,
+            "kind": {"type": "text", "text": "Section Title"}
+        }),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Section Title");
+    s.undo().unwrap();
+    assert_eq!(s.course, before_fill);
+
+    // Fill again, then edit via text.set and course.replace.
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": id,
+            "placeholder": title_ph,
+            "kind": {"type": "text", "text": "Section One"}
+        }),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Section One");
+
+    ok(
+        &mut s,
+        "text.set",
+        json!({"slide": id, "object": title_ph, "text": "Section Two"}),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Section Two");
+
+    ok(
+        &mut s,
+        "course.replace",
+        json!({"query": "Section Two", "replacement": "Section Three"}),
+    );
+    assert_eq!(s.course.slide(&id).unwrap().title, "Section Three");
+}
+
+#[test]
+fn m100_s15b_question_delete_clears_stale_title_from_slide() {
+    let mut s = Session::blank("Course");
+    ok(&mut s, "question.insert", json!({"slide": "slide1"}));
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide": "slide1", "title_from_slide": true}),
+    );
+    assert_eq!(
+        s.course.slide("slide1").unwrap().title_from_slide,
+        Some(true)
+    );
+
+    ok(&mut s, "question.delete", json!({"slide": "slide1"}));
+    let sl = s.course.slide("slide1").unwrap();
+    assert!(sl.question.is_none());
+    assert_eq!(sl.title_from_slide, None);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.path.contains("title_from_slide")),
+        "unexpected title_from_slide warning: {:?}",
+        s.course.validate()
+    );
+
+    s.undo().unwrap();
+    let sl = s.course.slide("slide1").unwrap();
+    assert!(sl.question.is_some());
+    assert_eq!(sl.title_from_slide, Some(true));
+}
+
+#[test]
 fn m100_54_old_course_loads_with_every_name_unchanged() {
     let (mut s, _m_id, l_id, ph_id) = m100_54_session_with_title_layout();
     // Simulate an old course saved without title_from_slide:

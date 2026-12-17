@@ -1223,15 +1223,28 @@ pub(crate) fn question_label_font(
     heading: bool,
     scale: f32,
 ) -> FontId {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let default_size = if heading { 28.0 } else { 22.0 };
     let Some(s) = style else {
+        let size = (default_size * scale).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE);
         return if heading {
-            question_prompt_font(ctx, theme, (28.0 * scale).max(1.0))
+            question_prompt_font(ctx, theme, size)
         } else {
-            question_body_font(ctx, theme, (22.0 * scale).max(1.0))
+            question_body_font(ctx, theme, size)
         };
     };
+    let base_size = if s.size.is_finite() {
+        s.size.clamp(1.0, coursecraft_course::MAX_TEXT_SIZE)
+    } else {
+        default_size
+    };
+    let size = (base_size * scale).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE);
     let (family, weight) = coursecraft_course::question_layout::question_face(s, theme, heading);
-    slide_font_weighted(ctx, family, weight, s.italic, (s.size * scale).max(1.0))
+    slide_font_weighted(ctx, family, weight, s.italic, size)
 }
 
 /// Font for question choices, answers, and unstyled question buttons, using the theme body font and weight.
