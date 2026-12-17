@@ -16,7 +16,9 @@
 use std::sync::Arc;
 
 pub mod overlay_clip;
-pub use overlay_clip::{OverlayClip, OverlayClipKey, VideoOverlayLayout};
+pub use overlay_clip::{
+    CachedClipAction, CachedOverlayClip, OverlayClip, OverlayClipKey, VideoOverlayLayout,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod camera;
@@ -2521,8 +2523,8 @@ struct WebTrack {
     /// Wasm video only: outer 80 % container and inner text-hugging caption box.
     caption: Option<CaptionDom>,
     caption_visible: bool,
-    last_video_key: Option<OverlayClipKey>,
-    last_caption_key: Option<OverlayClipKey>,
+    video_clip: CachedOverlayClip,
+    caption_clip: CachedOverlayClip,
     /// Seek target deferred until `ready_state() > 0` (`loadedmetadata`).
     pending_seek_secs: std::rc::Rc<std::cell::Cell<Option<f64>>>,
     /// Set once a DOM `error` event or `NotSupportedError` / synchronous `play()`
@@ -3012,8 +3014,8 @@ impl WebBackend {
             generation,
             caption,
             caption_visible: false,
-            last_video_key: None,
-            last_caption_key: None,
+            video_clip: CachedOverlayClip::default(),
+            caption_clip: CachedOverlayClip::default(),
             pending_seek_secs,
             load_failed,
             ended_closure,
@@ -3324,37 +3326,22 @@ impl MediaBackend for WebBackend {
             Some([x, y, w, h]) => {
                 let supports_clip = overlay_clip::browser_supports_clip_path_evenodd();
                 let rect = [x, y, w, h];
-                let video_unchanged = track.last_video_key.as_ref().is_some_and(|key| {
-                    key.matches_inputs(rect, layout.visible_clip, layout.cutouts, supports_clip)
-                });
-                let video_hidden = if video_unchanged {
-                    style.get_property_value("display").ok().as_deref() == Some("none")
-                } else {
-                    let key = track
-                        .last_video_key
-                        .get_or_insert_with(OverlayClipKey::default);
-                    key.update_from_inputs(
-                        rect,
-                        layout.visible_clip,
-                        layout.cutouts,
-                        supports_clip,
-                    );
-                    let clip = overlay_clip::compute_overlay_clip(
-                        rect,
-                        layout.visible_clip,
-                        layout.cutouts,
-                        supports_clip,
-                    );
+                if let CachedClipAction::Apply(clip) = track.video_clip.evaluate(
+                    rect,
+                    layout.visible_clip,
+                    layout.cutouts,
+                    supports_clip,
+                ) {
                     overlay_clip::apply_element_overlay_clip(&style, rect, &clip);
-                    matches!(clip, OverlayClip::Hidden)
-                };
+                }
+                let video_hidden = track.video_clip.is_hidden();
                 if let Some(caption) = &track.caption {
                     let container_style = caption.container.style();
                     if video_hidden || !track.caption_visible {
                         let _ = container_style.set_property("display", "none");
                         let _ = container_style.remove_property("clip-path");
                         let _ = container_style.remove_property("-webkit-clip-path");
-                        track.last_caption_key = None;
+                        track.caption_clip.reset();
                     } else {
                         for (name, value) in caption_container_css(&self.caption_look, rect) {
                             let _ = container_style.set_property(name, &value);
@@ -3365,11 +3352,15 @@ impl MediaBackend for WebBackend {
                         }
                         if layout.caption_cutouts.is_empty() {
                             let _ = container_style.set_property("display", "block");
-                            if track.last_caption_key.take().is_some() {
+                            if track.caption_clip.take_clip_path() {
                                 let _ = container_style.remove_property("clip-path");
                                 let _ = container_style.remove_property("-webkit-clip-path");
                             }
                         } else {
+                            let temporarily_shown = track.caption_clip.needs_show_to_measure();
+                            if temporarily_shown {
+                                let _ = container_style.set_property("display", "block");
+                            }
                             let dom_rect = caption.container.get_bounding_client_rect();
                             let cap_rect = [
                                 dom_rect.left() as f32,
@@ -3377,32 +3368,19 @@ impl MediaBackend for WebBackend {
                                 dom_rect.width() as f32,
                                 dom_rect.height() as f32,
                             ];
-                            let cap_unchanged =
-                                track.last_caption_key.as_ref().is_some_and(|key| {
-                                    key.matches_inputs(
-                                        cap_rect,
-                                        layout.visible_clip,
-                                        layout.caption_cutouts,
-                                        supports_clip,
-                                    )
-                                });
-                            if !cap_unchanged {
-                                let key = track
-                                    .last_caption_key
-                                    .get_or_insert_with(OverlayClipKey::default);
-                                key.update_from_inputs(
-                                    cap_rect,
-                                    layout.visible_clip,
-                                    layout.caption_cutouts,
-                                    supports_clip,
-                                );
-                                let cap_clip = overlay_clip::compute_overlay_clip(
-                                    cap_rect,
-                                    layout.visible_clip,
-                                    layout.caption_cutouts,
-                                    supports_clip,
-                                );
-                                match cap_clip {
+                            match track.caption_clip.evaluate(
+                                cap_rect,
+                                layout.visible_clip,
+                                layout.caption_cutouts,
+                                supports_clip,
+                            ) {
+                                CachedClipAction::UnchangedVisible => {}
+                                CachedClipAction::UnchangedHidden => {
+                                    if temporarily_shown {
+                                        let _ = container_style.set_property("display", "none");
+                                    }
+                                }
+                                CachedClipAction::Apply(cap_clip) => match cap_clip {
                                     OverlayClip::Hidden => {
                                         let _ = container_style.set_property("display", "none");
                                         let _ = container_style.remove_property("clip-path");
@@ -3421,15 +3399,15 @@ impl MediaBackend for WebBackend {
                                         let _ = container_style
                                             .set_property("-webkit-clip-path", &path);
                                     }
-                                }
+                                },
                             }
                         }
                     }
                 }
             }
             None => {
-                track.last_video_key = None;
-                track.last_caption_key = None;
+                track.video_clip.reset();
+                track.caption_clip.reset();
                 let _ = style.set_property("display", "none");
                 let _ = style.remove_property("clip-path");
                 let _ = style.remove_property("-webkit-clip-path");
@@ -3446,6 +3424,9 @@ impl MediaBackend for WebBackend {
     fn set_caption_look(&mut self, look: &CaptionLook) {
         if self.caption_look != *look {
             self.caption_look = look.clone();
+            for track in self.tracks.values_mut() {
+                track.caption_clip.invalidate();
+            }
         }
     }
 
@@ -3463,16 +3444,20 @@ impl MediaBackend for WebBackend {
         let Some(caption) = track.caption.clone() else {
             return;
         };
+        let container_style = caption.container.style();
+        track.caption_clip.reset();
+        let _ = container_style.remove_property("clip-path");
+        let _ = container_style.remove_property("-webkit-clip-path");
         match text.filter(|text| !text.is_empty()) {
             Some(text) => {
                 caption.box_el.set_text_content(Some(text));
                 track.caption_visible = true;
-                let _ = caption.container.style().set_property("display", "block");
+                let _ = container_style.set_property("display", "block");
             }
             None => {
                 caption.box_el.set_text_content(Some(""));
                 track.caption_visible = false;
-                let _ = caption.container.style().set_property("display", "none");
+                let _ = container_style.set_property("display", "none");
             }
         }
     }

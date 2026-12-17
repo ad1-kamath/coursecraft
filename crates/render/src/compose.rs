@@ -1887,6 +1887,55 @@ pub fn overlay_screen_rect(
     Some([r.min.x, r.min.y, r.width(), r.height()])
 }
 
+/// Visible screen-space clip bounds `[x, y, w, h]` for a DOM overlay (web video
+/// or web object), intersecting the slide frame with any scroll-panel `clip_rect`
+/// and any fractional animation reveal `clip` (`ClipFrac`).
+#[must_use]
+pub fn overlay_visible_clip(
+    transform: &crate::layout::SlideTransform,
+    item: &DrawItem,
+) -> [f32; 4] {
+    let mut clip = transform.slide_rect();
+    if let Some(item_clip) = item.clip_rect {
+        clip = clip.intersect(transform.to_screen_rect(item_clip));
+    }
+    if let Some(frac) = item.clip {
+        let min_x = if frac.min_x.is_finite() {
+            frac.min_x.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let min_y = if frac.min_y.is_finite() {
+            frac.min_y.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let max_x = if frac.max_x.is_finite() {
+            frac.max_x.clamp(min_x, 1.0)
+        } else {
+            min_x
+        };
+        let max_y = if frac.max_y.is_finite() {
+            frac.max_y.clamp(min_y, 1.0)
+        } else {
+            min_y
+        };
+        let sub_x = item.rect.min.x + min_x * item.rect.width();
+        let sub_y = item.rect.min.y + min_y * item.rect.height();
+        let sub_w = (max_x - min_x) * item.rect.width();
+        let sub_h = (max_y - min_y) * item.rect.height();
+        let sub_screen = transform.to_screen_rect(egui::Rect::from_min_size(
+            egui::pos2(sub_x, sub_y),
+            egui::vec2(sub_w, sub_h),
+        ));
+        clip = clip.intersect(sub_screen);
+    }
+    if !clip.is_finite() || !clip.is_positive() {
+        return [0.0, 0.0, 0.0, 0.0];
+    }
+    [clip.min.x, clip.min.y, clip.width(), clip.height()]
+}
+
 /// The link under `point` in slide coordinates, if any.
 #[must_use]
 pub fn item_link_at(item: &DrawItem, point: egui::Pos2) -> Option<&ResolvedLinkRect> {

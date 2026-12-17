@@ -196,8 +196,8 @@ pub use compose::{
     compose_authoring_layers_with_override, compose_object, compose_object_items,
     compose_object_with_theme, compose_object_with_value, compose_with_pointer, flip_point,
     item_bounds, item_corners, item_hit_test, item_hit_test_scaled, item_link_at, item_local_point,
-    overlay_screen_rect, question_prompt_rect, question_prompt_rect_in, resolve_text_runs,
-    rotate_point, slide_background_with_override,
+    overlay_screen_rect, overlay_visible_clip, question_prompt_rect, question_prompt_rect_in,
+    resolve_text_runs, rotate_point, slide_background_with_override,
 };
 pub use cursor::{
     CursorPictureLayout, ResolvedCursor, builtin_cursor_icon, cursor_natural_size,

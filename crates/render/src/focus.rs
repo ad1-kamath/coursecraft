@@ -3448,12 +3448,28 @@ fn contrast_for(background: Color32) -> Color32 {
 /// spanning from `rect.shrink(inside)` out to `rect.expand(outside)`.
 #[must_use]
 pub fn ring_border_rects(rect: Rect, inside: f32, outside: f32) -> [Rect; 4] {
-    let outer = rect.expand(outside.max(0.0));
-    let inner = rect.shrink(inside.max(0.0));
-    let inner_min_y = inner.min.y.clamp(outer.min.y, outer.max.y);
-    let inner_max_y = inner.max.y.clamp(inner_min_y, outer.max.y);
-    let inner_min_x = inner.min.x.clamp(outer.min.x, outer.max.x);
-    let inner_max_x = inner.max.x.clamp(inner_min_x, outer.max.x);
+    if !rect.is_finite() || !rect.is_positive() {
+        return [Rect::NOTHING; 4];
+    }
+    let inside = if inside.is_finite() {
+        inside.max(0.0)
+    } else {
+        0.0
+    };
+    let outside = if outside.is_finite() {
+        outside.max(0.0)
+    } else {
+        0.0
+    };
+    let outer = rect.expand(outside);
+    if !outer.is_finite() || !outer.is_positive() {
+        return [Rect::NOTHING; 4];
+    }
+    let inner = rect.shrink(inside);
+    let inner_min_y = coursecraft_course::safe_clamp(inner.min.y, outer.min.y, outer.max.y);
+    let inner_max_y = coursecraft_course::safe_clamp(inner.max.y, inner_min_y, outer.max.y);
+    let inner_min_x = coursecraft_course::safe_clamp(inner.min.x, outer.min.x, outer.max.x);
+    let inner_max_x = coursecraft_course::safe_clamp(inner.max.x, inner_min_x, outer.max.x);
     let top = Rect::from_min_max(outer.min, pos2(outer.max.x, inner_min_y));
     let bottom = Rect::from_min_max(pos2(outer.min.x, inner_max_y), outer.max);
     let left = Rect::from_min_max(

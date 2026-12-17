@@ -1291,11 +1291,7 @@ impl MediaDriver {
                                 ) =>
                         {
                             let rect = crate::compose::overlay_screen_rect(&t, item)?;
-                            let mut clip = t.slide_rect();
-                            if let Some(item_clip) = item.clip_rect {
-                                clip = clip.intersect(t.to_screen_rect(item_clip));
-                            }
-                            let vis = [clip.min.x, clip.min.y, clip.width(), clip.height()];
+                            let vis = crate::compose::overlay_visible_clip(&t, item);
                             Some((Some(rect), Some(vis)))
                         }
                         _ => None,

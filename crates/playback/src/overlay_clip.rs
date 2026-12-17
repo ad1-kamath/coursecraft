@@ -36,6 +36,7 @@ pub enum OverlayClip {
 /// Quantized cache key (0.1 px units) to skip redundant DOM style writes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OverlayClipKey {
+    valid: bool,
     elem: [i32; 4],
     visible_clip: Option<[i32; 4]>,
     cutouts: Vec<[i32; 4]>,
@@ -52,7 +53,7 @@ impl OverlayClipKey {
         cutouts: &[[f32; 4]],
         supports_clip_path: bool,
     ) -> bool {
-        if self.supports_clip_path != supports_clip_path {
+        if !self.valid || self.supports_clip_path != supports_clip_path {
             return false;
         }
         let Some(q_elem) = quantize_rect(elem) else {
@@ -61,7 +62,15 @@ impl OverlayClipKey {
         if self.elem != q_elem {
             return false;
         }
-        let q_vis = visible_clip.and_then(quantize_rect);
+        let q_vis = match visible_clip {
+            Some(r) => {
+                let Some(q) = quantize_rect(r) else {
+                    return false;
+                };
+                Some(q)
+            }
+            None => None,
+        };
         if self.visible_clip != q_vis {
             return false;
         }
@@ -90,9 +99,21 @@ impl OverlayClipKey {
         supports_clip_path: bool,
     ) {
         self.supports_clip_path = supports_clip_path;
-        self.elem = quantize_rect(elem).unwrap_or([0, 0, 0, 0]);
-        self.visible_clip = visible_clip.and_then(quantize_rect);
+        let q_elem = quantize_rect(elem);
+        let q_vis = match visible_clip {
+            Some(r) => quantize_rect(r).map(Some),
+            None => Some(None),
+        };
         self.cutouts.clear();
+        let (Some(q_elem), Some(q_vis)) = (q_elem, q_vis) else {
+            self.valid = false;
+            self.elem = [0, 0, 0, 0];
+            self.visible_clip = None;
+            return;
+        };
+        self.valid = true;
+        self.elem = q_elem;
+        self.visible_clip = q_vis;
         for &c in cutouts {
             if let Some(clipped) = clip_to_elem_local(elem, c)
                 && let Some(q_c) = quantize_rect(clipped)
@@ -100,6 +121,96 @@ impl OverlayClipKey {
                 self.cutouts.push(q_c);
             }
         }
+    }
+}
+
+/// Action to apply to a DOM element after evaluating [`CachedOverlayClip::evaluate`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CachedClipAction {
+    /// Quantized inputs did not change and the element is already visible.
+    UnchangedVisible,
+    /// Quantized inputs did not change and the element must remain hidden (`display: none`).
+    /// If the caller temporarily revealed the element to measure its bounding rect,
+    /// it must immediately restore `display: none`.
+    UnchangedHidden,
+    /// Quantized inputs changed (or cache was empty); apply the new [`OverlayClip`].
+    Apply(OverlayClip),
+}
+
+/// Cached clip state for a DOM overlay element (such as a video, iframe, DOM
+/// caption container, or PDF link). Tracks visibility and `clip-path` state so
+/// self-sized elements can temporarily reveal to measure `getBoundingClientRect`
+/// without sticking hidden or flashing visible across frames.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CachedOverlayClip {
+    key: Option<OverlayClipKey>,
+    hidden: bool,
+    has_clip_path: bool,
+}
+
+impl CachedOverlayClip {
+    /// Clears cached key, hidden state, and clip-path tracking (call after
+    /// explicitly setting `display` and removing `clip-path` on the element).
+    pub fn reset(&mut self) {
+        self.key = None;
+        self.hidden = false;
+        self.has_clip_path = false;
+    }
+
+    /// Invalidates the cached key without forgetting whether the element
+    /// currently has `display: none` or an active `clip-path`.
+    pub fn invalidate(&mut self) {
+        self.key = None;
+    }
+
+    /// Resets the cache for an unclipped pass (empty cutouts) and returns
+    /// whether a `clip-path` property was previously applied and must be removed.
+    pub fn take_clip_path(&mut self) -> bool {
+        self.key = None;
+        self.hidden = false;
+        std::mem::replace(&mut self.has_clip_path, false)
+    }
+
+    /// Whether the element may currently have `display: none` (never evaluated
+    /// since creation/reset/invalidation, or hidden on the previous frame) and
+    /// therefore must be temporarily shown before calling `getBoundingClientRect`.
+    #[must_use]
+    pub fn needs_show_to_measure(&self) -> bool {
+        self.key.is_none() || self.hidden
+    }
+
+    /// Whether the last evaluated clip hid the element.
+    #[must_use]
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Evaluates the element's clip against the cached key and updates state.
+    #[must_use]
+    pub fn evaluate(
+        &mut self,
+        elem: [f32; 4],
+        visible_clip: Option<[f32; 4]>,
+        cutouts: &[[f32; 4]],
+        supports_clip_path: bool,
+    ) -> CachedClipAction {
+        if self
+            .key
+            .as_ref()
+            .is_some_and(|k| k.matches_inputs(elem, visible_clip, cutouts, supports_clip_path))
+        {
+            return if self.hidden {
+                CachedClipAction::UnchangedHidden
+            } else {
+                CachedClipAction::UnchangedVisible
+            };
+        }
+        let key = self.key.get_or_insert_with(OverlayClipKey::default);
+        key.update_from_inputs(elem, visible_clip, cutouts, supports_clip_path);
+        let clip = compute_overlay_clip(elem, visible_clip, cutouts, supports_clip_path);
+        self.hidden = matches!(clip, OverlayClip::Hidden);
+        self.has_clip_path = matches!(clip, OverlayClip::Cutout(_));
+        CachedClipAction::Apply(clip)
     }
 }
 
@@ -202,10 +313,10 @@ pub fn compute_overlay_clip(
     }
 
     let disjoint = disjoint_rect_union(&clipped);
-    let visible_area = (vx1 - vx0) * (vy1 - vy0);
-    let covered_area: f32 = disjoint
+    let visible_area = f64::from(vx1 - vx0) * f64::from(vy1 - vy0);
+    let covered_area: f64 = disjoint
         .iter()
-        .map(|&[x0, y0, x1, y1]| (x1 - x0) * (y1 - y0))
+        .map(|&[x0, y0, x1, y1]| f64::from(x1 - x0) * f64::from(y1 - y0))
         .sum();
     if covered_area >= visible_area - 0.5 {
         return OverlayClip::Hidden;
@@ -279,7 +390,7 @@ fn disjoint_rect_union(rects: &[[f32; 4]]) -> Vec<[f32; 4]> {
         if yb - ya <= 0.05 {
             continue;
         }
-        let ym = 0.5 * (ya + yb);
+        let ym = ya + 0.5 * (yb - ya);
         intervals.clear();
         for &r in rects {
             if r[1] <= ym && r[3] >= ym {
@@ -570,5 +681,88 @@ mod tests {
         // Moving cutout or toggling support invalidates key
         assert!(!key.matches_inputs(elem, None, &[[60.0, 50.0, 40.0, 20.0]], true));
         assert!(!key.matches_inputs(elem, None, &cutouts, false));
+        // Hostile NaN visible_clip must never falsely match a cached None visible_clip
+        assert!(!key.matches_inputs(elem, Some([f32::NAN, 0.0, 100.0, 100.0]), &cutouts, true));
+        // And after updating with a hostile NaN visible_clip, a valid None must not match
+        key.update_from_inputs(elem, Some([f32::NAN, 0.0, 100.0, 100.0]), &cutouts, true);
+        assert!(!key.matches_inputs(elem, None, &cutouts, true));
+
+        // Huge finite coordinates (> f32::MAX / 2) in disjoint_rect_union must not overflow midpoint
+        let y0 = f32::MAX * 0.6;
+        let y1 = f32::MAX * 0.7;
+        let y2 = f32::MAX * 0.8;
+        assert!(
+            (y0 + y1).is_infinite(),
+            "precondition: ya + yb overflows f32"
+        );
+        let huge_rects = [[0.0, y0, 100.0, y1], [50.0, y1 * 0.95, 150.0, y2]];
+        let union = disjoint_rect_union(&huge_rects);
+        assert!(
+            !union.is_empty(),
+            "huge finite rects must not be dropped by midpoint overflow"
+        );
+    }
+
+    #[test]
+    fn m100_s16a_cached_overlay_state_recovers_from_hidden_and_stays_hidden_across_frames() {
+        let elem = [100.0, 500.0, 200.0, 40.0];
+        let disjoint_strip = [[0.0, 680.0, 1280.0, 40.0]];
+        let covering_popup = [[80.0, 480.0, 260.0, 80.0]];
+        let partial_popup = [[100.0, 500.0, 80.0, 40.0]];
+
+        // (a) Starting from freshly reset state (simulating display:none after creation or drawer/gate)
+        // with non-empty disjoint cutouts requires revealing to measure and resolves to Full.
+        let mut cache = CachedOverlayClip::default();
+        assert!(cache.needs_show_to_measure());
+        assert_eq!(
+            cache.evaluate(elem, None, &disjoint_strip, true),
+            CachedClipAction::Apply(OverlayClip::Full)
+        );
+        assert!(!cache.is_hidden());
+        assert!(!cache.needs_show_to_measure());
+
+        // Same inputs next frame: stays unchanged visible without needing temporary show.
+        assert_eq!(
+            cache.evaluate(elem, None, &disjoint_strip, true),
+            CachedClipAction::UnchangedVisible
+        );
+
+        // (b) Covering cutout on frame N hides the element.
+        assert_eq!(
+            cache.evaluate(elem, None, &covering_popup, true),
+            CachedClipAction::Apply(OverlayClip::Hidden)
+        );
+        assert!(cache.is_hidden());
+        assert!(cache.needs_show_to_measure());
+
+        // Frame N+1 with identical covering inputs must return UnchangedHidden so the caller
+        // restores display:none after temporarily revealing to measure getBoundingClientRect().
+        assert_eq!(
+            cache.evaluate(elem, None, &covering_popup, true),
+            CachedClipAction::UnchangedHidden
+        );
+        assert!(cache.is_hidden());
+
+        // Frame N+2: covering popup shrinks to partial overlap -> recovers with Cutout.
+        let action = cache.evaluate(elem, None, &partial_popup, true);
+        assert!(matches!(
+            action,
+            CachedClipAction::Apply(OverlayClip::Cutout(_))
+        ));
+        assert!(!cache.is_hidden());
+
+        // Invalidation (e.g. caption look change) forces re-measurement while remembering clip-path.
+        cache.invalidate();
+        assert!(cache.needs_show_to_measure());
+        assert!(cache.take_clip_path());
+        assert!(!cache.take_clip_path());
+
+        // Reset after full-frame hide (e.g. drawer opens & closes) recovers cleanly.
+        cache.reset();
+        assert!(cache.needs_show_to_measure());
+        assert_eq!(
+            cache.evaluate(elem, None, &disjoint_strip, true),
+            CachedClipAction::Apply(OverlayClip::Full)
+        );
     }
 }
