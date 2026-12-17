@@ -69,7 +69,7 @@ impl CachedTimelineObject {
         self.timing.end_ms.unwrap_or(duration_ms).min(duration_ms)
     }
 
-    fn bounded_bullet_starts(&self, duration_ms: u32) -> Vec<u32> {
+    pub(crate) fn bounded_bullet_starts(&self, duration_ms: u32) -> Vec<u32> {
         let len = self
             .bullet_end(duration_ms)
             .saturating_sub(self.timing.start_ms);

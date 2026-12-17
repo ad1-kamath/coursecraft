@@ -285,7 +285,7 @@ Changing an entrance effect, duration or easing preserves custom paragraph start
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
 | Publish | Preview | LS | | ✅ | |
 
-For an entrance with **By paragraph** selected, expand the object's row in the [Timeline](panels.md) to edit paragraph starts.
+For an entrance with **By paragraph** selected, expand the object's row in the [Timeline](panels.md) to edit or align paragraph starts to cues. Enter offsets in seconds or choose **Reset to even spacing** in the Animate inspector.
 
 ## View
 

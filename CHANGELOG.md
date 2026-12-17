@@ -5,10 +5,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Features
-- CourseCraft can schedule each paragraph of an entrance independently, including in Preview and video export. Expand the object on the Timeline to drag paragraph starts, nudge them with arrow keys or align them to cues. Text edits carry the timing of retained paragraphs forward (#50). Thanks to nexariusol.
+- Set each bullet's entrance time in the Animate inspector or expand the object on the Timeline to drag its starts, nudge them with arrow keys or align them to cues. Reset to even spacing restores automatic timing. Preview and video export follow the same timings, and text edits keep the timing of retained paragraphs (#50). Thanks to nexariusol.
 - Set marker card width and position in the Format inspector, preview the card on the canvas, and edit multiple markers together (#53). Thanks to nexariusol.
 - Choose separate heading and body font weights in CourseCraft theme settings. Published courses include those weights (#51). Thanks to nexariusol.
 - Expand a font family in the CourseCraft font picker or search for a face such as Montserrat ExtraBold. Picking a weight changes the font and weight together in one undo step (#51). Thanks to nexariusol.
+- Themes have named colours for secondary text and backgrounds, six accents, links, and visited links. Changing a colour can recolour matching objects in one step. The contrast check includes the new colours, and opened links can change colour for the learner's current session (#52). Thanks to nexariusol.
 
 ### Fixes
 - Slide and layer cue edits keep the editor timeline and its audio playing. Press C at successive playhead positions to add several cues in one pass (#49). Thanks to nexariusol.

@@ -25,6 +25,8 @@ Adding, renaming, moving or removing slide or layer cue points keeps the Timelin
 
 Objects with a by-paragraph entrance show start ticks on the Timeline. Expand bullets to see the text and timing bar for each paragraph. Drag a bar to change its start, or focus it and use Left or Right to nudge by 100 ms. Shift uses 10 ms steps and turns off snapping while dragging. A start stays within the object's time window and between its neighbours.
 
+The object row's **Align bullets to cues** command assigns cues from the object's start onward in timeline order. A paragraph row's menu can set its time to the playhead or a specific cue, or restore even spacing for the object.
+
 `crates/ui-egui/src/dock.rs`, `Panel`:
 
 | Panel | Holds | Closable |
@@ -38,6 +40,8 @@ Objects with a by-paragraph entrance show start ticks on the Timeline. Expand bu
 | Course | inspector: Title, Pass mark, Slides | yes |
 
 Marker label width can be automatic or set to 80–800 slide pixels. Label position offers Auto and eight directions around the dot. Both controls show mixed values for selected markers and apply each change to the selection in one undo step. The selected marker's open card previews the layout on the canvas.
+
+For one text box or shape with a by-paragraph entrance, **Paragraph start times** in Animate and the Animation panel lists each paragraph with its offset in seconds from the object's timeline start. The list scrolls when it grows. Drag a time or type it and press Enter or leave the field to commit one undoable edit. The first edit preserves the other paragraphs' current times. **Reset to even spacing** restores automatic timing.
 
 Closing: craft-ui closes a docked panel from its tab's menu (Close Panel, Close Tab Group, Close
 Other Panels in Group); a floating window draws a ×. View › Panels reopens any of them.

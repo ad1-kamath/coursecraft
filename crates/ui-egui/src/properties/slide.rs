@@ -1457,7 +1457,7 @@ pub fn show_animations_section(
     let Some(ref obj_id) = editor.selection.object else {
         return;
     };
-    let Some((obj, _)) = slide.object(obj_id) else {
+    let Some((obj, layer)) = slide.object(obj_id) else {
         return;
     };
 
@@ -1492,6 +1492,33 @@ pub fn show_animations_section(
         pv,
         &mut entrance_preview,
     );
+    if selected_ids.len() == 1
+        && action_to_run.is_none()
+        && let Some(entrance) = &obj.entrance
+        && entrance.sequence == coursecraft_course::Sequence::ByParagraph
+        && obj.kind.allows_paragraph_starts()
+    {
+        let duration_ms = layer
+            .and_then(|id| slide.layer(id))
+            .map_or(slide.duration_ms, |layer| layer.duration_ms);
+        let timing = crate::timeline::CachedTimelineObject::from(obj);
+        let edit = ui
+            .push_id(("paragraph_starts", &slide.id, &obj.id), |ui| {
+                crate::anim_panel::paragraph_start_rows(
+                    ui,
+                    &timing,
+                    duration_ms,
+                    entrance.paragraph_starts_ms.is_some(),
+                )
+            })
+            .inner;
+        if let Some(starts) = edit {
+            actions_to_run.push((
+                "object.set_paragraph_starts",
+                crate::timeline::bullets::command_params(&slide.id, &obj.id, starts.as_deref()),
+            ));
+        }
+    }
     inspector_separator(ui);
     let mut emphasis_requests = Vec::new();
     if !spotlight {

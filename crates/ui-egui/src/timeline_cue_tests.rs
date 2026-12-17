@@ -26,6 +26,136 @@ fn playing_timeline() -> TestHarness {
 }
 
 #[test]
+fn m100_50_full_reporter_flow_cues_during_playback_and_seek() {
+    use crate::timeline_playback::{TimelinePlayback, tests::FakeTimelineMedia};
+    use coursecraft_logic::{Input, Player};
+
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 1280, "h": 720},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "duration_ms": 10000,
+                "objects": [{
+                    "id": "audio", "kind": {"type": "audio", "src": "voice.wav", "autoplay": true},
+                    "frame": {"x": 20, "y": 20, "w": 48, "h": 48}
+                }, {
+                    "id": "bullets", "name": "Bullet list",
+                    "kind": {"type": "text", "text": "First\nSecond\nThird"},
+                    "frame": {"x": 80, "y": 20, "w": 300, "h": 100},
+                    "entrance": {"effect": {"type": "fade"}, "sequence": "by_paragraph",
+                        "duration_ms": 400, "easing": "linear"}
+                }]
+            }]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut h = TestHarness::new(course);
+    h.editor
+        .media
+        .set_all(vec![("voice.wav".into(), vec![2u8; 64].into())]);
+    h.editor
+        .set_timeline_playback(TimelinePlayback::with_backend(Box::new(
+            FakeTimelineMedia::new(),
+        )));
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.idle_frame();
+    h.click_at(h.editor.ui.timeline.play_button_rect.unwrap().center());
+    h.idle_frame();
+    let backend_calls = h.editor.timeline_playback.backend_calls_for_test();
+    assert!(
+        backend_calls
+            .iter()
+            .any(|call| call == "play:audio:voice.wav")
+    );
+    let cue_times = [1500, 3800, 6400];
+    for ms in cue_times {
+        assert!(h.editor.timeline_playback.is_playing());
+        h.editor
+            .timeline_playback
+            .set_position_for_test("audio", u64::from(ms));
+        h.press(Key::C, Modifiers::NONE);
+        h.idle_frame();
+        assert!(h.editor.timeline_playback.is_playing());
+        assert_eq!(h.editor.ui.timeline.playhead_ms, ms);
+        assert_eq!(
+            h.editor.timeline_playback.backend_calls_for_test(),
+            backend_calls
+        );
+    }
+    let slide = h.editor.session.course.slide("slide").unwrap();
+    assert_eq!(
+        slide
+            .cue_points
+            .iter()
+            .map(|cue| cue.at_ms)
+            .collect::<Vec<_>>(),
+        cue_times
+    );
+
+    let row = h.editor.ui.timeline.object_row_rects["bullets"];
+    h.right_click_at(row.left_center() + egui::vec2(55.0, 0.0));
+    let align = h.find_text("Align bullets to cues").unwrap();
+    h.click_at(align);
+    h.idle_frame();
+    let course = &h.editor.session.course;
+    let starts = course
+        .slide("slide")
+        .unwrap()
+        .object("bullets")
+        .unwrap()
+        .0
+        .entrance
+        .as_ref()
+        .unwrap()
+        .custom_paragraph_starts();
+    assert_eq!(starts, Some(cue_times.as_slice()));
+
+    let mut player = Player::new(course).unwrap();
+    player.handle(&Input::Start);
+    let opacities = |player: &Player<'_>| {
+        player
+            .sample_object_parts("bullets", 3)
+            .unwrap()
+            .into_iter()
+            .map(|sample| sample.opacity)
+            .collect::<Vec<_>>()
+    };
+    let mut previous = 0;
+    for (ms, expected) in [
+        (1400, [0.0, 0.0, 0.0]),
+        (1600, [0.25, 0.0, 0.0]),
+        (2000, [1.0, 0.0, 0.0]),
+        (3900, [1.0, 0.25, 0.0]),
+        (6500, [1.0, 1.0, 0.25]),
+        (7000, [1.0, 1.0, 1.0]),
+    ] {
+        player.handle(&Input::Tick { ms: ms - previous });
+        assert_eq!(opacities(&player), expected, "at {ms} ms");
+        previous = ms;
+    }
+    player.handle(&Input::PlayerSeek { ms: 1000 });
+    assert_eq!(opacities(&player), [0.0, 0.0, 0.0]);
+    previous = 1000;
+    for (index, ms) in cue_times.into_iter().enumerate() {
+        player.handle(&Input::Tick {
+            ms: ms - 1 - previous,
+        });
+        assert_eq!(opacities(&player)[index], 0.0);
+        player.handle(&Input::Tick { ms: 1 });
+        // A fade starts at zero opacity. Reduced motion reveals the exact start boundary.
+        assert_eq!(opacities(&player)[index], 0.0);
+        player.set_reduced_motion(true);
+        assert_eq!(opacities(&player)[index], 1.0, "at cue {ms} ms");
+        player.set_reduced_motion(false);
+        player.handle(&Input::Tick { ms: 1 });
+        assert!(opacities(&player)[index] > 0.0);
+        previous = ms + 1;
+    }
+}
+
+#[test]
 fn m100_49_c_key_and_menu_keep_playback_running() {
     let mut harness = playing_timeline();
     let calls = harness.editor.timeline_playback.backend_calls_for_test();

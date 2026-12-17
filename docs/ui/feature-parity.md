@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
 | Media | 17 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
-| Animation, transitions, timeline | 30 | 2 | 1 | 0 |
+| Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
 | Editor shell and panels | 27 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **237** | **8** | **4** | **12** |
+| **Total** | **238** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -71,7 +71,7 @@ Counted from the tables below; recount when a row changes.
 | Hide slide from navigation (menu) | `slide.update` `{hide_from_menu}`: Slide inspector checkbox; the player menu skips the slide; imported from `.story` | ✅ | — |
 | Swipe gestures (prev/next) | Slide inspector › Player on this slide (Swipe Previous / Swipe Next, Course default / On / Off) through `slide.set_player_overrides`; Course settings › Player has "Swipe to navigate" (`course.set_player {swipe_to_navigate}`) | ✅ | — |
 | Focus order | Home › Slide › Focus Order window (`focus_order.rs`): the slide's Tab order from `coursecraft_render::focus_order_candidates`, Move Up/Down or drag inside a layer section (base first), Reset to default order; OK writes 1..n as one undo step. Text and pictures are not listed: the player reads them in drawing order, not `focus_order` (gap, not counted) | ✅ | — |
-| Themes: colours, fonts, gallery | Design › Themes applies eight complete, contrast-checked colour sets. The Theme dialog and panel edit 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | — |
+| Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets. The Theme dialog and panel edit 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
 
 ## Text
 
@@ -80,7 +80,7 @@ Counted from the tables below; recount when a row changes.
 | Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Text panel › Text Box converts to area text) | ✅ | — |
 | Font family and size, grow/shrink | `text.style_range`; Home › Font through `text_format.rs`; sizes shown in points (default) or px per Preferences › Interface › Text size unit | ✅ | — |
 | Bold, italic, underline, strikethrough | `text.style_range` | ✅ | — |
-| Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font picker in the ribbon, Format inspector and Text panel exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | — |
+| Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font index resolves unusual stored weights from standard face names. The font picker in the ribbon, Format inspector and Text panel exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | M100 |
 | Superscript, subscript | `text.style_range` | ✅ | — |
 | Character spacing | `letter_spacing` | ✅ | — |
 | Font colour with theme colours and eyedropper | Colour pickers list all 12 theme slots before Palette with named swatches on hover and for screen readers. Text and text box outlines also have hex entry in the Format inspector. | ✅ | — |
@@ -88,9 +88,9 @@ Counted from the tables below; recount when a row changes.
 | Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |
 | Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
-| Hyperlinks | `text.set_link` | ✅ | — |
+| Hyperlinks | `text.set_link`. Theme Link supplies the default link colour. Theme Visited link colours links opened in the current learner session. | ✅ | M100 |
 | Format painter | `format_painter.rs` | ✅ | — |
-| Theme fonts (heading + body) | `course.set_theme {heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in the Theme panel, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | — |
+| Theme fonts (heading + body) | `course.set_theme {font, heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in the Theme panel, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | M100 |
 | Paste options (destination theme, keep source, text only) | Home › Paste ▾: Use Destination Theme (default), Keep Source Formatting, Keep Text Only, Paste Special… (`clipboard.rs`); the copy carries its source theme | ✅ | — |
 | Vertical text alignment | `text.set_paragraph` `{valign}`: Home › Paragraph › Align Text, inspector | ✅ | — |
 | Clear formatting | `text.clear_formatting` (keeps links); Home › Font › Clear Formatting | ✅ | — |
@@ -196,7 +196,7 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Entrance and exit animations | `object.set_animation` (on objects, whole groups, and slide masters) | ✅ | — |
-| Individual paragraph entrance times | `object.set_paragraph_starts` sets and clears offsets. Canvas animation preview, learner playback and video export use those offsets. The Timeline shows start ticks and expandable paragraph bars with dragging, snapping, keyboard nudging and cue alignment. Animate inspector editing is planned in M100. | 🟡 | M100 |
+| Individual paragraph entrance times | `object.set_paragraph_starts` sets and clears offsets. Canvas animation preview, learner playback and video export use those offsets. The Timeline shows start ticks and expandable paragraph bars with dragging, snapping, keyboard nudging and cue alignment. The Animate inspector and Animation panel edit the offsets in seconds and offer Reset to even spacing. | ✅ | M100 |
 | Animation duration and effect options (8 directions, shape, in/out, spokes, orientation, distance, turn) | `object.set_animation`; the Animate inspector's Entrance and Exit cards (`anim_panel.rs`) show one row of icon buttons per option the effect takes (including on a selected group) | ✅ | — |
 | Preview an animation on the canvas | `anim_preview.rs`: plays the selected objects' or group's entrance, exit, or emphasis in place through the player's sampler, once on ▶ Preview or a pick, in a loop while an effect tile is hovered (also while the paused playhead is past 0: the preview plays over the resting slide); Auto-preview turns the automatic ones off | ✅ | M46 |
 | Motion paths (add, duration, name, options) | `object.*motion_path` | ✅ | — |
@@ -204,7 +204,7 @@ Counted from the tables below; recount when a row changes.
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
 | Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
-| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback | ✅ | — |
+| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback. | ✅ | M100 |
 | Slide duration | `slide.set_duration` | ✅ | — |
 | Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips; while editing a layer, a Base layer objects section offers per-object hide toggles) | ✅ | M95 |

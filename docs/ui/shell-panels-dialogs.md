@@ -74,7 +74,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Bars with entrance/exit wedges; drag start, end, ends | ✅ (a selected bar's entrance and exit lengths drag from handles on their strips) |
 | Bars show the object's kind icon and text preview | ✅ |
 | Horizontal scrollbar under the track | ✅ |
-| Expand ▸ for paragraph build steps | ⛔ (the timeline expands group rows only; sequence by paragraph itself is built) |
+| Expand ▸ for paragraph build steps | ✅ (collapsed objects show start ticks; expanded rows have draggable, keyboard-adjustable starts and a cue alignment menu) |
 | Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
 | Header: Play/Pause and duration | ✅ |
 | Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
@@ -95,7 +95,7 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 | Sections Object / Slide / Layer / Player triggers, sentence rows with inline links | ✅ | |
 | Variables: Course (n) and Built-in (n) views with one search box. Course: add bar, then Name (double-click or ✎ renames everywhere), Type (locked with the reason while triggers, conditions or objects use it), Initial value, Uses, and Duplicate, Copy `%Name%`, Delete (disabled with the reason while used). Built-in: grouped by Course, Scene, Slide, Menu, Question, Quiz, Learner, Player with type, uses, description and Copy `%Name%`. In Master View the panel stays and shows the Built-in view only (Course is disabled with the reason): masters use built-ins such as `%Slide.Reference%`, filled per slide. Every variable picker in the trigger editor lists the course's variables, then the built-ins under their group headings with descriptions as tooltips | ✅ | `variables.rs` (`variable_choices` is the shared picker) |
 | Slide Layers: base last, eye, New, Duplicate, Delete, Dim, properties ⚙. Selecting a layer shows only that layer and the base slide (dimmed by Dim); every other layer is hidden. An eye is off by default and is manual: turning it on draws that layer beside the focused one with the Dim fade. The focused layer's eye is always on. The eyes clear when the slide changes; the base view never shows layers | ✅ | `layers.rs` |
-| Format / Animate / Slide / Course inspectors | CourseCraft extra | dock panels of their own (✅); every ↘ opens a settings panel instead of a dialog. The Format inspector's text font picker has expandable, searchable weight rows. The Animate inspector previews custom paragraph entrance times. See [panels.md](panels.md). |
+| Format / Animate / Slide / Course inspectors | CourseCraft extra | dock panels of their own (✅); every ↘ opens a settings panel instead of a dialog. The Format inspector's text font picker has expandable, searchable weight rows. The Animate inspector edits and previews paragraph entrance times and can reset them to even spacing. See [panels.md](panels.md). |
 
 ## Context menus
 
@@ -146,7 +146,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Version History | File › Version History… | `version_history.rs` | ✅ Open as copy; **Delete** asks first, because a deleted version cannot be restored |
 | Saving… | File › Save, Save As, Save as folder | `crates/ui-egui/src/saving_modal.rs`, `apps/coursecraft/src/save_job.rs` | ✅ blocking box with a spinner while the save runs on a worker thread; keys, clicks and drops are ignored; a window close waits for the save; autosave never shows it |
 | Restore autosave | opening a project with a newer autosave | `apps/coursecraft` | ✅ Restore or Discard; Escape or a click outside opens the saved file and keeps the autosave |
-| Create New Theme Fonts | Design › Fonts ▾ | `theme_dialog.rs` (`show_theme_fonts_window`) | ✅ heading and body font and weight pickers, live sample, Save as one `course.set_theme` command |
+| Create New Theme Fonts | Design › Fonts ▾ | `theme_dialog.rs` (`show_theme_fonts_window`) | ✅ separate heading and body families and weights, expandable weight rows in the shared font picker, live sample, Save as one `course.set_theme` command |
 | Trigger | Triggers › New / Edit | `triggers.rs` | ✅ dialog form (Action, Target, When, Object, Conditions, live summary) with stable ID and close button, alongside quick edits in the panel |
 | Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `slides::show_new_slide_popup`, `interaction_gallery.rs` | ✅ unified dialog with category filters (All, Layouts, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
 | Insert Question | New Slide ▾ / Question ▾ | `insert_slide_dialog.rs`, `toolbar::insert_question` | ✅ opens the same unified dialog focused on Graded or Survey questions, with question tiles and use-count badges |

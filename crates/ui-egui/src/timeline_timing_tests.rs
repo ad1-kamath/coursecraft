@@ -123,6 +123,56 @@ fn starts(h: &TestHarness) -> Option<&[u32]> {
         .custom_paragraph_starts()
 }
 
+#[test]
+fn m100_50_animate_inspector_paragraph_starts_typing_one_char_per_frame() {
+    use egui::{Key, Modifiers};
+
+    let mut h = bullet_harness(3, false, false, 0);
+    h.editor
+        .run(
+            "object.set_animation",
+            serde_json::json!({
+                "slide": "slide", "object": "bullets", "which": "entrance",
+                "animation": {"effect": {"type": "fade"}, "sequence": "by_paragraph",
+                    "duration_ms": 4500}
+            }),
+        )
+        .unwrap();
+    h.editor.selection.set_many(["bullets"]);
+    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.idle_frame();
+    h.idle_frame();
+    let field = h
+        .last_widgets
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Paragraph 2 start time (seconds)"))
+        .expect("accessible start time field")
+        .bounds;
+    let history = h.editor.session.undo_len();
+    h.click_at(field.center());
+    h.press(Key::A, Modifiers::COMMAND);
+    for ch in ["2", ".", "5"] {
+        h.type_text(ch);
+        assert_eq!(starts(&h), None);
+        assert_eq!(h.editor.session.undo_len(), history);
+    }
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(starts(&h), Some([0, 2500, 3000].as_slice()));
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    let reset = h.find_text("Reset to even spacing").unwrap();
+    h.click_at(reset);
+    h.idle_frame();
+    assert_eq!(starts(&h), None);
+    assert_eq!(h.editor.session.undo_len(), history + 2);
+    h.drag_by(field.center(), egui::vec2(40.0, 0.0), 8, Modifiers::NONE);
+    h.idle_frame();
+    let dragged = starts(&h).expect("drag creates custom timing");
+    assert_eq!((dragged[0], dragged[2]), (0, 3000));
+    assert!((1501..=3000).contains(&dragged[1]));
+    assert_eq!(h.editor.session.undo_len(), history + 3);
+}
+
 fn expand_bullets(h: &mut TestHarness) {
     let toggle = h.editor.ui.timeline.bullet_toggle_rects["bullets"];
     h.click_at(toggle.center());
