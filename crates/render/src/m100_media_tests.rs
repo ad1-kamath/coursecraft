@@ -930,3 +930,276 @@ fn m100_s16e_lottie_and_video_same_id_across_slides() {
     assert!(rev_player.is_media_playing("v"));
     assert!(rev_backend.is_playing("v"));
 }
+
+struct AsyncDecodeBackend {
+    inner: NullBackend,
+    decoding: Arc<AtomicBool>,
+    error: Arc<AtomicBool>,
+}
+
+impl MediaBackend for AsyncDecodeBackend {
+    fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>) {
+        if object == "v" {
+            self.decoding.store(true, Ordering::Relaxed);
+            self.error.store(false, Ordering::Relaxed);
+        }
+        self.inner.play(object, src, kind, bytes);
+    }
+
+    fn pause(&mut self, object: &str) {
+        self.inner.pause(object);
+    }
+
+    fn stop(&mut self, object: &str) {
+        if object == "v" {
+            self.decoding.store(false, Ordering::Relaxed);
+            self.error.store(false, Ordering::Relaxed);
+        }
+        self.inner.stop(object);
+    }
+
+    fn stop_all(&mut self) {
+        self.decoding.store(false, Ordering::Relaxed);
+        self.error.store(false, Ordering::Relaxed);
+        self.inner.stop_all();
+    }
+
+    fn seek(&mut self, object: &str, ms: u64) {
+        self.inner.seek(object, ms);
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        self.inner.set_volume(volume);
+    }
+
+    fn set_object_volume(&mut self, object: &str, volume: f32) {
+        self.inner.set_object_volume(object, volume);
+    }
+
+    fn set_rate(&mut self, rate: f32) {
+        self.inner.set_rate(rate);
+    }
+
+    fn take_ended(&mut self) -> Vec<String> {
+        self.inner.take_ended()
+    }
+
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        self.inner.take_failures()
+    }
+
+    fn position_ms(&self, object: &str) -> Option<u64> {
+        self.inner.position_ms(object)
+    }
+
+    fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>) {
+        self.inner.layout_video(object, rect);
+    }
+
+    fn is_video_decoding(&self, object: &str) -> bool {
+        object == "v" && self.decoding.load(Ordering::Relaxed)
+    }
+
+    fn video_error(&self, object: &str) -> Option<&str> {
+        (object == "v" && self.error.load(Ordering::Relaxed)).then_some("decode failed")
+    }
+}
+
+#[test]
+fn m100_s16e_pending_cued_video_ends_on_natural_end_and_async_decode_failure() {
+    // Case A: pending cued video starts decoding on Ready, then ends naturally.
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "v.mp4",
+            "autoplay": true,
+            "trim": {"start_ms": 0, "end_ms": 5000},
+            "cues": [{"id": "q", "at_ms": 1000, "name": "Q"}]
+        }
+    }]);
+    slides[0]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let decoding = Arc::new(AtomicBool::new(false));
+    let mut driver = MediaDriver::new().with_backend(Box::new(DecodingBackend {
+        inner: backend.clone(),
+        decoding: Arc::clone(&decoding),
+    }));
+
+    let fx = player.handle(&Input::Start);
+    assert!(driver.apply(&player, &fx, None).is_empty());
+    assert!(!decoding.load(Ordering::Relaxed));
+    assert!(driver.poll(Some(&Ready)).is_empty());
+    assert!(decoding.load(Ordering::Relaxed));
+
+    decoding.store(false, Ordering::Relaxed);
+    backend.mark_ended("v");
+    let inputs: Vec<Input> = driver
+        .poll(Some(&Ready))
+        .into_iter()
+        .filter_map(|s| driver.current_input(s))
+        .collect();
+    assert_eq!(inputs, vec![Input::MediaEnded { object: "v".into() }]);
+    assert!(driver.media_time_inputs(&player, 5000).is_empty());
+
+    // Case B: pending cued video without trim.end_ms or duration_ms fails asynchronously on worker.
+    let mut data_b = fixture();
+    let slides_b = &mut data_b["scenes"][0]["slides"];
+    slides_b[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "bad.mp4",
+            "autoplay": true,
+            "cues": [{"id": "q", "at_ms": 1000, "name": "Q"}]
+        }
+    }]);
+    slides_b[0]["triggers"] = json!([]);
+    let course_b: Course = serde_json::from_value(data_b).unwrap();
+    let mut player_b = Player::new(&course_b).unwrap();
+    let backend_b = NullBackend::new();
+    let decoding_b = Arc::new(AtomicBool::new(false));
+    let error_b = Arc::new(AtomicBool::new(false));
+    let mut driver_b = MediaDriver::new().with_backend(Box::new(AsyncDecodeBackend {
+        inner: backend_b.clone(),
+        decoding: Arc::clone(&decoding_b),
+        error: Arc::clone(&error_b),
+    }));
+
+    let fx_b = player_b.handle(&Input::Start);
+    assert!(driver_b.apply(&player_b, &fx_b, None).is_empty());
+    assert!(!decoding_b.load(Ordering::Relaxed));
+    assert!(driver_b.poll(Some(&Ready)).is_empty());
+    assert!(decoding_b.load(Ordering::Relaxed));
+
+    error_b.store(true, Ordering::Relaxed);
+    decoding_b.store(false, Ordering::Relaxed);
+    backend_b.mark_ended("v");
+    let inputs_b: Vec<Input> = driver_b
+        .poll(Some(&Ready))
+        .into_iter()
+        .filter_map(|s| driver_b.current_input(s))
+        .collect();
+    assert_eq!(inputs_b, vec![Input::MediaEnded { object: "v".into() }]);
+    assert!(driver_b.media_time_inputs(&player_b, 5000).is_empty());
+}
+
+#[test]
+fn m100_s16e_stale_cued_sim_ends_does_not_hang_next_slide_and_preserves_seek() {
+    // Part 1: cued trimmed video on slide a ends naturally and jumps to slide b,
+    // where a non-cued untrimmed video with the same id fails asynchronously.
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "a.mp4",
+            "autoplay": true,
+            "trim": {"start_ms": 0, "end_ms": 5000},
+            "cues": [{"id": "q", "at_ms": 1000, "name": "Q"}]
+        }
+    }]);
+    slides[0]["triggers"] = json!([{
+        "when": {"event": "media_ends", "object": "v"},
+        "action": {"action": "jump_to_slide", "target": {"id": "b"}}
+    }]);
+    slides[1]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "b.mp4",
+            "autoplay": true
+        }
+    }]);
+    slides[1]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let decoding = Arc::new(AtomicBool::new(false));
+    let error = Arc::new(AtomicBool::new(false));
+    let mut driver = MediaDriver::new().with_backend(Box::new(AsyncDecodeBackend {
+        inner: backend.clone(),
+        decoding: Arc::clone(&decoding),
+        error: Arc::clone(&error),
+    }));
+
+    send(&mut player, &mut driver, Input::Start);
+    assert!(decoding.load(Ordering::Relaxed));
+
+    decoding.store(false, Ordering::Relaxed);
+    backend.mark_ended("v");
+    let batch = driver.poll(Some(&Ready));
+    assert_eq!(dispatch(&mut player, &mut driver, batch), 1);
+    assert_eq!(player.current_slide().unwrap().id, "b");
+    assert!(decoding.load(Ordering::Relaxed));
+
+    error.store(true, Ordering::Relaxed);
+    decoding.store(false, Ordering::Relaxed);
+    backend.mark_ended("v");
+    let inputs: Vec<Input> = driver
+        .poll(Some(&Ready))
+        .into_iter()
+        .filter_map(|s| driver.current_input(s))
+        .collect();
+    assert_eq!(inputs, vec![Input::MediaEnded { object: "v".into() }]);
+
+    // Part 2: async decode fallback preserves a learner seek applied while live.
+    let mut data_2 = fixture();
+    let slides_2 = &mut data_2["scenes"][0]["slides"];
+    slides_2[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "a.mp4",
+            "autoplay": true,
+            "controls": "always",
+            "trim": {"start_ms": 0, "end_ms": 5000},
+            "cues": [{"id": "q", "at_ms": 1000, "name": "Q"}]
+        }
+    }]);
+    slides_2[0]["triggers"] = json!([]);
+    let course_2: Course = serde_json::from_value(data_2).unwrap();
+    let mut player_2 = Player::new(&course_2).unwrap();
+    let backend_2 = NullBackend::new();
+    let decoding_2 = Arc::new(AtomicBool::new(false));
+    let error_2 = Arc::new(AtomicBool::new(false));
+    let mut driver_2 = MediaDriver::new().with_backend(Box::new(AsyncDecodeBackend {
+        inner: backend_2.clone(),
+        decoding: Arc::clone(&decoding_2),
+        error: Arc::clone(&error_2),
+    }));
+
+    send(&mut player_2, &mut driver_2, Input::Start);
+    assert!(decoding_2.load(Ordering::Relaxed));
+    send(
+        &mut player_2,
+        &mut driver_2,
+        Input::VideoSeek {
+            object: "v".into(),
+            ms: 3000,
+            duration_ms: Some(10_000),
+        },
+    );
+
+    error_2.store(true, Ordering::Relaxed);
+    decoding_2.store(false, Ordering::Relaxed);
+    backend_2.mark_ended("v");
+    assert!(driver_2.poll(Some(&Ready)).is_empty());
+    assert_eq!(
+        driver_2.media_time_inputs(&player_2, 500),
+        vec![Input::MediaTime {
+            object: "v".into(),
+            at_ms: 3500.0,
+        }]
+    );
+}
