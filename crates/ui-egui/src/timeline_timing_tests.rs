@@ -173,6 +173,149 @@ fn m100_50_animate_inspector_paragraph_starts_typing_one_char_per_frame() {
     assert_eq!(h.editor.session.undo_len(), history + 3);
 }
 
+#[test]
+fn m100_50_animate_inspector_hides_paragraph_starts_for_non_text_and_blank_text() {
+    use egui::{Key, Modifiers};
+    use serde_json::json;
+
+    let entrance =
+        json!({"effect": {"type": "fade"}, "sequence": "by_paragraph", "duration_ms": 3000});
+    let course = serde_json::from_value(json!({
+        "schema_version": 1, "id": "test", "title": "Test",
+        "slide_size": {"w": 1280, "h": 720},
+        "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+            "id": "slide", "title": "Slide", "duration_ms": 5000,
+            "objects": [
+                {
+                    "id": "img", "name": "Photo",
+                    "kind": {"type": "image", "src": "photo.png"},
+                    "frame": {"x": 20, "y": 20, "w": 120, "h": 80},
+                    "entrance": entrance
+                },
+                {
+                    "id": "bare_shape", "name": "Box",
+                    "kind": {"type": "shape", "shape": "rectangle", "fill": "#222222"},
+                    "frame": {"x": 160, "y": 20, "w": 120, "h": 80},
+                    "entrance": entrance
+                },
+                {
+                    "id": "blank_text", "name": "Empty",
+                    "kind": {"type": "text", "text": ""},
+                    "frame": {"x": 300, "y": 20, "w": 120, "h": 80},
+                    "entrance": entrance
+                },
+                {
+                    "id": "shape_text", "name": "Callout",
+                    "kind": {
+                        "type": "shape", "shape": "rectangle", "fill": "#222222",
+                        "text": {"text": "Alpha\n\nBeta"}
+                    },
+                    "frame": {"x": 440, "y": 20, "w": 200, "h": 100},
+                    "entrance": entrance
+                }
+            ]
+        }]}]
+    }))
+    .expect("course");
+
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "slide".into();
+    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.idle_frame();
+
+    for id in ["img", "bare_shape", "blank_text"] {
+        h.editor.selection.set_many([id]);
+        h.idle_frame();
+        h.idle_frame();
+        assert!(
+            h.find_text("Paragraph start times").is_none(),
+            "{id} should hide Paragraph start times in Animate inspector"
+        );
+        assert!(
+            h.find_text("Reset to even spacing").is_none(),
+            "{id} should hide Reset to even spacing in Animate inspector"
+        );
+
+        crate::panels::open_at(&mut h.editor, crate::dock::Panel::Animation, None);
+        h.idle_frame();
+        h.idle_frame();
+        assert!(
+            h.find_text("Paragraph start times").is_none(),
+            "{id} should hide Paragraph start times in Animation panel"
+        );
+        assert!(
+            h.find_text("Reset to even spacing").is_none(),
+            "{id} should hide Reset to even spacing in Animation panel"
+        );
+        crate::panels::close(&mut h.editor, crate::dock::Panel::Animation);
+        h.idle_frame();
+    }
+
+    h.editor.selection.set_many(["shape_text"]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text("Paragraph start times").is_some());
+    assert!(h.find_text("Alpha").is_some());
+    assert!(h.find_text("Beta").is_some());
+    let field = h
+        .last_widgets
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Paragraph 2 start time (seconds)"))
+        .expect("shape text paragraph 2 field")
+        .bounds;
+    h.click_at(field.center());
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("2.0");
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    let shape_starts = h
+        .editor
+        .session
+        .course
+        .slide("slide")
+        .unwrap()
+        .object("shape_text")
+        .unwrap()
+        .0
+        .entrance
+        .as_ref()
+        .unwrap()
+        .custom_paragraph_starts();
+    assert_eq!(shape_starts, Some([0, 2000].as_slice()));
+
+    // A blank text box carrying stale custom starts still offers Reset and then hides.
+    h.editor
+        .run(
+            "object.set_paragraph_starts",
+            json!({"slide": "slide", "object": "blank_text", "starts_ms": [1000]}),
+        )
+        .unwrap();
+    h.editor.selection.set_many(["blank_text"]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text("Paragraph start times").is_some());
+    let reset = h.find_text("Reset to even spacing").expect("reset button");
+    h.click_at(reset);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor
+            .session
+            .course
+            .slide("slide")
+            .unwrap()
+            .object("blank_text")
+            .unwrap()
+            .0
+            .entrance
+            .as_ref()
+            .unwrap()
+            .paragraph_starts_ms
+            .is_none()
+    );
+    assert!(h.find_text("Paragraph start times").is_none());
+}
+
 fn expand_bullets(h: &mut TestHarness) {
     let toggle = h.editor.ui.timeline.bullet_toggle_rects["bullets"];
     h.click_at(toggle.center());

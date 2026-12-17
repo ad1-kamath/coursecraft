@@ -1494,29 +1494,32 @@ pub fn show_animations_section(
     );
     if selected_ids.len() == 1
         && action_to_run.is_none()
+        && has_text
         && let Some(entrance) = &obj.entrance
         && entrance.sequence == coursecraft_course::Sequence::ByParagraph
         && obj.kind.allows_paragraph_starts()
     {
-        let duration_ms = layer
-            .and_then(|id| slide.layer(id))
-            .map_or(slide.duration_ms, |layer| layer.duration_ms);
         let timing = crate::timeline::CachedTimelineObject::from(obj);
-        let edit = ui
-            .push_id(("paragraph_starts", &slide.id, &obj.id), |ui| {
-                crate::anim_panel::paragraph_start_rows(
-                    ui,
-                    &timing,
-                    duration_ms,
-                    entrance.paragraph_starts_ms.is_some(),
-                )
-            })
-            .inner;
-        if let Some(starts) = edit {
-            actions_to_run.push((
-                "object.set_paragraph_starts",
-                crate::timeline::bullets::command_params(&slide.id, &obj.id, starts.as_deref()),
-            ));
+        if !timing.bullet_previews.is_empty() || entrance.paragraph_starts_ms.is_some() {
+            let duration_ms = layer
+                .and_then(|id| slide.layer(id))
+                .map_or(slide.duration_ms, |layer| layer.duration_ms);
+            let edit = ui
+                .push_id(("paragraph_starts", &slide.id, &obj.id), |ui| {
+                    crate::anim_panel::paragraph_start_rows(
+                        ui,
+                        &timing,
+                        duration_ms,
+                        entrance.paragraph_starts_ms.is_some(),
+                    )
+                })
+                .inner;
+            if let Some(starts) = edit {
+                actions_to_run.push((
+                    "object.set_paragraph_starts",
+                    crate::timeline::bullets::command_params(&slide.id, &obj.id, starts.as_deref()),
+                ));
+            }
         }
     }
     inspector_separator(ui);

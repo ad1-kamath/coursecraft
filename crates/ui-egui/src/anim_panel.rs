@@ -158,60 +158,76 @@ pub(crate) fn paragraph_start_rows(
     let mut starts = object.bounded_bullet_starts(duration_ms);
     let mut edit = None;
     ui.label(tl!("Paragraph start times"));
-    egui::ScrollArea::vertical()
-        .max_height(112.0)
-        .show(ui, |ui| {
-            for (index, (text, &start)) in object.bullet_previews.iter().zip(&starts).enumerate() {
-                ui.push_id(index, |ui| {
-                    let min = index.checked_sub(1).map_or(0, |i| starts[i]);
-                    let max = starts.get(index + 1).copied().unwrap_or(len);
-                    let draft_id = ui.scope_id().with(("start_drag", min, start, max));
-                    let mut secs = ui
-                        .data_mut(|data| data.remove_temp::<f64>(draft_id))
-                        .unwrap_or(f64::from(start) / 1000.0);
-                    ui.horizontal(|ui| {
-                        ui.label(craft_i18n::fmt(
-                            tl!("{number}."),
-                            &[("number", &(index + 1).to_string())],
-                        ));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let response = ui.add_sized(
-                                [64.0, ui.spacing().interact_size.y],
-                                egui::DragValue::new(&mut secs)
-                                    .speed(0.01)
-                                    .range(f64::from(min) / 1000.0..=f64::from(max) / 1000.0)
-                                    .min_decimals(1)
-                                    .max_decimals(3)
-                                    .suffix(tl!(" s"))
-                                    .update_while_editing(false),
-                            );
-                            let label = craft_i18n::fmt(
-                                tl!("Paragraph {number} start time (seconds)"),
+    if !object.bullet_previews.is_empty() {
+        egui::ScrollArea::vertical()
+            .max_height(112.0)
+            .show(ui, |ui| {
+                for (index, (text, &start)) in
+                    object.bullet_previews.iter().zip(&starts).enumerate()
+                {
+                    ui.push_id(index, |ui| {
+                        let min = index
+                            .checked_sub(1)
+                            .and_then(|i| starts.get(i))
+                            .copied()
+                            .unwrap_or(0);
+                        let max = starts.get(index + 1).copied().unwrap_or(len);
+                        let draft_id = ui.scope_id().with(("start_drag", min, start, max));
+                        let mut secs = ui
+                            .data_mut(|data| data.remove_temp::<f64>(draft_id))
+                            .unwrap_or(f64::from(start) / 1000.0);
+                        ui.horizontal(|ui| {
+                            ui.label(craft_i18n::fmt(
+                                tl!("{number}."),
                                 &[("number", &(index + 1).to_string())],
+                            ));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let response = ui.add_sized(
+                                        [64.0, ui.spacing().interact_size.y],
+                                        egui::DragValue::new(&mut secs)
+                                            .speed(0.01)
+                                            .range(
+                                                f64::from(min) / 1000.0..=f64::from(max) / 1000.0,
+                                            )
+                                            .min_decimals(1)
+                                            .max_decimals(3)
+                                            .suffix(tl!(" s"))
+                                            .update_while_editing(false),
+                                    );
+                                    let label = craft_i18n::fmt(
+                                        tl!("Paragraph {number} start time (seconds)"),
+                                        &[("number", &(index + 1).to_string())],
+                                    );
+                                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                                        node.set_label(label);
+                                    });
+                                    if response.gained_focus() {
+                                        response.scroll_to_me(None);
+                                    }
+                                    if response.dragged() {
+                                        ui.data_mut(|data| data.insert_temp(draft_id, secs));
+                                    } else if response.drag_stopped() || response.changed() {
+                                        let ms =
+                                            crate::properties::secs_to_clamped_ms(secs, min..=max);
+                                        if ms != start {
+                                            edit = Some((index, ms));
+                                        }
+                                    }
+                                    let preview_label = object
+                                        .bullet_preview_labels
+                                        .get(index)
+                                        .map_or(text.as_str(), String::as_str);
+                                    ui.add(egui::Label::new(preview_label).truncate())
+                                        .on_hover_text(text);
+                                },
                             );
-                            ui.ctx().accesskit_node_builder(response.id, |node| {
-                                node.set_label(label);
-                            });
-                            if response.gained_focus() {
-                                response.scroll_to_me(None);
-                            }
-                            if response.dragged() {
-                                ui.data_mut(|data| data.insert_temp(draft_id, secs));
-                            } else if response.drag_stopped() || response.changed() {
-                                let ms = crate::properties::secs_to_clamped_ms(secs, min..=max);
-                                if ms != start {
-                                    edit = Some((index, ms));
-                                }
-                            }
-                            ui.add(
-                                egui::Label::new(&object.bullet_preview_labels[index]).truncate(),
-                            )
-                            .on_hover_text(text);
                         });
                     });
-                });
-            }
-        });
+                }
+            });
+    }
     if ui
         .add_enabled(
             has_custom_starts,
@@ -223,7 +239,9 @@ pub(crate) fn paragraph_start_rows(
         return Some(None);
     }
     edit.map(|(index, ms)| {
-        starts[index] = ms;
+        if let Some(slot) = starts.get_mut(index) {
+            *slot = ms;
+        }
         Some(starts)
     })
 }
