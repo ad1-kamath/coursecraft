@@ -391,6 +391,7 @@ pub struct PropertiesState {
     marker_width_draft: Option<f32>,
     pub multi_marker: bool,
     pub multi_marker_width: Option<Option<f32>>,
+    pub multi_marker_width_auto_mixed: bool,
     pub multi_marker_side: Option<Option<coursecraft_course::MarkerLabelSide>>,
     marker_width_undo_revision: Option<u64>,
     #[cfg(test)]
@@ -657,6 +658,7 @@ impl Default for PropertiesState {
             marker_width_draft: None,
             multi_marker: false,
             multi_marker_width: None,
+            multi_marker_width_auto_mixed: false,
             multi_marker_side: None,
             marker_width_undo_revision: None,
             #[cfg(test)]
@@ -1331,6 +1333,7 @@ impl PropertiesState {
                 .iter()
                 .all(|object| matches!(object.kind, ObjectKind::Marker { .. }));
         self.multi_marker_width = None;
+        self.multi_marker_width_auto_mixed = false;
         self.multi_marker_side = None;
         if self.multi_marker
             && let Some(ObjectKind::Marker {
@@ -1342,6 +1345,25 @@ impl PropertiesState {
             self.multi_marker_width = objects.iter()
                 .all(|object| matches!(object.kind, ObjectKind::Marker { label_width: width, .. } if width == *label_width))
                 .then_some(*label_width);
+            let has_auto = objects.iter().any(|object| {
+                matches!(
+                    object.kind,
+                    ObjectKind::Marker {
+                        label_width: None,
+                        ..
+                    }
+                )
+            });
+            let has_custom = objects.iter().any(|object| {
+                matches!(
+                    object.kind,
+                    ObjectKind::Marker {
+                        label_width: Some(_),
+                        ..
+                    }
+                )
+            });
+            self.multi_marker_width_auto_mixed = has_auto && has_custom;
             self.multi_marker_side = objects.iter()
                 .all(|object| matches!(object.kind, ObjectKind::Marker { label_side: side, .. } if side == *label_side))
                 .then_some(*label_side);

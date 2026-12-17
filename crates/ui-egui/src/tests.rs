@@ -15422,12 +15422,18 @@ fn marker_layout_values(
     (label_width, label_side)
 }
 
-fn marker_inspector_control(h: &TestHarness, label: &str) -> egui::Rect {
+fn marker_inspector_node<'a>(
+    h: &'a TestHarness,
+    label: &str,
+) -> &'a crate::test_harness::WidgetNode {
     h.last_widgets
         .iter()
         .find(|node| node.label.as_deref() == Some(label))
         .unwrap_or_else(|| panic!("missing accessible control {label}"))
-        .bounds
+}
+
+fn marker_inspector_control(h: &TestHarness, label: &str) -> egui::Rect {
+    marker_inspector_node(h, label).bounds
 }
 
 fn type_marker_width(h: &mut TestHarness, digits: &str) {
@@ -15490,10 +15496,23 @@ fn m100_53_marker_inspector_position_grid_keyboard_and_canvas_preview() {
         assert!(h.screen_rect.contains_rect(rect), "{label}: {rect:?}");
     }
     let history = h.editor.session.undo_len();
-    let top = marker_inspector_control(&h, "Top");
-    h.click_at(top.center());
-    h.idle_frame();
-    let history = history + 1;
+    let width = h
+        .editor
+        .ui
+        .properties
+        .marker_width_rect
+        .expect("width field");
+    h.click_at(width.center());
+    let top_id = marker_inspector_node(&h, "Top").id;
+    let mut focused_top = false;
+    for _ in 0..8 {
+        h.press(Key::Tab, Modifiers::NONE);
+        if h.ctx.memory(|m| m.focused().map(|id| id.accesskit_id())) == Some(top_id) {
+            focused_top = true;
+            break;
+        }
+    }
+    assert!(focused_top, "Tab must reach the Top cell in the 3x3 grid");
     h.press(Key::ArrowLeft, Modifiers::NONE);
     h.press(Key::Enter, Modifiers::NONE);
     assert_eq!(marker_layout_values(&h, "first").1, Some(TopLeft));
@@ -15520,6 +15539,22 @@ fn m100_53_marker_inspector_position_grid_keyboard_and_canvas_preview() {
     h.idle_frame();
     assert_eq!(marker_layout_values(&h, "first").1, Some(BottomRight));
     assert_eq!(h.editor.session.undo_len(), history + 2);
+    assert!(
+        h.ctx.memory(|m| m.focused().is_none()),
+        "mouse click on grid cell must not trap keyboard focus"
+    );
+    h.press(Key::Z, Modifiers::COMMAND);
+    h.idle_frame();
+    assert_eq!(
+        marker_layout_values(&h, "first").1,
+        Some(TopLeft),
+        "Cmd/Ctrl+Z must work immediately after clicking a grid cell"
+    );
+    let bottom = marker_inspector_control(&h, "Bottom right");
+    h.click_at(bottom.center());
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").1, Some(BottomRight));
+    assert_eq!(h.editor.session.undo_len(), history + 2);
     let (card, dot) = layout(&h);
     assert!(card.min.x >= dot.max.x && card.min.y >= dot.max.y);
     let auto = marker_inspector_control(&h, "Automatic marker label position");
@@ -15531,6 +15566,64 @@ fn m100_53_marker_inspector_position_grid_keyboard_and_canvas_preview() {
     h.idle_frame();
     let (_, dot) = layout(&h);
     assert_eq!(dot.min.x, 630.0);
+}
+
+#[test]
+fn m100_53_marker_multi_select_mixed_auto_and_commit_default_width() {
+    let mut h = marker_layout_harness((1536.0, 864.0));
+    h.editor
+        .selection
+        .set_many(["first".to_owned(), "second".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.editor.ui.properties.multi_marker_width_auto_mixed);
+    assert_eq!(
+        marker_inspector_node(&h, "Automatic marker label width").toggled,
+        Some(egui::accesskit::Toggled::Mixed),
+        "Auto + custom widths must report Auto checkbox as Mixed"
+    );
+
+    h.editor
+        .run(
+            "object.set_marker",
+            serde_json::json!({
+                "slide": "slide", "object": "first", "patch": { "label_width": 400 }
+            }),
+        )
+        .expect("set first marker width");
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.properties.multi_marker_width, None);
+    assert!(!h.editor.ui.properties.multi_marker_width_auto_mixed);
+    assert_eq!(
+        marker_inspector_node(&h, "Automatic marker label width").toggled,
+        Some(egui::accesskit::Toggled::False),
+        "custom + custom mixed widths must not report Auto checkbox as Mixed"
+    );
+
+    // Focus and blur without editing must leave mixed widths intact.
+    let history = h.editor.session.undo_len();
+    let width = h
+        .editor
+        .ui
+        .properties
+        .marker_width_rect
+        .expect("width field");
+    h.click_at(width.center());
+    h.click_at(pos2(width.max.x + 24.0, width.center().y));
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").0, Some(400.0));
+    assert_eq!(marker_layout_values(&h, "second").0, Some(200.0));
+    assert_eq!(h.editor.session.undo_len(), history);
+
+    // Explicitly typing 360 + Enter must unify both markers to 360 in one undo step.
+    type_marker_width(&mut h, "360");
+    assert_eq!(marker_layout_values(&h, "first").0, Some(360.0));
+    assert_eq!(marker_layout_values(&h, "second").0, Some(360.0));
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    h.editor.session.undo().expect("undo unified 360 width");
+    assert_eq!(marker_layout_values(&h, "first").0, Some(400.0));
+    assert_eq!(marker_layout_values(&h, "second").0, Some(200.0));
 }
 
 #[test]

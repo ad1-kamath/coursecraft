@@ -574,6 +574,7 @@ pub(super) fn show_marker_label_controls(
     } else {
         Some((!props.marker_label_width_auto).then_some(props.marker_label_width))
     };
+    let auto_mixed = ids.len() > 1 && props.multi_marker_width_auto_mixed;
     let side = if ids.len() > 1 {
         props.multi_marker_side
     } else {
@@ -584,10 +585,11 @@ pub(super) fn show_marker_label_controls(
         inspector_row(ui, tl!("Label width"), |ui| {
             ui.horizontal(|ui| {
                 let mut auto = width == Some(None);
-                let toggle = ui.checkbox(&mut auto, tl!("Auto"));
+                let toggle =
+                    ui.add(egui::Checkbox::new(&mut auto, tl!("Auto")).indeterminate(auto_mixed));
                 ui.ctx().accesskit_node_builder(toggle.id, |node| {
                     node.set_label(tl!("Automatic marker label width"));
-                    if width.is_none() {
+                    if auto_mixed {
                         node.set_toggled(egui::accesskit::Toggled::Mixed);
                     }
                 });
@@ -605,7 +607,9 @@ pub(super) fn show_marker_label_controls(
                         ui.label(tl!("Mixed"));
                     }
                     let original = props.marker_label_width;
+                    let was_draft = props.marker_width_draft.is_some();
                     let mut value = props.marker_width_draft.unwrap_or(original);
+                    let enter_key = ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let response = ui.add(
                         DragValue::new(&mut value)
                             .range(80.0..=800.0)
@@ -620,13 +624,18 @@ pub(super) fn show_marker_label_controls(
                     {
                         props.marker_width_rect = Some(response.rect);
                     }
+                    let enter_pressed = enter_key
+                        && !response.gained_focus()
+                        && (response.has_focus() || response.lost_focus());
                     let phase = track_drag_value(ui, &response, &mut value, original);
                     let committed = value.clamp(80.0, 800.0);
                     let changed = value.is_finite() && Some(Some(committed)) != width;
                     props.marker_width_draft = None;
                     if changed && !toggled {
                         match phase {
-                            DragPhase::Preview if value != original || response.changed() => {
+                            DragPhase::Preview
+                                if was_draft || value != original || response.changed() =>
+                            {
                                 props.marker_width_draft = Some(committed);
                                 submit_preview(
                                     ui.ctx(),
@@ -635,7 +644,12 @@ pub(super) fn show_marker_label_controls(
                                     vec![command(serde_json::json!({ "label_width": committed }))],
                                 );
                             }
-                            DragPhase::Commit if value != original || response.changed() => {
+                            DragPhase::Commit
+                                if was_draft
+                                    || enter_pressed
+                                    || value != original
+                                    || response.changed() =>
+                            {
                                 actions
                                     .push(command(serde_json::json!({ "label_width": committed })));
                             }
@@ -719,7 +733,6 @@ fn marker_label_position(
                         });
                         buttons[row * 3 + col] = Some(button.id);
                         if button.clicked() {
-                            button.request_focus();
                             picked = Some(Some(direction));
                         }
                         if button.has_focus() {
