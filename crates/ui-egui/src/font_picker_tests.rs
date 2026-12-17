@@ -276,6 +276,46 @@ fn m100_51_font_picker_1000_families_fast_and_zero_disk_reads() {
     assert_eq!(provider.0.load(Ordering::Relaxed), 0);
 }
 
+fn find_text_left_x(shape: &Shape, label: &str) -> Option<f32> {
+    match shape {
+        Shape::Text(t) if t.galley.text() == label => Some(t.pos.x),
+        Shape::Vec(v) => v.iter().find_map(|s| find_text_left_x(s, label)),
+        _ => None,
+    }
+}
+
+#[test]
+fn m100_51_theme_font_rows_carry_weight_without_child_indent_or_collapse() {
+    let mut harness = montserrat_harness("Inter");
+    harness.editor.session.course.theme.heading_font = Some("Montserrat".into());
+    harness.editor.session.course.theme.heading_font_weight = Some(800);
+    harness.editor.session.course.theme.font = "Inter".into();
+    harness.editor.session.course.theme.font_weight = None;
+
+    open_font_picker(&mut harness, "Inter");
+    let shapes = harness.frame_shapes(vec![]);
+    let heading_x = shapes
+        .iter()
+        .find_map(|cs| find_text_left_x(&cs.shape, "Montserrat (Headings)"))
+        .expect("Montserrat (Headings) row visible");
+    let body_x = shapes
+        .iter()
+        .find_map(|cs| find_text_left_x(&cs.shape, "Inter (Body)"))
+        .expect("Inter (Body) row visible");
+    assert!(
+        (heading_x - body_x).abs() < 1.0,
+        "Theme Fonts rows must align without child indent: heading={heading_x}, body={body_x}"
+    );
+
+    // Highlight starts on current "Inter" in "In this course"; move up twice to "Montserrat (Headings)".
+    harness.press(Key::ArrowUp, Modifiers::NONE);
+    harness.press(Key::ArrowUp, Modifiers::NONE);
+    harness.press(Key::ArrowLeft, Modifiers::NONE);
+    harness.press(Key::Enter, Modifiers::NONE);
+    assert!(!Popup::is_any_open(&harness.ctx));
+    assert_eq!(text_font(&harness), ("Montserrat".into(), Some(800)));
+}
+
 fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {
     let fonts_json: Vec<serde_json::Value> = extra_fonts
         .iter()

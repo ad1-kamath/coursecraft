@@ -53,6 +53,7 @@ enum FontRow {
         embedding_restricted: bool,
         is_current: bool,
         weight: Option<u16>,
+        is_weight_child: bool,
         expandable: bool,
         expanded: bool,
     },
@@ -224,8 +225,11 @@ fn build_rows(
         let heading = theme.heading_font_or_body();
         let body = theme.font.as_str();
         let weights = [
-            (heading, theme.heading_font_weight),
-            (body, theme.font_weight),
+            (
+                heading,
+                theme.heading_font_weight.filter(|_| include_weights),
+            ),
+            (body, theme.font_weight.filter(|_| include_weights)),
         ]
         .into_iter()
         .filter_map(|(name, weight)| (!name.trim().is_empty()).then_some(weight));
@@ -240,6 +244,7 @@ fn build_rows(
                 section: FontSection::Course,
                 is_current: false,
                 weight,
+                is_weight_child: false,
                 expandable: false,
                 expanded: false,
             })
@@ -284,6 +289,7 @@ fn build_rows(
                             embedding_restricted,
                             is_current: is_current && current_weight == Some(weight),
                             weight: Some(weight),
+                            is_weight_child: true,
                             expandable: false,
                             expanded: false,
                         })
@@ -309,6 +315,7 @@ fn build_rows(
                     embedding_restricted,
                     is_current: is_current && !child_is_current,
                     weight: None,
+                    is_weight_child: false,
                     expandable,
                     expanded,
                 });
@@ -707,13 +714,13 @@ fn font_list_body(
             && let Some(FontRow::Font {
                 name,
                 section,
-                weight,
+                is_weight_child,
                 expandable,
                 expanded,
                 ..
             }) = rows.get(idx)
         {
-            if (right && *expandable && !expanded) || (left && (*expanded || weight.is_some())) {
+            if (right && *expandable && !expanded) || (left && (*expanded || *is_weight_child)) {
                 rows = toggle_family(state, name, *section, right, |expanded| {
                     rebuild(recent_fonts, expanded)
                 });
@@ -729,7 +736,7 @@ fn font_list_body(
                     matches!(
                         row,
                         FontRow::Font {
-                            weight: Some(_),
+                            is_weight_child: true,
                             ..
                         }
                     )
@@ -815,6 +822,7 @@ fn font_list_body(
                     embedding_restricted,
                     is_current,
                     weight,
+                    is_weight_child,
                     expandable,
                     expanded,
                 } => {
@@ -913,7 +921,7 @@ fn font_list_body(
                     resp = crate::widgets::with_pointer(resp, true);
 
                     let badge_reserve = if *embedding_restricted { 68.0 } else { 12.0 };
-                    let indent = if weight.is_some() && search_query.is_empty() {
+                    let indent = if *is_weight_child && search_query.is_empty() {
                         row_height
                     } else {
                         0.0
@@ -1039,5 +1047,47 @@ mod row_tests {
         assert_eq!(displayed_font("Open Sans"), "Inter");
         assert_eq!(displayed_font("open sans"), "Inter");
         assert_eq!(displayed_font("Georgia"), "Georgia");
+    }
+
+    #[test]
+    fn m100_51_theme_font_rows_omit_weight_when_weights_disabled() {
+        let theme = coursecraft_course::Theme {
+            font: "Inter".into(),
+            font_weight: Some(300),
+            heading_font: Some("Montserrat".into()),
+            heading_font_weight: Some(800),
+            ..Default::default()
+        };
+        let rows = build_rows(
+            &egui::Context::default(),
+            Some(&theme),
+            "Inter",
+            None,
+            false,
+            &[],
+            &[],
+            None,
+            "",
+            &BTreeSet::new(),
+        );
+        let theme_weights: Vec<_> = rows
+            .iter()
+            .filter_map(|row| match row {
+                FontRow::Font {
+                    label: Some(label),
+                    weight,
+                    is_weight_child,
+                    ..
+                } => Some((label.as_str(), *weight, *is_weight_child)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            theme_weights,
+            vec![
+                ("Montserrat (Headings)", None, false),
+                ("Inter (Body)", None, false),
+            ]
+        );
     }
 }

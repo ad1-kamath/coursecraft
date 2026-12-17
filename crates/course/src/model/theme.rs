@@ -438,16 +438,21 @@ impl Theme {
     #[must_use]
     pub fn effective_font_weight(&self, family: &str) -> Option<u16> {
         let family = family.trim();
-        if let Some(weight) = self.heading_font_weight
-            && self
-                .heading_font
-                .as_deref()
-                .is_some_and(|font| font.trim().eq_ignore_ascii_case(family))
+        if family.is_empty() {
+            return None;
+        }
+        let body = self.font.trim();
+        if let Some(heading) = self
+            .heading_font
+            .as_deref()
+            .map(str::trim)
+            .filter(|heading| !heading.is_empty() && !heading.eq_ignore_ascii_case(body))
+            && heading.eq_ignore_ascii_case(family)
         {
-            return Some(weight);
+            return self.heading_font_weight;
         }
         self.font_weight
-            .filter(|_| self.font.trim().eq_ignore_ascii_case(family))
+            .filter(|_| body.eq_ignore_ascii_case(family))
     }
 
     /// The font headings use: `heading_font` when set and not blank, else `font`.

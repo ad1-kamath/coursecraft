@@ -74,6 +74,41 @@ fn m100_51_theme_font_weight_applies_under_text_weight_and_bold() {
 }
 
 #[test]
+fn m100_51_shared_heading_and_body_family_uses_body_weight() {
+    let mut theme = coursecraft_course::Theme {
+        font: "Montserrat".into(),
+        font_weight: Some(300),
+        heading_font: Some("Montserrat".into()),
+        heading_font_weight: Some(800),
+        ..Default::default()
+    };
+    let style = coursecraft_course::TextStyle {
+        font: "Montserrat".into(),
+        ..Default::default()
+    };
+    let resolve_weight = |theme: &coursecraft_course::Theme| {
+        let resolved = crate::resolve_text_runs(
+            "Sample",
+            &style,
+            &[],
+            None,
+            Color32::BLACK,
+            Color32::BLUE,
+            Some(theme),
+        );
+        coursecraft_course::effective_weight(resolved[0].bold, resolved[0].weight)
+    };
+    assert_eq!(resolve_weight(&theme), 300);
+
+    theme.font_weight = None;
+    assert_eq!(resolve_weight(&theme), 400);
+
+    theme.heading_font = Some(" ".into());
+    assert_eq!(theme.effective_font_weight(""), None);
+    assert_eq!(theme.effective_font_weight("  "), None);
+}
+
+#[test]
 fn large_ellipse_uses_enough_segments() {
     assert!(
         crate::paint::ellipse_segment_count(600.0) >= 128,
