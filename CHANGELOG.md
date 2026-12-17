@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Features
+- New questions show feedback in an editable dialog with a themed panel, icon, heading, wrapped message and Continue or Try again button. Use Apply to Existing Questions to update older feedback, including feedback by choice (#55). Thanks to nexariusol.
 - Remove an unused placeholder from one slide and bring it back with Restore placeholders or Reset slide (#55). Thanks to nexariusol.
 - Questions can use the layout’s title and content boxes for the prompt and answers. Slide names can follow the prompt, and screen readers announce a matching title once (#55). Thanks to nexariusol.
 - Right-click context menus now include **Save as Picture** (`1×`, `2×`, or `4×` PNG for objects, groups, or whole slides), **Replace with Picture…** on shapes, icons and text boxes, **Insert Picture…** at the right-clicked canvas point, **Edit Text**, **Change Shape**, and **Set as Default Shape** / **Reset Default Shape** for newly drawn shapes; `Shift+F10` opens the canvas or slide list context menu by keyboard. Thanks to Noe and yudark.

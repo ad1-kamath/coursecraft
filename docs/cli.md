@@ -295,8 +295,8 @@ slide.add_cue        -                        -          {"slide": id, "layer"?:
 slide.set_cue        -                        -          {"slide": id, "layer"?: id, "cue": id, "patch": {"at_ms"?: number, "name"?: string}}
 slide.remove_cue     -                        -          {"slide": id, "layer"?: id, "cue": id}
 feedback_layouts.init -                       -          {}
-feedback_layouts.reset -                      -          {"kind": "correct"|"incorrect"|"try_again"}
-feedback_layouts.apply -                      -          {"kind": "correct"|"incorrect"|"try_again"}
+feedback_layouts.reset -                      -          {"kind": "correct"|"incorrect"|"try_again"}  (restore the built-in feedback dialog card)
+feedback_layouts.apply -                      -          {"kind": "correct"|"incorrect"|"try_again"}  (replace matching question and choice feedback layers in one undo step)
 master.add           -                        -          {"title"?: string}
 master.add_layout    -                        -          {"master": id, "title"?: string, "id"?: id}
 master.add_standard_layouts -                 -          {"master": id}

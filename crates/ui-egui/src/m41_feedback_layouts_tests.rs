@@ -143,7 +143,11 @@ fn reset_layout_restores_the_default_and_needs_a_selected_layout() {
         .session
         .course
         .feedback_layout(FeedbackKind::Correct)
-        .and_then(|l| l.objects.first())
+        .and_then(|l| {
+            l.objects
+                .iter()
+                .find(|o| Some(&o.id) == l.dialog_description.as_ref())
+        })
         .map(|o| o.id.clone())
         .expect("object");
     h.editor
@@ -152,9 +156,12 @@ fn reset_layout_restores_the_default_and_needs_a_selected_layout() {
             json!({ "slide": FEEDBACK_LAYOUTS_ID, "layer": "correct", "object": object, "text": "Mine" }),
         )
         .expect("edit");
-    assert_eq!(texts(&h, FeedbackKind::Correct), ["Mine"]);
+    assert_eq!(texts(&h, FeedbackKind::Correct), ["Correct!", "Mine"]);
     dispatch(&mut h, UiAction::ResetFeedbackLayout);
-    assert_eq!(texts(&h, FeedbackKind::Correct), ["Correct!"]);
+    assert_eq!(
+        texts(&h, FeedbackKind::Correct),
+        ["Correct!", "That's the right answer."]
+    );
 }
 
 #[test]
@@ -166,7 +173,11 @@ fn apply_asks_first_with_the_count_and_changes_nothing_until_confirmed() {
         .session
         .course
         .feedback_layout(FeedbackKind::Correct)
-        .and_then(|l| l.objects.first())
+        .and_then(|l| {
+            l.objects
+                .iter()
+                .find(|o| Some(&o.id) == l.dialog_description.as_ref())
+        })
         .map(|o| o.id.clone())
         .expect("object");
     h.editor

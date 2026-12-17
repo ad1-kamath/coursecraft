@@ -693,7 +693,7 @@ Validation rules for `Group` records and interactive groups:
 
 `Course.feedback_layouts` (optional, omitted from JSON when absent) is one hidden slide, id `feedback_layouts`, that holds the design of the feedback layers. It has no base objects, triggers, question, `draw`, master, groups or cue points, and its layers are only `correct`, `incorrect` and `try_again` (each at most once); a layer follows the rules of any slide layer. It is not a playable slide: it is never in a scene, the slide lists, menus, the Course Map, the published `course.json` (stripped, like templates) or any LMS data, and its media is not packaged.
 
-New question feedback layers copy the layout of their kind (fresh object and group ids, the layer's own triggers pointed at the copies, layer settings kept) when it exists, and use the built-in default otherwise. Editing or deleting a layout never changes existing slides; `feedback_layouts.apply` does, on request.
+New question feedback layers copy the layout of their kind (fresh object and group ids, the layer's own triggers pointed at the copies, layer settings kept) when it exists, and use the built-in default otherwise. Editing or deleting a layout never changes existing slides; `feedback_layouts.apply` replaces matching layers on request, including distinct choice layers for that result. The built-in layout is a centred dialog made of a panel, icon, heading (`dialog_label`), wrapped message (`dialog_description`) and button. Continue hides the dialog and jumps to the next slide in play order when one exists. Try again only hides the dialog. Both use ordinary click triggers. Opening a course leaves existing layers intact.
 
 ### Slide backgrounds
 

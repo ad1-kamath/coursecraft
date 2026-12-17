@@ -3196,6 +3196,48 @@ fn m67_s6_returned_item_announcement_on_wrong_target_and_return_on_miss_but_not_
 }
 
 #[test]
+fn m100_s15d_submit_announces_result_once_and_restores_focus() {
+    use coursecraft_course::{QuestionKind, scaffold};
+    for (choice, attempts, expected) in [
+        ("a", 1, "Correct. That's the right answer."),
+        ("b", 1, "Incorrect. That isn't the right answer."),
+        ("b", 2, "Incorrect. Try again. Have another go."),
+    ] {
+        let mut c = course(json!([]));
+        let mut slide = scaffold::question_slide(
+            &c.theme,
+            c.slide_size,
+            "s".into(),
+            QuestionKind::MultipleChoice,
+            "Quiz".into(),
+            &|q| q.attempts = attempts,
+        )
+        .unwrap();
+        scaffold::add_try_again_layer(&mut slide, &c.theme, c.slide_size);
+        c.scenes[0].slides.push(slide);
+        let mut p = player(&c);
+        let before = tree_for(&p, false, false);
+        p.handle(&Input::SelectChoice {
+            choice: choice.into(),
+        });
+        p.handle(&Input::Click {
+            object: "button1".into(),
+        });
+        let after = tree_for(&p, false, false);
+        assert_eq!(
+            announcement(Some(&before), &after, &p).as_deref(),
+            Some(expected)
+        );
+        let button = p.active_dialog_layer().unwrap().objects[4].id.clone();
+        assert_eq!(targets(&after), [FocusTarget::Object(button.clone())]);
+        p.handle(&Input::Click { object: button });
+        assert!(
+            targets(&tree_for(&p, false, false)).contains(&FocusTarget::Object("button1".into()))
+        );
+    }
+}
+
+#[test]
 fn m67_s6_submit_result_announces_correct_incorrect_try_again_and_merges_layer() {
     let submit_trigger = json!([{
         "action": { "action": "submit_question" },

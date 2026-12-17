@@ -4652,8 +4652,8 @@ fn question_insert_adds_two_hidden_feedback_layers_and_undoes() {
         .as_deref()
         .expect("incorrect layer");
     for (id, name, text) in [
-        (correct, "Correct", "Correct!"),
-        (incorrect, "Incorrect", "Not quite."),
+        (correct, "Correct", "That's the right answer."),
+        (incorrect, "Incorrect", "That isn't the right answer."),
     ] {
         let layer = slide.layer(id).expect("feedback layer");
         assert_eq!(layer.name, name);
@@ -4705,7 +4705,7 @@ fn question_add_feedback_layers_sets_both_targets_and_undoes() {
         layer
             .objects
             .iter()
-            .any(|o| matches!(&o.kind, ObjectKind::Text { text, .. } if text == "Not quite."))
+            .any(|o| matches!(&o.kind, ObjectKind::Text { text, .. } if text == "That isn't the right answer."))
     }));
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(s.course, before);
@@ -4748,7 +4748,7 @@ fn question_add_try_again_layer_creates_layer_button_and_undoes() {
     let btn = layer
         .objects
         .iter()
-        .find(|o| matches!(&o.kind, ObjectKind::Button { label, .. } if label == "Try Again"))
+        .find(|o| matches!(&o.kind, ObjectKind::Button { label, .. } if label == "Try again"))
         .expect("Try Again button");
     assert!(layer.triggers.iter().any(|t| {
         t.when
@@ -6572,7 +6572,10 @@ fn question_delete_keeps_a_feedback_layer_the_author_changed() {
     let (layer, object) = {
         let slide = s.course.slide("slide1").expect("slide");
         let layer = slide.layers.first().expect("layer");
-        (layer.id.clone(), layer.objects[0].id.clone())
+        (
+            layer.id.clone(),
+            layer.dialog_description.clone().expect("body"),
+        )
     };
     ok(
         &mut s,

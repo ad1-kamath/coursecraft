@@ -9190,6 +9190,74 @@ fn survey_answers_add_nothing_to_the_score() {
 
 // ---------------------------------------------------------------- question banks and the random draw
 
+#[test]
+fn m100_s15d_continue_advances_and_hides_on_last_slide_try_again_only_hides() {
+    use coursecraft_course::{QuestionKind, scaffold};
+    let make = |course: &Course, id: &str, attempts| {
+        let mut slide = scaffold::question_slide(
+            &course.theme,
+            course.slide_size,
+            id.into(),
+            QuestionKind::MultipleChoice,
+            "Question".into(),
+            &|q| q.attempts = attempts,
+        )
+        .unwrap();
+        scaffold::add_try_again_layer(&mut slide, &course.theme, course.slide_size);
+        slide
+    };
+    let answer = |p: &mut Player<'_>, choice: &str, expected: &str| {
+        p.handle(&Input::SelectChoice {
+            choice: choice.into(),
+        });
+        p.handle(&Input::Click {
+            object: "button1".into(),
+        });
+        let layer = p.active_dialog_layer().unwrap();
+        assert_eq!(layer.name, expected);
+        assert!(layer.prevent_base_clicks && layer.pause_base_timeline);
+        let button = layer.objects[4].id.clone();
+        p.handle(&Input::Click {
+            object: "button1".into(),
+        });
+        assert_eq!(p.active_dialog_layer().unwrap().name, expected);
+        p.handle(&Input::Click { object: button });
+        assert!(p.state().visible_layers.is_empty());
+    };
+    for hidden in [false, true] {
+        let mut c = nav_course(serde_json::json!({"next_requires":{"kind":"timeline_ends"}}));
+        c.scenes[0].slides = vec![make(&c, "s1", 1), make(&c, "s2", 2)];
+        if hidden {
+            c.scenes[0].slides[0].player = Some(coursecraft_course::SlidePlayerOverrides {
+                show_bar: Some(false),
+                ..Default::default()
+            });
+        }
+        let mut p = Player::new(&c).unwrap();
+        p.handle(&Input::Start);
+        assert!(!p.can_next());
+        if hidden {
+            answer(&mut p, "a", "Correct")
+        } else {
+            answer(&mut p, "b", "Incorrect")
+        }
+        assert_eq!(p.current_slide().unwrap().id, "s2");
+        answer(&mut p, "b", "Try Again");
+        assert_eq!(p.current_slide().unwrap().id, "s2");
+        answer(&mut p, "a", "Correct");
+        assert_eq!(p.current_slide().unwrap().id, "s2");
+    }
+    let mut c = course_with_draw(1, 1, "s-draw");
+    c.banks[0].slides[0] = make(&c, "bq1", 1);
+    let mut p = Player::new(&c).unwrap();
+    p.handle(&Input::Start);
+    p.handle(&Input::Jump {
+        slide: "s-draw".into(),
+    });
+    answer(&mut p, "a", "Correct");
+    assert_eq!(p.current_slide().unwrap().id, "s-results");
+}
+
 fn bank_question_slide(id: &str) -> Slide {
     let mut slide = course().slide("s-quiz").expect("quiz slide").clone();
     slide.id = id.to_owned();

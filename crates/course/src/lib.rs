@@ -37,6 +37,7 @@ mod player_settings;
 pub mod question_layout;
 pub mod recolor;
 pub mod scaffold;
+pub use scaffold::feedback_body_object_id;
 mod shapes;
 pub mod strings;
 mod symbol_table;

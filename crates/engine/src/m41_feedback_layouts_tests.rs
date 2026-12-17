@@ -27,6 +27,7 @@ fn text_of(layer: &coursecraft_course::Layer) -> String {
     layer
         .objects
         .iter()
+        .filter(|o| Some(&o.id) == layer.dialog_description.as_ref())
         .find_map(|o| match &o.kind {
             ObjectKind::Text { text, .. } => Some(text.clone()),
             _ => None,
@@ -40,7 +41,11 @@ fn customise_correct(s: &mut Session, text: &str) {
     let object = s
         .course
         .feedback_layout(FeedbackKind::Correct)
-        .and_then(|l| l.objects.first())
+        .and_then(|l| {
+            l.objects
+                .iter()
+                .find(|o| Some(&o.id) == l.dialog_description.as_ref())
+        })
         .map(|o| o.id.clone())
         .expect("a correct layout object");
     ok(
@@ -48,6 +53,133 @@ fn customise_correct(s: &mut Session, text: &str) {
         "text.set",
         json!({ "slide": FEEDBACK_LAYOUTS_ID, "layer": "correct", "object": object, "text": text }),
     );
+}
+
+#[test]
+fn m100_s15d_feedback_layouts_init_apply_by_choice_and_old_course_unchanged() {
+    let mut s = with_question();
+    let slide = s.course.slide_mut("slide1").unwrap();
+    slide.layers.clear();
+    let q = slide.question.as_mut().unwrap();
+    q.correct_layer = None;
+    q.incorrect_layer = None;
+    ok(
+        &mut s,
+        "question.set_feedback_mode",
+        json!({"slide":"slide1","mode":"by_choice"}),
+    );
+    let slide = s.course.slide_mut("slide1").unwrap();
+    assert_eq!(slide.layers.len(), 2);
+    assert!(
+        slide
+            .layers
+            .iter()
+            .all(|l| l.is_dialog() && l.objects.len() == 5)
+    );
+    // Recreate a saved question with a separate one-message layer for choice A.
+    for layer in &mut slide.layers {
+        layer.presentation = coursecraft_course::LayerPresentation::Standard;
+        layer.pause_base_timeline = false;
+        layer.prevent_base_clicks = false;
+        layer
+            .objects
+            .retain(|o| Some(&o.id) == layer.dialog_description.as_ref());
+        if let ObjectKind::Text { text, .. } = &mut layer.objects[0].kind {
+            *text = if layer.name == "Correct" {
+                "Correct!"
+            } else {
+                "Not quite."
+            }
+            .into();
+        }
+        layer.dialog_label = None;
+        layer.dialog_description = None;
+        layer.triggers.clear();
+    }
+    let mut extra = slide.layers[0].clone();
+    extra.id = "choice_a".into();
+    extra.name = "Choice A".into();
+    extra.objects[0].id = "old_message".into();
+    slide.question.as_mut().unwrap().choices[0].feedback_layer = Some(extra.id.clone());
+    slide.layers.push(extra);
+    let saved = s.course.clone();
+    s.course = Course::from_json(&saved.to_json().unwrap()).unwrap();
+    assert_eq!(s.course, saved);
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    assert!(
+        s.course
+            .feedback_layouts
+            .as_ref()
+            .unwrap()
+            .layers
+            .iter()
+            .all(|l| l.is_dialog() && l.objects.len() == 5)
+    );
+    assert_eq!(s.course.slide("slide1"), saved.slide("slide1"));
+    let before = s.course.clone();
+    let applied = ok(&mut s, "feedback_layouts.apply", json!({"kind":"correct"}));
+    assert_eq!(applied["changed"], 2);
+    assert!(s.course.first_error().is_none());
+    let slide = s.course.slide("slide1").unwrap();
+    for layer in [&slide.layers[0], &slide.layers[2]] {
+        assert!(layer.is_dialog());
+        assert_eq!(layer.triggers.len(), 2);
+        assert_eq!(text_of(layer), "That's the right answer.");
+    }
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+    ok(&mut s, "edit.redo", json!({}));
+    ok(&mut s, "question.delete", json!({"slide":"slide1"}));
+    let layers = &s.course.slide("slide1").unwrap().layers;
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].name, "Choice A");
+}
+
+#[test]
+fn m100_s15d_form_view_and_csv_edit_body_not_heading() {
+    let mut s = Session::blank("Question");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({"slide":"slide1","correct_feedback":"Draft body"}),
+    );
+    let csv = "type,question,correct,choice1,choice2,feedback_correct\nmultiple_choice,Capital?,1,Paris,Rome,CSV body\n";
+    let r = ok(&mut s, "bank.import_csv", json!({"csv":csv}));
+    for (slide, body) in [
+        (s.course.slide("slide1").unwrap(), "Draft body"),
+        (
+            s.course
+                .bank_slide(r["slides"][0].as_str().unwrap())
+                .unwrap(),
+            "CSV body",
+        ),
+    ] {
+        let layer = slide
+            .layer(
+                slide
+                    .question
+                    .as_ref()
+                    .unwrap()
+                    .correct_layer
+                    .as_deref()
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(text_of(layer), body);
+        assert!(
+            layer
+                .objects
+                .iter()
+                .any(|o| Some(&o.id) == layer.dialog_label.as_ref()
+                    && matches!(&o.kind,ObjectKind::Text{text,..} if text=="Correct!"))
+        );
+    }
+    let strings = coursecraft_course::course_strings(&s.course);
+    let xliff = coursecraft_format::xliff::export_xliff(&s.course, "fr").unwrap();
+    for value in ["Correct!", "Draft body", "Continue", "CSV body"] {
+        assert!(strings.iter().any(|item| item.text == value), "{value}");
+        assert!(xliff.contains(value), "{value}");
+    }
 }
 
 #[test]
@@ -94,7 +226,7 @@ fn generation_without_layouts_is_the_built_in_default() {
     let s = with_question();
     let slide = s.course.slide("slide1").unwrap();
     let correct = slide.layers.iter().find(|l| l.name == "Correct").unwrap();
-    assert_eq!(text_of(correct), "Correct!");
+    assert_eq!(text_of(correct), "That's the right answer.");
     assert_eq!(correct.id, "Correct1");
 }
 
@@ -121,7 +253,7 @@ fn new_questions_copy_the_layout_with_fresh_ids() {
     assert_eq!(q.correct_layer.as_deref(), Some(correct.id.as_str()));
     // The other kind keeps the default design.
     let incorrect = slide.layers.iter().find(|l| l.name == "Incorrect").unwrap();
-    assert_eq!(text_of(incorrect), "Not quite.");
+    assert_eq!(text_of(incorrect), "That isn't the right answer.");
     assert!(s.course.first_error().is_none());
 }
 
@@ -176,7 +308,7 @@ fn editing_or_deleting_a_layout_leaves_existing_slides_alone() {
         .rev()
         .find(|l| l.name == "Incorrect")
         .unwrap();
-    assert_eq!(text_of(inc), "Not quite.");
+    assert_eq!(text_of(inc), "That isn't the right answer.");
 }
 
 #[test]
@@ -190,7 +322,7 @@ fn reset_restores_one_kind_and_recreates_a_deleted_one() {
     );
     assert_eq!(
         text_of(s.course.feedback_layout(FeedbackKind::Correct).unwrap()),
-        "Correct!"
+        "That's the right answer."
     );
     ok(
         &mut s,
@@ -490,7 +622,15 @@ fn apply_drops_copied_triggers_whose_cross_layer_cue_is_missing() {
     );
     let slide = s.course.slide("slide1").unwrap();
     let correct = slide.layers.iter().find(|l| l.name == "Correct").unwrap();
-    assert!(correct.triggers.is_empty(), "{:?}", correct.triggers);
+    assert!(
+        correct.triggers.len() == 2
+            && correct
+                .triggers
+                .iter()
+                .all(|t| matches!(t.when, coursecraft_course::Event::Click { .. })),
+        "{:?}",
+        correct.triggers
+    );
 }
 
 fn plain_group_ids(slide: &coursecraft_course::Slide) -> Vec<String> {

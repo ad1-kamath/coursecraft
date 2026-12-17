@@ -123,6 +123,37 @@ fn dialog_button_course() -> Course {
 }
 
 #[test]
+fn m100_s15d_retry_returns_keyboard_focus_to_submit() {
+    let mut c = course(json!([]));
+    let mut slide = coursecraft_course::scaffold::question_slide(
+        &c.theme,
+        c.slide_size,
+        "quiz".into(),
+        coursecraft_course::QuestionKind::MultipleChoice,
+        "Question".into(),
+        &|q| q.attempts = 2,
+    )
+    .unwrap();
+    coursecraft_course::scaffold::add_try_again_layer(&mut slide, &c.theme, c.slide_size);
+    c.scenes[0].slides.push(slide);
+    let mut p = started(&c);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    p.handle(&Input::SelectChoice { choice: "b".into() });
+    let submit = FocusTarget::Object("button1".into());
+    focus_on(&ctx, &mut focus, &p, submit.clone());
+    p.handle(&Input::Click {
+        object: "button1".into(),
+    });
+    let _ = focus_update(&ctx, &mut focus, &p, Vec::new());
+    let retry = p.active_dialog_layer().unwrap().objects[4].id.clone();
+    assert_eq!(focus.focused(), Some(&FocusTarget::Object(retry.clone())));
+    p.handle(&Input::Click { object: retry });
+    let _ = focus_update(&ctx, &mut focus, &p, Vec::new());
+    assert_eq!(focus.focused(), Some(&submit));
+}
+
+#[test]
 fn m97_t1_focus_moves_into_dialog_traps_tab_and_returns_on_close() {
     let course = dialog_button_course();
     let mut player = started(&course);

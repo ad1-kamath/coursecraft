@@ -19,7 +19,7 @@ use super::{all_group_ids, keep_valid, master_link_ids, remove_dangling_triggers
 use crate::{EngineError, Result, Session};
 
 /// The built-in default layers, one per kind, with the layouts slide's fixed layer ids.
-fn default_layers(course: &Course) -> Result<Vec<(FeedbackKind, Layer)>> {
+pub(super) fn default_layers(course: &Course) -> Result<Vec<(FeedbackKind, Layer)>> {
     let mut scratch = question_slide(
         &course.theme,
         course.slide_size,
@@ -207,29 +207,51 @@ fn rebuilt_layers(
     slide: &Slide,
     link_ids: &BTreeSet<String>,
     kinds: &[FeedbackKind],
+    include_choices: bool,
 ) -> Vec<(FeedbackKind, Layer)> {
     let mut taken = link_ids.clone();
+    let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for &kind in kinds {
         let Some(layout) = course.feedback_layout(kind) else {
             continue;
         };
-        let Some(dest_id) = Course::feedback_layer_id(slide, kind) else {
-            continue;
-        };
-        if !slide.layers.iter().any(|layer| layer.id == dest_id) {
-            continue;
+        let choices = slide
+            .question
+            .iter()
+            .filter(|q| {
+                include_choices
+                    && q.feedback_mode() == coursecraft_course::FeedbackMode::ByChoice
+                    && kind != FeedbackKind::TryAgain
+            })
+            .flat_map(|q| {
+                q.choices.iter().filter_map(move |choice| {
+                    let id = choice.feedback_layer.as_deref()?;
+                    (choice.correct == (kind == FeedbackKind::Correct)
+                        && Some(id) != q.correct_layer.as_deref()
+                        && Some(id) != q.incorrect_layer.as_deref())
+                    .then_some(id)
+                })
+            });
+        for dest_id in Course::feedback_layer_id(slide, kind)
+            .into_iter()
+            .chain(choices)
+            .filter(|id| seen.insert(*id))
+        {
+            if !slide.layers.iter().any(|layer| layer.id == dest_id) {
+                continue;
+            }
+            let layer = copy_layout(course, slide, dest_id, layout, &taken);
+            taken.extend(
+                layer
+                    .objects
+                    .iter()
+                    .map(|o| o.id.clone())
+                    .chain(layer.groups.iter().map(|g| g.id.clone()))
+                    .chain(layer.objects.iter().filter_map(|o| o.group.clone())),
+            );
+            out.push((kind, layer));
         }
-        let layer = copy_layout(course, slide, dest_id, layout, &taken);
-        taken.extend(
-            layer
-                .objects
-                .iter()
-                .map(|o| o.id.clone())
-                .chain(layer.groups.iter().map(|g| g.id.clone()))
-                .chain(layer.objects.iter().filter_map(|o| o.group.clone())),
-        );
-        out.push((kind, layer));
     }
     out
 }
@@ -256,7 +278,13 @@ pub(super) fn fill_generated(s: &mut Session, sid: &str, kinds: &[FeedbackKind])
             .course
             .slide(sid)
             .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
-        rebuilt_layers(&s.course, slide, &master_link_ids(&s.course, sid), kinds)
+        rebuilt_layers(
+            &s.course,
+            slide,
+            &master_link_ids(&s.course, sid),
+            kinds,
+            false,
+        )
     };
     let slide = slide_mut(s, sid)?;
     for (_, layer) in rebuilt {
@@ -270,18 +298,15 @@ pub(super) fn fill_detached(course: &Course, slide: &mut Slide, kinds: &[Feedbac
     if course.feedback_layouts.is_none() {
         return;
     }
-    let rebuilt = rebuilt_layers(course, slide, &BTreeSet::new(), kinds);
+    let rebuilt = rebuilt_layers(course, slide, &BTreeSet::new(), kinds, false);
     for (_, layer) in rebuilt {
         replace_layer(slide, layer);
     }
 }
 
 /// Whether `layer` has the same design as `layout`, ignoring ids: same settings and the same
-/// objects. Layers with triggers are never counted as the same.
-pub(super) fn same_design(layer: &Layer, layout: &Layer) -> bool {
-    if !layer.triggers.is_empty() || !layout.triggers.is_empty() {
-        return false;
-    }
+/// objects and triggers after remapping local references.
+pub(super) fn same_design(course: &Course, layer: &Layer, layout: &Layer) -> bool {
     let blank = |layer: &Layer| {
         let mut copy = layer.clone();
         copy.id = String::new();
@@ -297,10 +322,24 @@ pub(super) fn same_design(layer: &Layer, layout: &Layer) -> bool {
         copy.dialog_description = copy
             .dialog_description
             .and_then(|id| id_map.get(&id).cloned());
+        let layers = BTreeMap::from([(layer.id.clone(), String::new())]);
+        for trigger in &mut copy.triggers {
+            if !remap_trigger(
+                trigger,
+                &id_map,
+                &layers,
+                course,
+                None,
+                Some(&layer.id),
+                true,
+            ) {
+                return None;
+            }
+        }
         copy.groups.clear();
-        copy
+        Some(copy)
     };
-    blank(layer) == blank(layout)
+    blank(layer).is_some_and(|design| Some(design) == blank(layout))
 }
 
 pub(super) fn feedback_layouts_init(s: &mut Session, _p: &Json) -> Result<Json> {
@@ -373,8 +412,13 @@ pub(super) fn feedback_layouts_apply(s: &mut Session, p: &Json) -> Result<Json> 
             let Some(slide) = s.course.play_slide(&sid) else {
                 continue;
             };
-            let rebuilt =
-                rebuilt_layers(&s.course, slide, &master_link_ids(&s.course, &sid), &[kind]);
+            let rebuilt = rebuilt_layers(
+                &s.course,
+                slide,
+                &master_link_ids(&s.course, &sid),
+                &[kind],
+                true,
+            );
             // What the replacement removes: the replaced layers' objects,
             // groups, timers and cue points that the copy does not bring
             // back under the same id. Other triggers (and drag targets) on
@@ -498,7 +542,7 @@ pub fn apply_count(course: &Course, kind: FeedbackKind) -> usize {
         .filter(|slide| slide.question.is_some())
         .map(|slide| {
             let link = master_link_ids(course, &slide.id);
-            rebuilt_layers(course, slide, &link, &[kind])
+            rebuilt_layers(course, slide, &link, &[kind], true)
                 .into_iter()
                 .filter(|(_, layer)| slide.layers.iter().any(|l| l.id == layer.id && l != layer))
                 .count()

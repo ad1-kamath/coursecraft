@@ -1215,7 +1215,13 @@ mod m43_s9_ai_assess_tests {
         assert!(!q1.choices[1].correct);
         // Custom feedback was applied to the feedback layers' text objects.
         let ok_layer = quiz_scene.slides[0].layer("Correct1").expect("Correct1");
-        match &ok_layer.objects[0].kind {
+        match &ok_layer
+            .objects
+            .iter()
+            .find(|o| Some(&o.id) == ok_layer.dialog_description.as_ref())
+            .expect("feedback body")
+            .kind
+        {
             ObjectKind::Text { text, .. } => {
                 assert_eq!(text, "Spot on — isolation comes first.");
             }
@@ -1583,12 +1589,24 @@ mod m43_s9_ai_assess_tests {
 
         let slide = &h.editor.session.course.scenes[0].slides[1];
         let correct = slide.layer("Correct1").expect("Correct1");
-        match &correct.objects[0].kind {
+        match &correct
+            .objects
+            .iter()
+            .find(|o| Some(&o.id) == correct.dialog_description.as_ref())
+            .expect("feedback body")
+            .kind
+        {
             ObjectKind::Text { text, .. } => assert_eq!(text, "Drafted right"),
             other => panic!("expected Text, got {other:?}"),
         }
         let incorrect = slide.layer("Incorrect1").expect("Incorrect1");
-        match &incorrect.objects[0].kind {
+        match &incorrect
+            .objects
+            .iter()
+            .find(|o| Some(&o.id) == incorrect.dialog_description.as_ref())
+            .expect("feedback body")
+            .kind
+        {
             ObjectKind::Text { text, .. } => assert_eq!(text, "Drafted wrong"),
             other => panic!("expected Text, got {other:?}"),
         }
@@ -1627,14 +1645,26 @@ mod m43_s9_ai_assess_tests {
 
         let quiz_scene = h.editor.session.course.scenes.last().expect("quiz scene");
         let correct = quiz_scene.slides[0].layer("Correct1").expect("Correct1");
-        match &correct.objects[0].kind {
+        match &correct
+            .objects
+            .iter()
+            .find(|o| Some(&o.id) == correct.dialog_description.as_ref())
+            .expect("feedback body")
+            .kind
+        {
             ObjectKind::Text { text, .. } => assert_eq!(text, "Quiz right"),
             other => panic!("expected Text, got {other:?}"),
         }
         let incorrect = quiz_scene.slides[0]
             .layer("Incorrect1")
             .expect("Incorrect1");
-        match &incorrect.objects[0].kind {
+        match &incorrect
+            .objects
+            .iter()
+            .find(|o| Some(&o.id) == incorrect.dialog_description.as_ref())
+            .expect("feedback body")
+            .kind
+        {
             ObjectKind::Text { text, .. } => assert_eq!(text, "Quiz wrong"),
             other => panic!("expected Text, got {other:?}"),
         }

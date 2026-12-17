@@ -3,20 +3,18 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{
-    Action, Autofit, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion,
-    HotspotShape, Layer, LayerPresentation, MatchPair, NumericAnswer, NumericCondition, Object,
-    ObjectKind, Question, QuestionKind, Rect, RevisitMode, SeekMode, Size, Slide, Theme, Timing,
-    Trigger, Value,
+    Action, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion, HotspotShape,
+    Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question, QuestionKind,
+    Rect, Size, Slide, Theme, Timing, Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
-use super::{bad, fresh_id, keep_valid, opt, req, results_button, slide_mut, text};
+use super::{bad, fresh_id, keep_valid, opt, req, slide_mut, text};
 use crate::{EngineError, Result, Session};
 
-use coursecraft_course::scaffold::feedback_text_frame;
 pub(super) use coursecraft_course::scaffold::{
-    add_feedback_layers, add_submit_button, default_multiple_choice_question, drag_excluded,
-    ensure_question_support,
+    add_feedback_layers, add_submit_button, add_try_again_layer, default_multiple_choice_question,
+    drag_excluded, ensure_question_support,
 };
 
 /// Switch a question to `kind`; the builder's message becomes an invalid-input error.
@@ -124,108 +122,6 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
         disabled: false,
     });
     id
-}
-
-/// Add a hidden Try Again layer with a message and a "Try Again" button wired
-/// to hide the layer, and point the question's `try_again_layer` at it.
-pub(super) fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
-    let text_frame = feedback_text_frame(slide_size, slide.question.as_ref());
-    let button_w = 160.0_f32.min(text_frame.w.max(80.0));
-    let button_h = 44.0;
-    let slide_h = slide_size.h.max(1) as f32;
-    let button_y = (text_frame.y + text_frame.h + 12.0).min((slide_h - button_h - 16.0).max(0.0));
-    let button_frame = Rect {
-        x: text_frame.x,
-        y: button_y,
-        w: button_w,
-        h: button_h,
-    };
-    let layer_id = fresh_id("try_again", slide.local_ids());
-    let text_id = fresh_id("try_again_text", slide.local_ids());
-    let button_id = fresh_id("try_again_button", slide.local_ids());
-    let objects = vec![
-        Object {
-            former_group: None,
-            button_set: None,
-            id: text_id,
-            name: "Try Again feedback".to_owned(),
-            kind: ObjectKind::Text {
-                text: "Not quite — give it another try.".to_owned(),
-                style: coursecraft_course::TextStyle {
-                    size: 28.0,
-                    bold: true,
-                    color: theme.text.clone(),
-                    ..coursecraft_course::TextStyle::default()
-                },
-                runs: Vec::new(),
-                paragraphs: Vec::new(),
-                autofit: Autofit::None,
-                text_style: None,
-                outline: None,
-                point_text: false,
-            },
-            frame: text_frame,
-            timing: Timing::default(),
-            states: Vec::new(),
-            initial_state: "normal".into(),
-            state_transition_ms: 0,
-            entrance: None,
-            exit: None,
-            motion_paths: Vec::new(),
-            emphasis: Vec::new(),
-            focus_order: None,
-            decorative: false,
-            description: None,
-            group: None,
-            panel: None,
-            rotation: 0.0,
-            flip_h: false,
-            flip_v: false,
-            opacity: 1.0,
-            shadow: None,
-            glow: None,
-            drag: None,
-            locked: false,
-            editor_hidden: false,
-            placeholder: None,
-        },
-        results_button(
-            button_id.clone(),
-            "Try Again",
-            theme.accent.clone(),
-            button_frame,
-        ),
-    ];
-    let triggers = vec![Trigger {
-        when: Event::Click { object: button_id },
-        action: Action::HideLayer { layer: None },
-        condition: None,
-        disabled: false,
-    }];
-    slide.layers.push(Layer {
-        id: layer_id.clone(),
-        name: "Try Again".to_owned(),
-        duration_ms: 5000,
-        objects,
-        triggers,
-        hide_other_layers: true,
-        pause_base_timeline: false,
-        prevent_base_clicks: true,
-        hide_base_objects: false,
-        hidden_base_objects: Vec::new(),
-        hide_when_timeline_ends: false,
-        allow_seek: SeekMode::Auto,
-        revisit: RevisitMode::Auto,
-        cue_points: Vec::new(),
-        groups: Vec::new(),
-        presentation: LayerPresentation::Standard,
-        dialog_label: None,
-        dialog_description: None,
-    });
-    if let Some(question) = slide.question.as_mut() {
-        question.try_again_layer = Some(layer_id.clone());
-    }
-    layer_id
 }
 
 pub(super) fn question_add_feedback_layers(s: &mut Session, p: &Json) -> Result<Json> {
@@ -392,24 +288,20 @@ pub(super) fn freeform_default_condition(course: &Course) -> Condition {
     }
 }
 
-/// Put `text` in the first text object of `layer`, when the layer has one.
-fn set_layer_feedback_text(slide: &mut Slide, layer: Option<&str>, text: &str) {
-    let Some(layer) = layer else { return };
-    let Some(object) = slide
-        .layers
-        .iter_mut()
-        .find(|l| l.id == layer)
-        .and_then(|l| {
-            l.objects
-                .iter_mut()
-                .find(|o| matches!(o.kind, ObjectKind::Text { .. }))
-        })
-    else {
+/// Put `text` in the feedback body of `layer`, when the layer has one.
+pub(super) fn set_layer_feedback_text(slide: &mut Slide, layer: Option<&str>, text: &str) {
+    let Some(layer) = layer.and_then(|id| slide.layers.iter_mut().find(|l| l.id == id)) else {
         return;
     };
-    if let ObjectKind::Text {
-        text: shown, runs, ..
-    } = &mut object.kind
+    let Some(id) = coursecraft_course::feedback_body_object_id(layer).map(str::to_owned) else {
+        return;
+    };
+    if let Some(Object {
+        kind: ObjectKind::Text {
+            text: shown, runs, ..
+        },
+        ..
+    }) = layer.objects.iter_mut().find(|o| o.id == id)
     {
         *shown = text.to_owned();
         runs.clear();
@@ -1730,10 +1622,15 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.delete";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
-    let layouts = [
-        s.course.feedback_layout(FeedbackKind::Correct).cloned(),
-        s.course.feedback_layout(FeedbackKind::Incorrect).cloned(),
-    ];
+    let defaults = super::feedback_layouts::default_layers(&s.course)?;
+    let untouched: BTreeSet<_> = s
+        .course
+        .play_slide(&sid)
+        .into_iter()
+        .flat_map(|slide| &slide.layers)
+        .filter(|layer| is_untouched_feedback_layer(&s.course, layer, &defaults))
+        .map(|layer| layer.id.clone())
+        .collect();
     let has_title_ph = s
         .course
         .slide(&sid)
@@ -1805,7 +1702,7 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
     let unused_feedback: Vec<String> = slide
         .layers
         .iter()
-        .filter(|layer| is_untouched_feedback_layer(layer, &layouts))
+        .filter(|layer| untouched.contains(&layer.id))
         .map(|layer| layer.id.clone())
         .filter(|id| {
             !slide
@@ -1833,19 +1730,31 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
-/// A `Correct` or `Incorrect` layer still exactly as `add_feedback_layers` made it.
-///
-/// Also a layer made from the course's feedback layout and not changed since (`layouts` holds
-/// the Correct and Incorrect layout layers, when the course has them).
-fn is_untouched_feedback_layer(layer: &Layer, layouts: &[Option<Layer>; 2]) -> bool {
-    let (expected, layout) = match layer.name.as_str() {
-        "Correct" => ("Correct!", layouts[0].as_ref()),
-        "Incorrect" => ("Not quite.", layouts[1].as_ref()),
-        _ => return false,
+/// Recognise built-in cards, copied layouts and the original single-message layers.
+fn is_untouched_feedback_layer(
+    course: &Course,
+    layer: &Layer,
+    defaults: &[(FeedbackKind, Layer)],
+) -> bool {
+    let Some((kind, default)) = defaults
+        .iter()
+        .find(|(kind, _)| kind.generated_name() == layer.name)
+    else {
+        return false;
     };
-    if layout.is_some_and(|layout| super::feedback_layouts::same_design(layer, layout)) {
+    if course
+        .feedback_layout(*kind)
+        .into_iter()
+        .chain([default])
+        .any(|layout| super::feedback_layouts::same_design(course, layer, layout))
+    {
         return true;
     }
+    let expected = match kind {
+        FeedbackKind::Correct => "Correct!",
+        FeedbackKind::Incorrect => "Not quite.",
+        FeedbackKind::TryAgain => return false,
+    };
     layer.triggers.is_empty()
         && matches!(
             layer.objects.as_slice(),

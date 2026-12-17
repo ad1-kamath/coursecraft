@@ -282,6 +282,26 @@ fn results_slide_menu_action_inserts_a_results_slide() {
 }
 
 #[test]
+fn m100_s15d_form_view_and_csv_edit_body_not_heading() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    let field = h.editor.ui.question_form.feedback_text_rects[1].center();
+    let away = h.editor.ui.question_form.prompt_rect.unwrap().center();
+    h.set_multiline_field(field, "Read the second paragraph.", away);
+    let id = question(&h).incorrect_layer.unwrap();
+    assert_eq!(layer_text(&h, &id), "Read the second paragraph.");
+    let layer = h
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .unwrap()
+        .layer(&id)
+        .unwrap();
+    assert!(layer.objects.iter().any(|o|Some(&o.id)==layer.dialog_label.as_ref() && matches!(&o.kind,coursecraft_course::ObjectKind::Text{text,..} if text=="Not quite")));
+}
+
+#[test]
 fn feedback_text_and_go_to_edit_the_layer_through_commands() {
     let mut h = harness("multiple_choice");
     open_form(&mut h);
@@ -289,15 +309,7 @@ fn feedback_text_and_go_to_edit_the_layer_through_commands() {
     let field = h.editor.ui.question_form.feedback_text_rects[0].center();
     let away = h.editor.ui.question_form.prompt_rect.unwrap().center();
     one_undo_step(&mut h, |h| h.set_multiline_field(field, "Well done", away));
-    let text = |h: &TestHarness| -> String {
-        let slide = h.editor.session.course.slide("slide1").unwrap();
-        let layer = slide.layers.iter().find(|l| l.id == correct).unwrap();
-        match &layer.objects[0].kind {
-            coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
-            _ => panic!("text object"),
-        }
-    };
-    assert_eq!(text(&h), "Well done");
+    assert_eq!(layer_text(&h, &correct), "Well done");
 
     // Go to: Next slide adds a jump after the layer; Stay on slide takes it away.
     let goto = h.find_text("Stay on slide").expect("go to combo");
@@ -309,9 +321,9 @@ fn feedback_text_and_go_to_edit_the_layer_through_commands() {
     h.idle_frame();
     let slide = h.editor.session.course.slide("slide1").unwrap();
     let layer = slide.layers.iter().find(|l| l.id == correct).unwrap();
-    assert_eq!(layer.triggers.len(), 1);
+    assert_eq!(layer.triggers.len(), 3);
     assert_eq!(
-        layer.triggers[0].action,
+        layer.triggers[2].action,
         coursecraft_course::Action::JumpToSlide {
             target: coursecraft_course::SlideTarget::Next
         }
@@ -333,14 +345,21 @@ fn feedback_text_and_go_to_edit_the_layer_through_commands() {
             .find(|l| l.id == correct)
             .unwrap()
             .triggers
-            .is_empty()
+            .len()
+            == 2
     );
 }
 
 fn layer_text(h: &TestHarness, layer_id: &str) -> String {
     let slide = h.editor.session.course.slide("slide1").unwrap();
     let layer = slide.layers.iter().find(|l| l.id == layer_id).unwrap();
-    match &layer.objects[0].kind {
+    match &layer
+        .objects
+        .iter()
+        .find(|o| Some(&o.id) == layer.dialog_description.as_ref())
+        .expect("body")
+        .kind
+    {
         coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
         _ => panic!("text object"),
     }
@@ -449,28 +468,29 @@ fn go_to_ignores_a_button_click_jump_and_a_disabled_jump_on_the_layer() {
         .find(|l| l.id == correct)
         .unwrap()
         .clone();
+    let added = &layer.triggers[2..];
     // The button's click trigger is untouched (index 0); a new timeline-ends
     // trigger (index 3) carries the Go to; the disabled and conditional ones
     // stay as they were.
-    assert_eq!(layer.triggers.len(), 4);
+    assert_eq!(added.len(), 4);
     assert!(matches!(
-        &layer.triggers[0].when,
+        &added[0].when,
         coursecraft_course::Event::Click { object } if *object == button
     ));
     assert_eq!(
-        layer.triggers[0].action,
+        added[0].action,
         coursecraft_course::Action::JumpToSlide {
             target: coursecraft_course::SlideTarget::Next
         }
     );
-    assert!(layer.triggers[1].disabled);
-    assert!(layer.triggers[2].condition.is_some());
+    assert!(added[1].disabled);
+    assert!(added[2].condition.is_some());
     assert!(matches!(
-        &layer.triggers[3].when,
+        &added[3].when,
         coursecraft_course::Event::TimelineEnds { layer: Some(id) } if *id == correct
     ));
     assert_eq!(
-        layer.triggers[3].action,
+        added[3].action,
         coursecraft_course::Action::JumpToSlide {
             target: coursecraft_course::SlideTarget::Next
         }
@@ -495,13 +515,14 @@ fn go_to_ignores_a_button_click_jump_and_a_disabled_jump_on_the_layer() {
         .find(|l| l.id == correct)
         .unwrap()
         .clone();
-    assert_eq!(layer.triggers.len(), 3, "only the Go to was removed");
+    let added = &layer.triggers[2..];
+    assert_eq!(added.len(), 3, "only the Go to was removed");
     assert!(matches!(
-        &layer.triggers[0].when,
+        &added[0].when,
         coursecraft_course::Event::Click { object } if *object == button
     ));
-    assert!(layer.triggers[1].disabled);
-    assert!(layer.triggers[2].condition.is_some());
+    assert!(added[1].disabled);
+    assert!(added[2].condition.is_some());
 }
 
 #[test]

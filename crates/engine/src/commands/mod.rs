@@ -39,7 +39,7 @@ pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_pl
 mod spotlight;
 use slide::{
     bank_create, clamp_frame, fresh_id_in, kind_prefix, new_bank_slide_with_id, next_fresh_id,
-    remap_object_glue, remap_object_glues, remap_trigger, results_button,
+    remap_object_glue, remap_object_glues, remap_trigger,
 };
 mod styles;
 mod table;

@@ -10,7 +10,10 @@ use crate::{
 
 /// The first `prefix<N>` not in `taken`.
 fn fresh_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: std::collections::BTreeSet<&str> = taken.collect();
+    fresh_id_in(prefix, &taken.collect())
+}
+
+fn fresh_id_in(prefix: &str, taken: &std::collections::BTreeSet<&str>) -> String {
     (1u64..)
         .map(|n| format!("{prefix}{n}"))
         .find(|id| !taken.contains(id.as_str()))
@@ -480,69 +483,378 @@ pub fn feedback_text_frame(slide_size: Size, question: Option<&Question>) -> Rec
     }
 }
 
-/// One hidden feedback layer named `name` holding `text`, pushed on `slide`.
-fn make_feedback_layer(
+struct CardLayout {
+    panel: Rect,
+    icon: Rect,
+    heading: Rect,
+    body: Rect,
+    button: Rect,
+}
+
+fn feedback_card_layout(size: Size) -> CardLayout {
+    let sw = (size.w as f32).max(120.0);
+    let sh = (size.h as f32).max(120.0);
+    let margin = (sw.min(sh) * 0.06).clamp(12.0, 48.0);
+    let w = (sw - 2.0 * margin).clamp((sw - 16.0).min(240.0), 560.0);
+    let h = (sh - 2.0 * margin).clamp((sh - 16.0).min(200.0), 320.0);
+    let x = (sw - w) * 0.5;
+    let y = (sh - h) * 0.5;
+    let pad = (w * 0.06).clamp(16.0, 32.0);
+    let side = (h * 0.13).clamp(24.0, 36.0);
+    let heading = Rect {
+        x: x + pad + side + 12.0,
+        y: y + pad,
+        w: (w - 2.0 * pad - side - 12.0).max(40.0),
+        h: side.max(32.0),
+    };
+    let bw = 148.0_f32.min((w - 2.0 * pad).max(80.0));
+    let bh = (h * 0.16).clamp(36.0, 44.0);
+    let button = Rect {
+        x: x + w - pad - bw,
+        y: y + h - pad - bh,
+        w: bw,
+        h: bh,
+    };
+    let top = heading.y + heading.h + 12.0;
+    CardLayout {
+        panel: Rect { x, y, w, h },
+        icon: Rect {
+            x: x + pad,
+            y: y + pad,
+            w: side,
+            h: side,
+        },
+        heading,
+        button,
+        body: Rect {
+            x: x + pad,
+            y: top,
+            w: w - 2.0 * pad,
+            h: (button.y - 14.0 - top).max(36.0),
+        },
+    }
+}
+
+fn readable(color: &Color, bg: crate::Rgba) -> bool {
+    crate::parse_color(color)
+        .is_some_and(|ink| crate::contrast_passes(crate::contrast_ratio(ink.over(bg), bg), false))
+}
+
+fn semantic_hue(color: &Color, kind: FeedbackKind) -> bool {
+    let Some(rgb) = crate::parse_color(color) else {
+        return false;
+    };
+    let [r, g, b] = [rgb.r, rgb.g, rgb.b].map(f32::from);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    // HSL saturation in the 0..255 channel space.
+    if delta == 0.0 || delta < 0.25 * (255.0 - (max + min - 255.0).abs()) {
+        return false;
+    }
+    let sector = if max == r {
+        (g - b) / delta
+    } else if max == g {
+        2.0 + (b - r) / delta
+    } else {
+        4.0 + (r - g) / delta
+    };
+    let hue = (sector * 60.0).rem_euclid(360.0);
+    match kind {
+        FeedbackKind::Correct => (95.0..=165.0).contains(&hue),
+        FeedbackKind::Incorrect => hue <= 20.0 || hue >= 340.0,
+        FeedbackKind::TryAgain => false,
+    }
+}
+
+fn feedback_accent_color(theme: &Theme, kind: FeedbackKind, bg: crate::Rgba) -> Color {
+    let dark = crate::relative_luminance(bg) < 0.18;
+    if kind == FeedbackKind::TryAgain {
+        if readable(&theme.accent, bg) {
+            return theme.accent.clone();
+        }
+        return Color(if dark { "#FFD60A" } else { "#854F00" }.into());
+    }
+    let slots = [
+        &theme.accent_2,
+        &theme.accent_3,
+        &theme.accent_4,
+        &theme.accent_5,
+        &theme.accent_6,
+    ];
+    theme
+        .palette
+        .iter()
+        .map(|p| &p.color)
+        .chain(slots.into_iter().flatten())
+        .find(|c| semantic_hue(c, kind) && readable(c, bg))
+        .cloned()
+        .unwrap_or_else(|| {
+            Color(
+                match (kind == FeedbackKind::Correct, dark) {
+                    (true, false) => "#1B7A34",
+                    (true, true) => "#30D158",
+                    (false, false) => "#AD0012",
+                    (false, true) => "#FF8A84",
+                }
+                .into(),
+            )
+        })
+}
+
+/// Prefer the dialog description, with the original first-text convention for older layers.
+#[must_use]
+pub fn feedback_body_object_id(layer: &Layer) -> Option<&str> {
+    let mut texts = layer
+        .objects
+        .iter()
+        .filter(|o| matches!(o.kind, ObjectKind::Text { .. }));
+    texts
+        .clone()
+        .find(|o| Some(&o.id) == layer.dialog_description.as_ref())
+        .or_else(|| texts.next())
+        .map(|o| o.id.as_str())
+}
+
+/// Add an editable modal feedback card. Navigation uses ordinary layer triggers.
+pub fn make_feedback_card_layer(
     slide: &mut Slide,
     theme: &Theme,
-    frame: Rect,
-    name: &str,
-    text: &str,
+    slide_size: Size,
+    kind: FeedbackKind,
 ) -> String {
-    let layer_id = fresh_id(name, slide.local_ids());
-    let text_id = fresh_id("feedback_text", slide.local_ids());
+    // Filled Material paths from crates/icons/data/material.tsv.
+    let (title, message, glyph, path) = match kind {
+        FeedbackKind::Correct => (
+            "Correct!",
+            "That's the right answer.",
+            "check_circle",
+            "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
+        ),
+        FeedbackKind::Incorrect => (
+            "Not quite",
+            "That isn't the right answer.",
+            "cancel",
+            "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z",
+        ),
+        FeedbackKind::TryAgain => (
+            "Try again",
+            "Have another go.",
+            "replay",
+            "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
+        ),
+    };
+    let name = kind.generated_name();
+    // Each component has a distinct prefix, so one snapshot covers the whole card.
+    let taken = slide.local_ids().collect();
+    let layer_id = fresh_id_in(
+        if kind == FeedbackKind::TryAgain {
+            "try_again"
+        } else {
+            name
+        },
+        &taken,
+    );
+    let layout = feedback_card_layout(slide_size);
+    let bg = crate::parse_color(&theme.background).unwrap_or(crate::Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    });
+    let dark = crate::relative_luminance(bg) < 0.18;
+    let mut ink = theme.text.clone();
+    if !readable(&ink, bg) {
+        ink = Color(if dark { "#F5F6F8" } else { "#111111" }.into());
+        if !readable(&ink, bg) {
+            ink = Color(
+                if crate::relative_luminance(bg) < 0.175 {
+                    "#FFFFFF"
+                } else {
+                    "#000000"
+                }
+                .into(),
+            );
+        }
+    }
+    let border = crate::Rgba {
+        a: 46,
+        ..crate::parse_color(&ink).unwrap_or(bg)
+    }
+    .over(bg);
+    let mut accent = feedback_accent_color(theme, kind, bg);
+    if !readable(&accent, bg) {
+        accent = ink.clone();
+    }
+    let object = |prefix: &str, label: &str, frame: Rect, kind: ObjectKind| Object {
+        id: fresh_id_in(prefix, &taken),
+        name: format!("{name} {label}"),
+        kind,
+        frame,
+        former_group: None,
+        button_set: None,
+        timing: Timing::default(),
+        states: Vec::new(),
+        initial_state: "normal".into(),
+        state_transition_ms: 0,
+        entrance: None,
+        exit: None,
+        motion_paths: Vec::new(),
+        emphasis: Vec::new(),
+        focus_order: None,
+        decorative: false,
+        description: None,
+        group: None,
+        panel: None,
+        rotation: 0.0,
+        flip_h: false,
+        flip_v: false,
+        opacity: 1.0,
+        shadow: None,
+        glow: None,
+        drag: None,
+        locked: false,
+        editor_hidden: false,
+        placeholder: None,
+    };
+    let mut panel = object(
+        "feedback_panel",
+        "panel",
+        layout.panel,
+        ObjectKind::Shape {
+            shape: ShapeKind::RoundedRectangle,
+            fill: theme.background.clone(),
+            fill_style: None,
+            outline: Some(crate::Outline {
+                color: Color(format!("#{:02X}{:02X}{:02X}", border.r, border.g, border.b)),
+                width: 1.5,
+                dash: crate::DashStyle::Solid,
+                dash_pattern: None,
+                join: Default::default(),
+                miter_limit: None,
+            }),
+            text: None,
+            adjust: Vec::new(),
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+        },
+    );
+    panel.decorative = true;
+    panel.shadow = Some(crate::Shadow {
+        color: Color("#00000033".into()),
+        offset_x: 0.0,
+        offset_y: 8.0,
+        blur: 24.0,
+    });
+    let mut icon = object(
+        "feedback_icon",
+        "icon",
+        layout.icon,
+        ObjectKind::Icon {
+            name: glyph.into(),
+            style: Default::default(),
+            path: path.into(),
+            even_odd: false,
+            fill: accent.clone(),
+            outline: None,
+            background: None,
+        },
+    );
+    icon.decorative = true;
+    let text = |value: &str, style| ObjectKind::Text {
+        text: value.into(),
+        style,
+        runs: Vec::new(),
+        paragraphs: Vec::new(),
+        autofit: Autofit::Shrink,
+        text_style: None,
+        outline: None,
+        point_text: false,
+    };
+    let scale = (layout.panel.w / 360.0).clamp(0.7, 1.0);
+    let heading = object(
+        "feedback_heading",
+        "heading",
+        layout.heading,
+        text(
+            title,
+            crate::TextStyle {
+                font: theme.heading_font_or_body().to_owned(),
+                weight: theme.heading_font_weight,
+                size: 24.0 * scale,
+                bold: true,
+                color: accent,
+                valign: VAlign::Middle,
+                ..Default::default()
+            },
+        ),
+    );
+    let body = object(
+        "feedback_text",
+        "feedback",
+        layout.body,
+        text(
+            message,
+            crate::TextStyle {
+                font: theme.font.clone(),
+                weight: theme.font_weight,
+                size: 18.0 * scale,
+                bold: false,
+                color: ink,
+                wrap: true,
+                ..Default::default()
+            },
+        ),
+    );
+    let retry = kind == FeedbackKind::TryAgain;
+    let mut button = object(
+        if retry {
+            "try_again_button"
+        } else {
+            "feedback_button"
+        },
+        "button",
+        layout.button,
+        ObjectKind::Button {
+            label: if retry { "Try again" } else { "Continue" }.into(),
+            fill: theme.accent.clone(),
+            style: None,
+            fill_style: None,
+            outline: None,
+            icon: None,
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+        },
+    );
+    button.states = crate::default_button_states(theme, &theme.accent);
+    let click = |action| Trigger {
+        when: Event::Click {
+            object: button.id.clone(),
+        },
+        action,
+        condition: None,
+        disabled: false,
+    };
+    let mut triggers = vec![click(Action::HideLayer { layer: None })];
+    if !retry {
+        triggers.push(click(Action::JumpToSlide {
+            target: crate::SlideTarget::Next,
+        }))
+    }
     slide.layers.push(Layer {
         id: layer_id.clone(),
-        name: name.to_owned(),
+        name: name.into(),
         duration_ms: 5000,
-        objects: vec![Object {
-            former_group: None,
-            button_set: None,
-            id: text_id,
-            name: format!("{name} feedback"),
-            kind: ObjectKind::Text {
-                text: text.to_owned(),
-                style: crate::TextStyle {
-                    size: 28.0,
-                    bold: true,
-                    color: theme.text.clone(),
-                    ..crate::TextStyle::default()
-                },
-                runs: Vec::new(),
-                paragraphs: Vec::new(),
-                autofit: Autofit::None,
-                text_style: None,
-                outline: None,
-                point_text: false,
-            },
-            frame,
-            timing: Timing::default(),
-            states: Vec::new(),
-            initial_state: "normal".into(),
-            state_transition_ms: 0,
-            entrance: None,
-            exit: None,
-            motion_paths: Vec::new(),
-            emphasis: Vec::new(),
-            focus_order: None,
-            decorative: false,
-            description: None,
-            group: None,
-            panel: None,
-            rotation: 0.0,
-            flip_h: false,
-            flip_v: false,
-            opacity: 1.0,
-            shadow: None,
-            glow: None,
-            drag: None,
-            locked: false,
-            editor_hidden: false,
-            placeholder: None,
-        }],
-        triggers: Vec::new(),
+        presentation: LayerPresentation::Dialog,
+        dialog_label: Some(heading.id.clone()),
+        dialog_description: Some(body.id.clone()),
+        objects: vec![panel, icon, heading, body, button],
+        triggers,
         hide_other_layers: true,
-        pause_base_timeline: false,
-        prevent_base_clicks: false,
+        pause_base_timeline: true,
+        prevent_base_clicks: true,
         hide_base_objects: false,
         hidden_base_objects: Vec::new(),
         hide_when_timeline_ends: false,
@@ -550,18 +862,23 @@ fn make_feedback_layer(
         revisit: RevisitMode::Auto,
         cue_points: Vec::new(),
         groups: Vec::new(),
-        presentation: LayerPresentation::Standard,
-        dialog_label: None,
-        dialog_description: None,
     });
     layer_id
 }
 
+/// Attach a retry card to the question.
+pub fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
+    let id = make_feedback_card_layer(slide, theme, slide_size, FeedbackKind::TryAgain);
+    if let Some(q) = slide.question.as_mut() {
+        q.try_again_layer = Some(id.clone())
+    }
+    id
+}
+
 /// Add the two hidden feedback layers and point the question at them.
 pub fn add_feedback_layers(slide: &mut Slide, theme: &Theme, slide_size: Size) -> (String, String) {
-    let frame = feedback_text_frame(slide_size, slide.question.as_ref());
-    let correct = make_feedback_layer(slide, theme, frame, "Correct", "Correct!");
-    let incorrect = make_feedback_layer(slide, theme, frame, "Incorrect", "Not quite.");
+    let correct = make_feedback_card_layer(slide, theme, slide_size, FeedbackKind::Correct);
+    let incorrect = make_feedback_card_layer(slide, theme, slide_size, FeedbackKind::Incorrect);
     if let Some(question) = slide.question.as_mut() {
         question.correct_layer = Some(correct.clone());
         question.incorrect_layer = Some(incorrect.clone());
@@ -580,16 +897,10 @@ pub fn ensure_feedback_layers(
     theme: &Theme,
     slide_size: Size,
 ) -> (String, String, Vec<FeedbackKind>) {
-    let frame = feedback_text_frame(slide_size, slide.question.as_ref());
     let mut created = Vec::new();
     let mut assigned: Vec<String> = Vec::new();
     for kind in [FeedbackKind::Correct, FeedbackKind::Incorrect] {
         let name = kind.generated_name();
-        let text = if kind == FeedbackKind::Correct {
-            "Correct!"
-        } else {
-            "Not quite."
-        };
         let existing = slide.question.as_ref().and_then(|q| match kind {
             FeedbackKind::Correct => q.correct_layer.clone(),
             FeedbackKind::Incorrect => q.incorrect_layer.clone(),
@@ -629,7 +940,7 @@ pub fn ensure_feedback_layers(
             Some(id) => id,
             None => {
                 created.push(kind);
-                make_feedback_layer(slide, theme, frame, name, text)
+                make_feedback_card_layer(slide, theme, slide_size, kind)
             }
         };
         if let Some(q) = slide.question.as_mut() {
@@ -1061,6 +1372,98 @@ pub fn question_slide(
 mod tests {
     use super::*;
     use crate::Course;
+
+    fn cards(theme: &Theme, size: Size) -> Slide {
+        let mut slide = question_slide(
+            theme,
+            size,
+            "s".into(),
+            QuestionKind::MultipleChoice,
+            "Q".into(),
+            &|_| {},
+        )
+        .unwrap();
+        add_try_again_layer(&mut slide, theme, size);
+        slide
+    }
+
+    #[test]
+    fn m100_s15d_card_passes_contrast_on_light_and_dark_themes_and_uses_theme_slots() {
+        let dark = Theme {
+            background: Color("#181A1F".into()),
+            text: Color("#F5F6F8".into()),
+            ..Default::default()
+        };
+        let branded = Theme {
+            palette: vec![crate::PaletteColor {
+                id: "green".into(),
+                name: "Green".into(),
+                color: Color("#006622".into()),
+            }],
+            accent_2: Some(Color("#FF9999".into())),
+            accent_6: Some(Color("#990011".into())),
+            ..Default::default()
+        };
+        for (theme, expected) in [
+            (Theme::default(), ["#1B7A34", "#AD0012"]),
+            (dark, ["#30D158", "#FF8A84"]),
+            (branded, ["#006622", "#990011"]),
+        ] {
+            let mut course=Course::from_json(r#"{"schema_version":1,"id":"c","title":"T","scenes":[{"id":"sc","title":"Main","slides":[]}]}"#).unwrap();
+            course.theme = theme;
+            let slide = cards(&course.theme, course.slide_size);
+            let bg = crate::parse_color(&course.theme.background).unwrap();
+            for (index, layer) in slide.layers.iter().enumerate() {
+                let ObjectKind::Icon { fill, .. } = &layer.objects[1].kind else {
+                    panic!("icon")
+                };
+                if let Some(value) = expected.get(index) {
+                    assert_eq!(&fill.0, value)
+                }
+                for obj in &layer.objects[2..4] {
+                    let ObjectKind::Text { style, .. } = &obj.kind else {
+                        panic!("text")
+                    };
+                    assert!(readable(&style.color, bg));
+                }
+            }
+            course.scenes[0].slides.push(slide);
+            let report = course.audit();
+            assert!(
+                !report.findings.iter().any(|f| f.check == "contrast"),
+                "{report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m100_s15d_card_fits_standard_small_and_portrait_slides() {
+        for (w, h) in [(1280, 720), (640, 360), (400, 300), (540, 960), (360, 640)] {
+            for layer in cards(&Theme::default(), Size { w, h }).layers {
+                assert_eq!(layer.presentation, LayerPresentation::Dialog);
+                assert_eq!(layer.objects.len(), 5);
+                assert_eq!(layer.dialog_label.as_ref(), Some(&layer.objects[2].id));
+                assert_eq!(
+                    layer.dialog_description.as_ref(),
+                    Some(&layer.objects[3].id)
+                );
+                for (i, obj) in layer.objects.iter().enumerate() {
+                    let a = obj.frame;
+                    assert!(a.x > 0.0 && a.y > 0.0 && a.x + a.w < w as f32 && a.y + a.h < h as f32);
+                    // The panel intentionally contains all four foreground objects.
+                    for other in layer.objects[..i].iter().skip(1) {
+                        let b = other.frame;
+                        assert!(
+                            a.x + a.w <= b.x
+                                || b.x + b.w <= a.x
+                                || a.y + a.h <= b.y
+                                || b.y + b.h <= a.y
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn question_slide_matches_the_editor_scaffold() {

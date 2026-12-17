@@ -663,25 +663,7 @@ fn set_feedback(slide: &mut Slide, layer: Option<&str>, text: Option<&str>) {
     let (Some(layer), Some(text)) = (layer, text) else {
         return;
     };
-    let target = slide
-        .layers
-        .iter_mut()
-        .find(|l| l.id == layer)
-        .and_then(|l| {
-            l.objects
-                .iter_mut()
-                .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
-        });
-    if let Some(coursecraft_course::Object {
-        kind: coursecraft_course::ObjectKind::Text {
-            text: shown, runs, ..
-        },
-        ..
-    }) = target
-    {
-        *shown = text.to_owned();
-        runs.clear();
-    }
+    super::question::set_layer_feedback_text(slide, Some(layer), text);
 }
 
 fn fill_question(q: &mut Question, parsed: &ParsedQuestion) {

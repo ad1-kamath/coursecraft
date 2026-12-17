@@ -10856,6 +10856,12 @@ fn finish_button_reports_the_score_after_the_answer_then_exits() {
         "{answer:?}"
     );
 
+    let dialog = player.active_dialog_layer().expect("feedback");
+    let button=dialog.objects.iter().find(|o|matches!(&o.kind,coursecraft_course::ObjectKind::Button{label,..} if label=="Continue")).expect("Continue");
+    player.handle(&Input::Click {
+        object: button.id.clone(),
+    });
+
     let effects = player.handle(&Input::Click { object: finish });
     let score = effects
         .iter()

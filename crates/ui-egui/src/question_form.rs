@@ -279,19 +279,24 @@ pub(crate) fn score_mode_label(scoring: Scoring) -> &'static str {
     }
 }
 
-/// The first text object of a feedback layer: where the message lives.
+/// The dialog description or the first text object on older feedback layers.
 fn main_text(layer: &Layer) -> Option<(String, String)> {
-    layer.objects.iter().find_map(|o| match &o.kind {
-        ObjectKind::Text { text, runs, .. } => Some((
-            o.id.clone(),
-            if runs.is_empty() {
-                text.clone()
-            } else {
-                runs.iter().map(|r| r.text.as_str()).collect()
-            },
-        )),
-        _ => None,
-    })
+    let id = coursecraft_course::feedback_body_object_id(layer)?;
+    layer
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| match &o.kind {
+            ObjectKind::Text { text, runs, .. } => Some((
+                o.id.clone(),
+                if runs.is_empty() {
+                    text.clone()
+                } else {
+                    runs.iter().map(|r| r.text.as_str()).collect()
+                },
+            )),
+            _ => None,
+        })
 }
 
 /// The jump a layer makes after it finishes: its first active, unconditional
@@ -1024,12 +1029,20 @@ fn text_cell(
             .on_hover_text(crate::tl!("This layer has no text box"));
         return;
     };
-    let r = ui.add(
-        TextEdit::multiline(buf)
-            .desired_rows(1)
-            .desired_width(320.0)
-            .id_salt(("question_form_feedback_text", n, layer)),
-    );
+    // A Grid initially sizes this column to its short header. Reserve room
+    // for a message so the default bodies don't push other choices off screen.
+    let width = (ui.clip_rect().width() * 0.28).clamp(160.0, 320.0);
+    let r = ui
+        .vertical(|ui| {
+            ui.set_width(width);
+            ui.add(
+                TextEdit::multiline(buf)
+                    .desired_rows(1)
+                    .desired_width(width)
+                    .id_salt(("question_form_feedback_text", n, layer)),
+            )
+        })
+        .inner;
     let (object, text) = (object.clone(), buf.clone());
     editor.ui.question_form.feedback_text_rects.push(r.rect);
     if r.lost_focus() {

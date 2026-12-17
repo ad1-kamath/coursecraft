@@ -1549,7 +1549,7 @@ pub fn announcement(
     if let Some(text) = question_result_announcement(previous, current, player) {
         return Some(text);
     }
-    if let Some(text) = newly_visible_layer(previous, current, player)
+    if let Some(text) = newly_visible_layer(previous, current, player, None)
         && !text.is_empty()
     {
         return Some(text);
@@ -1581,8 +1581,15 @@ fn question_result_announcement(
     } else {
         course.chrome_string("answerIncorrect")
     };
-    let layer_text =
-        newly_visible_layer(previous, current, player).filter(|text| !text.trim().is_empty());
+    // The result prefix already supplies the status. Keep the heading as
+    // the dialog's accessible name, but speak the message only once.
+    let heading = player.active_dialog_layer().and_then(|layer| {
+        let label = layer.dialog_label.as_deref()?;
+        (layer.dialog_description.as_deref()? != label)
+            .then(|| format!("layer:{}:{}:{}", ans.slide_id, layer.id, label))
+    });
+    let layer_text = newly_visible_layer(previous, current, player, heading.as_deref())
+        .filter(|text| !text.trim().is_empty());
     let Some(text) = layer_text else {
         return Some(result.to_owned());
     };
@@ -1756,6 +1763,7 @@ fn newly_visible_layer(
     previous: &AccessTree,
     current: &AccessTree,
     player: &Player<'_>,
+    skip_key: Option<&str>,
 ) -> Option<String> {
     let mut lines = Vec::new();
     let slide_id = player
@@ -1770,6 +1778,7 @@ fn newly_visible_layer(
         }
         for node in &current.nodes {
             if node.key.starts_with(&prefix)
+                && Some(node.key.as_str()) != skip_key
                 && node.role == AccessRole::Text
                 && !node.label.is_empty()
             {
