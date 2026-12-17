@@ -51,6 +51,274 @@ fn timing_of(h: &TestHarness, id: &str) -> Timing {
         .expect("object")
 }
 
+fn bullet_harness(count: usize, grouped: bool, layer: bool, peers: usize) -> TestHarness {
+    use serde_json::json;
+    let text = (1..=count)
+        .map(|n| format!("Paragraph {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut objects: Vec<_> = (0..peers)
+        .map(|n| {
+            json!({
+                "id": format!("peer{n}"), "name": format!("Peer {n}"),
+                "kind": {"type": "shape", "shape": "rectangle", "fill": "#222222"},
+                "frame": {"x": 240, "y": 20, "w": 50, "h": 50},
+                "group": (grouped && n == 0).then_some("g")
+            })
+        })
+        .collect();
+    let bullet = json!({
+        "id": "bullets", "name": "Bullet list",
+        "kind": {"type": "text", "text": text},
+        "frame": {"x": 20, "y": 20, "w": 200, "h": 100},
+        "timing": {"start_ms": 500, "end_ms": 4500},
+        "entrance": {"effect": {"type": "fade"}, "sequence": "by_paragraph", "duration_ms": 1800},
+        "group": grouped.then_some("g")
+    });
+    let layers = if layer {
+        vec![json!({"id": "layer", "name": "Layer", "duration_ms": 5000, "objects": [bullet]})]
+    } else {
+        objects.push(bullet);
+        Vec::new()
+    };
+    let course = serde_json::from_value(json!({
+        "schema_version": 1, "id": "test", "title": "Test",
+        "slide_size": {"w": 1280, "h": 720},
+        "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+            "id": "slide", "title": "Slide", "duration_ms": 5000,
+            "objects": objects, "layers": layers,
+            "cue_points": [{"id": "later", "name": "Later", "at_ms": 2300},
+                {"id": "early", "name": "Before", "at_ms": 300},
+                {"id": "cue", "name": "Cue", "at_ms": 1125}]
+        }]}]
+    }))
+    .expect("bullet course");
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "slide".into();
+    if layer {
+        h.editor.selection.layer = Some("layer".into());
+    }
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.idle_frame();
+    h.idle_frame();
+    h
+}
+
+fn bullet_object(h: &TestHarness) -> &coursecraft_course::Object {
+    h.editor
+        .session
+        .course
+        .slide("slide")
+        .unwrap()
+        .object("bullets")
+        .unwrap()
+        .0
+}
+
+fn starts(h: &TestHarness) -> Option<&[u32]> {
+    bullet_object(h)
+        .entrance
+        .as_ref()
+        .unwrap()
+        .custom_paragraph_starts()
+}
+
+fn expand_bullets(h: &mut TestHarness) {
+    let toggle = h.editor.ui.timeline.bullet_toggle_rects["bullets"];
+    h.click_at(toggle.center());
+    h.idle_frame();
+}
+
+fn bullet_bar(h: &TestHarness, index: usize) -> egui::Rect {
+    h.editor.ui.timeline.bullet_bar_rects[&("bullets".into(), index)]
+}
+
+#[test]
+fn m100_50_timeline_expand_ticks_and_subrows() {
+    let mut h = bullet_harness(3, true, false, 2);
+    assert_eq!(
+        h.editor.ui.timeline.bullet_ticks["bullets"],
+        [500, 1100, 1700]
+    );
+    assert!(h.editor.ui.timeline.bullet_row_rects.is_empty());
+    expand_bullets(&mut h);
+    let tl = &h.editor.ui.timeline;
+    assert_eq!(tl.bullet_bar_rects.len(), 3);
+    assert_eq!(
+        tl.bullet_row_rects[&("bullets".into(), 0)].top(),
+        tl.object_row_rects["bullets"].bottom()
+    );
+    assert!(h.find_text("Paragraph 2").is_some());
+    h.click_at(bullet_bar(&h, 1).center());
+    assert!(h.editor.selection.contains("bullets"));
+    let toggle = h.editor.ui.timeline.group_toggle_rects["g"];
+    h.click_at(toggle.center());
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.bullet_bar_rects.is_empty());
+    h.click_at(toggle.center());
+    h.idle_frame();
+    assert_eq!(h.editor.ui.timeline.bullet_bar_rects.len(), 3);
+
+    let mut h = bullet_harness(3, false, false, 1);
+    expand_bullets(&mut h);
+    let tl = &h.editor.ui.timeline;
+    let start = tl.object_row_rects["peer0"].left_center() + egui::vec2(50.0, 0.0);
+    let end = tl.bullet_row_rects[&("bullets".into(), 0)].left_center() + egui::vec2(50.0, 0.0);
+    h.drag_by(start, end - start, 5, egui::Modifiers::NONE);
+    h.idle_frame();
+    let rects = &h.editor.ui.timeline.object_row_rects;
+    assert!(rects["peer0"].top() < rects["bullets"].top());
+    assert_eq!(
+        rects["bullets"].bottom(),
+        h.editor.ui.timeline.bullet_row_rects[&("bullets".into(), 0)].top()
+    );
+
+    let mut h = bullet_harness(3, false, true, 1);
+    expand_bullets(&mut h);
+    let tl = &h.editor.ui.timeline;
+    let last = tl.bullet_row_rects[&("bullets".into(), 2)];
+    assert!(
+        tl.base_hide_toggle_rects["peer0"].top()
+            >= last.bottom() + crate::timeline::OBJECT_ROW_HEIGHT
+    );
+}
+
+#[test]
+fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
+    let mut h = bullet_harness(3, false, false, 0);
+    expand_bullets(&mut h);
+    let px_per_ms = h.editor.ui.timeline.object_bar_rects["bullets"].width() / 4000.0;
+    let drag = |h: &mut TestHarness, ms: f32, modifiers| {
+        h.drag_by(
+            bullet_bar(h, 1).center(),
+            egui::vec2(ms * px_per_ms, 0.0),
+            5,
+            modifiers,
+        );
+        h.idle_frame();
+    };
+    let undo = h.editor.undo_len_for_test();
+    drag(&mut h, 50.0, egui::Modifiers::NONE);
+    assert_eq!(starts(&h), Some([0, 625, 1200].as_slice()));
+    assert_eq!(h.editor.undo_len_for_test(), undo + 1);
+    h.editor.run("edit.undo", serde_json::json!({})).unwrap();
+    h.idle_frame();
+    assert_eq!(starts(&h), None);
+    h.editor.ui.timeline.playhead_ms = 1395;
+    drag(&mut h, 310.0, egui::Modifiers::NONE);
+    assert_eq!(starts(&h), Some([0, 895, 1200].as_slice()));
+    drag(&mut h, -255.0, egui::Modifiers::SHIFT);
+    assert_eq!(starts(&h), Some([0, 645, 1200].as_slice()));
+    drag(&mut h, 1100.0, egui::Modifiers::SHIFT);
+    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+
+    let start = bullet_bar(&h, 1).center();
+    let end = start - egui::vec2(500.0 * px_per_ms, 0.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    h.frame(vec![egui::Event::PointerMoved(start)]);
+    h.frame(vec![button(start, true)]);
+    h.frame(vec![egui::Event::PointerMoved(end)]);
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.bullet_drag.is_some());
+    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    let undo_before_cancel = h.editor.undo_len_for_test();
+    h.press(egui::Key::Escape, egui::Modifiers::NONE);
+    h.frame(vec![button(end, false)]);
+    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    assert_eq!(h.editor.undo_len_for_test(), undo_before_cancel);
+}
+
+#[test]
+fn m100_50_timeline_arrow_nudge_does_not_move_canvas_object() {
+    let mut h = bullet_harness(3, false, false, 0);
+    expand_bullets(&mut h);
+    let frame = bullet_object(&h).frame;
+    h.click_at(bullet_bar(&h, 1).center());
+    h.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    assert_eq!(starts(&h), Some([0, 700, 1200].as_slice()));
+    h.press(egui::Key::ArrowLeft, egui::Modifiers::SHIFT);
+    assert_eq!(starts(&h), Some([0, 690, 1200].as_slice()));
+    assert_eq!(bullet_object(&h).frame, frame);
+    h.press(egui::Key::C, egui::Modifiers::NONE);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("slide")
+            .unwrap()
+            .cue_points
+            .len(),
+        4
+    );
+}
+
+#[test]
+fn m100_50_timeline_menus_set_playhead_align_cue_reset_and_align_bullets_to_cues() {
+    let mut h = bullet_harness(3, false, false, 0);
+    expand_bullets(&mut h);
+    let click_menu = |h: &mut TestHarness, label| {
+        let click = h.find_text(label).expect(label);
+        h.click_at(click);
+        h.idle_frame();
+    };
+    h.editor.ui.timeline.playhead_ms = 1350;
+    h.right_click_at(bullet_bar(&h, 1).center());
+    click_menu(&mut h, "Set to playhead");
+    assert_eq!(starts(&h), Some([0, 850, 1200].as_slice()));
+    h.right_click_at(bullet_bar(&h, 1).center());
+    let submenu = h.find_text("Align to cue").unwrap();
+    h.click_at(submenu);
+    click_menu(&mut h, "Cue (0:01.1)");
+    assert_eq!(starts(&h), Some([0, 625, 1200].as_slice()));
+    h.click_at(bullet_bar(&h, 1).center());
+    h.press(egui::Key::F10, egui::Modifiers::SHIFT);
+    click_menu(&mut h, "Reset to even spacing");
+    assert_eq!(starts(&h), None);
+    let row = h.editor.ui.timeline.object_row_rects["bullets"];
+    h.right_click_at(row.left_center() + egui::vec2(55.0, 0.0));
+    click_menu(&mut h, "Align bullets to cues");
+    assert_eq!(starts(&h), Some([625, 1800, 3600].as_slice()));
+}
+
+#[test]
+fn m100_50_timeline_many_objects_and_200_paragraphs_fast() {
+    let mut h = bullet_harness(200, false, false, 49);
+    expand_bullets(&mut h);
+    assert_eq!(h.editor.ui.timeline.cached_objects.len(), 50);
+    assert_eq!(
+        h.editor.ui.timeline.cached_objects[49]
+            .bullet_previews
+            .len(),
+        200
+    );
+    let started = std::time::Instant::now();
+    for _ in 0..12 {
+        h.idle_frame();
+        assert!((1..20).contains(&h.editor.ui.timeline.bullet_row_rects.len()));
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(3),
+        "{:?} for 12 frames",
+        started.elapsed()
+    );
+    let pos = bullet_bar(&h, 1).center();
+    h.scroll_over(pos, -600.0);
+    h.idle_frame();
+    assert!(
+        !h.editor
+            .ui
+            .timeline
+            .bullet_row_rects
+            .contains_key(&("bullets".into(), 0))
+    );
+    assert!(!h.editor.ui.timeline.bullet_row_rects.is_empty());
+}
+
 #[test]
 fn stop_returns_the_playhead_to_where_play_started() {
     let mut h = harness();

@@ -10,6 +10,10 @@ use egui::{
 use serde_json::Value as Json;
 use std::collections::{BTreeSet, HashMap};
 
+#[path = "timeline_bullets.rs"]
+pub(crate) mod bullets;
+pub(crate) use bullets::handle_bullet_shortcuts;
+
 /// Default height of the bottom panel (user-resizable by dragging its top edge).
 pub const TIMELINE_PANEL_HEIGHT: f32 = 260.0;
 /// Minimum height of the bottom panel.
@@ -135,8 +139,21 @@ pub struct ObjectRename {
     pub just_entered: bool,
 }
 
-/// Cached object summary `(id, name, timing, group)` for timeline rendering.
-pub type CachedTimelineObject = (String, String, Timing, Option<String>);
+/// Cached object summary for timeline rendering.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CachedTimelineObject {
+    pub id: String,
+    pub name: String,
+    pub timing: Timing,
+    pub group: Option<String>,
+    pub by_paragraph_entrance: bool,
+    pub bullet_previews: Vec<String>,
+    pub bullet_starts_ms: Vec<u32>,
+    pub has_custom_bullet_starts: bool,
+    pub(crate) entrance_duration_ms: u32,
+    pub(crate) bullet_preview_labels: Vec<String>,
+    pub(crate) video_cues: Vec<Cue>,
+}
 
 /// Active drag of a group's summary bar: every member's timing moves by the same amount.
 #[derive(Debug, Clone, PartialEq)]
@@ -159,6 +176,11 @@ pub(crate) enum TimelineRow {
     Group { group: String, members: Vec<usize> },
     /// An object row; `indented` when it sits under an expanded group row.
     Object { model_idx: usize, indented: bool },
+    Paragraph {
+        model_idx: usize,
+        part_idx: usize,
+        indented: bool,
+    },
 }
 
 /// Rows in display order. A group with two or more members on this timeline gets a
@@ -167,26 +189,40 @@ pub(crate) enum TimelineRow {
 pub(crate) fn timeline_rows(
     objects: &[CachedTimelineObject],
     collapsed: &BTreeSet<String>,
+    expanded_bullets: &BTreeSet<String>,
 ) -> Vec<TimelineRow> {
     let display: Vec<usize> = (0..objects.len()).rev().collect();
     let mut members_of: HashMap<&str, Vec<usize>> = HashMap::new();
     for &idx in &display {
-        if let Some((_, _, _, Some(group))) = objects.get(idx) {
+        if let Some(group) = &objects[idx].group {
             members_of.entry(group.as_str()).or_default().push(idx);
         }
     }
     let mut emitted: BTreeSet<&str> = BTreeSet::new();
     let mut rows = Vec::with_capacity(objects.len());
+    let push_object = |rows: &mut Vec<_>, model_idx: usize, indented| {
+        rows.push(TimelineRow::Object {
+            model_idx,
+            indented,
+        });
+        let object = &objects[model_idx];
+        if object.by_paragraph_entrance && expanded_bullets.contains(&object.id) {
+            rows.extend(
+                (0..object.bullet_previews.len()).map(|part_idx| TimelineRow::Paragraph {
+                    model_idx,
+                    part_idx,
+                    indented,
+                }),
+            );
+        }
+    };
     for &idx in &display {
         let group = objects
             .get(idx)
-            .and_then(|(_, _, _, group)| group.as_deref())
+            .and_then(|object| object.group.as_deref())
             .filter(|g| members_of.get(g).is_some_and(|m| m.len() >= 2));
         let Some(group) = group else {
-            rows.push(TimelineRow::Object {
-                model_idx: idx,
-                indented: false,
-            });
+            push_object(&mut rows, idx, false);
             continue;
         };
         if !emitted.insert(group) {
@@ -199,10 +235,9 @@ pub(crate) fn timeline_rows(
             members: members.clone(),
         });
         if expanded {
-            rows.extend(members.into_iter().map(|model_idx| TimelineRow::Object {
-                model_idx,
-                indented: true,
-            }));
+            for model_idx in members {
+                push_object(&mut rows, model_idx, true);
+            }
         }
     }
     rows
@@ -295,6 +330,15 @@ pub struct TimelineState {
 
     /// Groups shown collapsed (one folder row). View state only: not saved in the course.
     pub collapsed_groups: BTreeSet<String>,
+    pub expanded_bullets: BTreeSet<String>,
+    pub(crate) bullet_drag: Option<bullets::BulletDragState>,
+    pub focused_bullet: Option<(String, usize)>,
+    bullet_focus_id: Option<Id>,
+    pub bullet_toggle_rects: HashMap<String, Rect>,
+    pub bullet_row_rects: HashMap<(String, usize), Rect>,
+    pub bullet_bar_rects: HashMap<(String, usize), Rect>,
+    #[cfg(test)]
+    pub(crate) bullet_ticks: HashMap<String, Vec<u32>>,
     /// Active drag of a group's summary bar.
     pub group_drag: Option<GroupBarDrag>,
     /// Group folder rows laid out last frame, keyed by group id (for tests).
@@ -359,6 +403,15 @@ impl Default for TimelineState {
             cached_slide_cues: std::sync::Arc::from([]),
             cached_audio_srcs: std::sync::Arc::from([]),
             collapsed_groups: BTreeSet::new(),
+            expanded_bullets: BTreeSet::new(),
+            bullet_drag: None,
+            focused_bullet: None,
+            bullet_focus_id: None,
+            bullet_toggle_rects: HashMap::new(),
+            bullet_row_rects: HashMap::new(),
+            bullet_bar_rects: HashMap::new(),
+            #[cfg(test)]
+            bullet_ticks: HashMap::new(),
             group_drag: None,
             group_row_rects: HashMap::new(),
             group_bar_rects: HashMap::new(),
@@ -481,6 +534,11 @@ impl TimelineState {
             || self.last_synced_selection.layer != selection.layer
         {
             self.group_drag = None;
+            self.focused_bullet = None;
+            self.bullet_focus_id = None;
+        }
+        if owner_changed {
+            self.bullet_drag = None;
         }
         self.last_synced_revision.set(revision);
         self.last_synced_selection = selection.clone();
@@ -495,10 +553,7 @@ impl TimelineState {
                     (Some(_), None) => &[],
                     (None, _) => slide.objects.as_slice(),
                 };
-                self.cached_objects = objs
-                    .iter()
-                    .map(|o| (o.id.clone(), o.name.clone(), o.timing, o.group.clone()))
-                    .collect();
+                self.cached_objects = objs.iter().map(CachedTimelineObject::from).collect();
                 self.cached_slide_cues = match (&selection.layer, layer) {
                     (Some(_), Some(l)) => l.cue_points.clone().into(),
                     (Some(_), None) => std::sync::Arc::from([]),
@@ -1417,13 +1472,13 @@ fn motion_path_color(painter: &egui::Painter) -> Color32 {
 
 fn select_timeline_row(
     editor: &mut Editor,
-    objects: &[(String, String, Timing, Option<String>)],
+    objects: &[CachedTimelineObject],
     oid: &str,
     modifiers: egui::Modifiers,
 ) {
     editor.ui.last_active_area = crate::ActiveArea::Canvas;
     if modifiers.shift {
-        let ids: Vec<String> = objects.iter().map(|(id, _, _, _)| id.clone()).collect();
+        let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
         let primary = editor
             .selection
             .object
@@ -1454,18 +1509,18 @@ fn select_timeline_row(
 }
 
 /// Objects in displayed row order: the frontmost object is the top row.
-fn display_ids(objects: &[(String, String, Timing, Option<String>)]) -> Vec<String> {
-    objects.iter().rev().map(|(id, ..)| id.clone()).collect()
+fn display_ids(objects: &[CachedTimelineObject]) -> Vec<String> {
+    objects
+        .iter()
+        .rev()
+        .map(|object| object.id.clone())
+        .collect()
 }
 
 /// Ids the press should move: the selection plus every member of any selected group,
 /// restricted to the rows this panel shows, in stacking (model) order.
-fn row_unit_ids(
-    editor: &Editor,
-    objects: &[(String, String, Timing, Option<String>)],
-    object_id: &str,
-) -> Vec<String> {
-    let on_row: BTreeSet<&str> = objects.iter().map(|(id, ..)| id.as_str()).collect();
+fn row_unit_ids(editor: &Editor, objects: &[CachedTimelineObject], object_id: &str) -> Vec<String> {
+    let on_row: BTreeSet<&str> = objects.iter().map(|object| object.id.as_str()).collect();
     let mut wanted: BTreeSet<String> = editor
         .selection
         .ids()
@@ -1478,33 +1533,32 @@ fn row_unit_ids(
     }
     let groups: BTreeSet<&str> = objects
         .iter()
-        .filter(|(id, ..)| wanted.contains(id.as_str()))
-        .filter_map(|(_, _, _, group)| group.as_deref())
+        .filter(|object| wanted.contains(&object.id))
+        .filter_map(|object| object.group.as_deref())
         .collect();
-    for (id, _, _, group) in objects {
-        if let Some(group) = group
+    for object in objects {
+        if let Some(group) = &object.group
             && groups.contains(group.as_str())
         {
-            wanted.insert(id.clone());
+            wanted.insert(object.id.clone());
         }
     }
     objects
         .iter()
-        .filter(|(id, ..)| wanted.contains(id.as_str()))
-        .map(|(id, ..)| id.clone())
+        .filter(|object| wanted.contains(&object.id))
+        .map(|object| object.id.clone())
         .collect()
 }
 
 /// Insertion slot in the displayed list for a pointer y, using row centres.
 fn drop_slot(display: &[String], row_rects: &HashMap<String, Rect>, pointer_y: f32) -> usize {
-    for (index, id) in display.iter().enumerate() {
-        if let Some(rect) = row_rects.get(id)
-            && pointer_y < rect.center().y
-        {
-            return index;
-        }
-    }
-    display.len()
+    display
+        .iter()
+        .enumerate()
+        .filter_map(|(index, id)| Some((index, row_rects.get(id)?.center().y)))
+        .filter(|(_, center)| pointer_y < *center)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(display.len(), |(index, _)| index)
 }
 
 /// Move `unit` to `slot` in the displayed list, gathering it into one block.
@@ -1537,10 +1591,10 @@ fn drop_line_y(display: &[String], row_rects: &HashMap<String, Rect>, slot: usiz
     {
         return Some(rect.min.y);
     }
-    display
-        .last()
-        .and_then(|id| row_rects.get(id))
-        .map(|rect| rect.max.y)
+    row_rects
+        .values()
+        .map(|rect| rect.bottom())
+        .max_by(f32::total_cmp)
 }
 
 /// Pointer travel that decides a bar drag is a reorder rather than a timing move.
@@ -1548,11 +1602,7 @@ const BAR_REORDER_PULL: f32 = 8.0;
 
 /// A move of a bar pulled mostly up or down is a reorder, so hand it to the row drag.
 /// Bars usually fill their row, so this is where people grab first.
-fn promote_bar_drag_to_row_drag(
-    editor: &mut Editor,
-    ui: &Ui,
-    objects: &[(String, String, Timing, Option<String>)],
-) {
+fn promote_bar_drag_to_row_drag(editor: &mut Editor, ui: &Ui, objects: &[CachedTimelineObject]) {
     let Some(drag) = editor.ui.timeline.active_drag.as_ref() else {
         return;
     };
@@ -1586,15 +1636,15 @@ fn promote_bar_drag_to_row_drag(
 /// The name of what is being dragged, carried beside the pointer.
 fn paint_row_drag_label(
     ui: &Ui,
-    objects: &[(String, String, Timing, Option<String>)],
+    objects: &[CachedTimelineObject],
     drag: &TimelineRowDrag,
     pos: egui::Pos2,
 ) {
     let label = match drag.unit_ids.as_slice() {
         [only] => objects
             .iter()
-            .find(|(id, ..)| id == only)
-            .map(|(id, name, ..)| {
+            .find(|object| &object.id == only)
+            .map(|CachedTimelineObject { id, name, .. }| {
                 if name.is_empty() {
                     id.clone()
                 } else {
@@ -1626,7 +1676,7 @@ fn handle_row_drag(
     editor: &mut Editor,
     ui: &mut Ui,
     painter: &egui::Painter,
-    objects: &[(String, String, Timing, Option<String>)],
+    objects: &[CachedTimelineObject],
     total_area: Rect,
     row_rects: &HashMap<String, Rect>,
 ) {
@@ -1670,7 +1720,7 @@ fn handle_row_drag(
         let unit: BTreeSet<&str> = drag.unit_ids.iter().map(String::as_str).collect();
         let target_display = reorder_display_order(&display, &unit, drag.target_slot);
         let target_model: Vec<String> = target_display.into_iter().rev().collect();
-        let current_model: Vec<String> = objects.iter().map(|(id, ..)| id.clone()).collect();
+        let current_model: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
         if target_model != current_model {
             editor.reorder_selection_to_order(target_model, drag.unit_ids);
         }
@@ -1724,19 +1774,6 @@ fn audio_waveform_for_object<'a>(
     Some((peaks, dur, *trim))
 }
 
-fn object_cues(editor: &Editor, oid: &str) -> Vec<Cue> {
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        return Vec::new();
-    };
-    let Some((object, _)) = slide.object(oid) else {
-        return Vec::new();
-    };
-    match &object.kind {
-        ObjectKind::Video { cues, .. } => cues.clone(),
-        _ => Vec::new(),
-    }
-}
-
 /// Whether the media object `oid` on the current timeline has a trim window.
 fn object_is_trimmed(editor: &Editor, oid: &str) -> bool {
     editor
@@ -1785,7 +1822,8 @@ fn render_object_rows(
     editor: &mut Editor,
     ui: &mut Ui,
     painter: &egui::Painter,
-    objects: &[(String, String, Timing, Option<String>)],
+    objects: &[CachedTimelineObject],
+    rows: &[TimelineRow],
     content_start_y: f32,
     total_area: Rect,
     track_rect: Rect,
@@ -1808,6 +1846,11 @@ fn render_object_rows(
     tl.group_eye_rects.clear();
     tl.group_lock_rects.clear();
     tl.base_hide_toggle_rects.clear();
+    tl.bullet_toggle_rects.clear();
+    tl.bullet_row_rects.clear();
+    tl.bullet_bar_rects.clear();
+    #[cfg(test)]
+    tl.bullet_ticks.clear();
     let slide_id = editor.selection.slide.clone();
     // Bars scroll under the row names when zoomed, so neither paint nor hit there.
     let bar_painter = painter.with_clip_rect(painter.clip_rect().intersect(Rect::from_x_y_ranges(
@@ -1864,11 +1907,8 @@ fn render_object_rows(
 
     handle_group_drag(editor, ui, duration_ms, track_width);
 
-    let rows = timeline_rows(objects, &editor.ui.timeline.collapsed_groups);
     // The top row is the frontmost object, so display order is stacking order reversed.
     let display = display_ids(objects);
-    // Rects the row drag uses for drop slots: members of a collapsed group use its row.
-    let mut drop_rects: HashMap<String, Rect> = HashMap::new();
     let geometry = RowGeometry {
         total_area,
         track_rect,
@@ -1879,7 +1919,21 @@ fn render_object_rows(
         primary_pressed,
         modifiers,
     };
-    for (row_idx, row) in rows.iter().enumerate() {
+    // Preserve the original row and handle geometry on timelines without paragraph
+    // tracks. Paragraph tracks can add hundreds of rows per object.
+    let (first_row, last_row) = if objects
+        .iter()
+        .any(|object| !object.bullet_starts_ms.is_empty())
+    {
+        let clip = ui.clip_rect().intersect(total_area);
+        (
+            ((clip.top() - content_start_y) / OBJECT_ROW_HEIGHT).floor() as usize,
+            ((clip.bottom() - content_start_y) / OBJECT_ROW_HEIGHT).ceil() as usize,
+        )
+    } else {
+        (0, rows.len())
+    };
+    for (row_idx, row) in rows.iter().enumerate().take(last_row).skip(first_row) {
         let row_y = content_start_y + row_idx as f32 * OBJECT_ROW_HEIGHT;
         let (model_idx, indented) = match row {
             TimelineRow::Group { group, members } => {
@@ -1894,7 +1948,6 @@ fn render_object_rows(
                     members,
                     row_y,
                     &geometry,
-                    &mut drop_rects,
                 );
                 continue;
             }
@@ -1902,11 +1955,37 @@ fn render_object_rows(
                 model_idx,
                 indented,
             } => (*model_idx, *indented),
+            TimelineRow::Paragraph {
+                model_idx,
+                part_idx,
+                indented,
+            } => {
+                bullets::render_row(
+                    editor,
+                    ui,
+                    painter,
+                    &bar_painter,
+                    objects,
+                    &objects[*model_idx],
+                    *part_idx,
+                    *indented,
+                    row_y,
+                    &geometry,
+                );
+                continue;
+            }
         };
-        let Some((oid, oname, timing, group)) = objects.get(model_idx) else {
+        let Some(object) = objects.get(model_idx) else {
             continue;
         };
-        let display_idx = display.iter().position(|id| id == oid).unwrap_or(0);
+        let CachedTimelineObject {
+            id: oid,
+            name: oname,
+            timing,
+            group,
+            ..
+        } = object;
+        let display_idx = objects.len() - 1 - model_idx;
 
         let is_selected = editor.selection.contains(oid);
         let row_rect = Rect::from_min_max(
@@ -1928,8 +2007,6 @@ fn render_object_rows(
             .timeline
             .object_row_rects
             .insert(oid.clone(), row_rect);
-        drop_rects.insert(oid.clone(), row_rect);
-
         let row_response = ui.interact(
             row_rect,
             ui.scope_id().with("timeline_row").with(oid),
@@ -2004,7 +2081,7 @@ fn render_object_rows(
                 }),
             );
         }
-        let on_icons =
+        let mut on_icons =
             pointer_pos.is_some_and(|pos| eye_rect.contains(pos) || lock_rect.contains(pos));
 
         let is_dragged = editor
@@ -2037,7 +2114,7 @@ fn render_object_rows(
         } else {
             p.text_secondary
         };
-        let text_x = if indented {
+        let mut text_x = if indented {
             // Members sit under their group's folder row.
             header_row_rect.min.x + GROUP_INDENT
         } else if group.is_some() {
@@ -2052,6 +2129,15 @@ fn render_object_rows(
         } else {
             header_row_rect.min.x
         };
+        if object.by_paragraph_entrance && !object.bullet_previews.is_empty() {
+            let toggle = Rect::from_center_size(
+                pos2(text_x + 12.0, header_row_rect.center().y),
+                vec2(24.0, 24.0),
+            );
+            bullets::render_toggle(editor, ui, painter, object, toggle);
+            on_icons |= pointer_pos.is_some_and(|pos| toggle.contains(pos));
+            text_x += toggle.width();
+        }
         let name_slot_rect = Rect::from_min_max(
             pos2(text_x, header_row_rect.min.y + 2.0),
             pos2(
@@ -2177,9 +2263,8 @@ fn render_object_rows(
         let bar_x2 = ms_to_x(eff_end).max(bar_x1 + 6.0);
         let bar_rect = Rect::from_min_max(pos2(bar_x1, row_y + 4.0), pos2(bar_x2, row_y + 24.0));
 
-        let row_cues = object_cues(editor, oid);
         let mut markers: Vec<(Cue, Rect)> = Vec::new();
-        for cue in &row_cues {
+        for cue in &object.video_cues {
             let dragging_this = editor
                 .ui
                 .timeline
@@ -2213,7 +2298,15 @@ fn render_object_rows(
         }
         if !on_cue || !row_response.container_secondary_clicked() {
             row_response.container_context_menu(|ui| {
-                crate::timeline_menu::show_row_menu(editor, ui);
+                crate::timeline_menu::show_object_timing_menu(editor, ui, Some(object));
+            });
+        }
+        if object.by_paragraph_entrance {
+            crate::timeline_menu::keyboard_menu(ui, &row_response, |ui| {
+                if !editor.selection.contains(oid) {
+                    select_timeline_row(editor, objects, oid, egui::Modifiers::NONE);
+                }
+                crate::timeline_menu::show_object_timing_menu(editor, ui, Some(object));
             });
         }
 
@@ -2383,6 +2476,43 @@ fn render_object_rows(
             track_width,
             track_rect,
         );
+        if !editor.ui.timeline.expanded_bullets.contains(oid) {
+            let (start, end) = editor
+                .ui
+                .timeline
+                .active_drag
+                .as_ref()
+                .filter(|drag| drag.object_id == *oid)
+                .map_or((eff_start, eff_end), |drag| {
+                    (
+                        drag.current_start_ms,
+                        drag.current_end_ms.unwrap_or(duration_ms),
+                    )
+                });
+            for &offset in &object.bullet_starts_ms {
+                let at = start.saturating_add(offset).min(end.min(duration_ms));
+                let x = ms_to_x(at);
+                bar_painter.line_segment(
+                    [pos2(x, bar_rect.top() + 1.0), pos2(x, bar_rect.top() + 6.0)],
+                    Stroke::new(
+                        1.5,
+                        if is_selected {
+                            Color32::WHITE
+                        } else {
+                            p.accent
+                        },
+                    ),
+                );
+                #[cfg(test)]
+                editor
+                    .ui
+                    .timeline
+                    .bullet_ticks
+                    .entry(oid.clone())
+                    .or_default()
+                    .push(at);
+            }
+        }
 
         for (cue, rect) in &markers {
             let selected = editor
@@ -2526,7 +2656,37 @@ fn render_object_rows(
     }
 
     promote_bar_drag_to_row_drag(editor, ui, objects);
-    handle_row_drag(editor, ui, painter, objects, total_area, &drop_rects);
+    if editor.ui.timeline.active_row_drag.is_some() {
+        let mut drop_rects = HashMap::new();
+        let mut index = 0;
+        while let Some(row) = rows.get(index) {
+            let top = content_start_y + index as f32 * OBJECT_ROW_HEIGHT;
+            let mut count = 1;
+            let ids = match row {
+                TimelineRow::Group { group, members }
+                    if editor.ui.timeline.collapsed_groups.contains(group) =>
+                {
+                    members.as_slice()
+                }
+                TimelineRow::Object { model_idx, .. } => {
+                    if matches!(rows.get(index + 1), Some(TimelineRow::Paragraph { .. })) {
+                        count += objects[*model_idx].bullet_previews.len();
+                    }
+                    std::slice::from_ref(model_idx)
+                }
+                _ => &[],
+            };
+            let rect = Rect::from_min_max(
+                pos2(total_area.left(), top),
+                pos2(total_area.right(), top + count as f32 * OBJECT_ROW_HEIGHT),
+            );
+            for &idx in ids {
+                drop_rects.insert(objects[idx].id.clone(), rect);
+            }
+            index += count;
+        }
+        handle_row_drag(editor, ui, painter, objects, total_area, &drop_rects);
+    }
 
     if has_base_section {
         render_base_objects_section(
@@ -2931,7 +3091,7 @@ fn group_span(
 ) -> (u32, u32) {
     let mut start = u32::MAX;
     let mut end = 0;
-    for (_, _, timing, _) in members.iter().filter_map(|&i| objects.get(i)) {
+    for CachedTimelineObject { timing, .. } in members.iter().filter_map(|&i| objects.get(i)) {
         let s = shifted_ms(timing.start_ms, shift);
         let e = timing
             .end_ms
@@ -3130,12 +3290,11 @@ fn render_group_row(
     members: &[usize],
     row_y: f32,
     g: &RowGeometry,
-    drop_rects: &mut HashMap<String, Rect>,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
     let member_ids: Vec<String> = members
         .iter()
-        .filter_map(|&i| objects.get(i).map(|(id, ..)| id.clone()))
+        .filter_map(|&i| objects.get(i).map(|object| object.id.clone()))
         .collect();
     let Some(first) = member_ids.first().cloned() else {
         return;
@@ -3155,12 +3314,6 @@ fn render_group_row(
         pos2(header_row_rect.min.x - bleed, header_row_rect.min.y),
         header_row_rect.max,
     );
-    if collapsed {
-        for id in &member_ids {
-            drop_rects.insert(id.clone(), row_rect);
-        }
-    }
-
     let toggle_rect = Rect::from_center_size(
         pos2(header_row_rect.min.x + 10.0, header_row_rect.center().y),
         vec2(24.0, 24.0),
@@ -3523,7 +3676,7 @@ fn handle_group_row_press(
             let timings: Vec<(String, Timing)> = members
                 .iter()
                 .filter_map(|&i| objects.get(i))
-                .map(|(id, _, timing, _)| (id.clone(), *timing))
+                .map(|object| (object.id.clone(), object.timing))
                 .collect();
             let (min_delta_ms, max_delta_ms) = group_shift_limits(&timings, g.duration_ms, 100);
             editor.ui.timeline.group_drag = Some(GroupBarDrag {
@@ -4366,7 +4519,7 @@ pub(crate) fn show_timeline_content(
 
     let mut all_cue_ms: Vec<u32> = objects
         .iter()
-        .flat_map(|(oid, _, _, _)| object_cues(editor, oid))
+        .flat_map(|object| &object.video_cues)
         .map(|cue| cue.at_ms_u64().min(u64::from(u32::MAX)) as u32)
         .collect();
     for cue in slide_cues.iter() {
@@ -4452,6 +4605,7 @@ pub(crate) fn show_timeline_content(
         slide_id: &slide_id,
     };
     handle_active_drag(editor, ui, &drag_ctx, actions);
+    bullets::handle_drag(editor, ui, &objects, &drag_ctx, actions);
     crate::timeline_bars::handle_anim_drag(
         editor,
         ui,
@@ -4479,6 +4633,11 @@ pub(crate) fn show_timeline_content(
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let origin = ui.available_rect_before_wrap();
+                    let rows = timeline_rows(
+                        &objects,
+                        &editor.ui.timeline.collapsed_groups,
+                        &editor.ui.timeline.expanded_bullets,
+                    );
                     let row_painter = ui
                         .painter_at(row_area.expand2(vec2(coursecraft_render::PANEL_MARGIN, 0.0)));
                     render_object_rows(
@@ -4486,6 +4645,7 @@ pub(crate) fn show_timeline_content(
                         ui,
                         &row_painter,
                         &objects,
+                        &rows,
                         origin.min.y,
                         row_area,
                         track_rect,
@@ -4494,8 +4654,7 @@ pub(crate) fn show_timeline_content(
                         track_width,
                         actions,
                     );
-                    let layer_rows =
-                        timeline_rows(&objects, &editor.ui.timeline.collapsed_groups).len();
+                    let layer_rows = rows.len();
                     let base_rows = base_section_row_count(editor);
                     let row_count = if layer_rows == 0 && base_rows > 0 {
                         1 + base_rows

@@ -23,6 +23,8 @@ What there was when the plan was written. What is built since is under [Order of
 
 Adding, renaming, moving or removing slide or layer cue points keeps the Timeline playing, including its audio. Undo, redo and other document edits pause it.
 
+Objects with a by-paragraph entrance show start ticks on the Timeline. Expand bullets to see the text and timing bar for each paragraph. Drag a bar to change its start, or focus it and use Left or Right to nudge by 100 ms. Shift uses 10 ms steps and turns off snapping while dragging. A start stays within the object's time window and between its neighbours.
+
 `crates/ui-egui/src/dock.rs`, `Panel`:
 
 | Panel | Holds | Closable |

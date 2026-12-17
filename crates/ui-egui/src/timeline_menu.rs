@@ -5,6 +5,7 @@
 
 use crate::Editor;
 use crate::dialog::Dialog;
+use crate::timeline::{CachedTimelineObject, bullets};
 use crate::timeline_timing::{self as timing, EndMode};
 use egui::Ui;
 use serde_json::json;
@@ -41,9 +42,29 @@ pub fn owner_cues(editor: &Editor) -> Vec<(String, String, u32)> {
     list
 }
 
+pub(crate) fn keyboard_menu(ui: &Ui, response: &egui::Response, contents: impl FnOnce(&mut Ui)) {
+    let id = response.id.with("keyboard_menu");
+    if response.has_focus()
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10))
+    {
+        egui::Popup::open_id(ui.ctx(), id);
+    }
+    if egui::Popup::is_id_open(ui.ctx(), id) {
+        egui::Popup::menu(response).id(id).show(contents);
+    }
+}
+
 /// The menu of an object row or bar (or a group row): timing entries, then the shared
 /// stacking, edit and select entries.
 pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
+    show_object_timing_menu(editor, ui, None);
+}
+
+pub(crate) fn show_object_timing_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    object: Option<&CachedTimelineObject>,
+) {
     let selected = timing::has_timeline_selection(editor) && !editor.is_editing_custom_state();
     let reason = tl!("Select an object first");
     if ui
@@ -64,6 +85,47 @@ pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
     let cues = owner_cues(editor);
+    if let Some(object) = object.filter(|object| object.by_paragraph_entrance) {
+        let matching = cues.partition_point(|(_, _, time)| *time < object.timing.start_ms);
+        let has_bullets = !object.bullet_starts_ms.is_empty();
+        if ui
+            .add_enabled(
+                selected && has_bullets && matching < cues.len(),
+                egui::Button::new(tl!("Align bullets to cues")),
+            )
+            .on_disabled_hover_text(if !selected {
+                reason
+            } else if !has_bullets {
+                tl!("No bullets to align")
+            } else {
+                tl!("No cue points at or after the entrance starts")
+            })
+            .clicked()
+        {
+            let len = object
+                .bullet_end(editor.ui.timeline.duration_ms)
+                .saturating_sub(object.timing.start_ms);
+            let mut starts = object.bullet_starts_ms.clone();
+            let mut previous = 0;
+            for (part, start) in starts.iter_mut().enumerate() {
+                *start = if let Some((_, _, time)) = cues.get(matching + part) {
+                    time.saturating_sub(object.timing.start_ms).min(len)
+                } else if *start < previous {
+                    previous
+                        .saturating_add(object.entrance_duration_ms)
+                        .min(len)
+                } else {
+                    (*start).min(len)
+                };
+                previous = *start;
+            }
+            editor.run(
+                "object.set_paragraph_starts",
+                bullets::command_params(&editor.selection.slide, &object.id, Some(&starts)),
+            );
+            ui.close();
+        }
+    }
     ui.add_enabled_ui(selected && !cues.is_empty(), |ui| {
         ui.menu_button(tl!("Align to Cue Point"), |ui| {
             for (id, name, at_ms) in &cues {
@@ -114,6 +176,62 @@ pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
     }
     ui.separator();
     crate::menu::show_object_row_menu(editor, ui);
+}
+
+pub(crate) fn show_bullet_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    object: &CachedTimelineObject,
+    part: usize,
+) {
+    if ui.button(tl!("Set to playhead")).clicked() {
+        let offset = editor
+            .ui
+            .timeline
+            .playhead_ms
+            .saturating_sub(object.timing.start_ms);
+        bullets::set_bullet(editor, object, part, offset);
+        ui.close();
+    }
+    ui.menu_button(tl!("Align to cue"), |ui| {
+        let cues = owner_cues(editor);
+        if cues.is_empty() {
+            ui.add_enabled(false, egui::Button::new(tl!("No cue points")))
+                .on_disabled_hover_text(tl!("This timeline has no cue points"));
+        }
+        for (id, name, time) in cues {
+            let label = craft_i18n::fmt(
+                tl!("{name} ({time})"),
+                &[
+                    ("name", &name),
+                    ("time", &crate::timeline::format_timeline_ms(time)),
+                ],
+            );
+            if ui.button(label).on_hover_text(id).clicked() {
+                bullets::set_bullet(
+                    editor,
+                    object,
+                    part,
+                    time.saturating_sub(object.timing.start_ms),
+                );
+                ui.close();
+            }
+        }
+    });
+    if ui
+        .add_enabled(
+            object.has_custom_bullet_starts,
+            egui::Button::new(tl!("Reset to even spacing")),
+        )
+        .on_disabled_hover_text(tl!("Bullets are already evenly spaced"))
+        .clicked()
+    {
+        editor.run(
+            "object.set_paragraph_starts",
+            bullets::command_params(&editor.selection.slide, &object.id, None),
+        );
+        ui.close();
+    }
 }
 
 /// The menu of the empty part of the track area.

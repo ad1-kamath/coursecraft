@@ -825,6 +825,14 @@ impl Editor {
         // Enter (apply) and Escape (cancel) act there.
         let (preview_has_focus, text_focus) = self.paste_focus(ui.ctx());
 
+        // A focused bullet claims horizontal arrows before the canvas's nudge shortcuts.
+        if !preview_has_focus
+            && !self.edit_keys_blocked()
+            && self.ui.inline_edit.is_none()
+            && !self.is_cropping()
+        {
+            crate::timeline::handle_bullet_shortcuts(self, ui);
+        }
         self.handle_clipboard_events(ui, preview_has_focus, text_focus);
         self.handle_file_shortcuts(ui, preview_has_focus, requests);
         self.handle_dialog_and_global_shortcuts(ui, preview_has_focus, text_focus);

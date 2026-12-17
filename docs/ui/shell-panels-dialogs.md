@@ -126,6 +126,11 @@ Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) ·
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
 Accessibility… ✅.
 
+| Menu entry | Availability |
+|---|---|
+| Align bullets to cues | On an object with a by-paragraph entrance and cues at or after its timeline start. Assigns those cues to paragraphs in time order. |
+| Set to playhead, Align to cue ▸, Reset to even spacing | On an expanded paragraph row. Reset restores even spacing for the whole object. |
+
 ### Scenes panel / Course Map
 
 New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to Scene ▸, Preview ▸

@@ -58,12 +58,13 @@ fn undo(h: &mut TestHarness) -> bool {
 }
 
 fn cached(id: &str, group: Option<&str>) -> crate::timeline::CachedTimelineObject {
-    (
-        id.to_owned(),
-        id.to_owned(),
-        Timing::default(),
-        group.map(str::to_owned),
-    )
+    crate::timeline::CachedTimelineObject {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        timing: Timing::default(),
+        group: group.map(str::to_owned),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -75,7 +76,7 @@ fn rows_put_a_folder_row_above_indented_members() {
         cached("c", Some("g1")),
         cached("d", Some("lonely")),
     ];
-    let rows = timeline_rows(&objects, &BTreeSet::new());
+    let rows = timeline_rows(&objects, &BTreeSet::new(), &BTreeSet::new());
     assert_eq!(
         rows,
         vec![
@@ -103,7 +104,7 @@ fn rows_put_a_folder_row_above_indented_members() {
     );
 
     let collapsed: BTreeSet<String> = ["g1".to_owned()].into();
-    let rows = timeline_rows(&objects, &collapsed);
+    let rows = timeline_rows(&objects, &collapsed, &BTreeSet::new());
     assert_eq!(rows.len(), 3, "collapsed members are not rows: {rows:?}");
 }
 

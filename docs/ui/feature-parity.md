@@ -196,7 +196,7 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Entrance and exit animations | `object.set_animation` (on objects, whole groups, and slide masters) | ✅ | — |
-| Individual paragraph entrance times | `object.set_paragraph_starts` sets and clears offsets. Canvas animation preview, learner playback and video export use those offsets. Timeline and Animate inspector editing are planned in M100. | 🟡 | M100 |
+| Individual paragraph entrance times | `object.set_paragraph_starts` sets and clears offsets. Canvas animation preview, learner playback and video export use those offsets. The Timeline shows start ticks and expandable paragraph bars with dragging, snapping, keyboard nudging and cue alignment. Animate inspector editing is planned in M100. | 🟡 | M100 |
 | Animation duration and effect options (8 directions, shape, in/out, spokes, orientation, distance, turn) | `object.set_animation`; the Animate inspector's Entrance and Exit cards (`anim_panel.rs`) show one row of icon buttons per option the effect takes (including on a selected group) | ✅ | — |
 | Preview an animation on the canvas | `anim_preview.rs`: plays the selected objects' or group's entrance, exit, or emphasis in place through the player's sampler, once on ▶ Preview or a pick, in a loop while an effect tile is hovered (also while the paused playhead is past 0: the preview plays over the resting slide); Auto-preview turns the automatic ones off | ✅ | M46 |
 | Motion paths (add, duration, name, options) | `object.*motion_path` | ✅ | — |
