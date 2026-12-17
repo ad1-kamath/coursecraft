@@ -920,17 +920,54 @@ pub fn slide_font_weighted_loaded(
     size: f32,
 ) -> Option<FontId> {
     let registered = registered_families(ctx)?;
+    let weight = weight.clamp(100, 900);
     let name = family.map_or("", str::trim);
+    let name = name
+        .char_indices()
+        .nth(coursecraft_course::MAX_FONT_FAMILY_CHARS)
+        .map_or(name, |(i, _)| &name[..i]);
     if name.is_empty() || name.eq_ignore_ascii_case("Inter") || is_legacy_default_font(name) {
         let family = inter_weight_family(weight, italic);
         return registered
             .contains(&family)
             .then(|| FontId::new(size, family));
     }
-    let loaded = |name, weight| {
-        [
+    let loaded = |name: &str, weight: u16| {
+        let exact_same = [
             course_weight_family(name, weight, italic),
             system_weight_family(name, weight, italic),
+        ]
+        .into_iter()
+        .find(|family| registered.contains(family));
+        if let Some(family) = exact_same {
+            return Some(FontId::new(size, family));
+        }
+        if let Some(faces) = course_weights(ctx, name) {
+            let same: Vec<u16> = faces
+                .iter()
+                .filter(|(_, i)| *i == italic)
+                .map(|(w, _)| *w)
+                .collect();
+            let (pool, slant) = if same.is_empty() {
+                (faces.iter().map(|(w, _)| *w).collect(), !italic)
+            } else {
+                (same, italic)
+            };
+            if let Some(w) = coursecraft_course::nearest_weight(pool, weight) {
+                let family = course_weight_family(name, w, slant);
+                if registered.contains(&family) {
+                    return Some(FontId::new(size, family));
+                }
+            }
+        }
+        let requested_style = style_for(weight >= 600, italic);
+        for style in [requested_style, FontStyle::Regular] {
+            let family = course_face_family(name, style);
+            if registered.contains(&family) {
+                return Some(FontId::new(size, family));
+            }
+        }
+        [
             course_weight_family(name, weight, !italic),
             system_weight_family(name, weight, !italic),
         ]
@@ -1478,6 +1515,88 @@ mod tests {
         // Removing course fonts resets to base and bumps epoch again.
         install_course_fonts(&ctx, &empty_course, &StaticFontMedia);
         assert_eq!(font_epoch(&ctx), after_custom + 1);
+    }
+
+    #[test]
+    fn m100_51_loaded_preview_uses_nearest_course_weight_without_io() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingProvider {
+            loads: Arc<AtomicUsize>,
+        }
+        impl SystemFontProvider for CountingProvider {
+            fn load_face(&self, _: &str, _: FontStyle) -> Option<(FontStyle, SystemFontData)> {
+                self.loads.fetch_add(1, Ordering::SeqCst);
+                None
+            }
+            fn load_face_weighted(
+                &self,
+                _: &str,
+                _: u16,
+                _: bool,
+            ) -> Option<(u16, bool, SystemFontData)> {
+                self.loads.fetch_add(1, Ordering::SeqCst);
+                None
+            }
+            fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
+                if !italic && family.eq_ignore_ascii_case("UnloadedSystemFont") {
+                    vec![400, 700]
+                } else {
+                    Vec::new()
+                }
+            }
+        }
+
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let loads = Arc::new(AtomicUsize::new(0));
+        set_system_font_provider(
+            &ctx,
+            Some(Arc::new(CountingProvider {
+                loads: Arc::clone(&loads),
+            })),
+        );
+
+        let course = Course::from_json(
+            r#"{"schema_version":1,"id":"bd","title":"BD","slide_size":{"w":1280,"h":720},
+              "fonts":[{"family":"BrandDisplay","style":"bold","weight":700,"src":"fonts/heavy.ttf"}],
+              "scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"S","objects":[]}]}]}"#,
+        )
+        .expect("course parses");
+        install_course_fonts(&ctx, &course, &WeightedMedia);
+        ctx.run_ui(egui::RawInput::default(), |_ui| {})
+            .drop_without_applying_deltas();
+
+        let expected = Some(FontId::new(
+            14.0,
+            course_weight_family("BrandDisplay", 700, false),
+        ));
+        assert_eq!(
+            slide_font_weighted_loaded(&ctx, Some("BrandDisplay"), 400, false, 14.0),
+            expected,
+            "single-weight course font without a 400 face must still preview in its nearest course face"
+        );
+        // Out-of-range weights clamp cleanly to 100..=900 and resolve to the nearest course face.
+        assert_eq!(
+            slide_font_weighted_loaded(&ctx, Some("BrandDisplay"), 0, false, 14.0),
+            expected
+        );
+        assert_eq!(
+            slide_font_weighted_loaded(&ctx, Some("BrandDisplay"), u16::MAX, false, 14.0),
+            expected
+        );
+        // Hostile long family name caps cleanly without panicking.
+        let long = "BrandDisplay".repeat(1_000);
+        assert_eq!(
+            slide_font_weighted_loaded(&ctx, Some(&long), 400, false, 14.0),
+            None
+        );
+        // Unloaded system font returns None and performs zero provider load calls.
+        assert_eq!(
+            slide_font_weighted_loaded(&ctx, Some("UnloadedSystemFont"), 400, false, 14.0),
+            None
+        );
+        assert_eq!(loads.load(Ordering::SeqCst), 0);
     }
 }
 
