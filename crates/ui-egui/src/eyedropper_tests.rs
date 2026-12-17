@@ -46,6 +46,134 @@ fn shape_fill(harness: &TestHarness) -> String {
         .unwrap_or_default()
 }
 
+fn course_with_theme_colors() -> Course {
+    use coursecraft_course::{Color, PaletteColor};
+
+    let mut course = course_with_shape();
+    course.theme.text_2 = Some(Color("#112233".to_owned()));
+    course.theme.accent_2 = Some(Color("#654321".to_owned()));
+    course.theme.palette.push(PaletteColor {
+        id: "shared".to_owned(),
+        name: "Shared blue".to_owned(),
+        color: Color("#112233".to_owned()),
+    });
+    course
+}
+
+#[test]
+fn m100_52_theme_dialog_groups_reset_and_recolor_count() {
+    use serde_json::json;
+
+    let mut h = TestHarness::new_with_size(course_with_theme_colors(), (1280.0, 1800.0));
+    h.editor.ui.show_theme_window = true;
+    h.idle_frame();
+    h.idle_frame();
+    let headings = ["Text and background", "Accents", "Links", "Palette"].map(|label| {
+        h.find_text(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .y
+    });
+    assert!(headings.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(h.find_text("1 uses").is_some());
+    assert!(
+        h.find_text("Shared with another colour; only course objects change")
+            .is_some()
+    );
+    h.editor
+        .run("object.duplicate", json!({"slide": "sl1", "object": "sh1"}))
+        .expect("duplicate the shape");
+    h.idle_frame();
+    assert!(h.find_text("2 uses").is_some());
+
+    h.idle_frame();
+    let secondary_text_control = |h: &TestHarness, label: &str| {
+        h.last_widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .bounds
+            .center()
+    };
+    let field = secondary_text_control(&h, "Secondary text (Hex colour)");
+    let undo_before = h.editor.session.undo_names().len();
+    h.click_at(field);
+    h.press(Key::A, Modifiers::COMMAND);
+    for character in "#224466".chars() {
+        h.type_text(&character.to_string());
+    }
+    assert_eq!(h.editor.session.undo_names().len(), undo_before);
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(h.editor.session.undo_names().len(), undo_before + 1);
+    assert_eq!(shape_fill(&h), "#224466");
+    assert_eq!(h.editor.session.course.theme.palette[0].color.0, "#112233");
+    assert_eq!(
+        h.editor.session.course.theme.text_2.as_ref().unwrap().0,
+        "#224466"
+    );
+    h.editor.run("edit.undo", json!({})).expect("undo recolour");
+    h.idle_frame();
+    assert_eq!(shape_fill(&h), "#112233");
+    assert_eq!(
+        h.editor.session.course.theme.text_2.as_ref().unwrap().0,
+        "#112233"
+    );
+
+    let reset = secondary_text_control(&h, "Reset to automatic (Secondary text)");
+    h.click_at(reset);
+    h.idle_frame();
+    assert!(h.editor.session.course.theme.text_2.is_none());
+    assert_eq!(shape_fill(&h), "#112233");
+}
+
+#[test]
+fn m100_52_color_picker_shows_theme_slots_first_with_accessible_names() {
+    let mut h = selected_shape(TestHarness::new(course_with_theme_colors()));
+    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.idle_frame();
+    h.idle_frame();
+    let panel = h.right_panel_rect();
+    let fill = h.find_text_in("Fill", panel).expect("Fill row");
+    h.idle_frame();
+    let swatch = h
+        .last_widgets
+        .iter()
+        .filter(|w| w.role == egui::accesskit::Role::ColorWell && panel.contains(w.bounds.center()))
+        .min_by(|a, b| {
+            (a.bounds.center().y - fill.y)
+                .abs()
+                .total_cmp(&(b.bounds.center().y - fill.y).abs())
+        })
+        .expect("Fill colour swatch")
+        .bounds
+        .center();
+    h.click_at(swatch);
+    h.idle_frame();
+    let theme_y = h.find_text("Theme").expect("Theme colours heading").y;
+    let palette_y = h.find_text("Palette").expect("Palette heading").y;
+    h.idle_frame();
+    let slot = |prefix: &str| {
+        h.last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::Button
+                    && w.label
+                        .as_deref()
+                        .is_some_and(|label| label.starts_with(prefix))
+            })
+            .unwrap_or_else(|| panic!("missing accessible swatch {prefix}"))
+            .bounds
+            .center()
+    };
+    let accent = slot("Accent 2 (#654321)");
+    let link = slot("Link (#");
+    assert!(theme_y < accent.y && accent.y < palette_y);
+    assert!(theme_y < link.y && link.y < palette_y);
+    h.click_at(accent);
+    h.idle_frame();
+    assert_eq!(shape_fill(&h), "#654321");
+}
+
 fn selected_shape(mut harness: TestHarness) -> TestHarness {
     harness.editor.selection.slide = "sl1".into();
     harness.editor.selection.object = Some("sh1".into());

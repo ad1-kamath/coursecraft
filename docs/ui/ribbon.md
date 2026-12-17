@@ -164,7 +164,7 @@ Shown when the Course Map view tab is active.
 | | Strikethrough | T | `text.style_range` | ✅ | |
 | | Character Spacing | SS | `text.style_range` `{letter_spacing}` | ✅ | ▾ Very Tight … Very Loose; exact value in the Text panel (shown in the text size unit) |
 | | Change Case | SS | `text.change_case` | ✅ | ▾ Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE |
-| | Highlight | SS | `text.style_range` `{highlight}` | ✅ | a bar under the icon shows the last colour picked (yellow at first); the main part applies it, ▾ lists theme colours, 8 standard colours, No Colour |
+| | Highlight | SS | `text.style_range` `{highlight}` | ✅ | a bar under the icon shows the last colour picked (yellow at first); the main part applies it, ▾ lists the 12 named theme slots, the free palette, 8 standard colours, and No Colour |
 | | Font Colour | SS | `text.style_range` `{color}` | ✅ | a bar under the icon shows the last colour picked (the theme accent at first); the main part applies it, ▾ opens the inspector's colour picker (`properties::color_picker_body`): eyedropper, palette, theme and recent swatches, colour wheel (one change per drag). The Format inspector also accepts a hex code on Enter or when the field loses focus. |
 | | Spelling | S | `ui:spellCheck` | ✅ | `spell_check.rs` |
 | | ↘ Font | — | `UiAction::PanelAt(Text, Font)` | ✅ | opens the Text settings panel at Font ([panels.md](panels.md)) |
@@ -248,8 +248,8 @@ Shown when the Course Map view tab is active.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Course and Player at General |
-| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; ↘ opens the Theme panel |
-| Theme options ↘ | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`), main button and ↘ open the Theme panel |
+| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | Eight built-in sets fill all 12 slots. Each applies in one undo step. The gallery marks the current theme and previews the full set on hover. ↘ opens the Theme panel. |
+| Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens the Theme panel. The panel groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Slide Properties at Background |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in the Slide inspector) |

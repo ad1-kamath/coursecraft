@@ -2900,23 +2900,17 @@ pub(crate) const HIGHLIGHT_COLORS: [(&str, &str); 8] = [
 
 /// Highlight ▾: the theme colours, a few standard highlight colours and No Color.
 fn highlight_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_format::Change>) {
-    let course = &editor.session.course;
-    let mut theme: Vec<(String, String)> = vec![
-        (tl!("Accent").to_owned(), course.theme.accent.0.clone()),
-        (
-            tl!("Background").to_owned(),
-            course.theme.background.0.clone(),
-        ),
-        (tl!("Text").to_owned(), course.theme.text.0.clone()),
-    ];
-    theme.extend(
-        course
-            .theme
-            .palette
-            .iter()
-            .map(|c| (c.name.clone(), c.color.0.clone())),
-    );
-    if let Some(hex) = crate::properties::swatch_row(ui, "Theme colours", &theme) {
+    let theme = &editor.session.course.theme;
+    if let Some(hex) = crate::properties::swatch_row(
+        ui,
+        "Theme colours",
+        &crate::properties::theme_swatches(theme),
+    ) {
+        *picked = Some(crate::text_format::Change::Highlight(Some(hex)));
+    }
+    if let Some(hex) =
+        crate::properties::swatch_row(ui, "Palette", &crate::properties::palette_swatches(theme))
+    {
         *picked = Some(crate::text_format::Change::Highlight(Some(hex)));
     }
     let standard: Vec<(String, String)> = HIGHLIGHT_COLORS

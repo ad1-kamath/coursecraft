@@ -71,7 +71,7 @@ Counted from the tables below; recount when a row changes.
 | Hide slide from navigation (menu) | `slide.update` `{hide_from_menu}`: Slide inspector checkbox; the player menu skips the slide; imported from `.story` | ✅ | — |
 | Swipe gestures (prev/next) | Slide inspector › Player on this slide (Swipe Previous / Swipe Next, Course default / On / Off) through `slide.set_player_overrides`; Course settings › Player has "Swipe to navigate" (`course.set_player {swipe_to_navigate}`) | ✅ | — |
 | Focus order | Home › Slide › Focus Order window (`focus_order.rs`): the slide's Tab order from `coursecraft_render::focus_order_candidates`, Move Up/Down or drag inside a layer section (base first), Reset to default order; OK writes 1..n as one undo step. Text and pictures are not listed: the player reads them in drawing order, not `focus_order` (gap, not counted) | ✅ | — |
-| Themes: colours, fonts, gallery | `course.set_theme`, `theme.*`; Design › Themes gallery of built-in themes; Theme dialog uses the shared font picker; Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | — |
+| Themes: colours, fonts, gallery | Design › Themes applies eight complete, contrast-checked colour sets. The Theme dialog and panel edit 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | — |
 
 ## Text
 
@@ -83,7 +83,7 @@ Counted from the tables below; recount when a row changes.
 | Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font picker in the ribbon, Format inspector and Text panel exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | — |
 | Superscript, subscript | `text.style_range` | ✅ | — |
 | Character spacing | `letter_spacing` | ✅ | — |
-| Font colour with theme colours and eyedropper | `eyedropper.rs`, plus hex entry for text and text box outlines in the Format inspector | ✅ | — |
+| Font colour with theme colours and eyedropper | Colour pickers list all 12 theme slots before Palette with named swatches on hover and for screen readers. Text and text box outlines also have hex entry in the Format inspector. | ✅ | — |
 | Text styles | `text_style.*` | ✅ | — |
 | Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |

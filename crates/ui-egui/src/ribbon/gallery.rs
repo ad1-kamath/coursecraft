@@ -42,6 +42,15 @@ struct ThemePreset {
     accent: &'static str,
     background: &'static str,
     text: &'static str,
+    text_2: &'static str,
+    background_2: &'static str,
+    accent_2: &'static str,
+    accent_3: &'static str,
+    accent_4: &'static str,
+    accent_5: &'static str,
+    accent_6: &'static str,
+    link: &'static str,
+    visited_link: &'static str,
 }
 
 /// CourseCraft's own theme presets (colours chosen for contrast, not copied).
@@ -51,50 +60,205 @@ const THEMES: &[ThemePreset] = &[
         accent: "#2F6FEB",
         background: "#FFFFFF",
         text: "#1F1F1F",
+        text_2: "#20304A",
+        background_2: "#E9F0FC",
+        accent_2: "#167C80",
+        accent_3: "#8B52A3",
+        accent_4: "#BF6545",
+        accent_5: "#587E38",
+        accent_6: "#AE4872",
+        link: "#174CA8",
+        visited_link: "#713883",
     },
     ThemePreset {
         name: "Lagoon",
         accent: "#0E8A8A",
         background: "#F4FBFB",
         text: "#123536",
+        text_2: "#18494A",
+        background_2: "#E0F3F1",
+        accent_2: "#337AB0",
+        accent_3: "#6369A6",
+        accent_4: "#AB6840",
+        accent_5: "#52844C",
+        accent_6: "#B04E7C",
+        link: "#075D65",
+        visited_link: "#674080",
     },
     ThemePreset {
         name: "Meadow",
         accent: "#3B8A3E",
         background: "#F7FAF2",
         text: "#1E2D1A",
+        text_2: "#30452A",
+        background_2: "#EAF1DD",
+        accent_2: "#708A31",
+        accent_3: "#26837B",
+        accent_4: "#5B79A1",
+        accent_5: "#A95C4A",
+        accent_6: "#856495",
+        link: "#2D642D",
+        visited_link: "#67467C",
     },
     ThemePreset {
         name: "Ember",
         accent: "#D2522B",
         background: "#FFF8F3",
         text: "#33201A",
+        text_2: "#543027",
+        background_2: "#F9E9DF",
+        accent_2: "#B77925",
+        accent_3: "#AA526A",
+        accent_4: "#79649B",
+        accent_5: "#427F88",
+        accent_6: "#6C843C",
+        link: "#963619",
+        visited_link: "#743C74",
     },
     ThemePreset {
         name: "Plum",
         accent: "#7A3E9D",
         background: "#FBF7FD",
         text: "#2A1A33",
+        text_2: "#473053",
+        background_2: "#F1E7F6",
+        accent_2: "#AA527E",
+        accent_3: "#5D64AD",
+        accent_4: "#267E89",
+        accent_5: "#AD6844",
+        accent_6: "#637F43",
+        link: "#623185",
+        visited_link: "#8A365E",
     },
     ThemePreset {
         name: "Slate",
         accent: "#4C6A88",
         background: "#F3F5F7",
         text: "#1C2630",
+        text_2: "#31465B",
+        background_2: "#E1E8EF",
+        accent_2: "#367F83",
+        accent_3: "#6569A0",
+        accent_4: "#9A623D",
+        accent_5: "#5D7C4F",
+        accent_6: "#A35572",
+        link: "#365474",
+        visited_link: "#654780",
     },
     ThemePreset {
         name: "Night",
         accent: "#F2B13A",
         background: "#1B1F27",
         text: "#F1F3F6",
+        text_2: "#D9E5F4",
+        background_2: "#293344",
+        accent_2: "#64B5C5",
+        accent_3: "#AB9DE8",
+        accent_4: "#F38477",
+        accent_5: "#8BCB8E",
+        accent_6: "#ED90B0",
+        link: "#8AC6FF",
+        visited_link: "#D7AFFF",
     },
     ThemePreset {
         name: "Ink",
         accent: "#E04F6D",
         background: "#101820",
         text: "#EDEFF2",
+        text_2: "#D9E8ED",
+        background_2: "#22313E",
+        accent_2: "#70B9AC",
+        accent_3: "#97A7E9",
+        accent_4: "#F1AB72",
+        accent_5: "#BBCD7A",
+        accent_6: "#CD96D6",
+        link: "#72D2D7",
+        visited_link: "#E6A8E1",
     },
 ];
+
+impl ThemePreset {
+    fn colors(&self) -> [(coursecraft_course::ThemeColorSlot, &'static str); 12] {
+        use coursecraft_course::ThemeColorSlot as Slot;
+        [
+            (Slot::Text, self.text),
+            (Slot::Background, self.background),
+            (Slot::Text2, self.text_2),
+            (Slot::Background2, self.background_2),
+            (Slot::Accent, self.accent),
+            (Slot::Accent2, self.accent_2),
+            (Slot::Accent3, self.accent_3),
+            (Slot::Accent4, self.accent_4),
+            (Slot::Accent5, self.accent_5),
+            (Slot::Accent6, self.accent_6),
+            (Slot::Link, self.link),
+            (Slot::VisitedLink, self.visited_link),
+        ]
+    }
+
+    fn matches(&self, theme: &coursecraft_course::Theme) -> bool {
+        let legacy = coursecraft_course::OPTIONAL_THEME_COLOR_SLOTS
+            .into_iter()
+            .all(|slot| theme.slot(slot).is_none());
+        self.colors().into_iter().all(|(slot, hex)| {
+            theme
+                .slot(slot)
+                .map_or(legacy && !slot.is_required(), |color| {
+                    same_color(&color.0, hex)
+                })
+        })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn m100_52_builtin_theme_presets_fill_all_slots_and_pass_contrast() {
+    use coursecraft_course::{ALL_THEME_COLOR_SLOTS, Course, ThemeColorSlot as Slot};
+
+    assert_eq!(THEMES.len(), 8);
+    for (index, preset) in THEMES.iter().enumerate() {
+        let course = Course::from_json(include_str!(
+            "../../../../examples/hello-course/course.json"
+        ))
+        .expect("example course");
+        let mut editor = Editor::new(course);
+        apply(&mut editor, Gallery::Themes, index);
+        assert_eq!(editor.session.undo_names().len(), 1);
+        let course = &editor.session.course;
+        let read = |slot: Slot| {
+            let color = course
+                .theme
+                .slot(slot)
+                .unwrap_or_else(|| panic!("{} lacks {}", preset.name, slot.key()));
+            assert_eq!(color.0.len(), 7);
+            coursecraft_course::parse_color(color).expect("valid hex")
+        };
+        for slot in ALL_THEME_COLOR_SLOTS {
+            read(slot);
+        }
+        for (fg, bg) in [
+            (Slot::Text, Slot::Background),
+            (Slot::Text2, Slot::Background2),
+            (Slot::Link, Slot::Background),
+            (Slot::VisitedLink, Slot::Background),
+        ] {
+            let ratio = coursecraft_course::contrast_ratio(read(fg), read(bg));
+            assert!(
+                ratio >= 4.5,
+                "{} {} contrast: {ratio}",
+                preset.name,
+                fg.key()
+            );
+        }
+        assert!(
+            !course.audit().findings.iter().any(|finding| {
+                finding.check == "contrast" && finding.slide.is_none() && finding.object.is_none()
+            }),
+            "{} has a theme contrast finding",
+            preset.name
+        );
+    }
+}
 
 fn hex(color: &str) -> Color32 {
     coursecraft_render::parse_color(&coursecraft_course::Color(color.to_owned()))
@@ -109,11 +273,7 @@ fn same_color(a: &str, b: &str) -> bool {
 pub(crate) fn active_theme_name(theme: &coursecraft_course::Theme) -> &'static str {
     THEMES
         .iter()
-        .find(|t| {
-            same_color(&theme.accent.0, t.accent)
-                && same_color(&theme.background.0, t.background)
-                && same_color(&theme.text.0, t.text)
-        })
+        .find(|t| t.matches(theme))
         .map_or("Custom", |t| t.name)
 }
 
@@ -214,9 +374,7 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                     table: None,
                     spotlight: None,
                     disabled: None,
-                    selected: same_color(&theme.accent.0, t.accent)
-                        && same_color(&theme.background.0, t.background)
-                        && same_color(&theme.text.0, t.text),
+                    selected: t.matches(theme),
                 })
                 .collect()
         }
@@ -471,10 +629,12 @@ pub fn apply(editor: &mut Editor, gallery: Gallery, index: usize) {
         }
         Gallery::Themes => {
             if let Some(t) = THEMES.get(index) {
-                editor.run(
-                    "course.set_theme",
-                    json!({ "accent": t.accent, "background": t.background, "text": t.text }),
-                );
+                let params = t
+                    .colors()
+                    .into_iter()
+                    .map(|(slot, hex)| (slot.key().to_owned(), json!(hex)))
+                    .collect();
+                editor.run("course.set_theme", serde_json::Value::Object(params));
             }
         }
         Gallery::Transitions => {
@@ -1330,9 +1490,9 @@ pub fn show(
         && let Some(preset) = THEMES.get(idx)
     {
         let mut preview_theme = editor.session.course.theme.clone();
-        preview_theme.accent = coursecraft_course::Color(preset.accent.to_owned());
-        preview_theme.background = coursecraft_course::Color(preset.background.to_owned());
-        preview_theme.text = coursecraft_course::Color(preset.text.to_owned());
+        for (slot, hex) in preset.colors() {
+            preview_theme.set_slot(slot, Some(coursecraft_course::Color(hex.to_owned())));
+        }
         let rev = editor.session.revision;
         let slide_id = editor.selection.slide.clone();
         editor.ui.hover_preview.hover(

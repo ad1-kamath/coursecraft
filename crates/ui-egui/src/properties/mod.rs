@@ -2217,15 +2217,31 @@ pub(crate) fn color_swatch_picker(
     side: f32,
     radius: u8,
 ) -> bool {
+    named_color_swatch_picker(ui, color_hex, id_salt, side, radius, tl!("Pick a colour"))
+}
+
+pub(crate) fn color_picker_id(
+    ui: &Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+) -> egui::Id {
+    ui.make_persistent_id((id_salt, "color_picker"))
+}
+
+pub(crate) fn named_color_swatch_picker(
+    ui: &mut Ui,
+    color_hex: &mut String,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    side: f32,
+    radius: u8,
+    label: &str,
+) -> bool {
     let p = coursecraft_render::palette(ui.ctx());
     let parsed = parse_color(&Color(color_hex.trim().to_owned()));
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let response = response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tl!("Pick a colour"));
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::ColorWell, true, tl!("Pick a colour"))
-    });
+        .on_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColorWell, true, label));
     ui.painter().rect_filled(
         rect,
         CornerRadius::same(radius),
@@ -2238,7 +2254,7 @@ pub(crate) fn color_swatch_picker(
         StrokeKind::Outside,
     );
 
-    let popup_id = ui.make_persistent_id((id_salt, "color_picker"));
+    let popup_id = color_picker_id(ui, id_salt);
     // Use the full 64-bit hash: `egui::Id`'s `Debug` output only keeps source
     // names in debug builds and truncates to 16 bits (`id_XXXX`) in release.
     let field_key = crate::eyedropper::field_key(&popup_id.value());
@@ -2306,20 +2322,20 @@ pub(crate) fn color_picker_body(
                 crate::eyedropper::start_pick(ui.ctx(), field_key.to_owned());
             }
             ui.add_space(4.0);
-            let palette: Vec<(String, String)> = ui
-                .ctx()
-                .data(|d| d.get_temp(palette_colors_id()))
-                .unwrap_or_default();
-            if let Some(hex) = swatch_row(ui, "Palette", &palette) {
-                *color_hex = hex;
-                *pending = true;
-                swatch_picked = true;
-            }
             let theme: Vec<(String, String)> = ui
                 .ctx()
                 .data(|d| d.get_temp(theme_colors_id()))
                 .unwrap_or_default();
             if let Some(hex) = swatch_row(ui, "Theme", &theme) {
+                *color_hex = hex;
+                *pending = true;
+                swatch_picked = true;
+            }
+            let palette: Vec<(String, String)> = ui
+                .ctx()
+                .data(|d| d.get_temp(palette_colors_id()))
+                .unwrap_or_default();
+            if let Some(hex) = swatch_row(ui, "Palette", &palette) {
                 *color_hex = hex;
                 *pending = true;
                 swatch_picked = true;
@@ -2368,23 +2384,30 @@ fn recent_colors_id() -> egui::Id {
 
 /// Store the course theme colours (label, hex) for the picker to read.
 pub(crate) fn publish_theme_colors(ctx: &egui::Context, theme: &coursecraft_course::Theme) {
-    let colors: Vec<(String, String)> = vec![
-        (tl!("Accent").to_owned(), theme.accent.0.clone()),
-        (tl!("Background").to_owned(), theme.background.0.clone()),
-        (tl!("Text").to_owned(), theme.text.0.clone()),
-        (tl!("Player bar").to_owned(), theme.player.bar.0.clone()),
-        (
-            tl!("Player bar text").to_owned(),
-            theme.player.bar_text.0.clone(),
-        ),
-    ];
-    ctx.data_mut(|d| d.insert_temp(theme_colors_id(), colors));
-    let palette: Vec<(String, String)> = theme
+    ctx.data_mut(|d| {
+        d.insert_temp(theme_colors_id(), theme_swatches(theme));
+        d.insert_temp(palette_colors_id(), palette_swatches(theme));
+    });
+}
+
+pub(crate) fn theme_swatches(theme: &coursecraft_course::Theme) -> Vec<(String, String)> {
+    coursecraft_course::ALL_THEME_COLOR_SLOTS
+        .into_iter()
+        .map(|slot| {
+            (
+                crate::theme_dialog::slot_label(slot).to_owned(),
+                theme.effective_slot(slot).0,
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn palette_swatches(theme: &coursecraft_course::Theme) -> Vec<(String, String)> {
+    theme
         .palette
         .iter()
         .map(|c| (c.name.clone(), c.color.0.clone()))
-        .collect();
-    ctx.data_mut(|d| d.insert_temp(palette_colors_id(), palette));
+        .collect()
 }
 
 /// Recent colours, newest first.
@@ -2435,9 +2458,13 @@ pub(crate) fn swatch_row(ui: &mut Ui, title: &str, colors: &[(String, String)]) 
             let name = if label == hex {
                 hex.clone()
             } else {
-                format!("{label} {hex}")
+                format!("{label} ({hex})")
             };
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            ui.ctx().accesskit_node_builder(resp.id, |node| {
+                node.set_role(egui::accesskit::Role::Button);
+                node.set_label(name.clone());
+            });
             let resp = resp
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text(&name);

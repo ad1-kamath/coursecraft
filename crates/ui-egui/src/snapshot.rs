@@ -213,7 +213,10 @@ pub const WINDOWS: &[WindowSpec] = &[
         e.open_player_properties();
     }),
     window!("theme", "Theme", |e| e.ui.show_theme_window = true),
-    window!("palette", "Palette", |e| e.ui.show_theme_window = true),
+    window!("palette", "Palette", |e| {
+        e.ui.show_theme_window = true;
+        e.ui.theme_dialog.scroll_to_palette = true;
+    }),
     window!("icons", "Icons", crate::icon_ui::open_picker),
     window!("text-styles", "Text styles", |e| {
         e.ui.open_text_styles_window = true;
