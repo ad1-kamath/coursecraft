@@ -139,3 +139,83 @@ Today `Animation.sequence: by_paragraph` spreads the paragraphs evenly over the 
 
 ### Gates
 Full gate after s3, s6 and s9. Player builds after s3, s5 and s7, and once at the end. Perf after the last gate.
+
+# Steps added while M100 was running
+
+Build order after s10: s14a, s14b, s12, s11, s13a, s13b.
+
+### s10. The slide takes its title from the title box (#54)
+Reported by nexariusol. Today `Slide.title` and the text of a filled title placeholder are separate: typing a title on the slide never
+renames it in the Course Map, the slide list or the learner menu. Only `slide.fill_placeholder` copies the name the other way.
+- When the text of the object that fills the slide's layout **title** placeholder changes, the slide's title takes that text, in the same
+  undo step. It is an engine rule, so typing, paste, find and replace, the CLI and MCP all follow it. While typing, the name may update
+  when the edit is committed, not on every key.
+- It applies only while the slide follows its title box: its name is the automatic one ("Slide 5"), or is equal to what the title box
+  last gave it. **A name the author typed is never overwritten.** Renaming a slide by hand (Course Map, slide list, Slide Properties,
+  `slide.update {title}`) stops it following.
+- Store the choice as one optional slide field, omitted at its default, with validation. Decide whether an existing slide follows
+  from the values alone (automatic name, or the name equals the title text), so loading an old course never renames anything.
+- The name is the plain text: line breaks and runs of spaces become one space, trimmed, cut at the same length limit as other
+  titles. Empty or blank text keeps the last name. `%variable%` references stay as typed.
+- Filling the title box for the first time follows the same rule. An empty title box must not be given "Slide 5" as its text by the editor.
+- Slide Properties: a **Use the title on the slide** checkbox, shown when the slide's layout has a title placeholder, with its one-line
+  explanation. Ticking it takes the current title text at once, in one undo step.
+- Duplicate, copy and paste, applying another layout, Reset to layout, bank slides, imports (PowerPoint, SCORM, `.story`), translation
+  import and CSV import keep the names they give today. A duplicated slide that followed keeps following.
+- Tests named `m100_54_<what>`, including: the Course Map shows the new title; a hand-typed name survives a title edit; undo restores both the
+  text and the name in one step; an old course loads with every name unchanged.
+- Docs: `docs/spec/course-model.md`, `docs/ui/` tables, `feature-parity.md`, CHANGELOG.
+
+## Discord feedback, 2026-12-17 (Noe and yudark)
+Clean-room as above: capability only, our own names, icons and menu order from `docs/ui/`. CHANGELOG credit for these steps: "Thanks to Noe and
+yudark". Every new menu entry is also reachable without a mouse (menu key / Shift+F10 opens the menu as today), and gets a row in
+`docs/ui/shell-panels-dialogs.md` › Context menus and in `feature-parity.md`.
+
+### s12. Large circles and curves are smooth (bug)
+Found in Noe's screenshot: an 843 × 720 px ellipse shows straight edges. Every arc in `crates/render/src/shape_geometry.rs` uses
+`CIRCLE_SEGMENTS` = 32 at any size. `ellipse_segment_count(radius_px)` exists in `paint/shapes.rs` but the drawing doesn't use it.
+- Pick the segment count from the curve's size on screen (zoom and device pixels included) so the flat error stays under about a
+  quarter of a pixel, with a bounded maximum. Covers ellipses, arcs, rounded corners, rings, pies, clouds, callouts, hotspots, shape
+  text clipping, picture shapes, outlines, shadows and masks: the fix belongs in the shared geometry, not in one shape.
+- Small shapes stay as cheap as today. Hit-testing and the picture cut agree with what is drawn. Mesh caches key on the chosen count, and
+  don't rebuild on every frame of a zoom. Same result on the canvas, in Preview, both players, thumbnails and video export.
+- Tests: the largest gap between the drawn outline and a true ellipse at several sizes and zooms; a small shape's point count unchanged; the
+  perf tests still pass. Update the geometry test that pins 32 only where it describes the new rule.
+
+### s13. Right-click menu: save as picture, replace with a picture, change shape, default shape
+The object menu already has Cut, Copy, the paste options, Paste Special, Group, Bring to Front, Send to Back, Selection group, Drag and Drop,
+guides, Replace Picture and Export Picture (pictures only, the original file), Rename, Size and Position, Accessibility, Edit States and
+Format. Missing, and wanted:
+- **Save as Picture…** for any object, several selected objects or a group, and for the whole slide from the empty canvas and the slide list.
+  It saves what you see: shape, icon, text, effects, rotation and state shown, on a transparent background (a slide keeps its
+  background), cropped to the drawn bounds including shadow and glow. PNG, with a size choice of 1×, 2× (default) or 4×, and a hard
+  pixel cap with a clear message. Use the offscreen renderer and `encode_png`; the file request follows `ExportMedia` (a save
+  dialog on the desktop, a download on the web). Suggested name: the object's or slide's name. Nothing changes in the course. A video or web
+  object saves its poster or placeholder. Export Picture… stays for the original file of a picture.
+- Copying that image to the clipboard is out of scope unless the app already has a helper for it.
+- **Replace with Picture…** for shapes, icons and text boxes: choose a file, and the object becomes a picture in the same place and size
+  (fitted, not stretched), keeping its id, name, triggers, states that still make sense, animation, timing, layer order and alt-text prompt. One undo
+  step. If a state or the text would be lost, the status bar says so. Pictures keep their own Replace Picture….
+- **Insert Picture…** in the empty-canvas menu places the picture where you right-clicked.
+- **Edit Text** (shapes, text boxes, buttons) starts typing. **Change Shape ▸** opens the same gallery as Drawing Tools.
+- **Set as Default Shape:** new shapes in this course start with this shape's fill, outline, effects and text style, stored in the course
+  (optional field, omitted when unset). Also **Reset default shape**. It doesn't change existing shapes, buttons or text boxes.
+- The menu stays tidy: at most one screen high at 1280×720 with submenus for rare entries, disabled entries give their reason, and
+  existing entries keep their place and names.
+
+### s14. Work area around the slide
+Today objects can sit partly or fully off the slide, but the canvas draws only what is inside it (`paint_items` clips to
+`slide_rect`), and clicks and marquee selection outside the slide are ignored. Authors want the grey area as a place to park drafts and spare assets.
+- In the editor canvas only, draw the parts of objects that lie outside the slide, at full strength, above the grey area. The slide's
+  edge stays clearly visible on top. Master View, layers (with Dim), states and inline text editing follow.
+- Objects off the slide can be clicked, marquee-selected, moved, resized, rotated, right-clicked, nudged, aligned, and typed into. Paste,
+  insert and dropping files work there at the pointer. A click on empty grey still clears the selection, and panning, the rulers, guides,
+  the zoom controls and other overlays work as today.
+- Scrolling and panning reach every object. Fit and the zoom percentages still fit the slide.
+- **View › Show objects off the slide** (on by default, remembered per computer) hides them for a clean view.
+- **Learners never see it:** Preview, both players, thumbnails, Save as Picture of a slide, print/PDF/Word and video export stay clipped to the
+  slide, with a test for each path. Play-time behaviour doesn't change: an object can still fly in from outside.
+- An object that stays fully off the slide can still be read by screen readers, reached by keyboard or autoplay sound. The Accessibility check
+  and Validation list such objects once per slide ("2 objects are off the slide…"), with a jump to each. An object that a motion path, a
+  trigger or a state can bring onto the slide isn't listed. It is a note, never an error that blocks publishing.
+- Keep the canvas fast: no drawing or media decoding for objects outside the visible window.
