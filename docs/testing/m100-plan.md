@@ -219,3 +219,50 @@ Today objects can sit partly or fully off the slide, but the canvas draws only w
   and Validation list such objects once per slide ("2 objects are off the slide…"), with a jump to each. An object that a motion path, a
   trigger or a state can bring onto the slide isn't listed. It is a note, never an error that blocks publishing.
 - Keep the canvas fast: no drawing or media decoding for objects outside the visible window.
+
+## #55 Multiple choice question slides (nexariusol, 2026-12-17): steps s15a to s15d
+Clean-room as above: our own names and look. CHANGELOG credit: "(#55). Thanks to nexariusol." Existing courses keep their question positions,
+layers and triggers: new layouts apply to new questions, and when an author applies a layout. Only the font fix changes old courses.
+Confirmed in the code on 2026-12-17: `Visual::Prompt` and `Visual::ChoiceRow` draw with the built-in slide font at fixed sizes (28 and 22), never the theme
+fonts; unfilled placeholders cannot be removed from one slide; the prompt and the layout's title placeholder know nothing of each other; default
+feedback layers hold one bare text; an empty Submit emits `answer_required`, which the web player only tells screen readers and the
+desktop player and Preview ignore.
+
+### s15a. Question text uses the theme fonts, and an empty Submit says so (bugs)
+- The prompt uses the theme's heading font and weight, choices and every other question text (matching, sequence, word bank, fill-in, numeric, drag
+  items, likert, Submit and other question buttons) the body font and weight, with the same fallbacks as text objects. Publish embeds those fonts (also
+  when only a question uses them) and the missing-font report counts them. Same in editor, form view, Preview, both players, thumbnails, print/PDF/Word
+  and video. Long prompts wrap and are measured with the real font, so choices don't overlap them.
+- Submit with nothing chosen shows the existing text `answerRequired` (already translated) as a visible notice near Submit in Preview and both
+  players, readable on any background, not by colour alone, never over the choices, and it is announced once. It goes away when the learner
+  answers, leaves the slide, or after a later graded submit. It costs no attempt. Spec first: `docs/spec/triggers.md`.
+
+### s15b. The question text is the slide's title, and layouts fit question slides
+- On a question slide whose layout shows a title placeholder that isn't filled, the question text takes that placeholder's role: no second empty title
+  appears, the prompt takes the placeholder's frame and text style (font, size, colour, alignment), and an unfilled body placeholder is taken by the
+  answers: its frame, font, size and colour. This happens when a layout is applied to a question slide, when a question slide is created on a
+  layout and when a slide becomes a question, in the same undo step. A frame the author moved by hand is kept; Reset slide applies the layout's frames.
+  If the author already filled the title placeholder, it stays and the prompt stays where it is.
+- The slide's name follows the question text by the rules of s11 (#54): `title_from_slide`, hand-typed names are never overwritten, "%variable%" kept, 200
+  characters. The checkbox in Slide Properties is offered here too. One heading for screen readers, not two.
+- Add the optional style fields the model needs (omitted when unset). Old courses open unchanged and are not moved.
+
+### s15c. Remove an unused placeholder from one slide
+- Clicking an unfilled placeholder's border selects it (clicking inside still starts typing); Delete or right-click › Delete removes it from this slide
+  only, in one undo step. Stored as an optional list of placeholder ids on the slide, omitted when empty, with a command, validation and CLI/MCP.
+- It comes back with Reset slide, or from a "Restore placeholders" entry in the slide and empty-canvas right-click menus (shown only when one is
+  removed). Applying another layout brings back only ids that layout defines and the author did not remove. Duplicating and pasting keep the list.
+- Help text on hover: unfilled placeholders are never shown to learners, so removing them is optional. `docs/ui/` says the same.
+
+### s15d. Feedback that looks designed, and answer states
+- New Correct, Incorrect and Try Again layers are a centred card built from normal, editable objects: a panel in the theme's background colour, an icon and
+  a heading (so never colour alone), the feedback text in the body font, and a **Continue** button. The page behind is dimmed and blocked, and
+  focus moves into the card and back (reuse the dialog layers of M97). Readable on light and dark themes (contrast test), wraps long text, and fits small
+  and portrait slides. Correct and Incorrect colours come from the theme slots or palette if present, else our success and danger colours.
+- Continue on Correct and Incorrect hides the layer and goes to the next slide, as the player's Next would; on the last slide it only hides the layer. On Try
+  Again it is **Try again** and only hides the layer. They are normal triggers the author can edit.
+- The feedback layouts (`feedback_layouts.init`) start from the same card. Existing feedback layers never change by themselves; Apply to
+  Existing Questions does it. Feedback by choice gets the same card. Generated text is translated like today's defaults.
+- Answer rows get built-in looks for hover, keyboard focus, pressed, selected and locked, drawn from the theme, with a clear selected look that does not
+  rely on colour alone, for every question type with rows. No new trigger semantics. Touch has no sticky hover. Reduced motion respected.
+- Not in this step: author-defined custom looks for each answer state. Say so in `feature-parity.md`.
