@@ -133,7 +133,7 @@ impl AccessNode {
     #[must_use]
     pub fn is_disabled_input(&self) -> bool {
         self.target.is_none()
-            && matches!(
+            && (matches!(
                 self.role,
                 AccessRole::TextBox
                     | AccessRole::TextArea
@@ -142,7 +142,7 @@ impl AccessNode {
                     | AccessRole::Radio
                     | AccessRole::RadioGroup
                     | AccessRole::Select
-            )
+            ) || (self.disabled && self.role == AccessRole::Button))
     }
 
     /// Does this node pick up and carry a draggable item (a drag question item
@@ -1040,7 +1040,7 @@ fn push_question_nodes(
     }
     // Submitted answers are readable but no longer form an interactive group.
     let submitted;
-    let list = if player.question_locked()
+    let locked_submitted = player.question_locked()
         && !player.is_reviewing()
         && matches!(
             question.kind,
@@ -1049,7 +1049,8 @@ fn push_question_nodes(
                 | QuestionKind::TrueFalse
                 | QuestionKind::Likert
                 | QuestionKind::Sequence
-        ) {
+        );
+    let list = if locked_submitted {
         submitted = crate::focus::answer_targets(player, slide);
         submitted.as_slice()
     } else {
@@ -1060,6 +1061,9 @@ fn push_question_nodes(
             continue;
         }
         if let Some(mut node) = target_node(player, frame, items, slide, target) {
+            if locked_submitted {
+                node.target = None;
+            }
             if matches!(target, FocusTarget::Choice(_)) {
                 if let Some(ref group_key) = group_key {
                     node.parent = Some(group_key.clone());

@@ -1213,6 +1213,11 @@ impl PointerState {
         {
             self.last_pointer_was_touch = false;
         }
+        if self.base_clicks_prevented {
+            self.hovered_question = None;
+            self.pressed_question = None;
+            return;
+        }
         let is_answer = |hit: &Hit| match hit {
             Hit::Choice(_)
             | Hit::SequenceMove { .. }

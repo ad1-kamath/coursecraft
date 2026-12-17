@@ -912,7 +912,11 @@ impl PlayerFrame {
         {
             view.release_keyboard_hover(&old);
         }
-        view.question_focus = self.focus.focused().cloned();
+        view.question_focus = self
+            .focus
+            .keyboard_mode()
+            .then(|| self.focus.focused().cloned())
+            .flatten();
         view.set_keyboard_hover(self.focus.hovered_object());
         view.set_keyboard_drag(self.focus.drag_visual());
         view.set_keyboard_word_bank_pick(self.focus.word_bank_pick());

@@ -4739,7 +4739,14 @@ mod answer_rows {
                     );
                 }
             }
-            if matches!(target, F::Choice(_) | F::SequenceMove { .. }) {
+            if let Some(expected_key) = match &target {
+                F::Choice(id) => Some(format!("choice:s1:{id}")),
+                F::SequenceMove { choice, up } => Some(format!(
+                    "sequence:s1:{choice}:{}",
+                    if *up { "up" } else { "down" }
+                )),
+                _ => None,
+            } {
                 let tree = crate::build_access_tree(
                     &locked,
                     &crate::PlayerFrame::new(),
@@ -4748,10 +4755,20 @@ mod answer_rows {
                     false,
                 );
                 assert!(
-                    tree.nodes.iter().any(|n| n.target.as_ref() == Some(&target)
+                    tree.nodes.iter().any(|n| n.key == expected_key
                         && n.disabled
+                        && n.target.is_none()
+                        && n.is_disabled_input()
                         && n.rect.is_positive()),
-                    "{kind}"
+                    "{kind}: expected disabled non-target node {expected_key}"
+                );
+                assert!(
+                    tree.nodes
+                        .iter()
+                        .filter(|n| n.key.starts_with("choice:s1:")
+                            || n.key.starts_with("sequence:s1:"))
+                        .all(|n| n.target.is_none() && n.disabled && n.is_disabled_input()),
+                    "{kind}: locked choice/sequence nodes must not keep focus targets outside review"
                 );
             }
         }
@@ -4971,6 +4988,157 @@ mod answer_rows {
                 }
             }
         }
+    }
+
+    #[test]
+    fn m100_s15e_resting_rows_stay_unfocused_in_player_frame_until_keyboard_mode() {
+        let c = course("multiple_choice");
+        let p = started(&c);
+        let mut frame = crate::PlayerFrame::new();
+        let mut view = SlideView::new();
+        let ctx = egui::Context::default();
+        let mut slide = Rect::NOTHING;
+
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            slide = frame.show(ui, &p, &mut view, None).slide_rect;
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            view.last_items()
+                .iter()
+                .filter_map(row_state)
+                .all(|s| s == RowState::default()),
+            "fresh question slide must keep all resting rows unfocused"
+        );
+
+        let tab_raw = egui::RawInput {
+            events: vec![Event::Key {
+                key: egui::Key::Tab,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        };
+        ctx.run_ui(tab_raw, |ui| {
+            slide = frame.show(ui, &p, &mut view, None).slide_rect;
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            view.last_items()
+                .iter()
+                .filter_map(row_state)
+                .any(|s| s.focused),
+            "Tab should enable keyboard focus state on the focused answer row"
+        );
+
+        let t = SlideTransform::fit(slide, c.slide_size).unwrap();
+        let second = view
+            .last_items()
+            .iter()
+            .filter(|i| matches!(i.hit, Hit::Choice(_)))
+            .nth(1)
+            .unwrap()
+            .rect
+            .center();
+        let pos = t.to_screen_pos(second);
+        let click_raw = egui::RawInput {
+            events: vec![Event::PointerMoved(pos), button(pos, true)],
+            ..Default::default()
+        };
+        ctx.run_ui(click_raw, |ui| {
+            frame.show(ui, &p, &mut view, None);
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            view.last_items()
+                .iter()
+                .filter_map(row_state)
+                .all(|s| !s.focused),
+            "pointer press must clear keyboard focus state from answer rows"
+        );
+    }
+
+    #[test]
+    fn m100_s15e_prevent_base_clicks_layer_blocks_row_hover_and_press() {
+        let json = json!({
+            "schema_version": 1,
+            "id": "c_q_modal",
+            "title": "Blocked Question",
+            "scenes": [{
+                "id": "sc",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 1000,
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "choices": [
+                            { "id": "a", "text": "Alpha", "correct": true },
+                            { "id": "b", "text": "Beta", "correct": false }
+                        ]
+                    },
+                    "layers": [{
+                        "id": "try_again",
+                        "name": "Try Again",
+                        "prevent_base_clicks": true,
+                        "objects": []
+                    }],
+                    "triggers": [{
+                        "when": { "event": "timeline_starts" },
+                        "action": { "action": "show_layer", "layer": "try_again" }
+                    }]
+                }]
+            }]
+        });
+        let c = Course::from_json(&json.to_string()).expect("course");
+        let p = started(&c);
+        assert!(p.base_clicks_prevented());
+
+        let items = compose(&p);
+        let t = transform(&c);
+        let pos = t.to_screen_pos(choice(&items).rect.center());
+        let mut pointer = PointerState {
+            base_clicks_prevented: true,
+            ..PointerState::default()
+        };
+        pointer.handle_events(
+            &[Event::PointerMoved(pos), button(pos, true)],
+            &t,
+            &items,
+            &|_| false,
+        );
+        assert!(pointer.hovered_question.is_none());
+        assert!(pointer.pressed_question.is_none());
+
+        let mut frame = crate::PlayerFrame::new();
+        let mut view = SlideView::new();
+        let ctx = egui::Context::default();
+        let mut slide = Rect::NOTHING;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            slide = frame.show(ui, &p, &mut view, None).slide_rect;
+        })
+        .drop_without_applying_deltas();
+        let frame_t = SlideTransform::fit(slide, c.slide_size).unwrap();
+        let frame_pos = frame_t.to_screen_pos(choice(view.last_items()).rect.center());
+        let raw = egui::RawInput {
+            events: vec![Event::PointerMoved(frame_pos), button(frame_pos, true)],
+            ..Default::default()
+        };
+        ctx.run_ui(raw, |ui| {
+            frame.show(ui, &p, &mut view, None);
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            view.last_items()
+                .iter()
+                .filter_map(row_state)
+                .all(|s| !s.hovered && !s.pressed),
+            "prevent_base_clicks layer must suppress hover and press on base answer rows"
+        );
     }
 }
 
