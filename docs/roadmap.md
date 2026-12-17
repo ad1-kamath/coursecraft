@@ -907,6 +907,38 @@ Plan: `docs/testing/m92-plan.md`; report: `docs/testing/m92-report.md` (task rep
 
 M92b ✅ (done, pending release — bug fix shipped with M92; plan `docs/testing/m92b-plan.md`, report `docs/testing/m92b-report.md`): built by the Neon kit on branch `m92b` (5 steps, all gates, web player build and perf green; pending owner verification and release). Motion paths no longer drift when started again (default: start from the path's original spot and stay at the end; "Start over" option; legacy "continue" kept but hidden) and a new "Move back to start" trigger action. Reported by yudark.
 
+## M93 States editing ✅
+
+Plan: `docs/testing/m93-plan.md`; report: `docs/testing/m93-report.md`. From GitHub #41 (nexariusol): new buttons come with their states, Edit state works on every state and switches between them directly, a Dim other objects switch, and a state can move and resize its object. Released in 0.14.0.
+
+## M94 Trigger and shortcut ergonomics ✅
+
+Plan: `docs/testing/m94-plan.md`; report: `docs/testing/m94-report.md`. Paste triggers onto the selected objects, hover changes that restore when the pointer leaves, double-click and click-outside events, and Ctrl+T / Ctrl+J to insert a text box or a picture. Released in 0.15.0.
+
+## M95 Triggers and Layers panel productivity ✅
+
+Plan: `docs/testing/m95-plan.md`; report: `docs/testing/m95-report.md`. Select, reorder and edit triggers in the list, group them by event, copy layers between slides, change several layers at once, and hide single base-slide objects while a layer shows. Released in 0.15.0.
+
+## M96 State and group polish ✅
+
+Plan: `docs/testing/m96-plan.md`; report: `docs/testing/m96-report.md`. Hover a state card to preview it, add states from pictures, the automatic Drag over state, Auto badges, and Regroup. Released in 0.14.0.
+
+## M97 Dialog layers and slider handle size ✅
+
+Plan: `docs/testing/m97-plan.md`; report: `docs/testing/m97-report.md`. A slide layer can open as a modal dialog with focus kept inside and screen-reader support, and a slider's handle size can be set. Released in 0.14.0.
+
+## M98 Fixes from the 0.15.0 break-it hunt ✅
+
+All 40 findings in `docs/bug-hunt/2026-12-16-break-it-0.15.0.md` (2 high, 22 medium, 16 low), each with a regression test. Released in 0.15.1 with GitHub #46 and #47.
+
+## M99 Smooth edges on rotated pictures ✅ (pending release)
+
+GitHub #48 (nexariusol): the renderer feathers the slanted outline of rotated pictures and video frames by about one pixel, on the canvas, in Preview, in published courses and in thumbnails.
+
+## M100 Tester requests: cues, bullets, fonts, theme colours, markers
+
+Plan: `docs/testing/m100-plan.md`. GitHub #49 to #53 (nexariusol): adding a cue keeps timeline playback running; each bullet of a by-paragraph entrance gets its own start time on the timeline; installed font weights are all found and listed in the font list and the theme fonts; more theme colour slots; and a marker label's width and side.
+
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
 Seen in SCORMCraft and worth a decision by the owner before they get a milestone:
