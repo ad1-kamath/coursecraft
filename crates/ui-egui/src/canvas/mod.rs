@@ -715,15 +715,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                         if hidden_by_id.get(id.as_str()).copied().unwrap_or(false))
                 });
             }
-            if let Some(selected) = selected_marker_id {
-                for item in &mut composed {
-                    if matches!(&item.hit, Hit::Object(id) if id == selected)
-                        && let Visual::Marker { open, .. } = &mut item.visual
-                    {
-                        *open = true;
-                    }
-                }
-            }
             for item in &mut composed {
                 if matches!(item.visual, Visual::Table(_)) {
                     item.show_table_overflow = true;
@@ -739,6 +730,26 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     ov.theme.or(Some(&editor.session.course.theme)),
                     crate::states::course_input_value(&editor.session.course, obj),
                 );
+            }
+            if let Some(selected) = selected_marker_id
+                && let Some((_, layer)) = slide.object(selected)
+                && let Some(index) = composed.iter().position(|item| {
+                    matches!(&item.hit, Hit::Object(id) if id == selected)
+                        && matches!(item.visual, Visual::Marker { .. })
+                })
+            {
+                let siblings = layer.and_then(|id| slide.layer(id))
+                    .map_or(slide.objects.as_slice(), |layer| layer.objects.as_slice());
+                let ids: std::collections::HashSet<&str> =
+                    siblings.iter().map(|object| object.id.as_str()).collect();
+                let top = composed.iter().rposition(|item| {
+                    matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id) if ids.contains(id.as_str()))
+                }).unwrap_or(index);
+                let mut marker = composed.remove(index);
+                if let Visual::Marker { open, .. } = &mut marker.visual {
+                    *open = true;
+                }
+                composed.insert(top, marker);
             }
             if let Some(edit) = &editor.ui.inline_edit {
                 hide_edited_text(&mut composed, edit);

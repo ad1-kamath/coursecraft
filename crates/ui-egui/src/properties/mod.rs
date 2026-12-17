@@ -385,6 +385,16 @@ pub struct PropertiesState {
     pub marker_use_theme_color: bool,
     pub marker_title_rect: Option<Rect>,
     pub marker_icon_rects: Vec<Rect>,
+    pub marker_label_width_auto: bool,
+    pub marker_label_width: f32,
+    pub marker_label_side: Option<coursecraft_course::MarkerLabelSide>,
+    marker_width_draft: Option<f32>,
+    pub multi_marker: bool,
+    pub multi_marker_width: Option<Option<f32>>,
+    pub multi_marker_side: Option<Option<coursecraft_course::MarkerLabelSide>>,
+    marker_width_undo_revision: Option<u64>,
+    #[cfg(test)]
+    pub(crate) marker_width_rect: Option<Rect>,
     pub scroll_content_height: f32,
     pub scroll_bar_visible: bool,
     pub scroll_content_height_rect: Option<Rect>,
@@ -641,6 +651,16 @@ impl Default for PropertiesState {
             marker_use_theme_color: true,
             marker_title_rect: None,
             marker_icon_rects: Vec::new(),
+            marker_label_width_auto: true,
+            marker_label_width: 360.0,
+            marker_label_side: None,
+            marker_width_draft: None,
+            multi_marker: false,
+            multi_marker_width: None,
+            multi_marker_side: None,
+            marker_width_undo_revision: None,
+            #[cfg(test)]
+            marker_width_rect: None,
             scroll_content_height: 0.0,
             scroll_bar_visible: true,
             scroll_content_height_rect: None,
@@ -868,7 +888,11 @@ impl PropertiesState {
         {
             return;
         }
+        if &self.last_synced_selection != selection {
+            self.marker_width_undo_revision = None;
+        }
         self.last_synced_revision = revision;
+        self.marker_width_draft = None;
         self.last_synced_selection = selection.clone();
         self.last_synced_editing_state = active_state_name.clone();
 
@@ -1251,8 +1275,13 @@ impl PropertiesState {
                     body,
                     icon,
                     color,
+                    label_width,
+                    label_side,
                     ..
                 } => {
+                    self.marker_label_width_auto = label_width.is_none();
+                    self.marker_label_width = label_width.unwrap_or(360.0);
+                    self.marker_label_side = *label_side;
                     self.marker_title = title.clone();
                     self.marker_body = body.clone();
                     self.marker_icon = *icon;
@@ -1297,6 +1326,27 @@ impl PropertiesState {
             .filter_map(|id| slide.object(id).map(|(object, _)| object))
             .collect();
         self.multi_count = objects.len();
+        self.multi_marker = !objects.is_empty()
+            && objects
+                .iter()
+                .all(|object| matches!(object.kind, ObjectKind::Marker { .. }));
+        self.multi_marker_width = None;
+        self.multi_marker_side = None;
+        if self.multi_marker
+            && let Some(ObjectKind::Marker {
+                label_width,
+                label_side,
+                ..
+            }) = objects.first().map(|object| &object.kind)
+        {
+            self.multi_marker_width = objects.iter()
+                .all(|object| matches!(object.kind, ObjectKind::Marker { label_width: width, .. } if width == *label_width))
+                .then_some(*label_width);
+            self.multi_marker_side = objects.iter()
+                .all(|object| matches!(object.kind, ObjectKind::Marker { label_side: side, .. } if side == *label_side))
+                .then_some(*label_side);
+            self.marker_label_width = self.multi_marker_width.flatten().unwrap_or(360.0);
+        }
         if objects.is_empty() {
             return;
         }
@@ -3235,10 +3285,22 @@ fn collect_interactive_kind_edits(
             }
         }
         ObjectKind::Marker {
-            title, body, color, ..
+            title,
+            body,
+            color,
+            label_width,
+            ..
         } => {
+            let mut patch = serde_json::Map::new();
+            if let Some(width) = props.marker_width_draft.filter(|width| width.is_finite())
+                && Some(width) != *label_width
+            {
+                patch.insert(
+                    "label_width".into(),
+                    serde_json::json!(width.clamp(80.0, 800.0)),
+                );
+            }
             if state_name.is_none() {
-                let mut patch = serde_json::Map::new();
                 if props.marker_title != *title {
                     patch.insert("title".into(), serde_json::json!(props.marker_title));
                 }
@@ -3253,16 +3315,16 @@ fn collect_interactive_kind_edits(
                         patch.insert("color".into(), serde_json::json!(c_trimmed));
                     }
                 }
-                if !patch.is_empty() {
-                    actions.push((
-                        "object.set_marker",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "patch": Json::Object(patch),
-                        }),
-                    ));
-                }
+            }
+            if !patch.is_empty() {
+                actions.push((
+                    "object.set_marker",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "patch": Json::Object(patch),
+                    }),
+                ));
             }
         }
         ObjectKind::Timer { .. } | ObjectKind::ScrollPanel { .. } | ObjectKind::Table { .. } => {}
@@ -3390,6 +3452,19 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
         }
 
         if prev_sel.is_multi() {
+            if props.multi_marker
+                && let Some(width) = props.marker_width_draft.filter(|width| width.is_finite())
+                && Some(Some(width)) != props.multi_marker_width
+            {
+                actions.push((
+                    "object.set_marker",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "objects": prev_sel.ids(),
+                        "patch": { "label_width": width.clamp(80.0, 800.0) },
+                    }),
+                ));
+            }
             let objects: Vec<&coursecraft_course::Object> = prev_sel
                 .ids()
                 .iter()
@@ -3452,7 +3527,9 @@ pub(crate) fn apply_pending_edits(editor: &mut Editor, pending: PendingEdits) {
     apply_state_extra_pending_edits(editor, pending.extra_actions);
     if !pending.actions.is_empty() {
         let rev_before = editor.session.revision;
+        let width_edit = marker_width_edit(editor, &pending.actions);
         dispatch_flush_actions(editor, pending.actions);
+        finish_marker_width_edit(editor, rev_before, width_edit);
         if editor.session.revision != rev_before {
             editor.ui.properties.last_synced_revision = editor.session.revision;
             if editor.ui.properties.extra_cache_key.0 == rev_before {
@@ -3755,6 +3832,8 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
         Some((sid.to_owned(), oid.to_owned(), txt.to_owned()))
     });
 
+    let rev_before = editor.session.revision;
+    let width_edit = marker_width_edit(editor, &actions_to_run);
     let ran = if actions_to_run.len() > 1 {
         let steps: Vec<(String, Json)> = actions_to_run
             .into_iter()
@@ -3781,6 +3860,7 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
     } else {
         false
     };
+    finish_marker_width_edit(editor, rev_before, width_edit);
 
     if ran
         && let Some((sid, oid, new_text)) = panel_text_edit
@@ -3796,6 +3876,41 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
         edit.original = new_text;
         editor.ui.inline_edit_measured_size = None;
         editor.ui.inline_edit_live_rect = None;
+    }
+}
+
+// Keep the switch from Auto and the first custom value in the same undo step
+// when they are consecutive edits of the same marker.
+fn marker_width_edit(editor: &Editor, actions: &[(&str, Json)]) -> Option<bool> {
+    let [("object.set_marker", params)] = actions else {
+        return None;
+    };
+    let patch = params.get("patch")?.as_object()?;
+    if patch.len() != 1 || !patch.get("label_width")?.is_number() {
+        return None;
+    }
+    let slide = editor
+        .session
+        .course
+        .slide(params.get("slide")?.as_str()?)?;
+    let (object, _) = slide.object(params.get("object")?.as_str()?)?;
+    match object.kind {
+        ObjectKind::Marker { label_width, .. } => Some(label_width.is_none()),
+        _ => None,
+    }
+}
+
+fn finish_marker_width_edit(editor: &mut Editor, before: u64, starts_custom_width: Option<bool>) {
+    let revision = editor.session.revision;
+    if revision != before {
+        let previous = editor.ui.properties.marker_width_undo_revision.take();
+        match starts_custom_width {
+            Some(true) => editor.ui.properties.marker_width_undo_revision = Some(revision),
+            Some(false) if previous == Some(before) => {
+                editor.session.merge_last_two_undos(None);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -4039,6 +4154,21 @@ fn open_text_panel_if_requested(editor: &mut Editor, requested: bool) {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn show_multi_marker_section(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide_id: &str,
+    group_ids: &[String],
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    if !props.multi_marker {
+        return;
+    }
+    inspector_separator(ui);
+    inspector_section_header(ui, tl!("Marker"));
+    inputs::show_marker_label_controls(ui, props, slide_id, group_ids, actions_to_run);
+}
+
 fn show_multi_properties(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -4295,6 +4425,8 @@ fn show_multi_properties(
             }
         }
     }
+
+    show_multi_marker_section(ui, props, &slide.id, &group_ids, actions_to_run);
 
     inspector_separator(ui);
     inspector_section_header(ui, "Frame");

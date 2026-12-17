@@ -2,7 +2,7 @@ use super::{
     PropertiesState, inspector_row, inspector_section_header, inspector_separator, is_committed,
     show_color_field,
 };
-use coursecraft_course::{Align, Course, ObjectKind, TimerFormat, VAlign};
+use coursecraft_course::{Align, Course, MarkerLabelSide, ObjectKind, TimerFormat, VAlign};
 use egui::{DragValue, RichText, TextEdit, Ui, vec2};
 use serde_json::Value as Json;
 
@@ -451,6 +451,7 @@ pub(super) fn show_marker_controls(
     object_id: &str,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    show_marker_label_controls(ui, props, slide_id, &[object_id], actions);
     inspector_row(ui, "Title", |ui| {
         let rem_w = ui.available_width().max(30.0);
         let r = ui.add_sized(
@@ -548,6 +549,227 @@ pub(super) fn show_marker_controls(
             ));
         }
     }
+}
+
+pub(super) fn show_marker_label_controls(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide: &str,
+    objects: &[impl AsRef<str>],
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    use crate::drag_preview::{DragPhase, clear_preview_for, submit_preview, track_drag_value};
+
+    let ids: Vec<&str> = objects.iter().map(AsRef::as_ref).collect();
+    let command = |patch: Json| {
+        let params = if let [object] = ids.as_slice() {
+            serde_json::json!({ "slide": slide, "object": object, "patch": patch })
+        } else {
+            serde_json::json!({ "slide": slide, "objects": ids, "patch": patch })
+        };
+        ("object.set_marker", params)
+    };
+    let width = if ids.len() > 1 {
+        props.multi_marker_width
+    } else {
+        Some((!props.marker_label_width_auto).then_some(props.marker_label_width))
+    };
+    let side = if ids.len() > 1 {
+        props.multi_marker_side
+    } else {
+        Some(props.marker_label_side)
+    };
+
+    ui.push_id((slide, ids.as_slice()), |ui| {
+        inspector_row(ui, tl!("Label width"), |ui| {
+            ui.horizontal(|ui| {
+                let mut auto = width == Some(None);
+                let toggle = ui.checkbox(&mut auto, tl!("Auto"));
+                ui.ctx().accesskit_node_builder(toggle.id, |node| {
+                    node.set_label(tl!("Automatic marker label width"));
+                    if width.is_none() {
+                        node.set_toggled(egui::accesskit::Toggled::Mixed);
+                    }
+                });
+                let toggled = toggle.changed();
+                if toggled {
+                    let width = (!auto).then(|| props.marker_label_width.clamp(80.0, 800.0));
+                    actions.push(command(serde_json::json!({ "label_width": width })));
+                }
+                #[cfg(test)]
+                {
+                    props.marker_width_rect = None;
+                }
+                if !auto {
+                    if width.is_none() {
+                        ui.label(tl!("Mixed"));
+                    }
+                    let original = props.marker_label_width;
+                    let mut value = props.marker_width_draft.unwrap_or(original);
+                    let response = ui.add(
+                        DragValue::new(&mut value)
+                            .range(80.0..=800.0)
+                            .speed(2.0)
+                            .suffix(tl!(" px"))
+                            .update_while_editing(false),
+                    );
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(tl!("Marker label width"));
+                    });
+                    #[cfg(test)]
+                    {
+                        props.marker_width_rect = Some(response.rect);
+                    }
+                    let phase = track_drag_value(ui, &response, &mut value, original);
+                    let committed = value.clamp(80.0, 800.0);
+                    let changed = value.is_finite() && Some(Some(committed)) != width;
+                    props.marker_width_draft = None;
+                    if changed && !toggled {
+                        match phase {
+                            DragPhase::Preview if value != original || response.changed() => {
+                                props.marker_width_draft = Some(committed);
+                                submit_preview(
+                                    ui.ctx(),
+                                    response.id,
+                                    slide,
+                                    vec![command(serde_json::json!({ "label_width": committed }))],
+                                );
+                            }
+                            DragPhase::Commit if value != original || response.changed() => {
+                                actions
+                                    .push(command(serde_json::json!({ "label_width": committed })));
+                            }
+                            _ => {}
+                        }
+                    } else {
+                        clear_preview_for(ui.ctx(), response.id);
+                    }
+                } else {
+                    props.marker_width_draft = None;
+                }
+            });
+        });
+        inspector_row(ui, tl!("Label position"), |ui| {
+            if let Some(side) = marker_label_position(ui, side) {
+                actions.push(command(serde_json::json!({ "label_side": side })));
+            }
+        });
+    });
+}
+
+fn marker_label_position(
+    ui: &mut Ui,
+    side: Option<Option<MarkerLabelSide>>,
+) -> Option<Option<MarkerLabelSide>> {
+    use MarkerLabelSide::{Bottom, BottomLeft, BottomRight, Left, Right, Top, TopLeft, TopRight};
+    ui.horizontal(|ui| {
+        let mut picked = None;
+        ui.vertical(|ui| {
+            let auto = ui
+                .selectable_label(side == Some(None), tl!("Auto"))
+                .on_hover_text(tl!("Automatic marker label position"));
+            ui.ctx().accesskit_node_builder(auto.id, |node| {
+                node.set_label(tl!("Automatic marker label position"));
+            });
+            if auto.clicked() {
+                picked = Some(None);
+            }
+            if side.is_none() {
+                ui.label(tl!("Mixed"));
+            }
+        });
+        let cells = [
+            Some((TopLeft, "↖", tl!("Top left"))),
+            Some((Top, "↑", tl!("Top"))),
+            Some((TopRight, "↗", tl!("Top right"))),
+            Some((Left, "←", tl!("Left"))),
+            None,
+            Some((Right, "→", tl!("Right"))),
+            Some((BottomLeft, "↙", tl!("Bottom left"))),
+            Some((Bottom, "↓", tl!("Bottom"))),
+            Some((BottomRight, "↘", tl!("Bottom right"))),
+        ];
+        let mut buttons = [None; 9];
+        let mut keyboard_target = None;
+        let size = vec2(24.0, 24.0);
+        ui.vertical(|ui| {
+            for (row, cells) in cells.chunks(3).enumerate() {
+                ui.horizontal(|ui| {
+                    for (col, cell) in cells.iter().enumerate() {
+                        let Some((direction, glyph, label)) = *cell else {
+                            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                            ui.painter().circle_filled(
+                                rect.center(),
+                                4.0,
+                                coursecraft_render::palette(ui.ctx()).accent,
+                            );
+                            continue;
+                        };
+                        let selected = side == Some(Some(direction));
+                        let button = ui
+                            .add_sized(size, egui::Button::selectable(selected, glyph))
+                            .on_hover_text(label);
+                        ui.ctx().accesskit_node_builder(button.id, |node| {
+                            node.set_label(label);
+                            node.set_toggled(if selected {
+                                egui::accesskit::Toggled::True
+                            } else {
+                                egui::accesskit::Toggled::False
+                            });
+                        });
+                        buttons[row * 3 + col] = Some(button.id);
+                        if button.clicked() {
+                            button.request_focus();
+                            picked = Some(Some(direction));
+                        }
+                        if button.has_focus() {
+                            ui.memory_mut(|memory| {
+                                memory.set_focus_lock_filter(
+                                    button.id,
+                                    egui::EventFilter {
+                                        horizontal_arrows: true,
+                                        vertical_arrows: true,
+                                        ..Default::default()
+                                    },
+                                )
+                            });
+                            keyboard_target = ui.input(|input| {
+                                [
+                                    (egui::Key::ArrowLeft, col, true, false),
+                                    (egui::Key::ArrowRight, col, true, true),
+                                    (egui::Key::ArrowUp, row, false, false),
+                                    (egui::Key::ArrowDown, row, false, true),
+                                ]
+                                .into_iter()
+                                .find_map(
+                                    |(key, at, horizontal, forward)| {
+                                        if !input.key_pressed(key) {
+                                            return None;
+                                        }
+                                        let step = if forward { 1 } else { 2 };
+                                        let mut next = (at + step) % 3;
+                                        if next == 1 && (if horizontal { row } else { col }) == 1 {
+                                            next = (next + step) % 3;
+                                        }
+                                        Some(if horizontal {
+                                            row * 3 + next
+                                        } else {
+                                            next * 3 + col
+                                        })
+                                    },
+                                )
+                            });
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(id) = keyboard_target.and_then(|index| buttons[index]) {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
+        picked
+    })
+    .inner
 }
 
 /// The `object.set_timer` patch for a timer's current inspector buffers.

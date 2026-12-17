@@ -15376,6 +15376,274 @@ fn pinch_zooms_and_pans_the_timeline_and_bars_stay_out_of_the_names() {
     assert_eq!(harness.editor.ui.timeline.scroll_x, 0.0);
 }
 
+fn marker_layout_harness(size: (f32, f32)) -> TestHarness {
+    let course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "markers",
+        "title": "Markers",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "scene", "title": "Scene", "slides": [{
+            "id": "slide", "title": "Slide", "objects": [
+                {
+                    "id": "first",
+                    "frame": { "x": 620, "y": 330, "w": 40, "h": 40 },
+                    "kind": { "type": "marker", "title": "First" },
+                    "states": [{ "name": "hover", "frame": { "x": 630, "y": 320, "w": 40, "h": 40 } }]
+                },
+                {
+                    "id": "second",
+                    "frame": { "x": 420, "y": 250, "w": 40, "h": 40 },
+                    "kind": { "type": "marker", "title": "Second", "label_width": 200, "label_side": "right" }
+                }
+            ]
+        }] }]
+    })).expect("marker course");
+    let mut h = TestHarness::new_with_size(course, size);
+    h.editor.selection.set_many(["first".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    h
+}
+
+fn marker_layout_values(
+    h: &TestHarness,
+    id: &str,
+) -> (Option<f32>, Option<coursecraft_course::MarkerLabelSide>) {
+    let slide = h.editor.session.course.slide("slide").expect("slide");
+    let (object, _) = slide.object(id).expect("marker");
+    let ObjectKind::Marker {
+        label_width,
+        label_side,
+        ..
+    } = object.kind
+    else {
+        panic!("expected a marker");
+    };
+    (label_width, label_side)
+}
+
+fn marker_inspector_control(h: &TestHarness, label: &str) -> egui::Rect {
+    h.last_widgets
+        .iter()
+        .find(|node| node.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("missing accessible control {label}"))
+        .bounds
+}
+
+fn type_marker_width(h: &mut TestHarness, digits: &str) {
+    let width = h
+        .editor
+        .ui
+        .properties
+        .marker_width_rect
+        .expect("width field");
+    h.click_at(width.center());
+    h.press(Key::A, Modifiers::COMMAND);
+    let before = marker_layout_values(h, "first");
+    for digit in digits.chars() {
+        h.type_text(&digit.to_string());
+        assert_eq!(marker_layout_values(h, "first"), before);
+    }
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+}
+
+#[test]
+fn m100_53_marker_inspector_width_typing_one_char_per_frame() {
+    let mut h = marker_layout_harness((1280.0, 720.0));
+    let history = h.editor.session.undo_len();
+    let auto = marker_inspector_control(&h, "Automatic marker label width");
+    h.click_at(auto.center());
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").0, Some(360.0));
+    type_marker_width(&mut h, "520");
+    assert_eq!(marker_layout_values(&h, "first").0, Some(520.0));
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    h.editor.session.undo().expect("undo custom width");
+    assert_eq!(marker_layout_values(&h, "first").0, None);
+}
+
+#[test]
+fn m100_53_marker_inspector_position_grid_keyboard_and_canvas_preview() {
+    use coursecraft_course::MarkerLabelSide::{BottomRight, TopLeft};
+    let mut h = marker_layout_harness((1366.0, 768.0));
+    h.editor
+        .run(
+            "object.set_marker",
+            serde_json::json!({
+                "slide": "slide", "object": "first", "patch": { "label_width": 200 }
+            }),
+        )
+        .expect("set test width");
+    h.idle_frame();
+    for label in [
+        "Top left",
+        "Top",
+        "Top right",
+        "Left",
+        "Right",
+        "Bottom left",
+        "Bottom",
+        "Bottom right",
+    ] {
+        let rect = marker_inspector_control(&h, label);
+        assert!(h.screen_rect.contains_rect(rect), "{label}: {rect:?}");
+    }
+    let history = h.editor.session.undo_len();
+    let top = marker_inspector_control(&h, "Top");
+    h.click_at(top.center());
+    h.idle_frame();
+    let history = history + 1;
+    h.press(Key::ArrowLeft, Modifiers::NONE);
+    h.press(Key::Enter, Modifiers::NONE);
+    assert_eq!(marker_layout_values(&h, "first").1, Some(TopLeft));
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    let layout = |h: &TestHarness| {
+        let items = h.editor.ui.canvas_compose_cache.items();
+        let marker = items.last().expect("open marker above its sibling");
+        assert!(matches!(&marker.hit, coursecraft_render::Hit::Object(id) if id == "first"));
+        let card = coursecraft_render::layout_marker_card(
+            &h.ctx,
+            marker,
+            vec2(1280.0, 720.0),
+            egui::Vec2::ZERO,
+        )
+        .expect("open marker card")
+        .card_rect;
+        assert!((card.width() - 200.0).abs() < 0.01);
+        (card, marker.rect)
+    };
+    let (card, dot) = layout(&h);
+    assert!(card.max.x <= dot.min.x && card.max.y <= dot.min.y);
+    let bottom = marker_inspector_control(&h, "Bottom right");
+    h.click_at(bottom.center());
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").1, Some(BottomRight));
+    assert_eq!(h.editor.session.undo_len(), history + 2);
+    let (card, dot) = layout(&h);
+    assert!(card.min.x >= dot.max.x && card.min.y >= dot.max.y);
+    let auto = marker_inspector_control(&h, "Automatic marker label position");
+    h.click_at(auto.center());
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").1, None);
+    assert_eq!(h.editor.session.undo_len(), history + 3);
+    h.editor.enter_edit_state("slide", "first", "hover");
+    h.idle_frame();
+    let (_, dot) = layout(&h);
+    assert_eq!(dot.min.x, 630.0);
+}
+
+#[test]
+fn m100_53_marker_multi_select_mixed_values_and_single_undo() {
+    use coursecraft_course::MarkerLabelSide::{BottomRight, Right};
+    let mut h = marker_layout_harness((1536.0, 864.0));
+    h.editor
+        .selection
+        .set_many(["first".to_owned(), "second".to_owned()]);
+    h.idle_frame();
+    h.idle_frame();
+    let props = &h.editor.ui.properties;
+    assert!(props.multi_marker);
+    assert_eq!(props.multi_marker_width, None);
+    assert_eq!(props.multi_marker_side, None);
+    assert!(h.find_text("Mixed").is_some());
+    let history = h.editor.session.undo_len();
+    type_marker_width(&mut h, "520");
+    assert_eq!(marker_layout_values(&h, "first").0, Some(520.0));
+    assert_eq!(marker_layout_values(&h, "second").0, Some(520.0));
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    let bottom = marker_inspector_control(&h, "Bottom right");
+    h.click_at(bottom.center());
+    h.idle_frame();
+    assert_eq!(marker_layout_values(&h, "first").1, Some(BottomRight));
+    assert_eq!(marker_layout_values(&h, "second").1, Some(BottomRight));
+    assert_eq!(h.editor.session.undo_len(), history + 2);
+    h.editor.session.undo().expect("undo both positions");
+    assert_eq!(marker_layout_values(&h, "first").1, None);
+    assert_eq!(marker_layout_values(&h, "second").1, Some(Right));
+    h.editor.session.undo().expect("undo both widths");
+    assert_eq!(marker_layout_values(&h, "first").0, None);
+    assert_eq!(marker_layout_values(&h, "second").0, Some(200.0));
+}
+
+#[test]
+fn m100_53_marker_inspector_fits_three_window_sizes() {
+    let labels = [
+        "Automatic marker label width",
+        "Marker label width",
+        "Automatic marker label position",
+        "Top left",
+        "Top",
+        "Top right",
+        "Left",
+        "Right",
+        "Bottom left",
+        "Bottom",
+        "Bottom right",
+    ];
+    for size in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = marker_layout_harness(size);
+        h.editor
+            .run(
+                "object.set_marker",
+                serde_json::json!({
+                    "slide": "slide", "object": "first", "patch": { "label_width": 200 }
+                }),
+            )
+            .expect("set custom width");
+        h.idle_frame();
+        let panel = h.right_panel_rect();
+        for label in labels {
+            let rect = marker_inspector_control(&h, label);
+            assert!(
+                panel.contains_rect(rect),
+                "single {label} at {size:?}: {rect:?} outside {panel:?}"
+            );
+        }
+
+        h.editor
+            .selection
+            .set_many(["first".to_owned(), "second".to_owned()]);
+        h.idle_frame();
+        h.idle_frame();
+        let panel = h.right_panel_rect();
+        for label in labels {
+            let rect = marker_inspector_control(&h, label);
+            assert!(
+                panel.contains_rect(rect),
+                "multi {label} at {size:?}: {rect:?} outside {panel:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn m100_53_marker_inspector_width_drag_is_one_undo_step() {
+    let mut h = marker_layout_harness((1280.0, 720.0));
+    h.editor
+        .run(
+            "object.set_marker",
+            serde_json::json!({
+                "slide": "slide", "object": "first", "patch": { "label_width": 200 }
+            }),
+        )
+        .expect("set custom width");
+    h.idle_frame();
+    let history = h.editor.session.undo_len();
+    let field = h
+        .editor
+        .ui
+        .properties
+        .marker_width_rect
+        .expect("width field");
+    h.drag_value_by(field.center(), 30.0, 6);
+    let width = marker_layout_values(&h, "first").0;
+    assert!(width.is_some_and(|w| w > 200.0 && w <= 800.0), "{width:?}");
+    assert_eq!(h.editor.session.undo_len(), history + 1);
+    h.editor.session.undo().expect("undo width drag");
+    assert_eq!(marker_layout_values(&h, "first").0, Some(200.0));
+}
+
 #[test]
 fn marker_and_panel_inspectors_are_wired() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
