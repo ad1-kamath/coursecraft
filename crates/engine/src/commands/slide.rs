@@ -265,11 +265,17 @@ impl TitleFollowBefore {
 
     pub(super) fn capture(course: &Course, slide_id: &str) -> Option<Self> {
         let slide = course.play_slide(slide_id)?;
-        let title_placeholder_id = course.slide_title_placeholder(slide)?.id.clone();
+        let title_placeholder_id = course
+            .slide_title_object(slide)
+            .filter(|_| course.slide_title_box_text(slide).is_some())
+            .map(|o| o.id.clone())
+            .or_else(|| slide.question.as_ref()?.prompt_object.clone())
+            .or_else(|| course.slide_title_placeholder(slide).map(|o| o.id.clone()))
+            .unwrap_or_default();
         Some(Self {
             title_placeholder_id,
             was_following: course.slide_follows_title_box(slide),
-            old_box_text: course.slide_title_box_text(slide),
+            old_box_text: course.slide_title_source_text(slide),
         })
     }
 
@@ -277,15 +283,19 @@ impl TitleFollowBefore {
         if !self.was_following || object_id != self.title_placeholder_id {
             return;
         }
+        self.apply_source(course, slide_id);
+    }
+
+    pub(super) fn apply_source(self, course: &mut Course, slide_id: &str) {
+        if !self.was_following {
+            return;
+        }
+        let new_box_text = course
+            .play_slide(slide_id)
+            .and_then(|sl| course.slide_title_source_text(sl));
         let Some(slide) = course.play_slide_mut(slide_id) else {
             return;
         };
-        let new_box_text = slide
-            .objects
-            .iter()
-            .find(|o| o.id == self.title_placeholder_id)
-            .and_then(|o| coursecraft_course::object_text_plain(&o.kind))
-            .and_then(|raw| coursecraft_course::normalize_slide_title_from_text(&raw));
         if new_box_text == self.old_box_text {
             return;
         }
@@ -499,7 +509,9 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
                 "slide {sid:?} does not exist"
             )));
         };
-        if tfs == Some(true) {
+        if tfs == Some(true) && target.question.is_some() {
+            box_title = s.course.slide_title_source_text(target);
+        } else if tfs == Some(true) {
             let effective_hide = hide_master_graphics.unwrap_or(target.hide_master_graphics);
             let Some(ph) = effective_title_placeholder(&s.course, target, effective_hide) else {
                 return Err(EngineError::Invalid(
@@ -649,7 +661,7 @@ pub(super) fn slide_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         .cloned()
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
     let source_followed = s.course.play_slide(&sid).is_some_and(|sl| {
-        s.course.slide_title_placeholder(sl).is_some() && s.course.slide_follows_title_box(sl)
+        s.course.slide_has_title_source(sl) && s.course.slide_follows_title_box(sl)
     });
     let mut copy = copy_slide(&s.course, source, &sid, false);
     if source_followed {
@@ -670,7 +682,7 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let source: Slide = req(C, p, "slide")?;
     let old_id = source.id.clone();
     let source_followed = s.course.master(&old_id).is_none()
-        && s.course.slide_title_placeholder(&source).is_some()
+        && s.course.slide_has_title_source(&source)
         && s.course.slide_follows_title_box(&source);
     let mut copy = copy_slide(&s.course, source, &old_id, false);
     if source_followed {
@@ -1974,6 +1986,44 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     Ok(json!({ "id": phid }))
 }
 
+pub(super) fn apply_layout_to_question(course: &mut Course, id: &str, reset: bool, creating: bool) {
+    let Some(mut slide) = course
+        .play_slide(id)
+        .filter(|s| s.question.is_some())
+        .cloned()
+    else {
+        return;
+    };
+    if creating
+        && let Some(title) = course.slide_title_object(&slide)
+        && course.slide_title_box_text(&slide).is_none()
+        && title.states.is_empty()
+        && title.group.is_none()
+        && !title.locked
+        && title.entrance.is_none()
+        && title.exit.is_none()
+        && slide.question.as_ref().is_some_and(|q| {
+            q.prompt_object.as_ref() != Some(&title.id)
+                && !q
+                    .choices
+                    .iter()
+                    .any(|c| c.object.as_ref() == Some(&title.id))
+        })
+        && !slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.triggers))
+            .any(|t| t.rebind_object(&title.id, "") != *t)
+    {
+        let id = title.id.clone();
+        slide.objects.retain(|o| o.id != id);
+    }
+    course.fit_question_to_layout(&mut slide, reset);
+    if let Some(target) = course.play_slide_mut(id) {
+        *target = slide;
+    }
+}
+
 pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "slide.set_master";
     let was_valid = s.is_playable();
@@ -2031,7 +2081,7 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
         if slides.iter().any(|id| id == &slide.id) {
             if master.is_none() {
                 slide.hide_master_graphics = false;
-                if slide.title_from_slide == Some(true) {
+                if slide.question.is_none() && slide.title_from_slide == Some(true) {
                     slide.title_from_slide = None;
                 }
             }
@@ -2047,6 +2097,9 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
                 }
             }
         }
+    }
+    for id in slides {
+        apply_layout_to_question(&mut s.course, &id, false, false);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -2118,6 +2171,39 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
         return;
     }
 
+    for id in slide_updates.keys() {
+        let Some(mut copy) = after
+            .play_slide(id)
+            .filter(|s| {
+                s.question.as_ref().is_some_and(|q| {
+                    q.layout_prompt_frame.is_some()
+                        || q.answers_frame.is_some()
+                        || q.prompt_style.is_some()
+                        || q.answer_style.is_some()
+                })
+            })
+            .cloned()
+        else {
+            continue;
+        };
+        after.fit_question_to_layout(&mut copy, false);
+        if let Some(updated) = copy.question
+            && let Some(q) = after.play_slide_mut(id).and_then(|s| s.question.as_mut())
+        {
+            if q.layout_prompt_frame.is_some() {
+                q.layout_prompt_frame = updated.layout_prompt_frame;
+            }
+            if q.answers_frame.is_some() {
+                q.answers_frame = updated.answers_frame;
+            }
+            if q.prompt_style.is_some() {
+                q.prompt_style = updated.prompt_style;
+            }
+            if q.answer_style.is_some() {
+                q.answer_style = updated.answer_style;
+            }
+        }
+    }
     let banks = after
         .banks
         .iter_mut()
@@ -2734,6 +2820,7 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
             reset = reset.saturating_add(1);
         }
     }
+    apply_layout_to_question(&mut s.course, &sid, true, false);
     keep_valid(s, was_valid)?;
     Ok(json!({ "master": master_id, "reset": reset }))
 }

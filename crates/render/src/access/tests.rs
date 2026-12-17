@@ -2742,6 +2742,29 @@ fn m67_s4_dom_key_action_ignores_arrows_on_radio_so_slides_do_not_jump() {
 }
 
 #[test]
+fn m100_s15b_access_tree_has_one_heading_for_question_title() {
+    let c = course(
+        json!([{"id":"q1","title":"Pick one","question":{"kind":"multiple_choice","prompt":"Pick  one","choices":[{"id":"a","text":"A","correct":true},{"id":"b","text":"B"}]},"triggers":[{"action":{"action":"submit_question"},"when":{"event":"submit"}}]}]),
+    );
+    let tree = tree_for(&player(&c), false, false);
+    assert_eq!(
+        tree.nodes
+            .iter()
+            .filter(|n| n.role == AccessRole::Heading)
+            .count(),
+        1
+    );
+    let prompt = find(&tree, |n| n.key == "prompt:q1").unwrap();
+    assert_eq!(prompt.role, AccessRole::Heading);
+    assert_eq!(
+        tree.nodes.iter().filter(|n| n.key == "prompt:q1").count(),
+        1
+    );
+    let group = find(&tree, |n| n.key == "choice-group:q1").unwrap();
+    assert_eq!(group.labelled_by, dom_element_id(&prompt.key));
+}
+
+#[test]
 fn m67_s4_dom_element_id_sanitizes_prompt_keys_and_locked_question_omits_empty_group() {
     assert_eq!(
         dom_element_id("prompt:slide 1/a:b").as_deref(),

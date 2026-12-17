@@ -126,6 +126,10 @@ pub struct QuestionState {
     pub input_object: Option<String>,
     /// Where the drawn prompt was moved to, kept as authored; the canvas edits it.
     pub prompt_frame: Option<coursecraft_course::Rect>,
+    pub layout_prompt_frame: Option<coursecraft_course::Rect>,
+    pub answers_frame: Option<coursecraft_course::Rect>,
+    pub prompt_style: Option<coursecraft_course::TextStyle>,
+    pub answer_style: Option<coursecraft_course::TextStyle>,
     /// When the answer rows show; kept as loaded (no editor for it yet).
     pub timing: coursecraft_course::Timing,
     /// How the answer rows appear; kept as loaded (no editor for it yet).
@@ -193,6 +197,10 @@ impl Default for QuestionState {
             prompt_object: None,
             input_object: None,
             prompt_frame: None,
+            layout_prompt_frame: None,
+            answers_frame: None,
+            prompt_style: None,
+            answer_style: None,
             timing: coursecraft_course::Timing::default(),
             entrance: None,
             selected_region: None,
@@ -269,6 +277,10 @@ impl QuestionState {
             self.prompt_object.clone_from(&q.prompt_object);
             self.input_object.clone_from(&q.input_object);
             self.prompt_frame = q.prompt_frame;
+            self.layout_prompt_frame = q.layout_prompt_frame;
+            self.answers_frame = q.answers_frame;
+            self.prompt_style = q.prompt_style.clone();
+            self.answer_style = q.answer_style.clone();
             self.timing = q.timing;
             self.entrance.clone_from(&q.entrance);
             if let Some(ref r_id) = self.selected_region {
@@ -318,6 +330,10 @@ impl QuestionState {
             self.prompt_object = None;
             self.input_object = None;
             self.prompt_frame = None;
+            self.layout_prompt_frame = None;
+            self.answers_frame = None;
+            self.prompt_style = None;
+            self.answer_style = None;
             self.timing = coursecraft_course::Timing::default();
             self.entrance = None;
             self.selected_region = None;
@@ -362,6 +378,10 @@ impl QuestionState {
             prompt_object: self.prompt_object.clone(),
             input_object: self.input_object.clone(),
             prompt_frame: self.prompt_frame,
+            layout_prompt_frame: self.layout_prompt_frame,
+            answers_frame: self.answers_frame,
+            prompt_style: self.prompt_style.clone(),
+            answer_style: self.answer_style.clone(),
             timing: self.timing,
             entrance: self.entrance.clone(),
         }
@@ -388,11 +408,17 @@ pub(crate) fn prompt_overlap_names(
     course: &coursecraft_course::Course,
     slide: &Slide,
 ) -> Vec<String> {
-    let prompt = coursecraft_render::question_prompt_rect_in(
+    let Some(layout) = coursecraft_course::question_layout::question_layout(
+        slide,
         course.slide_size.w as f32,
         course.slide_size.h as f32,
-        slide.question.as_ref().and_then(|q| q.frame.as_ref()),
-    );
+        &[],
+    ) else {
+        return Vec::new();
+    };
+    let Some(prompt) = coursecraft_render::compose::validate_frame(&layout.prompt) else {
+        return Vec::new();
+    };
     slide
         .objects
         .iter()

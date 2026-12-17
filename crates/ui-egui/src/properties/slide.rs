@@ -510,14 +510,7 @@ fn show_slide_properties_panel_inner(
         .session
         .course
         .slide(&slide_id)
-        .filter(|slide| {
-            !is_master
-                && editor
-                    .session
-                    .course
-                    .slide_title_placeholder(slide)
-                    .is_some()
-        })
+        .filter(|slide| !is_master && editor.session.course.slide_has_title_source(slide))
         .map(|slide| editor.session.course.slide_follows_title_box(slide));
     if let Some(slide) = editor.session.course.slide(&slide_id) {
         if let Some(act) = show_slide_options_controls(
@@ -788,11 +781,7 @@ pub(super) fn show_slide_tab(
         .as_deref()
         .is_some_and(|id| editor.session.course.master(id).is_some());
     let title_placeholder_follow = (!is_master
-        && editor
-            .session
-            .course
-            .slide_title_placeholder(slide)
-            .is_some())
+        && editor.session.course.slide_has_title_source(slide))
     .then(|| editor.session.course.slide_follows_title_box(slide));
     if let Some(act) = show_slide_properties(
         &mut editor.ui.properties,
@@ -924,20 +913,18 @@ fn show_slide_options_controls(
         inspector_row(ui, "", |ui| {
             let p = coursecraft_render::palette(ui.ctx());
             ui.vertical(|ui| {
+                let caption = if slide.question.is_some() {
+                    tl!("Renames this slide when you edit its question text.")
+                } else {
+                    tl!("Renames this slide when you edit its title box.")
+                };
                 let r = ui
                     .checkbox(&mut follow, tl!("Use the title on the slide"))
-                    .on_hover_text(tl!(
-                        "Keep the slide's title in sync with the title box on this slide."
-                    ));
+                    .on_hover_text(caption);
                 props.slide_title_from_slide_rect = Some(r.rect);
                 ui.add(
-                    egui::Label::new(
-                        coursecraft_render::small(tl!(
-                            "Renames this slide when you edit its title box."
-                        ))
-                        .color(p.text_secondary),
-                    )
-                    .wrap(),
+                    egui::Label::new(coursecraft_render::small(caption).color(p.text_secondary))
+                        .wrap(),
                 );
                 if r.changed() {
                     action_to_run = Some((

@@ -3193,8 +3193,18 @@ fn show_question_widgets(
         .and_then(|th| crate::color::parse_color(&th.accent))
         .unwrap_or_else(|| Color32::from_rgb(0x2F, 0x6F, 0xEB));
     let style = WidgetStyle {
-        font: crate::font::question_body_font(ui.ctx(), theme, (22.0 * t.scale()).max(1.0)),
-        text,
+        font: crate::font::question_label_font(
+            ui.ctx(),
+            theme,
+            question.answer_style.as_ref(),
+            false,
+            t.scale(),
+        ),
+        text: question
+            .answer_style
+            .as_ref()
+            .and_then(|s| crate::color::parse_color(&s.color))
+            .unwrap_or(text),
         accent,
     };
     let mut host = ui.new_child(

@@ -555,7 +555,8 @@ pub(super) fn question_convert_slide(s: &mut Session, p: &Json) -> Result<Json> 
         build(&s.course, slide, &mapping)?
     };
     let kind = question.kind;
-
+    let follow = super::slide::TitleFollowBefore::capture(&s.course, &sid);
+    let fit = question.prompt_object.is_none();
     let slide = slide_mut(s, &sid)?;
     slide.question = Some(question);
     let layers = if feedback {
@@ -579,6 +580,12 @@ pub(super) fn question_convert_slide(s: &mut Session, p: &Json) -> Result<Json> 
             &sid,
             &[FeedbackKind::Correct, FeedbackKind::Incorrect],
         )?;
+    }
+    if fit {
+        super::slide::apply_layout_to_question(&mut s.course, &sid, false, true);
+    }
+    if let Some(follow) = follow {
+        follow.apply_source(&mut s.course, &sid);
     }
     keep_valid(s, was_valid)?;
     Ok(json!({

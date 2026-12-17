@@ -788,11 +788,16 @@ fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, 
         return None;
     }
     let slide = editor.session.course.play_slide(&editor.selection.slide)?;
+    let claimed = editor
+        .session
+        .course
+        .question_claimed_placeholder_ids(slide);
     for object in editor
         .session
         .course
         .slide_placeholders(slide)
         .into_iter()
+        .filter(|o| !claimed.contains(&o.id))
         .rev()
     {
         let Some(kind) = object.placeholder else {

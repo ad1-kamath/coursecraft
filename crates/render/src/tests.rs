@@ -626,6 +626,7 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         prompt_item.visual,
         Visual::Prompt {
+            style: None,
             text: "You see a spill in the corridor. What do you do first?".to_owned()
         }
     );
@@ -638,6 +639,7 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_b.visual,
         Visual::ChoiceRow {
+            answer_style: None,
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
             selected: false,
@@ -659,6 +661,7 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_a.visual,
         Visual::ChoiceRow {
+            answer_style: None,
             text: "Walk around it".to_owned(),
             multiple: false,
             selected: false,
@@ -674,6 +677,7 @@ fn compose_question_and_choices_selection() {
     assert_eq!(
         choice_b_after.visual,
         Visual::ChoiceRow {
+            answer_style: None,
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
             selected: true,
@@ -1092,6 +1096,7 @@ fn word_bank_chip(bank: usize, word: &str, at: egui::Pos2) -> DrawItem {
         Hit::WordBankWord(bank),
         Rect::from_min_size(at, vec2(100.0, 40.0)),
         Visual::WordBankWord {
+            answer_style: None,
             word: word.to_owned(),
             bank,
             used: false,
@@ -1105,6 +1110,7 @@ fn word_bank_blank_item(blank: usize, word: Option<&str>, at: egui::Pos2) -> Dra
         Hit::WordBankBlank(blank),
         Rect::from_min_size(at, vec2(100.0, 40.0)),
         Visual::WordBankBlank {
+            answer_style: None,
             blank,
             word: word.map(str::to_owned),
             bank_word: word.map(|_| blank),
@@ -3401,6 +3407,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 130.0), egui::vec2(300.0, 60.0)),
             visual: Visual::Prompt {
+                style: None,
                 text: "Prompt text".to_owned(),
             },
             dimmed: false,
@@ -3424,6 +3431,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 200.0), egui::vec2(300.0, 40.0)),
             visual: Visual::ChoiceRow {
+                answer_style: None,
                 text: "Choice text".to_owned(),
                 multiple: false,
                 selected: true,
@@ -3525,7 +3533,7 @@ fn compose_player_replaces_vars_and_authoring_keeps_placeholders() {
         .find(|i| matches!(i.visual, Visual::Prompt { .. }))
         .unwrap();
     match &prompt_item.visual {
-        Visual::Prompt { text } => assert_eq!(text, "Question for Alice?"),
+        Visual::Prompt { text, .. } => assert_eq!(text, "Question for Alice?"),
         _ => panic!("expected Visual::Prompt"),
     }
 
@@ -3570,7 +3578,7 @@ fn compose_player_replaces_vars_and_authoring_keeps_placeholders() {
         .find(|i| matches!(i.visual, Visual::Prompt { .. }))
         .unwrap();
     match &auth_prompt.visual {
-        Visual::Prompt { text } => assert_eq!(text, "Question for %user_name%?"),
+        Visual::Prompt { text, .. } => assert_eq!(text, "Question for %user_name%?"),
         _ => panic!("expected Visual::Prompt"),
     }
 }
@@ -4603,6 +4611,7 @@ fn compose_true_false_and_fill_in() {
     assert_eq!(
         prompt.visual,
         Visual::Prompt {
+            style: None,
             text: "Name Alice".into()
         }
     );
@@ -4662,6 +4671,7 @@ fn freeform_composes_the_prompt_only_when_it_has_text() {
     assert_eq!(
         prompt.visual,
         Visual::Prompt {
+            style: None,
             text: "Show your working".into()
         }
     );

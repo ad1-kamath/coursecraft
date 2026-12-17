@@ -646,6 +646,10 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
         prompt_object: None,
         input_object: None,
         prompt_frame: None,
+        layout_prompt_frame: None,
+        answers_frame: None,
+        prompt_style: None,
+        answer_style: None,
     });
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));

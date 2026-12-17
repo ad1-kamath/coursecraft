@@ -615,6 +615,28 @@ fn check_question_layout(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &c
     use crate::Rect;
     use crate::question_layout::{kind_has_placeable_choices, question_layout};
     let frame_ok = |f: &Rect| coord_ok(f.x) && coord_ok(f.y) && extent_ok(f.w) && extent_ok(f.h);
+    for (name, frame) in [
+        ("layout_prompt_frame", q.layout_prompt_frame),
+        ("answers_frame", q.answers_frame),
+    ] {
+        if frame.as_ref().is_some_and(|f| !frame_ok(f)) {
+            cx.err_at(name,"coordinates must be finite within ±100000 and dimensions positive and at most 100000");
+        }
+    }
+    for (style, value) in [
+        ("prompt_style", &q.prompt_style),
+        ("answer_style", &q.answer_style),
+    ] {
+        if let Some(s) = value {
+            if !s.color.is_valid() {
+                cx.err(format!("{style} has an invalid color"));
+            }
+            super::objects::check_font_size(cx, &format!("{style}/size"), s.size);
+            super::check_font_name(course, cx, &s.font, &format!("{style}/font"));
+            super::objects::check_insets_at(cx, &format!("{style}/insets"), s.insets.as_ref());
+            super::objects::check_text_style_extras(cx, style, s);
+        }
+    }
     let placeable = kind_has_placeable_choices(q.kind);
     check_choice_pictures(cx, q, placeable);
     let any_choice_layout = q

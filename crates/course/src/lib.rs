@@ -728,7 +728,92 @@ impl Course {
         normalize_slide_title_from_text(&raw)
     }
 
-    /// Whether `slide`'s title currently follows its layout's title box.
+    pub fn slide_body_placeholder(&self, slide: &Slide) -> Option<&Object> {
+        let placeholders = self.slide_placeholders(slide);
+        [PlaceholderKind::Content, PlaceholderKind::Text]
+            .into_iter()
+            .find_map(|kind| {
+                placeholders
+                    .iter()
+                    .copied()
+                    .find(|o| !o.editor_hidden && o.placeholder == Some(kind))
+            })
+    }
+
+    pub fn question_claimed_placeholder_ids(&self, slide: &Slide) -> Vec<String> {
+        let Some(q) = &slide.question else {
+            return Vec::new();
+        };
+        [
+            self.slide_title_placeholder(slide)
+                .filter(|_| q.layout_prompt_frame.is_some() && q.prompt_object.is_none()),
+            self.slide_body_placeholder(slide)
+                .filter(|_| q.answers_frame.is_some()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|o| slide.object(&o.id).is_none())
+        .map(|o| o.id.clone())
+        .collect()
+    }
+
+    /// Shared by the editor command and the transient layout preview.
+    pub fn fit_question_to_layout(&self, slide: &mut Slide, reset: bool) {
+        let title = self.slide_title_placeholder(slide);
+        let body = self.slide_body_placeholder(slide);
+        let title_free = title.is_none_or(|o| slide.object(&o.id).is_none());
+        let body_free = body.is_none_or(|o| slide.object(&o.id).is_none());
+        let Some(q) = &mut slide.question else { return };
+        if reset {
+            q.frame = None;
+            q.prompt_frame = None;
+            for choice in &mut q.choices {
+                choice.frame = None;
+            }
+        }
+        let style = |o: &Object| match &o.kind {
+            ObjectKind::Text { style, .. } => Some(style.clone()),
+            _ => None,
+        };
+        if title_free && q.prompt_object.is_none() {
+            q.layout_prompt_frame = title.map(|o| o.frame);
+            q.prompt_style = title.and_then(style);
+        }
+        if body_free {
+            if body.is_none() || q.frame.is_none() {
+                q.answers_frame = body.map(|o| o.frame);
+            }
+            q.answer_style = body.and_then(style);
+        }
+    }
+
+    pub fn slide_question_title_text(&self, slide: &Slide) -> Option<String> {
+        let q = slide.question.as_ref()?;
+        if self
+            .slide_title_object(slide)
+            .is_some_and(|o| Some(&o.id) != q.prompt_object.as_ref())
+            && self.slide_title_box_text(slide).is_some()
+        {
+            return None;
+        }
+        if let Some(id) = &q.prompt_object {
+            let obj = slide.objects.iter().find(|o| &o.id == id)?;
+            normalize_slide_title_from_text(&object_text_plain(&obj.kind)?)
+        } else {
+            normalize_slide_title_from_text(&q.prompt)
+        }
+    }
+
+    pub fn slide_has_title_source(&self, slide: &Slide) -> bool {
+        slide.question.is_some() || self.slide_title_placeholder(slide).is_some()
+    }
+
+    pub fn slide_title_source_text(&self, slide: &Slide) -> Option<String> {
+        self.slide_title_box_text(slide)
+            .or_else(|| self.slide_question_title_text(slide))
+    }
+
+    /// Whether the slide name follows its title box or question.
     #[must_use]
     pub fn slide_follows_title_box(&self, slide: &Slide) -> bool {
         match slide.title_from_slide {
@@ -736,7 +821,7 @@ impl Course {
             None => {
                 is_automatic_slide_title(&slide.title)
                     || self
-                        .slide_title_box_text(slide)
+                        .slide_title_source_text(slide)
                         .is_some_and(|t| t == slide.title.trim())
             }
         }

@@ -53,6 +53,41 @@ pub struct QuestionLayout {
     pub choices: Vec<ChoiceSlot>,
 }
 
+/// Resolve inherited question typography consistently for drawing, publishing and audit.
+#[must_use]
+pub fn question_face<'a>(
+    style: &'a crate::TextStyle,
+    theme: Option<&'a crate::Theme>,
+    heading: bool,
+) -> (Option<&'a str>, u16) {
+    let family =
+        if style.font.trim().is_empty() || style.font.trim().eq_ignore_ascii_case("Open Sans") {
+            theme.map(|t| {
+                if heading {
+                    t.heading_font_or_body()
+                } else {
+                    t.font.as_str()
+                }
+            })
+        } else {
+            Some(style.font.as_str())
+        };
+    let inherited = theme.and_then(|t| {
+        if heading {
+            t.heading_font_weight
+        } else {
+            t.font_weight
+        }
+    });
+    (
+        family,
+        crate::effective_weight(
+            style.bold,
+            style.weight.or(inherited.filter(|_| !style.bold)),
+        ),
+    )
+}
+
 /// Whether `kind` has answer choices whose rows the author can place.
 #[must_use]
 pub fn kind_has_placeable_choices(kind: QuestionKind) -> bool {
@@ -222,13 +257,33 @@ pub fn question_layout(
 ) -> Option<QuestionLayout> {
     let question = slide.question.as_ref()?;
     let own_prompt = has_own_prompt(question);
-    let grid = question_grid(slide_w, slide_h, question.frame.as_ref(), own_prompt);
-    let mut prompt = grid.prompt;
-    let mut choices = Vec::new();
-    if kind_has_placeable_choices(question.kind) {
-        if !own_prompt && let Some(frame) = usable_frame(question.prompt_frame.as_ref()) {
-            prompt = frame;
+    let mut grid = question_grid(slide_w, slide_h, question.frame.as_ref(), own_prompt);
+    let placeable = kind_has_placeable_choices(question.kind);
+    let prompt = if own_prompt {
+        grid.prompt
+    } else {
+        usable_frame(question.prompt_frame.as_ref())
+            .filter(|_| placeable)
+            .or_else(|| usable_frame(question.layout_prompt_frame.as_ref()))
+            .unwrap_or(grid.prompt)
+    };
+    if question.frame.is_none() {
+        if let Some(af) = usable_frame(question.answers_frame.as_ref()) {
+            grid = QuestionGrid {
+                row_x: af.x,
+                row_top: af.y,
+                row_w: af.w,
+                bottom: af.y + af.h,
+                available: af.h,
+                ..grid
+            };
+        } else if !own_prompt && question.layout_prompt_frame.is_some() {
+            grid.row_top = (prompt.y + prompt.h + 20.0).max(160.0).min(grid.bottom);
+            grid.available = (grid.bottom - grid.row_top).max(0.0);
         }
+    }
+    let mut choices = Vec::new();
+    if placeable {
         let authored: Vec<String> = question.choices.iter().map(|c| c.id.clone()).collect();
         let order: &[String] = if is_permutation(order, &authored) {
             order

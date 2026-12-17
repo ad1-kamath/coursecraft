@@ -58,6 +58,38 @@ fn started(course: &Course) -> Player<'_> {
 }
 
 #[test]
+fn m100_s15b_hover_previews_inherited_frames_and_styles_without_editing() {
+    use crate::compose::{AuthoringPreviewOverride, compose_authoring_layers_with_override};
+    let mut c = course(None);
+    let layout=serde_json::from_value(serde_json::json!({
+        "id":"layout","title":"Layout","objects":[
+            {"id":"t","placeholder":"title","kind":{"type":"text","text":"Title","style":{"size":36}},"frame":{"x":40,"y":10,"w":800,"h":90}},
+            {"id":"b","placeholder":"content","kind":{"type":"text","text":"Body","style":{"size":20}},"frame":{"x":100,"y":205,"w":600,"h":400}}
+        ]
+    })).unwrap();
+    c.masters.push(layout);
+    let slide = c.slide("slide1").unwrap();
+    let ov = AuthoringPreviewOverride {
+        master: Some(Some("layout")),
+        ..Default::default()
+    };
+    let items = compose_authoring_layers_with_override(&c, slide, None, &[], true, true, &ov);
+    let rows = question_items(&items);
+    assert_eq!(rows[0].rect.min, pos2(40., 10.));
+    assert_eq!(rows[1].rect.min, pos2(100., 205.));
+    assert!(matches!(&rows[0].visual,Visual::Prompt{style:Some(s),..} if s.size==36.));
+    assert!(matches!(&rows[1].visual,Visual::ChoiceRow{answer_style:Some(s),..} if s.size==20.));
+    assert!(
+        slide
+            .question
+            .as_ref()
+            .unwrap()
+            .layout_prompt_frame
+            .is_none()
+    );
+}
+
+#[test]
 fn a_question_without_a_frame_keeps_the_original_grid() {
     let c = course(None);
     let player = started(&c);

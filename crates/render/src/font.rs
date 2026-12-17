@@ -1216,6 +1216,24 @@ pub fn question_prompt_font(
     slide_font_weighted(ctx, family, weight, false, size)
 }
 
+pub(crate) fn question_label_font(
+    ctx: &egui::Context,
+    theme: Option<&coursecraft_course::Theme>,
+    style: Option<&coursecraft_course::TextStyle>,
+    heading: bool,
+    scale: f32,
+) -> FontId {
+    let Some(s) = style else {
+        return if heading {
+            question_prompt_font(ctx, theme, (28.0 * scale).max(1.0))
+        } else {
+            question_body_font(ctx, theme, (22.0 * scale).max(1.0))
+        };
+    };
+    let (family, weight) = coursecraft_course::question_layout::question_face(s, theme, heading);
+    slide_font_weighted(ctx, family, weight, s.italic, (s.size * scale).max(1.0))
+}
+
 /// Font for question choices, answers, and unstyled question buttons, using the theme body font and weight.
 #[must_use]
 pub fn question_body_font(

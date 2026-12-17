@@ -221,7 +221,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     check_zoomable_pictures(cx, slide);
     check_video_new_window(cx, slide);
     check_button_sets(cx, slide);
-    if slide.title_from_slide == Some(true) && course.slide_title_placeholder(slide).is_none() {
+    if slide.title_from_slide == Some(true) && !course.slide_has_title_source(slide) {
         cx.warn_at(
             "title_from_slide",
             "title_from_slide is enabled, but this slide has no visible layout title placeholder",

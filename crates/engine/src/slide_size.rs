@@ -533,7 +533,14 @@ fn scale_slide(slide: &mut Slide, m: Map) {
         if let Some(frame) = question.frame.as_mut() {
             *frame = m.project_frame(*frame);
         }
-        if let Some(frame) = question.prompt_frame.as_mut() {
+        for frame in [
+            &mut question.prompt_frame,
+            &mut question.layout_prompt_frame,
+            &mut question.answers_frame,
+        ]
+        .into_iter()
+        .flatten()
+        {
             *frame = m.project_frame(*frame);
         }
         for choice in &mut question.choices {

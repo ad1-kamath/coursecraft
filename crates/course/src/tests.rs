@@ -2,6 +2,105 @@ use crate::{Course, Event, Severity, Trigger};
 
 const HELLO: &str = include_str!("../../../examples/hello-course/course.json");
 
+fn m100_s15b_course() -> Course {
+    Course::from_json(&serde_json::json!({
+        "schema_version":1,"id":"c","title":"Course","slide_size":{"w":800,"h":600},
+        "masters":[{"id":"layout","title":"Layout","objects":[{"id":"title","placeholder":"title","kind":{"type":"text","text":"Title"},"frame":{"x":10,"y":10,"w":700,"h":40}}]}],
+        "scenes":[{"id":"scene","title":"Scene","slides":[{"id":"s","title":"Slide 1","master":"layout","question":crate::scaffold::default_multiple_choice_question(),"triggers":[{"action":{"action":"submit_question"},"when":{"event":"submit"}}]}]}]
+    }).to_string()).unwrap()
+}
+
+#[test]
+fn m100_s15b_old_course_opens_unchanged_and_unmoved() {
+    let c = m100_s15b_course();
+    let slide = c.slide("s").unwrap();
+    assert!(c.slide_title_placeholder(slide).is_some());
+    assert!(c.question_claimed_placeholder_ids(slide).is_empty());
+    let json = serde_json::to_value(slide.question.as_ref().unwrap()).unwrap();
+    for key in [
+        "layout_prompt_frame",
+        "answers_frame",
+        "prompt_style",
+        "answer_style",
+    ] {
+        assert!(json.get(key).is_none());
+    }
+    let layout = crate::question_layout::question_layout(slide, 800., 600., &[]).unwrap();
+    assert_eq!(
+        layout.prompt,
+        crate::Rect {
+            x: 80.,
+            y: 60.,
+            w: 640.,
+            h: 80.
+        }
+    );
+    for (i, c) in layout.choices.iter().enumerate() {
+        assert_eq!(
+            c.rect,
+            crate::Rect {
+                x: 80.,
+                y: 160. + 72. * i as f32,
+                w: 640.,
+                h: 56.
+            }
+        );
+    }
+}
+
+#[test]
+fn m100_s15b_validation_rejects_bad_layout_frames_and_styles() {
+    let mut c = m100_s15b_course();
+    let sl = c.play_slide_mut("s").unwrap();
+    sl.master = None;
+    sl.title_from_slide = Some(true);
+    assert!(
+        !c.validate()
+            .iter()
+            .any(|i| i.path.contains("title_from_slide") || i.severity == Severity::Error),
+        "{:?}",
+        c.validate()
+    );
+    for prompt in [true, false] {
+        for value in [f32::NAN, f32::INFINITY, 0., -1., 100001.] {
+            let mut copy = c.clone();
+            let q = copy.play_slide_mut("s").unwrap().question.as_mut().unwrap();
+            let frame = Some(crate::Rect {
+                x: 10.,
+                y: 10.,
+                w: value,
+                h: 40.,
+            });
+            if prompt {
+                q.layout_prompt_frame = frame;
+            } else {
+                q.answers_frame = frame;
+            }
+            assert!(
+                copy.validate()
+                    .iter()
+                    .any(|i| i.severity == Severity::Error)
+            );
+        }
+        let mut copy = c.clone();
+        let q = copy.play_slide_mut("s").unwrap().question.as_mut().unwrap();
+        let style = Some(crate::TextStyle {
+            size: f32::NAN,
+            ..Default::default()
+        });
+        if prompt {
+            q.prompt_style = style;
+        } else {
+            q.answer_style = style;
+        }
+        assert!(
+            copy.validate()
+                .iter()
+                .any(|i| i.severity == Severity::Error)
+        );
+    }
+}
+
 #[test]
 fn m100_50_paragraph_starts_validation_and_alignment() {
     use crate::{align_paragraph_starts, bullet_paragraph_texts, even_paragraph_starts_ms};

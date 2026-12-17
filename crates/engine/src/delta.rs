@@ -3142,6 +3142,16 @@ fn estimate_opt_string(opt: &Option<String>) -> usize {
 fn estimate_question_heap(q: &Question) -> usize {
     q.prompt
         .capacity()
+        .saturating_add(
+            [&q.prompt_style, &q.answer_style]
+                .into_iter()
+                .flatten()
+                .fold(0usize, |total, s| {
+                    total
+                        .saturating_add(s.font.capacity())
+                        .saturating_add(s.color.0.capacity())
+                }),
+        )
         .saturating_add(estimate_vec_plain(&q.choices))
         .saturating_add(estimate_vec_plain(&q.accepted))
         .saturating_add(estimate_vec_plain(&q.pairs))
@@ -3861,6 +3871,10 @@ mod tests {
                 prompt_object: None,
                 input_object: None,
                 prompt_frame: None,
+                layout_prompt_frame: None,
+                answers_frame: None,
+                prompt_style: None,
+                answer_style: None,
             });
         });
         // 10. draw

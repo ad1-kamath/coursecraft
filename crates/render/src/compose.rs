@@ -617,6 +617,7 @@ pub enum Visual {
         speed: f32,
     },
     ChoiceRow {
+        answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         multiple: bool,
         selected: bool,
@@ -627,11 +628,13 @@ pub enum Visual {
         mark: Option<ReviewMark>,
     },
     Prompt {
+        style: Option<coursecraft_course::TextStyle>,
         text: String,
     },
     /// Fill-in answer. `text` is the learner's entry, not substituted.
     /// `multiline` is true for an essay, which draws as a multi-line box.
     FillIn {
+        answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         placeholder: String,
         multiline: bool,
@@ -640,6 +643,7 @@ pub enum Visual {
     },
     /// One row of a sequence question, in the current order.
     SequenceRow {
+        answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
         /// Answer review mark, or `None` when not reviewing.
         mark: Option<ReviewMark>,
@@ -651,12 +655,14 @@ pub enum Visual {
     },
     /// One word of a word bank sentence, between its blanks.
     WordBankText {
+        answer_style: Option<coursecraft_course::TextStyle>,
         text: String,
     },
     /// One blank in a word bank sentence. `word` is the bank word the
     /// learner put in it, or `None` while it is empty; `bank_word` is
     /// that word's bank index, so the filled blank can be dragged.
     WordBankBlank {
+        answer_style: Option<coursecraft_course::TextStyle>,
         blank: usize,
         word: Option<String>,
         bank_word: Option<usize>,
@@ -668,6 +674,7 @@ pub enum Visual {
     /// drawn then when words may be reused); `picked` is true while the
     /// learner has picked it up to place with a click.
     WordBankWord {
+        answer_style: Option<coursecraft_course::TextStyle>,
         word: String,
         bank: usize,
         used: bool,
@@ -675,6 +682,7 @@ pub enum Visual {
     },
     /// One matching row. `value` is the chosen right-hand text, or [`MATCH_PLACEHOLDER`].
     MatchRow {
+        answer_style: Option<coursecraft_course::TextStyle>,
         id: String,
         left: String,
         value: String,
@@ -3692,6 +3700,7 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
             Hit::None,
             prompt_rect,
             Visual::Prompt {
+                style: question.prompt_style.clone(),
                 text: question.prompt.clone(),
             },
             view.dimmed,
@@ -3751,6 +3760,7 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     },
                     to_egui_rect(slot.rect),
                     Visual::ChoiceRow {
+                        answer_style: question.answer_style.clone(),
                         // A row backed by an object leaves the text to that object.
                         text: if slot.object.is_some() {
                             String::new()
@@ -3826,6 +3836,7 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     Hit::QuestionChrome("fill-in".to_owned()),
                     rect,
                     Visual::FillIn {
+                        answer_style: question.answer_style.clone(),
                         text: view.text_entry.to_owned(),
                         placeholder: view.fill_placeholder.to_owned(),
                         multiline,
@@ -3886,7 +3897,11 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     items,
                     Hit::QuestionChrome(format!("seq-row-{id}")),
                     rect,
-                    Visual::SequenceRow { text, mark },
+                    Visual::SequenceRow {
+                        answer_style: question.answer_style.clone(),
+                        text,
+                        mark,
+                    },
                     view.dimmed,
                 );
                 if view.reviewing {
@@ -3953,6 +3968,7 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     Hit::QuestionChrome(pair.id.clone()),
                     rect,
                     Visual::MatchRow {
+                        answer_style: question.answer_style.clone(),
                         id: pair.id.clone(),
                         left: pair.left.clone(),
                         value,
@@ -4094,7 +4110,10 @@ fn push_word_bank(
                     items,
                     Hit::None,
                     rect,
-                    Visual::WordBankText { text: word.clone() },
+                    Visual::WordBankText {
+                        answer_style: question.answer_style.clone(),
+                        text: word.clone(),
+                    },
                     view.dimmed,
                 );
                 x += w;
@@ -4126,6 +4145,7 @@ fn push_word_bank(
                     Hit::WordBankBlank(*blank),
                     rect,
                     Visual::WordBankBlank {
+                        answer_style: question.answer_style.clone(),
                         blank: *blank,
                         word,
                         bank_word,
@@ -4174,6 +4194,7 @@ fn push_word_bank(
             Hit::WordBankWord(bank_idx),
             rect,
             Visual::WordBankWord {
+                answer_style: question.answer_style.clone(),
                 word: word.clone(),
                 bank: bank_idx,
                 used: is_used,
@@ -4298,19 +4319,24 @@ pub fn adjust_question_prompt_layout(
     };
     let prompt_rect = items[prompt_idx].rect;
     let prompt_text = match &items[prompt_idx].visual {
-        Visual::Prompt { text } => text.clone(),
+        Visual::Prompt { text, .. } => text.clone(),
         _ => return,
     };
-    let font_id = crate::font::question_prompt_font(ctx, theme, 28.0);
+    let style = match &items[prompt_idx].visual {
+        Visual::Prompt { style, .. } => style.as_ref(),
+        _ => return,
+    };
+    let font_id = crate::font::question_label_font(ctx, theme, style, true, 1.0);
+    let insets = style.and_then(|s| s.insets).unwrap_or_default();
     let galley = ctx.fonts_mut(|f| {
         f.layout(
             prompt_text,
             font_id,
             egui::Color32::WHITE,
-            prompt_rect.width().max(1.0),
+            (prompt_rect.width() - insets.left - insets.right).max(1.0),
         )
     });
-    let measured_h = galley.size().y;
+    let measured_h = galley.size().y + insets.top + insets.bottom;
     if !measured_h.is_finite() || measured_h <= prompt_rect.height() {
         return;
     }
@@ -4326,6 +4352,9 @@ pub fn adjust_question_prompt_layout(
     }
     items[prompt_idx].rect.max.y = new_prompt_bottom;
 
+    if new_prompt_bottom + 12.0 <= old_row_top {
+        return;
+    }
     let new_row_top = (new_prompt_bottom + 20.0).min(layout.grid.bottom);
     if new_row_top <= old_row_top {
         return;
@@ -5648,7 +5677,7 @@ fn fill_item_variables(player: &Player<'_>, item: &mut DrawItem) {
                 }
             }
         }
-        Visual::Prompt { text } => *text = player.display_text(text),
+        Visual::Prompt { text, .. } => *text = player.display_text(text),
         Visual::ChoiceRow { text, .. } => *text = player.display_text(text),
         Visual::SequenceRow { text, .. } => *text = player.display_text(text),
         Visual::CorrectAnswer { text } => *text = player.display_text(text),
@@ -5663,7 +5692,7 @@ fn fill_item_variables(player: &Player<'_>, item: &mut DrawItem) {
             *left = player.display_text(left);
             *value = player.display_text(value);
         }
-        Visual::WordBankText { text } => *text = player.display_text(text),
+        Visual::WordBankText { text, .. } => *text = player.display_text(text),
         Visual::WordBankWord { word, .. } => *word = player.display_text(word),
         Visual::WordBankBlank {
             word: Some(word), ..
@@ -6265,6 +6294,16 @@ pub fn compose_authoring_layers_with_override(
     }
 
     // 2. Question prompt + response rows (static; no learner interaction)
+    let preview = ov
+        .master
+        .filter(|_| slide.question.is_some())
+        .map(|master| {
+            let mut preview = slide.clone();
+            preview.master = master.map(str::to_owned);
+            course.fit_question_to_layout(&mut preview, false);
+            preview
+        });
+    let slide = preview.as_ref().unwrap_or(slide);
     if let Some(ref q) = slide.question
         && !hide_base
     {

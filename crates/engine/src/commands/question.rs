@@ -429,6 +429,8 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
         Some(feedback) => Some(text(C, feedback, "incorrect_feedback")?),
         None => None,
     };
+    let follow = super::slide::TitleFollowBefore::capture(&s.course, &sid);
+    let prompt: Option<String> = opt(C, p, "prompt")?;
     let freeform_default = freeform_default_condition(&s.course);
     let theme = s.course.theme.clone();
     let slide_size = s.course.slide_size;
@@ -446,7 +448,16 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     if kind == QuestionKind::Freeform {
         question.correct_when = Some(freeform_default);
     }
+    let custom = prompt.is_some() && prompt.as_ref() != Some(&question.prompt);
+    if let Some(prompt) = prompt {
+        question.prompt = text(C, prompt, "prompt")?;
+    }
     slide.question = Some(question);
+    super::slide::apply_layout_to_question(&mut s.course, &sid, false, true);
+    if custom && let Some(follow) = follow {
+        follow.apply_source(&mut s.course, &sid);
+    }
+    let slide = slide_mut(s, &sid)?;
     add_feedback_layers(slide, &theme, slide_size);
     let button = add_submit_button(slide, &theme, slide_size);
     super::feedback_layouts::fill_generated(
@@ -498,6 +509,8 @@ pub(super) fn question_set(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let sid: String = req("question.set", p, "slide")?;
     let question: Question = req("question.set", p, "question")?;
+    let follow = super::slide::TitleFollowBefore::capture(&s.course, &sid);
+    let creating = slide_mut(s, &sid)?.question.is_none();
     let slide = slide_mut(s, &sid)?;
     slide.question = Some(question);
     let graded = slide
@@ -512,6 +525,12 @@ pub(super) fn question_set(s: &mut Session, p: &Json) -> Result<Json> {
             condition: None,
             disabled: false,
         });
+    }
+    if creating {
+        super::slide::apply_layout_to_question(&mut s.course, &sid, false, true);
+    }
+    if let Some(follow) = follow {
+        follow.apply_source(&mut s.course, &sid);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

@@ -14614,10 +14614,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 38_524, "registry golden table byte length");
+    assert_eq!(table.len(), 38_543, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        3_474_635_953_797_412_988,
+        578_730_442_453_414_254,
         "registry golden table FNV-1a hash"
     );
 }
@@ -21206,6 +21206,180 @@ fn m100_54_session_with_title_layout() -> (Session, String, String, String) {
         .unwrap()
         .to_owned();
     (s, m_id, l_id, ph_id)
+}
+
+fn m100_s15b_layout() -> (Session, String, String, String) {
+    let (mut s, _, layout, title) = m100_54_session_with_title_layout();
+    ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({"master":layout,"kind":"content","frame":{"x":40,"y":150,"w":640,"h":390}}),
+    );
+    let id = s.course.scenes[0].slides[1].id.clone();
+    (s, id, layout, title)
+}
+
+#[test]
+fn m100_s15b_layout_applied_created_converted_and_single_undo() {
+    let (mut s, id, layout, _) = m100_s15b_layout();
+    let check = |s: &Session, id: &str| {
+        let sl = s.course.play_slide(id).unwrap();
+        let q = sl.question.as_ref().unwrap();
+        assert_eq!(q.layout_prompt_frame.unwrap().x, 40.);
+        assert_eq!(q.answers_frame.unwrap().y, 150.);
+        assert!(q.prompt_style.is_some() && q.answer_style.is_some());
+        assert_eq!(s.course.question_claimed_placeholder_ids(sl).len(), 2);
+    };
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "question.insert",
+        json!({"slide":id,"prompt":"Pick one"}),
+    );
+    check(&s, &id);
+    assert_eq!(s.course.slide(&id).unwrap().title, "Pick one");
+    s.undo().unwrap();
+    assert_eq!(before, s.course);
+    ok(&mut s, "question.insert", json!({"slide":"slide1"}));
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({"slides":["slide1"],"master":layout}),
+    );
+    check(&s, "slide1");
+    s.undo().unwrap();
+    assert_eq!(before, s.course);
+    let answers:Vec<_>=["A","B"].into_iter().enumerate().map(|(i,label)|ok(&mut s,"object.add",json!({"slide":id,"kind":{"type":"text","text":label},"frame":{"x":80,"y":200+i*80,"w":200,"h":50}}))["id"].clone()).collect();
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "question.convert_slide",
+        json!({"slide":id,"type":"pick_one","answers":answers,"correct":[answers[0]],"prompt":"Choose"}),
+    );
+    check(&s, &id);
+    assert_eq!(s.course.slide(&id).unwrap().title, "Choose");
+    s.undo().unwrap();
+    assert_eq!(before, s.course);
+}
+
+#[test]
+fn m100_s15b_hand_moved_frame_kept_and_reset_applies_layout() {
+    let (mut s, _, layout, _) = m100_s15b_layout();
+    ok(&mut s, "question.insert", json!({"slide":"slide1"}));
+    let mut q = s.course.slide("slide1").unwrap().question.clone().unwrap();
+    let frame = Some(coursecraft_course::Rect {
+        x: 90.,
+        y: 110.,
+        w: 300.,
+        h: 55.,
+    });
+    q.prompt_frame = frame;
+    q.choices[0].frame = frame;
+    ok(
+        &mut s,
+        "question.set",
+        json!({"slide":"slide1","question":q}),
+    );
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({"slides":["slide1"],"master":layout}),
+    );
+    let q = s.course.slide("slide1").unwrap().question.as_ref().unwrap();
+    assert_eq!((q.prompt_frame, q.choices[0].frame), (frame, frame));
+    ok(&mut s, "slide.reset_to_master", json!({"slide":"slide1"}));
+    let q = s.course.slide("slide1").unwrap().question.as_ref().unwrap();
+    assert_eq!((q.prompt_frame, q.choices[0].frame), (None, None));
+    assert_eq!(q.layout_prompt_frame.unwrap().x, 40.);
+}
+
+#[test]
+fn m100_s15b_filled_title_placeholder_stays_and_prompt_stays() {
+    let (mut s, id, _, title) = m100_s15b_layout();
+    ok(
+        &mut s,
+        "text.set",
+        json!({"slide":id,"object":title,"text":"Section"}),
+    );
+    ok(
+        &mut s,
+        "question.insert",
+        json!({"slide":id,"prompt":"Choose"}),
+    );
+    let slide = s.course.slide(&id).unwrap();
+    assert_eq!(slide.title, "Section");
+    assert!(slide.object(&title).is_some());
+    let q = slide.question.as_ref().unwrap();
+    assert!(q.layout_prompt_frame.is_none() && q.answers_frame.is_some());
+}
+
+#[test]
+fn m100_s15b_master_edit_leaves_old_question_slides_alone() {
+    let (mut s, id, layout, title) = m100_s15b_layout();
+    ok(&mut s, "question.insert", json!({"slide":id}));
+    let q = s
+        .course
+        .play_slide_mut(&id)
+        .unwrap()
+        .question
+        .as_mut()
+        .unwrap();
+    q.layout_prompt_frame = None;
+    q.answers_frame = None;
+    q.prompt_style = None;
+    q.answer_style = None;
+    let before = q.clone();
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({"slide":layout,"object":title,"frame":{"x":100,"y":20,"w":400,"h":120}}),
+    );
+    assert_eq!(
+        s.course.slide(&id).unwrap().question.as_ref(),
+        Some(&before)
+    );
+}
+
+#[test]
+fn m100_s15b_slide_title_follows_question_text_s11_rules() {
+    let mut s = Session::blank("Course");
+    ok(&mut s, "question.insert", json!({"slide":"slide1"}));
+    let before = s.course.clone();
+    let set = |s: &mut Session, prompt: &str| {
+        let mut q = s.course.slide("slide1").unwrap().question.clone().unwrap();
+        q.prompt = prompt.to_owned();
+        ok(s, "question.set", json!({"slide":"slide1","question":q}));
+    };
+    set(&mut s, " Hello  \n %name% ");
+    assert_eq!(s.course.slide("slide1").unwrap().title, "Hello %name%");
+    let prior = s.course.clone();
+    ok(
+        &mut s,
+        "course.replace",
+        json!({"query":"Hello","replacement":"Hi","only":[{"slide":"slide1","field":"question/prompt"}]}),
+    );
+    assert_eq!(s.course.slide("slide1").unwrap().title, "Hi %name%");
+    s.undo().unwrap();
+    assert_eq!(s.course, prior);
+    s.undo().unwrap();
+    assert_eq!(s.course, before);
+    set(&mut s, &"é".repeat(210));
+    set(&mut s, "");
+    assert_eq!(s.course.slide("slide1").unwrap().title, "é".repeat(200));
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide":"slide1","title":"Manual"}),
+    );
+    set(&mut s, "New");
+    assert_eq!(s.course.slide("slide1").unwrap().title, "Manual");
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide":"slide1","title_from_slide":true}),
+    );
+    assert_eq!(s.course.slide("slide1").unwrap().title, "New");
 }
 
 #[test]

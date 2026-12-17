@@ -279,7 +279,7 @@ fn sequence_rows_carry_their_marks_and_the_buttons_are_gone() {
     assert_eq!(rows.len(), 3);
     let choices = [("a", "A"), ("b", "B"), ("c", "C")];
     for (i, row) in rows.iter().enumerate() {
-        let Visual::SequenceRow { text, mark } = &row.visual else {
+        let Visual::SequenceRow { text, mark, .. } = &row.visual else {
             continue;
         };
         let expected = if order_after_submit.get(i).map(String::as_str) == Some(choices[i].0) {

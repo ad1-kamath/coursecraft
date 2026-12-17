@@ -24,6 +24,19 @@ pub(super) fn paint_answer_visual(
     colors: (Color32, Color32),
 ) {
     let (text_color, accent) = colors;
+    let style = match visual {
+        Visual::FillIn { answer_style, .. }
+        | Visual::SequenceRow { answer_style, .. }
+        | Visual::MatchRow { answer_style, .. }
+        | Visual::WordBankText { answer_style, .. }
+        | Visual::WordBankBlank { answer_style, .. }
+        | Visual::WordBankWord { answer_style, .. } => answer_style.as_ref(),
+        _ => None,
+    };
+    let text_color = style
+        .and_then(|s| crate::color::parse_color(&s.color))
+        .unwrap_or(text_color);
+    let font = crate::font::question_label_font(painter.ctx(), theme, style, false, scale);
     let mark = match visual {
         Visual::FillIn { mark, .. }
         | Visual::SequenceRow { mark, .. }
@@ -51,13 +64,12 @@ pub(super) fn paint_answer_visual(
                 let inset = 8.0 * scale;
                 let x = screen_rect.min.x + inset;
                 let width = (screen_rect.max.x - inset - x).max(0.0);
-                let font_size = (22.0 * scale).max(1.0);
-                let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
+                let font_id = font.clone();
                 let galley = painter.layout(shown.clone(), font_id, color, width);
                 let clip = painter.with_clip_rect(screen_rect);
                 clip.galley(pos2(x, screen_rect.min.y + inset), galley, color);
             } else {
-                paint_inset_label(painter, screen_rect, scale, 8.0, shown, theme, color);
+                paint_inset_label(painter, screen_rect, scale, 8.0, shown, font, color);
             }
         }
         Visual::SequenceRow { text, .. } => {
@@ -68,7 +80,7 @@ pub(super) fn paint_answer_visual(
                 inset.min,
                 pos2((inset.max.x - 72.0 * scale).max(inset.min.x), inset.max.y),
             );
-            paint_inset_label(painter, text_rect, scale, 0.0, text, theme, color);
+            paint_inset_label(painter, text_rect, scale, 0.0, text, font, color);
         }
         Visual::SequenceButton { up, enabled } => {
             let color = if *enabled {
@@ -89,7 +101,7 @@ pub(super) fn paint_answer_visual(
                     screen_rect.max.y,
                 ),
             );
-            paint_inset_label(painter, left_rect, scale, 12.0, left, theme, color);
+            paint_inset_label(painter, left_rect, scale, 12.0, left, font.clone(), color);
             let combo = Rect::from_min_size(
                 pos2(
                     screen_rect.max.x - combo_w - 8.0 * scale,
@@ -114,11 +126,11 @@ pub(super) fn paint_answer_visual(
                 ),
                 StrokeKind::Inside,
             );
-            paint_inset_label(painter, combo, scale, 8.0, value, theme, color);
+            paint_inset_label(painter, combo, scale, 8.0, value, font, color);
         }
-        Visual::WordBankText { text } => {
+        Visual::WordBankText { text, .. } => {
             let color = apply_dim(text_color, dimmed, opacity);
-            paint_inset_label(painter, screen_rect, scale, 0.0, text, theme, color);
+            paint_inset_label(painter, screen_rect, scale, 0.0, text, font, color);
         }
         Visual::WordBankBlank { word, .. } => {
             paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
@@ -131,7 +143,7 @@ pub(super) fn paint_answer_visual(
             } else {
                 apply_dim(text_color, dimmed, opacity)
             };
-            paint_inset_label(painter, screen_rect, scale, 10.0, shown, theme, color);
+            paint_inset_label(painter, screen_rect, scale, 10.0, shown, font, color);
         }
         Visual::WordBankWord {
             word, used, picked, ..
@@ -143,7 +155,7 @@ pub(super) fn paint_answer_visual(
             } else {
                 apply_dim(text_color, dimmed, opacity)
             };
-            paint_inset_label(painter, screen_rect, scale, 14.0, word, theme, color);
+            paint_inset_label(painter, screen_rect, scale, 14.0, word, font, color);
         }
         Visual::CorrectAnswer { text } => {
             let color = apply_dim(
@@ -1465,13 +1477,11 @@ fn paint_inset_label(
     scale: f32,
     inset: f32,
     text: &str,
-    theme: Option<&coursecraft_course::Theme>,
+    font_id: egui::FontId,
     color: Color32,
 ) {
-    let font_size = (22.0 * scale).max(1.0);
     let x = rect.min.x + inset * scale;
     let width = (rect.max.x - x).max(0.0);
-    let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
     let galley = painter.layout(text.to_owned(), font_id, color, width);
     let y = rect.center().y - galley.size().y * 0.5;
     painter.galley(pos2(x, y), galley, color);

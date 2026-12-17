@@ -81,7 +81,15 @@ struct Used<'a> {
 }
 
 fn collect_question_faces(out: &mut Used<'_>, q: &Question) {
-    if !crate::question_layout::has_own_prompt(q)
+    for (style, heading) in [(&q.prompt_style, true), (&q.answer_style, false)] {
+        if let Some(s) = style {
+            let (family, weight) =
+                crate::question_layout::question_face(s, Some(out.theme), heading);
+            push_used_face(out, family.unwrap_or_default(), weight, s.italic);
+        }
+    }
+    if q.prompt_style.is_none()
+        && !crate::question_layout::has_own_prompt(q)
         && (q.kind != QuestionKind::Freeform || !q.prompt.is_empty())
     {
         push_used_face(

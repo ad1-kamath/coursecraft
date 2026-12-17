@@ -23814,6 +23814,85 @@ fn m92b_t2_trigger_editor_move_to_start_reachable_at_laptop_sizes() {
 }
 
 #[test]
+fn m100_s15b_ui_no_second_empty_title_and_properties_checkbox() {
+    use serde_json::json;
+    let mut s = coursecraft_engine::Session::blank("Course");
+    let master = s.execute("master.add", &json!({"title":"Master"})).unwrap()["id"].clone();
+    let layout = s
+        .execute(
+            "master.add_layout",
+            &json!({"master":master,"title":"Title and Content"}),
+        )
+        .unwrap()["id"]
+        .clone();
+    for (kind, y) in [("title", 40), ("content", 180)] {
+        s.execute(
+            "master.add_placeholder",
+            &json!({"master":layout,"kind":kind,"frame":{"x":40,"y":y,"w":640,"h":110}}),
+        )
+        .unwrap();
+    }
+    s.execute(
+        "slide.set_master",
+        &json!({"slides":["slide1"],"master":layout}),
+    )
+    .unwrap();
+    s.execute("question.insert", &json!({"slide":"slide1"}))
+        .unwrap();
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(s.course.question_claimed_placeholder_ids(slide).len(), 2);
+    let mut q = slide.question.clone().unwrap();
+    let mut h = TestHarness::new_with_size(s.course, (1280., 720.));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("slide1");
+    let open_options = |h: &mut TestHarness| {
+        crate::panels::open_at(
+            &mut h.editor,
+            crate::dock::Panel::SlideProperties,
+            Some(crate::panels::Section::SlideOptions),
+        );
+        for _ in 0..4 {
+            h.idle_frame();
+        }
+    };
+    h.idle_frame();
+    open_options(&mut h);
+    assert!(h.find_text("Use the title on the slide").is_some());
+    assert!(
+        h.find_text("Click to add title").is_none()
+            && h.find_text("Click to add content").is_none()
+    );
+    q.prompt = "Which city?".into();
+    h.editor
+        .session
+        .execute("question.set", &json!({"slide":"slide1","question":q}))
+        .unwrap();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.properties.slide_title, "Which city?");
+    assert!(h.find_text("Which city?").is_some());
+    h.editor.ui.story_view = true;
+    h.idle_frame();
+    assert!(h.find_text("Which city?").is_some());
+    h.editor.ui.story_view = false;
+    h.editor
+        .session
+        .execute("slide.update", &json!({"slide":"slide1","title":"Manual"}))
+        .unwrap();
+    open_options(&mut h);
+    let before = h.editor.session.course.clone();
+    let check = h.editor.ui.properties.slide_title_from_slide_rect.unwrap();
+    h.click_at(check.center());
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slide("slide1").unwrap().title,
+        "Which city?"
+    );
+    h.editor.session.undo().unwrap();
+    assert_eq!(before, h.editor.session.course);
+}
+
+#[test]
 fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
     let mut s = coursecraft_engine::Session::blank("Course");
     let m_id = s

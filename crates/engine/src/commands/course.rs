@@ -1127,7 +1127,12 @@ pub(super) fn course_replace(s: &mut Session, p: &Json) -> Result<Json> {
     if !query.is_empty() {
         let locations: Vec<Location> = course_string_locations(&s.course)
             .into_iter()
-            .filter(|location| only.as_ref().is_none_or(|set| set.contains(location)))
+            .filter(|location| {
+                only.as_ref().map_or_else(
+                    || !location.is_question_title_copy(&before),
+                    |set| set.contains(location),
+                )
+            })
             .collect();
         let mut follow_snapshots: std::collections::BTreeMap<
             (String, String),
@@ -1171,6 +1176,12 @@ pub(super) fn course_replace(s: &mut Session, p: &Json) -> Result<Json> {
             }
             if outcome.replaced > 0 {
                 post_replace_update(&mut s.course, location, &old_plain);
+                if location.field == "question/prompt"
+                    && let Some(sid) = &location.slide
+                    && let Some(follow) = super::slide::TitleFollowBefore::capture(&before, sid)
+                {
+                    follow.apply_source(&mut s.course, sid);
+                }
                 if location.layer.is_none()
                     && location.field == "text"
                     && let (Some(sid), Some(oid)) = (&location.slide, &location.object)

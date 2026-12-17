@@ -859,6 +859,9 @@ pub fn find_in_course(
         return (hits, false);
     }
     for item in course_strings(course) {
+        if item.location.is_question_title_copy(course) {
+            continue;
+        }
         for range in find_matches(&item.text, query, case_sensitive, whole_word) {
             let (snippet, snippet_match) = snippet(&item.text, range.clone());
             hits.push(Hit {
@@ -879,6 +882,24 @@ pub fn find_in_course(
         }
     }
     (hits, false)
+}
+
+impl Location {
+    /// Search and replace the editable prompt once when the title mirrors it exactly.
+    pub fn is_question_title_copy(&self, course: &Course) -> bool {
+        if self.field != "title" || self.object.is_some() || self.layer.is_some() {
+            return false;
+        }
+        let Some(slide) = self.slide.as_deref().and_then(|id| course.play_slide(id)) else {
+            return false;
+        };
+        slide
+            .question
+            .as_ref()
+            .is_some_and(|q| q.prompt_object.is_none() && q.prompt == slide.title)
+            && course.slide_title_box_text(slide).is_none()
+            && course.slide_follows_title_box(slide)
+    }
 }
 
 /// Byte ranges of the non-overlapping matches of `query` in `text`, left to

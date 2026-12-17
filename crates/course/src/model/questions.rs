@@ -120,6 +120,14 @@ pub struct Question {
     /// choices. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_frame: Option<Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_prompt_frame: Option<crate::Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers_frame: Option<crate::Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_style: Option<crate::TextStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_style: Option<crate::TextStyle>,
     /// When the answer rows show on the base timeline. Omitted when they show from
     /// the start of the slide to its end.
     #[serde(default, skip_serializing_if = "Timing::is_whole")]

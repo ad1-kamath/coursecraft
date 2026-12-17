@@ -595,10 +595,24 @@ pub fn build_access_tree(
         });
     }
 
+    let prompt_heading = slide.question.as_ref().and_then(|q| {
+        let label = displayed_prompt(player, slide, q);
+        let normalized = coursecraft_course::normalize_slide_title_from_text;
+        (normalized(&label).is_some() && normalized(&label) == normalized(&title))
+            .then(|| (label, question_prompt_rect(player, slide, q, items)))
+    });
+    let (key, label, rect) = match prompt_heading {
+        Some((label, rect)) => (format!("prompt:{}", slide.id), label, rect),
+        None => (
+            format!("heading:{}", slide.id),
+            title.clone(),
+            Rect::NOTHING,
+        ),
+    };
     nodes.push(AccessNode {
-        key: format!("heading:{}", slide.id),
+        key,
         role: AccessRole::Heading,
-        label: title.clone(),
+        label,
         value: None,
         options: Vec::new(),
         checked: None,
@@ -612,7 +626,7 @@ pub fn build_access_tree(
         disabled: false,
         current: false,
         target: None,
-        rect: Rect::NOTHING,
+        rect,
         screen: false,
     });
 
@@ -928,6 +942,19 @@ fn push_chrome_nodes(
     }
 }
 
+fn displayed_prompt(
+    player: &Player<'_>,
+    slide: &Slide,
+    q: &coursecraft_course::Question,
+) -> String {
+    let raw = q
+        .prompt_object
+        .as_ref()
+        .and_then(|id| slide.objects.iter().find(|o| &o.id == id))
+        .and_then(|o| coursecraft_course::object_text_plain(&o.kind));
+    player.display_text(raw.as_deref().unwrap_or(&q.prompt))
+}
+
 fn push_question_nodes(
     player: &Player<'_>,
     frame: &PlayerFrame,
@@ -939,26 +966,28 @@ fn push_question_nodes(
 ) {
     let prompt_key = format!("prompt:{}", slide.id);
     let prompt_dom_id = dom_element_id(&prompt_key);
-    nodes.push(AccessNode {
-        key: prompt_key,
-        role: AccessRole::Text,
-        label: player.display_text(&question.prompt),
-        value: None,
-        options: Vec::new(),
-        checked: None,
-        pressed: None,
-        expanded: None,
-        hint: None,
-        parent: None,
-        labelled_by: None,
-        described_by: None,
-        radio_group: None,
-        disabled: false,
-        current: false,
-        target: None,
-        rect: question_prompt_rect(player, slide, question, items),
-        screen: false,
-    });
+    if !nodes.iter().any(|n| n.key == prompt_key) {
+        nodes.push(AccessNode {
+            key: prompt_key,
+            role: AccessRole::Text,
+            label: displayed_prompt(player, slide, question),
+            value: None,
+            options: Vec::new(),
+            checked: None,
+            pressed: None,
+            expanded: None,
+            hint: None,
+            parent: None,
+            labelled_by: None,
+            described_by: None,
+            radio_group: None,
+            disabled: false,
+            current: false,
+            target: None,
+            rect: question_prompt_rect(player, slide, question, items),
+            screen: false,
+        });
+    }
     let grouped_choice = matches!(
         question.kind,
         QuestionKind::MultipleChoice
@@ -1066,7 +1095,7 @@ fn push_word_bank_sentence_nodes(
     let mut pending_rect: Option<Rect> = None;
     for item in items {
         match &item.visual {
-            Visual::WordBankText { text } => {
+            Visual::WordBankText { text, .. } => {
                 pending_words.push(text.clone());
                 pending_rect = Some(pending_rect.map_or(item.rect, |rect| rect.union(item.rect)));
             }
@@ -1843,6 +1872,11 @@ fn is_question_control(target: &FocusTarget) -> bool {
 /// Is this object non-interactive content on this frame?
 fn content_object(slide: &Slide, list: &[FocusTarget], object: &Object) -> bool {
     if object.decorative
+        || slide
+            .question
+            .as_ref()
+            .and_then(|q| q.prompt_object.as_ref())
+            == Some(&object.id)
         || is_choice_object(slide, &object.id)
         || slide.interactive_group_of_object(&object.id).is_some()
     {
@@ -3628,7 +3662,7 @@ fn item_text(item: &DrawItem) -> Option<String> {
     match &item.visual {
         Visual::Text { runs, .. } => Some(runs.iter().map(|r| r.text.as_str()).collect()),
         Visual::Button { label, .. } => Some(label.clone()),
-        Visual::Prompt { text } | Visual::ChoiceRow { text, .. } => Some(text.clone()),
+        Visual::Prompt { text, .. } | Visual::ChoiceRow { text, .. } => Some(text.clone()),
         Visual::SequenceRow { text, .. } => Some(text.clone()),
         Visual::MatchRow { left, .. } => Some(left.clone()),
         Visual::CorrectAnswer { text } => Some(text.clone()),
@@ -3644,7 +3678,7 @@ fn item_text(item: &DrawItem) -> Option<String> {
             }
             (!lines.is_empty()).then(|| lines.join("\n"))
         }
-        Visual::WordBankText { text } => Some(text.clone()),
+        Visual::WordBankText { text, .. } => Some(text.clone()),
         Visual::WordBankWord { word, .. } => Some(word.clone()),
         Visual::WordBankBlank { word, .. } => word.clone(),
         Visual::TextEntry { text, .. } => (!text.is_empty()).then(|| text.clone()),
@@ -3910,6 +3944,12 @@ fn question_prompt_rect(
     question: &coursecraft_course::Question,
     items: &[DrawItem],
 ) -> Rect {
+    if let Some(id) = &question.prompt_object
+        && let Some(o) = slide.objects.iter().find(|o| &o.id == id)
+        && let Some(rect) = crate::compose::validate_frame(&o.frame)
+    {
+        return rect;
+    }
     if let Some(prompt) = items
         .iter()
         .find(|item| matches!(item.visual, Visual::Prompt { .. }))

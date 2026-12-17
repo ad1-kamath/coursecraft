@@ -191,6 +191,10 @@ fn make_empty_question(kind: QuestionKind, prompt: &str) -> Question {
         prompt_object: None,
         input_object: None,
         prompt_frame: None,
+        layout_prompt_frame: None,
+        answers_frame: None,
+        prompt_style: None,
+        answer_style: None,
     }
 }
 

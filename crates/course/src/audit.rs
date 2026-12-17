@@ -921,6 +921,17 @@ impl Audit<'_> {
         let background = parse_color(self.course.slide_background(slide))
             .unwrap_or(WHITE)
             .over(WHITE);
+        let metrics = |style: Option<&crate::TextStyle>, size, heading| {
+            style.map_or((text, size, heading), |s| {
+                (
+                    parse_color(&s.color).unwrap_or(text),
+                    s.size,
+                    crate::question_layout::question_face(s, Some(theme), heading).1 >= 600,
+                )
+            })
+        };
+        let (foreground, size, bold) = metrics(question.prompt_style.as_ref(), 28., true);
+        let answer = metrics(question.answer_style.as_ref(), 22., false);
         if !question.prompt.trim().is_empty() {
             let subject = format!("Question prompt {:?}", snippet(&question.prompt));
             self.push_contrast(
@@ -928,10 +939,10 @@ impl Audit<'_> {
                 None,
                 ContrastSpec {
                     subject: &subject,
-                    foreground: text,
+                    foreground,
                     background,
-                    size: 28.0,
-                    bold: true,
+                    size,
+                    bold,
                 },
             );
         }
@@ -961,6 +972,7 @@ impl Audit<'_> {
                 );
             }
         }
+        let (text, size, bold) = answer;
         const QUESTION_BOX: Rgba = Rgba {
             r: 0xF7,
             g: 0xF8,
@@ -984,8 +996,8 @@ impl Audit<'_> {
                             subject: &subject,
                             foreground: text,
                             background,
-                            size: 22.0,
-                            bold: false,
+                            size,
+                            bold,
                         },
                     );
                 }
@@ -1003,8 +1015,8 @@ impl Audit<'_> {
                             subject: &subject,
                             foreground: text,
                             background: QUESTION_BOX,
-                            size: 22.0,
-                            bold: false,
+                            size,
+                            bold,
                         },
                     );
                 }
@@ -1020,8 +1032,8 @@ impl Audit<'_> {
                                 subject: &subject,
                                 foreground: text,
                                 background: QUESTION_BOX,
-                                size: 22.0,
-                                bold: false,
+                                size,
+                                bold,
                             },
                         );
                     }
@@ -1034,8 +1046,8 @@ impl Audit<'_> {
                                 subject: &subject,
                                 foreground: text,
                                 background: WHITE,
-                                size: 22.0,
-                                bold: false,
+                                size,
+                                bold,
                             },
                         );
                     }
@@ -1052,8 +1064,8 @@ impl Audit<'_> {
                         subject: "Answer input",
                         foreground: text,
                         background: QUESTION_BOX,
-                        size: 22.0,
-                        bold: false,
+                        size,
+                        bold,
                     },
                 );
             }
@@ -1070,8 +1082,8 @@ impl Audit<'_> {
                             subject: &subject,
                             foreground: text,
                             background: QUESTION_BOX,
-                            size: 22.0,
-                            bold: false,
+                            size,
+                            bold,
                         },
                     );
                 }

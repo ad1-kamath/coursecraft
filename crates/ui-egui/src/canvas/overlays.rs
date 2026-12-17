@@ -1645,7 +1645,14 @@ pub(super) fn draw_placeholder_hints(
     }
     // The slide's layout and its parent master (a layout's placeholder replaces the
     // parent's of the same id); nothing when the slide hides master graphics.
+    let claimed = editor
+        .session
+        .course
+        .question_claimed_placeholder_ids(slide);
     for object in editor.session.course.slide_placeholders(slide) {
+        if claimed.contains(&object.id) {
+            continue;
+        }
         let Some(kind) = object.placeholder else {
             continue;
         };
@@ -1680,6 +1687,11 @@ pub(super) fn draw_placeholder_choice(editor: &mut Editor, ui: &Ui) {
             .is_some_and(|slide| {
                 editor.selection.layer.is_none()
                     && slide.object(&choice.placeholder).is_none()
+                    && !editor
+                        .session
+                        .course
+                        .question_claimed_placeholder_ids(slide)
+                        .contains(&choice.placeholder)
                     && editor
                         .session
                         .course

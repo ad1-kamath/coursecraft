@@ -2528,20 +2528,58 @@ fn paint_single_item(
                 draw_image_placeholder(&item_painter, screen_rect, scale, &label, item.dimmed, op);
             }
         }
-        Visual::Prompt { text } => {
-            let font_size = (28.0 * scale).max(1.0);
-            let font_id = crate::font::question_prompt_font(item_painter.ctx(), theme, font_size);
-            let text_color = apply_dim(theme_text_color, item.dimmed, op);
-            let galley = item_painter.layout(
+        Visual::Prompt { text, style } => {
+            let font_id = crate::font::question_label_font(
+                item_painter.ctx(),
+                theme,
+                style.as_ref(),
+                true,
+                scale,
+            );
+            let color = style
+                .as_ref()
+                .and_then(|s| crate::color::parse_color(&s.color))
+                .unwrap_or(theme_text_color);
+            let text_color = apply_dim(color, item.dimmed, op);
+            let mut bounds = screen_rect;
+            if let Some(i) = style.as_ref().and_then(|s| s.insets) {
+                bounds.min += vec2(i.left, i.top) * scale;
+                bounds.max -= vec2(i.right, i.bottom) * scale;
+            }
+            let mut job = egui::text::LayoutJob::simple(
                 text.clone(),
                 font_id,
                 text_color,
-                screen_rect.width().max(0.0),
+                bounds.width().max(0.0),
             );
-            let pos = screen_rect.min;
+            let mut pos = bounds.min;
+            if let Some(s) = style {
+                match s.align {
+                    coursecraft_course::Align::Right => {
+                        job.halign = egui::Align::RIGHT;
+                        pos.x = bounds.right();
+                    }
+                    coursecraft_course::Align::Center => {
+                        job.halign = egui::Align::Center;
+                        pos.x = bounds.center().x;
+                    }
+                    coursecraft_course::Align::Justify => job.justify = true,
+                    _ => {}
+                }
+            }
+            let galley = item_painter.layout_job(job);
+            if let Some(s) = style {
+                let free = (bounds.height() - galley.size().y).max(0.0);
+                pos.y += match s.valign {
+                    coursecraft_course::VAlign::Middle => free * 0.5,
+                    coursecraft_course::VAlign::Bottom => free,
+                    _ => 0.0,
+                };
+            }
             item_painter.galley(pos, galley, text_color);
         }
         Visual::ChoiceRow {
+            answer_style,
             text,
             multiple,
             selected,
@@ -2592,9 +2630,18 @@ fn paint_single_item(
             let text_start_x = screen_rect.min.x + 44.0 * scale;
             let available_text_w =
                 (screen_rect.max.x - text_start_x - picture_inset.max(0.0) * scale).max(0.0);
-            let font_size = (22.0 * scale).max(1.0);
-            let text_color = apply_dim(theme_text_color, item.dimmed, op);
-            let font_id = crate::font::question_body_font(item_painter.ctx(), theme, font_size);
+            let color = answer_style
+                .as_ref()
+                .and_then(|s| crate::color::parse_color(&s.color))
+                .unwrap_or(theme_text_color);
+            let text_color = apply_dim(color, item.dimmed, op);
+            let font_id = crate::font::question_label_font(
+                item_painter.ctx(),
+                theme,
+                answer_style.as_ref(),
+                false,
+                scale,
+            );
             let galley = item_painter.layout(text.clone(), font_id, text_color, available_text_w);
             let text_pos = pos2(text_start_x, screen_rect.center().y - galley.size().y * 0.5);
             item_painter.galley(text_pos, galley, text_color);

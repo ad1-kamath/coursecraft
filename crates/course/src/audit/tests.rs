@@ -246,6 +246,10 @@ fn question(kind: QuestionKind, prompt: &str, choices: Vec<Choice>) -> Question 
         prompt_object: None,
         input_object: None,
         prompt_frame: None,
+        layout_prompt_frame: None,
+        answers_frame: None,
+        prompt_style: None,
+        answer_style: None,
     }
 }
 
