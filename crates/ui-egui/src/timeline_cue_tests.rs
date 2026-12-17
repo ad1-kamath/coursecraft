@@ -13,6 +13,197 @@ fn hello() -> Course {
     Course::from_json(&json).expect("valid course")
 }
 
+fn playing_timeline() -> TestHarness {
+    let mut harness = crate::tests::timeline_harness_with_fake();
+    harness.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    harness.idle_frame();
+    harness.editor.ui.timeline.playhead_ms = 2500;
+    let button = harness.editor.ui.timeline.play_button_rect.unwrap();
+    harness.click_at(button.center());
+    harness.idle_frame();
+    assert!(harness.editor.timeline_playback.is_playing());
+    harness
+}
+
+#[test]
+fn m100_49_c_key_and_menu_keep_playback_running() {
+    let mut harness = playing_timeline();
+    let calls = harness.editor.timeline_playback.backend_calls_for_test();
+    assert!(calls.iter().any(|call| call == "play:aud:note.wav"));
+    for position in [700, 1300, 1900] {
+        harness.editor.ui.timeline.focused = true;
+        harness
+            .editor
+            .timeline_playback
+            .set_position_for_test("aud", position);
+        harness.frame(vec![Event::Key {
+            key: Key::C,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        harness.frame(vec![Event::Key {
+            key: Key::C,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert!(harness.editor.timeline_playback.is_playing());
+    }
+    let cues = &harness
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .cue_points;
+    assert_eq!(
+        cues.iter().map(|cue| cue.at_ms).collect::<Vec<_>>(),
+        [2700, 3300, 3900]
+    );
+    let cue = cues[0].id.clone();
+    let marker = harness.editor.ui.timeline.slide_cue_rects[&cue].center();
+    harness.advance_time(0.5);
+    harness.double_click_at(marker);
+    harness.idle_frame();
+    harness
+        .editor
+        .ui
+        .timeline
+        .slide_cue_rename
+        .as_mut()
+        .unwrap()
+        .text = "Verse".into();
+    let rename = harness.find_texts("Rename").into_iter().last().unwrap();
+    harness.click_at(rename);
+    harness
+        .editor
+        .timeline_playback
+        .set_position_for_test("aud", 2000);
+    harness.idle_frame();
+    assert_eq!(
+        harness
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .cue_points[0]
+            .name,
+        "Verse"
+    );
+    assert_eq!(harness.editor.ui.timeline.playhead_ms, 4000);
+    assert!(harness.editor.timeline_playback.is_playing());
+
+    let audio_bar = harness.editor.ui.timeline.object_bar_rects["aud"];
+    // The audio bar spans 6000 ms. Drag the cue 500 ms to the left.
+    harness.drag_by(
+        marker,
+        egui::vec2(-audio_bar.width() / 12.0, 0.0),
+        6,
+        Modifiers::NONE,
+    );
+    harness
+        .editor
+        .timeline_playback
+        .set_position_for_test("aud", 2100);
+    harness.idle_frame();
+    assert_eq!(
+        harness
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .cue_points[0]
+            .at_ms,
+        2200
+    );
+    assert_eq!(harness.editor.ui.timeline.playhead_ms, 4100);
+    assert!(harness.editor.timeline_playback.is_playing());
+
+    let marker = harness.editor.ui.timeline.slide_cue_rects[&cue].center();
+    harness.click_at(marker);
+    harness.press(Key::Delete, Modifiers::NONE);
+    harness
+        .editor
+        .timeline_playback
+        .set_position_for_test("aud", 2200);
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.timeline.playhead_ms, 4200);
+    let empty_track = harness.editor.ui.timeline.empty_track_rect.unwrap();
+    harness.right_click_at(empty_track.center());
+    harness.idle_frame();
+    let add = harness.find_text("Add Cue Point at Playhead").unwrap();
+    harness.click_at(add);
+    harness
+        .editor
+        .timeline_playback
+        .set_position_for_test("aud", 2300);
+    harness.idle_frame();
+    let cues = &harness
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .cue_points;
+    assert_eq!(
+        cues.iter().map(|cue| cue.at_ms).collect::<Vec<_>>(),
+        [3300, 3900, 4200]
+    );
+    assert_eq!(harness.editor.ui.timeline.playhead_ms, 4300);
+    crate::timeline_menu::clear_cues(&mut harness.editor, "s1", None);
+    harness
+        .editor
+        .timeline_playback
+        .set_position_for_test("aud", 2400);
+    harness.idle_frame();
+    assert!(
+        harness
+            .editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .cue_points
+            .is_empty()
+    );
+    assert!(harness.editor.timeline_playback.is_playing());
+    assert_eq!(harness.editor.ui.timeline.playhead_ms, 4400);
+    assert_eq!(
+        harness.editor.timeline_playback.backend_calls_for_test(),
+        calls
+    );
+}
+
+#[test]
+fn m100_49_other_edit_same_frame_and_undo_pause_playback() {
+    let mut harness = playing_timeline();
+    crate::timeline_menu::add_cue_at_playhead(&mut harness.editor);
+    harness
+        .editor
+        .run(
+            "slide.update",
+            serde_json::json!({
+                "slide": "s1", "title": "Renamed"
+            }),
+        )
+        .unwrap();
+    harness.idle_frame();
+    assert!(!harness.editor.timeline_playback.is_playing());
+
+    let mut harness = playing_timeline();
+    crate::timeline_menu::add_cue_at_playhead(&mut harness.editor);
+    harness.idle_frame();
+    assert!(harness.editor.timeline_playback.is_playing());
+    harness.editor.session.undo().unwrap();
+    harness.idle_frame();
+    assert!(!harness.editor.timeline_playback.is_playing());
+}
+
 #[test]
 fn add_move_rename_delete_slide_cue_and_undo() {
     let mut harness = TestHarness::new(hello());

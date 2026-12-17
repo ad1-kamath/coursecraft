@@ -229,6 +229,107 @@ fn u01_decode_image_fitted_downscales_and_preserves_natural_dims() {
 /// Build a tiny but valid single-font sfnt with a `name` table and, optionally,
 /// an OS/2 table. `fs_type == None` omits OS/2 entirely; `licence == None`
 /// omits the name ID 13 record.
+#[path = "test_font.rs"]
+mod test_font;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m100_51_odd_weight_250_uses_name_for_thin_and_extralight() {
+    let folder = test_font::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    let weights = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+    let names = [
+        "Thin",
+        "ExtraLight",
+        "Light",
+        "Regular",
+        "Medium",
+        "SemiBold",
+        "Bold",
+        "ExtraBold",
+        "Black",
+    ];
+    for italic in [false, true] {
+        for (weight, name) in weights.into_iter().zip(names) {
+            let style = if italic {
+                format!("{name} Italic")
+            } else {
+                name.to_owned()
+            };
+            let legacy = format!("Montserrat {name}");
+            let stored = if weight < 300 { 250 } else { weight };
+            let bytes = test_font::weighted_font(
+                stored,
+                &[(1, &legacy), (2, &style), (16, "Montserrat"), (17, &style)],
+            );
+            std::fs::write(folder.0.join(format!("{style}.ttf")), bytes).unwrap();
+        }
+    }
+    let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    for italic in [false, true] {
+        assert_eq!(index.weights("Montserrat", italic), weights);
+        for (weight, name) in [(100, "Thin"), (200, "ExtraLight")] {
+            let alias = format!("Montserrat {name}");
+            let (_, face) = index.resolve_weighted(&alias, 400, italic).unwrap();
+            let suffix = if italic { " Italic" } else { "" };
+            assert_eq!(face.weight, weight);
+            assert_eq!(face.path, folder.0.join(format!("{name}{suffix}.ttf")));
+        }
+    }
+}
+
+#[test]
+fn m100_51_sane_multiple_of_100_wins_over_name_and_whole_word_matching() {
+    for (stored, names, weight, style) in [
+        (
+            600,
+            vec![(1, "Test"), (17, "Light")],
+            600,
+            FontFileStyle::Bold,
+        ),
+        (
+            475,
+            vec![(1, "Test Highlight"), (17, "Highlight")],
+            500,
+            FontFileStyle::Regular,
+        ),
+        (
+            250,
+            vec![(1, "Test"), (17, "Extra-Light Italic")],
+            200,
+            FontFileStyle::Italic,
+        ),
+        (
+            275,
+            vec![(1, "Test"), (2, "Demi Bold"), (17, "Display")],
+            600,
+            FontFileStyle::Bold,
+        ),
+        (
+            0,
+            vec![(1, "Test_Ultra-Light"), (2, "Display")],
+            200,
+            FontFileStyle::Regular,
+        ),
+        (
+            u16::MAX,
+            vec![(1, "Test"), (17, "Thin Oblique")],
+            100,
+            FontFileStyle::Italic,
+        ),
+    ] {
+        let info = font_info(&test_font::weighted_font(stored, &names)).unwrap();
+        assert_eq!((info.weight, info.style), (weight, style), "{names:?}");
+    }
+    for (raw, expected) in [
+        (f32::NAN, 400),
+        (f32::INFINITY, 400),
+        (0.0, 400),
+        (f32::MAX, 900),
+    ] {
+        assert_eq!(crate::font::resolve_weight(raw, "", || None), expected);
+    }
+}
+
 fn synthetic_font(fs_type: Option<u16>, licence: Option<&str>) -> Vec<u8> {
     fn u16be(out: &mut Vec<u8>, value: u16) {
         out.extend_from_slice(&value.to_be_bytes());

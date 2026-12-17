@@ -21,6 +21,8 @@ What there was when the plan was written. What is built since is under [Order of
 
 ### Dock panels
 
+Adding, renaming, moving or removing slide or layer cue points keeps the Timeline playing, including its audio. Undo, redo and other document edits pause it.
+
 `crates/ui-egui/src/dock.rs`, `Panel`:
 
 | Panel | Holds | Closable |

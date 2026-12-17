@@ -42,7 +42,7 @@ pub struct FontInfo {
     pub subfamily: String,
     /// The face style inferred from the subfamily and the OS/2 attributes.
     pub style: FontFileStyle,
-    /// The face weight `100..=900` (OS/2 `usWeightClass`, rounded to a step of 100).
+    /// The face weight `100..=900`, resolved from OS/2 and the face's names.
     pub weight: u16,
     /// True for italic and oblique faces.
     pub italic: bool,
@@ -241,17 +241,20 @@ fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError>
 
     let attributes = font.attributes();
     let lower = subfamily.to_ascii_lowercase();
-    let bold = lower.contains("bold")
-        || lower.contains("black")
-        || lower.contains("heavy")
-        || lower.contains("semibold")
-        || attributes.weight.value() >= 600.0;
     let italic = lower.contains("italic")
         || lower.contains("oblique")
         || !matches!(attributes.style, Style::Normal);
 
-    let weight = step_weight(attributes.weight.value()).unwrap_or(if bold { 700 } else { 400 });
-    let face_family = read(1)
+    let legacy_family = read(1);
+    let raw_weight = font.os2().map_or(0.0, |_| attributes.weight.value());
+    let weight = resolve_weight(raw_weight, &lower, || {
+        [read(17), read(2), legacy_family.clone()]
+            .iter()
+            .flatten()
+            .find_map(|name| weight_from_name(name))
+    });
+    let bold = weight >= 600;
+    let face_family = legacy_family
         .map(|value| clean_name(&value))
         .filter(|name| !name.is_empty() && !name.eq_ignore_ascii_case(&family));
     let style = match (bold, italic) {
@@ -271,6 +274,55 @@ fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError>
         embedding_restricted,
         licence,
     })
+}
+
+pub(super) fn resolve_weight(
+    raw: f32,
+    subfamily: &str,
+    named: impl FnOnce() -> Option<u16>,
+) -> u16 {
+    let stepped = step_weight(raw);
+    if (100.0..=900.0).contains(&raw)
+        && let Some(weight) = stepped
+        && (raw - f32::from(weight)).abs() < 0.5
+    {
+        return weight;
+    }
+    named().or(stepped).unwrap_or_else(|| {
+        if ["bold", "black", "heavy"]
+            .iter()
+            .any(|word| subfamily.contains(word))
+        {
+            700
+        } else {
+            400
+        }
+    })
+}
+
+fn weight_from_name(name: &str) -> Option<u16> {
+    let lower = name.to_ascii_lowercase();
+    let mut words = lower
+        .rsplit(|ch: char| ch.is_whitespace() || ch == '-' || ch == '_')
+        .filter(|word| !word.is_empty())
+        .skip_while(|word| matches!(*word, "italic" | "oblique"));
+    let last = words.next()?;
+    let prefix = words.next();
+    match last {
+        "thin" => Some(100),
+        "extralight" | "ultralight" => Some(200),
+        "light" if matches!(prefix, Some("extra" | "ultra")) => Some(200),
+        "light" => Some(300),
+        "regular" | "normal" => Some(400),
+        "medium" => Some(500),
+        "semibold" | "demibold" => Some(600),
+        "bold" if matches!(prefix, Some("semi" | "demi")) => Some(600),
+        "extrabold" | "ultrabold" => Some(800),
+        "bold" if matches!(prefix, Some("extra" | "ultra")) => Some(800),
+        "bold" => Some(700),
+        "black" | "heavy" => Some(900),
+        _ => None,
+    }
 }
 
 /// Round an OS/2 weight to the nearest of `100..=900` in steps of 100.

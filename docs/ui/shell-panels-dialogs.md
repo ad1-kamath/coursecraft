@@ -75,7 +75,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Bars show the object's kind icon and text preview | ✅ |
 | Horizontal scrollbar under the track | ✅ |
 | Expand ▸ for paragraph build steps | ⛔ (the timeline expands group rows only; sequence by paragraph itself is built) |
-| Cue points: **C** while playing, snap, Create Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused) |
+| Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
 | Header: Play/Pause and duration | ✅ |
 | Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
@@ -160,6 +160,6 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 ## Keyboard
 
 Keep the existing shortcuts (`shortcuts.rs`; `Ctrl+Alt+N` for New Course on web when no text field or modal has focus; no existing shortcut changed). Add: Ctrl+K / Cmd+K Command Search ✅, Ctrl+F1 collapse ribbon ✅, Alt key tips on
-Windows ⛔, **C** add cue point while the timeline plays (verify), F12 preview slide ✅,
+Windows ⛔, **C** add a cue point at the live playhead while the timeline plays ✅, F12 preview slide ✅,
 Ctrl+F12 preview from here, Shift+F12 preview the whole course, Ctrl+T / Cmd+T insert text box at pointer or slide centre, Ctrl+J / Cmd+J insert picture, Ctrl+wheel zoom in Course Map and canvas, Shift+wheel zoom
 canvas ⛔. Pressing **Escape** during canvas inline text edit commits and keeps typed text in one undo step while keeping the object selected; a second **Escape** clears selection.

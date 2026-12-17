@@ -16377,7 +16377,7 @@ fn timeline_media_course() -> Course {
     Course::from_json(&json.to_string()).expect("valid timeline media course")
 }
 
-fn timeline_harness_with_fake() -> TestHarness {
+pub(super) fn timeline_harness_with_fake() -> TestHarness {
     use crate::timeline_playback::tests::FakeTimelineMedia;
     use std::sync::Arc;
     let mut harness = TestHarness::new(timeline_media_course());

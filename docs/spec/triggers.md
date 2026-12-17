@@ -212,6 +212,7 @@ A run may carry a URL or a slide link. The renderer draws it underlined in the t
 - Each slide has a base clock. Each visible layer has its own clock, which starts at 0 when the layer is shown.
 - `tick` advances every running clock by `ms`, clamped to that timeline's duration.
 - `timeline_reaches {ms, cue?}` fires when a tick crosses `ms` (`old < ms <= new`), or—when `cue` names a `SlideCue` id on that slide or layer—when the clock crosses that cue's `at_ms`. Moving the cue moves when the trigger fires. Use `timeline_starts` for 0.
+- Moving a cue updates the stored time of its linked events. Removing it deletes the triggers linked to that cue. These edits preserve authoring timeline playback when only cues and their linked events change on one slide. The authoring timeline does not run triggers.
 - `timeline_ends` fires once, when the clock reaches the duration.
 - `pause_timeline` / `resume_timeline` act on the **owner's** timeline (the layer for a trigger on a layer, else the base slide) unless `timeline` names another on the same slide: `"slide"` is the base timeline, also from a layer (a popup's Continue button resuming the slide and its video), and `{"layer": id}` is that layer's. Pausing or resuming the base timeline pauses or resumes its media as below. A named layer that is not on the current slide changes nothing and emits a `warning`; validation reports it as an error, so deleting the layer removes the trigger.
 - A visible layer with `pause_base_timeline` holds the base clock.

@@ -5,6 +5,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- Slide and layer cue edits keep the editor timeline and its audio playing. Press C at successive playhead positions to add several cues in one pass (#49). Thanks to nexariusol.
+- CourseCraft recognizes distinct installed font weights such as Thin and ExtraLight when their files share an unusual weight value. Import and publishing use the resolved weight too (#51). Thanks to nexariusol.
 - Rotated pictures now have smooth edges instead of jagged ones, on the canvas, in Preview and in published courses (#48). Thanks to nexariusol.
 
 ## 0.15.1

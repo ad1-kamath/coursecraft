@@ -782,7 +782,7 @@ pub struct Editor {
     pub reduced_motion: bool,
     /// Timeline playback (authoring-only: no runtime, no document writes).
     pub timeline_playback: timeline_playback::TimelinePlayback,
-    /// Session revision the timeline playback last saw; a change stops Play.
+    /// Playback revision the timeline last saw. A change stops Play.
     pub timeline_last_revision: u64,
     /// Monotonic timeline clock in milliseconds, from frame deltas.
     pub timeline_mono_ms: u64,
@@ -905,7 +905,7 @@ impl Editor {
             .map(|s| s.id.clone())
             .unwrap_or_default();
         let session = Session::new(course);
-        let initial_revision = session.revision;
+        let initial_playback_revision = session.playback_revision;
         let initial_slides = selection::slide_layout(&session.course);
         let mut selection = Selection::new(first_slide);
         selection.repair(&session.course);
@@ -953,7 +953,7 @@ impl Editor {
             low_memory_device: false,
             reduced_motion: false,
             timeline_playback: timeline_playback::TimelinePlayback::create_default(),
-            timeline_last_revision: initial_revision,
+            timeline_last_revision: initial_playback_revision,
             timeline_mono_ms: 0,
             spell: None,
             spell_tried: false,
@@ -1274,7 +1274,7 @@ impl Editor {
     }
 
     /// Advance timeline playback for this frame: sync the slide's tracks,
-    /// stop Play on a document edit or an open preview, handle Space,
+    /// stop Play on a playback-invalidating edit or an open preview, handle Space,
     /// tick Play and keep repainting while frames are pending.
     ///
     /// Authoring-only: this never runs triggers or engine commands.
@@ -1307,12 +1307,12 @@ impl Editor {
             duration_ms,
             &self.media,
             Some(self.media.index()),
-            Some(self.session.revision),
+            Some(self.session.playback_revision),
             self.ui.timeline.playhead_ms,
         );
 
-        if self.session.revision != self.timeline_last_revision {
-            self.timeline_last_revision = self.session.revision;
+        if self.session.playback_revision != self.timeline_last_revision {
+            self.timeline_last_revision = self.session.playback_revision;
             self.timeline_playback.pause_play();
         }
         if self.preview.is_some() {
@@ -1409,7 +1409,7 @@ impl Editor {
         self.preview = None;
 
         self.timeline_playback.reset();
-        self.timeline_last_revision = self.session.revision;
+        self.timeline_last_revision = self.session.playback_revision;
         self.timeline_mono_ms = 0;
 
         self.media.clear();

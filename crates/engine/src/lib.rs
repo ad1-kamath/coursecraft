@@ -213,6 +213,8 @@ pub struct Session {
     redo: VecDeque<(CourseDelta, String)>,
     /// Bumped on every successful mutating command (UI caches key off this).
     pub revision: u64,
+    /// Changes when an edit or history operation invalidates editor timeline playback.
+    pub playback_revision: u64,
     /// Set by a mutating command that changed nothing (for example a replace
     /// with no matches). The next commit then makes no undo step and no
     /// revision bump. Taken by [`Session::execute`] and
@@ -249,6 +251,7 @@ impl Session {
             undo: VecDeque::new(),
             redo: VecDeque::new(),
             revision: 0,
+            playback_revision: 0,
             skip_undo: false,
             history_truncated: false,
             valid_at_revision: None,
@@ -430,6 +433,9 @@ impl Session {
         label: String,
         preserve_validation: bool,
     ) {
+        if !delta.is_cue_only(&self.course) {
+            self.playback_revision = self.playback_revision.wrapping_add(1);
+        }
         self.undo.push_back((delta, label));
         if self.undo.len() > MAX_HISTORY {
             self.undo.pop_front();
@@ -986,6 +992,7 @@ impl Session {
         self.last_single_slide_edit = None;
         self.last_edit_slide_validation = false;
         self.revision = self.revision.wrapping_add(1);
+        self.playback_revision = self.playback_revision.wrapping_add(1);
         Ok(())
     }
 
@@ -1013,6 +1020,7 @@ impl Session {
         self.last_single_slide_edit = None;
         self.last_edit_slide_validation = false;
         self.revision = self.revision.wrapping_add(1);
+        self.playback_revision = self.playback_revision.wrapping_add(1);
         Ok(())
     }
 
@@ -1023,6 +1031,7 @@ impl Session {
             return Err(EngineError::NothingTo("undo"));
         }
         let saved_revision = self.revision;
+        let saved_playback_revision = self.playback_revision;
         let saved_valid = self.valid_at_revision;
         for done in 0..n {
             if let Err(err) = self.undo() {
@@ -1030,6 +1039,7 @@ impl Session {
                     let _ = self.redo();
                 }
                 self.revision = saved_revision;
+                self.playback_revision = saved_playback_revision;
                 self.valid_at_revision = saved_valid;
                 self.last_validation = None;
                 return Err(err);
@@ -1045,6 +1055,7 @@ impl Session {
             return Err(EngineError::NothingTo("redo"));
         }
         let saved_revision = self.revision;
+        let saved_playback_revision = self.playback_revision;
         let saved_valid = self.valid_at_revision;
         for done in 0..n {
             if let Err(err) = self.redo() {
@@ -1052,6 +1063,7 @@ impl Session {
                     let _ = self.undo();
                 }
                 self.revision = saved_revision;
+                self.playback_revision = saved_playback_revision;
                 self.valid_at_revision = saved_valid;
                 self.last_validation = None;
                 return Err(err);

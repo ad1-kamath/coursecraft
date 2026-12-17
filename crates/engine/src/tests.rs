@@ -18087,6 +18087,119 @@ fn m53_b40_slide_size_scales_question_frame() {
 }
 
 #[test]
+fn m100_49_cue_edits_leave_playback_revision_unchanged() {
+    let mut s = Session::blank("Timeline cues");
+    assert_eq!(s.playback_revision, 0);
+    ok(
+        &mut s,
+        "layer.add",
+        json!({"slide": "slide1", "id": "overlay", "name": "Overlay"}),
+    );
+    let initial = s.playback_revision;
+    for layer in [None, Some("overlay")] {
+        let mut owner = json!({"slide": "slide1"});
+        if let Some(layer) = layer {
+            owner["layer"] = json!(layer);
+        }
+        let mut add = owner.clone();
+        add["id"] = json!("beat");
+        add["at_ms"] = json!(100);
+        let revision = s.revision;
+        ok(&mut s, "slide.add_cue", add);
+        assert_eq!(s.revision, revision + 1);
+        assert_eq!(s.playback_revision, initial + u64::from(layer.is_some()));
+
+        // Store both triggers on the base, including the one with a layer cue as its event.
+        let mut when = json!({"event": "timeline_reaches", "cue": "beat", "ms": 100});
+        if let Some(layer) = layer {
+            when["layer"] = json!(layer);
+        }
+        let playback = s.playback_revision;
+        ok(
+            &mut s,
+            "trigger.add",
+            json!({
+                "slide": "slide1",
+                "trigger": {"when": when, "action": {"action": "pause_timeline"}}
+            }),
+        );
+        assert_eq!(s.playback_revision, playback + 1);
+        owner["cue"] = json!("beat");
+        for patch in [json!({"name": "Verse"}), json!({"at_ms": 250})] {
+            owner["patch"] = patch;
+            ok(&mut s, "slide.set_cue", owner.clone());
+            assert_eq!(s.playback_revision, playback + 1);
+        }
+        assert!(matches!(
+            &s.course
+                .slide("slide1")
+                .unwrap()
+                .triggers
+                .last()
+                .unwrap()
+                .when,
+            coursecraft_course::Event::TimelineReaches { ms: 250, .. }
+        ));
+    }
+
+    let playback = s.playback_revision;
+    let revision = s.revision;
+    s.execute_batch(&[
+        (
+            "slide.remove_cue".into(),
+            json!({"slide":"slide1", "cue":"beat"}),
+        ),
+        (
+            "slide.remove_cue".into(),
+            json!({"slide":"slide1", "layer":"overlay", "cue":"beat"}),
+        ),
+    ])
+    .unwrap();
+    assert_eq!(s.revision, revision + 1);
+    assert_eq!(s.playback_revision, playback);
+    assert!(s.course.slide("slide1").unwrap().triggers.is_empty());
+    s.undo().unwrap();
+    assert_eq!(s.playback_revision, playback + 1);
+    s.redo().unwrap();
+    assert_eq!(s.playback_revision, playback + 2);
+
+    let edit = json!({"slide":"slide1", "duration_ms": 4000});
+    s.execute_batch(&[
+        (
+            "slide.add_cue".into(),
+            json!({"slide":"slide1", "at_ms":100}),
+        ),
+        ("slide.update".into(), edit),
+    ])
+    .unwrap();
+    assert_eq!(s.playback_revision, playback + 3);
+    ok(
+        &mut s,
+        "slide.update",
+        json!({"slide":"slide1", "duration_ms": 4500}),
+    );
+    assert_eq!(s.playback_revision, playback + 4);
+    s.execute_batch(&[
+        (
+            "slide.add_cue".into(),
+            json!({"slide":"slide1", "at_ms":200}),
+        ),
+        (
+            "trigger.add".into(),
+            json!({
+                "slide": "slide1",
+                "trigger": {
+                    "when": {"event":"timeline_reaches", "ms":200},
+                    "action": {"action":"pause_timeline"}
+                }
+            }),
+        ),
+    ])
+    .unwrap();
+    assert_eq!(s.playback_revision, playback + 5);
+}
+
+#[test]
 fn m54_i03_add_cue_past_timeline_mentions_timeline_duration() {
     let mut s = session_with_video();
     let video = s.course.scenes[0].slides[0].objects[0].id.clone();

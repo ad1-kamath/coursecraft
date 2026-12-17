@@ -203,7 +203,7 @@ Counted from the tables below; recount when a row changes.
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
 | Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
-| Cue points, snapping | `slide.add_cue` | ✅ | — |
+| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
 | Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips; while editing a layer, a Base layer objects section offers per-object hide toggles) | ✅ | M95 |

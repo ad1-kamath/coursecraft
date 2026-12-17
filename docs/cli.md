@@ -514,6 +514,8 @@ course.replace       -                        -          {"query": string, "repl
 
 `object.hide_in_editor` is the timeline eye: a hidden object is left off the canvas and also starts hidden for learners (preview and published course), and hidden media do not autoplay. The object's `initial_state` is not changed, so showing it again restores how it started. `view.set` `last_publish` remembers only the standard and LMS status the Publish button used; set the output quality with `course.set_publish_settings`.
 
+The slide cue commands also accept a layer ID. Moving a cue updates linked timeline-event times. Removing a cue deletes its linked triggers. A batch of cue-only edits on one slide forms one undo step and preserves editor timeline playback.
+
 ### Shape kinds
 
 `object.add` and `object.update` take a shape as `{"type": "shape", "shape": "arrow_right", "fill": "#D0D7DE"}`. A shape may also carry `outline` and `text`:

@@ -4920,6 +4920,109 @@ fn auto_embed_fonts_embeds_the_face_of_each_weight_used() {
     );
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../media/src/test_font.rs"]
+mod m100_font_fixture;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m100_51_publish_embeds_thin_and_extralight_from_index() {
+    use coursecraft_course::FontStyle;
+    use coursecraft_media::system_fonts::SystemFontIndex;
+
+    struct IndexedProvider(SystemFontIndex);
+    impl crate::PublishFontProvider for IndexedProvider {
+        fn lookup_font(&self, family: &str, style: FontStyle) -> crate::PublishFontLookup {
+            self.lookup_font_weighted(
+                family,
+                if style.is_bold() { 700 } else { 400 },
+                style.is_italic(),
+            )
+        }
+
+        fn lookup_font_weighted(
+            &self,
+            family: &str,
+            weight: u16,
+            italic: bool,
+        ) -> crate::PublishFontLookup {
+            let Some((_, face)) = self.0.resolve_weighted(family, weight, italic) else {
+                return crate::PublishFontLookup::Missing;
+            };
+            let Some(bytes) = self.0.load_face_bytes(face) else {
+                return crate::PublishFontLookup::Missing;
+            };
+            crate::PublishFontLookup::Found {
+                style: FontStyle::Regular,
+                weight: Some(face.weight),
+                bytes: bytes.to_vec(),
+                extension: "ttf",
+            }
+        }
+    }
+
+    let folder = m100_font_fixture::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    let fixtures = [(100, "Thin"), (200, "ExtraLight"), (300, "Light")].map(|(weight, name)| {
+        let stored = if weight < 300 { 250 } else { weight };
+        let bytes = m100_font_fixture::weighted_font(stored, &[(1, "Brand"), (2, name)]);
+        std::fs::write(folder.0.join(format!("{name}.ttf")), &bytes).unwrap();
+        (weight, bytes)
+    });
+    let index = SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let mut course = minimal_course("Light weights");
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "t1",
+            "kind": {
+                "type": "text", "text": "Thin ExtraLight Light",
+                "style": {"font":"Brand", "weight":100},
+                "runs": [
+                    {"text":"Thin "},
+                    {"text":"ExtraLight ", "weight":200},
+                    {"text":"Light", "weight":300}
+                ]
+            },
+            "frame": {"x":0.0, "y":0.0, "w":300.0, "h":40.0}
+        }))
+        .unwrap(),
+    );
+
+    let result = crate::auto_embed_fonts(&course, Some(&IndexedProvider(index)));
+    assert_eq!(result.embedded_files.len(), 3);
+    let media = |src: &str| {
+        result
+            .embedded_files
+            .iter()
+            .find(|(face, _)| face.src == src)
+            .map(|(_, bytes)| Arc::<[u8]>::from(bytes.as_slice()))
+    };
+    let registered = crate::auto_embed_fonts(&result.course, None);
+    assert!(registered.embedded_files.is_empty());
+    assert!(registered.warnings.is_empty());
+    let course_json = registered.course.to_json().unwrap();
+    let package = build_package(&PackageInput {
+        course: &registered.course,
+        course_json: &course_json,
+        player_files: &fake_player(),
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    })
+    .unwrap();
+    for (weight, bytes) in &fixtures {
+        let face = registered
+            .course
+            .fonts
+            .iter()
+            .find(|face| face.weight == Some(*weight))
+            .unwrap();
+        let path = format!("media/{}", face.src);
+        let file = package.iter().find(|file| file.path == path).unwrap();
+        assert_eq!(file.bytes.as_ref(), bytes.as_slice());
+    }
+}
+
 #[test]
 fn m50_s4_xapi_cmi5_and_tincan_use_course_language() {
     let mut course = minimal_course("Bonjour");

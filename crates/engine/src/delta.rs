@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use coursecraft_course::{
-    BackgroundAudio, BankDraw, Color, Course, EditorSettings, FillStyle, FontFace, GlossaryEntry,
-    Group, Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings, Question,
-    QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue, SlideCursor,
-    SlidePlayerOverrides, StateDef, Theme, TrackingSettings, Transition, Trigger, VariableDef,
+    BackgroundAudio, BankDraw, Color, Course, EditorSettings, Event, FillStyle, FontFace,
+    GlossaryEntry, Group, Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings,
+    Question, QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue,
+    SlideCursor, SlidePlayerOverrides, StateDef, Theme, TrackingSettings, Transition, Trigger,
+    VariableDef,
 };
 
 use crate::{EngineError, Result};
@@ -193,6 +194,57 @@ pub(crate) struct SlideFieldPatch {
 }
 
 impl SlideFieldPatch {
+    fn is_cue_only(&self, after: &Slide) -> bool {
+        let Self {
+            id,
+            uid,
+            title,
+            duration_ms,
+            background,
+            background_fill,
+            groups,
+            triggers,
+            cue_points,
+            question,
+            draw,
+            transition,
+            notes,
+            master,
+            revisit,
+            player,
+            hide_from_menu,
+            hide_master_graphics,
+            preserve,
+            cursor,
+        } = self;
+        let Some(before_cues) = cue_points else {
+            return false;
+        };
+        id.is_none()
+            && uid.is_none()
+            && title.is_none()
+            && duration_ms.is_none()
+            && background.is_none()
+            && background_fill.is_none()
+            && groups.is_none()
+            && question.is_none()
+            && draw.is_none()
+            && transition.is_none()
+            && notes.is_none()
+            && master.is_none()
+            && revisit.is_none()
+            && player.is_none()
+            && hide_from_menu.is_none()
+            && hide_master_graphics.is_none()
+            && preserve.is_none()
+            && cursor.is_none()
+            && triggers.as_ref().is_none_or(|before| {
+                let mut changes = CueTimeChanges::new();
+                record_cue_time_changes(&mut changes, None, before_cues, &after.cue_points);
+                cue_trigger_updates_match(before, &after.triggers, &changes)
+            })
+    }
+
     /// Swap every present field in place with `slide`, turning `self` into its own inverse.
     pub(crate) fn apply(&mut self, slide: &mut Slide) {
         let Self {
@@ -347,6 +399,14 @@ pub(crate) enum SlideDelta {
 }
 
 impl SlideDelta {
+    fn is_cue_only(&self, after: &Slide) -> bool {
+        match self {
+            Self::Fields(patch) => patch.is_cue_only(after),
+            Self::FullSlide(before) => slide_cue_changes_only(before, after),
+            _ => false,
+        }
+    }
+
     /// Compute the smallest reversible delta that transforms `after` back into `before`.
     /// Returns `None` when `before == *after`.
     #[must_use]
@@ -614,15 +674,161 @@ fn slide_objects_mut(slide: &mut Slide, layer: Option<usize>) -> Result<&mut Vec
     }
 }
 
-/// Check whether two [`Layer`] values are identical in all 17 non-`objects` fields.
-/// Destructures [`Layer`] exhaustively without `..`.
+fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
+    let Slide {
+        id,
+        uid,
+        title,
+        duration_ms,
+        background,
+        background_fill,
+        objects,
+        groups,
+        question,
+        draw,
+        transition,
+        notes,
+        master,
+        revisit,
+        player,
+        hide_from_menu,
+        hide_master_graphics,
+        preserve,
+        cursor,
+        layers,
+        triggers,
+        cue_points,
+    } = before;
+    if id != &after.id
+        || uid != &after.uid
+        || title != &after.title
+        || duration_ms != &after.duration_ms
+        || background != &after.background
+        || background_fill != &after.background_fill
+        || objects != &after.objects
+        || groups != &after.groups
+        || question != &after.question
+        || draw != &after.draw
+        || transition != &after.transition
+        || notes != &after.notes
+        || master != &after.master
+        || revisit != &after.revisit
+        || player != &after.player
+        || hide_from_menu != &after.hide_from_menu
+        || hide_master_graphics != &after.hide_master_graphics
+        || preserve != &after.preserve
+        || cursor != &after.cursor
+        || layers.len() != after.layers.len()
+    {
+        return false;
+    }
+
+    let mut cues_changed = cue_points != &after.cue_points;
+    let mut changes = CueTimeChanges::new();
+    record_cue_time_changes(&mut changes, None, cue_points, &after.cue_points);
+    for (old, new) in layers.iter().zip(&after.layers) {
+        if old.objects != new.objects || !layer_non_cue_metadata_eq(old, new) {
+            return false;
+        }
+        if old.cue_points != new.cue_points {
+            cues_changed = true;
+            record_cue_time_changes(
+                &mut changes,
+                Some(&old.id),
+                &old.cue_points,
+                &new.cue_points,
+            );
+        }
+    }
+    cues_changed
+        && cue_trigger_updates_match(triggers, &after.triggers, &changes)
+        && layers
+            .iter()
+            .zip(&after.layers)
+            .all(|(old, new)| cue_trigger_updates_match(&old.triggers, &new.triggers, &changes))
+}
+
+// The event's layer identifies the cue owner, regardless of where the trigger is stored.
+type CueTimeChanges<'a> = BTreeMap<(Option<&'a str>, &'a str), Option<u32>>;
+
+fn record_cue_time_changes<'a>(
+    changes: &mut CueTimeChanges<'a>,
+    layer: Option<&'a str>,
+    before: &'a [SlideCue],
+    after: &[SlideCue],
+) {
+    let times: BTreeMap<_, _> = after
+        .iter()
+        .map(|cue| (cue.id.as_str(), cue.at_ms))
+        .collect();
+    for cue in before {
+        let time = times.get(cue.id.as_str()).copied();
+        if time != Some(cue.at_ms) {
+            changes.insert((layer, cue.id.as_str()), time);
+        }
+    }
+}
+
+fn cue_trigger_updates_match(
+    before: &[Trigger],
+    after: &[Trigger],
+    changes: &CueTimeChanges<'_>,
+) -> bool {
+    if before == after {
+        return true;
+    }
+    let mut after = after.iter();
+    for trigger in before {
+        if let Event::TimelineReaches {
+            layer,
+            cue: Some(cue),
+            ..
+        } = &trigger.when
+            && let Some(time) = changes.get(&(layer.as_deref(), cue.as_str()))
+        {
+            let Some(ms) = time else {
+                continue;
+            };
+            let Some(next) = after.next() else {
+                return false;
+            };
+            let Trigger {
+                action,
+                condition,
+                disabled,
+                when: _,
+            } = trigger;
+            if action != &next.action
+                || condition != &next.condition
+                || disabled != &next.disabled
+                || !matches!(&next.when, Event::TimelineReaches {
+                    ms: next_ms, layer: next_layer, cue: Some(next_cue)
+                } if next_ms == ms && next_layer == layer && next_cue == cue)
+            {
+                return false;
+            }
+        } else if after.next() != Some(trigger) {
+            return false;
+        }
+    }
+    after.next().is_none()
+}
+
+/// Check whether two [`Layer`] values are identical in all non-`objects` fields.
 fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
+    before.triggers == after.triggers
+        && before.cue_points == after.cue_points
+        && layer_non_cue_metadata_eq(before, after)
+}
+
+/// Destructures [`Layer`] exhaustively so new fields are included in comparisons.
+fn layer_non_cue_metadata_eq(before: &Layer, after: &Layer) -> bool {
     let Layer {
         id: b_id,
         name: b_name,
         duration_ms: b_duration_ms,
         objects: _,
-        triggers: b_triggers,
+        triggers: _,
         hide_other_layers: b_hide_other_layers,
         pause_base_timeline: b_pause_base_timeline,
         prevent_base_clicks: b_prevent_base_clicks,
@@ -631,7 +837,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         hide_when_timeline_ends: b_hide_when_timeline_ends,
         allow_seek: b_allow_seek,
         revisit: b_revisit,
-        cue_points: b_cue_points,
+        cue_points: _,
         groups: b_groups,
         presentation: b_presentation,
         dialog_label: b_dialog_label,
@@ -642,7 +848,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         name: a_name,
         duration_ms: a_duration_ms,
         objects: _,
-        triggers: a_triggers,
+        triggers: _,
         hide_other_layers: a_hide_other_layers,
         pause_base_timeline: a_pause_base_timeline,
         prevent_base_clicks: a_prevent_base_clicks,
@@ -651,7 +857,7 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         hide_when_timeline_ends: a_hide_when_timeline_ends,
         allow_seek: a_allow_seek,
         revisit: a_revisit,
-        cue_points: a_cue_points,
+        cue_points: _,
         groups: a_groups,
         presentation: a_presentation,
         dialog_label: a_dialog_label,
@@ -660,7 +866,6 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
     b_id == a_id
         && b_name == a_name
         && b_duration_ms == a_duration_ms
-        && b_triggers == a_triggers
         && b_hide_other_layers == a_hide_other_layers
         && b_pause_base_timeline == a_pause_base_timeline
         && b_prevent_base_clicks == a_prevent_base_clicks
@@ -669,7 +874,6 @@ fn layer_metadata_eq(before: &Layer, after: &Layer) -> bool {
         && b_hide_when_timeline_ends == a_hide_when_timeline_ends
         && b_allow_seek == a_allow_seek
         && b_revisit == a_revisit
-        && b_cue_points == a_cue_points
         && b_groups == a_groups
         && b_presentation == a_presentation
         && b_dialog_label == a_dialog_label
@@ -1834,6 +2038,20 @@ pub(crate) enum CourseDelta {
 }
 
 impl CourseDelta {
+    pub(crate) fn is_cue_only(&self, after: &Course) -> bool {
+        let (loc, change) = match self {
+            Self::SlideChange { loc, change } => (loc, change),
+            Self::Patch(patch) if patch.header.is_none() => {
+                let [(loc, change)] = patch.slides.as_slice() else {
+                    return false;
+                };
+                (loc, change)
+            }
+            _ => return false,
+        };
+        slide_at(after, *loc).is_some_and(|slide| change.is_cue_only(slide))
+    }
+
     /// Compute the smallest reversible delta that transforms `after` back into `before`.
     /// Returns `None` when `before == *after`.
     #[must_use]
