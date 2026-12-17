@@ -4145,6 +4145,115 @@ fn object_set_animation_and_undo() {
 }
 
 #[test]
+fn m100_50_set_paragraph_starts_and_text_edit_alignment_undo() {
+    let mut session = Session::blank("Paragraph timing");
+    session
+        .execute(
+            "object.add",
+            &json!({
+                "slide": "slide1", "id": "bullets", "kind": {"type": "text", "text": "A B\nC"},
+                "frame": {"x": 10, "y": 10, "w": 200, "h": 100}
+            }),
+        )
+        .unwrap();
+    session.execute("object.set_animation", &json!({
+        "slide": "slide1", "object": "bullets", "which": "entrance",
+        "animation": {"effect": {"type": "fade"}, "sequence": "by_paragraph", "duration_ms": 200}
+    })).unwrap();
+    let starts = |session: &Session| {
+        session
+            .course
+            .slide("slide1")
+            .unwrap()
+            .object("bullets")
+            .unwrap()
+            .0
+            .entrance
+            .as_ref()
+            .unwrap()
+            .paragraph_starts_ms
+            .clone()
+    };
+    for (patch, expected) in [
+        (json!({"index": 1, "start_ms": 400}), Some(vec![0, 400])),
+        (json!({"set": {"0": 100, "1": 500}}), Some(vec![100, 500])),
+        (json!({"starts_ms": [200, 600]}), Some(vec![200, 600])),
+        (json!({"starts_ms": null}), None),
+    ] {
+        let mut params = json!({"slide": "slide1", "object": "bullets"});
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        session
+            .execute("object.set_paragraph_starts", &params)
+            .unwrap();
+        assert_eq!(starts(&session), expected);
+    }
+    session.execute("edit.undo", &json!({})).unwrap();
+    let before = session.course.clone();
+    for invalid in [json!(-1), json!(1.5), json!(u64::MAX), json!("NaN")] {
+        assert!(
+            session
+                .execute(
+                    "object.set_paragraph_starts",
+                    &json!({
+                        "slide": "slide1", "object": "bullets", "starts_ms": [invalid]
+                    })
+                )
+                .is_err()
+        );
+        assert_eq!(session.course, before);
+    }
+    for (text, expected) in [
+        ("A B\nNew\nC", vec![200, 400, 600]),
+        ("C", vec![600]),
+        ("A\nB\nC", vec![200, 400, 600]),
+    ] {
+        session
+            .execute(
+                "text.set",
+                &json!({"slide": "slide1", "object": "bullets", "text": text}),
+            )
+            .unwrap();
+        assert_eq!(starts(&session), Some(expected));
+        session.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(session.course, before);
+    }
+    session
+        .execute(
+            "course.replace",
+            &json!({"query": "A B", "replacement": "A\nB"}),
+        )
+        .unwrap();
+    assert_eq!(starts(&session), Some(vec![200, 400, 600]));
+    session.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(session.course, before);
+    session
+        .execute(
+            "object.update",
+            &json!({
+                "slide": "slide1", "object": "bullets", "kind": {"type": "text", "text": "C"}
+            }),
+        )
+        .unwrap();
+    assert_eq!(starts(&session), Some(vec![600]));
+    session.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(session.course, before);
+    let targets = std::collections::BTreeMap::from([(
+        "slide/slide1/object/bullets/text".to_owned(),
+        "A B\nNouveau\nC".to_owned(),
+    )]);
+    let xliff = coursecraft_format::xliff::fill_xliff(&session.course, "fr", &targets).unwrap();
+    session
+        .execute("course.import_xliff", &json!({"xliff": xliff}))
+        .unwrap();
+    assert_eq!(starts(&session), Some(vec![200, 400, 600]));
+    session.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(session.course, before);
+}
+
+#[test]
 fn motion_path_lifecycle_and_triggers() {
     let mut s = Session::blank("Test");
     let obj_id = s
@@ -12337,7 +12446,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 256, "unexpected registry command count");
+    assert_eq!(cmds.len(), 257, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13861,7 +13970,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 256);
+    assert_eq!(reg.len(), 257);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14109,6 +14218,12 @@ fn r5_01_registry_golden_lock() {
         ("object.delete", true, UndoScope::SingleSlide, true),
         ("animation.effects", false, UndoScope::FullCourse, false),
         ("object.set_animation", true, UndoScope::SingleSlide, true),
+        (
+            "object.set_paragraph_starts",
+            true,
+            UndoScope::SingleSlide,
+            true,
+        ),
         ("object.add_emphasis", true, UndoScope::SingleSlide, true),
         ("object.set_emphasis", true, UndoScope::SingleSlide, true),
         ("object.remove_emphasis", true, UndoScope::SingleSlide, true),
@@ -14405,10 +14520,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 37_871, "registry golden table byte length");
+    assert_eq!(table.len(), 38_120, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        1_647_484_352_833_797_647,
+        15_348_694_573_498_604_893,
         "registry golden table FNV-1a hash"
     );
 }

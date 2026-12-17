@@ -20498,12 +20498,14 @@ fn timeline_play_shows_entrance_and_exit_on_the_canvas() {
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     obj.exit = Some(Animation {
         effect: AnimEffect::new("fade"),
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     let Some(slide) = course.slide("s1") else {
         panic!("slide s1");

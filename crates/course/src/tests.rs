@@ -2,6 +2,99 @@ use crate::{Course, Event, Severity, Trigger};
 
 const HELLO: &str = include_str!("../../../examples/hello-course/course.json");
 
+#[test]
+fn m100_50_paragraph_starts_validation_and_alignment() {
+    use crate::{align_paragraph_starts, bullet_paragraph_texts, even_paragraph_starts_ms};
+    use serde_json::json;
+
+    assert_eq!(bullet_paragraph_texts("\n A \n \t\n B\n"), ["A", "B"]);
+    assert_eq!(even_paragraph_starts_ms(3, 100), [0, 33, 66]);
+    assert_eq!(
+        align_paragraph_starts("A\nC", "A\nB\nC", &[100, 500], 200),
+        [100, 300, 500]
+    );
+    assert_eq!(
+        align_paragraph_starts("A\nB\nC", "A\nC", &[100, 300, 500], 200),
+        [100, 500]
+    );
+    assert_eq!(
+        align_paragraph_starts("A B\nC", "A\nB\nC", &[100, 250], 200),
+        [100, 250, 250]
+    );
+
+    let mut model = json!({
+        "schema_version": 1, "id": "c", "title": "Course",
+        "slide_size": {"w": 800, "h": 600},
+        "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+            "id": "slide", "title": "Slide", "duration_ms": 2000, "objects": [{
+                "id": "text", "kind": {"type": "text", "text": "A\nB"},
+                "frame": {"x": 0, "y": 0, "w": 200, "h": 100},
+                "entrance": {"effect": {"type": "fade"}, "sequence": "by_paragraph", "paragraph_starts_ms": [400, 300, 800]}
+            }]
+        }]}]
+    });
+    let issues =
+        |model: &serde_json::Value| Course::from_json(&model.to_string()).unwrap().validate();
+    assert!(
+        issues(&model)
+            .iter()
+            .any(|issue| issue.path.ends_with("paragraph_starts_ms")
+                && issue.severity == Severity::Warning)
+    );
+    assert!(
+        !issues(&model)
+            .iter()
+            .any(|issue| issue.severity == Severity::Error)
+    );
+    let object = "/scenes/0/slides/0/objects/0";
+    for sequence in ["as_one", "by_letter"] {
+        let mut invalid = model.clone();
+        *invalid
+            .pointer_mut(&format!("{object}/entrance/sequence"))
+            .unwrap() = json!(sequence);
+        assert!(
+            issues(&invalid)
+                .iter()
+                .any(|issue| issue.path.ends_with("paragraph_starts_ms")
+                    && issue.severity == Severity::Error)
+        );
+    }
+    let mut spotlight = model.clone();
+    spotlight.pointer_mut(object).unwrap()["kind"] =
+        json!({"type": "spotlight", "shape": "ellipse"});
+    assert!(
+        issues(&spotlight)
+            .iter()
+            .any(|issue| issue.path.ends_with("paragraph_starts_ms")
+                && issue.severity == Severity::Error)
+    );
+    let mut group = model.clone();
+    group.pointer_mut(object).unwrap()["group"] = json!("group");
+    let animation = group
+        .pointer_mut(object)
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("entrance")
+        .unwrap();
+    group["scenes"][0]["slides"][0]["groups"] = json!([{"id": "group", "entrance": animation}]);
+    assert!(
+        issues(&group)
+            .iter()
+            .any(|issue| issue.path.ends_with("paragraph_starts_ms")
+                && issue.severity == Severity::Error)
+    );
+    let text = model.pointer_mut(object).unwrap().as_object_mut().unwrap();
+    let anim = text.remove("entrance").unwrap();
+    text.insert("exit".into(), anim);
+    assert!(
+        issues(&model)
+            .iter()
+            .any(|issue| issue.path.ends_with("exit/paragraph_starts_ms")
+                && issue.severity == Severity::Error)
+    );
+}
+
 fn errors(c: &Course) -> Vec<String> {
     c.validate()
         .into_iter()
@@ -1078,12 +1171,14 @@ fn animation_and_transition_serialization_and_validation() {
         duration_ms: 400,
         easing: Easing::EaseOut,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     obj.exit = Some(Animation {
         effect: AnimEffect::new("fade"),
         duration_ms: 300,
         easing: Easing::EaseIn,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     obj.motion_paths = vec![MotionPath {
         start_ms: None,
@@ -1202,6 +1297,7 @@ fn animation_and_transition_serialization_and_validation() {
         duration_ms: 70000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     assert!(
         errors(&bad_c2)
@@ -10230,12 +10326,14 @@ fn m49_s1_group_animation_roundtrips_and_omits_when_unset() {
             duration_ms: 400,
             easing: crate::Easing::EaseOut,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         }),
         exit: Some(crate::Animation {
             effect: crate::AnimEffect::new("zoom"),
             duration_ms: 300,
             easing: crate::Easing::EaseIn,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         }),
         emphasis: vec![crate::Emphasis::new("pulse", 500)],
     };
@@ -10288,12 +10386,14 @@ fn m49_s1_group_animation_validation_checks_durations_and_windows() {
             duration_ms: 0,
             easing: crate::Easing::EaseOut,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         }),
         exit: Some(crate::Animation {
             effect: crate::AnimEffect::new("fade"),
             duration_ms: 500,
             easing: crate::Easing::EaseIn,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         }),
         emphasis: vec![bad_emp],
     });
@@ -10325,6 +10425,7 @@ fn m49_s1_group_animation_validation_checks_durations_and_windows() {
         duration_ms: 200,
         easing: crate::Easing::EaseOut,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     master.groups[0].exit = None;
     master.groups[0].emphasis.clear();

@@ -404,6 +404,7 @@ object.state_reorder_extra -                  -          {"slide": id, "object":
 object.delete        Edit/Delete              Delete     {"slide": id, "object": id} | {"slide": id, "objects": [id]}
 animation.effects    -                        -          {}
 object.set_animation -                        -          {"slide": id, "object": id, "which": "entrance"|"exit", "animation": Animation|null}
+object.set_paragraph_starts -                 -          {"slide": id, "object": id, "starts_ms": u32[]|null} or {"slide": id, "object": id, "set": {index: u32}} or {"slide": id, "object": id, "index": u32, "start_ms": u32}
 object.add_emphasis  -                        -          {"slide": id, "object": id, "effect": EmphasisId, "start_ms"?: u32, "duration_ms"?: u32, "easing"?: Easing, "repeat"?: u8}
 object.set_emphasis  -                        -          {"slide": id, "object": id, "index": usize, "emphasis": Emphasis}
 object.remove_emphasis -                        -          {"slide": id, "object": id, "index": usize}
@@ -585,6 +586,7 @@ A `spotlight` dims the slide with a veil and leaves holes. Add one with `object.
 - `spotlight.set_targets` replaces the targets (it refuses a spotlight, an id on another layer, a missing id and an object inside a scrolling panel, naming the id). An empty list makes the spotlight standalone: it keeps its `shape`, or becomes a `rounded_rectangle` on its current frame.
 - `spotlight.set_style` changes `veil`, `opacity`, `padding` and `hole` (at least one).
 - A spotlight takes only the effects `animation.effects` lists under `spotlight` (`appear`, `fade`, `grow`, `shrink`); `object.set_animation` refuses any other effect on it, and refuses `shrink` on anything but a spotlight.
+- `object.set_paragraph_starts` edits a by-paragraph entrance in one undo step. Patch indices start at zero. The first patch on an unset list starts from even spacing. Pass `"starts_ms": null` to restore even spacing. `object.set_animation` preserves omitted paragraph starts while editing an existing by-paragraph entrance and clears them when changing its sequence.
 - The frame of a linked spotlight follows its targets: `object.set_frame`, `object.align`, `object.distribute`, `object.match_size`, `object.set_path` and `object.set_crop` update it in the same undo step.
 - `object.delete` removes the object from every spotlight's `targets`; when the last target goes, the spotlight becomes standalone (`rounded_rectangle` on the removed frame). `object.ungroup` replaces a group target with one target per former member, and `object.group` replaces the groups it merges with the new group, both in the same undo step.
 - `object.duplicate` and `object.paste` link a copied spotlight to the copies of its targets when both are copied together; a spotlight copied alone keeps its original targets.

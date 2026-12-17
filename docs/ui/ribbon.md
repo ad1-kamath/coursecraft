@@ -267,6 +267,8 @@ Shown when the Course Map view tab is active.
 
 ## Animations
 
+Changing an entrance effect, duration or easing preserves custom paragraph starts while the entrance uses By Paragraph. Choosing a different sequence clears the custom starts.
+
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Advanced | Animation Painter | L | `ui:animationPainter` → `object.copy_animation` | ✅ | like the Format Painter: click arms it from the selected object or group, double-click keeps it on, a click on an object or group copies its entrance, exit and emphasis (emphasis keeps its offset from the start), Esc disarms |

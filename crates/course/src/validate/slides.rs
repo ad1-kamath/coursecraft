@@ -962,6 +962,7 @@ fn check_groups_list<'a>(
                 g.exit.as_ref(),
                 &g.emphasis,
                 "a group",
+                false,
             );
             if !members.is_empty() {
                 let mut start_ms = u32::MAX;

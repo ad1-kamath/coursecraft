@@ -296,6 +296,8 @@ layer (a picture or an audio clip only; a video can still be added to the layer 
 
 Master View keeps the bottom Triggers and States panels: they edit the master's own triggers, states and interactive objects, and every slide using the master plays them (`docs/spec/triggers.md`). Question stays hidden.
 
+Master objects can carry custom paragraph entrance times. The Animations tab previews those times on the master, and learner playback samples them on the slide's clock.
+
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Edit Master | Insert Slide Master | L | `master.add` | ✅ wired |

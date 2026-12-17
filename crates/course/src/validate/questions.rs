@@ -761,7 +761,7 @@ fn check_question_layers(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
     {
         cx.err("question timing end_ms must be after start_ms");
     }
-    check_animations(cx, q.entrance.as_ref(), None, &[], "a question");
+    check_animations(cx, q.entrance.as_ref(), None, &[], "a question", false);
     if !cx.skip_warnings
         && let Some(id) = &q.prompt_object
         && !matches!(slide.object(id), Some((_, None)))

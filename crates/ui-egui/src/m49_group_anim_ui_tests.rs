@@ -259,6 +259,7 @@ fn m49_s3_plain_group_sync_preview_and_animation_painter() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     for oid in ["a", "b"] {
         h.editor.run(
@@ -372,6 +373,7 @@ fn m49_s3_anim_preview_and_timeline_play_emit_group_anim() {
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     h.editor.run(
         "object.set_animation",
@@ -431,6 +433,7 @@ fn m49_s3_timeline_group_row_renders_with_group_animation() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     h.editor.run(
         "object.set_animation",

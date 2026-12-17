@@ -1121,6 +1121,45 @@ pub struct Animation {
     /// Text plays as one, by paragraph or by letter (M46 phase 7). Omitted when `as_one`.
     #[serde(default, skip_serializing_if = "Sequence::is_as_one")]
     pub sequence: Sequence,
+    /// Custom starts for a by-paragraph entrance, relative to the object's start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paragraph_starts_ms: Option<Vec<u32>>,
+}
+
+impl Animation {
+    /// Nonempty custom starts used in playback.
+    #[must_use]
+    pub fn custom_paragraph_starts(&self) -> Option<&[u32]> {
+        self.paragraph_starts_ms
+            .as_deref()
+            .filter(|starts| self.sequence == Sequence::ByParagraph && !starts.is_empty())
+            .map(|starts| &starts[..starts.len().min(crate::MAX_PARAGRAPH_STARTS)])
+    }
+}
+
+impl ObjectKind {
+    /// Authored plain text for paragraph timing, with rich runs taking precedence.
+    #[must_use]
+    pub fn paragraph_animation_text(&self) -> Option<std::borrow::Cow<'_, str>> {
+        let (text, runs) = match self {
+            Self::Text { text, runs, .. } => (text, runs),
+            Self::Shape {
+                text: Some(text), ..
+            } => (&text.text, &text.runs),
+            Self::Shape { text: None, .. } => return Some(std::borrow::Cow::Borrowed("")),
+            _ => return None,
+        };
+        Some(if runs.is_empty() {
+            std::borrow::Cow::Borrowed(text)
+        } else {
+            std::borrow::Cow::Owned(runs.iter().map(|run| run.text.as_str()).collect())
+        })
+    }
+
+    #[must_use]
+    pub fn allows_paragraph_starts(&self) -> bool {
+        !matches!(self, Self::Spotlight { .. })
+    }
 }
 
 /// How an entrance or exit plays over an object's text.

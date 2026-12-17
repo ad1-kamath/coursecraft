@@ -133,6 +133,13 @@ fn apply_card_preview_for(
                 duration_ms,
                 easing,
                 sequence,
+                paragraph_starts_ms: if !exit
+                    && sequence == coursecraft_course::Sequence::ByParagraph
+                {
+                    props.entrance_paragraph_starts_ms.clone()
+                } else {
+                    None
+                },
             };
             if let Some(gid) = group {
                 pv.play_group(slide, ids, gid.to_owned(), slot, animation);

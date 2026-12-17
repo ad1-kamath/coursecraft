@@ -379,6 +379,7 @@ fn schedule_main_sequence(
                 duration_ms: eff.duration_ms,
                 easing: eff.easing,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             });
             match eff.preset_class {
                 PresetClass::Entrance => {
@@ -461,6 +462,7 @@ fn schedule_main_sequence(
                         duration_ms: eff.duration_ms,
                         easing: eff.easing,
                         sequence: Default::default(),
+                        paragraph_starts_ms: None,
                     });
                 }
                 PresetClass::Exit => {
@@ -488,6 +490,7 @@ fn schedule_main_sequence(
                         duration_ms: eff.duration_ms,
                         easing: eff.easing,
                         sequence: Default::default(),
+                        paragraph_starts_ms: None,
                     });
                 }
                 PresetClass::Path => {
@@ -1361,6 +1364,7 @@ mod tests {
                 duration_ms: 500,
                 easing: Easing::EaseOut,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             })
         );
         assert_eq!(objects[1].timing.start_ms, 200);
@@ -1371,6 +1375,7 @@ mod tests {
                 duration_ms: 400,
                 easing: Easing::EaseIn,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             })
         );
         // Emphasis at 600 + 100 = 700..1300; clickEffect at 1300 + 500 = 1800..2300.
@@ -1382,6 +1387,7 @@ mod tests {
                 duration_ms: 500,
                 easing: Easing::EaseInOut,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             })
         );
         assert_eq!(max_end, 2300);
@@ -1442,6 +1448,7 @@ mod tests {
                     duration_ms: 500,
                     easing: Easing::EaseOut,
                     sequence: Default::default(),
+                    paragraph_starts_ms: None,
                 })
             );
         }
@@ -1509,6 +1516,7 @@ mod tests {
                 duration_ms: 60_000,
                 easing: Easing::EaseOut,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             })
         );
     }

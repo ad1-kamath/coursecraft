@@ -37,6 +37,7 @@ fn preview_plays_on_the_canvas_while_the_paused_playhead_is_past_zero() {
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     h.editor
         .ui

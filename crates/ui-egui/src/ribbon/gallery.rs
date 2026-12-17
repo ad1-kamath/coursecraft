@@ -685,6 +685,7 @@ pub fn apply(editor: &mut Editor, gallery: Gallery, index: usize) {
                     easing: old.map_or(Easing::EaseOut, |a| a.easing),
                     // The text sequence belongs to the object, not to the effect.
                     sequence: old.map_or_else(Default::default, |a| a.sequence),
+                    paragraph_starts_ms: old.and_then(|a| a.paragraph_starts_ms.clone()),
                 })
             };
             let changes: Vec<(String, String, Option<Animation>)> = {
@@ -1786,7 +1787,17 @@ fn sequence_section(editor: &mut Editor, ui: &mut Ui, motion: Motion) {
 
 /// Set the text sequence of every selected object's `motion` animation.
 pub fn set_sequence(editor: &mut Editor, motion: Motion, sequence: coursecraft_course::Sequence) {
-    update(editor, motion, |_| {}, |a| a.sequence = sequence);
+    update(
+        editor,
+        motion,
+        |_| {},
+        |a| {
+            a.sequence = sequence;
+            if sequence != coursecraft_course::Sequence::ByParagraph {
+                a.paragraph_starts_ms = None;
+            }
+        },
+    );
     preview_current(editor, motion);
 }
 

@@ -840,12 +840,14 @@ mod tests {
             duration_ms: 500,
             easing: crate::Easing::EaseOut,
             sequence: crate::Sequence::AsOne,
+            paragraph_starts_ms: None,
         });
         obj.exit = Some(Animation {
             effect: AnimEffect::with_from("zoom", Direction::Left),
             duration_ms: 500,
             easing: crate::Easing::EaseOut,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         });
         let issues = c.validate();
         let warn = |needle: &str| {

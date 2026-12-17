@@ -474,6 +474,7 @@ pub struct PropertiesState {
     pub entrance_duration_ms: u32,
     pub entrance_easing: Easing,
     pub entrance_sequence: coursecraft_course::Sequence,
+    pub entrance_paragraph_starts_ms: Option<Vec<u32>>,
 
     pub exit_effect: String,
     /// Options of the exit effect; its id follows `exit_effect`.
@@ -736,6 +737,7 @@ impl Default for PropertiesState {
             entrance_duration_ms: 500,
             entrance_easing: Easing::EaseOut,
             entrance_sequence: coursecraft_course::Sequence::AsOne,
+            entrance_paragraph_starts_ms: None,
             exit_effect: "none".into(),
             exit_fx: AnimEffect::default(),
             exit_duration_ms: 500,
@@ -969,12 +971,14 @@ impl PropertiesState {
                     self.entrance_duration_ms = a.duration_ms;
                     self.entrance_easing = a.easing;
                     self.entrance_sequence = a.sequence;
+                    self.entrance_paragraph_starts_ms = a.paragraph_starts_ms.clone();
                 } else {
                     self.entrance_effect = "none".to_owned();
                     self.entrance_fx = AnimEffect::default();
                     self.entrance_duration_ms = 500;
                     self.entrance_easing = Easing::EaseOut;
                     self.entrance_sequence = coursecraft_course::Sequence::AsOne;
+                    self.entrance_paragraph_starts_ms = None;
                 }
 
                 if let Some(ref a) = obj.exit {
@@ -1420,12 +1424,14 @@ impl PropertiesState {
             self.entrance_duration_ms = a.duration_ms;
             self.entrance_easing = a.easing;
             self.entrance_sequence = a.sequence;
+            self.entrance_paragraph_starts_ms = a.paragraph_starts_ms.clone();
         } else {
             self.entrance_effect = "none".to_owned();
             self.entrance_fx = AnimEffect::default();
             self.entrance_duration_ms = 500;
             self.entrance_easing = Easing::EaseOut;
             self.entrance_sequence = coursecraft_course::Sequence::AsOne;
+            self.entrance_paragraph_starts_ms = None;
         }
 
         if let Some(a) = exit_src {

@@ -618,6 +618,7 @@ fn preview_plays_spotlight_grow_and_close() {
                 duration_ms: 1000,
                 easing: coursecraft_course::Easing::Linear,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             },
         );
         let _ = pv.items(course, ("sl1", &ids), &items, 0.0, 1);

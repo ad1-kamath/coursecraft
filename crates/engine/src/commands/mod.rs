@@ -1818,6 +1818,17 @@ static REGISTRY: &[Command] = &[
         run: object_states::object_set_animation,
     },
     Command {
+        id: "object.set_paragraph_starts",
+        label: "Set paragraph start times",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "starts_ms": u32[]|null} or {"slide": id, "object": id, "set": {index: u32}} or {"slide": id, "object": id, "index": u32, "start_ms": u32}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object_states::object_set_paragraph_starts,
+    },
+    Command {
         id: "object.add_emphasis",
         label: "Add emphasis",
         menu: "",

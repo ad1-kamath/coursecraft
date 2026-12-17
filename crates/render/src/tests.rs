@@ -12,6 +12,47 @@ use crate::ticker::Ticker;
 
 const HELLO_JSON: &str = include_str!("../../../examples/hello-course/course.json");
 
+#[test]
+fn m100_50_bullet_starts_render_and_screen_reader_text() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 800, "h": 600},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "duration_ms": 2000, "objects": [{
+                    "id": "bullets", "kind": {"type": "text", "text": "First\nSecond"},
+                    "frame": {"x": 10, "y": 10, "w": 200, "h": 100},
+                    "entrance": {"effect": {"type": "fade"}, "duration_ms": 100,
+                        "sequence": "by_paragraph", "paragraph_starts_ms": [300, 800]}
+                }]
+            }]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    for (tick, expected) in [(0, ""), (500, "First"), (500, "First\nSecond")] {
+        player.handle(&Input::Tick { ms: tick });
+        let items = compose(&player);
+        let drawn: String = items
+            .iter()
+            .filter(|item| item.opacity > 0.0 && item.hit == Hit::Object("bullets".into()))
+            .filter_map(|item| match &item.visual {
+                Visual::Text { runs, .. } => Some(runs),
+                _ => None,
+            })
+            .flatten()
+            .filter(|run| run.color.a() > 0)
+            .map(|run| run.text.as_str())
+            .collect();
+        assert_eq!(drawn.trim(), expected);
+        let tree =
+            crate::build_access_tree(&player, &crate::PlayerFrame::new(), &items, false, false);
+        assert!(tree.nodes.iter().any(|node| node.label == "First\nSecond"));
+    }
+}
+
 /// An egui context with its fonts built, for layout-only tests.
 fn text_layout_context() -> egui::Context {
     let ctx = egui::Context::default();
@@ -4419,6 +4460,7 @@ fn compose_with_animated_object_scales_and_translates() {
         duration_ms: 1000,
         easing: coursecraft_course::Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     btn.timing.start_ms = 0;
 
@@ -9440,12 +9482,14 @@ fn exit_animations_render_with_and_without_slide_transition() {
             duration_ms: 1000,
             easing: Easing::Linear,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         });
         s2.objects[1].exit = Some(Animation {
             effect: AnimEffect::new("fade"),
             duration_ms: 1000,
             easing: Easing::Linear,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         });
         s2.triggers.clear();
     }

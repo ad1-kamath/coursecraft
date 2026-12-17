@@ -208,6 +208,7 @@ fn c1_1_all_five_mapped_entrance_effects_and_directions() {
                 duration_ms: dur,
                 easing: Easing::EaseOut,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             }),
             "mismatch on {name}"
         );
@@ -320,6 +321,7 @@ fn c1_3_all_five_mapped_exit_effects_and_player_sampling() {
                 duration_ms: dur,
                 easing: Easing::EaseOut,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             })
         );
         assert!(slide.duration_ms >= 1000 + dur);
@@ -640,6 +642,7 @@ fn c1_8_group_and_connector_targeting() {
             duration_ms: 500,
             easing: Easing::EaseOut,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         })
     );
     let conn = obj_by_name(slide, "Conn1");
@@ -650,6 +653,7 @@ fn c1_8_group_and_connector_targeting() {
             duration_ms: 400,
             easing: Easing::EaseOut,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         })
     );
 }

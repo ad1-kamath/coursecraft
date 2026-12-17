@@ -4988,7 +4988,10 @@ impl<'c> Player<'c> {
             }
             for o in objects {
                 if let Some(ref anim) = o.entrance {
-                    let finish_ms = o.timing.start_ms.saturating_add(anim.duration_ms);
+                    let count = anim
+                        .custom_paragraph_starts()
+                        .map_or(1, |_| self.animated_paragraph_count(o));
+                    let finish_ms = crate::entrance_finish_ms(o, anim, duration, count);
                     // An entrance that does not fit completes when the timeline ends.
                     let cut_short = new >= duration && o.timing.start_ms <= new;
                     if old < finish_ms && (finish_ms <= new || cut_short) {
@@ -5024,7 +5027,10 @@ impl<'c> Player<'c> {
             .iter()
             .filter_map(|o| {
                 let anim = o.entrance.as_ref()?;
-                let finish_ms = o.timing.start_ms.saturating_add(anim.duration_ms);
+                let count = anim
+                    .custom_paragraph_starts()
+                    .map_or(1, |_| self.animated_paragraph_count(o));
+                let finish_ms = crate::entrance_finish_ms(o, anim, duration, count);
                 // An entrance that does not fit completes when the timeline ends.
                 let cut_short = new >= duration && o.timing.start_ms <= new;
                 if old < finish_ms && (finish_ms <= new || cut_short) {

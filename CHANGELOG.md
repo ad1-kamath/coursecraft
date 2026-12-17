@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Features
+- CourseCraft can schedule each paragraph of an entrance independently, including in Preview and video export. Text edits carry the timing of retained paragraphs forward (#50). Thanks to nexariusol.
 - Set marker card width and position in the Format inspector, preview the card on the canvas, and edit multiple markers together (#53). Thanks to nexariusol.
 - Choose separate heading and body font weights in CourseCraft theme settings. Published courses include those weights (#51). Thanks to nexariusol.
 - Expand a font family in the CourseCraft font picker or search for a face such as Montserrat ExtraBold. Picking a weight changes the font and weight together in one undo step (#51). Thanks to nexariusol.

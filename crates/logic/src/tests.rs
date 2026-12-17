@@ -10,6 +10,131 @@ use crate::{
 
 const HELLO: &str = include_str!("../../../examples/hello-course/course.json");
 
+#[test]
+fn m100_50_bullet_starts_playback_seek_reduced_motion_and_clamping() {
+    let mut course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 800, "h": 600},
+        "player": {"show_seekbar": false},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "duration_ms": 2000,
+                "objects": [{
+                    "id": "text", "kind": {"type": "text", "text": "A\nB\nC"},
+                    "frame": {"x": 0, "y": 0, "w": 200, "h": 100},
+                    "timing": {"start_ms": 100},
+                    "entrance": {"effect": {"type": "fade"}, "easing": "linear", "duration_ms": 200,
+                        "sequence": "by_paragraph", "paragraph_starts_ms": [700, 100]}
+                }]
+        }, {"id": "other", "title": "Other", "duration_ms": 2000, "layers": [{
+            "id": "layer", "name": "Layer", "duration_ms": 1500, "objects": [{
+                "id": "layer-text", "kind": {"type": "text", "text": "Base"},
+                "frame": {"x": 0, "y": 0, "w": 200, "h": 100},
+                "initial_state": "details",
+                "states": [{"name": "details", "text": "One\nTwo"}],
+                "entrance": {"effect": {"type": "fade"}, "sequence": "by_paragraph",
+                    "duration_ms": 100, "paragraph_starts_ms": [200, 600]}
+            }]
+        }]}]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    course.variables.push(VariableDef {
+        name: "completed".into(),
+        value: Value::Number(0.0),
+    });
+    course.slide_mut("slide").unwrap().triggers.push(Trigger {
+        when: Event::AnimationCompletes {
+            object: "text".into(),
+            path: None,
+        },
+        action: Action::SetVariable {
+            variable: "completed".into(),
+            op: VarOp::Add,
+            value: Some(Value::Number(1.0).into()),
+        },
+        condition: None,
+        disabled: false,
+    });
+    course.slide_mut("other").unwrap().triggers.push(Trigger {
+        when: Event::TimelineStarts { layer: None },
+        action: Action::ShowLayer {
+            layer: "layer".into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+    let mut player = Player::new(&course).unwrap();
+    player.handle(&Input::Start);
+    let opacities = |player: &Player<'_>| {
+        player
+            .sample_object_parts("text", 3)
+            .unwrap()
+            .into_iter()
+            .map(|sample| sample.opacity)
+            .collect::<Vec<_>>()
+    };
+    player.handle(&Input::Tick { ms: 150 });
+    assert_eq!(opacities(&player), [0.0, 0.0, 0.0]);
+    assert_eq!(player.next_wake_ms(), Some(50));
+    player.handle(&Input::Tick { ms: 150 });
+    assert_eq!(opacities(&player), [0.5, 0.0, 0.0]);
+    assert_eq!(player.next_wake_ms(), Some(0));
+    player.handle(&Input::PlayerPause);
+    player.handle(&Input::Tick { ms: 500 });
+    assert_eq!(opacities(&player), [0.5, 0.0, 0.0]);
+    player.handle(&Input::PlayerResume);
+    player.handle(&Input::PlayerSeek { ms: 1100 });
+    assert_eq!(opacities(&player), [1.0, 1.0, 0.5]);
+    assert_eq!(player.value("completed"), Some(Value::Number(0.0)));
+    player.handle(&Input::PlayerSeek { ms: 1200 });
+    assert_eq!(player.value("completed"), Some(Value::Number(1.0)));
+    player.handle(&Input::PlayerSeek { ms: 799 });
+    assert_eq!(opacities(&player), [1.0, 0.0, 0.0]);
+    player.set_reduced_motion(true);
+    player.handle(&Input::PlayerSeek { ms: 800 });
+    assert_eq!(opacities(&player), [1.0, 1.0, 0.0]);
+    assert_eq!(
+        player.sample_object_parts("text", 3).unwrap()[1],
+        crate::ObjectSample::IDENTITY
+    );
+    player.handle(&Input::GoTo {
+        slide: "other".into(),
+    });
+    assert_eq!(player.object_state("layer-text"), Some("details"));
+    player.handle(&Input::Tick { ms: 200 });
+    let layer_parts = player.sample_object_parts("layer-text", 2).unwrap();
+    assert_eq!(layer_parts[0], crate::ObjectSample::IDENTITY);
+    assert_eq!(layer_parts[1].opacity, 0.0);
+    assert_eq!(player.next_wake_ms(), Some(100));
+    player.handle(&Input::Tick { ms: 400 });
+    assert_eq!(
+        player.sample_object_parts("layer-text", 2).unwrap()[1],
+        crate::ObjectSample::IDENTITY
+    );
+    player.handle(&Input::GoTo {
+        slide: "slide".into(),
+    });
+    player.handle(&Input::Tick { ms: 150 });
+    assert_eq!(opacities(&player), [0.0, 0.0, 0.0]);
+
+    let mut object = course.slide("slide").unwrap().objects[0].clone();
+    object.timing.start_ms = 400;
+    object.timing.end_ms = Some(900);
+    let animation = object.entrance.as_mut().unwrap();
+    animation.paragraph_starts_ms = Some(vec![100, 1000, 1200, u32::MAX]);
+    assert_eq!(
+        crate::entrance_finish_ms(&object, object.entrance.as_ref().unwrap(), 2000, 3),
+        900
+    );
+    let parts = crate::sample_timed_parts(&object, 600, 2000, course.slide_size, 3).unwrap();
+    assert_eq!(
+        parts.iter().map(|part| part.opacity).collect::<Vec<_>>(),
+        [0.5, 0.0, 0.0]
+    );
+}
+
 fn course() -> Course {
     Course::from_json(HELLO).unwrap()
 }
@@ -3025,6 +3150,7 @@ fn sampling_fade_and_fly_in() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     let f_in_0 = sample_animation(&fade, AnimationPhase::Entering, 0.0, frame, slide_size);
     let f_in_mid = sample_animation(&fade, AnimationPhase::Entering, 0.5, frame, slide_size);
@@ -3046,6 +3172,7 @@ fn sampling_fade_and_fly_in() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     // Bottom: slide_size.h - frame.y = 720 - 100 = 620
     let fly_in_0 = sample_animation(
@@ -3101,6 +3228,7 @@ fn sampling_zoom() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     let z_in_0 = sample_animation(&zoom, AnimationPhase::Entering, 0.0, frame, slide_size);
     let z_in_mid = sample_animation(&zoom, AnimationPhase::Entering, 0.5, frame, slide_size);
@@ -3142,6 +3270,7 @@ fn sampling_wipe_and_float() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     let w_in_0 = sample_animation(&wipe, AnimationPhase::Entering, 0.0, frame, slide_size);
     let w_in_mid = sample_animation(&wipe, AnimationPhase::Entering, 0.5, frame, slide_size);
@@ -3195,6 +3324,7 @@ fn sampling_wipe_and_float() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     let fl_in_0 = sample_animation(&float, AnimationPhase::Entering, 0.0, frame, slide_size);
     let fl_in_mid = sample_animation(&float, AnimationPhase::Entering, 0.5, frame, slide_size);
@@ -3232,6 +3362,7 @@ fn exit_with_none_end_ms_makes_object_not_live() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
 
     let mut p = Player::new(&c).expect("player");
@@ -3513,6 +3644,7 @@ fn entrance_animation_completes_event_fires_once_at_right_tick() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     // Add trigger on AnimationCompletes
     s.triggers.push(Trigger {
@@ -3575,6 +3707,7 @@ fn entrance_trigger_ignores_path_and_exit_completions() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     obj.motion_paths.push(MotionPath {
         start_ms: None,
@@ -11011,12 +11144,14 @@ fn timed_animation_follows_entrance_timing_and_exit() {
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     obj.exit = Some(Animation {
         effect: AnimEffect::new("fade"),
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     let size = Size { w: 1280, h: 720 };
     let sample = |ms| crate::sample_timed_animation(&obj, ms, 10_000, size);
@@ -12503,6 +12638,7 @@ fn exit_animations_with_slide_transition_fly_out_and_disappear() {
         duration_ms: 500,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
 }
 
@@ -12547,12 +12683,14 @@ fn every_exit_effect_with_and_without_transition_and_entrance_exit() {
                 duration_ms: 1000,
                 easing: Easing::Linear,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             });
             s.objects[0].exit = Some(Animation {
                 effect: effect.clone(),
                 duration_ms: 1000,
                 easing: Easing::Linear,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             });
             s.triggers.clear();
 
@@ -12916,12 +13054,14 @@ fn w01_next_wake_ms_immediate_during_entrance_exit_and_motion_path() {
         duration_ms: 400,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     box1.exit = Some(Animation {
         effect: AnimEffect::new("fade"),
         duration_ms: 300,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     let btn = slide
         .objects

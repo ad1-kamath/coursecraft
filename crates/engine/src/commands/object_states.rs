@@ -1272,16 +1272,33 @@ pub(super) fn object_set_animation(s: &mut Session, p: &Json) -> Result<Json> {
     let anim: Option<Animation> = match anim_val {
         Json::Null => None,
         val => {
-            let a: Animation = serde_json::from_value(val.clone())
+            let mut a: Animation = serde_json::from_value(val.clone())
                 .map_err(|e| bad(C, format!("invalid animation: {e}")))?;
             if a.duration_ms < 1 || a.duration_ms > 60000 {
                 return Err(bad(C, "animation duration_ms must be 1..=60000"));
             }
-            let is_spotlight = s
+            let target = s
                 .course
                 .slide(&sid)
                 .and_then(|slide| slide.object(&oid))
-                .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::Spotlight { .. }));
+                .map(|(object, _)| object);
+            let supports_starts = which == "entrance"
+                && a.sequence == coursecraft_course::Sequence::ByParagraph
+                && target.is_some_and(|object| object.kind.allows_paragraph_starts());
+            if a.paragraph_starts_ms.is_some() && !supports_starts {
+                return Err(bad(
+                    C,
+                    "paragraph starts require a by-paragraph object entrance",
+                ));
+            }
+            if supports_starts && val.get("paragraph_starts_ms").is_none() {
+                a.paragraph_starts_ms = target
+                    .and_then(|object| object.entrance.as_ref())
+                    .and_then(|old| old.paragraph_starts_ms.clone());
+            }
+            check_paragraph_start_limit(C, a.paragraph_starts_ms.as_deref())?;
+            let is_spotlight =
+                target.is_some_and(|object| matches!(object.kind, ObjectKind::Spotlight { .. }));
             if is_spotlight {
                 check_spotlight_effect(C, &a)?;
             } else {
@@ -1320,6 +1337,85 @@ pub(super) fn object_set_animation(s: &mut Session, p: &Json) -> Result<Json> {
         }
     } else {
         find_object_mut(slide, &oid)?;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+fn check_paragraph_start_limit(cmd: &str, starts: Option<&[u32]>) -> Result<()> {
+    if starts.is_some_and(|starts| starts.len() > coursecraft_course::MAX_PARAGRAPH_STARTS) {
+        return Err(bad(cmd, "at most 2000 paragraph starts are allowed"));
+    }
+    Ok(())
+}
+
+pub(super) fn object_set_paragraph_starts(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.set_paragraph_starts";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let map = obj(C, p)?;
+    let object = find_object_mut(slide_mut(s, &sid)?, &oid)?;
+    let anim = object
+        .entrance
+        .as_mut()
+        .filter(|anim| {
+            anim.sequence == coursecraft_course::Sequence::ByParagraph
+                && object.kind.allows_paragraph_starts()
+        })
+        .ok_or_else(|| bad(C, "paragraph starts require a by-paragraph object entrance"))?;
+    let has_list = map.contains_key("starts_ms");
+    let has_set = map.contains_key("set");
+    let has_index = map.contains_key("index") || map.contains_key("start_ms");
+    if [has_list, has_set, has_index]
+        .into_iter()
+        .filter(|present| *present)
+        .count()
+        != 1
+    {
+        return Err(bad(C, "pass starts_ms, set, or index with start_ms"));
+    }
+    if has_list {
+        let starts: Option<Vec<u32>> = opt(C, p, "starts_ms")?;
+        check_paragraph_start_limit(C, starts.as_deref())?;
+        anim.paragraph_starts_ms = starts;
+    } else {
+        let count = object
+            .kind
+            .paragraph_animation_text()
+            .map_or(1, |text| coursecraft_course::bullet_paragraph_count(&text));
+        let mut starts = anim.paragraph_starts_ms.clone().unwrap_or_else(|| {
+            coursecraft_course::even_paragraph_starts_ms(count, anim.duration_ms)
+        });
+        check_paragraph_start_limit(C, Some(&starts))?;
+        if starts.len() < count {
+            let missing: Vec<_> = (starts.len()..count)
+                .map(|index| {
+                    coursecraft_course::resolve_paragraph_start_ms(&starts, index, anim.duration_ms)
+                })
+                .collect();
+            starts.extend(missing);
+        }
+        let mut set = |index, ms| {
+            let start = starts
+                .get_mut(index)
+                .filter(|_| index < count)
+                .ok_or_else(|| bad(C, "paragraph index is out of range"))?;
+            *start = ms;
+            Ok(())
+        };
+        if has_set {
+            let patches: std::collections::BTreeMap<String, u32> = req(C, p, "set")?;
+            for (index, ms) in patches {
+                let index = index
+                    .parse::<usize>()
+                    .map_err(|_| bad(C, "invalid paragraph index"))?;
+                set(index, ms)?;
+            }
+        } else {
+            set(req::<usize>(C, p, "index")?, req::<u32>(C, p, "start_ms")?)?;
+        }
+        anim.paragraph_starts_ms = Some(starts);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -1619,6 +1715,20 @@ pub(super) fn object_copy_animation(s: &mut Session, p: &Json) -> Result<Json> {
             (None, None, Vec::new(), 0)
         }
     };
+    let mut exit = exit;
+    if let Some(anim) = &mut exit {
+        anim.paragraph_starts_ms = None;
+    }
+    let entrance_for = |allows_starts: bool| {
+        entrance.clone().map(|mut anim| {
+            if !allows_starts && anim.paragraph_starts_ms.take().is_some() {
+                anim.sequence = coursecraft_course::Sequence::AsOne;
+            } else if anim.sequence != coursecraft_course::Sequence::ByParagraph {
+                anim.paragraph_starts_ms = None;
+            }
+            anim
+        })
+    };
     let slide = slide_mut(s, &sid)?;
     let mut copied = 0;
     for id in &targets {
@@ -1627,7 +1737,7 @@ pub(super) fn object_copy_animation(s: &mut Session, p: &Json) -> Result<Json> {
         }
         if slide.object(id).is_some() {
             let o = find_object_mut(slide, id)?;
-            o.entrance = entrance.clone();
+            o.entrance = entrance_for(o.kind.allows_paragraph_starts());
             o.exit = exit.clone();
             let (t_start, t_end) = (o.timing.start_ms, o.timing.end_ms);
             o.emphasis = emphasis
@@ -1654,7 +1764,7 @@ pub(super) fn object_copy_animation(s: &mut Session, p: &Json) -> Result<Json> {
                 .collect();
             if entrance.is_some() || exit.is_some() || !new_emphasis.is_empty() {
                 let g = ensure_group_record_mut(slide, id, owner.as_deref())?;
-                g.entrance = entrance.clone();
+                g.entrance = entrance_for(false);
                 g.exit = exit.clone();
                 g.emphasis = new_emphasis;
             } else {

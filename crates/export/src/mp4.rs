@@ -475,17 +475,25 @@ impl<'a> Exporter<'a> {
         media: &dyn ExportMedia,
         writer: &mut Mp4Writer,
     ) -> Result<(), ExportError> {
+        let image = self.render_frame(t, width, media)?;
+        writer.write_frame(even_rows(image), t).map_err(encoder)
+    }
+
+    pub(crate) fn render_frame(
+        &mut self,
+        t: u64,
+        width: u32,
+        media: &dyn ExportMedia,
+    ) -> Result<&coursecraft_render::RgbaImage, ExportError> {
         self.video.update(t, &mut self.warnings);
         let source = ExportMediaSource {
             media,
             video_frames: self.video.frames(),
         };
         let time = t as f64 / 1000.0;
-        let image = self
-            .renderer
+        self.renderer
             .render_player(&self.player, width, &[], &source, Some(time))
-            .map_err(|error| ExportError::Render(error.to_string()))?;
-        writer.write_frame(even_rows(image), t).map_err(encoder)
+            .map_err(|error| ExportError::Render(error.to_string()))
     }
 
     /// Press Next once the slide's base clock ended and the tail passed.

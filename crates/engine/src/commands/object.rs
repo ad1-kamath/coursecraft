@@ -533,7 +533,16 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(mut k) = kind {
         keep_text_style_link(&obj.kind, &mut k, kind_omits_text_style(p));
+        let old_plain = obj
+            .entrance
+            .as_ref()
+            .filter(|anim| anim.paragraph_starts_ms.is_some())
+            .and_then(|_| obj.kind.paragraph_animation_text())
+            .map(std::borrow::Cow::into_owned);
         obj.kind = k;
+        if let Some(old_plain) = old_plain {
+            super::text::align_object_paragraph_starts(obj, &old_plain);
+        }
         super::text::sync_text_frame(obj);
     }
     if let Some(t) = timing {

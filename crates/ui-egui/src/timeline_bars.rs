@@ -527,6 +527,7 @@ mod tests {
                 duration_ms: dur,
                 easing: Easing::default(),
                 sequence: Sequence::default(),
+                paragraph_starts_ms: None,
             },
             bar_len_ms: bar,
             start_pointer_x: 0.0,

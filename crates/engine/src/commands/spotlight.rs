@@ -21,6 +21,7 @@ pub(super) fn default_fade() -> Animation {
         duration_ms: 500,
         easing: Easing::default(),
         sequence: Sequence::default(),
+        paragraph_starts_ms: None,
     }
 }
 

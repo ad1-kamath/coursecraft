@@ -1015,7 +1015,30 @@ pub(super) fn course_import_xliff(s: &mut Session, p: &Json) -> Result<Json> {
     let xliff = req::<String>(C, p, "xliff")?;
     let doc = coursecraft_format::xliff::parse_xliff(xliff.as_bytes())
         .map_err(|e| EngineError::Invalid(e.to_string()))?;
-    let (course, report) = coursecraft_format::xliff::apply_xliff(&s.course, &doc);
+    let (mut course, report) = coursecraft_format::xliff::apply_xliff(&s.course, &doc);
+    for id in s.course.all_slide_ids() {
+        let (Some(old), Some(new)) = (s.course.slide(id), course.slide_mut(id)) else {
+            continue;
+        };
+        for (before, after) in std::iter::once((&old.objects, &mut new.objects)).chain(
+            old.layers
+                .iter()
+                .zip(&mut new.layers)
+                .map(|(old, new)| (&old.objects, &mut new.objects)),
+        ) {
+            // XLIFF replaces strings in place and preserves object order.
+            for (before, after) in before.iter().zip(after) {
+                if before
+                    .entrance
+                    .as_ref()
+                    .is_some_and(|anim| anim.paragraph_starts_ms.is_some())
+                    && let Some(old_plain) = before.kind.paragraph_animation_text()
+                {
+                    super::text::align_object_paragraph_starts(after, &old_plain);
+                }
+            }
+        }
+    }
     if let Some(issue) = course
         .validate()
         .into_iter()
@@ -1282,6 +1305,9 @@ fn post_replace_update(course: &mut Course, location: &Location, old_plain: &str
         return;
     };
     let field = location.field.as_str();
+    if field == "text" {
+        super::text::align_object_paragraph_starts(object, old_plain);
+    }
     if let Some(rest) = field.strip_prefix("state/") {
         post_replace_state_update(object, rest, old_plain);
         return;

@@ -201,6 +201,7 @@ fn m49_s5_anim_preview_and_timeline_play_work_in_master_view() {
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     h.editor.run(
         "object.set_animation",
@@ -387,6 +388,7 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
         duration_ms: 1000,
         easing: Easing::Linear,
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     };
     h.editor.run(
         "object.set_animation",

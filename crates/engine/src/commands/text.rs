@@ -428,6 +428,7 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
     *parts.runs = new_runs;
     *parts.paragraphs = new_paragraphs;
     *parts.text = new_text;
+    align_object_paragraph_starts(obj, &old_plain);
     if let ObjectKind::Text {
         text,
         style,
@@ -464,6 +465,24 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+pub(super) fn align_object_paragraph_starts(
+    object: &mut coursecraft_course::Object,
+    old_plain: &str,
+) {
+    if let Some(anim) = &mut object.entrance
+        && let Some(starts) = &mut anim.paragraph_starts_ms
+        && let Some(new_plain) = object.kind.paragraph_animation_text()
+        && old_plain != new_plain
+    {
+        *starts = coursecraft_course::align_paragraph_starts(
+            old_plain,
+            &new_plain,
+            starts,
+            anim.duration_ms,
+        );
+    }
 }
 
 fn parse_caps(cmd: &str, p: &Json) -> Result<Option<TextCaps>> {

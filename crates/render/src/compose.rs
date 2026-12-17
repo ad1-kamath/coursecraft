@@ -975,6 +975,14 @@ struct VisitedPaint<'a> {
     links: &'a std::collections::HashSet<coursecraft_course::Link>,
 }
 
+pub(crate) fn has_custom_paragraph_starts(object: &coursecraft_course::Object) -> bool {
+    object
+        .entrance
+        .as_ref()
+        .and_then(coursecraft_course::Animation::custom_paragraph_starts)
+        .is_some()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn resolve_text_runs_links(
     text: &str,
@@ -4401,7 +4409,7 @@ fn push_one_master_items(
         let Some(sample) = player.sample_master_object(&obj.id) else {
             continue;
         };
-        if sample.opacity <= 0.0 {
+        if sample.opacity <= 0.0 && !has_custom_paragraph_starts(obj) {
             continue;
         }
         // At play time read the live variable, not its authored default.
@@ -4424,12 +4432,9 @@ fn push_one_master_items(
         for item in &mut obj_items {
             fill_item_variables(player, item);
         }
-        crate::sequence::apply_object_samples(
-            &mut obj_items,
-            coursecraft_logic::plays_in_parts(obj),
-            &sample,
-            |n| player.sample_master_object_parts(&obj.id, n),
-        );
+        crate::sequence::apply_playback_samples(&mut obj_items, obj, &sample, |n| {
+            player.sample_master_object_parts(&obj.id, n)
+        });
         for item in &mut obj_items {
             if let Some(ref g) = ga {
                 item.group_anim = Some(g.clone());
@@ -4695,7 +4700,7 @@ fn push_base_items(
         let Some(sample) = sample_base_object(player, slide, obj, bypass_player_base_hidden) else {
             continue;
         };
-        if sample.opacity <= 0.0 {
+        if sample.opacity <= 0.0 && !has_custom_paragraph_starts(obj) {
             continue;
         }
         let pointer_id = player
@@ -4730,21 +4735,9 @@ fn push_base_items(
             for item in &mut obj_items {
                 fill_item_variables(player, item);
             }
-            crate::sequence::apply_object_samples(
-                &mut obj_items,
-                coursecraft_logic::plays_in_parts(obj),
-                &sample,
-                |n| {
-                    sample_base_object_parts(
-                        player,
-                        slide,
-                        obj,
-                        &sample,
-                        n,
-                        bypass_player_base_hidden,
-                    )
-                },
-            );
+            crate::sequence::apply_playback_samples(&mut obj_items, obj, &sample, |n| {
+                sample_base_object_parts(player, slide, obj, &sample, n, bypass_player_base_hidden)
+            });
             if ga.is_some() {
                 for item in &mut obj_items {
                     item.group_anim = ga.clone();
@@ -4853,7 +4846,7 @@ fn push_layer_items(
                 }
                 None => continue,
             };
-            if sample.opacity <= 0.0 {
+            if sample.opacity <= 0.0 && !has_custom_paragraph_starts(obj) {
                 continue;
             }
             let pointer_id = player
@@ -4886,12 +4879,9 @@ fn push_layer_items(
                 for item in &mut obj_items {
                     fill_item_variables(player, item);
                 }
-                crate::sequence::apply_object_samples(
-                    &mut obj_items,
-                    coursecraft_logic::plays_in_parts(obj),
-                    &sample,
-                    |n| player.sample_object_parts(&obj.id, n),
-                );
+                crate::sequence::apply_playback_samples(&mut obj_items, obj, &sample, |n| {
+                    player.sample_object_parts(&obj.id, n)
+                });
                 if ga.is_some() {
                     for item in &mut obj_items {
                         item.group_anim = ga.clone();

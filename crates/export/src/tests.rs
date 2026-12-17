@@ -35,6 +35,53 @@ fn hello_course() -> Course {
 }
 
 #[test]
+fn m100_50_video_export_respects_paragraph_starts() {
+    let course = Course::from_json(
+        r##"{
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 400, "h": 300},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 2000,
+                "objects": [{
+                    "id": "bullets", "kind": {"type": "text", "text": "First\nSecond",
+                        "style": {"color": "#000000", "size": 36, "valign": "top"}},
+                    "frame": {"x": 10, "y": 10, "w": 380, "h": 200},
+                    "entrance": {"effect": {"type": "appear"}, "duration_ms": 10,
+                        "sequence": "by_paragraph", "paragraph_starts_ms": [200, 700]}
+                }]
+            }]}]
+        }"##,
+    )
+    .unwrap();
+    let mut exporter = crate::mp4::Exporter::new(&course, 400).unwrap();
+    exporter.player.handle(&coursecraft_logic::Input::Start);
+    let mut previous = 0;
+    let mut ink = 0;
+    for (time, should_change) in [(100, false), (300, true), (600, false), (800, true)] {
+        exporter.player.handle(&coursecraft_logic::Input::Tick {
+            ms: time - previous,
+        });
+        let frame = exporter
+            .render_frame(u64::from(time), 400, &NoMedia)
+            .unwrap();
+        let current_ink = frame
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|rgba| rgba[0] < 220)
+            .count();
+        if should_change {
+            assert!(current_ink > ink);
+        } else {
+            assert_eq!(current_ink, ink);
+        }
+        ink = current_ink;
+        previous = time;
+    }
+}
+
+#[test]
 fn resampler_44100_to_48000_keeps_a_constant_signal_constant() {
     let input = vec![1000i16; 4410 * 2];
     let out = resample_to_stereo(&input, 2, 44_100);

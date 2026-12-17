@@ -27,21 +27,14 @@ fn units(runs: &[ResolvedTextRun], seq: Sequence) -> (Vec<usize>, usize) {
     match seq {
         Sequence::AsOne => (vec![0; text.chars().count()], 1),
         Sequence::ByParagraph => {
-            // Paragraphs with only white space join the paragraph before them.
             let mut out = Vec::with_capacity(text.len());
-            let mut part = 0usize;
-            let mut seen = false;
-            for para in text.split('\n') {
-                let has_text = para.chars().any(|c| !c.is_whitespace());
-                if has_text && seen {
-                    part += 1;
-                }
-                seen |= has_text;
+            for (part, para) in coursecraft_course::bullet_paragraph_lines(&text) {
                 out.extend(std::iter::repeat_n(part, para.chars().count()));
                 out.push(part); // the '\n' (one too many at the end; trimmed below)
             }
+            let count = out.last().map_or(1, |part| part + 1);
             out.truncate(text.chars().count());
-            (out, if seen { part + 1 } else { 1 })
+            (out, count)
         }
         Sequence::ByLetter => {
             let letters = text.chars().filter(|c| !c.is_whitespace()).count().max(1);
@@ -196,6 +189,30 @@ pub fn apply_object_samples(
     }
     group.extend(pieces);
     *items = group;
+}
+
+/// Apply samples using the object's sequence. Legacy paragraph sequences
+/// beyond the runtime part limit continue to play as one.
+pub(crate) fn apply_playback_samples(
+    items: &mut Vec<DrawItem>,
+    object: &coursecraft_course::Object,
+    whole: &ObjectSample,
+    parts: impl FnOnce(usize) -> Option<Vec<ObjectSample>>,
+) {
+    let sequence = coursecraft_logic::plays_in_parts(object).filter(|&sequence| {
+        if sequence != Sequence::ByParagraph || crate::compose::has_custom_paragraph_starts(object)
+        {
+            return true;
+        }
+        items.first().and_then(runs_of).is_none_or(|runs| {
+            let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+            text.split('\n')
+                .filter(|line| !line.trim().is_empty())
+                .nth(MAX_SEQUENCE_PARTS)
+                .is_none()
+        })
+    });
+    apply_object_samples(items, sequence, whole, parts);
 }
 
 /// The parts that are not invisible, for counting what a frame shows (tests).

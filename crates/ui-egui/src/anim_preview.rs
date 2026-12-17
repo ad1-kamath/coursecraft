@@ -43,9 +43,22 @@ enum Played {
 
 impl Played {
     /// Length of the whole run, in ms.
-    fn duration_ms(&self) -> f64 {
+    fn duration_ms(&self, parts: usize, window_ms: u32) -> f64 {
         match self {
-            Self::Anim(_, a) => f64::from(a.duration_ms.max(1)),
+            Self::Anim(slot, a) => {
+                let duration = a.duration_ms.max(1);
+                if let Slot::Entrance = slot
+                    && let Some(starts) = a.custom_paragraph_starts()
+                {
+                    let last = coursecraft_course::resolve_paragraph_start_ms(
+                        starts,
+                        parts.saturating_sub(1),
+                        duration,
+                    );
+                    return f64::from(last.saturating_add(duration).min(window_ms));
+                }
+                f64::from(duration)
+            }
             Self::Emphasis(e) => f64::from(e.duration_ms.max(1)) * f64::from(e.repeat.clamp(1, 20)),
         }
     }
@@ -65,9 +78,31 @@ impl Played {
         frame: coursecraft_course::Rect,
         size: coursecraft_course::Size,
         part: (usize, usize),
+        window_ms: u32,
     ) -> ObjectSample {
         match self {
             Self::Anim(slot, a) => {
+                if matches!(slot, Slot::Entrance)
+                    && let Some(starts) = a.custom_paragraph_starts()
+                {
+                    if t_ms >= f64::from(window_ms) {
+                        return ObjectSample::IDENTITY;
+                    }
+                    return coursecraft_logic::sample_paragraph_entrance(
+                        a,
+                        starts,
+                        part.0,
+                        coursecraft_course::Timing {
+                            start_ms: 0,
+                            end_ms: None,
+                        },
+                        window_ms,
+                        t_ms as u32,
+                        frame,
+                        size,
+                        false,
+                    );
+                }
                 let raw = (t_ms / f64::from(a.duration_ms.max(1))).clamp(0.0, 1.0) as f32;
                 let progress = coursecraft_logic::part_progress(a.sequence, part, raw);
                 let phase = match slot {
@@ -78,7 +113,7 @@ impl Played {
             }
             Self::Emphasis(e) => {
                 let dur = f64::from(e.duration_ms.max(1));
-                if t_ms <= 0.0 || t_ms >= self.duration_ms() {
+                if t_ms <= 0.0 || t_ms >= self.duration_ms(1, u32::MAX) {
                     return ObjectSample::IDENTITY;
                 }
                 let t = ease(e.easing, ((t_ms % dur) / dur) as f32);
@@ -86,6 +121,22 @@ impl Played {
             }
         }
     }
+}
+
+fn paragraph_preview_window(
+    slide: &coursecraft_course::Slide,
+    object: &coursecraft_course::Object,
+    owner: Option<&str>,
+) -> u32 {
+    let timeline = owner
+        .and_then(|id| slide.layer(id))
+        .map_or(slide.duration_ms, |layer| layer.duration_ms);
+    object
+        .timing
+        .end_ms
+        .unwrap_or(timeline)
+        .min(timeline)
+        .saturating_sub(object.timing.start_ms)
 }
 
 /// Spotlight `object`'s veil `into_ms` into the previewed effect `what`, from its authoring
@@ -305,6 +356,7 @@ impl PreviewState {
                 duration_ms,
                 easing,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             },
         );
         self.hover_played(slide, objects, None, what, pass);
@@ -330,6 +382,7 @@ impl PreviewState {
                 duration_ms,
                 easing,
                 sequence: Default::default(),
+                paragraph_starts_ms: None,
             },
         );
         self.hover_played(slide, objects, Some(group), what, pass);
@@ -382,7 +435,28 @@ impl PreviewState {
         let slide = course.slide(&p.slide)?;
         let started = *p.started.get_or_insert(now);
         let elapsed_ms = ((now - started) * 1000.0).max(0.0);
-        let duration = p.what.duration_ms();
+        let duration = if let Played::Anim(Slot::Entrance, anim) = &p.what
+            && anim.custom_paragraph_starts().is_some()
+        {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let Hit::Object(id) = &item.hit else {
+                        return None;
+                    };
+                    if item.is_state_extra || !p.objects.contains(id) {
+                        return None;
+                    }
+                    let (object, owner) = slide.object(id)?;
+                    Some(p.what.duration_ms(
+                        coursecraft_render::sequence::part_count(item, anim.sequence),
+                        paragraph_preview_window(slide, object, owner),
+                    ))
+                })
+                .fold(0.0, f64::max)
+        } else {
+            p.what.duration_ms(1, u32::MAX)
+        };
         let cycle = LEAD_MS + duration + HOLD_MS;
         let t = match p.mode {
             Mode::Once if elapsed_ms > cycle => {
@@ -407,7 +481,9 @@ impl PreviewState {
                 self.current = None;
                 return None;
             };
-            let sample = p.what.sample(into, group_frame, course.slide_size, (0, 1));
+            let sample = p
+                .what
+                .sample(into, group_frame, course.slide_size, (0, 1), u32::MAX);
             let ga = (sample != ObjectSample::IDENTITY).then(|| {
                 std::sync::Arc::new(coursecraft_render::GroupAnim {
                     id: gid.clone(),
@@ -455,22 +531,27 @@ impl PreviewState {
                 if !p.objects.iter().any(|o| o == id) {
                     return vec![item.clone()];
                 }
-                let Some((obj, _)) = slide.object(id) else {
+                let Some((obj, owner)) = slide.object(id) else {
                     return vec![item.clone()];
                 };
+                let window_ms = paragraph_preview_window(slide, obj, owner);
                 if !item.is_state_extra
                     && let Some(seq) = p.what.sequence()
                     && let Some(mut parts) = coursecraft_render::sequence::split_parts(item, seq)
                 {
                     let n = parts.len();
                     for (k, part) in parts.iter_mut().enumerate() {
-                        let s = p.what.sample(into, obj.frame, course.slide_size, (k, n));
+                        let s =
+                            p.what
+                                .sample(into, obj.frame, course.slide_size, (k, n), window_ms);
                         coursecraft_render::apply_sample_to_items(std::slice::from_mut(part), &s);
                     }
                     parts.retain(|part| part.opacity > 0.0);
                     return parts;
                 }
-                let sample = p.what.sample(into, obj.frame, course.slide_size, (0, 1));
+                let sample = p
+                    .what
+                    .sample(into, obj.frame, course.slide_size, (0, 1), window_ms);
                 if sample.opacity <= 0.0 {
                     return Vec::new();
                 }
@@ -513,7 +594,25 @@ mod tests {
             duration_ms: 1000,
             easing: Easing::Linear,
             sequence: Default::default(),
+            paragraph_starts_ms: None,
         }
+    }
+
+    #[test]
+    fn m100_50_canvas_preview_uses_custom_paragraph_starts() {
+        let mut animation = fade();
+        animation.sequence = coursecraft_course::Sequence::ByParagraph;
+        animation.paragraph_starts_ms = Some(vec![200, 1800]);
+        let played = Played::Anim(Slot::Entrance, animation);
+        assert_eq!(played.duration_ms(2, 3000), 2800.0);
+        assert_eq!(played.duration_ms(2, 2500), 2500.0);
+        let course = course();
+        let frame = course.slide("sl").unwrap().object("a").unwrap().0.frame;
+        let sample = |ms, part| played.sample(ms, frame, course.slide_size, (part, 2), 3000);
+        assert_eq!(sample(199.0, 0).opacity, 0.0);
+        assert_eq!(sample(700.0, 0).opacity, 0.5);
+        assert_eq!(sample(1799.0, 1).opacity, 0.0);
+        assert_eq!(sample(2300.0, 1).opacity, 0.5);
     }
 
     fn rect_of<'a>(items: &'a [DrawItem], id: &str) -> Option<&'a DrawItem> {

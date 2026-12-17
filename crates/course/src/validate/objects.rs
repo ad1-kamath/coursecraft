@@ -2735,10 +2735,17 @@ pub(super) fn check_animations(
     exit: Option<&crate::Animation>,
     emphasis: &[crate::Emphasis],
     subject: &str,
+    allows_paragraph_starts: bool,
 ) {
     for (which, anim) in [("entrance", entrance), ("exit", exit)] {
         if let Some(anim) = anim {
             check_anim_effect(cx, which, &anim.effect);
+            check_paragraph_starts(
+                cx,
+                which,
+                anim,
+                which == "entrance" && allows_paragraph_starts,
+            );
             if anim.duration_ms == 0 || anim.duration_ms > 60000 {
                 cx.err_at(
                     &format!("{which}/duration_ms"),
@@ -2782,6 +2789,27 @@ pub(super) fn check_animations(
     }
 }
 
+fn check_paragraph_starts(cx: &mut Ctx<'_>, which: &str, anim: &crate::Animation, allowed: bool) {
+    let Some(starts) = &anim.paragraph_starts_ms else {
+        return;
+    };
+    let field = format!("{which}/paragraph_starts_ms");
+    if !allowed || anim.sequence != crate::Sequence::ByParagraph {
+        cx.err_at(
+            &field,
+            "paragraph starts require a by-paragraph object entrance",
+        );
+    }
+    if starts.len() > crate::MAX_PARAGRAPH_STARTS {
+        cx.err_at(&field, "at most 2000 paragraph starts are allowed");
+    } else if !starts.is_sorted() {
+        cx.warn_at(
+            &field,
+            "paragraph starts decrease and will be sorted for playback",
+        );
+    }
+}
+
 fn check_object_animations(cx: &mut Ctx<'_>, o: &Object) {
     // A spotlight's entrance and exit are checked against its own registry; only the emphasis
     // checks of the generic path apply to it.
@@ -2795,6 +2823,7 @@ fn check_object_animations(cx: &mut Ctx<'_>, o: &Object) {
         o.exit.as_ref().filter(|_| !spotlight),
         &o.emphasis,
         "an object",
+        !spotlight,
     );
 }
 
@@ -2802,6 +2831,7 @@ fn check_object_animations(cx: &mut Ctx<'_>, o: &Object) {
 fn check_spotlight_animations(cx: &mut Ctx<'_>, o: &Object) {
     for (which, anim) in [("entrance", &o.entrance), ("exit", &o.exit)] {
         let Some(anim) = anim else { continue };
+        check_paragraph_starts(cx, which, anim, false);
         if crate::spotlight_effect_def(&anim.effect.id).is_none() {
             cx.err_at(
                 &format!("{which}/effect/type"),

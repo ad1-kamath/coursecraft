@@ -635,6 +635,7 @@ fn update_spotlight_animation(
             duration_ms: 500,
             easing: coursecraft_course::Easing::default(),
             sequence: coursecraft_course::Sequence::default(),
+            paragraph_starts_ms: None,
         });
     change(&mut a);
     let which = if motion == Motion::Exit {

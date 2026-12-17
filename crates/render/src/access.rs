@@ -3768,7 +3768,9 @@ fn push_one_master_nodes(player: &Player<'_>, master: &Slide, nodes: &mut Vec<Ac
         }
         if player
             .sample_master_object(&object.id)
-            .is_none_or(|sample| sample.opacity <= 0.0)
+            .is_none_or(|sample| {
+                sample.opacity <= 0.0 && !crate::compose::has_custom_paragraph_starts(object)
+            })
         {
             continue;
         }

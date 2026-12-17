@@ -30,6 +30,7 @@ fn animation_window_warnings_name_the_slide_and_object() {
         duration_ms: 1000,
         easing: Easing::default(),
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     o.exit = None;
     o.emphasis = vec![Emphasis {
@@ -89,6 +90,7 @@ fn exit_longer_than_the_window_warns() {
         duration_ms: 500,
         easing: Easing::default(),
         sequence: Default::default(),
+        paragraph_starts_ms: None,
     });
     slide.objects.push(o);
     let issues = late_issues(&course);

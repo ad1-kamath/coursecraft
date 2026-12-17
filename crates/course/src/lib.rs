@@ -179,10 +179,11 @@ pub use strings::{
 };
 pub use table_style::{CellLook, CellPlace, TABLE_PRESETS, TableStyleOptions, cell_look};
 pub use text::{
-    CaseChange, TextRunPatch, align_paragraphs, apply_link_to_range, apply_style_to_range,
-    apply_style_to_range_with_base, apply_text_edit, change_case_in_range,
-    clear_formatting_in_range, normalize_runs, paragraph_range_at, paragraphs_for,
-    split_font_weight,
+    CaseChange, MAX_BULLET_PARAGRAPHS, MAX_PARAGRAPH_STARTS, TextRunPatch, align_paragraph_starts,
+    align_paragraphs, apply_link_to_range, apply_style_to_range, apply_style_to_range_with_base,
+    apply_text_edit, bullet_paragraph_count, bullet_paragraph_lines, bullet_paragraph_texts,
+    change_case_in_range, clear_formatting_in_range, even_paragraph_starts_ms, normalize_runs,
+    paragraph_range_at, paragraphs_for, resolve_paragraph_start_ms, split_font_weight,
 };
 pub use uid::{SlideIdentities, stable_uid};
 pub use validate::{

@@ -681,6 +681,187 @@ pub fn paragraph_count(text: &str) -> usize {
         .saturating_add(1)
 }
 
+/// Most animation units in a sequenced entrance.
+pub const MAX_BULLET_PARAGRAPHS: usize = 200;
+/// Most explicit starts accepted in a course.
+pub const MAX_PARAGRAPH_STARTS: usize = 2000;
+
+/// Map each line to its animation unit, keeping blank lines with the preceding unit.
+pub fn bullet_paragraph_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut index = 0usize;
+    let mut seen_text = false;
+    text.split('\n').map(move |line| {
+        if !line.trim().is_empty() {
+            if seen_text {
+                index = (index + 1).min(MAX_BULLET_PARAGRAPHS - 1);
+            }
+            seen_text = true;
+        }
+        (index, line)
+    })
+}
+
+/// Trimmed text for each animation unit.
+#[must_use]
+pub fn bullet_paragraph_texts(text: &str) -> Vec<String> {
+    let mut units = Vec::<String>::new();
+    for (index, line) in bullet_paragraph_lines(text) {
+        if index == units.len() {
+            units.push(String::new());
+        }
+        if let Some(unit) = units.get_mut(index) {
+            let line = line.trim();
+            if !line.is_empty() {
+                if !unit.is_empty() {
+                    unit.push('\n');
+                }
+                unit.push_str(line);
+            }
+        }
+    }
+    units
+}
+
+#[must_use]
+pub fn bullet_paragraph_count(text: &str) -> usize {
+    text.split('\n')
+        .filter(|line| !line.trim().is_empty())
+        .take(MAX_BULLET_PARAGRAPHS)
+        .count()
+        .max(1)
+}
+
+#[must_use]
+pub fn even_paragraph_starts_ms(count: usize, duration_ms: u32) -> Vec<u32> {
+    let count = count.min(MAX_BULLET_PARAGRAPHS) as u64;
+    (0..count)
+        .map(|index| (index * u64::from(duration_ms) / count) as u32)
+        .collect()
+}
+
+#[must_use]
+pub fn resolve_paragraph_start_ms(starts: &[u32], index: usize, duration_ms: u32) -> u32 {
+    if !starts.is_sorted() {
+        let mut sorted = starts.to_vec();
+        sorted.sort_unstable();
+        return resolve_paragraph_start_ms(&sorted, index, duration_ms);
+    }
+    starts.get(index).copied().unwrap_or_else(|| {
+        starts.last().map_or(0, |last| {
+            let missing = index.saturating_sub(starts.len()).saturating_add(1);
+            last.saturating_add(
+                u32::try_from(missing)
+                    .unwrap_or(u32::MAX)
+                    .saturating_mul(duration_ms),
+            )
+        })
+    })
+}
+
+/// Keep exact matches in order. In the gaps, pair edits in order, including the
+/// first line of a split, and schedule inserted lines between their neighbours.
+#[must_use]
+pub fn align_paragraph_starts(
+    old_plain: &str,
+    new_plain: &str,
+    old_starts: &[u32],
+    duration_ms: u32,
+) -> Vec<u32> {
+    let old = bullet_paragraph_texts(old_plain);
+    let new = bullet_paragraph_texts(new_plain);
+    let old_starts = &old_starts[..old_starts.len().min(MAX_PARAGRAPH_STARTS)];
+    let mut sorted = Vec::new();
+    let old_starts = if old_starts.is_sorted() {
+        old_starts
+    } else {
+        sorted.extend_from_slice(old_starts);
+        sorted.sort_unstable();
+        &sorted
+    };
+    let mut lcs = vec![vec![0usize; new.len() + 1]; old.len() + 1];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            lcs[i][j] = if old[i] == new[j] {
+                1 + lcs[i + 1][j + 1]
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
+        }
+    }
+    let mut anchors = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < old.len() && j < new.len() {
+        if old[i] == new[j] {
+            anchors.push((i, j));
+            i += 1;
+            j += 1;
+        } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    anchors.push((old.len(), new.len()));
+    let time = |index| resolve_paragraph_start_ms(old_starts, index, duration_ms);
+    let mut starts = Vec::<u32>::with_capacity(new.len());
+    let (mut old_index, mut new_index) = (0, 0);
+    for (old_anchor, new_anchor) in anchors {
+        while new_index < new_anchor {
+            if old_index < old_anchor {
+                starts.push(time(old_index));
+                // A split can have several lines. Leave those lines available for
+                // inserted times before pairing the next edited old paragraph.
+                let mut rest = old[old_index].as_str();
+                while new_index + 1 < new_anchor {
+                    let Some(suffix) = rest.strip_prefix(&new[new_index]) else {
+                        break;
+                    };
+                    if !suffix.starts_with(char::is_whitespace) {
+                        break;
+                    }
+                    rest = suffix.trim_start();
+                    let Some(after_next) = rest.strip_prefix(&new[new_index + 1]) else {
+                        break;
+                    };
+                    if !after_next.is_empty() && !after_next.starts_with(char::is_whitespace) {
+                        break;
+                    }
+                    new_index += 1;
+                    let next = if old_index + 1 < old.len() {
+                        time(old_index + 1)
+                    } else {
+                        u32::MAX
+                    };
+                    starts.push(starts[new_index - 1].saturating_add(duration_ms).min(next));
+                    if rest == new[new_index] {
+                        break;
+                    }
+                }
+                old_index += 1;
+            } else {
+                let next = if old_anchor < old.len() {
+                    time(old_anchor)
+                } else {
+                    u32::MAX
+                };
+                starts.push(
+                    starts
+                        .last()
+                        .map_or(0, |prev| prev.saturating_add(duration_ms))
+                        .min(next),
+                );
+            }
+            new_index += 1;
+        }
+        if new_anchor < new.len() {
+            starts.push(time(old_anchor));
+        }
+        old_index = old_anchor + 1;
+        new_index = new_anchor + 1;
+    }
+    starts
+}
+
 /// Paragraph styles padded to one entry per paragraph in `text`.
 #[must_use]
 pub fn paragraphs_for(text: &str, paragraphs: &[Paragraph]) -> Vec<Paragraph> {

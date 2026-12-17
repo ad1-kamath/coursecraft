@@ -194,7 +194,73 @@ pub fn sample_timed_parts_reduced(
 }
 
 /// Most parts a sequenced animation plays; longer text plays in this many groups.
-pub const MAX_SEQUENCE_PARTS: usize = 200;
+pub const MAX_SEQUENCE_PARTS: usize = coursecraft_course::MAX_BULLET_PARAGRAPHS;
+
+fn paragraph_start_ms(
+    anim: &coursecraft_course::Animation,
+    starts: &[u32],
+    index: usize,
+    start_ms: u32,
+    end_ms: u32,
+) -> u32 {
+    start_ms
+        .saturating_add(coursecraft_course::resolve_paragraph_start_ms(
+            starts,
+            index,
+            anim.duration_ms,
+        ))
+        .min(end_ms)
+}
+
+/// Sample one custom paragraph entrance on its owning timeline.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn sample_paragraph_entrance(
+    anim: &coursecraft_course::Animation,
+    starts: &[u32],
+    index: usize,
+    timing: coursecraft_course::Timing,
+    end_ms: u32,
+    clock_ms: u32,
+    frame: coursecraft_course::Rect,
+    slide_size: coursecraft_course::Size,
+    reduced: bool,
+) -> ObjectSample {
+    let start = paragraph_start_ms(anim, starts, index, timing.start_ms, end_ms);
+    if clock_ms < start {
+        return ObjectSample {
+            opacity: 0.0,
+            ..ObjectSample::IDENTITY
+        };
+    }
+    let elapsed = clock_ms - start;
+    if reduced || elapsed >= anim.duration_ms {
+        return ObjectSample::IDENTITY;
+    }
+    sample_animation(
+        anim,
+        AnimationPhase::Entering,
+        elapsed as f32 / anim.duration_ms as f32,
+        frame,
+        slide_size,
+    )
+}
+
+fn entrance_finish_ms(
+    obj: &coursecraft_course::Object,
+    anim: &coursecraft_course::Animation,
+    duration_ms: u32,
+    count: usize,
+) -> u32 {
+    let start = obj.timing.start_ms;
+    let Some(starts) = anim.custom_paragraph_starts() else {
+        return start.saturating_add(anim.duration_ms);
+    };
+    let end = obj.timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
+    paragraph_start_ms(anim, starts, count.saturating_sub(1), start, end)
+        .saturating_add(anim.duration_ms)
+        .min(end)
+}
 
 /// Linear progress `raw` of a whole animation turned into the progress of part `k` of `n`.
 /// By paragraph the parts play one after another; by letter each letter takes a quarter of the
@@ -353,7 +419,11 @@ fn sample_timed_anim_fields(
         let dur = ent_anim.duration_ms;
         let start = timing.start_ms;
         let end = start.saturating_add(dur);
-        if clock_ms >= start && clock_ms < end {
+        if let Some(starts) = ent_anim.custom_paragraph_starts() {
+            anim_sample = sample_paragraph_entrance(
+                ent_anim, starts, part.0, timing, end_ms, clock_ms, frame, slide_size, reduced,
+            );
+        } else if clock_ms >= start && clock_ms < end {
             let progress = if dur == 0 {
                 1.0
             } else {
@@ -1996,6 +2066,7 @@ impl<'c> Player<'c> {
                 &slide.cue_points,
                 None,
                 base_has_seekbar,
+                self,
             ) {
                 if delta == 0 {
                     return Some(0);
@@ -2023,6 +2094,7 @@ impl<'c> Player<'c> {
                 &layer.cue_points,
                 Some(lid.as_str()),
                 layer_has_seekbar,
+                self,
             ) {
                 if delta == 0 {
                     return Some(0);
@@ -3365,6 +3437,31 @@ impl<'c> Player<'c> {
         )
     }
 
+    fn animated_paragraph_count(&self, obj: &coursecraft_course::Object) -> usize {
+        if !matches!(obj.kind, ObjectKind::Text { .. } | ObjectKind::Shape { .. }) {
+            return 1;
+        }
+        let state = self
+            .object_state(&obj.id)
+            .unwrap_or_else(|| obj.start_state());
+        let state_text = |name: &str| {
+            let state = obj.states.iter().find(|state| state.name == name)?;
+            if let Some(runs) = state.runs.as_ref().filter(|runs| !runs.is_empty()) {
+                return Some(Cow::Owned(
+                    runs.iter().map(|run| run.text.as_str()).collect(),
+                ));
+            }
+            state.text.as_deref().map(Cow::Borrowed)
+        };
+        (state != "normal")
+            .then(|| state_text(state))
+            .flatten()
+            .or_else(|| obj.kind.paragraph_animation_text())
+            .map_or(1, |text| {
+                coursecraft_course::bullet_paragraph_count(&self.display_text(&text))
+            })
+    }
+
     /// Return the current resting position offset for `object_id`.
     #[must_use]
     pub fn object_position(&self, object_id: &str) -> (f32, f32) {
@@ -3557,6 +3654,7 @@ fn clock_next_wake(
     cue_points: &[coursecraft_course::SlideCue],
     layer_id: Option<&str>,
     has_seekbar: bool,
+    player: &Player<'_>,
 ) -> Option<u32> {
     if clock.paused || clock.ended {
         return None;
@@ -3570,12 +3668,28 @@ fn clock_next_wake(
     let mut inspect_anim = |timing: coursecraft_course::Timing,
                             entrance: Option<&coursecraft_course::Animation>,
                             exit: Option<&coursecraft_course::Animation>,
-                            emphasis: &[coursecraft_course::Emphasis]|
+                            emphasis: &[coursecraft_course::Emphasis],
+                            object: Option<&coursecraft_course::Object>|
      -> Option<u32> {
         if let Some(ent) = entrance {
             let start = timing.start_ms;
             let finish = start.saturating_add(ent.duration_ms);
-            if clock.ms >= start && clock.ms < finish {
+            if let (Some(starts), Some(object)) = (ent.custom_paragraph_starts(), object) {
+                let end = timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
+                let count = player.animated_paragraph_count(object);
+                for index in 0..count {
+                    let start = paragraph_start_ms(ent, starts, index, timing.start_ms, end);
+                    let finish = start.saturating_add(ent.duration_ms).min(end);
+                    if clock.ms < start {
+                        best = best.min(start - clock.ms);
+                    } else if clock.ms < finish {
+                        if !player.reduced_motion() {
+                            return Some(0);
+                        }
+                        best = best.min(finish - clock.ms);
+                    }
+                }
+            } else if clock.ms >= start && clock.ms < finish {
                 return Some(0);
             }
         }
@@ -3618,6 +3732,7 @@ fn clock_next_wake(
             obj.entrance.as_ref(),
             obj.exit.as_ref(),
             &obj.emphasis,
+            Some(obj),
         ) {
             return Some(wake);
         }
@@ -3639,6 +3754,7 @@ fn clock_next_wake(
             group.entrance.as_ref(),
             group.exit.as_ref(),
             &group.emphasis,
+            None,
         ) {
             return Some(wake);
         }
@@ -3655,6 +3771,7 @@ fn clock_next_wake(
                     obj.entrance.as_ref(),
                     obj.exit.as_ref(),
                     &obj.emphasis,
+                    Some(obj),
                 ) {
                     return Some(wake);
                 }
@@ -3678,6 +3795,7 @@ fn clock_next_wake(
                     group.entrance.as_ref(),
                     group.exit.as_ref(),
                     &group.emphasis,
+                    None,
                 ) {
                     return Some(wake);
                 }

@@ -251,6 +251,17 @@ fn make_table_obj(id: &str) -> Object {
 /// layouts to exist.
 fn fixture_for(id: &str) -> Session {
     let mut s = fixture_session();
+    if id == "object.set_paragraph_starts" {
+        s.execute(
+            "object.set_animation",
+            &json!({
+                "slide": "slide1", "object": "obj_shape", "which": "entrance",
+                "animation": {"effect": {"type": "fade"}, "sequence": "by_paragraph"}
+            }),
+        )
+        .expect("sequenced entrance");
+        s = Session::new(s.course.clone());
+    }
     if id == "feedback_layouts.apply" {
         s.execute("question.insert", &json!({ "slide": "slide2" }))
             .expect("question for the layout");
@@ -1818,6 +1829,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_animation",
             json!({ "slide": "slide1", "object": "obj_shape", "which": "entrance", "animation": { "effect": { "type": "fade" }, "duration_ms": 500 } }),
+        ),
+        (
+            "object.set_paragraph_starts",
+            json!({ "slide": "slide1", "object": "obj_shape", "starts_ms": [300] }),
         ),
         (
             "object.add_emphasis",
