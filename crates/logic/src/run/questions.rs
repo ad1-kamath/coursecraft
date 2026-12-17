@@ -37,9 +37,11 @@ impl<'c> Player<'c> {
             return;
         }
         if question.kind == QuestionKind::MultipleResponse {
+            self.st.answer_required = false;
             let selected = if self.st.selected.remove(choice) {
                 false
             } else {
+                self.st.answer_required = false;
                 self.st.selected.insert(choice.to_owned());
                 true
             };
@@ -65,6 +67,7 @@ impl<'c> Player<'c> {
                 });
             }
         }
+        self.st.answer_required = false;
         self.st.selected.insert(choice.to_owned());
         out.push(Effect::ChoiceSelected {
             choice: choice.to_owned(),
@@ -117,6 +120,7 @@ impl<'c> Player<'c> {
             TEXT_CAP
         };
         let text = cap_chars(text, cap);
+        self.st.answer_required = false;
         self.st.text_entry.clone_from(&text);
         // A fill-in bound to a text entry grades that object's variable, so
         // text entered for the question is mirrored there too.
@@ -163,6 +167,7 @@ impl<'c> Player<'c> {
             warn(out, "this question is already answered");
             return;
         }
+        self.st.answer_required = false;
         move_item(&mut self.st.sequence, choice, to);
         out.push(Effect::SequenceChanged {
             order: self.st.sequence.clone(),
@@ -206,6 +211,7 @@ impl<'c> Player<'c> {
             warn(out, "this question is already answered");
             return;
         }
+        self.st.answer_required = false;
         match right {
             Some(right_id) => {
                 self.st.matches.insert(left.to_owned(), right_id.to_owned());
@@ -286,6 +292,7 @@ impl<'c> Player<'c> {
         } else if self.st.hotspot_markers.len() >= limit {
             self.st.hotspot_markers.remove(0);
         }
+        self.st.answer_required = false;
         self.st.hotspot_markers.push((x, y));
         out.push(Effect::HotspotMarked {
             markers: self.st.hotspot_markers.clone(),
@@ -321,6 +328,7 @@ impl<'c> Player<'c> {
             warn(out, "hotspot marker index out of bounds");
             return;
         }
+        self.st.answer_required = false;
         self.st.hotspot_markers.remove(index);
         out.push(Effect::HotspotMarked {
             markers: self.st.hotspot_markers.clone(),
@@ -381,6 +389,7 @@ impl<'c> Player<'c> {
                 }
             }
         }
+        self.st.answer_required = false;
         if let Some(slot) = self.st.word_bank.get_mut(blank) {
             *slot = word;
         }
@@ -467,10 +476,14 @@ impl<'c> Player<'c> {
         };
         let correct = match verdict {
             GradeCheck::Required => {
+                self.st.answer_required = true;
                 out.push(Effect::AnswerRequired);
                 return;
             }
-            GradeCheck::Graded(correct) => correct,
+            GradeCheck::Graded(correct) => {
+                self.st.answer_required = false;
+                correct
+            }
         };
         // Capture the submitted answer before any shuffle or reset. The effect
         // stream is unchanged; hosts read it from the player state.

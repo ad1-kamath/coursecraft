@@ -1125,7 +1125,8 @@ fn draw_tile_preview(editor: &mut Editor, ui: &Ui, area: Rect, preview: &TilePre
             if let Some(slide) = slide_opt {
                 let revision = editor.session.revision;
                 let changed = editor.session.last_changed_slide().map(str::to_owned);
-                let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
+                let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose_ctx(
+                    ui.ctx(),
                     revision,
                     changed.as_deref(),
                     &editor.session.course,

@@ -220,6 +220,7 @@ impl<'c> Player<'c> {
             self.st.drops.remove(other);
             self.st.object_offsets.remove(other);
         }
+        self.st.answer_required = false;
         self.st.drops.insert(item.to_owned(), target_id.clone());
         self.st.object_offsets.insert(item.to_owned(), offset);
         out.push(Effect::ItemDropped {
@@ -249,6 +250,7 @@ impl<'c> Player<'c> {
     }
 
     fn send_home(&mut self, item: &str, q: &mut Queue, out: &mut Vec<Effect>) {
+        self.st.answer_required = false;
         self.st.drops.remove(item);
         self.st.object_offsets.remove(item);
         out.push(Effect::ItemDropped {

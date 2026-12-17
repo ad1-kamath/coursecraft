@@ -913,6 +913,7 @@ pub fn start_content(
 #[derive(Clone)]
 pub struct RecentPreview {
     items: Arc<[coursecraft_render::DrawItem]>,
+    slide: coursecraft_course::Slide,
     background: coursecraft_course::Color,
     theme: coursecraft_course::Theme,
     size: coursecraft_course::Size,
@@ -925,6 +926,7 @@ impl RecentPreview {
         let slide = course.slides().next()?;
         Some(Self {
             items: coursecraft_render::compose_authoring(course, slide, None).into(),
+            slide: slide.clone(),
             background: course.slide_background(slide).clone(),
             theme: course.theme.clone(),
             size: course.slide_size,
@@ -940,10 +942,25 @@ pub fn paint_recent_thumbnail(ui: &Ui, preview: Option<&RecentPreview>, rect: Re
     if let Some(preview) = preview
         && let Some(t) = coursecraft_render::SlideTransform::fit(rect, preview.size)
     {
+        let adjusted;
+        let items: &[coursecraft_render::DrawItem] = if preview.slide.question.is_some() {
+            let mut vec = preview.items.to_vec();
+            coursecraft_render::adjust_question_prompt_layout(
+                ui.ctx(),
+                &mut vec,
+                &preview.slide,
+                Some(&preview.theme),
+                preview.size,
+            );
+            adjusted = vec;
+            &adjusted
+        } else {
+            &preview.items
+        };
         coursecraft_render::paint(
             &painter,
             &t,
-            &preview.items,
+            items,
             coursecraft_render::Highlight::default(),
             None,
             Some(&preview.theme),

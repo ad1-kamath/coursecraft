@@ -1,7 +1,9 @@
 //! The fonts a course's text uses, for embedding at publish and for open-font
 //! stand-ins on import.
 
-use crate::{Course, Object, ObjectKind, StateExtraKind, TextRun, TextStyle};
+use crate::{
+    Course, Object, ObjectKind, Question, QuestionKind, StateExtraKind, TextRun, TextStyle,
+};
 
 /// Every non-Inter (and non-Open Sans) `(family, weight, italic)` face used by text in
 /// `course` (excluding authoring-only templates and feedback layouts, which
@@ -36,6 +38,9 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
         collect_runs_faces(&mut out, &ts.style, &[]);
     }
     for slide in course.slides() {
+        if let Some(q) = &slide.question {
+            collect_question_faces(&mut out, q);
+        }
         for obj in &slide.objects {
             collect_object_faces(&mut out, obj);
         }
@@ -52,6 +57,9 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     }
     for bank in &course.banks {
         for slide in &bank.slides {
+            if let Some(q) = &slide.question {
+                collect_question_faces(&mut out, q);
+            }
             for obj in &slide.objects {
                 collect_object_faces(&mut out, obj);
             }
@@ -70,6 +78,19 @@ struct Used<'a> {
     faces: Vec<UsedFace>,
     theme: &'a crate::Theme,
     real_open_sans: bool,
+}
+
+fn collect_question_faces(out: &mut Used<'_>, q: &Question) {
+    if !crate::question_layout::has_own_prompt(q)
+        && (q.kind != QuestionKind::Freeform || !q.prompt.is_empty())
+    {
+        push_used_face(
+            out,
+            out.theme.heading_font_or_body(),
+            out.theme.heading_font_weight.unwrap_or(700),
+            false,
+        );
+    }
 }
 
 fn is_bundled_font(name: &str, real_open_sans: bool) -> bool {

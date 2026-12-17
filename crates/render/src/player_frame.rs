@@ -268,6 +268,7 @@ pub struct PlayerFrame {
     last_ended_small: Option<Rect>,
     last_start_button: Option<Rect>,
     last_notice_rect: Option<Rect>,
+    last_answer_required_rect: Option<Rect>,
     last_review_rect: Option<Rect>,
     last_slide_rect: Option<Rect>,
     /// The learner dismissed the notice, so it stays hidden for the session.
@@ -328,6 +329,7 @@ impl Default for PlayerFrame {
             last_ended_small: None,
             last_start_button: None,
             last_notice_rect: None,
+            last_answer_required_rect: None,
             last_review_rect: None,
             last_slide_rect: None,
             notice_dismissed: false,
@@ -526,6 +528,12 @@ impl PlayerFrame {
         self.last_notice_rect
     }
 
+    /// The `answerRequired` notice card rect from the most recent frame, if it was painted.
+    #[must_use]
+    pub fn answer_required_rect(&self) -> Option<Rect> {
+        self.last_answer_required_rect
+    }
+
     /// The review banner rect from the most recent frame, if it was painted.
     #[must_use]
     pub fn review_rect(&self) -> Option<Rect> {
@@ -627,6 +635,7 @@ impl PlayerFrame {
         self.last_ended_small = None;
         self.last_start_button = None;
         self.last_notice_rect = None;
+        self.last_answer_required_rect = None;
         self.last_review_rect = None;
         self.drawer_view = DrawerView::default();
         // The host's DOM layer still owns typing after a restart.
@@ -1069,6 +1078,19 @@ impl PlayerFrame {
                 .paint(ui, player, view.last_items(), focus_transform.as_ref());
         }
         self.show_captions(ui, player, layout.as_ref(), slide_rect);
+        if !self.ended && !gated && player.answer_required() && !player.dialog_layer_open() {
+            self.show_answer_required(
+                ui,
+                player,
+                view,
+                slide_rect,
+                slide_area,
+                notice_banner.as_ref(),
+                review_banner.as_ref(),
+            );
+        } else {
+            self.last_answer_required_rect = None;
+        }
 
         if self.ended {
             if self.can_restart {
@@ -1319,6 +1341,200 @@ impl PlayerFrame {
             }
             _ => self.last_notice_rect = None,
         }
+    }
+
+    /// Paint the `answerRequired` notice card near the Submit button without
+    /// covering any answer rows, recording its rect for tests and accessibility.
+    #[allow(clippy::too_many_arguments)]
+    fn show_answer_required(
+        &mut self,
+        ui: &mut Ui,
+        player: &Player<'_>,
+        view: &SlideView,
+        slide_rect: Rect,
+        slide_area: Rect,
+        notice_banner: Option<&NoticeLayout>,
+        review_banner: Option<&NoticeLayout>,
+    ) {
+        let text = player.course().chrome_string("answerRequired");
+        if text.is_empty() || !valid_rect(slide_rect) || !valid_rect(slide_area) {
+            self.last_answer_required_rect = None;
+            return;
+        }
+        let safe_top = review_banner
+            .or(notice_banner)
+            .map_or(slide_area.top(), |b| b.rect.max.y)
+            + 8.0;
+        let safe_rect = Rect::from_min_max(
+            Pos2::new(slide_area.left() + 8.0, safe_top),
+            Pos2::new(
+                (slide_area.right() - 8.0).max(slide_area.left() + 8.0),
+                (slide_area.bottom() - 8.0).max(safe_top),
+            ),
+        );
+        if !valid_rect(safe_rect) {
+            self.last_answer_required_rect = None;
+            return;
+        }
+        let Some(t) = view.last_transform() else {
+            self.last_answer_required_rect = None;
+            return;
+        };
+        let items = view.last_items();
+        let submit_ids: Vec<&str> = player
+            .current_slide()
+            .map(|slide| {
+                slide
+                    .triggers
+                    .iter()
+                    .filter_map(|tr| {
+                        if tr.disabled || tr.action != coursecraft_course::Action::SubmitQuestion {
+                            return None;
+                        }
+                        match &tr.when {
+                            coursecraft_course::Event::Click { object } => Some(object.as_str()),
+                            _ => None,
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut submit_rect: Option<Rect> = None;
+        let mut answer_rects: Vec<Rect> = Vec::new();
+        for item in items {
+            if let crate::compose::Hit::Object(id) = &item.hit
+                && submit_ids.contains(&id.as_str())
+                && submit_rect.is_none()
+            {
+                submit_rect = Some(t.to_screen_rect(item.rect));
+            }
+            if matches!(
+                item.visual,
+                crate::compose::Visual::ChoiceRow { .. }
+                    | crate::compose::Visual::FillIn { .. }
+                    | crate::compose::Visual::SequenceRow { .. }
+                    | crate::compose::Visual::MatchRow { .. }
+                    | crate::compose::Visual::WordBankText { .. }
+                    | crate::compose::Visual::WordBankBlank { .. }
+                    | crate::compose::Visual::WordBankWord { .. }
+            ) {
+                answer_rects.push(t.to_screen_rect(item.rect));
+            }
+        }
+
+        let (bar, text_color, _) = bar_colors(player);
+        let max_w = (slide_rect.width() - 24.0).clamp(120.0, 360.0);
+        let pad_x = 12.0;
+        let pad_y = 8.0;
+        let icon_w = ICON_TOOLBAR;
+        let gap = 8.0;
+        let accent_w = 3.0;
+        let text_wrap = (max_w - accent_w - pad_x * 2.0 - icon_w - gap).max(40.0);
+        let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
+        let galley = ui
+            .painter()
+            .layout(text.to_owned(), font, text_color, text_wrap);
+        let card_w = (accent_w + pad_x * 2.0 + icon_w + gap + galley.size().x)
+            .min(max_w)
+            .max(100.0)
+            .min(safe_rect.width());
+        let card_h = (pad_y * 2.0 + galley.size().y.max(icon_w))
+            .max(32.0)
+            .min(safe_rect.height());
+        let card_size = vec2(card_w, card_h);
+
+        let clamp_to_safe = |pos: Pos2| -> Rect {
+            let max_x = (safe_rect.right() - card_w).max(safe_rect.left());
+            let max_y = (safe_rect.bottom() - card_h).max(safe_rect.top());
+            Rect::from_min_size(
+                Pos2::new(
+                    coursecraft_course::safe_clamp(pos.x, safe_rect.left(), max_x),
+                    coursecraft_course::safe_clamp(pos.y, safe_rect.top(), max_y),
+                ),
+                card_size,
+            )
+        };
+
+        let mut candidates = Vec::new();
+        if let Some(sr) = submit_rect {
+            candidates.push(clamp_to_safe(Pos2::new(
+                sr.left() - 8.0 - card_w,
+                sr.center().y - card_h * 0.5,
+            )));
+            candidates.push(clamp_to_safe(Pos2::new(
+                sr.right() - card_w,
+                sr.top() - 8.0 - card_h,
+            )));
+            candidates.push(clamp_to_safe(Pos2::new(
+                sr.right() - card_w,
+                sr.bottom() + 8.0,
+            )));
+            candidates.push(clamp_to_safe(Pos2::new(
+                sr.right() + 8.0,
+                sr.center().y - card_h * 0.5,
+            )));
+        }
+        candidates.push(clamp_to_safe(Pos2::new(
+            safe_rect.left(),
+            safe_rect.bottom() - card_h,
+        )));
+        candidates.push(clamp_to_safe(safe_rect.min));
+        candidates.push(clamp_to_safe(Pos2::new(
+            safe_rect.right() - card_w,
+            safe_rect.top(),
+        )));
+
+        let clear_of_answers = |r: Rect| !answer_rects.iter().any(|a| r.intersects(*a));
+        let clear_of_submit = |r: Rect| submit_rect.is_none_or(|sr| !r.intersects(sr));
+        let card_rect = candidates
+            .iter()
+            .copied()
+            .find(|&r| clear_of_answers(r) && clear_of_submit(r))
+            .or_else(|| candidates.iter().copied().find(|&r| clear_of_answers(r)))
+            .unwrap_or_else(|| clamp_to_safe(safe_rect.min));
+
+        let warning = palette(ui.ctx()).warning;
+        let painter = ui.painter();
+        painter.rect_filled(card_rect, CornerRadius::same(6), bar);
+        painter.rect_stroke(
+            card_rect,
+            CornerRadius::same(6),
+            Stroke::new(1.0, text_color.linear_multiply(0.22)),
+            StrokeKind::Inside,
+        );
+        let accent_rect = Rect::from_min_max(
+            card_rect.min,
+            Pos2::new(card_rect.left() + accent_w, card_rect.bottom()),
+        );
+        painter.rect_filled(
+            accent_rect,
+            CornerRadius {
+                nw: 6,
+                sw: 6,
+                ne: 0,
+                se: 0,
+            },
+            warning,
+        );
+        painter.text(
+            Pos2::new(
+                card_rect.left() + accent_w + pad_x + icon_w * 0.5,
+                card_rect.center().y,
+            ),
+            Align2::CENTER_CENTER,
+            Icon::Warning.codepoint().to_string(),
+            FontId::new(ICON_TOOLBAR, FontFamily::Name("phosphor".into())),
+            warning,
+        );
+        painter.galley(
+            Pos2::new(
+                card_rect.left() + accent_w + pad_x + icon_w + gap,
+                card_rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            text_color,
+        );
+        self.last_answer_required_rect = Some(card_rect);
     }
 
     /// Paint the review banner when reviewing, recording its rect for the DOM

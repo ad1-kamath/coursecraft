@@ -2977,6 +2977,9 @@ impl<'c> Player<'c> {
         if bound_fill_in && self.question_locked_on_slide(slide) {
             return true;
         }
+        if bound_fill_in {
+            self.st.answer_required = false;
+        }
         let (variable, commit) = match &obj.kind {
             ObjectKind::TextEntry {
                 variable,

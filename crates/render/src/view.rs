@@ -1945,6 +1945,15 @@ impl SlideView {
         }
         crate::text_layout::fill_item_links(ui.ctx(), &mut items);
         crate::fill_marker_card_rects(ui.ctx(), &mut items, slide_size);
+        if let Some(slide) = player.current_slide() {
+            crate::adjust_question_prompt_layout(
+                ui.ctx(),
+                &mut items,
+                slide,
+                Some(&player.course().theme),
+                slide_size,
+            );
+        }
 
         let mut prune_inputs = Vec::new();
         self.pointer
@@ -2111,6 +2120,15 @@ impl SlideView {
             }
             crate::text_layout::fill_item_links(ui.ctx(), &mut items);
             crate::fill_marker_card_rects(ui.ctx(), &mut items, slide_size);
+            if let Some(slide) = player.current_slide() {
+                crate::adjust_question_prompt_layout(
+                    ui.ctx(),
+                    &mut items,
+                    slide,
+                    Some(&player.course().theme),
+                    slide_size,
+                );
+            }
         }
         // Drop the blends of objects that were not composed this frame, and keep painting
         // while any blend is running: egui only repaints on input otherwise.
@@ -2771,7 +2789,7 @@ impl SlideView {
         );
         host.set_clip_rect(t.slide_rect());
         let scale = t.scale();
-        let font = crate::font::slide_font(ui.ctx(), false, false, (22.0 * scale).max(1.0));
+        let font = crate::font::question_body_font(ui.ctx(), theme, (22.0 * scale).max(1.0));
         for item in items {
             let Visual::TextEntry {
                 text: current,
@@ -3175,7 +3193,7 @@ fn show_question_widgets(
         .and_then(|th| crate::color::parse_color(&th.accent))
         .unwrap_or_else(|| Color32::from_rgb(0x2F, 0x6F, 0xEB));
     let style = WidgetStyle {
-        font: crate::font::slide_font(ui.ctx(), false, false, (22.0 * t.scale()).max(1.0)),
+        font: crate::font::question_body_font(ui.ctx(), theme, (22.0 * t.scale()).max(1.0)),
         text,
         accent,
     };

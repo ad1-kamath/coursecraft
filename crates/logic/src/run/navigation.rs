@@ -124,6 +124,7 @@ impl<'c> Player<'c> {
             self.st.visit_history.push(prev_slide.id.clone());
         }
         let already_visited = self.st.visited.contains(&slide.id);
+        self.st.answer_required = false;
         self.clear_drag_over_silently();
         if self.entered {
             self.note_timeline_completed();

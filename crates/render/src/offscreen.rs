@@ -781,11 +781,22 @@ impl OffscreenRenderer {
             RenderError::InvalidDimensions(format!("cannot fit slide in {width}x{height}"))
         })?;
 
+        if !self.course_fonts_installed {
+            install_course_fonts(&self.ctx, course, source);
+            self.course_fonts_installed = true;
+        }
         let mut items = compose_with_layers(player, None);
         if !overlay.is_empty() {
             items.extend(overlay.iter().cloned());
         }
         apply_still_item_fixups(slide, &mut items);
+        crate::adjust_question_prompt_layout(
+            &self.ctx,
+            &mut items,
+            slide,
+            Some(&course.theme),
+            course.slide_size,
+        );
 
         let mut video_frames = Vec::new();
         for item in &items {
@@ -1073,6 +1084,13 @@ pub(crate) fn render_items_rgba(
         time,
         |ctx| install_course_fonts(ctx, course, media),
         |ctx| {
+            crate::adjust_question_prompt_layout(
+                ctx,
+                &mut items,
+                slide,
+                Some(&course.theme),
+                course.slide_size,
+            );
             let painter = ctx.layer_painter(egui::LayerId::background());
             paint(
                 &painter,
@@ -1316,6 +1334,13 @@ pub fn render_slide_picture_png(
         None,
         |ctx| install_course_fonts(ctx, course, media),
         |ctx| {
+            crate::adjust_question_prompt_layout(
+                ctx,
+                &mut items,
+                slide,
+                Some(&course.theme),
+                course.slide_size,
+            );
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(target_rect);
@@ -1428,6 +1453,13 @@ pub fn render_objects_picture_png(
             install_course_fonts(ctx, course, media);
         },
         |ctx| {
+            crate::adjust_question_prompt_layout(
+                ctx,
+                &mut items,
+                slide,
+                Some(&course.theme),
+                course.slide_size,
+            );
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(Rect::from_min_size(

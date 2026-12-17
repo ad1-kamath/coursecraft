@@ -1204,6 +1204,30 @@ pub fn slide_font(ctx: &egui::Context, bold: bool, italic: bool, size: f32) -> F
     slide_font_named(ctx, None, bold, italic, size)
 }
 
+/// Font for a question slide prompt, using the theme heading font and weight.
+#[must_use]
+pub fn question_prompt_font(
+    ctx: &egui::Context,
+    theme: Option<&coursecraft_course::Theme>,
+    size: f32,
+) -> FontId {
+    let family = theme.map(coursecraft_course::Theme::heading_font_or_body);
+    let weight = theme.and_then(|t| t.heading_font_weight).unwrap_or(700);
+    slide_font_weighted(ctx, family, weight, false, size)
+}
+
+/// Font for question choices, answers, and unstyled question buttons, using the theme body font and weight.
+#[must_use]
+pub fn question_body_font(
+    ctx: &egui::Context,
+    theme: Option<&coursecraft_course::Theme>,
+    size: f32,
+) -> FontId {
+    let family = theme.map(|t| t.font.as_str());
+    let weight = theme.and_then(|t| t.font_weight).unwrap_or(400);
+    slide_font_weighted(ctx, family, weight, false, size)
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {

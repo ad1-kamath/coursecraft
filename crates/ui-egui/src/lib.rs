@@ -322,6 +322,8 @@ mod m100_s14a_tests;
 #[cfg(test)]
 mod m100_s14b_tests;
 #[cfg(test)]
+mod m100_s15a_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;

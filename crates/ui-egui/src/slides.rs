@@ -171,8 +171,31 @@ impl ThumbnailCache {
 
     /// Return the cached background colour and composed authoring items for `slide`,
     /// composing only when the slide (or its master / course visual settings) changed.
+    #[cfg(test)]
     pub(crate) fn get_or_compose(
         &mut self,
+        revision: u64,
+        last_changed_slide: Option<&str>,
+        course: &Course,
+        slide: &Slide,
+    ) -> (Color32, Arc<[DrawItem]>) {
+        self.get_or_compose_inner(None, revision, last_changed_slide, course, slide)
+    }
+
+    pub(crate) fn get_or_compose_ctx(
+        &mut self,
+        ctx: &egui::Context,
+        revision: u64,
+        last_changed_slide: Option<&str>,
+        course: &Course,
+        slide: &Slide,
+    ) -> (Color32, Arc<[DrawItem]>) {
+        self.get_or_compose_inner(Some(ctx), revision, last_changed_slide, course, slide)
+    }
+
+    fn get_or_compose_inner(
+        &mut self,
+        ctx: Option<&egui::Context>,
         revision: u64,
         last_changed_slide: Option<&str>,
         course: &Course,
@@ -228,7 +251,17 @@ impl ThumbnailCache {
 
         #[cfg(test)]
         crate::guard_counters::note_thumbnail_compose();
-        let items: Arc<[DrawItem]> = compose_authoring(course, slide, None).into();
+        let mut items_vec = compose_authoring(course, slide, None);
+        if let Some(ctx) = ctx {
+            coursecraft_render::adjust_question_prompt_layout(
+                ctx,
+                &mut items_vec,
+                slide,
+                Some(&course.theme),
+                course.slide_size,
+            );
+        }
+        let items: Arc<[DrawItem]> = items_vec.into();
         let bg = coursecraft_render::parse_color(course.slide_background(slide))
             .unwrap_or(Color32::WHITE);
         self.tick = self.tick.saturating_add(1);
@@ -1566,7 +1599,8 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 if thumb_rect.intersects(clip_rect)
                     && let Some(master) = editor.session.course.masters.get(master_idx)
                 {
-                    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
+                    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose_ctx(
+                        ui.ctx(),
                         revision,
                         editor.session.last_changed_slide(),
                         &editor.session.course,
@@ -3284,7 +3318,8 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     .get(scene_idx)
                     .and_then(|sc| sc.slides.get(slide_idx))
             {
-                let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
+                let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose_ctx(
+                    ui.ctx(),
                     revision,
                     editor.session.last_changed_slide(),
                     &editor.session.course,
@@ -3794,7 +3829,8 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         .get(bank_idx)
                         .and_then(|b| b.slides.get(bank_slide_idx))
                 {
-                    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
+                    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose_ctx(
+                        ui.ctx(),
                         revision,
                         editor.session.last_changed_slide(),
                         &editor.session.course,

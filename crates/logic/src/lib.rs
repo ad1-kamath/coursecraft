@@ -1253,6 +1253,10 @@ pub struct PlayerState {
     /// suspend data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewing_from: Option<String>,
+    /// Runtime-only: whether an empty Submit triggered `answer_required` on the
+    /// current slide. Never serialized into suspend data.
+    #[serde(skip)]
+    pub answer_required: bool,
     /// Bumped on every slide entry; queued events from an older slide are dropped.
     pub epoch: u64,
     /// Bumped on every base slide entry (restored when a lightbox closes).
@@ -1571,6 +1575,12 @@ impl<'c> Player<'c> {
     /// set it from the platform preference; it is not saved.
     pub fn set_reduced_motion(&self, reduced: bool) {
         self.reduced_motion.store(reduced, Ordering::Relaxed);
+    }
+
+    /// Whether the current slide has an active `answer_required` notice from an empty Submit.
+    #[must_use]
+    pub fn answer_required(&self) -> bool {
+        self.st.answer_required
     }
 
     /// Whether reduced motion is on.

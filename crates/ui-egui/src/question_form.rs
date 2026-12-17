@@ -425,8 +425,14 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
                 ui.add_space(8.0);
 
                 ui.label(RichText::new(crate::tl!("Question text")).strong());
+                let prompt_font = coursecraft_render::font::question_prompt_font(
+                    ui.ctx(),
+                    Some(&editor.session.course.theme),
+                    15.0,
+                );
                 let pr = ui.add(
                     TextEdit::multiline(&mut editor.ui.question.prompt)
+                        .font(prompt_font)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY)
                         .id_salt("question_form_prompt"),
@@ -664,8 +670,14 @@ fn choices_grid(
                 }
                 let mut text_rect = None;
                 if let Some(c) = editor.ui.question.choices.get_mut(idx) {
+                    let body_font = coursecraft_render::font::question_body_font(
+                        ui.ctx(),
+                        Some(&editor.session.course.theme),
+                        14.0,
+                    );
                     let r = ui.add(
                         TextEdit::singleline(&mut c.text)
+                            .font(body_font)
                             .desired_width(360.0)
                             .id_salt(("question_form_choice_text", &cid)),
                     );

@@ -20507,3 +20507,130 @@ fn m93_t4_pre_start_bounds_and_scroll_panel_clamp_use_state_frame() {
         p.panel_offset("panel")
     );
 }
+
+#[test]
+fn m100_s15a_answer_required_lifecycle_and_zero_attempts() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m100-s15a-req",
+        "title": "Answer Required",
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "MC",
+                    "objects": [
+                        {
+                            "id": "restart_btn",
+                            "name": "Restart",
+                            "kind": { "type": "button", "label": "Restart" },
+                            "frame": { "x": 0, "y": 0, "w": 100, "h": 40 }
+                        },
+                        {
+                            "id": "submit_btn",
+                            "name": "Submit",
+                            "kind": { "type": "button", "label": "Submit" },
+                            "frame": { "x": 120, "y": 0, "w": 100, "h": 40 }
+                        }
+                    ],
+                    "triggers": [
+                        {
+                            "when": { "event": "click", "object": "restart_btn" },
+                            "action": { "action": "restart_course" }
+                        },
+                        {
+                            "when": { "event": "click", "object": "submit_btn" },
+                            "action": { "action": "submit_question" }
+                        }
+                    ],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick",
+                        "attempts": 2,
+                        "choices": [
+                            { "id": "a", "text": "Yes", "correct": true },
+                            { "id": "b", "text": "No", "correct": false }
+                        ]
+                    }
+                },
+                {
+                    "id": "s2",
+                    "title": "Fill",
+                    "objects": [{
+                        "id": "submit_btn2",
+                        "name": "Submit",
+                        "kind": { "type": "button", "label": "Submit" },
+                        "frame": { "x": 120, "y": 0, "w": 100, "h": 40 }
+                    }],
+                    "triggers": [{
+                        "when": { "event": "click", "object": "submit_btn2" },
+                        "action": { "action": "submit_question" }
+                    }],
+                    "question": {
+                        "kind": "fill_in",
+                        "prompt": "Type",
+                        "choices": [],
+                        "accepted": ["ok"]
+                    }
+                }
+            ]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut p = Player::new(&course).expect("player");
+    p.handle(&Input::Start);
+    assert!(!p.answer_required());
+
+    // Empty Submit sets answer_required, emits Effect::AnswerRequired, and costs 0 attempts.
+    let fx = p.handle(&Input::Click {
+        object: "submit_btn".into(),
+    });
+    assert!(fx.contains(&Effect::AnswerRequired), "{fx:?}");
+    assert!(p.answer_required());
+    assert!(p.state().answers.is_empty(), "must not record an attempt");
+
+    // Not serialized into suspend data / PlayerState JSON.
+    let state_json = serde_json::to_string(p.state()).expect("serialize state");
+    assert!(!state_json.contains("answer_required"), "{state_json}");
+
+    // Selecting a choice clears answer_required.
+    p.handle(&Input::SelectChoice { choice: "b".into() });
+    assert!(!p.answer_required());
+
+    // Empty Submit again after clearing, then leaving slide clears it.
+    let mut p2 = Player::new(&course).expect("player2");
+    p2.handle(&Input::Start);
+    p2.handle(&Input::Click {
+        object: "submit_btn".into(),
+    });
+    assert!(p2.answer_required());
+    p2.handle(&Input::Next);
+    assert!(!p2.answer_required());
+
+    // On s2 (fill-in): empty Submit sets it, typing clears it, graded submit keeps it false.
+    p2.handle(&Input::Click {
+        object: "submit_btn2".into(),
+    });
+    assert!(p2.answer_required());
+    p2.handle(&Input::TextEntered { text: "ok".into() });
+    assert!(!p2.answer_required());
+    p2.handle(&Input::Click {
+        object: "submit_btn2".into(),
+    });
+    assert!(!p2.answer_required());
+    assert_eq!(p2.state().answers.get("s2").map(|a| a.attempts), Some(1));
+
+    // Restart clears it.
+    p2.handle(&Input::GoTo { slide: "s1".into() });
+    p2.handle(&Input::Click {
+        object: "submit_btn".into(),
+    });
+    assert!(p2.answer_required());
+    p2.handle(&Input::Click {
+        object: "restart_btn".into(),
+    });
+    assert!(!p2.answer_required());
+}

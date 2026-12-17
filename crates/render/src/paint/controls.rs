@@ -12,6 +12,7 @@ use crate::icons::Icon;
 
 use super::{apply_dim, paint_text};
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_answer_visual(
     painter: &Painter,
     visual: &Visual,
@@ -19,6 +20,7 @@ pub(super) fn paint_answer_visual(
     scale: f32,
     dimmed: bool,
     opacity: f32,
+    theme: Option<&coursecraft_course::Theme>,
     colors: (Color32, Color32),
 ) {
     let (text_color, accent) = colors;
@@ -50,12 +52,12 @@ pub(super) fn paint_answer_visual(
                 let x = screen_rect.min.x + inset;
                 let width = (screen_rect.max.x - inset - x).max(0.0);
                 let font_size = (22.0 * scale).max(1.0);
-                let font_id = crate::font::slide_font(painter.ctx(), false, false, font_size);
+                let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
                 let galley = painter.layout(shown.clone(), font_id, color, width);
                 let clip = painter.with_clip_rect(screen_rect);
                 clip.galley(pos2(x, screen_rect.min.y + inset), galley, color);
             } else {
-                paint_inset_label(painter, screen_rect, scale, 8.0, shown, color);
+                paint_inset_label(painter, screen_rect, scale, 8.0, shown, theme, color);
             }
         }
         Visual::SequenceRow { text, .. } => {
@@ -66,7 +68,7 @@ pub(super) fn paint_answer_visual(
                 inset.min,
                 pos2((inset.max.x - 72.0 * scale).max(inset.min.x), inset.max.y),
             );
-            paint_inset_label(painter, text_rect, scale, 0.0, text, color);
+            paint_inset_label(painter, text_rect, scale, 0.0, text, theme, color);
         }
         Visual::SequenceButton { up, enabled } => {
             let color = if *enabled {
@@ -87,7 +89,7 @@ pub(super) fn paint_answer_visual(
                     screen_rect.max.y,
                 ),
             );
-            paint_inset_label(painter, left_rect, scale, 12.0, left, color);
+            paint_inset_label(painter, left_rect, scale, 12.0, left, theme, color);
             let combo = Rect::from_min_size(
                 pos2(
                     screen_rect.max.x - combo_w - 8.0 * scale,
@@ -112,11 +114,11 @@ pub(super) fn paint_answer_visual(
                 ),
                 StrokeKind::Inside,
             );
-            paint_inset_label(painter, combo, scale, 8.0, value, color);
+            paint_inset_label(painter, combo, scale, 8.0, value, theme, color);
         }
         Visual::WordBankText { text } => {
             let color = apply_dim(text_color, dimmed, opacity);
-            paint_inset_label(painter, screen_rect, scale, 0.0, text, color);
+            paint_inset_label(painter, screen_rect, scale, 0.0, text, theme, color);
         }
         Visual::WordBankBlank { word, .. } => {
             paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
@@ -129,7 +131,7 @@ pub(super) fn paint_answer_visual(
             } else {
                 apply_dim(text_color, dimmed, opacity)
             };
-            paint_inset_label(painter, screen_rect, scale, 10.0, shown, color);
+            paint_inset_label(painter, screen_rect, scale, 10.0, shown, theme, color);
         }
         Visual::WordBankWord {
             word, used, picked, ..
@@ -141,7 +143,7 @@ pub(super) fn paint_answer_visual(
             } else {
                 apply_dim(text_color, dimmed, opacity)
             };
-            paint_inset_label(painter, screen_rect, scale, 14.0, word, color);
+            paint_inset_label(painter, screen_rect, scale, 14.0, word, theme, color);
         }
         Visual::CorrectAnswer { text } => {
             let color = apply_dim(
@@ -150,7 +152,7 @@ pub(super) fn paint_answer_visual(
                 opacity,
             );
             let font_size = (22.0 * 0.85 * scale).max(1.0);
-            let font_id = crate::font::slide_font(painter.ctx(), false, false, font_size);
+            let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
             let x = screen_rect.min.x + 12.0 * scale;
             let width = (screen_rect.max.x - x).max(0.0);
             let galley = painter.layout(text.clone(), font_id, color, width);
@@ -579,6 +581,7 @@ pub(super) fn paint_input_visual(
     scale: f32,
     dimmed: bool,
     opacity: f32,
+    theme: Option<&coursecraft_course::Theme>,
     colors: (Color32, Color32),
 ) {
     let (text_color, accent) = colors;
@@ -617,7 +620,7 @@ pub(super) fn paint_input_visual(
             let shown = if text.is_empty() { placeholder } else { text };
             let color = if text.is_empty() { muted } else { text_color };
             let font_size = (22.0 * scale).max(1.0);
-            let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
+            let font = crate::font::question_body_font(painter.ctx(), theme, font_size);
             let wrap = if *multiline {
                 inner.width()
             } else {
@@ -770,7 +773,7 @@ pub(super) fn paint_input_visual(
             }
             if !label.is_empty() {
                 let font_size = (22.0 * scale).max(1.0);
-                let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
+                let font = crate::font::question_body_font(painter.ctx(), theme, font_size);
                 let x = marker.right() + 8.0 * scale;
                 let width = (rect.right() - x).max(0.0);
                 let galley = painter.layout(label.clone(), font, text_color, width);
@@ -802,7 +805,7 @@ pub(super) fn paint_input_visual(
                 }
                 if !label.is_empty() {
                     let font_size = (22.0 * scale).max(1.0);
-                    let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
+                    let font = crate::font::question_body_font(painter.ctx(), theme, font_size);
                     let x = center.x + size;
                     let width = (rect.right() - x).max(0.0);
                     let galley = painter.layout(label.clone(), font, text_color, width);
@@ -1462,12 +1465,13 @@ fn paint_inset_label(
     scale: f32,
     inset: f32,
     text: &str,
+    theme: Option<&coursecraft_course::Theme>,
     color: Color32,
 ) {
     let font_size = (22.0 * scale).max(1.0);
     let x = rect.min.x + inset * scale;
     let width = (rect.max.x - x).max(0.0);
-    let font_id = crate::font::slide_font(painter.ctx(), false, false, font_size);
+    let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
     let galley = painter.layout(text.to_owned(), font_id, color, width);
     let y = rect.center().y - galley.size().y * 0.5;
     painter.galley(pos2(x, y), galley, color);

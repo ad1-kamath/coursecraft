@@ -12885,3 +12885,54 @@ fn m100_s13a_default_shape_serde_omitted_validation_and_media_ref() {
         "expected /editor/default_shape/text_style/insets/left, got: {issues:#?}"
     );
 }
+
+#[test]
+fn m100_s15a_used_fonts_includes_question_only_theme_fonts() {
+    let mut course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m100-s15a-qfonts",
+        "title": "Question Fonts",
+        "theme": {
+            "font": "Lato",
+            "font_weight": 500,
+            "heading_font": "Merriweather",
+            "heading_font_weight": 800
+        },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "q1",
+                "title": "Q1",
+                "objects": [],
+                "question": {
+                    "kind": "multiple_choice",
+                    "prompt": "Pick one",
+                    "choices": [
+                        { "id": "a", "text": "Alpha", "correct": true },
+                        { "id": "b", "text": "Beta", "correct": false }
+                    ]
+                }
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let used = crate::used_font_weights(&course);
+    assert!(
+        used.contains(&("Lato".to_owned(), 500, false)),
+        "expected body font Lato 500 in {used:?}"
+    );
+    assert!(
+        used.contains(&("Merriweather".to_owned(), 800, false)),
+        "expected heading font Merriweather 800 in {used:?}"
+    );
+
+    // Even when heading_font_weight is unset, question prompt uses bold (700) on heading_font.
+    course.theme.heading_font_weight = None;
+    let used_default_heading_weight = crate::used_font_weights(&course);
+    assert!(
+        used_default_heading_weight.contains(&("Merriweather".to_owned(), 700, false)),
+        "expected Merriweather 700 for question prompt in {used_default_heading_weight:?}"
+    );
+}

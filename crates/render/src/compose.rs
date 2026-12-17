@@ -4273,6 +4273,222 @@ fn correct_answer_rect(rect: egui::Rect, row_h: f32) -> egui::Rect {
     )
 }
 
+/// Grow an auto-placed question prompt to fit its real wrapped text height and
+/// shift unplaced answer rows down so they never overlap the prompt.
+pub fn adjust_question_prompt_layout(
+    ctx: &egui::Context,
+    items: &mut [DrawItem],
+    slide: &Slide,
+    theme: Option<&coursecraft_course::Theme>,
+    slide_size: coursecraft_course::Size,
+) {
+    let Some(question) = slide.question.as_ref() else {
+        return;
+    };
+    if coursecraft_course::question_layout::has_own_prompt(question)
+        || question.prompt_frame.is_some()
+    {
+        return;
+    }
+    let Some(prompt_idx) = items
+        .iter()
+        .position(|it| matches!(it.visual, Visual::Prompt { .. }))
+    else {
+        return;
+    };
+    let prompt_rect = items[prompt_idx].rect;
+    let prompt_text = match &items[prompt_idx].visual {
+        Visual::Prompt { text } => text.clone(),
+        _ => return,
+    };
+    let font_id = crate::font::question_prompt_font(ctx, theme, 28.0);
+    let galley = ctx.fonts_mut(|f| {
+        f.layout(
+            prompt_text,
+            font_id,
+            egui::Color32::WHITE,
+            prompt_rect.width().max(1.0),
+        )
+    });
+    let measured_h = galley.size().y;
+    if !measured_h.is_finite() || measured_h <= prompt_rect.height() {
+        return;
+    }
+    let (slide_w, slide_h) = finite_slide(slide_size.w as f32, slide_size.h as f32);
+    let Some(layout) = question_layout(slide, slide_w, slide_h, &[]) else {
+        return;
+    };
+    let old_row_top = layout.grid.row_top;
+    let max_prompt_bottom = (layout.grid.bottom - 64.0).max(prompt_rect.max.y);
+    let new_prompt_bottom = (prompt_rect.min.y + measured_h).min(max_prompt_bottom);
+    if !new_prompt_bottom.is_finite() || new_prompt_bottom <= prompt_rect.max.y {
+        return;
+    }
+    items[prompt_idx].rect.max.y = new_prompt_bottom;
+
+    let new_row_top = (new_prompt_bottom + 20.0).min(layout.grid.bottom);
+    if new_row_top <= old_row_top {
+        return;
+    }
+    let new_grid = QuestionGrid {
+        row_top: new_row_top,
+        available: (layout.grid.bottom - new_row_top).max(0.0),
+        ..layout.grid
+    };
+    let delta_y = (new_row_top - old_row_top).max(0.0);
+
+    adjust_unplaced_choices(items, &layout.choices, &new_grid);
+    adjust_fill_in_and_sequence(items, &new_grid);
+    adjust_matching_and_word_bank(items, &new_grid, delta_y);
+}
+
+fn adjust_unplaced_choices(
+    items: &mut [DrawItem],
+    choices: &[coursecraft_course::question_layout::ChoiceSlot],
+    new_grid: &QuestionGrid,
+) {
+    let unplaced_ids: std::collections::HashSet<&str> = choices
+        .iter()
+        .filter(|s| !s.placed)
+        .map(|s| s.id.as_str())
+        .collect();
+    if unplaced_ids.is_empty() {
+        return;
+    }
+    let (row_h, stride) = row_metrics(new_grid, unplaced_ids.len());
+    let mut unplaced_idx = 0usize;
+    let mut i = 0usize;
+    while i < items.len() {
+        let is_unplaced_choice = matches!(&items[i].visual, Visual::ChoiceRow { .. })
+            && match &items[i].hit {
+                Hit::Choice(id) | Hit::QuestionChrome(id) => unplaced_ids.contains(id.as_str()),
+                _ => false,
+            };
+        if is_unplaced_choice {
+            let old_rect = items[i].rect;
+            let new_rect = row_rect(new_grid, unplaced_idx, row_h, stride);
+            items[i].rect = new_rect;
+            unplaced_idx += 1;
+            if i + 1 < items.len()
+                && items[i + 1].hit == Hit::None
+                && matches!(items[i + 1].visual, Visual::Image { .. })
+            {
+                let dy = new_rect.center().y - old_rect.center().y;
+                let pic = &mut items[i + 1].rect;
+                *pic = pic.translate(egui::vec2(0.0, dy));
+                let max_side = (new_rect.height() - 8.0).max(8.0);
+                if pic.height() > max_side {
+                    let c = pic.center();
+                    *pic = egui::Rect::from_center_size(c, egui::vec2(max_side, max_side));
+                }
+                i += 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+}
+
+fn adjust_fill_in_and_sequence(items: &mut [DrawItem], new_grid: &QuestionGrid) {
+    if let Some(fill_idx) = items
+        .iter()
+        .position(|it| matches!(it.visual, Visual::FillIn { .. }))
+    {
+        let multiline = matches!(
+            items[fill_idx].visual,
+            Visual::FillIn {
+                multiline: true,
+                ..
+            }
+        );
+        let (row_h, stride) = row_metrics(new_grid, 1);
+        let mut new_rect = row_rect(new_grid, 0, row_h, stride);
+        if multiline {
+            let height = (row_h * 4.0).min((new_grid.bottom - new_rect.min.y).max(0.0));
+            new_rect =
+                egui::Rect::from_min_size(new_rect.min, egui::vec2(new_rect.width(), height));
+        }
+        items[fill_idx].rect = new_rect;
+        if fill_idx + 1 < items.len()
+            && matches!(items[fill_idx + 1].visual, Visual::CorrectAnswer { .. })
+        {
+            items[fill_idx + 1].rect = correct_answer_rect(new_rect, row_h);
+        }
+    }
+
+    let seq_count = items
+        .iter()
+        .filter(|it| matches!(it.visual, Visual::SequenceRow { .. }))
+        .count();
+    if seq_count > 0 {
+        let (row_h, stride) = row_metrics(new_grid, seq_count);
+        let mut seq_idx = 0usize;
+        let mut i = 0usize;
+        while i < items.len() {
+            if matches!(items[i].visual, Visual::SequenceRow { .. }) {
+                let new_rect = row_rect(new_grid, seq_idx, row_h, stride);
+                items[i].rect = new_rect;
+                seq_idx += 1;
+                let (up, down) = sequence_button_rects(new_rect);
+                if i + 1 < items.len()
+                    && matches!(items[i + 1].visual, Visual::SequenceButton { up: true, .. })
+                {
+                    items[i + 1].rect = up;
+                }
+                if i + 2 < items.len()
+                    && matches!(
+                        items[i + 2].visual,
+                        Visual::SequenceButton { up: false, .. }
+                    )
+                {
+                    items[i + 2].rect = down;
+                }
+            }
+            i += 1;
+        }
+    }
+}
+
+fn adjust_matching_and_word_bank(items: &mut [DrawItem], new_grid: &QuestionGrid, delta_y: f32) {
+    let match_count = items
+        .iter()
+        .filter(|it| matches!(it.visual, Visual::MatchRow { .. }))
+        .count();
+    if match_count > 0 {
+        let (row_h, stride) = row_metrics(new_grid, match_count);
+        let mut match_idx = 0usize;
+        let mut i = 0usize;
+        while i < items.len() {
+            if matches!(items[i].visual, Visual::MatchRow { .. }) {
+                let new_rect = row_rect(new_grid, match_idx, row_h, stride);
+                items[i].rect = new_rect;
+                match_idx += 1;
+                if i + 1 < items.len()
+                    && matches!(items[i + 1].visual, Visual::CorrectAnswer { .. })
+                {
+                    items[i + 1].rect = correct_answer_rect(new_rect, row_h);
+                }
+            }
+            i += 1;
+        }
+    }
+
+    if delta_y > 0.0 {
+        for item in items.iter_mut() {
+            if matches!(
+                item.visual,
+                Visual::WordBankText { .. }
+                    | Visual::WordBankBlank { .. }
+                    | Visual::WordBankWord { .. }
+            ) {
+                item.rect = item.rect.translate(egui::vec2(0.0, delta_y));
+                item.rect.max.y = item.rect.max.y.min(new_grid.bottom);
+                item.rect.min.y = item.rect.min.y.min(item.rect.max.y);
+            }
+        }
+    }
+}
+
 /// Clamped `0..=1` fill of a progress meter: values outside the range clamp.
 fn meter_fraction(value: f64, min: f64, max: f64) -> f32 {
     if !value.is_finite() || !min.is_finite() || !max.is_finite() || max <= min {

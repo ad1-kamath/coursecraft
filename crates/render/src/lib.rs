@@ -67,6 +67,8 @@ mod m100_52_link_render_tests;
 #[cfg(test)]
 mod m100_s14a_tests;
 #[cfg(test)]
+mod m100_s15a_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -185,13 +187,13 @@ pub use compose::{
     GroupAnim, Hit, ObjectFx, PlacedMask, ResolvedButtonTextStyle, ResolvedCellText,
     ResolvedLinkRect, ResolvedOutline, ResolvedPath, ResolvedShapeText, ResolvedTable,
     ResolvedTableCell, ResolvedTableRow, ResolvedTextRun, ReviewMark, Visual,
-    apply_sample_to_items, compose, compose_authoring, compose_authoring_layers,
-    compose_authoring_layers_opts, compose_authoring_layers_with_override, compose_object,
-    compose_object_items, compose_object_with_theme, compose_object_with_value,
-    compose_with_pointer, flip_point, item_bounds, item_corners, item_hit_test,
-    item_hit_test_scaled, item_link_at, item_local_point, overlay_screen_rect,
-    question_prompt_rect, question_prompt_rect_in, resolve_text_runs, rotate_point,
-    slide_background_with_override,
+    adjust_question_prompt_layout, apply_sample_to_items, compose, compose_authoring,
+    compose_authoring_layers, compose_authoring_layers_opts,
+    compose_authoring_layers_with_override, compose_object, compose_object_items,
+    compose_object_with_theme, compose_object_with_value, compose_with_pointer, flip_point,
+    item_bounds, item_corners, item_hit_test, item_hit_test_scaled, item_link_at, item_local_point,
+    overlay_screen_rect, question_prompt_rect, question_prompt_rect_in, resolve_text_runs,
+    rotate_point, slide_background_with_override,
 };
 pub use cursor::{
     CursorPictureLayout, ResolvedCursor, builtin_cursor_icon, cursor_natural_size,

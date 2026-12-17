@@ -1444,6 +1444,31 @@ fn notice_nodes(
             nodes.push(node);
         }
     }
+    if player.answer_required() && !player.dialog_layer_open() {
+        let label = player.course().chrome_string("answerRequired").to_owned();
+        if !label.is_empty() {
+            nodes.push(AccessNode {
+                key: "answer-required".to_owned(),
+                role: AccessRole::Text,
+                label,
+                value: None,
+                options: Vec::new(),
+                checked: None,
+                pressed: None,
+                expanded: None,
+                hint: None,
+                parent: None,
+                labelled_by: None,
+                described_by: None,
+                radio_group: None,
+                disabled: false,
+                current: false,
+                target: None,
+                rect: frame.answer_required_rect().unwrap_or(Rect::NOTHING),
+                screen: true,
+            });
+        }
+    }
     if let Some(text) = review_banner_text(player) {
         nodes.push(AccessNode {
             key: "review".to_owned(),
@@ -1662,13 +1687,17 @@ fn review_announcement(
 }
 
 /// The notice text the first time it appears in the tree, so the learner hears
-/// it once when the banner appears and not again on later frames.
+/// it once when the banner or `answerRequired` notice appears and not again on later frames.
 fn notice_announcement(previous: Option<&AccessTree>, current: &AccessTree) -> Option<String> {
-    let node = current.nodes.iter().find(|n| n.key == "notice")?;
-    if previous.is_some_and(|previous| previous.nodes.iter().any(|n| n.key == "notice")) {
-        return None;
+    for key in ["notice", "answer-required"] {
+        if let Some(node) = current.nodes.iter().find(|n| n.key == key)
+            && !previous.is_some_and(|prev| prev.nodes.iter().any(|n| n.key == key))
+            && !node.label.is_empty()
+        {
+            return Some(node.label.clone());
+        }
     }
-    (!node.label.is_empty()).then(|| node.label.clone())
+    None
 }
 
 fn heading_key(tree: &AccessTree) -> Option<&str> {

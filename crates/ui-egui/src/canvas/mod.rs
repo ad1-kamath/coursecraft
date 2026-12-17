@@ -833,6 +833,13 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 item.show_table_overflow = true;
             }
         }
+        coursecraft_render::adjust_question_prompt_layout(
+            ui.ctx(),
+            &mut composed,
+            slide,
+            Some(&editor.session.course.theme),
+            editor.session.course.slide_size,
+        );
         if let Some((sel_obj_id, preview_state_name)) = preview_state
             && let Some((obj, _)) = slide.object(sel_obj_id)
         {

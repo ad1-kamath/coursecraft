@@ -922,7 +922,8 @@ fn show_map_thumbnail(
         .is_some_and(|start| start.id == slide_id);
 
     // Shared revision/fingerprint-keyed thumbnail cache, as in the navigator.
-    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
+    let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose_ctx(
+        ui.ctx(),
         editor.session.revision,
         editor.session.last_changed_slide(),
         &editor.session.course,

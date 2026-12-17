@@ -546,6 +546,7 @@ pub fn paint_items_with_clip(
                 &highlight,
                 media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 slide_bg_rgba,
+                theme,
                 theme_text_color,
                 theme_accent_color,
                 offset,
@@ -1023,6 +1024,7 @@ fn paint_group_run(
                 highlight,
                 media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 slide_bg_rgba,
+                theme,
                 theme_text_color,
                 theme_accent_color,
                 offset,
@@ -1167,6 +1169,7 @@ fn paint_single_item(
     highlight: &Highlight,
     mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
     slide_bg_rgba: Option<coursecraft_course::Rgba>,
+    theme: Option<&Theme>,
     theme_text_color: Color32,
     theme_accent_color: Color32,
     offset: (f32, f32),
@@ -1638,7 +1641,7 @@ fn paint_single_item(
                 }
             } else if show_label {
                 let font_size = (20.0 * scale).max(1.0);
-                let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);
+                let font_id = crate::font::question_body_font(item_painter.ctx(), theme, font_size);
                 let [r, g, b, a] = effective_fill.to_srgba_unmultiplied();
                 let label_rgba = coursecraft_course::button_label_color(
                     coursecraft_course::Rgba { r, g, b, a },
@@ -2527,7 +2530,7 @@ fn paint_single_item(
         }
         Visual::Prompt { text } => {
             let font_size = (28.0 * scale).max(1.0);
-            let font_id = crate::font::slide_font(item_painter.ctx(), true, false, font_size);
+            let font_id = crate::font::question_prompt_font(item_painter.ctx(), theme, font_size);
             let text_color = apply_dim(theme_text_color, item.dimmed, op);
             let galley = item_painter.layout(
                 text.clone(),
@@ -2591,7 +2594,7 @@ fn paint_single_item(
                 (screen_rect.max.x - text_start_x - picture_inset.max(0.0) * scale).max(0.0);
             let font_size = (22.0 * scale).max(1.0);
             let text_color = apply_dim(theme_text_color, item.dimmed, op);
-            let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);
+            let font_id = crate::font::question_body_font(item_painter.ctx(), theme, font_size);
             let galley = item_painter.layout(text.clone(), font_id, text_color, available_text_w);
             let text_pos = pos2(text_start_x, screen_rect.center().y - galley.size().y * 0.5);
             item_painter.galley(text_pos, galley, text_color);
@@ -2653,6 +2656,7 @@ fn paint_single_item(
                 scale,
                 item.dimmed,
                 op,
+                theme,
                 (theme_text_color, theme_accent_color),
             );
         }
@@ -2668,6 +2672,7 @@ fn paint_single_item(
                 scale,
                 item.dimmed,
                 op,
+                theme,
                 (theme_text_color, theme_accent_color),
             );
         }

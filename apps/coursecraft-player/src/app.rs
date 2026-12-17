@@ -655,15 +655,7 @@ impl Playing {
                                 }
                             }
                         }
-                        Effect::AnswerRequired =>
-                        {
-                            #[cfg(target_arch = "wasm32")]
-                            if has_a11y {
-                                pending_a11y.push(
-                                    player.course().chrome_string("answerRequired").to_owned(),
-                                );
-                            }
-                        }
+                        Effect::AnswerRequired => {}
                         Effect::Print { exclude, .. } => {
                             #[cfg(not(target_arch = "wasm32"))]
                             let _ = exclude;

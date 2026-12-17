@@ -6016,3 +6016,78 @@ fn m90b_6_master_background_and_layout_placeholder_reach_publish() {
         other => panic!("expected text, got {other:?}"),
     }
 }
+
+#[test]
+fn m100_s15a_publish_embeds_question_only_theme_fonts() {
+    struct QuestionFontProvider;
+    impl PublishFontProvider for QuestionFontProvider {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Missing
+        }
+
+        fn lookup_font_weighted(
+            &self,
+            family: &str,
+            weight: u16,
+            italic: bool,
+        ) -> PublishFontLookup {
+            PublishFontLookup::Found {
+                style: font_style_for(weight >= 600, italic),
+                weight: Some(weight),
+                bytes: format!("{family}-{weight}-{italic}").into_bytes(),
+                extension: "ttf",
+            }
+        }
+    }
+
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m100-s15a-pub",
+        "title": "Publish Q Fonts",
+        "theme": {
+            "font": "Lato",
+            "font_weight": 400,
+            "heading_font": "Montserrat",
+            "heading_font_weight": 700
+        },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "q1",
+                "title": "Q1",
+                "objects": [],
+                "question": {
+                    "kind": "multiple_choice",
+                    "prompt": "Question prompt",
+                    "choices": [
+                        { "id": "a", "text": "One", "correct": true },
+                        { "id": "b", "text": "Two", "correct": false }
+                    ]
+                }
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let result = auto_embed_fonts(&course, Some(&QuestionFontProvider));
+    let faces: Vec<_> = result
+        .embedded_files
+        .iter()
+        .map(|(face, _)| {
+            (
+                face.family.as_str(),
+                face.weight_value(),
+                face.style.is_italic(),
+            )
+        })
+        .collect();
+    assert!(
+        faces.contains(&("Lato", 400, false)),
+        "expected Lato 400 embedded: {faces:?}"
+    );
+    assert!(
+        faces.contains(&("Montserrat", 700, false)),
+        "expected Montserrat 700 embedded: {faces:?}"
+    );
+}
