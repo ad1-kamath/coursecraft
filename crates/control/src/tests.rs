@@ -555,7 +555,21 @@ fn question_insert_course_grades_by_clicking_the_button_and_reports_score() {
         "{effects:?}"
     );
 
-    let effects = player.handle(&Input::Click { object: finish });
+    // The feedback dialog blocks Finish until the learner clicks Continue.
+    let dialog = player.active_dialog_layer().expect("correct feedback");
+    let continue_button = dialog
+        .objects
+        .iter()
+        .find(|object| matches!(object.kind, coursecraft_course::ObjectKind::Button { .. }))
+        .expect("feedback Continue button");
+    let finish_click = Input::Click { object: finish };
+    assert!(player.handle(&finish_click).is_empty());
+    player.handle(&Input::Click {
+        object: continue_button.id.clone(),
+    });
+    assert!(!player.dialog_layer_open());
+
+    let effects = player.handle(&finish_click);
     assert!(
         effects
             .iter()
