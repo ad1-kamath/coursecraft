@@ -266,3 +266,75 @@ desktop player and Preview ignore.
 - Answer rows get built-in looks for hover, keyboard focus, pressed, selected and locked, drawn from the theme, with a clear selected look that does not
   rely on colour alone, for every question type with rows. No new trigger semantics. Touch has no sticky hover. Reduced motion respected.
 - Not in this step: author-defined custom looks for each answer state. Say so in `feature-parity.md`.
+
+## Player controls and slide content hidden behind a video (owner, 2026-12-17): steps s16a and s16b (bugs)
+Found by the owner in a published video course: on a full-slide video, the speed list and the volume control open behind the video.
+Cause, confirmed in the code: the published web player draws a video as an HTML `<video>` element (z-index 10) and a web object as an `<iframe>`, both above
+the canvas that holds the player's own controls and the slide. `docs/spec/triggers.md` lists it as a "known M4 limitation". The desktop player and Preview
+paint video inside the canvas and should be right; tests confirm it. The limitation goes away in the spec and both steps update it first.
+
+Design: whatever the canvas draws above a video or web object must be visible and clickable. Each frame the player knows the rects drawn above each element, and
+cuts them out of that element (CSS `clip-path` with the even-odd rule, which also lets clicks through to the canvas). Update the style only when the rects change.
+No flicker while a popup fades in or out. Works with letterboxing, zoom, browser zoom, device pixel ratio, full screen, phones (touch), rotated or
+cropped videos, video controls in the DOM, posters and the embed thumbnail, and several videos or web objects at once. If a browser cannot cut out
+(feature check), hide the element while it would cover something.
+
+### s16a. Everything the player itself draws stays on top
+- Audit every overlay of `PlayerFrame` and cover each with a test: control strip (also when it auto-hides over the slide in full screen), speed list, volume
+  slider and its collapsed form on narrow players, caption style menu, captions, seek bar and its hover label, every tooltip, menu drawer with its
+  scrim, side panel tabs (transcript, glossary, resources), start gate, resume prompt, end card, LMS and review notices, the new `answerRequired`
+  notice (s15a), lightbox, zoomed picture, video window and their close buttons, focus rings and the keyboard help.
+- `PlayerFrame` already collects `covered` rects for presses: use one shared list, so a future overlay can't be forgotten: a press-blocking overlay is
+  automatically also a cut-out. Tooltips and labels outside `covered` are added too. Full-frame overlays (gate, drawer scrim, end card) hide the element fully.
+- Presses on a popup over a video reach the popup and never play or pause the video.
+
+### s16b. Slide content above a video shows above it
+- Objects, shown layers, markers and their cards, question rows, drag items and captions that are in front of a video or web object in the slide's draw order
+  appear in front of it in the published web player too, as they do in Preview. Objects behind it stay behind. Their drawn bounds (with rotation and
+  effects) are cut out, and the canvas paints the current still of the video under them (one captured frame, refreshed at a low rate only while something covers a
+  playing video; the poster if the browser refuses to read the frame, never an error), so a semi-transparent or round object doesn't show a hole.
+  Web objects can't be read: use their thumbnail or the theme background.
+- Dialog layers (and the new feedback cards of s15d) dim and cover the video completely: the element is hidden, the canvas shows the still, the dimming and
+  the card. The video pauses or keeps playing exactly as the spec says today; only the drawing changes.
+- Hit-testing follows what is seen: an object above a video gets its click and hover.
+- Keep it cheap: no capture when nothing overlaps, at most one small capture per covered video, nothing allocated per frame when nothing changes.
+
+## Documented limitations the owner wants fixed now (2026-12-17): steps s17a to s17e
+Each step updates the spec first and removes the limitation from the docs where it is listed (`docs/spec/triggers.md`, `docs/roadmap.md`, module docs). They run after s16a and s16b.
+
+### s17a. Motion paths that start by themselves start on time (bug, reproduced)
+A motion path with `start_ms` on a slide without a seek bar doesn't move until something else wakes the player. Reproduced on `ab09a82c`: 60 s slide, path at 2000 ms,
+`show_seekbar = false`: `next_wake_ms()` returns `Some(60000)`, so the host sleeps to the end of the slide and the object jumps there. With a seek bar it wakes every 100 ms, so
+the start can be up to 100 ms late. `clock_next_wake` in `crates/logic/src/lib.rs` never looks at `obj.motion_paths`. Wake exactly at the start, then return 0 while it
+runs, on the base slide, layers, masters and groups. Tests: wake at t=0 is 2000 with and without other timed objects; drive a player only by its own wake times and check that the object moves
+smoothly from 2000 ms to the end; reduced motion; a layer's clock; playback speed. Check that no other timed feature is missed in the same function, and test each one.
+
+### s17b. Web objects follow rotation and flips when published
+The published web player places a web object's `<iframe>` (and its video card, thumbnail and PDF link) as an upright box. Apply the object's rotation and flips with a CSS transform around its centre,
+also inside rotated groups, with entrance, exit, emphasis and motion path samples, lightbox, zoom and letterboxing. Clicks inside the page keep working (the browser maps them). The s16 cut-outs must be
+worked out in the element's own rotated space. Do the same for `<video>` if it has the same gap. Pure, natively tested function for the transform string; no change for unrotated objects.
+
+### s17c. Pictures from SVG files keep their own fonts
+SVG text is drawn in Inter whatever font the file names (`crates/media/src/svg.rs`, `bundled_fonts`). Use, in order: fonts embedded in the SVG as data URIs, the course's embedded fonts, the author's installed fonts
+(through the existing system font code), then Inter. No look-alike fonts (owner's rule): a missing font is reported like missing text fonts are today. Publishing must make the learner see the same picture: the used
+installed fonts are embedded under the existing rules and limits, licensing checks included. Never read files or URLs named in the SVG. The raster cache key includes the fonts. Hostile
+font data never panics. Unchanged SVGs without text stay byte-identical in goldens.
+
+### s17d. Lottie animations: exact masks and embedded pictures
+`crates/render/src/lottie.rs`: layer masks clip to the mask path's bounding box, and `draw_image` draws nothing. Clip to the real mask shape (add, subtract, intersect, inverted, opacity and animated paths as far as velato exposes
+them; track mattes too if they are exposed), and draw embedded (data URI) raster pictures with the existing decode limits. Pictures by file name or URL are still refused and noted in a warning. Same result in canvas, preview, player, offscreen and wasm.
+Keep the frame time for a typical file within 20% of today (measure before and after). If velato doesn't expose something, say which in the report instead of approximating silently.
+
+### s17e. Run JavaScript works in the desktop player
+Today the desktop player only logs "JavaScript runs in the published course". Run the code with a pure Rust engine (`boa_engine`, MIT or Unlicense; check the licence of everything it brings, and the size it adds), native player only: never in
+the wasm builds or the layers below. Same `CourseCraft.getVar`, `setVar` and `jump` contract, limits and error handling as the web player (spec, "Run JavaScript"). No file, network, process or module access. Limit the run time, loop count, recursion and memory, so
+endless code can't freeze or crash the player. `window`, `document` and other browser objects don't exist there: such code fails with a logged message and the learner carries on; the spec and the
+action's help text say so. Share the contract's tests between both hosts where possible. The editor preview keeps its present behaviour.
+
+## The chosen player speed stays on every slide (owner, 2026-12-17): step s16c (bug, confirmed)
+At 2x, the next slide's video or audio plays at 1x while the player shows 2x. Cause: `WebBackend::new_track` (`crates/playback/src/lib.rs`) sets `playbackRate` and then calls `element.load()` for streamed files, and the browser's media load algorithm
+resets `playbackRate` to `defaultPlaybackRate` (1). Confirmed in a browser; since M90 (0.12.0).
+
+## Five player bugs from the player review (owner approved all five, 2026-12-17): steps s16d and s16e
+All reproduced with a probe test. s16d: a stale end signal finishes the next slide's video or exits the course; a lightbox with a same-named video loses the base video's place.
+s16e: a missing desktop video with cue points never ends and the learner is stuck; Retry plays the trimmed-off start; the old video's sound goes on under a Lottie with the same name.
