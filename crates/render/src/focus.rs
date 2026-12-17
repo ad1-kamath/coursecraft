@@ -3230,6 +3230,16 @@ impl FocusManager {
             _ => None,
         };
         if let Some(item) = focused_item {
+            // If the fallback card covers the dot, keep the marker's keyboard focus visible.
+            if let Some(card) = item.marker_card_rect()
+                && crate::paint::marker_dot_bounds(item)
+                    .is_some_and(|dot| card.intersect(dot).is_positive())
+            {
+                let rect = transform.to_screen_rect(card);
+                draw_ring(&painter, rect, accent, contrast, transform.scale());
+                self.last_ring = Some(rect);
+                return;
+            }
             let corners = crate::compose::item_content_corners(item)
                 .map(|point| transform.to_screen_pos(point));
             draw_ring_corners(&painter, corners, accent, contrast, transform.scale());

@@ -451,10 +451,20 @@ fn scale_object(o: &mut Object, m: Map) {
             scale_text_style(style, m);
         }
         ObjectKind::Marker {
-            runs, paragraphs, ..
+            runs,
+            paragraphs,
+            label_width,
+            ..
         } => {
             scale_runs(runs, m);
             scale_paragraphs(paragraphs, m);
+            if let Some(width) = label_width {
+                *width = coursecraft_course::safe_clamp(
+                    m.len(*width),
+                    coursecraft_course::MIN_MARKER_LABEL_WIDTH,
+                    coursecraft_course::MAX_MARKER_LABEL_WIDTH,
+                );
+            }
         }
         ObjectKind::Icon {
             outline,

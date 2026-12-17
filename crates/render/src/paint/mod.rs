@@ -9,11 +9,12 @@ mod shapes;
 mod three_d;
 
 pub(crate) use charts_tables::{cell_text_rect, fraction_rect, table_owner_grid};
-pub(crate) use controls::slider_thumb_radius;
+pub use controls::{MarkerCardLayout, fill_marker_card_rects, layout_marker_card};
 pub use controls::{
     dial_point, progress_bar_fill_rect, progress_ring_point, slider_fill_rect,
     slider_handle_radius, slider_thumb_center, slider_track_rect, value_fraction,
 };
+pub(crate) use controls::{marker_dot_bounds, slider_thumb_radius};
 pub(crate) use picture_fx::{MAX_OUTLINE_EDGES, edge_key, pos_key};
 #[cfg(test)]
 pub(crate) use shapes::shape_mesh_cache_limit;
@@ -33,8 +34,8 @@ use crate::shape_geometry::shape_text_rect;
 
 use charts_tables::{draw_draw_card, draw_image_placeholder, draw_web_placeholder, paint_table};
 use controls::{
-    paint_answer_visual, paint_drag_mark, paint_input_visual, paint_marker, paint_progress_meter,
-    paint_review_mark, paint_review_outline, paint_scroll_panel, paint_timer,
+    paint_answer_visual, paint_drag_mark, paint_input_visual, paint_marker_card, paint_marker_dot,
+    paint_progress_meter, paint_review_mark, paint_review_outline, paint_scroll_panel, paint_timer,
 };
 use effects::{
     active_max_effect_layers, effect_copies, expand_clamped, paint_shape_effect,
@@ -513,6 +514,7 @@ pub fn paint_items(
                 theme_accent_color,
                 offset,
             );
+            paint_marker_card(&slide_painter, t, &items[i], theme_text_color, offset);
             i += 1;
             continue;
         };
@@ -544,6 +546,10 @@ pub fn paint_items(
             offset,
         ) {
             used_fade_cache = true;
+        }
+        // Cards follow the transformed dots, outside the group's mesh or fade layer.
+        for item in run {
+            paint_marker_card(&slide_painter, t, item, theme_text_color, offset);
         }
         i = end;
     }
@@ -2502,32 +2508,21 @@ fn paint_single_item(
             );
         }
         Visual::Marker {
-            title,
-            body,
-            paragraphs,
-            icon,
-            color,
-            open,
-            pulse,
-            dot_scale,
+            icon, color, pulse, ..
         } => {
-            paint_marker(
+            paint_marker_dot(
                 &item_painter,
                 screen_rect,
                 scale,
-                title,
-                body,
-                paragraphs,
                 *icon,
                 *color,
-                *open,
                 *pulse,
                 item.dimmed,
                 op,
-                theme_text_color,
-                slide_rect,
-                *dot_scale,
             );
+            if let Some(marker) = marker.take() {
+                transform_painted_shapes(&item_painter, marker, &post);
+            }
         }
         Visual::ScrollPanel {
             content_height,

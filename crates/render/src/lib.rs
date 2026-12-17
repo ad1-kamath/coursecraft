@@ -238,9 +238,10 @@ pub use offscreen::{
     render_slide_rgba, render_ui,
 };
 pub use paint::{
-    DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, clear_shape_mesh_cache,
-    dial_point, paint, paint_hotspot_shape, paint_outline, paint_shape, set_shape_mesh_cache_limit,
-    slider_fill_rect, slider_handle_radius, slider_thumb_center, slider_track_rect, value_fraction,
+    DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, MarkerCardLayout,
+    clear_shape_mesh_cache, dial_point, fill_marker_card_rects, layout_marker_card, paint,
+    paint_hotspot_shape, paint_outline, paint_shape, set_shape_mesh_cache_limit, slider_fill_rect,
+    slider_handle_radius, slider_thumb_center, slider_track_rect, value_fraction,
 };
 pub use path_geometry::{
     CONNECTOR_MIN_LEAD, PathMeshSpec, arc_points, connector_site, connector_site_direction,

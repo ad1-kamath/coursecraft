@@ -10,6 +10,7 @@ use coursecraft_course::Size;
 pub struct SlideTransform {
     scale: f32,
     slide_rect: egui::Rect,
+    slide_size: egui::Vec2,
 }
 
 impl SlideTransform {
@@ -55,13 +56,30 @@ impl SlideTransform {
             egui::vec2(scaled_w, scaled_h),
         );
 
-        Some(Self { scale, slide_rect })
+        Some(Self {
+            scale,
+            slide_rect,
+            slide_size: egui::vec2(slide_w, slide_h),
+        })
     }
 
     /// Construct a transform from an explicit scale and slide rect (used by offscreen group layers).
     #[must_use]
-    pub(crate) const fn from_parts(scale: f32, slide_rect: egui::Rect) -> Self {
-        Self { scale, slide_rect }
+    pub(crate) const fn from_parts(
+        scale: f32,
+        slide_rect: egui::Rect,
+        slide_size: egui::Vec2,
+    ) -> Self {
+        Self {
+            scale,
+            slide_rect,
+            slide_size,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn slide_size(&self) -> egui::Vec2 {
+        self.slide_size
     }
 
     /// The uniform scale factor from slide coordinates to screen coordinates.

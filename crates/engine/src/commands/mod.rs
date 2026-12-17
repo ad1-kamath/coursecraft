@@ -1426,7 +1426,7 @@ static REGISTRY: &[Command] = &[
         label: "Set marker",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "patch": {title?, body?, runs?, paragraphs?, icon?, color?}}"#,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "patch": {title?, body?, runs?, paragraphs?, icon?, color?, label_width?: number|null, label_side?: string|null}}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

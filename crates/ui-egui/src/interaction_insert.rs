@@ -57,6 +57,8 @@ pub fn insert_marker(editor: &mut Editor) -> Option<String> {
             paragraphs: Vec::new(),
             icon: MarkerIcon::Info,
             color: None,
+            label_width: None,
+            label_side: None,
         },
     )
 }

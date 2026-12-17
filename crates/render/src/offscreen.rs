@@ -1067,13 +1067,17 @@ pub(crate) fn render_group_to_rgba(
         ((t.slide_rect().min - bounds.min) * zoom).to_pos2(),
         t.slide_rect().size() * zoom,
     );
-    let off_t = SlideTransform::from_parts(t.scale() * zoom, off_slide_rect);
+    let off_t = SlideTransform::from_parts(t.scale() * zoom, off_slide_rect, t.slide_size());
     let font_defs = crate::font::active_font_defs(outer_ctx);
     let local_items: Vec<crate::compose::DrawItem> = items
         .iter()
         .map(|it| {
             let mut c = it.clone();
             c.group_anim = None;
+            // The outer painter draws the card upright after compositing the group.
+            if let crate::compose::Visual::Marker { open, .. } = &mut c.visual {
+                *open = false;
+            }
             c
         })
         .collect();

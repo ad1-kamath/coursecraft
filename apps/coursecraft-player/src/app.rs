@@ -1417,7 +1417,7 @@ impl eframe::App for PlayerApp {
 
 impl Playing {
     #[cfg(target_arch = "wasm32")]
-    fn sync_a11y(&mut self, post_paint_dispatched: bool) {
+    fn sync_a11y(&mut self, ctx: &egui::Context, post_paint_dispatched: bool) {
         let Some(layer) = self.a11y.as_mut() else {
             return;
         };
@@ -1438,7 +1438,12 @@ impl Playing {
                 show_nav,
                 show_menu,
             );
-            let recomposed = coursecraft_render::compose(&self.player);
+            let mut recomposed = coursecraft_render::compose(&self.player);
+            coursecraft_render::fill_marker_card_rects(
+                ctx,
+                &mut recomposed,
+                self.player.course().slide_size,
+            );
             layer.after_frame(
                 &self.player,
                 &self.frame,
@@ -1761,7 +1766,7 @@ impl Playing {
         }
 
         #[cfg(target_arch = "wasm32")]
-        playing.sync_a11y(post_paint_dispatched);
+        playing.sync_a11y(ui.ctx(), post_paint_dispatched);
 
         // Poll media ends, pending async media fetches, and update video element layout
         post_paint_dispatched |= playing.poll_media(Some(ui.ctx()));

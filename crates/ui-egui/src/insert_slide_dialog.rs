@@ -560,6 +560,8 @@ fn append_interaction_steps(
                 paragraphs: Vec::new(),
                 icon: coursecraft_course::MarkerIcon::Info,
                 color: None,
+                label_width: None,
+                label_side: None,
             }) {
                 steps.push((
                     "object.add".to_owned(),

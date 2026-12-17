@@ -1378,7 +1378,17 @@ fn check_marker_object(
     runs: &[crate::TextRun],
     paragraphs: &[crate::Paragraph],
     color: Option<&crate::Color>,
+    label_width: Option<f32>,
 ) {
+    if let Some(width) = label_width
+        && (!width.is_finite()
+            || !(crate::MIN_MARKER_LABEL_WIDTH..=crate::MAX_MARKER_LABEL_WIDTH).contains(&width))
+    {
+        cx.err_at(
+            "kind/label_width",
+            "marker label width must be 80–800 slide pixels",
+        );
+    }
     if let Some(color) = color
         && !color.is_valid()
     {
@@ -1990,8 +2000,17 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             runs,
             paragraphs,
             color,
+            label_width,
             ..
-        } => check_marker_object(course, cx, body, runs, paragraphs, color.as_ref()),
+        } => check_marker_object(
+            course,
+            cx,
+            body,
+            runs,
+            paragraphs,
+            color.as_ref(),
+            *label_width,
+        ),
         ObjectKind::ScrollPanel { content_height, .. } => {
             check_scroll_panel_object(cx, *content_height, o.frame.h)
         }

@@ -2095,6 +2095,23 @@ fn is_default_marker_icon(icon: &MarkerIcon) -> bool {
     *icon == MarkerIcon::Info
 }
 
+/// Preferred placement of a marker label relative to its dot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkerLabelSide {
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+}
+
+pub const MIN_MARKER_LABEL_WIDTH: f32 = 80.0;
+pub const MAX_MARKER_LABEL_WIDTH: f32 = 800.0;
+
 /// Whether a scrolling panel draws its scrollbar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2797,6 +2814,12 @@ pub enum ObjectKind {
         /// Dot colour; the theme accent when omitted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         color: Option<Color>,
+        /// Card width in slide pixels; fitted to the text when omitted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label_width: Option<f32>,
+        /// Preferred card placement; automatic when omitted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label_side: Option<MarkerLabelSide>,
     },
     /// A frame whose child objects scroll inside it.
     ScrollPanel {

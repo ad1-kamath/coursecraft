@@ -7806,6 +7806,126 @@ fn m97_t2_object_set_input_sets_clamps_clears_and_undoes_handle_size() {
 }
 
 #[test]
+fn m100_53_set_marker_width_side_null_multi_and_undo() {
+    let mut session = Session::blank("Markers");
+    let slide = "slide1";
+    let mut add_marker = || {
+        ok(
+            &mut session,
+            "object.add",
+            json!({
+                "slide": slide,
+                "kind": { "type": "marker" },
+                "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 },
+            }),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let first = add_marker();
+    let second = add_marker();
+    let read = |session: &Session, id: &str| {
+        let kind = &session
+            .course
+            .slide(slide)
+            .unwrap()
+            .object(id)
+            .unwrap()
+            .0
+            .kind;
+        let ObjectKind::Marker {
+            label_width,
+            label_side,
+            ..
+        } = kind
+        else {
+            panic!("expected marker");
+        };
+        (*label_width, *label_side)
+    };
+    use coursecraft_course::MarkerLabelSide::{Left, TopRight};
+
+    let depth = session.undo_len();
+    ok(
+        &mut session,
+        "object.set_marker",
+        json!({
+            "slide": slide, "object": first, "patch": {"label_width": 140.0, "label_side": "left"}
+        }),
+    );
+    assert_eq!(session.undo_len(), depth + 1);
+    assert_eq!(read(&session, &first), (Some(140.0), Some(Left)));
+    assert_eq!(read(&session, &second), (None, None));
+    ok(
+        &mut session,
+        "object.set_marker",
+        json!({
+            "slide": slide, "object": first, "patch": {"label_width": null, "label_side": null}
+        }),
+    );
+    assert_eq!(read(&session, &first), (None, None));
+    ok(&mut session, "edit.undo", json!({}));
+    assert_eq!(read(&session, &first), (Some(140.0), Some(Left)));
+
+    let depth = session.undo_len();
+    ok(
+        &mut session,
+        "object.set_marker",
+        json!({
+            "slide": slide, "objects": [first, second],
+            "patch": {"label_width": 270.0, "label_side": "top_right"}
+        }),
+    );
+    assert_eq!(session.undo_len(), depth + 1);
+    for id in [&first, &second] {
+        assert_eq!(read(&session, id), (Some(270.0), Some(TopRight)));
+    }
+    ok(
+        &mut session,
+        "object.set_marker",
+        json!({
+            "slide": slide, "objects": [first, second], "patch": {"label_width": null, "label_side": null}
+        }),
+    );
+    assert_eq!(session.undo_len(), depth + 2);
+    for id in [&first, &second] {
+        assert_eq!(read(&session, id), (None, None));
+    }
+    ok(&mut session, "edit.undo", json!({}));
+    for id in [&first, &second] {
+        assert_eq!(read(&session, id), (Some(270.0), Some(TopRight)));
+    }
+
+    for patch in [
+        json!({"label_width": 79.999999}),
+        json!({"label_width": 800.000001}),
+        json!({"label_width": -10.0}),
+        json!({"label_width": 1e300}),
+        json!({"label_width": "NaN"}),
+        json!({"label_width": "Infinity"}),
+        json!({"label_width": []}),
+        json!({"label_width": 300, "label_side": "auto"}),
+        json!({"label_side": 5}),
+    ] {
+        let result = session.execute(
+            "object.set_marker",
+            &json!({
+                "slide": slide, "objects": [first, second], "patch": patch
+            }),
+        );
+        assert!(result.is_err(), "{patch}");
+        assert_eq!(session.undo_len(), depth + 1);
+        for id in [&first, &second] {
+            assert_eq!(read(&session, id), (Some(270.0), Some(TopRight)));
+        }
+    }
+    ok(&mut session, "edit.undo", json!({}));
+    assert_eq!(read(&session, &first), (Some(140.0), Some(Left)));
+    assert_eq!(read(&session, &second), (None, None));
+}
+
+#[test]
 fn marker_and_panel_commands_undo_and_deleting_a_panel_releases_children() {
     let mut s = Session::blank("Interactions");
     let slide = ok(&mut s, "slide.add", json!({ "title": "Interactions" }))["id"]
@@ -10055,6 +10175,8 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
             paragraphs: paragraphs.clone(),
             icon: coursecraft_course::MarkerIcon::Info,
             color: None,
+            label_width: None,
+            label_side: None,
         },
         frame: coursecraft_course::Rect {
             x: 10.0,
@@ -14282,10 +14404,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 37_337, "registry golden table byte length");
+    assert_eq!(table.len(), 37_390, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        2_543_106_390_306_852_215,
+        16_004_752_269_326_421_320,
         "registry golden table FNV-1a hash"
     );
 }

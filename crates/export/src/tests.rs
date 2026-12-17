@@ -988,6 +988,8 @@ fn m53_b34_pages_extracts_rich_text_runs_and_marker_text() {
         paragraphs: Vec::new(),
         icon: coursecraft_course::MarkerIcon::Info,
         color: None,
+        label_width: None,
+        label_side: None,
     };
 
     slide.objects.push(text_obj);

@@ -295,9 +295,10 @@ Validation rejects a target id that is not on the slide, and a `drag` spec on a 
 A `marker` is a round dot in `color` (the theme accent when omitted) carrying a small icon. Its `title` and `body` use the same rich-text model as a text box: `body`, optional `runs` and optional `paragraphs`. `icon` is `info` (default), `plus`, `question`, `star` or `pin`, and is omitted from JSON when `info`. `color` is `#RRGGBB`/`#RRGGBBAA` and omitted when the theme accent is used.
 
 - Clicking or focusing the dot opens a label card beside it; clicking it again, pressing Escape, or clicking elsewhere closes it. Only one marker on a slide is open at a time. See [triggers.md](triggers.md#markers).
-- The card draws above other objects, grows from its text and is at most 360 slide pixels wide. It is placed on whichever side of the dot fits inside the slide.
+- Optional `label_width` sets the card width in slide pixels (80–800), capped by the slide width. Text wraps within the card. When omitted, the width fits the text up to 360 px at the default dot size.
+- Optional `label_side` prefers `top_left`, `top`, `top_right`, `right`, `bottom_right`, `bottom`, `bottom_left`, or `left`. Omit it for automatic placement.
 - On the authoring canvas the selected marker shows its card. The card is authoring-only there; the player shows it while open.
-- `object.set_marker {"slide", "object"|"objects", "patch": {title?, body?, runs?, paragraphs?, icon?, color?}}` edits it in one undo step. `color: null` returns to the theme accent. Supplying `body` without `runs` clears the runs.
+- `object.set_marker {"slide", "object"|"objects", "patch": {title?, body?, runs?, paragraphs?, icon?, color?, label_width?, label_side?}}` edits it in one undo step. Set `color` to `null` to use the theme accent. Set `label_width` or `label_side` to `null` for automatic sizing or placement. Supplying `body` without `runs` clears the runs.
 - `marker_opened` and `marker_closed` events can drive triggers. XLIFF and find/replace cover the title and body.
 
 ### Scrolling panels

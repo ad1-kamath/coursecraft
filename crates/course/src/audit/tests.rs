@@ -2456,6 +2456,8 @@ fn m91_t3_contrast_check_button_fill_style_hide_base_layer_and_marker_runs() {
             paragraphs: Vec::new(),
             icon: crate::MarkerIcon::Info,
             color: None,
+            label_width: None,
+            label_side: None,
         },
         (500.0, 20.0, 32.0, 32.0),
     );

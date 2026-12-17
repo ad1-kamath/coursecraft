@@ -4816,6 +4816,64 @@ fn input_string_locations_resolve_for_find_and_translate() {
 }
 
 #[test]
+fn m100_53_marker_label_width_and_side_validation() {
+    use crate::{MarkerLabelSide, ObjectKind};
+
+    let mut course = Course::from_json(HELLO).unwrap();
+    let marker: ObjectKind = serde_json::from_value(serde_json::json!({"type": "marker"})).unwrap();
+    assert_eq!(
+        serde_json::to_value(&marker).unwrap(),
+        serde_json::json!({"type": "marker"})
+    );
+    for (side, name) in [
+        (MarkerLabelSide::TopLeft, "top_left"),
+        (MarkerLabelSide::Top, "top"),
+        (MarkerLabelSide::TopRight, "top_right"),
+        (MarkerLabelSide::Right, "right"),
+        (MarkerLabelSide::BottomRight, "bottom_right"),
+        (MarkerLabelSide::Bottom, "bottom"),
+        (MarkerLabelSide::BottomLeft, "bottom_left"),
+        (MarkerLabelSide::Left, "left"),
+    ] {
+        let kind: ObjectKind = serde_json::from_value(serde_json::json!({
+            "type": "marker", "label_width": 80.0, "label_side": name
+        }))
+        .unwrap();
+        assert!(
+            matches!(&kind, ObjectKind::Marker { label_side: Some(value), .. } if *value == side)
+        );
+        assert_eq!(serde_json::to_value(kind).unwrap()["label_side"], name);
+    }
+
+    for width in [
+        80.0,
+        120.5,
+        800.0,
+        79.9,
+        800.1,
+        -10.0,
+        f32::NAN,
+        f32::INFINITY,
+    ] {
+        let mut kind = marker.clone();
+        let ObjectKind::Marker { label_width, .. } = &mut kind else {
+            panic!("expected marker");
+        };
+        *label_width = Some(width);
+        course.scenes[0].slides[0].objects[0].kind = kind;
+        assert_eq!(
+            course
+                .validate()
+                .iter()
+                .any(|issue| issue.severity == Severity::Error
+                    && issue.path.ends_with("/kind/label_width")),
+            !(80.0..=800.0).contains(&width),
+            "{width}"
+        );
+    }
+}
+
+#[test]
 fn marker_and_scroll_panel_defaults_round_trip() {
     let marker: crate::ObjectKind =
         serde_json::from_str(r#"{"type":"marker"}"#).expect("a marker with defaults parses");
@@ -8744,6 +8802,8 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 paragraphs: Vec::new(),
                 icon: crate::MarkerIcon::Info,
                 color: None,
+                label_width: None,
+                label_side: None,
             },
         ),
         (

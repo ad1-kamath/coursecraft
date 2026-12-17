@@ -209,8 +209,8 @@ fn hover_held_object(
 /// Find the topmost hit target under `slide_pos` in slide coordinates.
 ///
 /// Returns `None` if `slide_pos` contains non-finite numbers, or if no item
-/// with a non-[`Hit::None`] target contains the point. A text link wins over
-/// the object that carries it.
+/// contains the point. A text link wins over the object that carries it.
+/// An open marker card shields the objects behind it with `Some(Hit::None)`.
 #[must_use]
 pub fn hit_test(items: &[DrawItem], slide_pos: Pos2) -> Option<Hit> {
     if !slide_pos.x.is_finite() || !slide_pos.y.is_finite() {
@@ -222,6 +222,12 @@ pub fn hit_test(items: &[DrawItem], slide_pos: Pos2) -> Option<Hit> {
         }
         if matches!(item.visual, Visual::DialogScrim { .. }) && item.opacity > 0.0 {
             return None;
+        }
+        if let Some(card) = item.marker_card_rect()
+            && card.contains(slide_pos)
+            && !crate::paint::marker_dot_bounds(item).is_some_and(|dot| dot.contains(slide_pos))
+        {
+            return Some(Hit::None);
         }
         if let Some(link) = crate::compose::item_link_at(item, slide_pos)
             && let Hit::Object(object) = &item.hit
@@ -1938,6 +1944,7 @@ impl SlideView {
             }
         }
         crate::text_layout::fill_item_links(ui.ctx(), &mut items);
+        crate::fill_marker_card_rects(ui.ctx(), &mut items, slide_size);
 
         let mut prune_inputs = Vec::new();
         self.pointer
@@ -2103,6 +2110,7 @@ impl SlideView {
                 }
             }
             crate::text_layout::fill_item_links(ui.ctx(), &mut items);
+            crate::fill_marker_card_rects(ui.ctx(), &mut items, slide_size);
         }
         // Drop the blends of objects that were not composed this frame, and keep painting
         // while any blend is running: egui only repaints on input otherwise.

@@ -3326,6 +3326,8 @@ pub(super) fn object_set_marker(s: &mut Session, p: &Json) -> Result<Json> {
                 paragraphs,
                 icon,
                 color,
+                label_width,
+                label_side,
             } = &mut next
             else {
                 if single {
@@ -3363,6 +3365,25 @@ pub(super) fn object_set_marker(s: &mut Session, p: &Json) -> Result<Json> {
             if let Some(value) = parse("icon")? {
                 *icon = serde_json::from_value(value)
                     .map_err(|e| bad(C, format!("patch.icon: {e}")))?;
+            }
+            if let Some(value) = parse("label_width")? {
+                *label_width = if value.is_null() {
+                    None
+                } else {
+                    let range = f64::from(coursecraft_course::MIN_MARKER_LABEL_WIDTH)
+                        ..=f64::from(coursecraft_course::MAX_MARKER_LABEL_WIDTH);
+                    let width = value
+                        .as_f64()
+                        .filter(|width| range.contains(width))
+                        .ok_or_else(|| {
+                            bad(C, "patch.label_width must be 80–800 slide pixels or null")
+                        })?;
+                    Some(width as f32)
+                };
+            }
+            if let Some(value) = parse("label_side")? {
+                *label_side = serde_json::from_value(value)
+                    .map_err(|e| bad(C, format!("patch.label_side: {e}")))?;
             }
             if let Some(value) = parse("color")? {
                 *color = match value {

@@ -11509,6 +11509,210 @@ fn scrollbar_copy_sits_below_a_layer_and_draws_once() {
     assert!(bars[0] > child, "the scrollbar covers the panel's children");
 }
 
+fn open_marker_item(course: &Course) -> DrawItem {
+    let mut player = Player::new(course).unwrap();
+    player.handle(&Input::Start);
+    player.handle(&Input::MarkerToggled {
+        object: "m1".into(),
+    });
+    compose(&player)
+        .into_iter()
+        .find(|item| matches!(item.visual, Visual::Marker { open: true, .. }))
+        .unwrap()
+}
+
+#[test]
+fn m100_53_marker_width_wraps_and_clamps_to_slide() {
+    let mut item = open_marker_item(&panel_layer_course());
+    let ctx = text_layout_context();
+    let size = vec2(1280.0, 720.0);
+    let layout = |item: &DrawItem, size| {
+        crate::layout_marker_card(&ctx, item, size, egui::Vec2::ZERO)
+            .unwrap()
+            .card_rect
+    };
+    let auto = layout(&item, size);
+    assert_eq!(auto.min, pos2(648.0, 400.0));
+    assert!(auto.width() < 80.0, "short title fits its content");
+    if let Visual::Marker {
+        title, label_width, ..
+    } = &mut item.visual
+    {
+        *title = "A marker with a long title that wraps over several lines".to_owned();
+        *label_width = Some(80.0);
+    }
+    let narrow = layout(&item, size);
+    if let Visual::Marker { label_width, .. } = &mut item.visual {
+        *label_width = Some(800.0);
+    }
+    let wide = layout(&item, size);
+    assert_eq!(narrow.width(), 80.0);
+    assert_eq!(wide.width(), 800.0);
+    assert!(narrow.height() > wide.height());
+    item.rect = Rect::from_min_size(pos2(24.0, 100.0), vec2(36.0, 36.0));
+    assert_eq!(layout(&item, vec2(64.0, 720.0)).width(), 64.0);
+}
+
+#[test]
+fn m100_53_marker_side_fallback_order_and_clamp() {
+    use coursecraft_course::MarkerLabelSide::{Right, TopRight};
+
+    let mut item = open_marker_item(&panel_layer_course());
+    let size = vec2(250.0, 200.0);
+    let slide = Rect::from_min_size(egui::Pos2::ZERO, size);
+    let ctx = text_layout_context();
+    let mut place = |dot: Rect, side| {
+        item.rect = dot;
+        if let Visual::Marker {
+            label_width,
+            label_side,
+            ..
+        } = &mut item.visual
+        {
+            *label_width = Some(100.0);
+            *label_side = Some(side);
+        }
+        let card = crate::layout_marker_card(&ctx, &item, size, egui::Vec2::ZERO)
+            .unwrap()
+            .card_rect;
+        assert!(slide.contains_rect(card));
+        card
+    };
+    let dot = Rect::from_min_size(pos2(104.0, 80.0), vec2(36.0, 36.0));
+    let chosen = place(dot, Right);
+    assert_eq!(chosen.min, pos2(148.0, 80.0));
+    let opposite = place(dot.translate(vec2(12.0, 0.0)), Right);
+    assert_eq!(opposite.right(), 108.0);
+
+    let centred = Rect::from_center_size(pos2(125.0, 100.0), vec2(40.0, 40.0));
+    let nearest = place(centred, Right);
+    assert_eq!(
+        nearest.top(),
+        128.0,
+        "Bottom wins the clockwise tie with Top"
+    );
+    assert!(!nearest.intersects(centred));
+    let high_left = Rect::from_min_size(pos2(10.0, 0.0), vec2(36.0, 36.0));
+    assert_eq!(place(high_left, TopRight).min, pos2(54.0, 0.0));
+
+    let clamped = place(slide, Right);
+    assert_eq!(clamped.min, pos2(150.0, 0.0));
+    assert!(clamped.intersects(slide));
+}
+
+#[test]
+fn m100_53_marker_access_rect_matches_paint_in_scroll_group_rotate_scale() {
+    let ctx = text_layout_context();
+    for case in ["normal", "rotated", "state-scaled", "grouped", "scrolled"] {
+        let mut course = panel_layer_course();
+        let marker = course.scenes[0].slides[0]
+            .objects
+            .iter_mut()
+            .find(|obj| obj.id == "m1")
+            .unwrap();
+        if let coursecraft_course::ObjectKind::Marker {
+            label_width,
+            label_side,
+            ..
+        } = &mut marker.kind
+        {
+            *label_width = Some(160.0);
+            *label_side = Some(coursecraft_course::MarkerLabelSide::Right);
+        }
+        if case == "scrolled" {
+            marker.panel = Some("panel".into());
+            marker.frame.x = 360.0;
+        }
+        let mut player = Player::new(&course).unwrap();
+        player.handle(&Input::Start);
+        if case == "scrolled" {
+            player.handle(&Input::PanelScrolled {
+                object: "panel".into(),
+                offset: 280.0,
+            });
+        }
+        player.handle(&Input::MarkerToggled {
+            object: "m1".into(),
+        });
+        let mut items = compose(&player);
+        let item = items
+            .iter_mut()
+            .find(|item| matches!(item.visual, Visual::Marker { open: true, .. }))
+            .unwrap();
+        match case {
+            "rotated" => {
+                item.rotation = 45.0;
+                item.flip_h = true;
+            }
+            "state-scaled" => {
+                item.rect = Rect::from_center_size(item.rect.center(), item.rect.size() * 1.5);
+                item.anim.scale = (1.5, 1.5);
+                item.anim.state_scale = 1.5;
+            }
+            "grouped" => {
+                item.group_anim = Some(std::sync::Arc::new(crate::compose::GroupAnim {
+                    id: "group".into(),
+                    frame: item.rect,
+                    sample: coursecraft_logic::ObjectSample {
+                        offset: (40.0, -12.0),
+                        opacity: 0.5,
+                        ..coursecraft_logic::ObjectSample::IDENTITY
+                    },
+                }));
+            }
+            _ => {}
+        }
+        let size = course.slide_size;
+        crate::fill_marker_card_rects(&ctx, &mut items, size);
+        let tree =
+            crate::build_access_tree(&player, &crate::PlayerFrame::new(), &items, false, false);
+        let node = tree
+            .nodes
+            .iter()
+            .find(|node| node.key == "marker-card:s1:m1")
+            .unwrap();
+        let anchor = match case {
+            "state-scaled" => pos2(658.0, 390.0),
+            "grouped" => pos2(688.0, 388.0),
+            "scrolled" => pos2(408.0, 120.0),
+            _ => pos2(648.0, 400.0),
+        };
+        assert_eq!(node.rect.min, anchor, "{case}");
+        assert_eq!(node.rect.width(), 160.0, "{case}");
+        assert_eq!(
+            crate::view::hit_test(&items, node.rect.center()),
+            Some(Hit::None),
+            "{case}"
+        );
+
+        let screen = Rect::from_min_size(pos2(9.0, 13.0), vec2(640.0, 360.0));
+        let transform = SlideTransform::fit(screen, size).unwrap();
+        let mut found = false;
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let painter = ui.painter();
+            crate::paint::paint_items(
+                painter,
+                &transform,
+                &items,
+                Default::default(),
+                None,
+                None,
+                None,
+                (0.0, 0.0),
+            );
+            let expected = transform.to_screen_rect(node.rect);
+            painter.for_each_shape(|clipped| {
+                if matches!(&clipped.shape, egui::Shape::Rect(shape) if shape.rect == expected) {
+                    assert!(clipped.clip_rect.contains_rect(expected), "{case}");
+                    found = true;
+                }
+            });
+        });
+        output.drop_without_applying_deltas();
+        assert!(found, "painted card bounds differ from access tree: {case}");
+    }
+}
+
 #[test]
 fn open_base_marker_stays_below_a_visible_layer() {
     let course = panel_layer_course();

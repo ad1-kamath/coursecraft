@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Autofit, ConnectorStyle, Course, DashStyle, FillStyle, HotspotObjectShape, LineEnd, Link,
-    MarkerIcon, MeterStyle, Object, ObjectKind, Orientation, Paragraph, PathPoint, PathStyle,
-    PictureFillMode, Question, QuestionKind, ScrollBar, ShapeKind, Slide, TextStyle, TimerFormat,
-    Timing, Value, clamp_panel_offset, format_timer_text, is_valid_link_url, shape_allows_text,
+    MarkerIcon, MarkerLabelSide, MeterStyle, Object, ObjectKind, Orientation, Paragraph, PathPoint,
+    PathStyle, PictureFillMode, Question, QuestionKind, ScrollBar, ShapeKind, Slide, TextStyle,
+    TimerFormat, Timing, Value, clamp_panel_offset, format_timer_text, is_valid_link_url,
+    shape_allows_text,
 };
 use coursecraft_logic::{MediaPlaybackState, Player};
 
@@ -572,6 +573,10 @@ pub enum Visual {
         pulse: bool,
         /// Card text and width scale, from the static dot frame (not the animated rect).
         dot_scale: f32,
+        label_width: Option<f32>,
+        label_side: Option<MarkerLabelSide>,
+        /// Upright card frame in slide coordinates, populated after text layout.
+        card_rect: Option<coursecraft_course::Rect>,
     },
     /// A scrolling panel frame; its children carry their own draw items.
     ScrollPanel {
@@ -753,6 +758,17 @@ pub struct DrawItem {
     pub anim: AnimLook,
     /// Active group-level animation shared by every item in an animating group.
     pub group_anim: Option<std::sync::Arc<GroupAnim>>,
+}
+
+impl DrawItem {
+    /// The measured marker card in slide coordinates, when visible.
+    #[must_use]
+    pub(crate) fn marker_card_rect(&self) -> Option<egui::Rect> {
+        match self.visual {
+            Visual::Marker { card_rect, .. } => card_rect.map(to_egui_rect),
+            _ => None,
+        }
+    }
 }
 
 /// Group-level animation sample shared by every [`DrawItem`] belonging to an
@@ -2883,6 +2899,8 @@ fn compose_object_opts(
             paragraphs,
             icon,
             color,
+            label_width,
+            label_side,
         } => {
             let marker_color = color
                 .as_ref()
@@ -2916,6 +2934,9 @@ fn compose_object_opts(
                 open: opts.marker_open,
                 pulse: opts.marker_pulse && !opts.marker_open,
                 dot_scale,
+                label_width: *label_width,
+                label_side: *label_side,
+                card_rect: None,
             }
         }
         ObjectKind::ScrollPanel {

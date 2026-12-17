@@ -780,7 +780,7 @@ pub fn build_access_tree(
             if let Some(node) = target_node(player, frame, items, slide, target) {
                 nodes.push(node);
             }
-            push_marker_card(player, slide, object, &mut nodes);
+            push_marker_card(player, slide, items, object, &mut nodes);
             push_link_nodes(
                 player,
                 slide,
@@ -1178,7 +1178,7 @@ fn push_layer_object_nodes(
             if let Some(node) = target_node(player, frame, items, slide, &target) {
                 nodes.push(node);
             }
-            push_marker_card(player, slide, object, nodes);
+            push_marker_card(player, slide, items, object, nodes);
             push_link_nodes(
                 player,
                 slide,
@@ -1243,7 +1243,7 @@ fn push_dialog_layer_nodes(
             if let Some(node) = target_node(player, frame, items, slide, target) {
                 nodes.push(node);
             }
-            push_marker_card(player, slide, object, nodes);
+            push_marker_card(player, slide, items, object, nodes);
             push_link_nodes(
                 player,
                 slide,
@@ -1374,7 +1374,7 @@ fn push_base_nodes(
         if let Some(node) = target_node(player, frame, items, slide, &target) {
             nodes.push(node);
         }
-        push_marker_card(player, slide, object, nodes);
+        push_marker_card(player, slide, items, object, nodes);
         push_link_nodes(
             player,
             slide,
@@ -2366,6 +2366,7 @@ fn marker_card_text(object: &Object) -> Option<String> {
 fn push_marker_card(
     player: &Player<'_>,
     slide: &Slide,
+    items: &[DrawItem],
     object: &Object,
     nodes: &mut Vec<AccessNode>,
 ) {
@@ -2375,6 +2376,11 @@ fn push_marker_card(
     let Some(text) = marker_card_text(object) else {
         return;
     };
+    let item = object_item(items, object);
+    if item.is_some_and(|item| crate::paint::marker_dot_bounds(item).is_none()) {
+        return;
+    }
+    let card_rect = item.and_then(DrawItem::marker_card_rect);
     let key = format!("marker-card:{}:{}", slide.id, object.id);
     if nodes.iter().any(|node| node.key == key) {
         return;
@@ -2396,7 +2402,7 @@ fn push_marker_card(
         disabled: false,
         current: false,
         target: None,
-        rect: object_rect(player, object),
+        rect: card_rect.unwrap_or_else(|| object_rect(player, object)),
         screen: false,
     });
 }

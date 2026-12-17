@@ -1,8 +1,6 @@
 //! Interactive controls, inputs, answers, review marks, timers, meters, markers, scroll panels, and question boxes.
 
-use coursecraft_course::{
-    Align, MarkerIcon, MeterStyle, Paragraph, ScrollBar, TimerFormat, VAlign,
-};
+use coursecraft_course::{Align, MarkerIcon, MeterStyle, ScrollBar, TimerFormat, VAlign};
 use egui::epaint::PathShape;
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Stroke, StrokeKind, pos2,
@@ -809,28 +807,21 @@ pub(super) fn paint_input_visual(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn paint_marker(
+pub(super) fn paint_marker_dot(
     painter: &Painter,
     screen_rect: Rect,
     scale: f32,
-    title: &str,
-    body: &[ResolvedTextRun],
-    paragraphs: &[Paragraph],
     icon: MarkerIcon,
     color: Color32,
-    open: bool,
     pulse: bool,
     dimmed: bool,
     opacity: f32,
-    theme_text_color: Color32,
-    slide_rect: Rect,
-    dot_scale: f32,
 ) {
     if !screen_rect.is_positive() {
         return;
     }
     let dot_color = apply_dim(color, dimmed, opacity);
-    let radius = (screen_rect.width().min(screen_rect.height()) * 0.5).max(1.0);
+    let radius = screen_rect.width().min(screen_rect.height()) * 0.5;
     let center = screen_rect.center();
     if pulse && crate::design::paint_quality(painter.ctx()).marker_pulse {
         let phase = (painter.ctx().input(|i| i.time) as f32 * 1.2).fract();
@@ -851,36 +842,25 @@ pub(super) fn paint_marker(
     }
     painter.circle_filled(center, radius, dot_color);
     paint_marker_icon(painter, center, radius, icon, scale);
+}
 
-    if !open {
-        return;
-    }
+const MARKER_CARD_PAD: f32 = 10.0;
 
-    let body: Vec<ResolvedTextRun> = body
-        .iter()
-        .map(|run| ResolvedTextRun {
-            color: apply_dim(run.color, dimmed, opacity),
-            highlight: run.highlight.map(|c| apply_dim(c, dimmed, opacity)),
-            underline_color: run.underline_color.map(|c| apply_dim(c, dimmed, opacity)),
-            ..run.clone()
-        })
-        .collect();
-    let body = body.as_slice();
+/// Marker card geometry measured in slide pixels.
+pub struct MarkerCardLayout {
+    pub card_rect: Rect,
+    text_width: f32,
+    title_height: f32,
+    body_height: f32,
+    separator: f32,
+}
 
-    let pad = (10.0 * scale).max(2.0);
-    let gap = (8.0 * scale).max(2.0);
-    // The card follows the dot: at the default 36 px dot the title is 16 px and
-    // the card is at most 360 px wide.
-    let max_width = (360.0 * dot_scale * scale)
-        .min(slide_rect.width())
-        .max(pad * 2.0 + 16.0);
-    let text_width = (max_width - pad * 2.0).max(1.0);
-    let title_color = apply_dim(theme_text_color, dimmed, opacity);
-    let title_run = ResolvedTextRun {
+fn marker_title_run(title: &str, dot_scale: f32, color: Color32) -> ResolvedTextRun {
+    ResolvedTextRun {
         weight: None,
         text: title.to_owned(),
         size: (16.0 * dot_scale).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE),
-        color: title_color,
+        color,
         bold: true,
         italic: false,
         underline: false,
@@ -894,12 +874,58 @@ pub(super) fn paint_marker(
         caps: coursecraft_course::TextCaps::None,
         underline_style: None,
         underline_color: None,
+    }
+}
+
+/// Measure and place an open marker card in slide coordinates.
+#[must_use]
+pub fn layout_marker_card(
+    ctx: &egui::Context,
+    item: &crate::compose::DrawItem,
+    slide_size: egui::Vec2,
+    offset: egui::Vec2,
+) -> Option<MarkerCardLayout> {
+    let Visual::Marker {
+        title,
+        body,
+        paragraphs,
+        open: true,
+        dot_scale,
+        label_width,
+        label_side,
+        ..
+    } = &item.visual
+    else {
+        return None;
     };
+    if !slide_size.x.is_finite()
+        || !slide_size.y.is_finite()
+        || slide_size.x <= 0.0
+        || slide_size.y <= 0.0
+    {
+        return None;
+    }
+    let dot = marker_dot_bounds(item)?.translate(offset);
+    if !dot.is_finite() {
+        return None;
+    }
+    let slide = Rect::from_min_size(egui::Pos2::ZERO, slide_size);
+    let pad = MARKER_CARD_PAD;
+    let fixed_width = label_width.filter(|w| w.is_finite()).map(|w| {
+        w.clamp(
+            coursecraft_course::MIN_MARKER_LABEL_WIDTH,
+            coursecraft_course::MAX_MARKER_LABEL_WIDTH,
+        )
+        .min(slide_size.x)
+    });
+    let max_width = fixed_width.unwrap_or_else(|| (360.0 * dot_scale).min(slide_size.x));
+    let text_width = (max_width - pad * 2.0).max(1.0);
+    let title_run = marker_title_run(title, *dot_scale, Color32::WHITE);
     let measure = Rect::from_min_size(pos2(0.0, 0.0), vec2(text_width, 100_000.0));
     let title_laid = crate::text_layout::layout_text(
-        painter.ctx(),
+        ctx,
         measure,
-        scale,
+        1.0,
         std::slice::from_ref(&title_run),
         &[],
         Align::Left,
@@ -907,9 +933,9 @@ pub(super) fn paint_marker(
         coursecraft_course::Autofit::None,
     );
     let body_laid = crate::text_layout::layout_text(
-        painter.ctx(),
+        ctx,
         measure,
-        scale,
+        1.0,
         body,
         paragraphs,
         Align::Left,
@@ -926,45 +952,237 @@ pub(super) fn paint_marker(
     } else {
         body_laid.height
     };
-    let content_width = title_laid.width.max(body_laid.width).min(text_width);
+    let width = fixed_width.unwrap_or_else(|| {
+        (title_laid.width.max(body_laid.width).min(text_width) + pad * 2.0).min(max_width)
+    });
     let separator = if title_height > 0.0 && body_height > 0.0 {
-        4.0 * scale
+        4.0
     } else {
         0.0
     };
-    let card_width = coursecraft_course::safe_clamp(content_width + pad * 2.0, 0.0, max_width);
-    let card_height = title_height + separator + body_height + pad * 2.0;
-    if !card_width.is_finite() || !card_height.is_finite() {
-        return;
+    let height = (title_height + separator + body_height + pad * 2.0).min(slide_size.y);
+    if !width.is_finite() || !height.is_finite() {
+        return None;
     }
+    Some(MarkerCardLayout {
+        card_rect: place_marker_card(dot, vec2(width, height), slide, *label_side),
+        text_width,
+        title_height,
+        body_height,
+        separator,
+    })
+}
 
-    let mut card_x = screen_rect.right() + gap;
-    let mut card_y = screen_rect.top();
-    if card_x + card_width > slide_rect.right() {
-        let left = screen_rect.left() - gap - card_width;
-        if left >= slide_rect.left() {
-            card_x = left;
-        } else {
-            card_x = coursecraft_course::safe_clamp(
-                screen_rect.center().x - card_width * 0.5,
-                slide_rect.left(),
-                (slide_rect.right() - card_width).max(slide_rect.left()),
-            );
-            let below = screen_rect.bottom() + gap;
-            card_y = if below + card_height <= slide_rect.bottom() {
-                below
-            } else {
-                (screen_rect.top() - gap - card_height).max(slide_rect.top())
-            };
+/// Bounds of the painted dot, including the item's and group's transforms.
+pub(crate) fn marker_dot_bounds(item: &crate::compose::DrawItem) -> Option<Rect> {
+    use crate::compose::{flip_point, rotate_point};
+
+    let (sx, sy) = item.anim.scale;
+    if item.opacity <= 0.0
+        || !item.rect.is_positive()
+        || !sx.is_finite()
+        || !sy.is_finite()
+        || sx < 1e-4
+        || sy < 1e-4
+    {
+        return None;
+    }
+    let centre = item.rect.center();
+    let radius = (item.rect.width() / sx).min(item.rect.height() / sy) * 0.5;
+    let axis = |v| {
+        flip_point(
+            rotate_point(v, egui::Pos2::ZERO, item.rotation),
+            egui::Pos2::ZERO,
+            item.flip_h,
+            item.flip_v,
+        )
+        .to_vec2()
+    };
+    let u = axis(pos2(radius * sx, 0.0));
+    let v = axis(pos2(0.0, radius * sy));
+    // The extrema of an affine-transformed circle come from its two basis vectors.
+    let bounds = |centre, u: egui::Vec2, v: egui::Vec2| {
+        Rect::from_center_size(centre, 2.0 * vec2(u.x.hypot(v.x), u.y.hypot(v.y)))
+    };
+    if item
+        .clip_rect
+        .is_some_and(|clip| !clip.intersect(bounds(centre, u, v)).is_positive())
+    {
+        return None;
+    }
+    let result = if let Some(group) = &item.group_anim {
+        let (gx, gy) = group.sample.scale;
+        let finite = |value: f32, default| if value.is_finite() { value } else { default };
+        let scale = vec2(finite(gx, 1.0), finite(gy, 1.0));
+        if group.sample.opacity <= 0.0 || scale.x < 1e-4 || scale.y < 1e-4 {
+            return None;
+        }
+        let turn = |v: egui::Vec2| {
+            rotate_point(
+                (v * scale).to_pos2(),
+                egui::Pos2::ZERO,
+                group.sample.rotation_deg,
+            )
+            .to_vec2()
+        };
+        let pivot = group.frame.center();
+        let offset = vec2(
+            finite(group.sample.offset.0, 0.0),
+            finite(group.sample.offset.1, 0.0),
+        );
+        bounds(pivot + turn(centre - pivot) + offset, turn(u), turn(v))
+    } else {
+        bounds(centre, u, v)
+    };
+    (result.is_finite() && result.is_positive()).then_some(result)
+}
+
+fn place_marker_card(
+    dot: Rect,
+    size: egui::Vec2,
+    slide: Rect,
+    preferred: Option<coursecraft_course::MarkerLabelSide>,
+) -> Rect {
+    use coursecraft_course::MarkerLabelSide::*;
+
+    const GAP: f32 = 8.0;
+    // Clockwise, starting at the top.
+    const RING: [coursecraft_course::MarkerLabelSide; 8] = [
+        Top,
+        TopRight,
+        Right,
+        BottomRight,
+        Bottom,
+        BottomLeft,
+        Left,
+        TopLeft,
+    ];
+
+    let limit = slide.max - size;
+    let clamp_x = |x: f32| x.clamp(slide.left(), limit.x);
+    let clamp_y = |y: f32| y.clamp(slide.top(), limit.y);
+    let right = dot.right() + GAP;
+    let left = dot.left() - GAP - size.x;
+    let top = dot.top() - GAP - size.y;
+    let bottom = dot.bottom() + GAP;
+    let middle_x = clamp_x(dot.center().x - size.x * 0.5);
+    let aligned_y = clamp_y(dot.top());
+    let candidate = |side| {
+        let min = match side {
+            Right => pos2(right, aligned_y),
+            Left => pos2(left, aligned_y),
+            Top => pos2(middle_x, top),
+            Bottom => pos2(middle_x, bottom),
+            TopLeft => pos2(left, top),
+            TopRight => pos2(right, top),
+            BottomRight => pos2(right, bottom),
+            BottomLeft => pos2(left, bottom),
+        };
+        Rect::from_min_size(min, size)
+    };
+    let fits = |rect: &Rect| slide.contains_rect(*rect) && !rect.intersect(dot).is_positive();
+
+    let fallback = if let Some(side) = preferred {
+        let start = RING.iter().position(|entry| *entry == side).unwrap_or(0);
+        if let Some(rect) = [0, 4, 1, 7, 2, 6, 3, 5]
+            .into_iter()
+            .map(|offset| candidate(RING[(start + offset) % RING.len()]))
+            .find(fits)
+        {
+            return rect;
+        }
+        candidate(side)
+    } else {
+        if let Some(rect) = [Right, Left, Bottom, Top]
+            .into_iter()
+            .map(candidate)
+            .find(fits)
+        {
+            return rect;
+        }
+        candidate(Top)
+    };
+    Rect::from_min_size(pos2(clamp_x(fallback.min.x), clamp_y(fallback.min.y)), size)
+        .intersect(slide)
+}
+
+/// Fill the marker card frames used by hit-testing and the accessibility tree.
+pub fn fill_marker_card_rects(
+    ctx: &egui::Context,
+    items: &mut [crate::compose::DrawItem],
+    slide_size: coursecraft_course::Size,
+) {
+    let size = vec2(slide_size.w as f32, slide_size.h as f32);
+    for item in items {
+        let layout = layout_marker_card(ctx, item, size, egui::Vec2::ZERO);
+        if let Visual::Marker { card_rect, .. } = &mut item.visual {
+            *card_rect = layout.map(|layout| {
+                let rect = layout.card_rect;
+                coursecraft_course::Rect {
+                    x: rect.min.x,
+                    y: rect.min.y,
+                    w: rect.width(),
+                    h: rect.height(),
+                }
+            });
         }
     }
-    card_y = coursecraft_course::safe_clamp(
-        card_y,
-        slide_rect.top(),
-        (slide_rect.bottom() - card_height).max(slide_rect.top()),
-    );
-    let card = Rect::from_min_size(pos2(card_x, card_y), vec2(card_width, card_height));
+}
 
+pub(super) fn paint_marker_card(
+    painter: &Painter,
+    t: &crate::layout::SlideTransform,
+    item: &crate::compose::DrawItem,
+    theme_text_color: Color32,
+    offset: (f32, f32),
+) {
+    let Visual::Marker {
+        title,
+        body,
+        paragraphs,
+        dot_scale,
+        open: true,
+        ..
+    } = &item.visual
+    else {
+        return;
+    };
+    let Some(layout) = layout_marker_card(
+        painter.ctx(),
+        item,
+        t.slide_size(),
+        vec2(offset.0, offset.1),
+    ) else {
+        return;
+    };
+    let card = t.to_screen_rect(layout.card_rect);
+    let scale = t.scale();
+    let pad = MARKER_CARD_PAD * scale;
+    let text_width = layout.text_width * scale;
+    let title_height = layout.title_height * scale;
+    let body_height = layout.body_height * scale;
+    let separator = layout.separator * scale;
+    let dimmed = item.dimmed;
+    let opacity = item.opacity
+        * item.group_anim.as_ref().map_or(1.0, |group| {
+            if group.sample.opacity.is_finite() {
+                group.sample.opacity.clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        });
+    let title_color = apply_dim(theme_text_color, dimmed, opacity);
+    let title_run = marker_title_run(title, *dot_scale, title_color);
+    let body: Vec<_> = body
+        .iter()
+        .map(|run| ResolvedTextRun {
+            color: apply_dim(run.color, dimmed, opacity),
+            highlight: run.highlight.map(|c| apply_dim(c, dimmed, opacity)),
+            underline_color: run.underline_color.map(|c| apply_dim(c, dimmed, opacity)),
+            ..run.clone()
+        })
+        .collect();
+    let body = body.as_slice();
     let (card_fill, card_border) = marker_card_colors(theme_text_color);
     let radius = (8.0 * scale).clamp(0.0, 255.0).round() as u8;
     painter.rect_filled(
@@ -982,6 +1200,7 @@ pub(super) fn paint_marker(
         StrokeKind::Inside,
     );
 
+    let painter = &painter.with_clip_rect(card);
     let mut cursor = card.top() + pad;
     if title_height > 0.0 {
         let rect = Rect::from_min_size(

@@ -2426,15 +2426,25 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             background.clone_from(m_background);
         }
         (
-            ObjectKind::Marker { icon, color, .. },
+            ObjectKind::Marker {
+                icon,
+                color,
+                label_width,
+                label_side,
+                ..
+            },
             ObjectKind::Marker {
                 icon: m_icon,
                 color: m_color,
+                label_width: m_label_width,
+                label_side: m_label_side,
                 ..
             },
         ) => {
             *icon = *m_icon;
             color.clone_from(m_color);
+            *label_width = *m_label_width;
+            *label_side = *m_label_side;
         }
         (
             ObjectKind::Timer { format, style, .. },

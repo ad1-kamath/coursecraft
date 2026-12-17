@@ -709,6 +709,8 @@ fn fixture_session() -> Session {
             paragraphs: Vec::new(),
             icon: Default::default(),
             color: Some(Color("#112233".into())),
+            label_width: None,
+            label_side: None,
         },
         Rect {
             x: 660.0,

@@ -393,7 +393,11 @@ A `marker` opens a small label card. The renderer sends `marker_toggled {object}
 
 The card text follows the dot size. With `dot` the smaller side of the marker's frame, the card scale is `clamp(dot / 36, 0.5, 8)`. The body text is `14 × scale` px, the title is `16 × scale` px, and the card is at most `360 × scale` px wide (never wider than the slide). A default 36 px dot gives exactly 14 px, 16 px and 360 px. An explicit run `size` still wins.
 
-The renderer draws the label card above the other objects of its own layer: a base marker stays below any visible layer, and a marker on a layer is above that layer. The card is not a hit target; the dot remains the marker's target.
+A fixed `label_width` sets the card width in slide pixels, capped at the slide width. Text wraps inside the padding. The renderer places the upright card with an 8 px gap from the transformed dot's bounds, including scrolling and group motion. Right and left align the card with the dot's top and clamp vertically. Top and bottom center on the dot and clamp horizontally. Diagonals attach their nearest corner to the corresponding corner of the dot's bounds.
+
+Auto tries Right, Left, Bottom, then Top, then clamps the Top placement into the slide. A preferred `label_side` tries the chosen side first, then its opposite. It then tries one step clockwise, one counterclockwise, two clockwise, two counterclockwise, three clockwise, and three counterclockwise around Top → Top Right → Right → Bottom Right → Bottom → Bottom Left → Left → Top Left. A placement fits when the whole card stays inside the slide and clears the dot. If every placement fails, the renderer clamps the chosen placement into the slide. A card taller than the slide clips its contents.
+
+The renderer draws the label card above the other objects of its own layer. A base marker stays below visible layers. In a scrolling panel, a visible dot can open its card beyond the panel viewport, inside the slide. The dot remains the activation target. The card shields objects behind it and uses the same bounds for pointer handling and accessibility.
 
 ## Scrolling panels
 
