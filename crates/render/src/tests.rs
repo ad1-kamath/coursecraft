@@ -11714,6 +11714,94 @@ fn m100_53_marker_access_rect_matches_paint_in_scroll_group_rotate_scale() {
 }
 
 #[test]
+fn m100_53_marker_card_moves_rigidly_with_transition_offset() {
+    let ctx = text_layout_context();
+    let course = panel_layer_course();
+    let mut item = open_marker_item(&course);
+    if let Visual::Marker {
+        label_width,
+        label_side,
+        ..
+    } = &mut item.visual
+    {
+        *label_width = Some(160.0);
+        *label_side = Some(coursecraft_course::MarkerLabelSide::Right);
+    }
+    let size = vec2(course.slide_size.w as f32, course.slide_size.h as f32);
+    let base = crate::layout_marker_card(&ctx, &item, size, egui::Vec2::ZERO)
+        .unwrap()
+        .card_rect;
+
+    for offset in [vec2(-400.0, 25.0), vec2(1200.0, -50.0)] {
+        let shifted = crate::layout_marker_card(&ctx, &item, size, offset)
+            .unwrap()
+            .card_rect;
+        assert_eq!(shifted, base.translate(offset), "offset {offset:?}");
+    }
+
+    // Painting with a transition offset keeps card text clipped inside the slide rect.
+    let screen = Rect::from_min_size(pos2(9.0, 13.0), vec2(640.0, 360.0));
+    let transform = SlideTransform::fit(screen, course.slide_size).unwrap();
+    let slide_rect = transform.slide_rect();
+    let transition_offset = (600.0, 0.0);
+    let mut saw_text = false;
+    let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.painter();
+        crate::paint::paint_items(
+            painter,
+            &transform,
+            std::slice::from_ref(&item),
+            Default::default(),
+            None,
+            None,
+            None,
+            transition_offset,
+        );
+        painter.for_each_shape(|clipped| {
+            if matches!(clipped.shape, egui::Shape::Text(_)) {
+                saw_text = true;
+                assert!(
+                    slide_rect.contains_rect(clipped.clip_rect) || !clipped.clip_rect.is_positive(),
+                    "marker card text escaped slide_rect during transition: {:?} not in {:?}",
+                    clipped.clip_rect,
+                    slide_rect
+                );
+            }
+        });
+    });
+    output.drop_without_applying_deltas();
+    assert!(saw_text, "expected marker card text shape");
+
+    for bad_offset in [
+        vec2(f32::NAN, 0.0),
+        vec2(0.0, f32::INFINITY),
+        vec2(f32::NEG_INFINITY, 0.0),
+        vec2(f32::MAX, 0.0),
+    ] {
+        assert!(
+            crate::layout_marker_card(&ctx, &item, size, bad_offset).is_none(),
+            "bad offset {bad_offset:?} should return None"
+        );
+    }
+
+    for hostile_scale in [f32::NAN, f32::INFINITY, -1.0, 0.0] {
+        let mut hostile = item.clone();
+        if let Visual::Marker {
+            dot_scale,
+            label_width,
+            ..
+        } = &mut hostile.visual
+        {
+            *dot_scale = hostile_scale;
+            *label_width = None;
+        }
+        let layout = crate::layout_marker_card(&ctx, &hostile, size, egui::Vec2::ZERO).unwrap();
+        assert!(layout.card_rect.is_finite());
+        assert!(layout.card_rect.is_positive());
+    }
+}
+
+#[test]
 fn open_base_marker_stays_below_a_visible_layer() {
     let course = panel_layer_course();
     let mut player = Player::new(&course).expect("playable");

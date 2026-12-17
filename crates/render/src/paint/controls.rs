@@ -855,7 +855,16 @@ pub struct MarkerCardLayout {
     separator: f32,
 }
 
+fn sanitize_marker_dot_scale(dot_scale: f32) -> f32 {
+    if dot_scale.is_finite() {
+        dot_scale.clamp(0.5, 8.0)
+    } else {
+        1.0
+    }
+}
+
 fn marker_title_run(title: &str, dot_scale: f32, color: Color32) -> ResolvedTextRun {
+    let dot_scale = sanitize_marker_dot_scale(dot_scale);
     ResolvedTextRun {
         weight: None,
         text: title.to_owned(),
@@ -902,13 +911,13 @@ pub fn layout_marker_card(
         || !slide_size.y.is_finite()
         || slide_size.x <= 0.0
         || slide_size.y <= 0.0
+        || !offset.x.is_finite()
+        || !offset.y.is_finite()
     {
         return None;
     }
-    let dot = marker_dot_bounds(item)?.translate(offset);
-    if !dot.is_finite() {
-        return None;
-    }
+    let dot = marker_dot_bounds(item)?;
+    let dot_scale = sanitize_marker_dot_scale(*dot_scale);
     let slide = Rect::from_min_size(egui::Pos2::ZERO, slide_size);
     let pad = MARKER_CARD_PAD;
     let fixed_width = label_width.filter(|w| w.is_finite()).map(|w| {
@@ -920,7 +929,7 @@ pub fn layout_marker_card(
     });
     let max_width = fixed_width.unwrap_or_else(|| (360.0 * dot_scale).min(slide_size.x));
     let text_width = (max_width - pad * 2.0).max(1.0);
-    let title_run = marker_title_run(title, *dot_scale, Color32::WHITE);
+    let title_run = marker_title_run(title, dot_scale, Color32::WHITE);
     let measure = Rect::from_min_size(pos2(0.0, 0.0), vec2(text_width, 100_000.0));
     let title_laid = crate::text_layout::layout_text(
         ctx,
@@ -961,11 +970,16 @@ pub fn layout_marker_card(
         0.0
     };
     let height = (title_height + separator + body_height + pad * 2.0).min(slide_size.y);
-    if !width.is_finite() || !height.is_finite() {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let card_rect =
+        place_marker_card(dot, vec2(width, height), slide, *label_side).translate(offset);
+    if !card_rect.is_finite() || !card_rect.is_positive() {
         return None;
     }
     Some(MarkerCardLayout {
-        card_rect: place_marker_card(dot, vec2(width, height), slide, *label_side),
+        card_rect,
         text_width,
         title_height,
         body_height,
@@ -1058,7 +1072,10 @@ fn place_marker_card(
         TopLeft,
     ];
 
-    let limit = slide.max - size;
+    let limit = pos2(
+        (slide.max.x - size.x).max(slide.left()),
+        (slide.max.y - size.y).max(slide.top()),
+    );
     let clamp_x = |x: f32| x.clamp(slide.left(), limit.x);
     let clamp_y = |y: f32| y.clamp(slide.top(), limit.y);
     let right = dot.right() + GAP;
@@ -1200,7 +1217,7 @@ pub(super) fn paint_marker_card(
         StrokeKind::Inside,
     );
 
-    let painter = &painter.with_clip_rect(card);
+    let painter = &painter.with_clip_rect(painter.clip_rect().intersect(card));
     let mut cursor = card.top() + pad;
     if title_height > 0.0 {
         let rect = Rect::from_min_size(
