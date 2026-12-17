@@ -1300,6 +1300,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "id": "pal1", "color": "#FF00AA", "recolor": true }),
         ),
         (
+            "theme.set_color_slot",
+            json!({ "slot": "accent_2", "color": "#445566", "recolor": true }),
+        ),
+        (
             "course.recolor",
             json!({ "from": "#112233", "to": "#998877" }),
         ),

@@ -63,6 +63,8 @@ mod issue45_button_label_tests;
 #[cfg(test)]
 mod justify_tests;
 #[cfg(test)]
+mod m100_52_link_render_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;

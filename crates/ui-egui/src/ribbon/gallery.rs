@@ -1339,7 +1339,7 @@ pub fn show(
             ui.ctx(),
             crate::hover_preview::HoverTarget::Theme {
                 index: idx,
-                theme: preview_theme,
+                theme: Box::new(preview_theme),
             },
             rev,
             &slide_id,

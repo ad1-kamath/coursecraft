@@ -54,6 +54,52 @@ impl ThemePalette {
         }
     }
 
+    /// Fill the course theme's named colour slots and base colours from this
+    /// palette's raw theme scheme entries (where present).
+    pub(crate) fn apply_to_theme(&self, theme: &mut coursecraft_course::Theme) {
+        let hex = |name: &str| {
+            self.slots
+                .get(name)
+                .map(|(r, g, b)| coursecraft_course::Color(format!("#{r:02X}{g:02X}{b:02X}")))
+        };
+        if let Some(color) = hex("accent1") {
+            theme.accent = color;
+        }
+        if let Some(color) = hex("dk1") {
+            theme.text = color;
+        }
+        if let Some(color) = hex("lt1") {
+            theme.background = color;
+        }
+        if let Some(color) = hex("dk2") {
+            theme.text_2 = Some(color);
+        }
+        if let Some(color) = hex("lt2") {
+            theme.background_2 = Some(color);
+        }
+        if let Some(color) = hex("accent2") {
+            theme.accent_2 = Some(color);
+        }
+        if let Some(color) = hex("accent3") {
+            theme.accent_3 = Some(color);
+        }
+        if let Some(color) = hex("accent4") {
+            theme.accent_4 = Some(color);
+        }
+        if let Some(color) = hex("accent5") {
+            theme.accent_5 = Some(color);
+        }
+        if let Some(color) = hex("accent6") {
+            theme.accent_6 = Some(color);
+        }
+        if let Some(color) = hex("hlink") {
+            theme.link = Some(color);
+        }
+        if let Some(color) = hex("folHlink") {
+            theme.visited_link = Some(color);
+        }
+    }
+
     /// Resolve a scheme colour name (`accent1`, `tx1`, `bg1`, `dk1`, etc.) to RGB.
     pub(crate) fn slot_rgb(&self, name: &str) -> Option<(u8, u8, u8)> {
         if let Some(mapped) = self.clr_map.get(name)

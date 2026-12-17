@@ -1360,6 +1360,10 @@ pub struct PlayerState {
     /// `SlideTarget::LastVisited` falls back to `Previous`.
     #[serde(default, skip_serializing)]
     pub visit_history: Vec<String>,
+    /// Runtime-only: links the learner opened in this session, for visited-link
+    /// styling. Never written to suspend data; cleared by a course restart.
+    #[serde(skip)]
+    pub visited_links: std::collections::HashSet<Link>,
     /// Runtime-only: whether automatic `slides_viewed` tracking has already reported completion.
     /// Never written to suspend data.
     #[serde(default, skip_serializing)]
@@ -1837,6 +1841,12 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn state(&self) -> &PlayerState {
         &self.st
+    }
+
+    /// Whether the learner has opened `link` in this session.
+    #[must_use]
+    pub fn is_link_visited(&self, link: &Link) -> bool {
+        self.st.visited_links.contains(link)
     }
 
     /// Monotonic counter bumped on every base slide entry (and restored when a
@@ -3802,6 +3812,8 @@ mod bughunt_r2_motion;
 mod builtin_tests;
 #[cfg(test)]
 mod f23_media_timeline_tests;
+#[cfg(test)]
+mod m100_52_visited_link_tests;
 #[cfg(test)]
 mod m41_swipe_tests;
 #[cfg(test)]

@@ -185,21 +185,76 @@ pub fn recolor_course(
     Ok((out, changed))
 }
 
+/// How many places in `course` use `color`, not counting the theme slots and
+/// palette entries themselves. This is the number of object uses a recolour of
+/// a theme slot would change.
+///
+/// # Errors
+/// [`RecolorError::BadColor`] when `color` is not a colour.
+pub fn count_color_uses(course: &Course, color: &str) -> Result<usize, RecolorError> {
+    let Some(normal) = normalize_hex(color) else {
+        return Err(RecolorError::BadColor(color.to_owned()));
+    };
+    let from_rgb = rgb_of(&normal).to_owned();
+    let mut source = course.clone();
+    // Hide every theme colour behind a non-colour sentinel so only object uses
+    // are counted; the palette is dropped before serialising as usual.
+    source.theme = crate::Theme {
+        accent: crate::Color("not-a-colour".into()),
+        background: crate::Color("not-a-colour".into()),
+        text: crate::Color("not-a-colour".into()),
+        player: crate::PlayerTheme {
+            bar: crate::Color("not-a-colour".into()),
+            bar_text: crate::Color("not-a-colour".into()),
+            ..crate::PlayerTheme::default()
+        },
+        ..crate::Theme::default()
+    };
+    source.theme.palette.clear();
+    let value = serde_json::to_value(&source).map_err(|e| RecolorError::Round(e.to_string()))?;
+    ACTIVE.with(|cell| {
+        *cell.borrow_mut() = Some(Active {
+            from: from_rgb,
+            to: String::new(),
+            changed: 0,
+        });
+    });
+    let _reset = Reset;
+    let result = serde_json::from_value::<Course>(value);
+    let changed = ACTIVE.with(|cell| cell.borrow().as_ref().map_or(0, |a| a.changed));
+    result.map_err(|e| RecolorError::Round(e.to_string()))?;
+    Ok(changed)
+}
+
 /// Replace the colours of a theme (not its palette); how many changed.
 fn recolor_theme(theme: &mut crate::Theme, from_rgb: &str, to_rgb: &str) -> usize {
     let mut changed = 0;
-    for color in [
-        &mut theme.accent,
-        &mut theme.background,
-        &mut theme.text,
-        &mut theme.player.bar,
-        &mut theme.player.bar_text,
-    ] {
+    let mut recolor_one = |color: &mut crate::Color| {
         if let Some(normal) = normalize_hex(&color.0)
             && rgb_of(&normal) == from_rgb
         {
             color.0 = format!("#{to_rgb}{}", alpha_of(&normal));
             changed += 1;
+        }
+    };
+    recolor_one(&mut theme.accent);
+    recolor_one(&mut theme.background);
+    recolor_one(&mut theme.text);
+    recolor_one(&mut theme.player.bar);
+    recolor_one(&mut theme.player.bar_text);
+    for slot in crate::ALL_THEME_COLOR_SLOTS {
+        if let Some(color) = match slot {
+            crate::ThemeColorSlot::Text2 => theme.text_2.as_mut(),
+            crate::ThemeColorSlot::Background2 => theme.background_2.as_mut(),
+            crate::ThemeColorSlot::Accent2 => theme.accent_2.as_mut(),
+            crate::ThemeColorSlot::Accent3 => theme.accent_3.as_mut(),
+            crate::ThemeColorSlot::Accent4 => theme.accent_4.as_mut(),
+            crate::ThemeColorSlot::Accent5 => theme.accent_5.as_mut(),
+            crate::ThemeColorSlot::Accent6 => theme.accent_6.as_mut(),
+            crate::ThemeColorSlot::Link => theme.link.as_mut(),
+            crate::ThemeColorSlot::VisitedLink => theme.visited_link.as_mut(),
+        } {
+            recolor_one(color);
         }
     }
     changed

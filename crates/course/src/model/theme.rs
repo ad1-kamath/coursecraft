@@ -340,6 +340,68 @@ fn default_text_color() -> Color {
     Color("#1F1F1F".to_owned())
 }
 
+/// A named optional colour slot on the theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ThemeColorSlot {
+    #[serde(rename = "text_2")]
+    Text2,
+    #[serde(rename = "background_2")]
+    Background2,
+    #[serde(rename = "accent_2")]
+    Accent2,
+    #[serde(rename = "accent_3")]
+    Accent3,
+    #[serde(rename = "accent_4")]
+    Accent4,
+    #[serde(rename = "accent_5")]
+    Accent5,
+    #[serde(rename = "accent_6")]
+    Accent6,
+    #[serde(rename = "link")]
+    Link,
+    #[serde(rename = "visited_link")]
+    VisitedLink,
+}
+
+/// Every theme colour slot, in display order.
+pub const ALL_THEME_COLOR_SLOTS: [ThemeColorSlot; 9] = [
+    ThemeColorSlot::Text2,
+    ThemeColorSlot::Background2,
+    ThemeColorSlot::Accent2,
+    ThemeColorSlot::Accent3,
+    ThemeColorSlot::Accent4,
+    ThemeColorSlot::Accent5,
+    ThemeColorSlot::Accent6,
+    ThemeColorSlot::Link,
+    ThemeColorSlot::VisitedLink,
+];
+
+impl ThemeColorSlot {
+    /// The snake_case key used in JSON and command parameters.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Text2 => "text_2",
+            Self::Background2 => "background_2",
+            Self::Accent2 => "accent_2",
+            Self::Accent3 => "accent_3",
+            Self::Accent4 => "accent_4",
+            Self::Accent5 => "accent_5",
+            Self::Accent6 => "accent_6",
+            Self::Link => "link",
+            Self::VisitedLink => "visited_link",
+        }
+    }
+
+    /// Parse a slot key.
+    #[must_use]
+    pub fn parse(key: &str) -> Option<Self> {
+        ALL_THEME_COLOR_SLOTS
+            .into_iter()
+            .find(|slot| slot.key() == key)
+    }
+}
+
 /// Course visual theme.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -350,6 +412,33 @@ pub struct Theme {
     pub background: Color,
     #[serde(default = "default_theme_text_color")]
     pub text: Color,
+    /// Second text colour. Unset falls back to a derived blend of text and
+    /// background. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_2: Option<Color>,
+    /// Second background colour. Unset falls back to a derived tint of
+    /// background. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_2: Option<Color>,
+    /// Accent colours 2 to 6, used by pickers and importers. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_2: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_3: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_4: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_5: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_6: Option<Color>,
+    /// Default colour of text links without a colour of their own. Unset means
+    /// the theme accent (today's behaviour). Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Color>,
+    /// Colour of a text link the learner has opened in this session. Unset
+    /// means links never change colour. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visited_link: Option<Color>,
     #[serde(default = "default_theme_font")]
     pub font: String,
     /// Weight for the theme body font, in steps of 100 from 100 to 900.
@@ -423,6 +512,15 @@ impl Default for Theme {
             accent: default_accent_color(),
             background: default_background_color(),
             text: default_theme_text_color(),
+            text_2: None,
+            background_2: None,
+            accent_2: None,
+            accent_3: None,
+            accent_4: None,
+            accent_5: None,
+            accent_6: None,
+            link: None,
+            visited_link: None,
             font: default_theme_font(),
             font_weight: None,
             heading_font: None,
@@ -463,6 +561,165 @@ impl Theme {
             _ => &self.font,
         }
     }
+
+    /// The explicitly set colour of `slot`, if any.
+    #[must_use]
+    pub fn slot(&self, slot: ThemeColorSlot) -> Option<&Color> {
+        match slot {
+            ThemeColorSlot::Text2 => self.text_2.as_ref(),
+            ThemeColorSlot::Background2 => self.background_2.as_ref(),
+            ThemeColorSlot::Accent2 => self.accent_2.as_ref(),
+            ThemeColorSlot::Accent3 => self.accent_3.as_ref(),
+            ThemeColorSlot::Accent4 => self.accent_4.as_ref(),
+            ThemeColorSlot::Accent5 => self.accent_5.as_ref(),
+            ThemeColorSlot::Accent6 => self.accent_6.as_ref(),
+            ThemeColorSlot::Link => self.link.as_ref(),
+            ThemeColorSlot::VisitedLink => self.visited_link.as_ref(),
+        }
+    }
+
+    /// Set or clear `slot`.
+    pub fn set_slot(&mut self, slot: ThemeColorSlot, color: Option<Color>) {
+        match slot {
+            ThemeColorSlot::Text2 => self.text_2 = color,
+            ThemeColorSlot::Background2 => self.background_2 = color,
+            ThemeColorSlot::Accent2 => self.accent_2 = color,
+            ThemeColorSlot::Accent3 => self.accent_3 = color,
+            ThemeColorSlot::Accent4 => self.accent_4 = color,
+            ThemeColorSlot::Accent5 => self.accent_5 = color,
+            ThemeColorSlot::Accent6 => self.accent_6 = color,
+            ThemeColorSlot::Link => self.link = color,
+            ThemeColorSlot::VisitedLink => self.visited_link = color,
+        }
+    }
+
+    /// The colour of `slot` including its derived value when unset. Pickers
+    /// show this, and rendering falls back to it where the slot has a runtime
+    /// meaning (link falls back to accent).
+    #[must_use]
+    pub fn effective_slot(&self, slot: ThemeColorSlot) -> Color {
+        if let Some(color) = self.slot(slot) {
+            return color.clone();
+        }
+        match slot {
+            ThemeColorSlot::Text2 => derived_blend(
+                &self.text,
+                &self.background,
+                0.25,
+                default_theme_text_color(),
+            ),
+            ThemeColorSlot::Background2 => derived_blend(
+                &self.background,
+                &self.text,
+                0.06,
+                default_background_color(),
+            ),
+            ThemeColorSlot::Accent2 => derived_accent(&self.accent, 30.0),
+            ThemeColorSlot::Accent3 => derived_accent(&self.accent, 60.0),
+            ThemeColorSlot::Accent4 => derived_accent(&self.accent, 180.0),
+            ThemeColorSlot::Accent5 => derived_accent(&self.accent, 210.0),
+            ThemeColorSlot::Accent6 => derived_accent(&self.accent, 330.0),
+            ThemeColorSlot::Link => {
+                if parse_rgb(&self.accent.0).is_some() {
+                    self.accent.clone()
+                } else {
+                    default_accent_color()
+                }
+            }
+            ThemeColorSlot::VisitedLink => {
+                derived_blend(&self.accent, &self.text, 0.35, default_accent_color())
+            }
+        }
+    }
+}
+
+/// Parse `#RRGGBB`/`#RRGGBBAA` (or short forms) into `(r, g, b)`.
+fn parse_rgb(text: &str) -> Option<(u8, u8, u8)> {
+    let normal = crate::recolor::normalize_hex(text)?;
+    let rgb = normal.get(1..7)?;
+    let r = u8::from_str_radix(rgb.get(0..2)?, 16).ok()?;
+    let g = u8::from_str_radix(rgb.get(2..4)?, 16).ok()?;
+    let b = u8::from_str_radix(rgb.get(4..6)?, 16).ok()?;
+    Some((r, g, b))
+}
+
+/// Blend `a` toward `b` by `t` (`0..=1`), as `#RRGGBB`. Falls back to
+/// `fallback` when `a` is not a valid colour.
+fn derived_blend(a: &Color, b: &Color, t: f32, fallback: Color) -> Color {
+    let Some((ar, ag, ab)) = parse_rgb(&a.0) else {
+        return fallback;
+    };
+    let Some((br, bg, bb)) = parse_rgb(&b.0) else {
+        return fallback;
+    };
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let mix = |x: u8, y: u8| -> u8 {
+        (f32::from(x) * (1.0 - t) + f32::from(y) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Color(format!(
+        "#{:02X}{:02X}{:02X}",
+        mix(ar, br),
+        mix(ag, bg),
+        mix(ab, bb)
+    ))
+}
+
+/// Rotate the hue of `color` by `degrees`, keeping saturation and lightness.
+fn derived_accent(color: &Color, degrees: f32) -> Color {
+    let Some((r, g, b)) = parse_rgb(&color.0) else {
+        return default_accent_color();
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (rf, gf, bf) = (
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    );
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let lightness = (max + min) * 0.5;
+    if (max - min).abs() < f32::EPSILON || !degrees.is_finite() {
+        return color.clone();
+    }
+    let delta = max - min;
+    let saturation = if lightness > 0.5 {
+        delta / (2.0 - max - min)
+    } else {
+        delta / (max + min)
+    };
+    let mut hue = if (max - rf).abs() < f32::EPSILON {
+        (gf - bf) / delta + if gf < bf { 6.0 } else { 0.0 }
+    } else if (max - gf).abs() < f32::EPSILON {
+        (bf - rf) / delta + 2.0
+    } else {
+        (rf - gf) / delta + 4.0
+    };
+    hue = (hue * 60.0 + degrees).rem_euclid(360.0);
+    let c = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = lightness - c * 0.5;
+    let (r1, g1, b1) = match hue {
+        h if h < 60.0 => (c, x, 0.0),
+        h if h < 120.0 => (x, c, 0.0),
+        h if h < 180.0 => (0.0, c, x),
+        h if h < 240.0 => (0.0, x, c),
+        h if h < 300.0 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let to_u8 = |v: f32| -> u8 { ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8 };
+    Color(format!(
+        "#{:02X}{:02X}{:02X}",
+        to_u8(r1),
+        to_u8(g1),
+        to_u8(b1)
+    ))
 }
 
 pub(super) fn is_default_theme(t: &Theme) -> bool {

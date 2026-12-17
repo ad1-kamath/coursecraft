@@ -957,6 +957,47 @@ pub fn resolve_text_runs(
     link_color: egui::Color32,
     theme: Option<&coursecraft_course::Theme>,
 ) -> Vec<ResolvedTextRun> {
+    resolve_text_runs_links(
+        text,
+        style,
+        runs,
+        override_text,
+        style_color,
+        link_color,
+        theme,
+        None,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct VisitedPaint<'a> {
+    color: egui::Color32,
+    links: &'a std::collections::HashSet<coursecraft_course::Link>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_text_runs_links(
+    text: &str,
+    style: &TextStyle,
+    runs: &[coursecraft_course::TextRun],
+    override_text: Option<&str>,
+    style_color: egui::Color32,
+    link_color: egui::Color32,
+    theme: Option<&coursecraft_course::Theme>,
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
+) -> Vec<ResolvedTextRun> {
+    // The Link slot sets the default link colour when a run has none of its
+    // own; unset uses the colour passed by the caller (today's colour).
+    let link_color = theme
+        .and_then(|t| t.link.as_ref())
+        .and_then(parse_color)
+        .unwrap_or(link_color);
+    // Visited colour applies only when the theme sets Visited link explicitly.
+    let visited = theme
+        .and_then(|t| t.visited_link.as_ref())
+        .and_then(parse_color)
+        .zip(visited_links)
+        .map(|(color, links)| VisitedPaint { color, links });
     let base_size = if style.size.is_finite() && style.size > 0.0 {
         style.size
     } else {
@@ -992,8 +1033,17 @@ pub fn resolve_text_runs(
             20.0
         };
         let explicit_color = r.color.as_ref().and_then(parse_color);
+        let link_is_visited = allow_link
+            && r.link
+                .as_ref()
+                .zip(visited)
+                .is_some_and(|(link, paint)| paint.links.contains(link));
         let color = explicit_color.unwrap_or(if allow_link && r.link.is_some() {
-            link_color
+            if link_is_visited {
+                visited.map_or(link_color, |paint| paint.color)
+            } else {
+                link_color
+            }
         } else {
             style_color
         });
@@ -1251,6 +1301,7 @@ fn resolve_table(
     look: &TableLook<'_>,
     accent: egui::Color32,
     theme: Option<&coursecraft_course::Theme>,
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> ResolvedTable {
     let header_row = look.header_row;
     let opts = coursecraft_course::TableStyleOptions {
@@ -1291,7 +1342,7 @@ fn resolve_table(
                         .and_then(|l| l.text.as_ref())
                         .and_then(parse_color)
                         .unwrap_or(own_color);
-                    let mut runs = resolve_text_runs(
+                    let mut runs = resolve_text_runs_links(
                         &cell.text,
                         &cell.style,
                         &cell.runs,
@@ -1299,6 +1350,7 @@ fn resolve_table(
                         style_color,
                         accent,
                         theme,
+                        visited_links,
                     );
                     let bold = styled.as_ref().map_or(header, |l| l.bold);
                     if bold {
@@ -1393,6 +1445,7 @@ fn resolve_path(
     default_txt_color: egui::Color32,
     default_btn_color: egui::Color32,
     theme: Option<&coursecraft_course::Theme>,
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> Option<ResolvedPath> {
     let clean_points = |pts: &[PathPoint]| -> Vec<PathPoint> {
         pts.iter()
@@ -1456,6 +1509,7 @@ fn resolve_path(
                 state_overrides,
                 None,
                 (default_txt_color, default_btn_color, theme),
+                visited_links,
             ),
             align: style.align,
             valign: style.valign,
@@ -2013,6 +2067,7 @@ fn resolve_state_text_runs(
         egui::Color32,
         Option<&coursecraft_course::Theme>,
     ),
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> Vec<ResolvedTextRun> {
     let style = state_overrides.text_style.unwrap_or(base_style);
     let style_color = override_fill_color
@@ -2022,7 +2077,7 @@ fn resolve_state_text_runs(
         Some(_) => (&[][..], state_overrides.text),
         None => (base_runs, state_overrides.text),
     };
-    resolve_text_runs(
+    resolve_text_runs_links(
         base_text,
         style,
         runs,
@@ -2030,6 +2085,7 @@ fn resolve_state_text_runs(
         style_color,
         link_color,
         theme,
+        visited_links,
     )
 }
 
@@ -2097,6 +2153,7 @@ fn resolve_button_label_runs(
         egui::Color32,
         Option<&coursecraft_course::Theme>,
     ),
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> (String, Vec<ResolvedTextRun>, Vec<bool>) {
     let Some(state_runs) = state_overrides.runs.filter(|r| !r.is_empty()) else {
         return (plain_label, Vec::new(), Vec::new());
@@ -2105,8 +2162,15 @@ fn resolve_button_label_runs(
         .cloned()
         .unwrap_or_else(|| default_button_style(fill));
     let color = parse_color(&style.color).unwrap_or(default_txt_color);
-    let runs = resolve_text_runs(
-        base_label, &style, state_runs, None, color, link_color, theme,
+    let runs = resolve_text_runs_links(
+        base_label,
+        &style,
+        state_runs,
+        None,
+        color,
+        link_color,
+        theme,
+        visited_links,
     );
     let auto = effective_style.is_none();
     let auto_ink = state_runs
@@ -2136,6 +2200,7 @@ fn resolve_shape_text(
     state_overrides: &ResolvedStateOverrides<'_>,
     theme: Option<&coursecraft_course::Theme>,
     (default_txt_color, default_btn_color): (egui::Color32, egui::Color32),
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> Option<ResolvedShapeText> {
     if !shape_allows_text(shape) {
         return None;
@@ -2150,6 +2215,7 @@ fn resolve_shape_text(
                 state_overrides,
                 None,
                 (default_txt_color, default_btn_color, theme),
+                visited_links,
             ),
             align: resolved_style.align,
             valign: resolved_style.valign,
@@ -2188,6 +2254,7 @@ fn resolve_shape_text(
             state_overrides,
             None,
             (default_txt_color, default_btn_color, theme),
+            visited_links,
         ),
         align: state_overrides
             .text_style
@@ -2325,6 +2392,8 @@ struct ComposeOpts<'a> {
     timer_remaining_ms: Option<u32>,
     pointer: PointerState,
     tween: Option<TweenCtx<'a>>,
+    /// Links the learner has opened this session; `None` in authoring.
+    visited_links: Option<&'a std::collections::HashSet<coursecraft_course::Link>>,
 }
 
 fn apply_runtime_media_state(item: &mut DrawItem, player: &Player<'_>, id: &str) {
@@ -2386,6 +2455,31 @@ pub(crate) fn compose_object_with_runtime_and_timer(
             timer_remaining_ms,
             pointer,
             tween: None,
+            visited_links: None,
+        },
+    )
+}
+
+/// As [`compose_object_with_runtime_and_timer`], with the session's visited links.
+pub(crate) fn compose_object_with_runtime_links(
+    object: &Object,
+    current_state: &str,
+    theme: Option<&coursecraft_course::Theme>,
+    value: Option<&Value>,
+    marker_open: bool,
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
+) -> Option<DrawItem> {
+    compose_object_opts(
+        object,
+        current_state,
+        theme,
+        value,
+        ComposeOpts {
+            marker_open,
+            marker_pulse: true,
+            authoring: false,
+            visited_links,
+            ..ComposeOpts::default()
         },
     )
 }
@@ -2413,7 +2507,7 @@ fn resolve_timer_visual(
             .and_then(parse_color)
             .unwrap_or_else(|| parse_color(&resolved_style.color).unwrap_or(default_txt_color))
     };
-    let runs = resolve_text_runs(
+    let runs = resolve_text_runs_links(
         &text,
         resolved_style,
         &[],
@@ -2421,6 +2515,7 @@ fn resolve_timer_visual(
         style_color,
         default_btn_color,
         theme,
+        opts.visited_links,
     );
     Visual::Timer {
         runs,
@@ -2588,6 +2683,7 @@ fn compose_object_opts(
                 &state_overrides,
                 state_overrides.fill.and_then(parse_color),
                 (default_txt_color, default_btn_color, theme),
+                opts.visited_links,
             );
 
             Visual::Text {
@@ -2645,6 +2741,7 @@ fn compose_object_opts(
                 &state_overrides,
                 resolved_fill,
                 (default_txt_color, default_btn_color, theme),
+                opts.visited_links,
             );
             Visual::Button {
                 label: resolved_label,
@@ -2699,6 +2796,7 @@ fn compose_object_opts(
                 &state_overrides,
                 theme,
                 (default_txt_color, default_btn_color),
+                opts.visited_links,
             );
             Visual::Shape {
                 shape: *shape,
@@ -2733,6 +2831,7 @@ fn compose_object_opts(
                 default_txt_color,
                 default_btn_color,
                 theme,
+                opts.visited_links,
             )?;
             Visual::Path(resolved)
         }
@@ -2762,6 +2861,7 @@ fn compose_object_opts(
             },
             default_btn_color,
             theme,
+            opts.visited_links,
         )),
         ObjectKind::Icon { .. } => resolve_icon(&object.kind, &state_overrides),
         ObjectKind::Image {
@@ -2916,7 +3016,7 @@ fn compose_object_opts(
                 color: marker_text,
                 ..TextStyle::default()
             };
-            let body_runs = resolve_text_runs(
+            let body_runs = resolve_text_runs_links(
                 body,
                 &style,
                 runs,
@@ -2924,6 +3024,7 @@ fn compose_object_opts(
                 default_txt_color,
                 default_btn_color,
                 theme,
+                opts.visited_links,
             );
             Visual::Marker {
                 title: title.clone(),
@@ -3169,6 +3270,7 @@ fn compose_object_items_opts(
                 parent_dimmed,
                 disabled,
                 theme,
+                opts.visited_links,
             ) {
                 items.push(item);
             }
@@ -3266,6 +3368,7 @@ fn compose_state_extra(
     parent_dimmed: bool,
     disabled: bool,
     theme: Option<&coursecraft_course::Theme>,
+    visited_links: Option<&std::collections::HashSet<coursecraft_course::Link>>,
 ) -> Option<DrawItem> {
     let rel_rect = validate_frame(&extra.frame)?;
     let unrotated =
@@ -3315,6 +3418,7 @@ fn compose_state_extra(
                 &no_overrides,
                 theme,
                 (default_txt_color, default_btn_color),
+                visited_links,
             );
             Visual::Shape {
                 fx: Default::default(),
@@ -3368,6 +3472,7 @@ fn compose_state_extra(
                 &no_overrides,
                 None,
                 (default_txt_color, default_btn_color, theme),
+                visited_links,
             );
             Visual::Text {
                 runs: resolved_runs,
@@ -3392,6 +3497,7 @@ fn compose_state_extra(
                 default_txt_color,
                 default_btn_color,
                 theme,
+                visited_links,
             )?;
             Visual::Path(resolved)
         }
@@ -4300,8 +4406,14 @@ fn push_one_master_items(
         }
         // At play time read the live variable, not its authored default.
         let value = player_input_value(player, obj);
-        let Some(item) = compose_object_with_runtime(obj, &obj.initial_state, theme, value, false)
-        else {
+        let Some(item) = compose_object_with_runtime_links(
+            obj,
+            &obj.initial_state,
+            theme,
+            value,
+            false,
+            Some(&player.state().visited_links),
+        ) else {
             continue;
         };
         if matches!(item.visual, Visual::Audio { .. }) {
@@ -4606,6 +4718,7 @@ fn push_base_items(
                 timer_remaining_ms: player.timer_remaining_ms(&obj.id),
                 pointer,
                 tween,
+                visited_links: Some(&player.state().visited_links),
             },
         );
         if obj_items
@@ -4763,6 +4876,7 @@ fn push_layer_items(
                     timer_remaining_ms: player.timer_remaining_ms(&obj.id),
                     pointer,
                     tween,
+                    visited_links: Some(&player.state().visited_links),
                 },
             );
             if obj_items

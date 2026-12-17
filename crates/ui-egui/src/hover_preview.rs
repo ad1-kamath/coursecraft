@@ -20,7 +20,7 @@ pub const SETTLE_DELAY_SECS: f64 = 0.15;
 pub enum HoverTarget {
     Theme {
         index: usize,
-        theme: Theme,
+        theme: Box<Theme>,
     },
     ThemeFonts {
         heading: String,

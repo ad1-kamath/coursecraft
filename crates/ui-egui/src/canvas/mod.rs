@@ -1635,7 +1635,7 @@ fn build_hover_override<'a>(
     };
     match target {
         HoverTarget::Theme { theme, .. } => {
-            ov.theme = Some(theme);
+            ov.theme = Some(theme.as_ref());
         }
         HoverTarget::ThemeFonts { heading, body } => {
             let mut preview_theme = course.theme.clone();

@@ -29,7 +29,7 @@ pub enum ClipboardKind {
 ///
 /// Optional in the payload: payloads written by older builds have none and
 /// paste as they are.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SourceTheme {
     /// The body font.
     pub font: String,
@@ -39,9 +39,42 @@ pub struct SourceTheme {
     pub accent: String,
     pub text: String,
     pub background: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_3: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_4: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_5: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_6: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visited_link: Option<String>,
 }
 
 impl SourceTheme {
+    fn slot(&self, slot: coursecraft_course::ThemeColorSlot) -> Option<&str> {
+        use coursecraft_course::ThemeColorSlot as S;
+        match slot {
+            S::Text2 => self.text_2.as_deref(),
+            S::Background2 => self.background_2.as_deref(),
+            S::Accent2 => self.accent_2.as_deref(),
+            S::Accent3 => self.accent_3.as_deref(),
+            S::Accent4 => self.accent_4.as_deref(),
+            S::Accent5 => self.accent_5.as_deref(),
+            S::Accent6 => self.accent_6.as_deref(),
+            S::Link => self.link.as_deref(),
+            S::VisitedLink => self.visited_link.as_deref(),
+        }
+    }
+
     /// The theme families and colours used to adapt pasted objects.
     #[must_use]
     pub fn of(course: &coursecraft_course::Course) -> Self {
@@ -50,12 +83,25 @@ impl SourceTheme {
             .heading_font
             .clone()
             .filter(|font| !font.is_empty());
+        let slot = |s: coursecraft_course::ThemeColorSlot| {
+            course.theme.slot(s).map(|color| color.0.clone())
+        };
+        use coursecraft_course::ThemeColorSlot as S;
         Self {
             font: course.theme.font.clone(),
             heading_font,
             accent: course.theme.accent.0.clone(),
             text: course.theme.text.0.clone(),
             background: course.theme.background.0.clone(),
+            text_2: slot(S::Text2),
+            background_2: slot(S::Background2),
+            accent_2: slot(S::Accent2),
+            accent_3: slot(S::Accent3),
+            accent_4: slot(S::Accent4),
+            accent_5: slot(S::Accent5),
+            accent_6: slot(S::Accent6),
+            link: slot(S::Link),
+            visited_link: slot(S::VisitedLink),
         }
     }
 }
@@ -756,6 +802,18 @@ fn map_color(value: &str, source: &SourceTheme, dest: &SourceTheme) -> Option<St
         (&source.text, &dest.text),
         (&source.background, &dest.background),
     ] {
+        if from.len() >= 7
+            && to.len() >= 7
+            && from.get(..7)?.eq_ignore_ascii_case(rgb)
+            && !from.get(..7)?.eq_ignore_ascii_case(to.get(..7)?)
+        {
+            return Some(format!("{}{}", to.get(..7)?, alpha));
+        }
+    }
+    for slot in coursecraft_course::ALL_THEME_COLOR_SLOTS {
+        let (Some(from), Some(to)) = (source.slot(slot), dest.slot(slot)) else {
+            continue;
+        };
         if from.len() >= 7
             && to.len() >= 7
             && from.get(..7)?.eq_ignore_ascii_case(rgb)

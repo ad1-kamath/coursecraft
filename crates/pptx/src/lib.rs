@@ -59,6 +59,8 @@ use theme::ThemePalette;
 #[cfg(test)]
 mod bughunt_m26_a13_pptx;
 #[cfg(test)]
+mod m100_52_theme_slots_tests;
+#[cfg(test)]
 mod m26_fidelity_tests;
 #[cfg(test)]
 mod m27_anim_tests;
@@ -697,6 +699,7 @@ pub fn import_pptx_with_limits(
 
     let mut resolver = PlaceholderResolver::new(limits.max_xml_depth);
     let mut chain = master_chain::MasterChain::default();
+    let mut imported_theme_palette: Option<ThemePalette> = None;
 
     for (slide_num, sld_ref) in slide_refs.into_iter().enumerate() {
         let slide_idx = slide_num.saturating_add(1);
@@ -784,6 +787,9 @@ pub fn import_pptx_with_limits(
             .map(str::to_string);
 
         let theme_palette = resolver.resolve_palette(&entries, layout_path.as_deref(), &slide_tree);
+        if imported_theme_palette.is_none() {
+            imported_theme_palette = Some(theme_palette.clone());
+        }
 
         let (slide_background, slide_background_fill) = extract_slide_background(
             &mut resolver,
@@ -979,6 +985,10 @@ pub fn import_pptx_with_limits(
         title.trim().to_string()
     };
 
+    let mut imported_theme = coursecraft_course::Theme::default();
+    if let Some(palette) = &imported_theme_palette {
+        palette.apply_to_theme(&mut imported_theme);
+    }
     let course = Course {
         schema_version: SCHEMA_VERSION,
         build_id: None,
@@ -1000,7 +1010,7 @@ pub fn import_pptx_with_limits(
         quiz: None,
         tracking: Default::default(),
         player: coursecraft_course::PlayerSettings::default(),
-        theme: coursecraft_course::Theme::default(),
+        theme: imported_theme,
         language: None,
         strings: std::collections::BTreeMap::new(),
         fonts: embedded_fonts,

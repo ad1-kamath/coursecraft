@@ -245,6 +245,7 @@ fn a_colour_keeps_its_alpha_when_mapped() {
         accent: ACCENT.into(),
         text: TEXT.into(),
         background: BACKGROUND.into(),
+        ..SourceTheme::default()
     };
     let dest = SourceTheme {
         accent: "#DC2626".into(),
@@ -265,6 +266,7 @@ fn a_heading_font_maps_to_the_body_font_when_the_destination_has_no_heading_font
         accent: ACCENT.into(),
         text: TEXT.into(),
         background: BACKGROUND.into(),
+        ..SourceTheme::default()
     };
     let dest = SourceTheme {
         font: "Roboto".into(),

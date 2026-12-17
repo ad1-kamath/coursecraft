@@ -87,7 +87,7 @@ pub use named_styles::{
     BUILTIN_TEXT_STYLES, StyleLink, all_text_styles, apply_named_style, builtin_text_style,
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
 };
-pub use recolor::{RecolorError, normalize_hex, recolor_course, same_rgb};
+pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
 
 pub use audit::{
     AuditFinding, AuditReport, AuditSeverity, BUTTON_DARK_INK, ContrastCheck, ContrastStatus,
@@ -99,12 +99,12 @@ pub use audit::{
 
 pub use logic_guard::{LogicFix, suggest_logic_fix};
 pub use model::{
-    AUTO_BUILTIN_STATES, Action, Align, AnimEffect, Animation, Autofit, BACKGROUND_AUDIO_ID,
-    BUILTIN_STATES, BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BUTTON_SET_MAX_NAME,
-    BackgroundAudio, BankDraw, BaseSlideView, Baseline, Bevel, BevelProfile, BuiltinCursor,
-    BulletIcon, ButtonIcon, ButtonIconPosition, CHOICE_PICTURE_MAX_ALT, CHROME_STRINGS,
-    CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChoicePicture, ChromeMode, CmpOp, Color,
-    CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_COLUMN_GAP,
+    ALL_THEME_COLOR_SLOTS, AUTO_BUILTIN_STATES, Action, Align, AnimEffect, Animation, Autofit,
+    BACKGROUND_AUDIO_ID, BUILTIN_STATES, BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN,
+    BUTTON_SET_MAX_NAME, BackgroundAudio, BankDraw, BaseSlideView, Baseline, Bevel, BevelProfile,
+    BuiltinCursor, BulletIcon, ButtonIcon, ButtonIconPosition, CHOICE_PICTURE_MAX_ALT,
+    CHROME_STRINGS, CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChoicePicture, ChromeMode, CmpOp,
+    Color, CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_COLUMN_GAP,
     DEFAULT_MARKER_DOT_SIZE, DEFAULT_SLIDER_HANDLE_SIZE, DEFAULT_TAB_INTERVAL,
     DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec, Easing, EditorSettings,
     Effect3d, Emphasis, EmphasisEffect, Event, ExternalLrsSettings, FRAME_THICKNESS_RANGE,
@@ -139,25 +139,25 @@ pub use model::{
     SlidesViewedTracking, SpotlightHole, StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN,
     TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION, TabStop, TabStopKind, TableBorders,
     TableCell, TablePreset, TableRow, TableStyle, TextCaps, TextDirection, TextInsets, TextRun,
-    TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
-    TransitionEffect, Trigger, Trim, UnderlineStyle, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind,
-    ValueSource, VarOp, VariableDef, VideoControls, VideoHost, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES,
-    WEB_MAX_FILES, WebSource, WordBankSegment, chrome_string_default, clamp_frame_thickness,
-    clamp_letter_spacing, clamp_lottie_speed, clamp_opacity, clamp_panel_offset,
-    clamp_slider_handle_size, clamp_soft_edge, clamp_state_frame, clamp_state_scale,
-    clamp_state_transition_ms, d500, d1000, default_accent_color, default_background_color,
-    default_bar_color, default_bar_text_color, default_theme_font, default_theme_text_color,
-    effective_slider_handle_size, effective_weight, embed_referrer_policy, fill,
-    format_numeric_value, format_timer_text, icon_fill, icon_padding, is_auto_builtin_state,
-    is_image_src, is_language_tag_valid, is_safe_media_path, is_timer_remaining_variable_on,
-    is_valid_link_url, is_valid_trigger_key, is_valid_web_entry, is_valid_web_folder_path,
-    is_valid_web_url, language_uses_decimal_comma, nearest_weight, normalize_rotation,
-    normalize_table_fractions, normalize_web_url, normalize_weight, path_frame_and_points,
-    placeholders, run_weight, safe_clamp, safe_clamp_ord, script_unsupported, snap_to_step,
-    sort_and_repair_cues, table_cell_is_visible, table_cell_owners, table_fraction_offsets,
-    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable, video_host,
-    video_watch_url, web_folder_within_caps, word_bank_blanks_of, word_bank_segments,
-    youtube_embed_id,
+    TextStyle, Theme, ThemeColorSlot, TimelineTarget, TimerFormat, Timing, TrackingSettings,
+    Transition, TransitionEffect, Trigger, Trim, UnderlineStyle, VALID_TRIGGER_KEYS, VAlign, Value,
+    ValueKind, ValueSource, VarOp, VariableDef, VideoControls, VideoHost, WEB_DEFAULT_ENTRY,
+    WEB_MAX_BYTES, WEB_MAX_FILES, WebSource, WordBankSegment, chrome_string_default,
+    clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed, clamp_opacity,
+    clamp_panel_offset, clamp_slider_handle_size, clamp_soft_edge, clamp_state_frame,
+    clamp_state_scale, clamp_state_transition_ms, d500, d1000, default_accent_color,
+    default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
+    default_theme_text_color, effective_slider_handle_size, effective_weight,
+    embed_referrer_policy, fill, format_numeric_value, format_timer_text, icon_fill, icon_padding,
+    is_auto_builtin_state, is_image_src, is_language_tag_valid, is_safe_media_path,
+    is_timer_remaining_variable_on, is_valid_link_url, is_valid_trigger_key, is_valid_web_entry,
+    is_valid_web_folder_path, is_valid_web_url, language_uses_decimal_comma, nearest_weight,
+    normalize_rotation, normalize_table_fractions, normalize_web_url, normalize_weight,
+    path_frame_and_points, placeholders, run_weight, safe_clamp, safe_clamp_ord,
+    script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
+    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
+    timer_remaining_seconds, timer_remaining_variable, video_host, video_watch_url,
+    web_folder_within_caps, word_bank_blanks_of, word_bank_segments, youtube_embed_id,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,
@@ -1340,6 +1340,8 @@ mod bh1212_b_tests;
 mod bughunt_m25_strings;
 #[cfg(test)]
 mod icon_tests;
+#[cfg(test)]
+mod m100_52_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

@@ -831,6 +831,17 @@ impl Course {
                 );
             }
         }
+        for slot in crate::ALL_THEME_COLOR_SLOTS {
+            if let Some(color) = self.theme.slot(slot)
+                && !color.is_valid()
+            {
+                let path = format!("theme/{}", slot.key());
+                cx.err_at(
+                    &path,
+                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+                );
+            }
+        }
     }
 
     fn check_variables(&self, cx: &mut Ctx<'_>) {

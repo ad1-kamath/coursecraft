@@ -146,6 +146,7 @@ impl Audit<'_> {
                 "Write a title that names the course.",
             );
         }
+        self.check_theme_contrast();
         for slide in self.course.slides() {
             self.check_slide(slide);
         }
@@ -157,6 +158,70 @@ impl Audit<'_> {
                 self.check_slide(slide);
             }
         }
+    }
+
+    /// Course-wide contrast checks for the theme's second text/background pair
+    /// and its link colours. A slot is checked once it is explicitly set; the
+    /// other half of the secondary pair falls back to its derived value.
+    fn check_theme_contrast(&mut self) {
+        use crate::ThemeColorSlot as Slot;
+        let theme = self.course.theme.clone();
+        let background = parse_color(&theme.background).unwrap_or(WHITE);
+        if theme.slot(Slot::Text2).is_some() || theme.slot(Slot::Background2).is_some() {
+            let foreground =
+                parse_color(&theme.effective_slot(Slot::Text2)).unwrap_or(DEFAULT_TEXT);
+            let backdrop = parse_color(&theme.effective_slot(Slot::Background2)).unwrap_or(WHITE);
+            self.push_theme_contrast(
+                "Secondary text",
+                foreground.over(backdrop),
+                backdrop,
+                "Set a secondary text colour and secondary background colour that contrast at least 4.5:1.",
+            );
+        }
+        if let Some(link) = theme.slot(Slot::Link) {
+            let foreground = parse_color(link).unwrap_or(DEFAULT_BUTTON).over(background);
+            self.push_theme_contrast(
+                "Link",
+                foreground,
+                background,
+                "Set a link colour that contrasts at least 4.5:1 with the theme background.",
+            );
+        }
+        if let Some(visited) = theme.slot(Slot::VisitedLink) {
+            let foreground = parse_color(visited)
+                .unwrap_or(DEFAULT_TEXT)
+                .over(background);
+            self.push_theme_contrast(
+                "Visited link",
+                foreground,
+                background,
+                "Set a visited link colour that contrasts at least 4.5:1 with the theme background.",
+            );
+        }
+    }
+
+    fn push_theme_contrast(
+        &mut self,
+        subject: &str,
+        foreground: Rgba,
+        background: Rgba,
+        fix: &'static str,
+    ) {
+        let ratio = contrast_ratio(foreground, background);
+        if ratio + CONTRAST_EPSILON >= NORMAL_CONTRAST {
+            return;
+        }
+        self.push(
+            AuditSeverity::Error,
+            "contrast",
+            CONTRAST,
+            None,
+            None,
+            format!(
+                "{subject} colour has {ratio:.1}:1 contrast against its background; {NORMAL_CONTRAST:.1}:1 is the minimum here."
+            ),
+            fix,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1253,6 +1318,8 @@ fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> 
     let style_color = parse_color(&style.color)
         .or_else(|| parse_color(&theme.text))
         .unwrap_or(DEFAULT_TEXT);
+    let link_color = parse_color(&theme.effective_slot(crate::ThemeColorSlot::Link))
+        .unwrap_or_else(|| parse_color(&theme.accent).unwrap_or(DEFAULT_BUTTON));
     let base_size = if style.size.is_finite() && style.size > 0.0 {
         style.size
     } else {
@@ -1275,11 +1342,13 @@ fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> 
             } else {
                 20.0
             };
-            let color = run
-                .color
-                .as_ref()
-                .and_then(parse_color)
-                .unwrap_or(style_color);
+            let color = run.color.as_ref().and_then(parse_color).unwrap_or_else(|| {
+                if run.link.is_some() {
+                    link_color
+                } else {
+                    style_color
+                }
+            });
             ResolvedRun {
                 text: run.text.as_str(),
                 size,
@@ -1792,6 +1861,8 @@ fn check_table_contrast(
                 .and_then(parse_color)
                 .or_else(|| parse_color(&cell.style.color))
                 .unwrap_or_else(|| resolve_theme_text(&course.theme));
+            let link_fg = parse_color(&course.theme.effective_slot(crate::ThemeColorSlot::Link))
+                .unwrap_or_else(|| resolve_theme_text(&course.theme));
             let base_size = if cell.style.size.is_finite() && cell.style.size > 0.0 {
                 cell.style.size
             } else {
@@ -1818,7 +1889,11 @@ fn check_table_contrast(
                     } else {
                         20.0
                     };
-                    let fg = run.color.as_ref().and_then(parse_color).unwrap_or(base_fg);
+                    let fg = run
+                        .color
+                        .as_ref()
+                        .and_then(parse_color)
+                        .unwrap_or_else(|| if run.link.is_some() { link_fg } else { base_fg });
                     samples.push(ContrastSample {
                         foreground: fg,
                         background: bg,

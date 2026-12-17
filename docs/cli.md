@@ -263,11 +263,12 @@ course.add_finish_button -                        -          {}
 course.recolor       -                        -          {"from": "#RRGGBB", "to": "#RRGGBB"}  (every use of a colour, course-wide; keeps each use's alpha; returns {changed})
 theme.set_palette    -                        -          {"colors": [{"id"?: id, "name": string, "color": "#RRGGBB"}]}  (up to 12)
 theme.set_palette_color -                     -          {"id": id, "color": "#RRGGBB", "recolor"?: bool}  (recolor defaults to true)
+theme.set_color_slot -                        -          {"slot": "text_2"|"background_2"|"accent_2"|"accent_3"|"accent_4"|"accent_5"|"accent_6"|"link"|"visited_link", "color": color|null, "recolor"?: bool}  (recolor defaults to true; returns {changed, ambiguous})
 text_style.create    -                        -          {"name": string, "from_object"?: {"slide": id, "object": id}, "style"?: TextStyle fields, "paragraphs"?: Paragraph|null}  (exactly one of from_object and style; from_object links the box; up to 50)
 text_style.update    -                        -          {"id": id, "name"?: string, "style"?: TextStyle fields, "paragraphs"?: Paragraph|null}  (partial style fields merge; re-applies to every linked box)
 text_style.delete    -                        -          {"id": id}  (unlinks boxes, keeps their look; on a built-in, normal/h1–h4, returns it to its default and keeps the links)
 text_style.apply     -                        -          {"id": id, "slide": id, "objects": id[], "clear_overrides"?: bool}
-course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}
+course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}  (slots: string sets, null clears)
 course.add_font      -                        -          {"src": "fonts/<file>.ttf", "family": string, "style": "regular"|"bold"|"italic"|"bold_italic", "weight"?: 100..=900}
 course.remove_font   -                        -          {"family": string, "style"?: style} or {"src": "fonts/<file>.ttf"}
 course.export_xliff  -                        -          {"target_language": string}
@@ -501,7 +502,9 @@ course.find          Edit/Find and replace…   Ctrl+F     {"query": string, "ca
 course.replace       -                        -          {"query": string, "replacement": string, "case"?: bool, "whole_word"?: bool, "only"?: [{"slide"?: id, "object"?: id, "layer"?: id, "field": string}]}
 ```
 
-`course.set_theme` accepts `font_weight` and `heading_font_weight` as numbers from 100 to 900. It rounds them to the nearest step of 100. Pass `null` to clear a weight or omit the key to keep it. Both weights and families can be set in one undo step.
+`course.set_theme` accepts `font_weight` and `heading_font_weight` as numbers from 100 to 900. It rounds them to the nearest step of 100. Pass `null` to clear a weight or omit the key to keep it. Both weights and families can be set in one undo step. It also accepts the nine colour slot keys (`text_2`, `background_2`, `accent_2`–`accent_6`, `link`, `visited_link`): a colour string sets the slot and `null` clears it.
+
+`theme.set_color_slot` sets one colour slot (`color: null` clears it). By default `recolor` is true: when the slot already had a colour, every object use of that old colour in the course is replaced, keeping each use's alpha. The edit is one undo step and returns `{changed, ambiguous}`, where `changed` is the number of object uses replaced and `ambiguous` is true when another theme slot or palette entry shares the old colour (those values are left alone). Setting an unset slot recolours nothing. Theme slots and their derived values are described in `docs/spec/course-model.md`.
 
 `course.map` returns the course graph as JSON, derived from the course on each call and never stored:
 

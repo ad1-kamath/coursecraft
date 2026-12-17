@@ -4137,6 +4137,7 @@ impl<'c> Player<'c> {
         match link {
             Link::Url { url } => {
                 if is_valid_link_url(url) {
+                    self.st.visited_links.insert(link.clone());
                     out.push(Effect::OpenUrl { url: url.clone() });
                 } else {
                     warn(out, format!("link {url:?} is not a safe external URL"));
@@ -4147,6 +4148,7 @@ impl<'c> Player<'c> {
                     warn(out, format!("link target slide {slide:?} does not exist"));
                     return;
                 }
+                self.st.visited_links.insert(link.clone());
                 self.jump(&SlideTarget::Id(slide.clone()), &mut q, out);
                 self.process_with_budget(&mut q, out, trace.as_deref_mut(), &mut budget);
             }

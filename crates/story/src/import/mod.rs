@@ -579,6 +579,21 @@ fn theme_from_master(palette: &colors::Palette, fonts: &Fonts) -> serde_json::Ma
     if let Some(background) = hex("lt1") {
         theme.insert("background".into(), json!(background));
     }
+    for (key, slot) in [
+        ("text_2", "dk2"),
+        ("background_2", "lt2"),
+        ("accent_2", "accent2"),
+        ("accent_3", "accent3"),
+        ("accent_4", "accent4"),
+        ("accent_5", "accent5"),
+        ("accent_6", "accent6"),
+        ("link", "hlink"),
+        ("visited_link", "folHlink"),
+    ] {
+        if let Some(color) = hex(slot) {
+            theme.insert(key.into(), json!(color));
+        }
+    }
     let minor = fonts.minor.trim();
     let major = fonts.major.trim();
     if !minor.is_empty() {

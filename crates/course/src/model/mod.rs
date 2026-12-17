@@ -60,12 +60,13 @@ pub use questions::{
 };
 pub use scope::PublishScope;
 pub use theme::{
-    Baseline, ChromeMode, Color, DEFAULT_COLUMN_GAP, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR,
-    MAX_COLUMN_GAP, MAX_LETTER_SPACING, MAX_PALETTE_COLORS, MAX_TEXT_COLUMNS, MAX_TEXT_STYLES,
-    MIN_LETTER_SPACING, NamedTextStyle, PaletteColor, PlayerTheme, TextCaps, TextDirection,
-    TextInsets, TextStyle, Theme, UnderlineStyle, clamp_letter_spacing, default_accent_color,
-    default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
-    default_theme_text_color, effective_weight, nearest_weight, normalize_weight, run_weight,
+    ALL_THEME_COLOR_SLOTS, Baseline, ChromeMode, Color, DEFAULT_COLUMN_GAP, LIGHT_BAR_COLOR,
+    LIGHT_BAR_TEXT_COLOR, MAX_COLUMN_GAP, MAX_LETTER_SPACING, MAX_PALETTE_COLORS, MAX_TEXT_COLUMNS,
+    MAX_TEXT_STYLES, MIN_LETTER_SPACING, NamedTextStyle, PaletteColor, PlayerTheme, TextCaps,
+    TextDirection, TextInsets, TextStyle, Theme, ThemeColorSlot, UnderlineStyle,
+    clamp_letter_spacing, default_accent_color, default_background_color, default_bar_color,
+    default_bar_text_color, default_theme_font, default_theme_text_color, effective_weight,
+    nearest_weight, normalize_weight, run_weight,
 };
 pub use triggers::{
     Action, CmpOp, CompletionStatus, Condition, Event, MAX_JAVASCRIPT_BYTES, RANDOM_BOUND_LIMIT,
