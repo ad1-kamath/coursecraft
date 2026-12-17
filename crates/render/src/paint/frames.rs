@@ -21,6 +21,10 @@ use super::picture_fx::feather_mesh;
 
 /// Most perforations or sprocket holes drawn along one edge.
 const MAX_REPEATS: usize = 160;
+/// Target total vertex budget for one scalloped stamp outline before scaling down
+/// per-scallop detail, keeping triangulation fast and soft-shadow feathering under
+/// [`super::picture_fx::MAX_OUTLINE_EDGES`].
+const MAX_STAMP_VERTICES: usize = 1280;
 
 type Contours = Vec<Vec<Pt>>;
 
@@ -899,14 +903,19 @@ impl<'a> FramePainter<'a> {
     fn stamp_outline(&self) -> Vec<Pt> {
         let o = self.metrics.outer;
         let u = self.u();
+        if !(o.width().is_finite()
+            && o.height().is_finite()
+            && o.width() > 0.0
+            && o.height() > 0.0
+            && o.min.x.is_finite()
+            && o.min.y.is_finite()
+            && u.is_finite()
+            && u > 0.0)
+        {
+            return Vec::new();
+        }
         let r = 0.02 * u;
         let pitch = (0.055 * u).max(1e-3);
-        let arc_steps = if r * self.ppp <= 20.0 {
-            10
-        } else {
-            super::ellipse_segment_count(r * self.ppp) / 2
-        };
-        let mut out: Vec<Pt> = Vec::new();
         let sides = [
             (
                 pos2(o.min.x, o.min.y),
@@ -933,9 +942,23 @@ impl<'a> FramePainter<'a> {
                 o.height(),
             ),
         ];
-        for (start, along, inward, len) in sides {
+        let counts = sides.map(|(_, _, _, len)| {
             let usable = (len - 4.0 * r).max(0.0);
-            let n = ((usable / pitch).floor() as usize).clamp(1, MAX_REPEATS);
+            ((usable / pitch).floor() as usize).clamp(1, MAX_REPEATS)
+        });
+        let total_scallops: usize = counts.iter().sum();
+        let desired_steps = if r * self.ppp <= 20.0 {
+            10
+        } else {
+            super::ellipse_segment_count(r * self.ppp) / 2
+        };
+        let max_steps = (MAX_STAMP_VERTICES / total_scallops.max(1))
+            .saturating_sub(1)
+            .clamp(4, 24);
+        let arc_steps = desired_steps.min(max_steps);
+        let mut out: Vec<Pt> = Vec::with_capacity(4 + total_scallops * (arc_steps + 1));
+        for ((start, along, inward, len), n) in sides.into_iter().zip(counts) {
+            let usable = (len - 4.0 * r).max(0.0);
             let step = usable / n as f32;
             out.push((start.x, start.y));
             for i in 0..n {
@@ -948,5 +971,93 @@ impl<'a> FramePainter<'a> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paint::picture_fx::MAX_OUTLINE_EDGES;
+
+    fn stamp_outline_and_paint(rect: Rect, thickness: f32, ppp: f32) -> Vec<Pt> {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(ppp);
+        let frame = ResolvedFrame {
+            kind: FrameKind::Stamp,
+            color: None,
+            accent: None,
+            thickness,
+            seed: 1,
+        };
+        let mut outline = Vec::new();
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(640.0, 480.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let fp = FramePainter::new(ui.painter(), &frame, rect, Color32::BLUE, false, 1.0);
+                outline = fp.stamp_outline();
+                let mask = fp.mask(None);
+                fp.behind(&mask);
+                fp.front(&mask);
+            },
+        );
+        output.drop_without_applying_deltas();
+        outline
+    }
+
+    #[test]
+    fn m100_s12_stamp_outline_stays_smooth_and_bounded_on_hostile_sizes() {
+        let large = Rect::from_min_size(pos2(0.0, 0.0), vec2(843.0, 720.0));
+        let normal = stamp_outline_and_paint(large, 1.0, 1.0);
+        let hidpi = stamp_outline_and_paint(large, 1.0, 2.0);
+        assert!(
+            hidpi.len() > normal.len(),
+            "HiDPI stamp outline should scale up scallop detail ({} vs {})",
+            hidpi.len(),
+            normal.len()
+        );
+        assert!(hidpi.len() <= MAX_OUTLINE_EDGES);
+
+        for (rect, thickness, ppp) in [
+            (
+                Rect::from_min_size(pos2(100.0, 100.0), vec2(99_999.0, 99_999.0)),
+                1.0,
+                2.0,
+            ),
+            (
+                Rect::from_min_size(pos2(0.0, 0.0), vec2(1_000_000.0, 100_000.0)),
+                1.0,
+                2.0,
+            ),
+            (
+                Rect::from_min_size(pos2(0.0, 0.0), vec2(1_000_000.0, 100_000.0)),
+                0.25,
+                2.0,
+            ),
+        ] {
+            let outline = stamp_outline_and_paint(rect, thickness, ppp);
+            assert!(
+                !outline.is_empty() && outline.len() <= MAX_OUTLINE_EDGES,
+                "stamp outline vertex count {} must be in 1..={MAX_OUTLINE_EDGES} for {rect:?}",
+                outline.len()
+            );
+            assert!(
+                outline.iter().all(|(x, y)| x.is_finite() && y.is_finite()),
+                "stamp outline produced non-finite points for {rect:?}"
+            );
+        }
+        for bad in [
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(0.0, 100.0)),
+            Rect::from_min_size(pos2(f32::NAN, 0.0), vec2(100.0, 100.0)),
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(f32::INFINITY, 100.0)),
+        ] {
+            let outline = stamp_outline_and_paint(bad, 1.0, 2.0);
+            assert!(
+                outline.is_empty(),
+                "degenerate rect {bad:?} should be empty"
+            );
+        }
     }
 }
