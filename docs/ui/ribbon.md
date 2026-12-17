@@ -250,7 +250,7 @@ Shown when the Course Map view tab is active.
 | Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Course and Player at General |
 | Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; ↘ opens the Theme panel |
 | Theme options ↘ | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`), main button and ↘ open the Theme panel |
-| | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font}` | ✅ | the main button opens the Create New Theme Fonts window (heading and body fonts) directly; ▾ lists font pairs (heading / body, with live hover preview on the slide) and Create New Theme Fonts… |
+| | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Slide Properties at Background |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in the Slide inspector) |
 | Publish | Preview | LS | | ✅ | |

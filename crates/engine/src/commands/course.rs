@@ -786,6 +786,29 @@ pub(super) fn course_add_finish_button(s: &mut Session, _p: &Json) -> Result<Jso
 
 pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "course.set_theme";
+    for (key, target) in [
+        ("font_weight", &mut s.course.theme.font_weight),
+        (
+            "heading_font_weight",
+            &mut s.course.theme.heading_font_weight,
+        ),
+    ] {
+        if let Some(value) = p.get(key) {
+            *target = if value.is_null() {
+                None
+            } else {
+                let weight = value
+                    .as_f64()
+                    .filter(|w| (100.0..=900.0).contains(w))
+                    .ok_or_else(|| {
+                        EngineError::Invalid(format!(
+                            "{C}: {key} must be a number from 100 to 900 or null"
+                        ))
+                    })?;
+                coursecraft_course::normalize_weight(weight)
+            };
+        }
+    }
     let was_valid = s.is_playable();
     if let Some(accent) = opt::<String>(C, p, "accent")? {
         let col = Color(accent);

@@ -3650,6 +3650,9 @@ impl Editor {
             installed(family)
                 && !family.eq_ignore_ascii_case("Inter")
                 && !family.eq_ignore_ascii_case("Open Sans")
+                && !(self.ui.theme_dialog.fonts_open
+                    && (family.eq_ignore_ascii_case(&self.ui.theme_dialog.fonts_heading)
+                        || family.eq_ignore_ascii_case(&self.ui.theme_dialog.fonts_body)))
                 && !self.font_family_in_use(family)
         });
         families

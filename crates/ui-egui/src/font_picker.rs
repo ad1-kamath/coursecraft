@@ -97,8 +97,7 @@ fn theme_fonts_id() -> egui::Id {
 
 /// Store the theme's heading and body fonts for every font list to read.
 pub(crate) fn publish_theme_fonts(ctx: &egui::Context, theme: &coursecraft_course::Theme) {
-    let pair = (theme.heading_font_or_body().to_owned(), theme.font.clone());
-    ctx.data_mut(|d| d.insert_temp(theme_fonts_id(), pair));
+    ctx.data_mut(|d| d.insert_temp(theme_fonts_id(), theme.clone()));
 }
 
 /// The `(label, family)` rows of the "Theme Fonts" section: the heading font,
@@ -201,7 +200,7 @@ const PICKER_WEIGHT_NAMES: [(u16, &str); 9] = [
 #[allow(clippy::too_many_arguments)]
 fn build_rows(
     ctx: &egui::Context,
-    theme_fonts: Option<&(String, String)>,
+    theme_fonts: Option<&coursecraft_course::Theme>,
     shown_font: &str,
     current_weight: Option<u16>,
     include_weights: bool,
@@ -221,17 +220,26 @@ fn build_rows(
         .collect();
 
     let mut rows = Vec::new();
-    if let Some((heading, body)) = theme_fonts {
+    if let Some(theme) = theme_fonts {
+        let heading = theme.heading_font_or_body();
+        let body = theme.font.as_str();
+        let weights = [
+            (heading, theme.heading_font_weight),
+            (body, theme.font_weight),
+        ]
+        .into_iter()
+        .filter_map(|(name, weight)| (!name.trim().is_empty()).then_some(weight));
         let mut theme_rows = theme_font_rows(heading, body)
             .into_iter()
-            .filter(|(label, name)| matches(label) || matches(name))
-            .map(|(label, name)| FontRow::Font {
+            .zip(weights)
+            .filter(|((label, name), _)| matches(label) || matches(name))
+            .map(|((label, name), weight)| FontRow::Font {
                 embedding_restricted: restricted.contains(&name.to_ascii_lowercase()),
                 name,
                 label: Some(label),
                 section: FontSection::Course,
                 is_current: false,
-                weight: None,
+                weight,
                 expandable: false,
                 expanded: false,
             })
@@ -600,7 +608,8 @@ fn font_list_body(
     }
     ui.add_space(4.0);
 
-    let theme_fonts: Option<(String, String)> = ui.ctx().data(|d| d.get_temp(theme_fonts_id()));
+    let theme_fonts: Option<coursecraft_course::Theme> =
+        ui.ctx().data(|d| d.get_temp(theme_fonts_id()));
     let ctx = ui.ctx().clone();
     let rebuild = |recent_fonts: &[String], expanded: &BTreeSet<String>| {
         build_rows(
@@ -1008,7 +1017,7 @@ mod row_tests {
 
     #[test]
     fn only_the_named_font_row_is_current() {
-        let theme = ("Inter".to_owned(), "Inter".to_owned());
+        let theme = coursecraft_course::Theme::default();
         let rows = build_rows(
             &egui::Context::default(),
             Some(&theme),

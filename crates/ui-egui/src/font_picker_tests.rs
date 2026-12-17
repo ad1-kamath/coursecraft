@@ -8,7 +8,7 @@ use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::{Key, Modifiers, Popup, Rect, epaint::Shape};
 
-fn montserrat_harness(font: &str) -> TestHarness {
+pub(crate) fn montserrat_harness(font: &str) -> TestHarness {
     let mut course = course_with_text(font, &[]);
     let bytes: std::sync::Arc<[u8]> = include_bytes!("../../render/fonts/Inter-Medium.ttf")
         .as_slice()

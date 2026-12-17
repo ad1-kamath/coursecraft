@@ -1630,6 +1630,8 @@ fn build_hover_override<'a>(
             let mut preview_theme = course.theme.clone();
             preview_theme.heading_font = Some(heading.clone());
             preview_theme.font = body.clone();
+            preview_theme.heading_font_weight = None;
+            preview_theme.font_weight = None;
             *local_theme = Some(preview_theme);
             ov.theme = local_theme.as_ref();
         }

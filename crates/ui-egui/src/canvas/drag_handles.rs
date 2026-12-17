@@ -710,14 +710,8 @@ fn point_text_click_frame(editor: &Editor, ctx: &egui::Context, slide_pos: Pos2)
         wrap: false,
         ..coursecraft_course::TextStyle::default()
     };
-    let (w, h) = measure_point_text_box_size(
-        ctx,
-        "Text",
-        &style,
-        &[],
-        &[],
-        &editor.session.course.theme.font,
-    );
+    let (w, h) =
+        measure_point_text_box_size(ctx, "Text", &style, &[], &[], &editor.session.course.theme);
     let slide_size = editor.session.course.slide_size;
     let slide_w = slide_size.w.max(1) as f32;
     let slide_h = slide_size.h.max(1) as f32;

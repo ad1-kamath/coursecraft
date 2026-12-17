@@ -6427,6 +6427,89 @@ fn typing_in_styled_text_preserves_runs() {
 }
 
 #[test]
+fn m100_51_theme_fonts_window_and_panel_set_weights() {
+    let mut harness = crate::font_picker_tests::montserrat_harness("Inter");
+    harness.screen_rect.max.y = 720.0;
+    harness.editor.ui.dock.enabled = true;
+    harness.editor.ui.ribbon.visible = true;
+    let history = harness.editor.session.undo_len();
+    crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
+    harness.idle_frame();
+    harness.idle_frame();
+    let label = harness
+        .find_text("Heading font")
+        .expect("heading font label");
+    harness.click_at(egui::pos2(label.x + 220.0, label.y));
+    harness.idle_frame();
+    harness.type_text("extrabold");
+    let heading = harness
+        .find_text("Montserrat ExtraBold")
+        .expect("heading weight row");
+    harness.click_at(heading);
+    assert_eq!(harness.editor.session.undo_len(), history);
+    let save = harness.find_text("Save").expect("save theme fonts");
+    harness.click_at(save);
+    assert_eq!(
+        harness.editor.session.course.theme.heading_font.as_deref(),
+        Some("Montserrat")
+    );
+    assert_eq!(
+        harness.editor.session.course.theme.heading_font_weight,
+        Some(800)
+    );
+    assert_eq!(harness.editor.session.undo_len(), history + 1);
+
+    crate::panels::open_at(
+        &mut harness.editor,
+        crate::dock::Panel::Theme,
+        Some(crate::panels::Section::ThemeFonts),
+    );
+    for _ in 0..5 {
+        harness.idle_frame();
+    }
+    let panel = harness
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Theme)
+        .expect("theme panel visible");
+    let body = harness
+        .find_text_in("Inter", panel)
+        .expect("body font picker");
+    harness.click_at(body);
+    harness.idle_frame();
+    harness.type_text("montserrat light");
+    let light = harness
+        .find_text("Montserrat Light")
+        .expect("body weight row");
+    harness.click_at(light);
+    assert_eq!(harness.editor.session.course.theme.font, "Montserrat");
+    assert_eq!(harness.editor.session.course.theme.font_weight, Some(300));
+    assert_eq!(
+        harness.editor.session.course.theme.heading_font_weight,
+        Some(800)
+    );
+    assert_eq!(harness.editor.session.undo_len(), history + 2);
+    harness
+        .editor
+        .run("edit.undo", serde_json::json!({}))
+        .expect("undo body change");
+    assert_eq!(harness.editor.session.course.theme.font_weight, None);
+    assert_eq!(
+        harness.editor.session.course.theme.heading_font_weight,
+        Some(800)
+    );
+    harness
+        .editor
+        .run("edit.undo", serde_json::json!({}))
+        .expect("undo window save");
+    assert_eq!(
+        harness.editor.session.course.theme.heading_font_weight,
+        None
+    );
+}
+
+#[test]
 fn theme_dialog_picks_course_font_and_resets_to_defaults() {
     let mut course = Course::from_json(COURSE_JSON).expect("valid course");
     course.fonts.push(coursecraft_course::FontFace {

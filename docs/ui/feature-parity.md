@@ -90,7 +90,7 @@ Counted from the tables below; recount when a row changes.
 | Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
 | Hyperlinks | `text.set_link` | ✅ | — |
 | Format painter | `format_painter.rs` | ✅ | — |
-| Theme fonts (heading + body) | `Theme.heading_font`, `course.set_theme {heading_font}`; layout titles use it; Create New Theme Fonts dialog; Theme Fonts section at the top of every font list | ✅ | — |
+| Theme fonts (heading + body) | `course.set_theme {heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in the Theme panel, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | — |
 | Paste options (destination theme, keep source, text only) | Home › Paste ▾: Use Destination Theme (default), Keep Source Formatting, Keep Text Only, Paste Special… (`clipboard.rs`); the copy carries its source theme | ✅ | — |
 | Vertical text alignment | `text.set_paragraph` `{valign}`: Home › Paragraph › Align Text, inspector | ✅ | — |
 | Clear formatting | `text.clear_formatting` (keeps links); Home › Font › Clear Formatting | ✅ | — |

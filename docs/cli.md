@@ -267,7 +267,7 @@ text_style.create    -                        -          {"name": string, "from_
 text_style.update    -                        -          {"id": id, "name"?: string, "style"?: TextStyle fields, "paragraphs"?: Paragraph|null}  (partial style fields merge; re-applies to every linked box)
 text_style.delete    -                        -          {"id": id}  (unlinks boxes, keeps their look; on a built-in, normal/h1–h4, returns it to its default and keeps the links)
 text_style.apply     -                        -          {"id": id, "slide": id, "objects": id[], "clear_overrides"?: bool}
-course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "font"?: string, "heading_font"?: string|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}
+course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}
 course.add_font      -                        -          {"src": "fonts/<file>.ttf", "family": string, "style": "regular"|"bold"|"italic"|"bold_italic", "weight"?: 100..=900}
 course.remove_font   -                        -          {"family": string, "style"?: style} or {"src": "fonts/<file>.ttf"}
 course.export_xliff  -                        -          {"target_language": string}
@@ -500,6 +500,8 @@ question.set_drag_options -                        -          {"slide": id, "sna
 course.find          Edit/Find and replace…   Ctrl+F     {"query": string, "case"?: bool, "whole_word"?: bool}
 course.replace       -                        -          {"query": string, "replacement": string, "case"?: bool, "whole_word"?: bool, "only"?: [{"slide"?: id, "object"?: id, "layer"?: id, "field": string}]}
 ```
+
+`course.set_theme` accepts `font_weight` and `heading_font_weight` as numbers from 100 to 900. It rounds them to the nearest step of 100. Pass `null` to clear a weight or omit the key to keep it. Both weights and families can be set in one undo step.
 
 `course.map` returns the course graph as JSON, derived from the course on each call and never stored:
 

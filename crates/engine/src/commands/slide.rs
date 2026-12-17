@@ -2970,6 +2970,11 @@ fn layout_text(
                 } else {
                     theme.font.clone()
                 },
+                weight: if heading {
+                    theme.heading_font_weight
+                } else {
+                    theme.font_weight
+                },
                 size,
                 color: theme.text.clone(),
                 ..coursecraft_course::TextStyle::default()

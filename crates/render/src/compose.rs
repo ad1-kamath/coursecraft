@@ -939,7 +939,7 @@ pub fn resolve_text_runs(
     override_text: Option<&str>,
     style_color: egui::Color32,
     link_color: egui::Color32,
-    theme_font: Option<&str>,
+    theme: Option<&coursecraft_course::Theme>,
 ) -> Vec<ResolvedTextRun> {
     let base_size = if style.size.is_finite() && style.size > 0.0 {
         style.size
@@ -949,11 +949,24 @@ pub fn resolve_text_runs(
     // Text written before custom fonts defaulted to "Open Sans", which has
     // always been drawn with Inter. Let the course theme name the face for
     // that legacy default while keeping an explicit course family.
-    let base_font = if crate::font::is_legacy_default_font(&style.font) {
-        theme_font.unwrap_or(&style.font).to_owned()
+    let legacy_body = crate::font::is_legacy_default_font(&style.font);
+    let base_font = if legacy_body {
+        theme.map_or(style.font.as_str(), |t| t.font.as_str())
     } else {
-        style.font.clone()
+        style.font.as_str()
     };
+    let inherited_weight = |font: Option<&str>, bold: bool| {
+        theme
+            .filter(|_| !bold && style.weight.is_none())
+            .and_then(|theme| {
+                if font.is_none() && legacy_body {
+                    theme.font_weight
+                } else {
+                    theme.effective_font_weight(font.unwrap_or(base_font))
+                }
+            })
+    };
+    let base_weight = style.weight.or_else(|| inherited_weight(None, style.bold));
     let base_underline_color = style.underline_color.as_ref().and_then(parse_color);
     let map_run = |r: &coursecraft_course::TextRun, run_text: String, allow_link: bool| {
         let size = r.size.unwrap_or(base_size);
@@ -968,18 +981,20 @@ pub fn resolve_text_runs(
         } else {
             style_color
         });
+        let bold = r.bold.unwrap_or(style.bold);
         ResolvedTextRun {
             text: run_text,
             size,
             color,
-            bold: r.bold.unwrap_or(style.bold),
-            weight: coursecraft_course::run_weight(style, r),
+            bold,
+            weight: coursecraft_course::run_weight(style, r)
+                .or_else(|| inherited_weight(r.font.as_deref(), bold)),
             italic: r.italic.unwrap_or(style.italic),
             underline: r.underline.unwrap_or(style.underline),
             strikethrough: r.strikethrough.unwrap_or(style.strikethrough),
             baseline: r.baseline.unwrap_or(style.baseline),
             letter_spacing: r.letter_spacing.unwrap_or(style.letter_spacing),
-            font: r.font.clone().or_else(|| Some(base_font.clone())),
+            font: Some(r.font.as_deref().unwrap_or(base_font).to_owned()),
             link: if allow_link {
                 r.link.clone().filter(|link| match link {
                     Link::Url { url } => is_valid_link_url(url),
@@ -1012,13 +1027,13 @@ pub fn resolve_text_runs(
             size: base_size,
             color: style_color,
             bold: style.bold,
-            weight: style.weight,
+            weight: base_weight,
             italic: style.italic,
             underline: style.underline,
             strikethrough: style.strikethrough,
             baseline: style.baseline,
             letter_spacing: style.letter_spacing,
-            font: Some(base_font),
+            font: Some(base_font.to_owned()),
             link: None,
             highlight: None,
             shadow: false,
@@ -1033,13 +1048,13 @@ pub fn resolve_text_runs(
             size: base_size,
             color: style_color,
             bold: style.bold,
-            weight: style.weight,
+            weight: base_weight,
             italic: style.italic,
             underline: style.underline,
             strikethrough: style.strikethrough,
             baseline: style.baseline,
             letter_spacing: style.letter_spacing,
-            font: Some(base_font),
+            font: Some(base_font.to_owned()),
             link: None,
             highlight: None,
             shadow: false,
@@ -1231,7 +1246,6 @@ fn resolve_table(
         banded_columns: look.banded_columns,
     };
     let row_count = rows.len();
-    let theme_font = theme.map(|theme| theme.font.as_str());
     let theme_text = theme.map_or_else(
         || coursecraft_course::Color("#000000".into()),
         |t| t.text.clone(),
@@ -1268,12 +1282,21 @@ fn resolve_table(
                         None,
                         style_color,
                         accent,
-                        theme_font,
+                        theme,
                     );
                     let bold = styled.as_ref().map_or(header, |l| l.bold);
                     if bold {
-                        for run in &mut runs {
+                        for (index, run) in runs.iter_mut().enumerate() {
                             run.bold = true;
+                            if cell.style.weight.is_none()
+                                && cell
+                                    .runs
+                                    .get(index)
+                                    .and_then(|source| source.weight)
+                                    .is_none()
+                            {
+                                run.weight = None;
+                            }
                         }
                     }
                     let style_fill = styled
@@ -1353,7 +1376,7 @@ fn resolve_path(
     state_overrides: &ResolvedStateOverrides<'_>,
     default_txt_color: egui::Color32,
     default_btn_color: egui::Color32,
-    theme_font: Option<&str>,
+    theme: Option<&coursecraft_course::Theme>,
 ) -> Option<ResolvedPath> {
     let clean_points = |pts: &[PathPoint]| -> Vec<PathPoint> {
         pts.iter()
@@ -1416,7 +1439,7 @@ fn resolve_path(
                 &text.runs,
                 state_overrides,
                 None,
-                (default_txt_color, default_btn_color, theme_font),
+                (default_txt_color, default_btn_color, theme),
             ),
             align: style.align,
             valign: style.valign,
@@ -1969,7 +1992,11 @@ fn resolve_state_text_runs(
     base_runs: &[coursecraft_course::TextRun],
     state_overrides: &ResolvedStateOverrides<'_>,
     override_fill_color: Option<egui::Color32>,
-    (default_txt_color, link_color, theme_font): (egui::Color32, egui::Color32, Option<&str>),
+    (default_txt_color, link_color, theme): (
+        egui::Color32,
+        egui::Color32,
+        Option<&coursecraft_course::Theme>,
+    ),
 ) -> Vec<ResolvedTextRun> {
     let style = state_overrides.text_style.unwrap_or(base_style);
     let style_color = override_fill_color
@@ -1986,7 +2013,7 @@ fn resolve_state_text_runs(
         override_text,
         style_color,
         link_color,
-        theme_font,
+        theme,
     )
 }
 
@@ -1995,7 +2022,8 @@ fn resolve_button_text_style(
     theme: Option<&coursecraft_course::Theme>,
     default_txt_color: egui::Color32,
 ) -> ResolvedButtonTextStyle {
-    let font = if crate::font::is_legacy_default_font(&st.font) {
+    let legacy_body = crate::font::is_legacy_default_font(&st.font);
+    let font = if legacy_body {
         theme
             .map(|t| t.font.as_str())
             .unwrap_or(&st.font)
@@ -2009,12 +2037,21 @@ fn resolve_button_text_style(
         20.0
     };
     let color = parse_color(&st.color).unwrap_or(default_txt_color);
+    let weight = st.weight.or_else(|| {
+        theme.filter(|_| !st.bold).and_then(|theme| {
+            if legacy_body {
+                theme.font_weight
+            } else {
+                theme.effective_font_weight(&font)
+            }
+        })
+    });
     ResolvedButtonTextStyle {
         font,
         size,
         color,
         bold: st.bold,
-        weight: st.weight,
+        weight,
         italic: st.italic,
         underline: st.underline,
         strikethrough: st.strikethrough,
@@ -2053,13 +2090,7 @@ fn resolve_button_label_runs(
         .unwrap_or_else(|| default_button_style(fill));
     let color = parse_color(&style.color).unwrap_or(default_txt_color);
     let runs = resolve_text_runs(
-        base_label,
-        &style,
-        state_runs,
-        None,
-        color,
-        link_color,
-        theme.map(|t| t.font.as_str()),
+        base_label, &style, state_runs, None, color, link_color, theme,
     );
     let auto = effective_style.is_none();
     let auto_ink = state_runs
@@ -2093,7 +2124,6 @@ fn resolve_shape_text(
     if !shape_allows_text(shape) {
         return None;
     }
-    let theme_font = theme.map(|t| t.font.as_str());
     if let Some(text) = text {
         let resolved_style = state_overrides.text_style.unwrap_or(&text.style);
         return Some(ResolvedShapeText {
@@ -2103,7 +2133,7 @@ fn resolve_shape_text(
                 &text.runs,
                 state_overrides,
                 None,
-                (default_txt_color, default_btn_color, theme_font),
+                (default_txt_color, default_btn_color, theme),
             ),
             align: resolved_style.align,
             valign: resolved_style.valign,
@@ -2141,7 +2171,7 @@ fn resolve_shape_text(
             &[],
             state_overrides,
             None,
-            (default_txt_color, default_btn_color, theme_font),
+            (default_txt_color, default_btn_color, theme),
         ),
         align: state_overrides
             .text_style
@@ -2349,10 +2379,10 @@ fn resolve_timer_visual(
     format: coursecraft_course::TimerFormat,
     style: &TextStyle,
     state_overrides: &ResolvedStateOverrides<'_>,
-    (default_txt_color, default_btn_color, theme_font): (
+    (default_txt_color, default_btn_color, theme): (
         egui::Color32,
         egui::Color32,
-        Option<&str>,
+        Option<&coursecraft_course::Theme>,
     ),
     opts: ComposeOpts,
 ) -> Visual {
@@ -2374,7 +2404,7 @@ fn resolve_timer_visual(
         None,
         style_color,
         default_btn_color,
-        theme_font,
+        theme,
     );
     Visual::Timer {
         runs,
@@ -2541,11 +2571,7 @@ fn compose_object_opts(
                 runs,
                 &state_overrides,
                 state_overrides.fill.and_then(parse_color),
-                (
-                    default_txt_color,
-                    default_btn_color,
-                    theme.map(|t| t.font.as_str()),
-                ),
+                (default_txt_color, default_btn_color, theme),
             );
 
             Visual::Text {
@@ -2690,7 +2716,7 @@ fn compose_object_opts(
                 &state_overrides,
                 default_txt_color,
                 default_btn_color,
-                theme.map(|t| t.font.as_str()),
+                theme,
             )?;
             Visual::Path(resolved)
         }
@@ -2879,7 +2905,7 @@ fn compose_object_opts(
                 None,
                 default_txt_color,
                 default_btn_color,
-                theme.map(|t| t.font.as_str()),
+                theme,
             );
             Visual::Marker {
                 title: title.clone(),
@@ -2923,11 +2949,7 @@ fn compose_object_opts(
             *format,
             style,
             &state_overrides,
-            (
-                default_txt_color,
-                default_btn_color,
-                theme.map(|t| t.font.as_str()),
-            ),
+            (default_txt_color, default_btn_color, theme),
             opts,
         ),
         ObjectKind::ProgressMeter {
@@ -3254,7 +3276,6 @@ fn compose_state_extra(
     let default_txt_color = theme
         .and_then(|t| parse_color(&t.text))
         .unwrap_or(DEFAULT_TEXT_COLOR);
-    let theme_font = theme.map(|t| t.font.as_str());
     let no_overrides = ResolvedStateOverrides::default();
 
     let visual = match &extra.kind {
@@ -3325,7 +3346,7 @@ fn compose_state_extra(
                 runs,
                 &no_overrides,
                 None,
-                (default_txt_color, default_btn_color, theme_font),
+                (default_txt_color, default_btn_color, theme),
             );
             Visual::Text {
                 runs: resolved_runs,
@@ -3349,7 +3370,7 @@ fn compose_state_extra(
                 &no_overrides,
                 default_txt_color,
                 default_btn_color,
-                theme_font,
+                theme,
             )?;
             Visual::Path(resolved)
         }

@@ -14,6 +14,7 @@ pub struct ThemeDialogState {
     pub background: String,
     pub text: String,
     pub font: String,
+    pub font_weight: Option<u16>,
     pub bar: String,
     pub bar_text: String,
     /// The Create New Theme Fonts dialog is open.
@@ -22,7 +23,9 @@ pub struct ThemeDialogState {
     pub fonts_from_theme_window: bool,
     /// Heading and body font chosen in that dialog, not yet saved.
     pub fonts_heading: String,
+    pub fonts_heading_weight: Option<u16>,
     pub fonts_body: String,
+    pub fonts_body_weight: Option<u16>,
     /// "Reset to defaults" was clicked and waits for the person to confirm.
     pub confirm_reset: bool,
 }
@@ -71,7 +74,9 @@ pub fn font_pair_params(heading: &str, body: &str) -> serde_json::Value {
 pub fn open_theme_fonts_dialog(editor: &mut crate::Editor) {
     let theme = &editor.session.course.theme;
     editor.ui.theme_dialog.fonts_heading = theme.heading_font_or_body().to_owned();
+    editor.ui.theme_dialog.fonts_heading_weight = theme.heading_font_weight;
     editor.ui.theme_dialog.fonts_body = theme.font.clone();
+    editor.ui.theme_dialog.fonts_body_weight = theme.font_weight;
     editor.ui.theme_dialog.fonts_open = true;
     editor.ui.theme_dialog.fonts_from_theme_window = false;
 }
@@ -91,7 +96,10 @@ pub fn theme_fonts_menu(editor: &mut crate::Editor, ui: &mut egui::Ui) {
     let mut chosen: Option<(String, String)> = None;
     let mut hovered: Option<(String, String)> = None;
     for (h, b) in builtin_font_pairs(&refs) {
-        let on = h.eq_ignore_ascii_case(&cur_h) && b.eq_ignore_ascii_case(&cur_b);
+        let on = h.eq_ignore_ascii_case(&cur_h)
+            && b.eq_ignore_ascii_case(&cur_b)
+            && theme.heading_font_weight.is_none()
+            && theme.font_weight.is_none();
         let label = format!("{h} / {b}");
         let resp = ui.add(egui::Button::selectable(on, label));
         if resp.hovered() {
@@ -108,7 +116,10 @@ pub fn theme_fonts_menu(editor: &mut crate::Editor, ui: &mut egui::Ui) {
     }
     if let Some((h, b)) = chosen {
         editor.ui.hover_preview.clear();
-        editor.run("course.set_theme", font_pair_params(&h, &b));
+        let mut params = font_pair_params(&h, &b);
+        params["font_weight"] = serde_json::Value::Null;
+        params["heading_font_weight"] = serde_json::Value::Null;
+        editor.run("course.set_theme", params);
         ui.close();
     } else if let Some((heading, body)) = hovered {
         let rev = editor.session.revision;
@@ -148,12 +159,13 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                     } else {
                         tl!("Body font")
                     };
-                    let current = if heading {
-                        editor.ui.theme_dialog.fonts_heading.clone()
-                    } else {
-                        editor.ui.theme_dialog.fonts_body.clone()
-                    };
                     let state = &mut editor.ui;
+                    let draft = &mut state.course.theme_dialog;
+                    let (current, current_weight) = if heading {
+                        (&mut draft.fonts_heading, &mut draft.fonts_heading_weight)
+                    } else {
+                        (&mut draft.fonts_body, &mut draft.fonts_body_weight)
+                    };
                     let picked = crate::properties::inspector_row(ui, label, |ui| {
                         show_font_picker(
                             ui,
@@ -162,9 +174,9 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                             } else {
                                 "theme_fonts_body"
                             },
-                            &current,
-                            None,
-                            false,
+                            current,
+                            *current_weight,
+                            true,
                             &state.properties_lists.font_families,
                             &mut state.properties.recent_fonts,
                             state.system_fonts.as_deref(),
@@ -173,16 +185,25 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                             &mut editor.pending_requests,
                         )
                     });
-                    let name = match picked {
-                        Some(FontPickerAction::PickCourseOrRecent { family: name, .. }) => {
-                            Some(name)
+                    let choice = match picked {
+                        Some(FontPickerAction::PickCourseOrRecent { family, weight }) => {
+                            Some((family, weight))
                         }
-                        Some(FontPickerAction::PickSystem { family: name, .. }) => {
-                            editor.pending_requests.push(EditorRequest::AddSystemFont {
-                                family: name.clone(),
-                                apply: None,
-                            });
-                            Some(name)
+                        Some(FontPickerAction::PickSystem { family, weight }) => {
+                            let request = if let Some(weight) = weight {
+                                EditorRequest::AddWeightedSystemFont {
+                                    family: family.clone(),
+                                    weight,
+                                    steps: Vec::new(),
+                                }
+                            } else {
+                                EditorRequest::AddSystemFont {
+                                    family: family.clone(),
+                                    apply: None,
+                                }
+                            };
+                            editor.pending_requests.push(request);
+                            Some((family, weight))
                         }
                         Some(FontPickerAction::AddFont) => {
                             editor.pending_requests.push(EditorRequest::PickFonts);
@@ -190,28 +211,26 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                         }
                         None => None,
                     };
-                    if let Some(name) = name {
-                        if heading {
-                            editor.ui.theme_dialog.fonts_heading = name;
-                        } else {
-                            editor.ui.theme_dialog.fonts_body = name;
-                        }
+                    if let Some((family, weight)) = choice {
+                        *current_weight =
+                            selected_weight(current, *current_weight, &family, weight);
+                        *current = family;
                     }
                 }
                 ui.add_space(8.0);
                 ui.separator();
                 let p = coursecraft_render::palette(ui.ctx());
-                let heading_font = coursecraft_render::slide_font_named(
+                let heading_font = coursecraft_render::slide_font_weighted(
                     ui.ctx(),
                     Some(&editor.ui.theme_dialog.fonts_heading),
-                    true,
+                    editor.ui.theme_dialog.fonts_heading_weight.unwrap_or(700),
                     false,
                     24.0,
                 );
-                let body_font = coursecraft_render::slide_font_named(
+                let body_font = coursecraft_render::slide_font_weighted(
                     ui.ctx(),
                     Some(&editor.ui.theme_dialog.fonts_body),
-                    false,
+                    editor.ui.theme_dialog.fonts_body_weight.unwrap_or(400),
                     false,
                     15.0,
                 );
@@ -238,10 +257,13 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
             });
         });
     if save {
-        let params = font_pair_params(
+        let mut params = font_pair_params(
             &editor.ui.theme_dialog.fonts_heading,
             &editor.ui.theme_dialog.fonts_body,
         );
+        params["font_weight"] = serde_json::json!(editor.ui.theme_dialog.fonts_body_weight);
+        params["heading_font_weight"] =
+            serde_json::json!(editor.ui.theme_dialog.fonts_heading_weight);
         editor.run("course.set_theme", params);
         close = true;
     }
@@ -261,9 +283,32 @@ impl ThemeDialogState {
         self.background = course.theme.background.0.clone();
         self.text = course.theme.text.0.clone();
         self.font = course.theme.font.clone();
+        self.font_weight = course.theme.font_weight;
         self.bar = course.theme.player.bar.0.clone();
         self.bar_text = course.theme.player.bar_text.0.clone();
     }
+}
+
+fn selected_weight(
+    current: &str,
+    current_weight: Option<u16>,
+    family: &str,
+    weight: Option<u16>,
+) -> Option<u16> {
+    weight.or_else(|| current_weight.filter(|_| current.eq_ignore_ascii_case(family)))
+}
+
+fn body_font_params(
+    state: &ThemeDialogState,
+    family: &str,
+    weight: Option<u16>,
+) -> serde_json::Value {
+    let mut params = serde_json::json!({ "font": family });
+    let weight = selected_weight(&state.font, state.font_weight, family, weight);
+    if weight != state.font_weight {
+        params["font_weight"] = serde_json::json!(weight);
+    }
+    params
 }
 
 /// Render the dockable Theme settings panel (`Panel::Theme`).
@@ -479,8 +524,8 @@ fn show_theme_body(
             ui,
             "theme_font",
             &state.course.theme_dialog.font,
-            None,
-            false,
+            state.theme_dialog.font_weight,
+            true,
             &state.properties_lists.font_families,
             &mut state.properties.recent_fonts,
             state.system_fonts.as_deref(),
@@ -493,22 +538,44 @@ fn show_theme_body(
         *open_fonts = true;
     }
     match picked {
-        Some(FontPickerAction::PickCourseOrRecent { family: name, .. })
-            if state.theme_dialog.font != name =>
+        Some(FontPickerAction::PickCourseOrRecent {
+            family: name,
+            weight,
+        }) if state.theme_dialog.font != name
+            || weight.is_some_and(|w| Some(w) != state.theme_dialog.font_weight) =>
         {
+            *update_theme = Some(body_font_params(&state.theme_dialog, &name, weight));
+            state.theme_dialog.font_weight = selected_weight(
+                &state.theme_dialog.font,
+                state.theme_dialog.font_weight,
+                &name,
+                weight,
+            );
             state.theme_dialog.font = name;
-            *update_theme = Some(serde_json::json!({ "font": state.theme_dialog.font }));
         }
-        Some(FontPickerAction::PickSystem { family: name, .. }) => {
+        Some(FontPickerAction::PickSystem {
+            family: name,
+            weight,
+        }) => {
             // The host applies the command only after embedding succeeds.
             // The dialog then picks up the new font on revision sync.
-            editor.pending_requests.push(EditorRequest::AddSystemFont {
-                family: name.clone(),
-                apply: Some((
-                    "course.set_theme".to_owned(),
-                    serde_json::json!({ "font": name }),
-                )),
-            });
+            let step = (
+                "course.set_theme".to_owned(),
+                body_font_params(&state.theme_dialog, &name, weight),
+            );
+            let request = if let Some(weight) = weight {
+                EditorRequest::AddWeightedSystemFont {
+                    family: name,
+                    weight,
+                    steps: vec![step],
+                }
+            } else {
+                EditorRequest::AddSystemFont {
+                    family: name,
+                    apply: Some(step),
+                }
+            };
+            editor.pending_requests.push(request);
         }
         Some(FontPickerAction::AddFont) => {
             editor.pending_requests.push(EditorRequest::PickFonts);
@@ -653,6 +720,7 @@ fn reset_theme_to_defaults(state: &mut ThemeDialogState) -> serde_json::Value {
     state.background = def.background.0.clone();
     state.text = def.text.0.clone();
     state.font = def.font.clone();
+    state.font_weight = def.font_weight;
     state.bar = def.player.bar.0.clone();
     state.bar_text = def.player.bar_text.0.clone();
     serde_json::json!({
@@ -661,6 +729,8 @@ fn reset_theme_to_defaults(state: &mut ThemeDialogState) -> serde_json::Value {
         "text": def.text.0,
         "font": def.font,
         "heading_font": serde_json::Value::Null,
+        "font_weight": serde_json::Value::Null,
+        "heading_font_weight": serde_json::Value::Null,
         "bar": def.player.bar.0,
         "bar_text": def.player.bar_text.0,
         "player_mode": def.player.mode,

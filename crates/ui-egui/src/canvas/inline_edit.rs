@@ -893,7 +893,7 @@ pub(super) fn measure_point_text_box_size(
     style: &coursecraft_course::TextStyle,
     runs: &[coursecraft_course::TextRun],
     paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
 ) -> (f32, f32) {
     let text_color = coursecraft_render::parse_color(&style.color)
         .unwrap_or_else(|| coursecraft_render::palette(ctx).text);
@@ -1003,7 +1003,7 @@ fn measure_grow_text_box_height(
     style: &coursecraft_course::TextStyle,
     runs: &[coursecraft_course::TextRun],
     paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
     box_width: f32,
 ) -> f32 {
     let text_color = coursecraft_render::parse_color(&style.color)
@@ -1110,7 +1110,7 @@ fn inline_edit_live_bounds_for(
     style: &coursecraft_course::TextStyle,
     runs: &[coursecraft_course::TextRun],
     paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
     point_text: bool,
     grow_text: bool,
 ) -> Option<(Rect, (f32, f32))> {
@@ -1204,7 +1204,7 @@ fn inline_bounds_key(
     style: &coursecraft_course::TextStyle,
     runs: &[coursecraft_course::TextRun],
     paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
     point_text: bool,
     grow_text: bool,
 ) -> u64 {
@@ -1214,7 +1214,10 @@ fn inline_bounds_key(
     pixels_per_point.to_bits().hash(&mut writer.0);
     text.hash(&mut writer.0);
     unchanged.hash(&mut writer.0);
-    theme_font.hash(&mut writer.0);
+    theme_font.font.hash(&mut writer.0);
+    theme_font.font_weight.hash(&mut writer.0);
+    theme_font.heading_font.hash(&mut writer.0);
+    theme_font.heading_font_weight.hash(&mut writer.0);
     point_text.hash(&mut writer.0);
     grow_text.hash(&mut writer.0);
     for value in [
@@ -1239,7 +1242,7 @@ fn measure_inline_edit_live_bounds(
     style: &coursecraft_course::TextStyle,
     runs: &[coursecraft_course::TextRun],
     paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
     point_text: bool,
     grow_text: bool,
 ) -> Option<(Rect, (f32, f32))> {
@@ -1317,7 +1320,7 @@ pub(super) fn sync_inline_edit_live_rect_before_paint(editor: &mut Editor, ctx: 
     }
     let (synced_runs, synced_paragraphs, _) =
         sync_inline_edit_runs(object, edit, editor.session.revision);
-    let theme_font = editor.session.course.theme.font.as_str();
+    let theme_font = &editor.session.course.theme;
     if let Some((live_rect, measured)) = inline_edit_live_bounds_for(
         ctx,
         base_slide_rect,
@@ -2078,7 +2081,7 @@ fn inline_edit_shrink(
     paragraphs: &[coursecraft_course::Paragraph],
     text_color: Color32,
     link_color: Color32,
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
 ) -> f32 {
     if autofit != coursecraft_course::Autofit::Shrink {
         return 1.0;
@@ -2320,7 +2323,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         .unwrap_or_else(|| coursecraft_render::palette(ui.ctx()).text);
     let link_color = coursecraft_render::parse_color(&editor.session.course.theme.accent)
         .unwrap_or_else(|| coursecraft_render::palette(ui.ctx()).accent);
-    let theme_font = editor.session.course.theme.font.clone();
+    let theme_font = editor.session.course.theme.clone();
     let font_size = (style.size * scale).clamp(4.0, 400.0);
 
     let (synced_runs, synced_paragraphs, synced_changed) =
@@ -2720,7 +2723,7 @@ fn update_inline_edit_live_bounds(
     style: &coursecraft_course::TextStyle,
     synced_runs: &[coursecraft_course::TextRun],
     synced_paragraphs: &[coursecraft_course::Paragraph],
-    theme_font: &str,
+    theme_font: &coursecraft_course::Theme,
     base_slide_rect: Rect,
     prev_slide_rect: Rect,
     point_text: bool,
@@ -2802,7 +2805,7 @@ struct InlineMarkerInput<'a> {
     style: &'a coursecraft_course::TextStyle,
     text_color: Color32,
     link_color: Color32,
-    theme_font: &'a str,
+    theme_font: &'a coursecraft_course::Theme,
     scale: f32,
     shrink: f32,
     align: coursecraft_course::Align,

@@ -12,25 +12,28 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     // faces of its own: then it is the real font and gets embedded like any other.
     let mut out = Used {
         faces: Vec::new(),
+        theme: &course.theme,
         real_open_sans: course
             .fonts
             .iter()
             .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans")),
     };
-    push_used_face(&mut out, &course.theme.font, 400, false);
-    if let Some(heading) = &course.theme.heading_font {
+    push_used_face(
+        &mut out,
+        &course.theme.font,
+        course.theme.font_weight.unwrap_or(400),
+        false,
+    );
+    if let Some(weight) = course.theme.heading_font_weight {
+        push_used_face(&mut out, course.theme.heading_font_or_body(), weight, false);
+    } else if let Some(heading) = &course.theme.heading_font {
         push_used_face(&mut out, heading, 400, false);
     }
     if let Some(font) = &course.player.caption_style.font {
         push_used_face(&mut out, font, 400, false);
     }
     for ts in &course.text_styles {
-        push_used_face(
-            &mut out,
-            &ts.style.font,
-            style_weight(&ts.style),
-            ts.style.italic,
-        );
+        collect_runs_faces(&mut out, &ts.style, &[]);
     }
     for slide in course.slides() {
         for obj in &slide.objects {
@@ -63,8 +66,9 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
 }
 
 /// The faces found so far, and whether "Open Sans" names the real font in this course.
-struct Used {
+struct Used<'a> {
     faces: Vec<UsedFace>,
+    theme: &'a crate::Theme,
     real_open_sans: bool,
 }
 
@@ -78,7 +82,7 @@ fn is_bundled_font(name: &str, real_open_sans: bool) -> bool {
 /// A face text uses: family, weight `100..=900`, italic.
 type UsedFace = (String, u16, bool);
 
-fn push_used_face(out: &mut Used, family: &str, weight: u16, italic: bool) {
+fn push_used_face(out: &mut Used<'_>, family: &str, weight: u16, italic: bool) {
     let trimmed = family.trim();
     if is_bundled_font(trimmed, out.real_open_sans) {
         return;
@@ -92,22 +96,45 @@ fn push_used_face(out: &mut Used, family: &str, weight: u16, italic: bool) {
     }
 }
 
-fn style_weight(style: &TextStyle) -> u16 {
-    crate::effective_weight(style.bold, style.weight)
+fn push_text_face(out: &mut Used<'_>, style: &TextStyle, run: Option<&TextRun>) {
+    let explicit_family = run.and_then(|r| r.font.as_deref());
+    let legacy_body = explicit_family.is_none()
+        && !out.real_open_sans
+        && style.font.trim().eq_ignore_ascii_case("Open Sans");
+    let family = explicit_family.unwrap_or(&style.font);
+    let bold = run.and_then(|r| r.bold).unwrap_or(style.bold);
+    let italic = run.and_then(|r| r.italic).unwrap_or(style.italic);
+    let weight = run.map_or(style.weight, |r| crate::run_weight(style, r));
+    let inherited = if !bold && style.weight.is_none() && weight.is_none() {
+        if legacy_body {
+            out.theme.font_weight
+        } else {
+            out.theme.effective_font_weight(family)
+        }
+    } else {
+        None
+    };
+    let family = if legacy_body && out.theme.font_weight.is_some() {
+        &out.theme.font
+    } else {
+        family
+    };
+    push_used_face(
+        out,
+        family,
+        crate::effective_weight(bold, weight.or(inherited)),
+        italic,
+    );
 }
 
-fn collect_runs_faces(out: &mut Used, style: &TextStyle, runs: &[TextRun]) {
-    push_used_face(out, &style.font, style_weight(style), style.italic);
+fn collect_runs_faces(out: &mut Used<'_>, style: &TextStyle, runs: &[TextRun]) {
+    push_text_face(out, style, None);
     for run in runs {
-        let fam = run.font.as_deref().unwrap_or(&style.font);
-        let bold = run.bold.unwrap_or(style.bold);
-        let weight = crate::effective_weight(bold, crate::run_weight(style, run));
-        let italic = run.italic.unwrap_or(style.italic);
-        push_used_face(out, fam, weight, italic);
+        push_text_face(out, style, Some(run));
     }
 }
 
-fn collect_object_faces(out: &mut Used, obj: &Object) {
+fn collect_object_faces(out: &mut Used<'_>, obj: &Object) {
     match &obj.kind {
         ObjectKind::Text { style, runs, .. } => collect_runs_faces(out, style, runs),
         ObjectKind::Shape {
@@ -121,45 +148,36 @@ fn collect_object_faces(out: &mut Used, obj: &Object) {
             }
         }
         ObjectKind::Marker { runs, .. } => {
-            for run in runs {
-                if let Some(font) = &run.font {
-                    let weight = crate::effective_weight(run.bold.unwrap_or(false), run.weight);
-                    push_used_face(out, font, weight, run.italic.unwrap_or(false));
-                }
-            }
+            collect_runs_faces(out, &TextStyle::default(), runs);
         }
         ObjectKind::Timer { style, .. } => {
-            push_used_face(out, &style.font, style_weight(style), style.italic);
+            collect_runs_faces(out, style, &[]);
         }
         ObjectKind::Button {
             style: Some(style), ..
         } => {
-            push_used_face(out, &style.font, style_weight(style), style.italic);
+            collect_runs_faces(out, style, &[]);
         }
         _ => {}
     }
     let base_style = match &obj.kind {
         ObjectKind::Text { style, .. } => Some(style),
         ObjectKind::Shape { text: Some(t), .. } => Some(&t.style),
+        ObjectKind::Button { style, .. } => style.as_ref(),
+        ObjectKind::Timer { style, .. } => Some(style),
         _ => None,
     };
     for state in &obj.states {
         match (&state.text_style, &state.runs) {
             (Some(ts), Some(runs)) => collect_runs_faces(out, ts, runs),
             (Some(ts), None) => {
-                push_used_face(out, &ts.font, style_weight(ts), ts.italic);
+                collect_runs_faces(out, ts, &[]);
             }
             (None, Some(runs)) => {
                 if let Some(bs) = base_style {
                     collect_runs_faces(out, bs, runs);
                 } else {
-                    for run in runs {
-                        if let Some(font) = &run.font {
-                            let weight =
-                                crate::effective_weight(run.bold.unwrap_or(false), run.weight);
-                            push_used_face(out, font, weight, run.italic.unwrap_or(false));
-                        }
-                    }
+                    collect_runs_faces(out, &TextStyle::default(), runs);
                 }
             }
             (None, None) => {}

@@ -601,6 +601,7 @@ pub fn apply_summary_slide(
             "text": "Summary",
             "style": {
                 "font": theme.heading_font_or_body(),
+                "weight": theme.heading_font_weight,
                 "color": theme.text.0,
                 "size": 36.0,
             },
@@ -623,6 +624,7 @@ pub fn apply_summary_slide(
             "text": body_text,
             "style": {
                 "font": theme.font,
+                "weight": theme.font_weight,
                 "color": theme.text.0,
                 "size": 20.0,
             },

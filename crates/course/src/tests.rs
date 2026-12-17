@@ -9764,6 +9764,51 @@ fn tr_02_reports_result_quiz_tracking_and_helpers() {
 }
 
 #[test]
+fn m100_51_theme_font_weights_roundtrip_and_validation() {
+    let mut course = Course::from_json(HELLO).unwrap();
+    assert_eq!(
+        (course.theme.font_weight, course.theme.heading_font_weight),
+        (None, None)
+    );
+    let theme = serde_json::to_value(&course.theme).unwrap();
+    assert!(theme.get("font_weight").is_none());
+    assert!(theme.get("heading_font_weight").is_none());
+
+    for weight in (100..=900).step_by(100) {
+        course.theme.font_weight = Some(weight);
+        course.theme.heading_font_weight = Some(1000 - weight);
+        let loaded = Course::from_json(&course.to_json().unwrap()).unwrap();
+        assert_eq!(loaded.theme, course.theme);
+        assert!(loaded.is_playable());
+        for id in ["normal", "h1", "h2", "h3", "h4"] {
+            let style = crate::builtin_text_style(id, &loaded.theme).unwrap().style;
+            assert_eq!(style.font, loaded.theme.font);
+            assert_eq!(
+                style.weight,
+                Some(if id == "normal" {
+                    weight
+                } else {
+                    1000 - weight
+                })
+            );
+        }
+    }
+    for invalid in [0, 50, 250, 950, 1000] {
+        course.theme.font_weight = Some(invalid);
+        course.theme.heading_font_weight = Some(invalid);
+        let loaded = Course::from_json(&course.to_json().unwrap()).unwrap();
+        let issues = loaded.validate();
+        for path in ["/theme/font_weight", "/theme/heading_font_weight"] {
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue.path == path && issue.severity == Severity::Error)
+            );
+        }
+    }
+}
+
+#[test]
 fn m39_heading_font_is_omitted_when_none_and_old_files_load_unchanged() {
     let c = Course::from_json(HELLO).unwrap();
     assert_eq!(c.theme.heading_font, None);

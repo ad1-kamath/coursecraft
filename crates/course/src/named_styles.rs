@@ -260,10 +260,13 @@ pub fn builtin_text_style(id: &str, theme: &crate::Theme) -> Option<NamedTextSty
         "h4" => ("Heading 4", 28.0, 8.0, 8.0),
         _ => return None,
     };
-    let font = if id == "normal" {
-        theme.font.clone()
+    let (font, weight) = if id == "normal" {
+        (theme.font.clone(), theme.font_weight)
     } else {
-        theme.heading_font_or_body().to_owned()
+        (
+            theme.heading_font_or_body().to_owned(),
+            theme.heading_font_weight,
+        )
     };
     let paragraphs = (before > 0.0 || after > 0.0).then(|| Paragraph {
         space_before: before,
@@ -275,6 +278,7 @@ pub fn builtin_text_style(id: &str, theme: &crate::Theme) -> Option<NamedTextSty
         name: name.to_owned(),
         style: TextStyle {
             font,
+            weight,
             size,
             color: theme.text.clone(),
             ..TextStyle::default()

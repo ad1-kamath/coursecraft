@@ -4842,6 +4842,70 @@ fn m39_publish_ships_the_heading_font_face() {
 }
 
 #[test]
+fn m100_51_publish_embeds_theme_font_weights() {
+    struct ThemeProvider;
+    impl PublishFontProvider for ThemeProvider {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Missing
+        }
+
+        fn lookup_font_weighted(
+            &self,
+            family: &str,
+            weight: u16,
+            italic: bool,
+        ) -> PublishFontLookup {
+            PublishFontLookup::Found {
+                style: font_style_for(weight >= 600, italic),
+                weight: Some(weight),
+                bytes: format!("{family}-{weight}-{italic}").into_bytes(),
+                extension: "ttf",
+            }
+        }
+    }
+
+    let mut course = minimal_course("Theme weights");
+    course.theme.font = "Brand".into();
+    course.theme.font_weight = Some(300);
+    course.theme.heading_font_weight = Some(800);
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "quote", "name": "Quote",
+            "kind": {"type": "text", "text": "Quote", "style": {"italic": true}},
+            "frame": {"x": 0, "y": 0, "w": 100, "h": 40}
+        }))
+        .unwrap(),
+    );
+
+    for heading in [None, Some("Display".to_owned()), Some(" ".to_owned())] {
+        course.theme.heading_font = heading;
+        let result = auto_embed_fonts(&course, Some(&ThemeProvider));
+        let faces: Vec<_> = result
+            .embedded_files
+            .iter()
+            .map(|(face, bytes)| {
+                (
+                    face.family.as_str(),
+                    face.weight_value(),
+                    face.style.is_italic(),
+                    bytes.as_slice(),
+                )
+            })
+            .collect();
+        let heading_family = course.theme.heading_font_or_body();
+        let heading_bytes = format!("{heading_family}-800-false");
+        assert_eq!(
+            faces,
+            [
+                ("Brand", 300, false, b"Brand-300-false".as_slice()),
+                (heading_family, 800, false, heading_bytes.as_bytes()),
+                ("Brand", 300, true, b"Brand-300-true".as_slice())
+            ]
+        );
+    }
+}
+
+#[test]
 fn auto_embed_fonts_embeds_the_face_of_each_weight_used() {
     use coursecraft_course::FontStyle;
 

@@ -14282,10 +14282,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 37_241, "registry golden table byte length");
+    assert_eq!(table.len(), 37_337, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        7_627_645_055_662_836_679,
+        2_543_106_390_306_852_215,
         "registry golden table FNV-1a hash"
     );
 }
@@ -17400,6 +17400,71 @@ fn animation_effects_lists_the_registry_and_set_animation_checks_it() {
     assert!(set(&mut s, json!({ "type": "from_the_future" })).is_err());
     assert!(set(&mut s, json!({ "type": "zoom", "from": "left" })).is_err());
     assert!(set(&mut s, json!({ "type": "float", "from": "left" })).is_ok());
+}
+
+#[test]
+fn m100_51_set_theme_font_weights_and_undo() {
+    let mut s = Session::blank("Theme weights");
+    let history = s.undo_len();
+    ok(
+        &mut s,
+        "course.set_theme",
+        json!({"font_weight": 325, "heading_font_weight": 800}),
+    );
+    assert_eq!(s.undo_len(), history + 1);
+    assert_eq!(
+        (
+            s.course.theme.font_weight,
+            s.course.theme.heading_font_weight
+        ),
+        (Some(300), Some(800))
+    );
+    let configured = s.course.theme.clone();
+
+    for bad in [
+        json!(-100),
+        json!(99),
+        json!(901),
+        json!("NaN"),
+        json!(true),
+    ] {
+        assert!(
+            s.execute(
+                "course.set_theme",
+                &json!({"font_weight": 500, "heading_font_weight": bad})
+            )
+            .is_err()
+        );
+        assert!(
+            s.execute("course.set_theme", &json!({"font_weight": bad}))
+                .is_err()
+        );
+        assert_eq!(s.course.theme, configured);
+        assert_eq!(s.undo_len(), history + 1);
+    }
+    // JSON cannot represent non-finite numbers.
+    for bad in ["NaN", "Infinity", "1e400"] {
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&format!(r#"{{"font_weight":{bad}}}"#))
+                .is_err()
+        );
+    }
+
+    ok(
+        &mut s,
+        "course.set_theme",
+        json!({"font_weight": null, "heading_font_weight": null}),
+    );
+    assert_eq!(s.course.theme, coursecraft_course::Theme::default());
+    assert_eq!(s.undo_len(), history + 2);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course.theme, configured);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course.theme, coursecraft_course::Theme::default());
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.course.theme, configured);
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.course.theme, coursecraft_course::Theme::default());
 }
 
 #[test]

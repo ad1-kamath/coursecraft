@@ -22,6 +22,58 @@ fn text_layout_context() -> egui::Context {
 }
 
 #[test]
+fn m100_51_theme_font_weight_applies_under_text_weight_and_bold() {
+    let mut theme = coursecraft_course::Theme {
+        font: "Body".into(),
+        font_weight: Some(300),
+        heading_font: Some("Heading".into()),
+        heading_font_weight: Some(800),
+        ..Default::default()
+    };
+    let resolve = |theme: &coursecraft_course::Theme,
+                   style: &coursecraft_course::TextStyle,
+                   runs: &[coursecraft_course::TextRun]| {
+        crate::resolve_text_runs(
+            "Sample",
+            style,
+            runs,
+            None,
+            Color32::BLACK,
+            Color32::BLUE,
+            Some(theme),
+        )
+    };
+    let weight = |run: &crate::compose::ResolvedTextRun| {
+        coursecraft_course::effective_weight(run.bold, run.weight)
+    };
+    let mut style = coursecraft_course::TextStyle::default();
+    let legacy = resolve(&theme, &style, &[]);
+    assert_eq!(legacy[0].font.as_deref(), Some("Body"));
+    assert_eq!(weight(&legacy[0]), 300);
+    style.font = "body".into();
+    let runs: Vec<coursecraft_course::TextRun> = serde_json::from_value(serde_json::json!([
+        {"text": "body"},
+        {"text": "heading", "font": "HEADING"},
+        {"text": "bold heading", "font": "Heading", "bold": true},
+        {"text": "explicit weight", "weight": 500}
+    ]))
+    .unwrap();
+    let resolved = resolve(&theme, &style, &runs);
+    assert_eq!(
+        resolved.iter().map(weight).collect::<Vec<_>>(),
+        [300, 800, 700, 500]
+    );
+    style.weight = Some(600);
+    assert_eq!(weight(&resolve(&theme, &style, &[])[0]), 600);
+    style.weight = None;
+    style.bold = true;
+    assert_eq!(weight(&resolve(&theme, &style, &[])[0]), 700);
+    style.bold = false;
+    theme.font_weight = None;
+    assert_eq!(weight(&resolve(&theme, &style, &[])[0]), 400);
+}
+
+#[test]
 fn large_ellipse_uses_enough_segments() {
     assert!(
         crate::paint::ellipse_segment_count(600.0) >= 128,

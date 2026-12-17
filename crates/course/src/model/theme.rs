@@ -352,10 +352,24 @@ pub struct Theme {
     pub text: Color,
     #[serde(default = "default_theme_font")]
     pub font: String,
+    /// Weight for the theme body font, in steps of 100 from 100 to 900.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_theme_weight"
+    )]
+    pub font_weight: Option<u16>,
     /// Font for headings (layout titles). `None` means headings use `font`.
     /// Omitted when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading_font: Option<String>,
+    /// Weight for headings, including headings that share the body family.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_theme_weight"
+    )]
+    pub heading_font_weight: Option<u16>,
     #[serde(default)]
     pub player: PlayerTheme,
     /// Named colours the editor offers first in every colour picker, up to
@@ -410,7 +424,9 @@ impl Default for Theme {
             background: default_background_color(),
             text: default_theme_text_color(),
             font: default_theme_font(),
+            font_weight: None,
             heading_font: None,
+            heading_font_weight: None,
             player: PlayerTheme::default(),
             palette: Vec::new(),
         }
@@ -418,6 +434,22 @@ impl Default for Theme {
 }
 
 impl Theme {
+    /// The default weight for text that uses a theme family without a role.
+    #[must_use]
+    pub fn effective_font_weight(&self, family: &str) -> Option<u16> {
+        let family = family.trim();
+        if let Some(weight) = self.heading_font_weight
+            && self
+                .heading_font
+                .as_deref()
+                .is_some_and(|font| font.trim().eq_ignore_ascii_case(family))
+        {
+            return Some(weight);
+        }
+        self.font_weight
+            .filter(|_| self.font.trim().eq_ignore_ascii_case(family))
+    }
+
     /// The font headings use: `heading_font` when set and not blank, else `font`.
     #[must_use]
     pub fn heading_font_or_body(&self) -> &str {
@@ -430,6 +462,15 @@ impl Theme {
 
 pub(super) fn is_default_theme(t: &Theme) -> bool {
     t == &Theme::default()
+}
+
+fn deserialize_theme_weight<'de, D>(deserializer: D) -> Result<Option<u16>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Keep invalid values visible to validation rather than repairing them
+    // as we do for legacy text weights.
+    Option::<u16>::deserialize(deserializer)
 }
 
 pub fn default_accent_color() -> Color {

@@ -42,18 +42,13 @@ pub struct SourceTheme {
 }
 
 impl SourceTheme {
-    /// The theme of `course`. The heading font is read through the theme's JSON
-    /// so this keeps working whether or not the model has one.
+    /// The theme families and colours used to adapt pasted objects.
     #[must_use]
     pub fn of(course: &coursecraft_course::Course) -> Self {
-        let heading_font = serde_json::to_value(&course.theme)
-            .ok()
-            .and_then(|value| {
-                value
-                    .get("heading_font")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned)
-            })
+        let heading_font = course
+            .theme
+            .heading_font
+            .clone()
             .filter(|font| !font.is_empty());
         Self {
             font: course.theme.font.clone(),

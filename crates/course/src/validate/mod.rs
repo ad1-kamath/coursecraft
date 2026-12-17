@@ -644,6 +644,14 @@ impl Course {
         if let Some(heading) = &self.theme.heading_font {
             check_font_name(self, cx, heading, "theme/heading_font");
         }
+        for (path, weight) in [
+            ("theme/font_weight", self.theme.font_weight),
+            ("theme/heading_font_weight", self.theme.heading_font_weight),
+        ] {
+            if weight.is_some_and(|w| !(100..=900).contains(&w) || w % 100 != 0) {
+                cx.err_at(path, "font weight must be 100 to 900 in steps of 100");
+            }
+        }
         check_caption_style(self, cx);
         check_palette(self, cx);
         if cx.should_stop() {
