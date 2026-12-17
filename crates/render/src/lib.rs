@@ -73,6 +73,8 @@ mod m100_s15a_tests;
 #[cfg(test)]
 mod m100_s16a_tests;
 #[cfg(test)]
+mod m100_s16b_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -286,7 +288,8 @@ pub use text_layout::{
 pub use ticker::Ticker;
 pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};
 pub use view::{
-    LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideView, ValueDrag,
-    VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout, hit_test, lightbox_box_rect,
-    lightbox_close_rect, paint_transition, video_window_layout, zoom_layout, zoom_picture_rect,
+    LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideOverlayOcclusion,
+    SlideView, ValueDrag, VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout,
+    compute_slide_overlay_occlusions, hit_test, lightbox_box_rect, lightbox_close_rect,
+    paint_transition, video_window_layout, zoom_layout, zoom_picture_rect,
 };

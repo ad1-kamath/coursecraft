@@ -1251,6 +1251,12 @@ pub trait MediaBackend {
         let _ = _object;
         None
     }
+    /// Wasm video only: shortest still-frame refresh interval (ms) across any
+    /// covered, playing, non-tainted video tracks, or `None` when none need
+    /// periodic still-frame refreshes.
+    fn still_refresh_interval_ms(&self) -> Option<u32> {
+        None
+    }
     /// Desktop video: whether `object` is decoding real video (as opposed to
     /// a simulated-clock fallback when decoding fails). Default is `false`.
     fn is_video_decoding(&self, _object: &str) -> bool {
@@ -1327,6 +1333,8 @@ pub struct RecordedVideoClip {
     pub caption_cutouts: Vec<[f32; 4]>,
     /// Still-frame fallback flag.
     pub needs_still: bool,
+    /// Whether the video is covered by a dialog layer.
+    pub covered_by_dialog: bool,
 }
 
 #[derive(Debug, Default)]
@@ -1581,6 +1589,7 @@ impl MediaBackend for NullBackend {
                     cutouts: layout.cutouts.to_vec(),
                     caption_cutouts: layout.caption_cutouts.to_vec(),
                     needs_still: layout.needs_still,
+                    covered_by_dialog: layout.covered_by_dialog,
                 },
             );
         }
@@ -2548,6 +2557,15 @@ struct WebTrack {
     /// Active Web Audio gain ramp, tracked so mid-ramp retargeting starts from
     /// the interpolated value rather than snapping after `cancelScheduledValues`.
     gain_ramp: std::cell::Cell<GainRamp>,
+    /// Cached small still frame captured while covered by slide content or a dialog.
+    still: Option<Arc<VideoFrame>>,
+    still_captured_at_ms: Option<f64>,
+    still_video_time_ms: Option<u64>,
+    still_tainted: bool,
+    still_active: bool,
+    still_slow_streak: u8,
+    still_slow: bool,
+    still_interval_ms: Option<f64>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2626,6 +2644,9 @@ pub struct WebBackend {
     caption_look: CaptionLook,
     /// Optional host callback woken on asynchronous DOM media events.
     repaint_cb: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Lazily created scratch canvas for low-rate covered-video still capture.
+    still_canvas: Option<web_sys::HtmlCanvasElement>,
+    still_ctx: Option<web_sys::CanvasRenderingContext2d>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2653,6 +2674,8 @@ impl WebBackend {
             rate: 1.0,
             caption_look: CaptionLook::default(),
             repaint_cb: None,
+            still_canvas: None,
+            still_ctx: None,
         }
     }
 
@@ -3027,6 +3050,14 @@ impl WebBackend {
             media_source,
             gain_node,
             gain_ramp: std::cell::Cell::new(GainRamp::constant(initial_vol)),
+            still: None,
+            still_captured_at_ms: None,
+            still_video_time_ms: None,
+            still_tainted: false,
+            still_active: false,
+            still_slow_streak: 0,
+            still_slow: false,
+            still_interval_ms: None,
         })
     }
 
@@ -3310,12 +3341,21 @@ impl MediaBackend for WebBackend {
                 cutouts: &[],
                 caption_cutouts: &[],
                 needs_still: false,
+                covered_by_dialog: false,
             },
         );
     }
 
     fn layout_video_clipped(&mut self, object: &str, layout: VideoOverlayLayout<'_>) {
-        let Some(track) = self.tracks.get_mut(object) else {
+        let Self {
+            tracks,
+            still_canvas,
+            still_ctx,
+            repaint_cb,
+            caption_look,
+            ..
+        } = self;
+        let Some(track) = tracks.get_mut(object) else {
             return;
         };
         if !track.is_video {
@@ -3343,11 +3383,11 @@ impl MediaBackend for WebBackend {
                         let _ = container_style.remove_property("-webkit-clip-path");
                         track.caption_clip.reset();
                     } else {
-                        for (name, value) in caption_container_css(&self.caption_look, rect) {
+                        for (name, value) in caption_container_css(caption_look, rect) {
                             let _ = container_style.set_property(name, &value);
                         }
                         let box_style = caption.box_el.style();
-                        for (name, value) in caption_box_css(&self.caption_look) {
+                        for (name, value) in caption_box_css(caption_look) {
                             let _ = box_style.set_property(name, &value);
                         }
                         if layout.caption_cutouts.is_empty() {
@@ -3419,6 +3459,74 @@ impl MediaBackend for WebBackend {
                 }
             }
         }
+        track.still_active = layout.needs_still;
+        if !layout.needs_still {
+            track.still = None;
+            track.still_captured_at_ms = None;
+            track.still_video_time_ms = None;
+            track.still_slow_streak = 0;
+            track.still_slow = false;
+            track.still_interval_ms = None;
+            return;
+        }
+        let playing = !track.element.paused() && !track.element.ended();
+        let (max_side, interval_ms) =
+            overlay_clip::still_policy(playing, layout.covered_by_dialog, track.still_slow);
+        track.still_interval_ms = interval_ms;
+        let now_ms = web_sys::window()
+            .and_then(|w| w.performance())
+            .map_or(0.0, |p| p.now());
+        let current_time_s = track.element.current_time();
+        let video_time_ms = if current_time_s.is_finite() && current_time_s >= 0.0 {
+            Some((current_time_s * 1000.0).round() as u64)
+        } else {
+            None
+        };
+        if overlay_clip::should_capture_still(
+            layout.needs_still,
+            interval_ms,
+            track.still.is_some(),
+            track.still_tainted,
+            now_ms,
+            track.still_captured_at_ms,
+            video_time_ms,
+            track.still_video_time_ms,
+        ) {
+            capture_web_video_still(
+                track,
+                still_canvas,
+                still_ctx,
+                repaint_cb,
+                max_side,
+                now_ms,
+                video_time_ms,
+            );
+        }
+    }
+
+    fn video_frame(&self, object: &str) -> Option<Arc<VideoFrame>> {
+        self.tracks
+            .get(object)
+            .and_then(|track| track.still.as_ref().map(Arc::clone))
+    }
+
+    fn still_refresh_interval_ms(&self) -> Option<u32> {
+        let mut best: Option<u32> = None;
+        for track in self.tracks.values() {
+            if track.is_video
+                && track.still_active
+                && !track.still_tainted
+                && !track.element.paused()
+                && !track.element.ended()
+                && let Some(ms) = track.still_interval_ms
+                && ms.is_finite()
+                && ms > 0.0
+            {
+                let ms_u32 = (ms.ceil() as u32).max(1);
+                best = Some(best.map_or(ms_u32, |cur| cur.min(ms_u32)));
+            }
+        }
+        best
     }
 
     fn set_caption_look(&mut self, look: &CaptionLook) {
@@ -3459,6 +3567,107 @@ impl MediaBackend for WebBackend {
                 track.caption_visible = false;
                 let _ = container_style.set_property("display", "none");
             }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn capture_web_video_still(
+    track: &mut WebTrack,
+    still_canvas: &mut Option<web_sys::HtmlCanvasElement>,
+    still_ctx: &mut Option<web_sys::CanvasRenderingContext2d>,
+    repaint_cb: &Option<Arc<dyn Fn() + Send + Sync>>,
+    max_side: u32,
+    now_ms: f64,
+    video_time_ms: Option<u64>,
+) {
+    use wasm_bindgen::JsCast as _;
+    let Some(video) = track.element.dyn_ref::<web_sys::HtmlVideoElement>() else {
+        return;
+    };
+    if video.ready_state() < 2 {
+        return;
+    }
+    let Some((cw, ch)) =
+        overlay_clip::capture_still_dimensions(video.video_width(), video.video_height(), max_side)
+    else {
+        return;
+    };
+    if still_canvas.is_none() || still_ctx.is_none() {
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let Ok(el) = document.create_element("canvas") else {
+            return;
+        };
+        let Ok(canvas) = el.dyn_into::<web_sys::HtmlCanvasElement>() else {
+            return;
+        };
+        let opts = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(
+            &opts,
+            &wasm_bindgen::JsValue::from_str("willReadFrequently"),
+            &wasm_bindgen::JsValue::TRUE,
+        );
+        let Ok(Some(ctx_obj)) = canvas.get_context_with_context_options("2d", &opts) else {
+            return;
+        };
+        let Ok(ctx) = ctx_obj.dyn_into::<web_sys::CanvasRenderingContext2d>() else {
+            return;
+        };
+        *still_canvas = Some(canvas);
+        *still_ctx = Some(ctx);
+    }
+    let (Some(canvas), Some(ctx)) = (still_canvas.as_ref(), still_ctx.as_ref()) else {
+        return;
+    };
+    if canvas.width() != cw {
+        canvas.set_width(cw);
+    }
+    if canvas.height() != ch {
+        canvas.set_height(ch);
+    }
+    if ctx
+        .draw_image_with_html_video_element_and_dw_and_dh(
+            video,
+            0.0,
+            0.0,
+            f64::from(cw),
+            f64::from(ch),
+        )
+        .is_err()
+    {
+        track.still_tainted = true;
+        track.still = None;
+        return;
+    }
+    match ctx.get_image_data(0.0, 0.0, f64::from(cw), f64::from(ch)) {
+        Ok(img) => {
+            let after_ms = web_sys::window()
+                .and_then(|w| w.performance())
+                .map_or(now_ms, |p| p.now());
+            let elapsed_ms = after_ms - now_ms;
+            if elapsed_ms.is_finite() && elapsed_ms > overlay_clip::STILL_SLOW_THRESHOLD_MS {
+                track.still_slow_streak = track.still_slow_streak.saturating_add(1);
+                if track.still_slow_streak >= overlay_clip::STILL_SLOW_STREAK {
+                    track.still_slow = true;
+                }
+            } else {
+                track.still_slow_streak = 0;
+            }
+            track.still = Some(Arc::new(VideoFrame {
+                pts_ms: video_time_ms.unwrap_or(0),
+                width: cw,
+                height: ch,
+                rgba: img.data().0,
+            }));
+            track.still_captured_at_ms = Some(now_ms);
+            track.still_video_time_ms = video_time_ms;
+            WebBackend::notify_repaint(repaint_cb);
+        }
+        Err(_) => {
+            track.still_tainted = true;
+            track.still = None;
         }
     }
 }

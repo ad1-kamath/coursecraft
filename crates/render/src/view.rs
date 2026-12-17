@@ -1659,6 +1659,105 @@ struct ActiveTransition {
     prev_bg: Option<Color>,
 }
 
+/// Slide-content occlusion computed for one DOM-overlaid video or web object.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SlideOverlayOcclusion {
+    /// True when a visible `DialogScrim` sits in front of this object.
+    pub covered_by_dialog: bool,
+    /// Screen-space drawn bounds of slide content sitting in front of this object.
+    pub cutouts: Vec<Rect>,
+}
+
+/// Computes per-object slide-content occlusion in draw order for every visible
+/// inline video (`new_window: false`) and web object in `display`.
+#[must_use]
+pub fn compute_slide_overlay_occlusions(
+    t: &SlideTransform,
+    display: &[DrawItem],
+    drop_outline: Option<Rect>,
+) -> std::collections::BTreeMap<String, SlideOverlayOcclusion> {
+    let mut out = std::collections::BTreeMap::new();
+    if !display.iter().any(|item| {
+        !item.is_state_extra
+            && matches!(
+                item.visual,
+                Visual::Video {
+                    new_window: false,
+                    ..
+                } | Visual::Web { .. }
+            )
+    }) {
+        return out;
+    }
+    let slide_rect = t.slide_rect();
+    let mut scratch = Vec::new();
+    for (idx, target) in display.iter().enumerate() {
+        if target.is_state_extra {
+            continue;
+        }
+        let Hit::Object(id) = &target.hit else {
+            continue;
+        };
+        if !matches!(
+            target.visual,
+            Visual::Video {
+                new_window: false,
+                ..
+            } | Visual::Web { .. }
+        ) {
+            continue;
+        }
+        let target_rect = t.to_screen_rect(target.rect).intersect(slide_rect);
+        if !target_rect.is_finite() || !target_rect.is_positive() {
+            continue;
+        }
+        let covered_by_dialog = display[idx + 1..]
+            .iter()
+            .any(|above| above.opacity > 0.0 && matches!(above.visual, Visual::DialogScrim { .. }));
+        if covered_by_dialog {
+            out.insert(
+                id.clone(),
+                SlideOverlayOcclusion {
+                    covered_by_dialog: true,
+                    cutouts: Vec::new(),
+                },
+            );
+            continue;
+        }
+        let mut cutouts = Vec::new();
+        for above in &display[idx + 1..] {
+            scratch.clear();
+            crate::paint::item_drawn_screen_rects(t, above, &mut scratch);
+            for &r in &scratch {
+                if r.intersects(target_rect) {
+                    cutouts.push(r);
+                }
+            }
+        }
+        if let Some(drop_rect) = drop_outline {
+            let pad = (2.0 * t.scale()).max(1.0);
+            let drop_screen = t
+                .to_screen_rect(drop_rect)
+                .expand(pad)
+                .intersect(slide_rect);
+            if drop_screen.is_finite()
+                && drop_screen.is_positive()
+                && drop_screen.intersects(target_rect)
+            {
+                cutouts.push(drop_screen);
+            }
+        }
+        out.insert(
+            id.clone(),
+            SlideOverlayOcclusion {
+                covered_by_dialog: false,
+                cutouts,
+            },
+        );
+    }
+    out
+}
+
 /// Slide view widget holding presentational hover and pressed states.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SlideView {
@@ -1709,6 +1808,10 @@ pub struct SlideView {
     focused_video_control: Option<(String, crate::video_controls::VideoControlKind)>,
     /// Object whose seek bar is currently being dragged by the pointer.
     video_seek_drag: Option<String>,
+    /// True in the published web player where `<video>` and `<iframe>` sit in DOM overlays.
+    web_dom_overlays: bool,
+    /// Per-object slide-content occlusion from the most recent frame.
+    last_overlay_occlusion: std::collections::BTreeMap<String, SlideOverlayOcclusion>,
 }
 
 impl SlideView {
@@ -1813,6 +1916,17 @@ impl SlideView {
     /// Tell the view which video is hovered externally (e.g. by the web DOM overlay).
     pub fn set_external_hovered_video(&mut self, id: Option<String>) {
         self.external_hovered_video = id;
+    }
+
+    /// Tell the view whether web DOM overlays (`<video>`, `<iframe>`) are active.
+    pub fn set_web_dom_overlays(&mut self, on: bool) {
+        self.web_dom_overlays = on;
+    }
+
+    /// Slide-content occlusion computed for `object_id` in the most recent frame.
+    #[must_use]
+    pub fn slide_overlay_occlusion(&self, object_id: &str) -> Option<&SlideOverlayOcclusion> {
+        self.last_overlay_occlusion.get(object_id)
     }
 
     /// Tell the view which per-video control bar element currently holds keyboard focus.
@@ -1952,6 +2066,7 @@ impl SlideView {
         let Some(t) = SlideTransform::fit(rect, slide_size) else {
             self.last_items.clear();
             self.last_video_bars.clear();
+            self.last_overlay_occlusion.clear();
             return Vec::new();
         };
         self.last_transform = Some(t);
@@ -2079,6 +2194,7 @@ impl SlideView {
                 bar_colors,
                 hover_pos,
                 &covered,
+                None,
                 self.external_hovered_video.as_deref(),
                 self.focused_video_control.as_ref(),
                 media.as_ref().map(|(_, s)| *s),
@@ -2099,6 +2215,7 @@ impl SlideView {
                     && *controls != coursecraft_course::VideoControls::None
                     && !is_object_disabled_or_hidden(player, id)
                     && !blocked_by_modal_layer(player, id)
+                    && !video_behind_dialog_scrim(&items, id)
                 {
                     let video_rect = active_t.to_screen_rect(item.rect);
                     if let Some(bar) = build_video_bar_view(
@@ -2109,6 +2226,7 @@ impl SlideView {
                         bar_colors,
                         hover_pos,
                         &covered,
+                        Some((&active_t, &items)),
                         self.external_hovered_video.as_deref(),
                         self.focused_video_control.as_ref(),
                         media.as_ref().map(|(_, s)| *s),
@@ -2118,15 +2236,34 @@ impl SlideView {
                 }
             }
         }
-        let bar_rects: Vec<Rect> = video_bars.iter().map(|b| b.layout.bar_rect).collect();
-        let covered_with_bars =
-            |pos: Pos2| covered(pos) || bar_rects.iter().any(|r| r.contains(pos));
+        let bar_occluders: Vec<(Rect, Vec<Rect>)> = video_bars
+            .iter()
+            .map(|b| {
+                let occ = if video_window.is_some() {
+                    Vec::new()
+                } else {
+                    bar_occluder_rects(&active_t, &items, &b.object)
+                };
+                (b.layout.bar_rect, occ)
+            })
+            .collect();
+        let covered_with_bars = |pos: Pos2| {
+            covered(pos)
+                || bar_occluders.iter().any(|(bar_rect, occ)| {
+                    bar_rect.contains(pos) && !occ.iter().any(|r| r.contains(pos))
+                })
+        };
         let bar_inputs = handle_video_bar_pointer(
             &mut self.video_seek_drag,
             ui,
             player,
             &video_bars,
             &covered,
+            if video_window.is_some() {
+                None
+            } else {
+                Some((&active_t, &items))
+            },
             media.as_ref().map(|(_, s)| *s),
         );
         self.last_video_bars = video_bars;
@@ -2376,6 +2513,12 @@ impl SlideView {
         };
 
         let theme = Some(&player.course().theme);
+        if zoom.is_some() || video_window.is_some() {
+            self.last_overlay_occlusion.clear();
+        } else {
+            self.last_overlay_occlusion =
+                compute_slide_overlay_occlusions(&active_t, display, drop_outline);
+        }
         let slide_bg = player
             .current_slide()
             .map(|s| player.course().slide_background(s));
@@ -2470,7 +2613,7 @@ impl SlideView {
                 blank_live_widget_text(display, &mut |i| widget_inert(player, display, i));
             let box_painter = painter.with_clip_rect(box_rect);
             paint::paint_background(&box_painter, &active_t, theme, slide_bg, (0.0, 0.0));
-            paint::paint_items(
+            paint_items_with_inline_bars(
                 &box_painter,
                 &active_t,
                 &painted,
@@ -2478,13 +2621,18 @@ impl SlideView {
                 media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 theme,
                 slide_bg,
-                (0.0, 0.0),
+                self.web_dom_overlays,
+                if zoom.is_none() && video_window.is_none() {
+                    &self.last_video_bars
+                } else {
+                    &[]
+                },
             );
         } else {
             let painted =
                 blank_live_widget_text(display, &mut |i| widget_inert(player, display, i));
             paint::paint_background(&painter, &t, theme, slide_bg, (0.0, 0.0));
-            paint::paint_items(
+            paint_items_with_inline_bars(
                 &painter,
                 &t,
                 &painted,
@@ -2492,7 +2640,12 @@ impl SlideView {
                 media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 theme,
                 slide_bg,
-                (0.0, 0.0),
+                self.web_dom_overlays,
+                if zoom.is_none() && video_window.is_none() {
+                    &self.last_video_bars
+                } else {
+                    &[]
+                },
             );
         }
 
@@ -2614,7 +2767,7 @@ impl SlideView {
             );
         }
 
-        if zoom.is_none() {
+        if zoom.is_none() && video_window.is_some() {
             for bar in &self.last_video_bars {
                 crate::video_controls::paint_video_bar(&painter, bar);
             }
@@ -2957,12 +3110,178 @@ impl SlideView {
     }
 }
 
+fn video_behind_dialog_scrim(items: &[DrawItem], object_id: &str) -> bool {
+    let Some(idx) = items.iter().position(|item| {
+        !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == object_id)
+    }) else {
+        return false;
+    };
+    items[idx + 1..]
+        .iter()
+        .any(|above| above.opacity > 0.0 && matches!(above.visual, Visual::DialogScrim { .. }))
+}
+
+fn bar_occluder_rects(t: &SlideTransform, items: &[DrawItem], object_id: &str) -> Vec<Rect> {
+    let Some(idx) = items.iter().position(|item| {
+        !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == object_id)
+    }) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut scratch = Vec::new();
+    for above in &items[idx + 1..] {
+        if above.opacity <= 0.0
+            || above
+                .group_anim
+                .as_ref()
+                .is_some_and(|ga| ga.sample.opacity <= 0.0)
+        {
+            continue;
+        }
+        if matches!(above.visual, Visual::DialogScrim { .. }) {
+            out.push(t.slide_rect());
+            return out;
+        }
+        scratch.clear();
+        crate::paint::item_drawn_screen_rects(t, above, &mut scratch);
+        out.extend(scratch.iter().copied());
+    }
+    out
+}
+
+fn bar_occluded_by_slide(
+    t: &SlideTransform,
+    items: &[DrawItem],
+    object_id: &str,
+    pos: Pos2,
+) -> bool {
+    let Some(idx) = items.iter().position(|item| {
+        !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == object_id)
+    }) else {
+        return false;
+    };
+    let mut scratch = Vec::new();
+    for above in &items[idx + 1..] {
+        if above.opacity <= 0.0
+            || above
+                .group_anim
+                .as_ref()
+                .is_some_and(|ga| ga.sample.opacity <= 0.0)
+        {
+            continue;
+        }
+        if matches!(above.visual, Visual::DialogScrim { .. }) {
+            return true;
+        }
+        scratch.clear();
+        crate::paint::item_drawn_screen_rects(t, above, &mut scratch);
+        if scratch.iter().any(|r| r.contains(pos)) {
+            return true;
+        }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_items_with_inline_bars(
+    painter: &egui::Painter,
+    t: &SlideTransform,
+    items: &[DrawItem],
+    highlight: paint::Highlight,
+    mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
+    theme: Option<&coursecraft_course::Theme>,
+    slide_bg: Option<&Color>,
+    web_dom_overlays: bool,
+    bars: &[crate::video_controls::VideoBarView],
+) {
+    if bars.is_empty() {
+        paint::paint_items_with_clip_opts(
+            painter,
+            t,
+            items,
+            highlight,
+            media,
+            theme,
+            slide_bg,
+            (0.0, 0.0),
+            paint::PaintClip::Slide,
+            web_dom_overlays,
+        );
+        return;
+    }
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < items.len() {
+        let group_end = if let Some(ga) = items[i].group_anim.as_ref() {
+            let mut end = i + 1;
+            while end < items.len()
+                && items[end]
+                    .group_anim
+                    .as_ref()
+                    .is_some_and(|other| other.id == ga.id)
+            {
+                end += 1;
+            }
+            end
+        } else {
+            i + 1
+        };
+        let matching_bar = (i..group_end).find_map(|idx| {
+            let item = &items[idx];
+            if !item.is_state_extra
+                && let (
+                    Hit::Object(id),
+                    Visual::Video {
+                        new_window: false, ..
+                    },
+                ) = (&item.hit, &item.visual)
+            {
+                bars.iter().find(|b| b.object == *id)
+            } else {
+                None
+            }
+        });
+        if let Some(bar) = matching_bar {
+            paint::paint_items_with_clip_opts(
+                painter,
+                t,
+                &items[start..group_end],
+                highlight.clone(),
+                media.as_mut().map(|(c, s)| (&mut **c, *s)),
+                theme,
+                slide_bg,
+                (0.0, 0.0),
+                paint::PaintClip::Slide,
+                web_dom_overlays,
+            );
+            crate::video_controls::paint_video_bar(painter, bar);
+            start = group_end;
+        }
+        i = group_end;
+    }
+    if start < items.len() {
+        paint::paint_items_with_clip_opts(
+            painter,
+            t,
+            &items[start..],
+            highlight,
+            media,
+            theme,
+            slide_bg,
+            (0.0, 0.0),
+            paint::PaintClip::Slide,
+            web_dom_overlays,
+        );
+    }
+}
+
 fn handle_video_bar_pointer(
     video_seek_drag: &mut Option<String>,
     ui: &egui::Ui,
     _player: &Player<'_>,
     video_bars: &[crate::video_controls::VideoBarView],
     covered: &dyn Fn(Pos2) -> bool,
+    slide_ctx: Option<(&SlideTransform, &[DrawItem])>,
     source: Option<&dyn MediaSource>,
 ) -> Vec<Input> {
     let (clicked, pressed, down, interact_pos, latest_pos) = ui.input(|i| {
@@ -2974,14 +3293,15 @@ fn handle_video_bar_pointer(
             i.pointer.latest_pos(),
         )
     });
+    let bar_visible_at = |bar: &crate::video_controls::VideoBarView, pos: Pos2| {
+        bar.layout.bar_rect.contains(pos)
+            && slide_ctx.is_none_or(|(t, items)| !bar_occluded_by_slide(t, items, &bar.object, pos))
+    };
     let mut inputs = Vec::new();
     if pressed
         && let Some(pos) = interact_pos.or(latest_pos)
         && !covered(pos)
-        && let Some(bar) = video_bars
-            .iter()
-            .rev()
-            .find(|b| b.layout.bar_rect.contains(pos))
+        && let Some(bar) = video_bars.iter().rev().find(|b| bar_visible_at(b, pos))
         && bar.duration_ms.is_some()
         && bar.layout.seek_rect.is_some_and(|r| r.contains(pos))
     {
@@ -3004,10 +3324,7 @@ fn handle_video_bar_pointer(
     } else if clicked
         && let Some(pos) = interact_pos.or(latest_pos)
         && !covered(pos)
-        && let Some(bar) = video_bars
-            .iter()
-            .rev()
-            .find(|b| b.layout.bar_rect.contains(pos))
+        && let Some(bar) = video_bars.iter().rev().find(|b| bar_visible_at(b, pos))
     {
         if bar.layout.play_rect.contains(pos) {
             inputs.push(Input::VideoPlayPause {
@@ -3047,6 +3364,7 @@ fn build_video_bar_view(
     colors: crate::video_controls::VideoBarColors,
     hover_pos: Option<Pos2>,
     covered: &dyn Fn(Pos2) -> bool,
+    slide_ctx: Option<(&SlideTransform, &[DrawItem])>,
     external_hovered: Option<&str>,
     focused_control: Option<&(String, crate::video_controls::VideoControlKind)>,
     source: Option<&dyn MediaSource>,
@@ -3058,8 +3376,11 @@ fn build_video_bar_view(
         _ => return None,
     };
     let playing = player.is_media_playing(object_id);
-    let hovered = hover_pos.is_some_and(|p| video_rect.contains(p) && !covered(p))
-        || external_hovered == Some(object_id);
+    let hovered = hover_pos.is_some_and(|p| {
+        video_rect.contains(p)
+            && !covered(p)
+            && slide_ctx.is_none_or(|(t, items)| !bar_occluded_by_slide(t, items, object_id, p))
+    }) || external_hovered == Some(object_id);
     let focused = focused_control
         .filter(|(obj_id, _)| obj_id == object_id)
         .map(|(_, kind)| *kind);

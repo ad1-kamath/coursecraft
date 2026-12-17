@@ -18,8 +18,122 @@ pub struct VideoOverlayLayout<'a> {
     pub cutouts: &'a [[f32; 4]],
     /// Chrome cutout rectangles in CSS pixels `[x, y, w, h]` to punch out of DOM captions.
     pub caption_cutouts: &'a [[f32; 4]],
-    /// Reserved for still-frame fallback coordination.
+    /// Still-frame fallback flag.
     pub needs_still: bool,
+    /// Whether the video is covered by a dialog layer (including feedback cards).
+    pub covered_by_dialog: bool,
+}
+
+/// Maximum still capture dimension (px) when paused or one-shot.
+pub const STILL_PAUSED_MAX_SIDE: u32 = 1280;
+/// Maximum still capture dimension (px) while playing and covered.
+pub const STILL_PLAYING_MAX_SIDE: u32 = 960;
+/// Maximum still capture dimension (px) under adaptive slow fallback.
+pub const STILL_SLOW_MAX_SIDE: u32 = 480;
+/// Minimum interval (ms) between still captures while playing (~15 Hz).
+pub const STILL_REFRESH_INTERVAL_MS: f64 = 66.0;
+/// Minimum interval (ms) between still captures under adaptive slow fallback (4 Hz).
+pub const STILL_SLOW_REFRESH_INTERVAL_MS: f64 = 250.0;
+/// Capture duration (ms) above which a readback counts as slow.
+pub const STILL_SLOW_THRESHOLD_MS: f64 = 8.0;
+/// Consecutive slow captures before dropping to the adaptive slow fallback.
+pub const STILL_SLOW_STREAK: u8 = 3;
+
+/// Returns `(max_side_px, refresh_interval_ms)` for still-frame capture.
+///
+/// Playing videos refresh at 960 px / 66 ms (even behind a dialog that leaves
+/// playback running) or 480 px / 250 ms after consecutive slow captures.
+/// Paused/stopped videos capture once at 1280 px until sought.
+#[must_use]
+pub fn still_policy(playing: bool, _dialog: bool, slow: bool) -> (u32, Option<f64>) {
+    if !playing {
+        (STILL_PAUSED_MAX_SIDE, None)
+    } else if slow {
+        (STILL_SLOW_MAX_SIDE, Some(STILL_SLOW_REFRESH_INTERVAL_MS))
+    } else {
+        (STILL_PLAYING_MAX_SIDE, Some(STILL_REFRESH_INTERVAL_MS))
+    }
+}
+
+/// Computes proportional `(width, height)` for a still capture capped at `max_side`.
+/// Returns `None` if any input dimension is `0`.
+#[must_use]
+pub fn capture_still_dimensions(video_w: u32, video_h: u32, max_side: u32) -> Option<(u32, u32)> {
+    if video_w == 0 || video_h == 0 || max_side == 0 {
+        return None;
+    }
+    let longest = video_w.max(video_h);
+    if longest <= max_side {
+        return Some((video_w, video_h));
+    }
+    let scale = f64::from(max_side) / f64::from(longest);
+    let out_w = ((f64::from(video_w) * scale).round() as u32).clamp(1, max_side);
+    let out_h = ((f64::from(video_h) * scale).round() as u32).clamp(1, max_side);
+    Some((out_w, out_h))
+}
+
+/// Returns `true` when a still frame should be captured right now.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn should_capture_still(
+    needs_still: bool,
+    interval_ms: Option<f64>,
+    has_still: bool,
+    tainted: bool,
+    now_ms: f64,
+    last_capture_ms: Option<f64>,
+    video_time_ms: Option<u64>,
+    last_video_time_ms: Option<u64>,
+) -> bool {
+    if !needs_still || tainted {
+        return false;
+    }
+    if !has_still {
+        return true;
+    }
+    if let Some(interval) = interval_ms {
+        let Some(last) = last_capture_ms else {
+            return true;
+        };
+        if !now_ms.is_finite() || !last.is_finite() {
+            return false;
+        }
+        let elapsed = now_ms - last;
+        elapsed.is_finite() && elapsed >= interval
+    } else {
+        video_time_ms.is_some() && video_time_ms != last_video_time_ms
+    }
+}
+
+/// Returns `true` if any cutout in `cutouts` intersects `elem` (clipped to `visible_clip`).
+#[must_use]
+pub fn rects_intersect_any(
+    elem: [f32; 4],
+    visible_clip: Option<[f32; 4]>,
+    cutouts: &[[f32; 4]],
+) -> bool {
+    if !elem.iter().all(|v| v.is_finite()) || elem[2] <= 0.0 || elem[3] <= 0.0 {
+        return false;
+    }
+    let clipped = match visible_clip {
+        Some(vis) => {
+            if !vis.iter().all(|v| v.is_finite()) || vis[2] <= 0.0 || vis[3] <= 0.0 {
+                return false;
+            }
+            let x0 = elem[0].max(vis[0]);
+            let y0 = elem[1].max(vis[1]);
+            let x1 = (elem[0] + elem[2]).min(vis[0] + vis[2]);
+            let y1 = (elem[1] + elem[3]).min(vis[1] + vis[3]);
+            if x1 - x0 < 0.25 || y1 - y0 < 0.25 {
+                return false;
+            }
+            [x0, y0, x1 - x0, y1 - y0]
+        }
+        None => elem,
+    };
+    cutouts
+        .iter()
+        .any(|&c| clip_to_elem_local(clipped, c).is_some())
 }
 
 /// Resulting clip state for a DOM overlay element.
@@ -764,5 +878,120 @@ mod tests {
             cache.evaluate(elem, None, &disjoint_strip, true),
             CachedClipAction::Apply(OverlayClip::Full)
         );
+    }
+
+    #[test]
+    fn m100_s16b_still_capture_policy_and_dimensions() {
+        assert_eq!(still_policy(false, false, false), (1280, None));
+        assert_eq!(still_policy(false, true, false), (1280, None));
+        assert_eq!(still_policy(true, false, false), (960, Some(66.0)));
+        assert_eq!(still_policy(true, true, false), (960, Some(66.0)));
+        assert_eq!(still_policy(true, false, true), (480, Some(250.0)));
+        assert_eq!(still_policy(true, true, true), (480, Some(250.0)));
+
+        assert_eq!(capture_still_dimensions(0, 1080, 960), None);
+        assert_eq!(capture_still_dimensions(1920, 0, 960), None);
+        assert_eq!(capture_still_dimensions(1920, 1080, 0), None);
+        assert_eq!(capture_still_dimensions(640, 360, 960), Some((640, 360)));
+        assert_eq!(capture_still_dimensions(1920, 1080, 960), Some((960, 540)));
+        assert_eq!(
+            capture_still_dimensions(1920, 1080, 1280),
+            Some((1280, 720))
+        );
+        assert_eq!(capture_still_dimensions(1080, 1920, 480), Some((270, 480)));
+
+        // Uncovered or tainted: never capture.
+        assert!(!should_capture_still(
+            false,
+            Some(66.0),
+            false,
+            false,
+            100.0,
+            None,
+            Some(0),
+            None
+        ));
+        assert!(!should_capture_still(
+            true,
+            Some(66.0),
+            false,
+            true,
+            100.0,
+            None,
+            Some(0),
+            None
+        ));
+
+        // Paused: captures immediately on first overlap, then only on seek.
+        assert!(should_capture_still(
+            true,
+            None,
+            false,
+            false,
+            100.0,
+            None,
+            Some(1000),
+            None
+        ));
+        assert!(!should_capture_still(
+            true,
+            None,
+            true,
+            false,
+            500.0,
+            Some(100.0),
+            Some(1000),
+            Some(1000)
+        ));
+        assert!(should_capture_still(
+            true,
+            None,
+            true,
+            false,
+            500.0,
+            Some(100.0),
+            Some(2500),
+            Some(1000)
+        ));
+
+        // Playing: refreshes at >= interval_ms.
+        assert!(!should_capture_still(
+            true,
+            Some(66.0),
+            true,
+            false,
+            150.0,
+            Some(100.0),
+            Some(1050),
+            Some(1000)
+        ));
+        assert!(should_capture_still(
+            true,
+            Some(66.0),
+            true,
+            false,
+            166.0,
+            Some(100.0),
+            Some(1066),
+            Some(1000)
+        ));
+
+        // Intersection check respects visible_clip.
+        let elem = [100.0, 100.0, 300.0, 200.0];
+        assert!(!rects_intersect_any(
+            elem,
+            None,
+            &[[10.0, 10.0, 50.0, 50.0]]
+        ));
+        assert!(rects_intersect_any(
+            elem,
+            None,
+            &[[150.0, 150.0, 40.0, 40.0]]
+        ));
+        assert!(!rects_intersect_any(
+            elem,
+            Some([100.0, 100.0, 100.0, 100.0]),
+            &[[250.0, 150.0, 40.0, 40.0]],
+        ));
     }
 }

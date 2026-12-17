@@ -510,11 +510,30 @@ pub fn paint_items_with_clip(
     t: &SlideTransform,
     items: &[DrawItem],
     highlight: Highlight,
+    media: Option<(&mut MediaCache, &dyn MediaSource)>,
+    theme: Option<&Theme>,
+    slide_bg: Option<&Color>,
+    offset: (f32, f32),
+    clip: PaintClip,
+) {
+    paint_items_with_clip_opts(
+        painter, t, items, highlight, media, theme, slide_bg, offset, clip, false,
+    );
+}
+
+/// Paint items with the requested clipping boundary and web-DOM overlay mode.
+#[allow(clippy::cognitive_complexity, clippy::too_many_arguments)]
+pub fn paint_items_with_clip_opts(
+    painter: &Painter,
+    t: &SlideTransform,
+    items: &[DrawItem],
+    highlight: Highlight,
     mut media: Option<(&mut MediaCache, &dyn MediaSource)>,
     theme: Option<&Theme>,
     slide_bg: Option<&Color>,
     offset: (f32, f32),
     clip: PaintClip,
+    web_dom_overlays: bool,
 ) {
     let slide_rect = t.slide_rect();
     let slide_painter = match clip {
@@ -551,6 +570,7 @@ pub fn paint_items_with_clip(
                 theme_text_color,
                 theme_accent_color,
                 offset,
+                web_dom_overlays,
             );
             paint_marker_card(&slide_painter, t, &items[i], theme_text_color, offset);
             i += 1;
@@ -582,6 +602,7 @@ pub fn paint_items_with_clip(
             theme_text_color,
             theme_accent_color,
             offset,
+            web_dom_overlays,
         ) {
             used_fade_cache = true;
         }
@@ -863,6 +884,112 @@ fn group_run_bounds(
     .then_some(clipped)
 }
 
+/// Appends the screen-space drawn bounds (including rotation, effects,
+/// group animation, clip, and open marker cards) of `item` to `out`.
+pub(crate) fn item_drawn_screen_rects(t: &SlideTransform, item: &DrawItem, out: &mut Vec<Rect>) {
+    if item.opacity <= 0.0
+        || item
+            .group_anim
+            .as_ref()
+            .is_some_and(|ga| ga.sample.opacity <= 0.0)
+    {
+        return;
+    }
+    if matches!(
+        item.visual,
+        Visual::Hotspot {
+            authoring: false,
+            ..
+        }
+    ) {
+        return;
+    }
+    let slide_rect = t.slide_rect();
+    if matches!(item.visual, Visual::Spotlight { .. }) {
+        if rect_is_finite(slide_rect) && slide_rect.is_positive() {
+            out.push(slide_rect);
+        }
+        return;
+    }
+    let scale = t.scale();
+    let visual = t.to_screen_rect(item.rect);
+    let margin = effect_margin(item, scale) + outline_margin(item, scale);
+    let rot = if item.rotation.is_finite() {
+        item.rotation
+    } else {
+        0.0
+    };
+    let mut bounds = transformed_bounds(visual.expand(margin), rot, item.flip_h, item.flip_v);
+    if let Some(ga) = &item.group_anim {
+        let sx = if ga.sample.scale.0.is_finite() {
+            ga.sample.scale.0.max(0.0)
+        } else {
+            1.0
+        };
+        let sy = if ga.sample.scale.1.is_finite() {
+            ga.sample.scale.1.max(0.0)
+        } else {
+            1.0
+        };
+        let g_rot = if ga.sample.rotation_deg.is_finite() {
+            ga.sample.rotation_deg
+        } else {
+            0.0
+        };
+        let g_off_x = if ga.sample.offset.0.is_finite() {
+            ga.sample.offset.0
+        } else {
+            0.0
+        };
+        let g_off_y = if ga.sample.offset.1.is_finite() {
+            ga.sample.offset.1
+        } else {
+            0.0
+        };
+        let group_center = t.to_screen_pos(ga.frame.center());
+        let (sin_a, cos_a) = g_rot.to_radians().sin_cos();
+        let corners = [
+            bounds.left_top(),
+            bounds.right_top(),
+            bounds.right_bottom(),
+            bounds.left_bottom(),
+        ];
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for c in corners {
+            let dx = (c.x - group_center.x) * sx;
+            let dy = (c.y - group_center.y) * sy;
+            let rx = group_center.x + dx * cos_a - dy * sin_a + g_off_x * scale;
+            let ry = group_center.y + dx * sin_a + dy * cos_a + g_off_y * scale;
+            min_x = min_x.min(rx);
+            min_y = min_y.min(ry);
+            max_x = max_x.max(rx);
+            max_y = max_y.max(ry);
+        }
+        bounds = Rect::from_min_max(pos2(min_x, min_y), pos2(max_x, max_y));
+    }
+    if let Some(clip) = item.clip_rect {
+        bounds = bounds.intersect(t.to_screen_rect(clip));
+    }
+    bounds = bounds.intersect(slide_rect);
+    if rect_is_finite(bounds) && bounds.is_positive() {
+        out.push(bounds);
+    }
+    if matches!(item.visual, Visual::Marker { open: true, .. })
+        && let Some(card) = item.marker_card_rect()
+    {
+        let mut card_screen = t.to_screen_rect(card).intersect(slide_rect);
+        if let Some(clip) = item.clip_rect {
+            card_screen = card_screen.intersect(t.to_screen_rect(clip));
+        }
+        if rect_is_finite(card_screen) && card_screen.is_positive() {
+            out.push(card_screen);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_group_run(
     painter: &Painter,
@@ -880,6 +1007,7 @@ fn paint_group_run(
     theme_text_color: Color32,
     theme_accent_color: Color32,
     offset: (f32, f32),
+    web_dom_overlays: bool,
 ) -> bool {
     let fin = |v: f32, d: f32| if v.is_finite() { v } else { d };
     let sx = fin(ga.sample.scale.0, 1.0).max(0.0);
@@ -1029,6 +1157,7 @@ fn paint_group_run(
                 theme_text_color,
                 theme_accent_color,
                 offset,
+                web_dom_overlays,
             );
         }
         transform_painted_shapes(slide_painter, group_marker, &group_post);
@@ -1174,6 +1303,7 @@ fn paint_single_item(
     theme_text_color: Color32,
     theme_accent_color: Color32,
     offset: (f32, f32),
+    web_dom_overlays: bool,
 ) {
     if item.opacity <= 0.0 {
         return;
@@ -2435,7 +2565,20 @@ fn paint_single_item(
             }
         }
         Visual::Web { label } => {
-            draw_web_placeholder(&item_painter, screen_rect, scale, label, item.dimmed, op);
+            if web_dom_overlays {
+                if item.rect.width() > 0.0 && item.rect.height() > 0.0 {
+                    let bg = theme
+                        .and_then(|th| crate::color::parse_color(&th.background))
+                        .or_else(|| {
+                            slide_bg_rgba
+                                .map(|c| Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a))
+                        })
+                        .unwrap_or(Color32::WHITE);
+                    item_painter.rect_filled(screen_rect, 0.0, apply_dim(bg, item.dimmed, op));
+                }
+            } else {
+                draw_web_placeholder(&item_painter, screen_rect, scale, label, item.dimmed, op);
+            }
         }
         Visual::DrawCard { text } => {
             draw_draw_card(&item_painter, screen_rect, scale, text, item.dimmed, op);

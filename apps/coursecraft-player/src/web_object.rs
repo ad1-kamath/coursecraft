@@ -79,6 +79,7 @@ struct WebFrameSpec {
 pub struct WebObjects {
     frames: HashMap<(String, String), WebFrame>,
     laid_out: HashSet<(String, String)>,
+    scratch_cutouts: Vec<[f32; 4]>,
 }
 
 impl WebObjects {
@@ -145,8 +146,10 @@ impl WebObjects {
                     let allow = crate::web_object_allow(source);
                     let is_pdf = crate::web_object_is_pdf(source);
                     let card = video_card(player.course(), &src);
-                    let behind_dialog = dialog_open
-                        && crate::a11y_dialog::object_outside_dialog(player, &object.id);
+                    let occ = view.slide_overlay_occlusion(&object.id);
+                    let behind_dialog = (dialog_open
+                        && crate::a11y_dialog::object_outside_dialog(player, &object.id))
+                        || occ.is_some_and(|o| o.covered_by_dialog);
                     current.push(WebFrameSpec {
                         key: crate::web_object_key(&slide.id, &object.id),
                         src,
@@ -260,7 +263,17 @@ impl WebObjects {
                     })
                 })
                 .unwrap_or((None, None));
-            layout_frame_clipped(frame, rect, visible_clip, chrome_cutouts);
+            self.scratch_cutouts.clear();
+            self.scratch_cutouts.extend_from_slice(chrome_cutouts);
+            if let Some(occ) = view.slide_overlay_occlusion(object_id) {
+                self.scratch_cutouts.extend(
+                    occ.cutouts
+                        .iter()
+                        .filter(|r| r.is_finite() && r.is_positive())
+                        .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
+                );
+            }
+            layout_frame_clipped(frame, rect, visible_clip, &self.scratch_cutouts);
             self.laid_out.insert(key);
         }
     }

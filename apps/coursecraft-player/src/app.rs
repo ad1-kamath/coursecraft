@@ -340,6 +340,7 @@ impl Playing {
         // `apply_web_cursor_css`), so the view must not draw it too.
         let mut view = SlideView::new();
         view.set_web_css_cursor(true);
+        view.set_web_dom_overlays(true);
         // The web player never reports a blocked or failed play as "ended": it keeps
         // the failure and shows a tap-to-play or Retry control (see `media_prompt`).
         let mut media = MediaDriver::new();
@@ -1719,7 +1720,22 @@ impl Playing {
                 })
                 .cloned()
                 .collect();
-            crate::video_controls_dom::sync(&bars, hide_dom, &playing.chrome_cutouts, ui.ctx());
+            crate::video_controls_dom::sync(
+                &bars,
+                hide_dom,
+                |object_id, out| {
+                    out.extend_from_slice(&playing.chrome_cutouts);
+                    if let Some(occ) = playing.view.slide_overlay_occlusion(object_id) {
+                        out.extend(
+                            occ.cutouts
+                                .iter()
+                                .filter(|r| r.is_finite() && r.is_positive())
+                                .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
+                        );
+                    }
+                },
+                ui.ctx(),
+            );
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -1850,6 +1866,10 @@ impl Playing {
                     .next_caption_wake_ms(&playing.player, playing.frame.captions_on),
             );
             w = min_opt(w, playing.media_cache.next_lottie_wake_ms(&playing.player));
+            #[cfg(target_arch = "wasm32")]
+            {
+                w = min_opt(w, playing.media.still_refresh_interval_ms());
+            }
             w
         };
         if post_paint_dispatched || playing.view.transition_active() {
@@ -2421,5 +2441,67 @@ mod tests {
         let hidden_css =
             crate::video_controls_dom::bar_container_css_with_clip(&view, &OverlayClip::Hidden);
         assert_eq!(hidden_css, "display:none;");
+    }
+
+    #[test]
+    fn m100_s16b_web_video_bar_cuts_out_slide_object_above_video() {
+        use coursecraft_playback::OverlayClip;
+        use coursecraft_playback::overlay_clip::compute_overlay_clip;
+        use coursecraft_render::video_controls::{VideoBarColors, VideoBarLayout, VideoBarView};
+
+        let bar_rect = egui::Rect::from_min_size(egui::pos2(100.0, 200.0), egui::vec2(300.0, 36.0));
+        let view = VideoBarView {
+            object: "v1".to_owned(),
+            video_rect: egui::Rect::from_min_size(
+                egui::pos2(100.0, 20.0),
+                egui::vec2(300.0, 216.0),
+            ),
+            layout: VideoBarLayout {
+                bar_rect,
+                play_rect: egui::Rect::from_min_size(
+                    egui::pos2(104.0, 204.0),
+                    egui::vec2(28.0, 28.0),
+                ),
+                seek_rect: None,
+                time_rect: None,
+                mute_rect: None,
+            },
+            playing: false,
+            muted: false,
+            elapsed_ms: 0,
+            duration_ms: None,
+            trim_start_ms: 0,
+            clip_end_ms: None,
+            scale: 1.0,
+            time_text: "0:00".to_owned(),
+            colors: VideoBarColors {
+                bar: egui::Color32::from_rgb(20, 20, 20),
+                text: egui::Color32::WHITE,
+                accent: egui::Color32::from_rgb(47, 111, 235),
+            },
+            focused_control: None,
+        };
+
+        let elem = [
+            bar_rect.min.x,
+            bar_rect.min.y,
+            bar_rect.width(),
+            bar_rect.height(),
+        ];
+        // Partial slide object over the right half of the bar -> Cutout (left half stays clickable).
+        let partial_clip = compute_overlay_clip(elem, None, &[[250.0, 190.0, 120.0, 60.0]], true);
+        assert!(matches!(partial_clip, OverlayClip::Cutout(_)));
+        let partial_css =
+            crate::video_controls_dom::bar_container_css_with_clip(&view, &partial_clip);
+        assert!(partial_css.contains("clip-path:path(evenodd,"));
+        assert!(!partial_css.contains("display:none"));
+
+        // Full-bar cover (e.g. dialog or large shape above bar) -> Hidden.
+        let full_cover = compute_overlay_clip(elem, None, &[[90.0, 190.0, 320.0, 60.0]], true);
+        assert_eq!(full_cover, OverlayClip::Hidden);
+        assert_eq!(
+            crate::video_controls_dom::bar_container_css_with_clip(&view, &full_cover),
+            "display:none;"
+        );
     }
 }

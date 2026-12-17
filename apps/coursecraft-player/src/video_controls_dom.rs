@@ -321,7 +321,12 @@ pub(crate) fn hovered_object() -> Option<String> {
 /// all when `hide == true`). Updates mounted bars in place so clicks and hover
 /// are never dropped during playback.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn sync(bars: &[VideoBarView], hide: bool, cutouts: &[[f32; 4]], ctx: &egui::Context) {
+pub(crate) fn sync(
+    bars: &[VideoBarView],
+    hide: bool,
+    mut fill_cutouts: impl FnMut(&str, &mut Vec<[f32; 4]>),
+    ctx: &egui::Context,
+) {
     if hide {
         clear_hover_and_drag();
         MOUNTED_BARS.with(|m| {
@@ -334,12 +339,15 @@ pub(crate) fn sync(bars: &[VideoBarView], hide: bool, cutouts: &[[f32; 4]], ctx:
 
     prune_hover_and_drag(bars);
     let supports_clip = coursecraft_playback::overlay_clip::browser_supports_clip_path_evenodd();
+    let mut cutouts = Vec::new();
     MOUNTED_BARS.with(|m| {
         let Ok(mut map) = m.try_borrow_mut() else {
             return;
         };
         map.retain(|obj, _| bars.iter().any(|b| &b.object == obj));
         for view in bars {
+            cutouts.clear();
+            fill_cutouts(&view.object, &mut cutouts);
             let clip = if cutouts.is_empty() {
                 coursecraft_playback::OverlayClip::Full
             } else {
@@ -347,7 +355,7 @@ pub(crate) fn sync(bars: &[VideoBarView], hide: bool, cutouts: &[[f32; 4]], ctx:
                 coursecraft_playback::overlay_clip::compute_overlay_clip(
                     [left, top, width.max(1.0), height.max(1.0)],
                     None,
-                    cutouts,
+                    &cutouts,
                     supports_clip,
                 )
             };

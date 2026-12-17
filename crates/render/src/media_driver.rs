@@ -1190,6 +1190,7 @@ impl MediaDriver {
                         cutouts: &[],
                         caption_cutouts: &[],
                         needs_still: false,
+                        covered_by_dialog: false,
                     },
                 );
             }
@@ -1227,6 +1228,7 @@ impl MediaDriver {
                             cutouts: &[],
                             caption_cutouts: &[],
                             needs_still: false,
+                            covered_by_dialog: false,
                         },
                     );
                 }
@@ -1254,6 +1256,7 @@ impl MediaDriver {
                     cutouts: &self.scratch_cutouts,
                     caption_cutouts: &self.scratch_cutouts,
                     needs_still: false,
+                    covered_by_dialog: false,
                 },
             );
             self.laid_out.insert(open_vid.to_owned());
@@ -1272,6 +1275,7 @@ impl MediaDriver {
                     cutouts: &[],
                     caption_cutouts: &[],
                     needs_still: false,
+                    covered_by_dialog: false,
                 },
             );
         }
@@ -1298,18 +1302,58 @@ impl MediaDriver {
                     })
                 })
                 .unwrap_or((None, None));
-            self.backend.layout_video_clipped(
-                vid,
-                coursecraft_playback::VideoOverlayLayout {
-                    rect,
-                    visible_clip,
-                    cutouts: &self.scratch_cutouts,
-                    caption_cutouts: &self.scratch_cutouts,
-                    needs_still: false,
-                },
-            );
+            let occ = view.slide_overlay_occlusion(vid);
+            if occ.is_some_and(|o| o.covered_by_dialog) {
+                self.backend.layout_video_clipped(
+                    vid,
+                    coursecraft_playback::VideoOverlayLayout {
+                        rect: None,
+                        visible_clip: None,
+                        cutouts: &[],
+                        caption_cutouts: &[],
+                        needs_still: true,
+                        covered_by_dialog: true,
+                    },
+                );
+            } else {
+                self.scratch_cutouts.clear();
+                self.scratch_cutouts.extend_from_slice(chrome_cutouts);
+                if let Some(occ) = occ {
+                    self.scratch_cutouts.extend(
+                        occ.cutouts
+                            .iter()
+                            .filter(|r| r.is_finite() && r.is_positive())
+                            .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
+                    );
+                }
+                let needs_still = rect.is_some_and(|r| {
+                    coursecraft_playback::overlay_clip::rects_intersect_any(
+                        r,
+                        visible_clip,
+                        &self.scratch_cutouts,
+                    )
+                });
+                self.backend.layout_video_clipped(
+                    vid,
+                    coursecraft_playback::VideoOverlayLayout {
+                        rect,
+                        visible_clip,
+                        cutouts: &self.scratch_cutouts,
+                        caption_cutouts: chrome_cutouts,
+                        needs_still,
+                        covered_by_dialog: false,
+                    },
+                );
+            }
         }
         self.laid_out = current.into_iter().collect();
+    }
+
+    /// Shortest still-frame refresh interval (ms) across covered, playing,
+    /// non-tainted web videos, or `None` when no periodic still refresh is needed.
+    #[must_use]
+    pub fn still_refresh_interval_ms(&self) -> Option<u32> {
+        self.backend.still_refresh_interval_ms()
     }
 
     /// The caption to present for this frame, if any media object with captions
