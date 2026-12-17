@@ -101,24 +101,35 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 
 ## Context menus
 
+Pressing `Shift+F10` opens the canvas context menu (anchored at the selected object or slide centre) when the canvas is active, or the selected slide's context menu when the Scenes panel is active.
+
 ### Object on the canvas
 
 | Item | Action | Status |
 |---|---|---|
 | Cut, Copy | `ui:edit.*` | ✅ |
 | Paste Options (3), Paste Special… | `object.paste` | ✅ |
+| Edit Text | `inline_edit::start_inline_edit` (single text box, button, or text-bearing shape) | ✅ |
+| Change Shape ▸ | `shape.change_kind` (one or more shapes) | ✅ |
 | Group ▸ Group / Ungroup / Regroup | `object.group`, `object.ungroup`, `object.regroup` | ✅ |
 | Bring to Front ▸ / Send to Back ▸ | `object.reorder` | ✅ |
 | Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
 | Drag and Drop ▸ | `object.set_drag` | ✅ |
 | Add new horizontal / vertical guide line | `view.guides.add` | ✅ |
-| Replace Picture ▸ / Add states from pictures… / Export Picture ▸ | `object.update` / `object.add_state` / `ui:media.export` | ✅ |
+| Replace Picture… / Add states from pictures… / Export Picture… | `object.update` / `object.add_state` / `ui:media.export` (pictures) | ✅ |
+| Replace with Picture… | `object.replace_with_picture` (shapes, icons, text boxes) | ✅ |
+| Save as Picture ▸ (`1×`, `2×`, `4×`) | `coursecraft_render::render_objects_picture_png` (`SaveImage`, transparent PNG) | ✅ |
+| Set as Default Shape / Reset Default Shape | `course.set_default_shape` (single shape) | ✅ |
 | Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
 | Size and Position… | `UiAction::PanelAt(SizePosition, Size)` | ✅ (`size_panel.rs`, `show_object_row_menu`) |
 | Accessibility… | `UiAction::PanelAt(Accessibility, A11yObject)` | ✅ (`a11y_panel.rs`) |
 | Edit States… | `ui:states` | ✅ (M29) |
 | Format Shape / Picture… | `ui:inspector.format` | ✅ |
+
+### Empty canvas
+
+Paste ✅ · Paste Special… ✅ · Insert Picture… (places at the right-clicked point) ✅ · Save Slide as Picture ▸ (`1×`, `2×`, `4×`) ✅ · Select all ✅.
 
 ### Timeline row
 
@@ -135,7 +146,7 @@ Accessibility… ✅.
 
 ### Scenes panel / Course Map
 
-New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to Scene ▸, Preview ▸
+New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to Scene ▸, Save as template, Save Slide as Picture ▸ (`1×`, `2×`, `4×`), Preview ▸
 ✅.
 
 ## Dialogs

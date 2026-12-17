@@ -653,6 +653,7 @@ pub(crate) enum SlideMenuAction {
     PreviewScene(String),
     PreviewSelected,
     PreviewCourse,
+    SaveAsPicture { slide: String, scale_x10: u8 },
     ApplyLayout { slide: String, layout: String },
 }
 
@@ -2592,6 +2593,19 @@ fn show_slide_menu_items(
         *action_to_run = Some(("template.save", serde_json::json!({ "slide": slide_id })));
         ui.close();
     }
+    crate::menu::render_save_picture_submenu(
+        ui,
+        crate::tl!("Save Slide as Picture"),
+        true,
+        None,
+        |scale| {
+            let scale_x10 = (scale * 10.0).round() as u8;
+            *slide_action = Some(SlideMenuAction::SaveAsPicture {
+                slide: slide_id.to_owned(),
+                scale_x10,
+            });
+        },
+    );
     // Only a question slide can move into a bank.
     if has_question && !banks.is_empty() {
         ui.menu_button(crate::tl!("Move to bank ▸"), |ui| {
@@ -2759,6 +2773,9 @@ pub(crate) fn apply_slide_menu_action(editor: &mut Editor, action: SlideMenuActi
             editor.request(crate::EditorRequest::Preview {
                 slide: String::new(),
             });
+        }
+        SlideMenuAction::SaveAsPicture { slide, scale_x10 } => {
+            crate::menu::save_slide_as_picture(editor, &slide, f32::from(scale_x10) / 10.0);
         }
         SlideMenuAction::Paste => crate::clipboard::paste_private(editor),
         SlideMenuAction::Rename(id) => start_slide_rename(editor, &id),
@@ -3390,6 +3407,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 layouts: &nav.layout_menu,
             };
             thumb_response.context_menu(|ui| {
+                show_slide_menu_items(ui, &slide_menu_input, &mut action_to_run, &mut slide_action);
+            });
+            let kb_active = is_selected
+                && slide.id == editor.selection.slide
+                && editor.ui.last_active_area == crate::ActiveArea::Navigator
+                && !editor.edit_keys_blocked()
+                && !ui.ctx().egui_wants_keyboard_input();
+            crate::timeline_menu::keyboard_menu(ui, &thumb_response, kb_active, |ui| {
                 show_slide_menu_items(ui, &slide_menu_input, &mut action_to_run, &mut slide_action);
             });
 

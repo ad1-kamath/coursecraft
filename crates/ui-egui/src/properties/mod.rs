@@ -1059,10 +1059,13 @@ impl PropertiesState {
                         _ => outline.as_ref(),
                     };
                     self.sync_outline_fields(eff_outline);
-                    let base_style = text
-                        .as_ref()
-                        .map(|t| t.style.clone())
-                        .unwrap_or_else(|| default_shape_text_style(eff_fill));
+                    let base_style = text.as_ref().map(|t| t.style.clone()).unwrap_or_else(|| {
+                        default_shape_text_style_for_default(
+                            course.editor.default_shape.as_ref(),
+                            eff_fill,
+                        )
+                        .0
+                    });
                     let eff_style = edit_state
                         .and_then(|s| s.text_style.as_ref())
                         .unwrap_or(&base_style);
@@ -4185,6 +4188,25 @@ pub(crate) fn default_shape_text_style(fill: &Color) -> TextStyle {
     }
 }
 
+/// Shape text style and autofit when a shape has no text yet, inheriting `editor.default_shape`.
+pub(crate) fn default_shape_text_style_for_default(
+    default_shape: Option<&coursecraft_course::DefaultShapeStyle>,
+    fill: &Color,
+) -> (TextStyle, coursecraft_course::Autofit) {
+    if let Some(ds) = default_shape {
+        let style = ds
+            .text_style
+            .clone()
+            .unwrap_or_else(|| default_shape_text_style(fill));
+        let autofit = ds.autofit.unwrap_or(coursecraft_course::Autofit::None);
+        return (style, autofit);
+    }
+    (
+        default_shape_text_style(fill),
+        coursecraft_course::Autofit::None,
+    )
+}
+
 fn format_group_state_label(state: &str) -> String {
     match state {
         "normal" => tl!("Normal").to_owned(),
@@ -6180,7 +6202,11 @@ fn show_object_properties(
                         Some(text.autofit),
                     ),
                     None => {
-                        default_style = default_shape_text_style(eff_fill);
+                        let (style, _) = default_shape_text_style_for_default(
+                            editor.session.course.editor.default_shape.as_ref(),
+                            eff_fill,
+                        );
+                        default_style = style;
                         (&default_style, &[][..], "", None)
                     }
                 };

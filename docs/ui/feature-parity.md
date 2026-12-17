@@ -16,7 +16,7 @@
 | Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 23 | 2 | 0 | 0 |
-| Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
+| Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
 | Media | 17 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **239** | **7** | **4** | **12** |
+| **Total** | **242** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -128,7 +128,7 @@ Counted from the tables below; recount when a row changes.
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |
 | 3-D effects (rotation, perspective, depth, bevel) | Picture Effects ▾ and Shape Effects ▾: 3-D Rotation, Bevel and Depth presets; Format inspector 3-D rows (tilt, turn, perspective, depth, bevel profile, width, height, Reset 3-D) (`image.set_style` and `object.set_effects` `{effect_3d}`); the fill or picture is projected on a subdivided grid, with extruded sides and a shaded bevel; Lite performance mode draws it flat; PowerPoint `a:scene3d` / `a:sp3d` import best effort. The outline, text, shadow and glow stay flat | ✅ | M88 |
 | Reflection, soft edges | Pictures: Picture Tools › Picture Effects and the Format inspector (`image.set_style` `{reflection, soft_edge}`); shapes and buttons: Drawing Tools and Button Tools › Shape Effects ▾ and the Format inspector's Effects rows (`object.set_effects`); the fill is feathered and mirrored, the outline and text are drawn as set | ✅ | M88 |
-| Change shape (keep format) | Shape Format › Change Shape (`shape.change_kind`) | ✅ | — |
+| Change shape (keep format) | Shape Format › Change Shape and object right-click menu › Change Shape ▸ (`shape.change_kind`, single or multi-selection) | ✅ | — |
 | Size and Position dialog | the Size and Position panel (`size_panel.rs`): width and height with an aspect lock, scale % (pictures from their original size), Reset to original size for pictures, rotation, flips, position from the top left or the centre, lock | ✅ | — |
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
 | Picture styles (frames, bevels) | Picture Tools › Picture Styles gallery: 18 designer vector frames (with frame colour, accent colour and thickness) and 12 Classic looks (`image.set_style`) | ✅ | — |
@@ -139,6 +139,9 @@ Counted from the tables below; recount when a row changes.
 | Selection groups | Button Tools › Selection Group ▾, the object right-click menu › Selection group, and States › Button set: Create (asks for a name), Add to (the groups already on the selection's layer), Remove from group; each is `object.set_button_set` on the selected objects, one undo step, automatically adding a theme-derived `Selected` state to any member that lacks one; the group is a button set, so choosing one member deselects the others (`docs/spec/triggers.md` › Button sets) | ✅ | M88, M96 |
 | Caption / callout shapes | Insert › Media › Caption (Callouts category in `shape_gallery.rs`) | ✅ | — |
 | Export picture | Picture Tools › Save as Picture, Media Library › Save to disk (`ExportMedia`) | ✅ | — |
+| Save as Picture… (object, group, or slide) | Object right-click › Save as Picture ▸ (`1×`, `2×`, `4×`, transparent PNG cropped to drawn bounds including shadow and glow); empty canvas and Scenes panel / Course Map › Save Slide as Picture ▸ (`1×`, `2×`, `4×`, clipped to slide) | ✅ | M100 |
+| Replace with Picture… (shape, icon, or text box) | Object right-click › Replace with Picture… (`object.replace_with_picture`): fits the picture into the object's frame in one undo step, keeping id, name, triggers, animation, timing and alt-text prompt, and notes any lost text or state formatting | ✅ | M100 |
+| Set as Default Shape / Reset Default Shape | Object right-click › Set as Default Shape / Reset Default Shape (`course.set_default_shape`): applies fill, outline, effects, opacity, shadow, glow and text style to newly created shapes only (not buttons or text boxes) | ✅ | M100 |
 
 ## Media
 
@@ -306,7 +309,7 @@ Counted from the tables below; recount when a row changes.
 | Tooltips with name, shortcut and help | `ribbon/mod.rs`, `ribbon/help.rs` | ✅ | M90 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` (includes **Preview slide** and **Preview course** buttons next to the slide size pill) | ✅ | M90 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
-| Right-click menus complete (canvas, timeline, scenes) | `menu.rs`, `timeline_menu.rs`, `slides.rs`, `course_map.rs`, `media_library.rs` | ✅ | M90 |
+| Right-click menus complete (canvas, timeline, scenes) | `menu.rs`, `timeline_menu.rs`, `slides.rs`, `course_map.rs`, `media_library.rs` (including empty-canvas Insert Picture… at pointer, Edit Text, and `Shift+F10` keyboard access) | ✅ | M90, M100 |
 | Collapse panels | `dock.rs`, `slides.rs`, `properties/mod.rs`, `timeline.rs`: bottom panel collapses to a one-line bar with tab chips; left (Scenes) and right (Inspector) panels collapse to slim rails in both docked and fixed modes, persisted in preferences | ✅ | M90 |
 | Slide Properties in the Course Map | `course_map.rs`, `doc_tabs.rs`, `properties/slide.rs`: entering Course Map or selecting a slide focuses `InspectorTab::Slide` | ✅ | M90 |
 | **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |

@@ -414,6 +414,38 @@ fn shape_size(kind: ShapeKind) -> (f32, f32) {
     }
 }
 
+fn default_shape_kind_json(editor: &Editor, kind: ShapeKind) -> Json {
+    let mut obj = serde_json::json!({
+        "type": "shape",
+        "shape": kind,
+        "fill": editor
+            .session
+            .course
+            .editor
+            .default_shape
+            .as_ref()
+            .map_or("#D0D7DE", |ds| ds.fill.0.as_str()),
+    });
+    if let Some(ds) = &editor.session.course.editor.default_shape {
+        if let Some(fill_style) = &ds.fill_style {
+            obj["fill_style"] = serde_json::json!(fill_style);
+        }
+        if let Some(outline) = &ds.outline {
+            obj["outline"] = serde_json::json!(outline);
+        }
+        if let Some(reflection) = &ds.reflection {
+            obj["reflection"] = serde_json::json!(reflection);
+        }
+        if let Some(soft_edge) = ds.soft_edge {
+            obj["soft_edge"] = serde_json::json!(soft_edge);
+        }
+        if let Some(effect_3d) = &ds.effect_3d {
+            obj["effect_3d"] = serde_json::json!(effect_3d);
+        }
+    }
+    obj
+}
+
 /// The kind and default size a placement tool creates.
 fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32, f32)) {
     match tool {
@@ -436,14 +468,7 @@ fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32
             }),
             (200.0, 56.0),
         ),
-        PlacementTool::Shape(kind) => (
-            serde_json::json!({
-                "type": "shape",
-                "shape": kind,
-                "fill": "#D0D7DE"
-            }),
-            shape_size(*kind),
-        ),
+        PlacementTool::Shape(kind) => (default_shape_kind_json(editor, *kind), shape_size(*kind)),
         PlacementTool::Spotlight(kind) => (
             serde_json::json!({
                 "type": "spotlight",
@@ -836,11 +861,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
                 "Text".to_owned(),
             ),
             PlacementTool::Shape(kind) => (
-                serde_json::json!({
-                    "type": "shape",
-                    "shape": kind,
-                    "fill": "#D0D7DE",
-                }),
+                default_shape_kind_json(editor, *kind),
                 shape_label(*kind).to_owned(),
             ),
             PlacementTool::Image { src, .. } => (
@@ -941,6 +962,17 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         }
         PlacementTool::Shape(kind) => {
             params["name"] = serde_json::json!(next_shape_name(editor, *kind));
+            if let Some(ds) = &editor.session.course.editor.default_shape {
+                if (ds.opacity - 1.0).abs() > f32::EPSILON {
+                    params["opacity"] = serde_json::json!(ds.opacity);
+                }
+                if let Some(shadow) = &ds.shadow {
+                    params["shadow"] = serde_json::json!(shadow);
+                }
+                if let Some(glow) = &ds.glow {
+                    params["glow"] = serde_json::json!(glow);
+                }
+            }
         }
         PlacementTool::Spotlight(_) => {
             params["name"] =

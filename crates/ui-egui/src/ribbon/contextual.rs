@@ -831,27 +831,44 @@ pub fn spotlight_shapes_menu(editor: &mut Editor, ui: &mut Ui) {
 
 /// Change Shape ▾: the shape gallery. One `shape.change_kind` per pick.
 pub fn change_shape_menu(editor: &mut Editor, ui: &mut Ui) {
-    let Some((slide, object)) = one(editor) else {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         return;
     };
-    let ObjectKind::Shape { shape, .. } = &object.kind else {
+    let ids = editor.selection.ids();
+    if ids.is_empty() {
         return;
-    };
-    let (slide_id, id, current) = (slide.id.clone(), object.id.clone(), *shape);
+    }
+    let mut shapes = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some((object, _)) = slide.object(id) else {
+            return;
+        };
+        let ObjectKind::Shape { shape, .. } = &object.kind else {
+            return;
+        };
+        shapes.push(*shape);
+    }
+    let current = shapes
+        .first()
+        .copied()
+        .filter(|first| shapes.iter().all(|s| s == first));
+    let slide_id = slide.id.clone();
     let mut picked = None;
     let output = crate::shape_gallery::show_shape_gallery_masks(
         ui,
         &mut editor.ui.shape_gallery_query,
-        Some(current),
+        current,
         &mut |pick| picked = Some(pick),
     );
     editor.ui.shape_gallery_rects = output.icons;
     editor.ui.shape_gallery_search_rect = output.search_rect;
     if let Some(crate::shape_gallery::GalleryPick::Shape(kind)) = picked {
-        editor.run(
-            "shape.change_kind",
-            json!({ "slide": slide_id, "object": id, "shape": kind }),
-        );
+        let params = if ids.len() == 1 {
+            json!({ "slide": slide_id, "object": ids[0], "shape": kind })
+        } else {
+            json!({ "slide": slide_id, "objects": ids, "shape": kind })
+        };
+        editor.run("shape.change_kind", params);
         ui.close();
     }
 }

@@ -415,10 +415,14 @@ pub enum EditorRequest {
 }
 
 /// What the next picked file is for, if not inserting a new object on the canvas.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PendingImagePick {
     /// Replace the source file of an existing object (image, audio, video, or captions).
     ReplaceObject(String),
+    /// Replace a shape, icon, or text box with a picture (`object.replace_with_picture`).
+    ReplaceWithPicture(String),
+    /// Insert a picked picture centred at a slide-space point.
+    InsertAt(egui::Pos2),
     /// Set the picture fill of a shape or button on a slide.
     PictureFill { slide: String, object: String },
     /// Set the image override (`src`) of an image object's state.

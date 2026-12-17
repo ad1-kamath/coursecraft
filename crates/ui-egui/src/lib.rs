@@ -316,6 +316,8 @@ mod kokoro_voice_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
+mod m100_s13b_tests;
+#[cfg(test)]
 mod m100_s14a_tests;
 #[cfg(test)]
 mod m100_s14b_tests;
@@ -2871,6 +2873,19 @@ impl Editor {
             Some(PendingImagePick::ReplaceObject(object_id)) => {
                 self.replace_picture(&object_id, &src, (natural_width, natural_height), true);
             }
+            Some(PendingImagePick::ReplaceWithPicture(object_id)) => {
+                self.replace_object_with_picture(&object_id, &src, (natural_width, natural_height));
+            }
+            Some(PendingImagePick::InsertAt(pos)) => {
+                canvas::place_media_now(
+                    self,
+                    PlacementTool::Image {
+                        src: src.clone(),
+                        natural_size: (natural_width, natural_height),
+                    },
+                    Some(pos),
+                );
+            }
             Some(PendingImagePick::StateExtraReplace {
                 slide: slide_id,
                 object: object_id,
@@ -2918,6 +2933,44 @@ impl Editor {
         }
 
         Some(src)
+    }
+
+    /// Replace a shape, icon, or text box with a picture and report any dropped text or state formatting.
+    fn replace_object_with_picture(&mut self, object_id: &str, src: &str, natural: (f32, f32)) {
+        let slide_id = self.selection.slide.clone();
+        let Some(res) = self.run(
+            "object.replace_with_picture",
+            serde_json::json!({
+                "slide": slide_id,
+                "object": object_id,
+                "src": src,
+                "natural_w": natural.0,
+                "natural_h": natural.1,
+            }),
+        ) else {
+            return;
+        };
+        let lost_text = res
+            .get("lost_text")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let lost_states_len = res
+            .get("lost_states")
+            .and_then(serde_json::Value::as_array)
+            .map_or(0, Vec::len);
+        if lost_text && lost_states_len > 0 {
+            self.set_status(tl!(
+                "Replaced with picture; text and custom state formatting could not be kept."
+            ));
+        } else if lost_text {
+            self.set_status(tl!(
+                "Replaced with picture; the object's text could not be kept."
+            ));
+        } else if lost_states_len > 0 {
+            self.set_status(tl!(
+                "Replaced with picture; custom state text or fill formatting could not be kept."
+            ));
+        }
     }
 
     /// Put an unconsumed form-media pick back: a picture import must not

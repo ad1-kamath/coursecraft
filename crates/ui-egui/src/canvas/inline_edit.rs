@@ -774,13 +774,19 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                         autofit: text.autofit,
                     }
                 }
-                None => coursecraft_course::ShapeText {
-                    text: edit.buffer.clone(),
-                    style: default_shape_text_style(fill),
-                    runs: Vec::new(),
-                    paragraphs: Vec::new(),
-                    autofit: coursecraft_course::Autofit::None,
-                },
+                None => {
+                    let (style, autofit) = crate::properties::default_shape_text_style_for_default(
+                        editor.session.course.editor.default_shape.as_ref(),
+                        fill,
+                    );
+                    coursecraft_course::ShapeText {
+                        text: edit.buffer.clone(),
+                        style,
+                        runs: Vec::new(),
+                        paragraphs: Vec::new(),
+                        autofit,
+                    }
+                }
             };
             let kind = coursecraft_course::ObjectKind::Shape {
                 shape: *shape,
@@ -870,7 +876,7 @@ fn cancel_inline_edit(editor: &mut Editor) {
 pub(crate) fn inline_button_label_color_for_test(
     object: &coursecraft_course::Object,
 ) -> Option<String> {
-    inline_edit_text_props(object, None, None, None, None).map(|props| props.style.color.0)
+    inline_edit_text_props(object, None, None, None, None, None).map(|props| props.style.color.0)
 }
 
 #[cfg(test)]
@@ -881,7 +887,7 @@ pub(crate) fn inline_button_style_for_test(
     coursecraft_course::TextStyle,
     Option<coursecraft_course::TextInsets>,
 )> {
-    inline_edit_text_props(object, None, state_name, None, None)
+    inline_edit_text_props(object, None, state_name, None, None, None)
         .map(|props| (props.style, props.insets))
 }
 
@@ -1311,6 +1317,7 @@ pub(super) fn sync_inline_edit_live_rect_before_paint(editor: &mut Editor, ctx: 
         edit.state_name.as_deref(),
         edit.extra_id.as_deref(),
         slide_bg,
+        editor.session.course.editor.default_shape.as_ref(),
     ) else {
         return;
     };
@@ -1567,7 +1574,11 @@ pub(crate) fn apply_inline_edit_style_shortcut(
                 crate::properties::style_at_cursor(&edit.live_runs, style, char_range.0)
             }),
             (coursecraft_course::ObjectKind::Shape { fill, text, .. }, None) => {
-                let fallback = default_shape_text_style(fill);
+                let fallback = crate::properties::default_shape_text_style_for_default(
+                    editor.session.course.editor.default_shape.as_ref(),
+                    fill,
+                )
+                .0;
                 let style = text.as_ref().map_or(&fallback, |t| &t.style);
                 Some(if is_selection {
                     crate::properties::style_for_range(&edit.live_runs, style, char_range)
@@ -1761,6 +1772,7 @@ fn inline_edit_text_props(
     state_name: Option<&str>,
     extra_id: Option<&str>,
     slide_bg: Option<coursecraft_course::Rgba>,
+    default_shape: Option<&coursecraft_course::DefaultShapeStyle>,
 ) -> Option<InlineEditTextProps> {
     let state_def = state_name.and_then(|name| object.states.iter().find(|s| s.name == name));
     if let (Some(sd), Some(eid)) = (state_def, extra_id) {
@@ -1856,13 +1868,13 @@ fn inline_edit_text_props(
             },
             None,
         ) if coursecraft_course::shape_allows_text(*shape) => {
+            let (default_style, default_autofit) =
+                crate::properties::default_shape_text_style_for_default(default_shape, fill);
             let st = text
                 .as_ref()
                 .map(|t| t.style.clone())
-                .unwrap_or_else(|| default_shape_text_style(fill));
-            let af = text
-                .as_ref()
-                .map_or(coursecraft_course::Autofit::None, |t| t.autofit);
+                .unwrap_or(default_style);
+            let af = text.as_ref().map_or(default_autofit, |t| t.autofit);
             Some(InlineEditTextProps {
                 align: align_for(st.align),
                 valign: valign_for(st.valign),
@@ -2313,6 +2325,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         edit.state_name.as_deref(),
         edit.extra_id.as_deref(),
         slide_bg,
+        editor.session.course.editor.default_shape.as_ref(),
     )
     else {
         cancel_inline_edit(editor);

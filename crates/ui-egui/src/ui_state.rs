@@ -658,6 +658,8 @@ pub struct CourseUiState {
     pub last_zoom_hud_rect: Option<egui::Rect>,
     /// Slide point under the pointer when the canvas context menu opened.
     pub canvas_context_pos: Option<egui::Pos2>,
+    /// Screen-space anchor for a keyboard-opened canvas context menu (`Shift+F10`).
+    pub canvas_kb_menu_anchor: Option<egui::Pos2>,
     /// Canvas or navigator: where Copy/Cut/Paste act.
     pub last_active_area: ActiveArea,
     /// Private copy of the clipboard for menus and the web.
@@ -866,6 +868,7 @@ impl Default for CourseUiState {
             work_area_scroll_offset: None,
             last_zoom_hud_rect: None,
             canvas_context_pos: None,
+            canvas_kb_menu_anchor: None,
             last_active_area: ActiveArea::Canvas,
             clipboard: None,
             clipboard_text: None,

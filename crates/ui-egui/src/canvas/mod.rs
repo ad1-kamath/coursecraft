@@ -26,12 +26,12 @@ pub use inline_edit::InlineEdit;
 #[allow(unused_imports)]
 pub(crate) use inline_edit::{
     apply_inline_edit_style_shortcut, commit_inline_edit, inline_edit_frame,
-    inline_edit_slide_rect, inline_edit_visuals,
+    inline_edit_slide_rect, inline_edit_visuals, start_inline_edit,
 };
 #[cfg(test)]
 pub(crate) use inline_edit::{
     inline_button_label_color_for_test, inline_button_style_for_test, inline_measure_count,
-    start_inline_edit, update_inline_edit_buffer,
+    update_inline_edit_buffer,
 };
 #[cfg(test)]
 pub(crate) use overlays::{placeholder_prompt_placement, placeholder_prompt_style};
@@ -1296,6 +1296,39 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             );
         }
         response.context_menu(|ui| show_canvas_context_menu(editor, ui, special_mode));
+        let kb_menu_id = response.id.with("keyboard_context_menu");
+        let kb_trigger = !eyedropper_owns_input
+            && !editor.edit_keys_blocked()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && editor.ui.last_active_area == crate::ActiveArea::Canvas
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
+        if kb_trigger {
+            let slide_anchor = keyboard_context_slide_pos(editor, &t);
+            editor.ui.canvas_context_pos = Some(slide_anchor);
+            let screen_anchor = t.to_screen_pos(slide_anchor);
+            let clamped = egui::pos2(
+                screen_anchor
+                    .x
+                    .clamp(response.rect.left(), response.rect.right()),
+                screen_anchor
+                    .y
+                    .clamp(response.rect.top(), response.rect.bottom()),
+            );
+            editor.ui.canvas_kb_menu_anchor = Some(clamped);
+            egui::Popup::open_id(ui.ctx(), kb_menu_id);
+        }
+        if egui::Popup::is_id_open(ui.ctx(), kb_menu_id) {
+            let anchor = editor
+                .ui
+                .canvas_kb_menu_anchor
+                .unwrap_or_else(|| response.rect.center());
+            egui::Popup::menu(&response)
+                .id(kb_menu_id)
+                .anchor(egui::PopupAnchor::Position(anchor))
+                .show(|ui| show_canvas_context_menu(editor, ui, special_mode));
+        } else {
+            editor.ui.canvas_kb_menu_anchor = None;
+        }
 
         // Timeline video: flush the newest seek first, then let the
         // painter draw, for each video whose timing includes the
@@ -1940,4 +1973,27 @@ fn build_hover_override<'a>(
         HoverTarget::Transition(_) => {}
     }
     ov
+}
+
+fn keyboard_context_slide_pos(editor: &Editor, t: &SlideTransform) -> egui::Pos2 {
+    if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
+        let ids = editor.selection.ids();
+        let mut union: Option<egui::Rect> = None;
+        for id in &ids {
+            if let Some((obj, _)) = slide.object(id) {
+                let r = egui::Rect::from_min_size(
+                    egui::pos2(obj.frame.x, obj.frame.y),
+                    egui::vec2(obj.frame.w, obj.frame.h),
+                );
+                union = Some(match union {
+                    Some(prev) => prev.union(r),
+                    None => r,
+                });
+            }
+        }
+        if let Some(rect) = union {
+            return rect.center();
+        }
+    }
+    t.to_slide_pos(t.slide_rect().center())
 }

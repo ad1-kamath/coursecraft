@@ -729,13 +729,13 @@ fn text_panel_sections(
                         t.text.as_str(),
                         Some(t.autofit),
                     ),
-                    None => (
-                        Cow::Owned(default_shape_text_style(fill)),
-                        &[][..],
-                        &[][..],
-                        "",
-                        None,
-                    ),
+                    None => {
+                        let (style, _) = crate::properties::default_shape_text_style_for_default(
+                            editor.session.course.editor.default_shape.as_ref(),
+                            fill,
+                        );
+                        (Cow::Owned(style), &[][..], &[][..], "", None)
+                    }
                 };
             Some(TextTarget {
                 style: match state.and_then(|s| s.text_style.as_ref()) {

@@ -25,9 +25,7 @@ use coursecraft_course::{
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::properties::{
-    PendingCaretStyle, default_shape_text_style, effects_tri_for_range, style_tri_for_range,
-};
+use crate::properties::{PendingCaretStyle, effects_tri_for_range, style_tri_for_range};
 use crate::text_units::TextUnit;
 
 /// Which characters of one object a change applies to.
@@ -412,7 +410,13 @@ fn stored_text<'a>(
                 ) = match text {
                     Some(t) => (Cow::Borrowed(&t.style), &t.runs, &t.text, &t.paragraphs),
                     None => (
-                        Cow::Owned(default_shape_text_style(eff_fill)),
+                        Cow::Owned(
+                            crate::properties::default_shape_text_style_for_default(
+                                course.editor.default_shape.as_ref(),
+                                eff_fill,
+                            )
+                            .0,
+                        ),
                         &[][..],
                         "",
                         &[][..],
@@ -439,7 +443,13 @@ fn stored_text<'a>(
                         paragraphs: &t.paragraphs,
                     },
                     None => Parts {
-                        style: Cow::Owned(default_shape_text_style(fill)),
+                        style: Cow::Owned(
+                            crate::properties::default_shape_text_style_for_default(
+                                course.editor.default_shape.as_ref(),
+                                fill,
+                            )
+                            .0,
+                        ),
                         runs: Cow::Borrowed(&[]),
                         text: Cow::Borrowed(""),
                         paragraphs: &[],

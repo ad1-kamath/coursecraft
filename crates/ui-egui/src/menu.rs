@@ -1833,6 +1833,10 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
 
+    let (all_shapes, any_locked, edit_text_target, is_single_shape) =
+        object_menu_selection_info(editor);
+    render_shape_and_text_menu_items(editor, ui, all_shapes, any_locked, edit_text_target);
+
     let single_non_master = has_selection && !editor.selection.is_multi() && !master_view;
     let edit_states = Button::new("Edit states…");
     if ui
@@ -1856,6 +1860,20 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
     render_media_object_menu_items(editor, ui);
+    let mut save_scale: Option<f32> = None;
+    render_save_picture_submenu(
+        ui,
+        tl!("Save as Picture"),
+        has_selection,
+        Some(tl!("Select an object first")),
+        |scale| save_scale = Some(scale),
+    );
+    if let Some(scale) = save_scale {
+        save_objects_as_picture(editor, scale);
+    }
+    if is_single_shape {
+        render_default_shape_menu_items(editor, ui);
+    }
     if menu_button(
         ui,
         tl!("Size and Position…"),
@@ -1922,6 +1940,115 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
+fn object_menu_selection_info(editor: &Editor) -> (bool, bool, Option<(String, bool)>, bool) {
+    let selected_ids = editor.selection.ids();
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return (false, false, None, false);
+    };
+    let mut all_shapes = !selected_ids.is_empty();
+    let mut any_locked = false;
+    for id in &selected_ids {
+        let Some((obj, _)) = slide.object(id) else {
+            all_shapes = false;
+            continue;
+        };
+        if obj.locked {
+            any_locked = true;
+        }
+        if !matches!(obj.kind, coursecraft_course::ObjectKind::Shape { .. }) {
+            all_shapes = false;
+        }
+    }
+    let single_obj = (selected_ids.len() == 1)
+        .then(|| slide.object(&selected_ids[0]).map(|(o, _)| o))
+        .flatten();
+    let edit_text_target = single_obj.and_then(|o| {
+        let allows = match &o.kind {
+            coursecraft_course::ObjectKind::Text { .. }
+            | coursecraft_course::ObjectKind::Button { .. } => true,
+            coursecraft_course::ObjectKind::Shape { shape, .. } => {
+                coursecraft_course::shape_allows_text(*shape)
+            }
+            _ => false,
+        };
+        allows.then(|| (o.id.clone(), o.locked))
+    });
+    let is_single_shape =
+        single_obj.is_some_and(|o| matches!(o.kind, coursecraft_course::ObjectKind::Shape { .. }));
+    (all_shapes, any_locked, edit_text_target, is_single_shape)
+}
+
+fn render_shape_and_text_menu_items(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    all_shapes: bool,
+    any_locked: bool,
+    edit_text_target: Option<(String, bool)>,
+) {
+    if let Some((obj_id, obj_locked)) = edit_text_target
+        && menu_button(
+            ui,
+            tl!("Edit Text"),
+            None,
+            !obj_locked,
+            Some(tl!("Unlock the object first")),
+        )
+        .clicked()
+    {
+        crate::canvas::start_inline_edit(editor, &obj_id);
+        ui.close();
+    }
+
+    if all_shapes {
+        let change_enabled = !editor.is_editing_custom_state() && !any_locked;
+        let change_reason = if editor.is_editing_custom_state() {
+            crate::STATE_LOCK_TOOLTIP
+        } else {
+            tl!("Unlock the object first")
+        };
+        ui.add_enabled_ui(change_enabled, |ui| {
+            ui.menu_button(tl!("Change Shape"), |ui| {
+                crate::ribbon::contextual::change_shape_menu(editor, ui);
+            });
+        })
+        .response
+        .on_disabled_hover_text(change_reason);
+    }
+}
+
+fn render_default_shape_menu_items(editor: &mut Editor, ui: &mut Ui) {
+    let Some(obj_id) = editor.selection.object.clone() else {
+        return;
+    };
+    let slide_id = editor.selection.slide.clone();
+    if menu_button(ui, tl!("Set as Default Shape"), None, true, None).clicked() {
+        if editor
+            .run(
+                "course.set_default_shape",
+                serde_json::json!({ "slide": slide_id, "object": obj_id }),
+            )
+            .is_some()
+        {
+            editor.set_status(tl!("Saved as the default shape for new shapes."));
+        }
+        ui.close();
+    }
+    if editor.session.course.editor.default_shape.is_some()
+        && menu_button(ui, tl!("Reset Default Shape"), None, true, None).clicked()
+    {
+        if editor
+            .run(
+                "course.set_default_shape",
+                serde_json::json!({ "style": null }),
+            )
+            .is_some()
+        {
+            editor.set_status(tl!("Reset the default shape."));
+        }
+        ui.close();
+    }
+}
+
 fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
     let has_paste_format = crate::clipboard::paste_formats(editor)
         .iter()
@@ -1945,15 +2072,46 @@ fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
     let Some(obj_id) = editor.selection.object.clone() else {
         return;
     };
-    let Some((kind, states_len)) = editor
+    let Some((kind, states_len, obj_locked)) = editor
         .session
         .course
         .slide(&editor.selection.slide)
         .and_then(|slide| slide.object(&obj_id))
-        .map(|(obj, _)| (obj.kind.clone(), obj.states.len()))
+        .map(|(obj, _)| (obj.kind.clone(), obj.states.len(), obj.locked))
     else {
         return;
     };
+
+    if matches!(
+        kind,
+        coursecraft_course::ObjectKind::Shape { .. }
+            | coursecraft_course::ObjectKind::Icon { .. }
+            | coursecraft_course::ObjectKind::Text { .. }
+    ) {
+        let replace_enabled =
+            !editor.ui.master_view && !editor.is_editing_custom_state() && !obj_locked;
+        let replace_reason = if editor.ui.master_view {
+            tl!("Not available in slide masters")
+        } else if editor.is_editing_custom_state() {
+            crate::STATE_LOCK_TOOLTIP
+        } else {
+            tl!("Unlock the object first")
+        };
+        if menu_button(
+            ui,
+            tl!("Replace with Picture…"),
+            None,
+            replace_enabled,
+            Some(replace_reason),
+        )
+        .clicked()
+        {
+            editor.pending_image_pick =
+                Some(crate::PendingImagePick::ReplaceWithPicture(obj_id.clone()));
+            editor.request(EditorRequest::PickImage);
+            ui.close();
+        }
+    }
 
     if let coursecraft_course::ObjectKind::Image { src, .. } = &kind {
         let replace_enabled = !editor.ui.master_view && !editor.is_editing_custom_state();
@@ -2260,7 +2418,7 @@ pub(crate) fn paste_enabled(editor: &Editor) -> bool {
     editor.ui.clipboard.is_some() && !editor.ui.master_view
 }
 
-/// Items for the canvas background context menu: paste and select all.
+/// Items for the canvas background context menu: paste, insert picture, save slide as picture, and select all.
 pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
     let can_paste = paste_enabled(editor);
     let paste_reason = if editor.ui.master_view {
@@ -2283,6 +2441,38 @@ pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
     }
     render_paste_special_menu_item(editor, ui);
 
+    let insert_enabled = !editor.is_editing_custom_state();
+    if menu_button(
+        ui,
+        tl!("Insert Picture…"),
+        None,
+        insert_enabled,
+        Some(crate::STATE_LOCK_TOOLTIP),
+    )
+    .clicked()
+    {
+        let size = editor.session.course.slide_size;
+        let fallback = egui::pos2(size.w.max(1) as f32 * 0.5, size.h.max(1) as f32 * 0.5);
+        let pos = editor.ui.canvas_context_pos.unwrap_or(fallback);
+        editor.pending_image_pick = Some(crate::PendingImagePick::InsertAt(pos));
+        editor.request(EditorRequest::PickImage);
+        ui.close();
+    }
+
+    let slide_id = editor.selection.slide.clone();
+    let has_slide = editor.session.course.slide(&slide_id).is_some();
+    let mut save_scale: Option<f32> = None;
+    render_save_picture_submenu(
+        ui,
+        tl!("Save Slide as Picture"),
+        has_slide,
+        Some(tl!("Select a slide first")),
+        |scale| save_scale = Some(scale),
+    );
+    if let Some(scale) = save_scale {
+        save_slide_as_picture(editor, &slide_id, scale);
+    }
+
     if menu_button(
         ui,
         "Select all",
@@ -2294,6 +2484,139 @@ pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
     {
         editor.select_all_objects();
         ui.close();
+    }
+}
+
+/// Compact `1× / 2× (default) / 4×` submenu for Save as Picture.
+pub(crate) fn render_save_picture_submenu(
+    ui: &mut Ui,
+    label: &str,
+    enabled: bool,
+    disabled_reason: Option<&str>,
+    mut on_pick: impl FnMut(f32),
+) {
+    let resp = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.menu_button(label, |ui| {
+                if ui.button(tl!("1× (Standard)")).clicked() {
+                    on_pick(1.0);
+                    ui.close();
+                }
+                if ui.button(tl!("2× (High — default)")).clicked() {
+                    on_pick(2.0);
+                    ui.close();
+                }
+                if ui.button(tl!("4× (Ultra)")).clicked() {
+                    on_pick(4.0);
+                    ui.close();
+                }
+            });
+        })
+        .response;
+    if !enabled && let Some(reason) = disabled_reason {
+        resp.on_disabled_hover_text(reason);
+    }
+}
+
+fn sanitize_picture_filename(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let stem = if trimmed.is_empty() {
+        fallback
+    } else {
+        trimmed
+    };
+    format!("{stem}.png")
+}
+
+/// Render the currently selected objects (or group) to PNG and queue `EditorRequest::SaveImage`.
+pub(crate) fn save_objects_as_picture(editor: &mut Editor, scale: f32) {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return;
+    };
+    let object_ids = editor.selection.ids();
+    if object_ids.is_empty() {
+        return;
+    }
+    let layer_id = editor.selection.layer.as_deref();
+    let active_state: Option<(&str, &str)> = editor
+        .editing_custom_state()
+        .filter(|s| s.slide_id == slide.id)
+        .map(|s| (s.object_id.as_str(), s.state_name.as_str()))
+        .or_else(|| {
+            if object_ids.len() == 1 {
+                editor
+                    .ui
+                    .preview_state
+                    .as_deref()
+                    .filter(|st| *st != "normal")
+                    .map(|st| (object_ids[0].as_str(), st))
+            } else {
+                None
+            }
+        });
+    let suggested_name = if object_ids.len() == 1 {
+        let raw = slide
+            .object(&object_ids[0])
+            .map(|(obj, _)| {
+                if obj.name.trim().is_empty() {
+                    obj.id.as_str()
+                } else {
+                    obj.name.as_str()
+                }
+            })
+            .unwrap_or("object");
+        sanitize_picture_filename(raw, "object")
+    } else {
+        let raw = if slide.title.trim().is_empty() {
+            slide.id.as_str()
+        } else {
+            slide.title.as_str()
+        };
+        sanitize_picture_filename(raw, "selection")
+    };
+    let media = crate::MemoryMediaSource::from_store(&editor.media);
+    match coursecraft_render::render_objects_picture_png(
+        &editor.session.course,
+        slide,
+        layer_id,
+        &object_ids,
+        active_state,
+        &media,
+        scale,
+    ) {
+        Ok(png) => editor.request(EditorRequest::SaveImage {
+            png,
+            suggested_name,
+        }),
+        Err(err) => editor.set_status(err.to_string()),
+    }
+}
+
+/// Render a whole slide (with its background, clipped to the slide) to PNG and queue `EditorRequest::SaveImage`.
+pub(crate) fn save_slide_as_picture(editor: &mut Editor, slide_id: &str, scale: f32) {
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return;
+    };
+    let suggested_name = sanitize_picture_filename(&slide.title, &slide.id);
+    let media = crate::MemoryMediaSource::from_store(&editor.media);
+    match coursecraft_render::render_slide_picture_png(&editor.session.course, slide, &media, scale)
+    {
+        Ok(png) => editor.request(EditorRequest::SaveImage {
+            png,
+            suggested_name,
+        }),
+        Err(err) => editor.set_status(err.to_string()),
     }
 }
 
