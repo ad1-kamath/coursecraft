@@ -474,6 +474,7 @@ impl MediaDriver {
             }
             if matches!(signal.input, Input::MediaEnded { .. }) {
                 self.plays.remove(object);
+                self.issues.remove(object);
             }
         }
         Some(signal.input)
@@ -524,7 +525,11 @@ impl MediaDriver {
             };
             let position = self.pending_seeks.get(id).copied();
             #[cfg(not(target_arch = "wasm32"))]
-            let position = position.or_else(|| self.simulated_videos.get(id).copied());
+            let position = position.or_else(|| {
+                (!self.backend.is_video_decoding(id))
+                    .then(|| self.simulated_videos.get(id).copied())
+                    .flatten()
+            });
             let position = position
                 .or_else(|| self.backend.position_ms(id))
                 .unwrap_or(start);
@@ -644,6 +649,7 @@ impl MediaDriver {
                 Effect::SlideEntered { .. } => {
                     self.plays.retain(|id, _| id == BACKGROUND_AUDIO_ID);
                     self.pending_seeks.retain(|id, _| id == BACKGROUND_AUDIO_ID);
+                    self.issues.retain(|id, _| id == BACKGROUND_AUDIO_ID);
                     self.base_positions.clear();
                     self.muted_videos.clear();
                 }
@@ -651,7 +657,10 @@ impl MediaDriver {
                     if matches!(effect, Effect::LightboxOpened { .. }) {
                         self.save_base_positions(player);
                     } else {
-                        self.pending_seeks.extend(self.base_positions.drain());
+                        for (id, position) in std::mem::take(&mut self.base_positions) {
+                            self.stop_track(&id);
+                            self.pending_seeks.insert(id, position);
+                        }
                     }
                     self.muted_videos = player.state().muted_videos.iter().cloned().collect();
                 }
@@ -835,6 +844,7 @@ impl MediaDriver {
     ///
     /// Returns [`Input::MediaEnded`] for every finished or missing media object.
     pub fn poll(&mut self, source: Option<&dyn MediaSource>) -> Vec<MediaSignal> {
+        let mut ended = HashSet::new();
         let mut inputs: Vec<Input> = self
             .backend
             .take_ended()
@@ -855,6 +865,7 @@ impl MediaDriver {
             .map(|object| {
                 self.live.remove(&object);
                 self.pending_seeks.remove(&object);
+                ended.insert(object.clone());
                 Input::MediaEnded { object }
             })
             .collect();
@@ -884,7 +895,7 @@ impl MediaDriver {
             }
         }
         for (object, failure) in self.backend.take_failures() {
-            if self.plays.contains_key(&object) {
+            if self.plays.contains_key(&object) && !ended.contains(&object) {
                 self.report_failure(&object, failure, &mut inputs);
             }
         }

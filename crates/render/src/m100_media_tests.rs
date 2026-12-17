@@ -1,7 +1,11 @@
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::{MediaCache, MediaDriver, MediaFetch, MediaSignal, MediaSource};
 use coursecraft_course::{BACKGROUND_AUDIO_ID, Course};
 use coursecraft_logic::{Input, Player};
-use coursecraft_playback::{MediaBackend, MediaFailure, NullBackend};
+use coursecraft_playback::{MediaBackend, MediaFailure, MediaKind, NullBackend};
 use serde_json::{Value, json};
 
 struct Ready;
@@ -207,6 +211,413 @@ fn m100_s16d_box_preserves_trimmed_audio_video_and_learner_pause() {
                         .skip(1)
                         .all(|(_, rate)| *rate == 1.5)
                 );
+            }
+        }
+    }
+}
+
+struct DecodingBackend {
+    inner: NullBackend,
+    decoding: Arc<AtomicBool>,
+}
+
+impl MediaBackend for DecodingBackend {
+    fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>) {
+        if object == "v" {
+            self.decoding.store(true, Ordering::Relaxed);
+        }
+        self.inner.play(object, src, kind, bytes);
+    }
+
+    fn pause(&mut self, object: &str) {
+        self.inner.pause(object);
+    }
+
+    fn stop(&mut self, object: &str) {
+        if object == "v" {
+            self.decoding.store(false, Ordering::Relaxed);
+        }
+        self.inner.stop(object);
+    }
+
+    fn stop_all(&mut self) {
+        self.decoding.store(false, Ordering::Relaxed);
+        self.inner.stop_all();
+    }
+
+    fn seek(&mut self, object: &str, ms: u64) {
+        self.inner.seek(object, ms);
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        self.inner.set_volume(volume);
+    }
+
+    fn set_object_volume(&mut self, object: &str, volume: f32) {
+        self.inner.set_object_volume(object, volume);
+    }
+
+    fn set_rate(&mut self, rate: f32) {
+        self.inner.set_rate(rate);
+    }
+
+    fn take_ended(&mut self) -> Vec<String> {
+        self.inner.take_ended()
+    }
+
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        self.inner.take_failures()
+    }
+
+    fn position_ms(&self, object: &str) -> Option<u64> {
+        self.inner.position_ms(object)
+    }
+
+    fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>) {
+        self.inner.layout_video(object, rect);
+    }
+
+    fn is_video_decoding(&self, object: &str) -> bool {
+        object == "v" && self.decoding.load(Ordering::Relaxed)
+    }
+}
+
+#[test]
+fn m100_s16d_box_uses_decoded_position_after_pending_cued_video() {
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"][1]["kind"] = json!({
+        "type": "video",
+        "src": "same.mp4",
+        "autoplay": true,
+        "controls": "always",
+        "trim": {"start_ms": 2000},
+        "cues": [{"id": "q", "name": "Q", "at_ms": 4000}]
+    });
+    slides[0]["triggers"] = json!([
+        {"when": {"event": "click", "object": "w"}, "action": {"action": "lightbox_slide", "slide": "b"}}
+    ]);
+    slides[1]["objects"][0]["kind"] = json!({
+        "type": "video",
+        "src": "other.mp4",
+        "autoplay": true
+    });
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let decoding = Arc::new(AtomicBool::new(false));
+    let mut driver = MediaDriver::new().with_backend(Box::new(DecodingBackend {
+        inner: backend.clone(),
+        decoding: Arc::clone(&decoding),
+    }));
+
+    // Frame 0 with pending bytes (as in Editor Preview) seeds the fallback clock.
+    let effects = player.handle(&Input::Start);
+    assert!(driver.apply(&player, &effects, None).is_empty());
+    assert!(!decoding.load(Ordering::Relaxed));
+
+    // Bytes arrive in poll(), starting real decoding; advance to 5000 ms.
+    assert!(driver.poll(Some(&Ready)).is_empty());
+    assert!(decoding.load(Ordering::Relaxed));
+    backend.set_position_ms("v", 5000);
+
+    send(
+        &mut player,
+        &mut driver,
+        Input::Click { object: "w".into() },
+    );
+    assert!(player.lightbox_open());
+    assert_eq!(backend.position_ms("v"), Some(0));
+    send(&mut player, &mut driver, Input::CloseLightbox);
+    assert!(backend.is_playing("v"));
+    assert_eq!(backend.position_ms("v"), Some(5000));
+}
+
+#[test]
+fn m100_s16d_box_natural_end_clears_lightbox_track_for_paused_base() {
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"][1]["kind"] = json!({
+        "type": "video",
+        "src": "same.mp4",
+        "autoplay": true,
+        "controls": "always",
+        "trim": {"start_ms": 2000}
+    });
+    slides[0]["triggers"] = json!([
+        {"when": {"event": "click", "object": "w"}, "action": {"action": "lightbox_slide", "slide": "b"}},
+        {"when": {"event": "click", "object": "v"}, "action": {"action": "toggle_media", "object": "v"}}
+    ]);
+    slides[1]["objects"][0]["kind"] = json!({
+        "type": "video",
+        "src": "other.mp4",
+        "autoplay": true
+    });
+    slides[1]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let (mut player, mut driver, backend) = start(&course);
+    backend.set_position_ms("v", 5000);
+    let toggle = Input::Click { object: "v".into() };
+    send(&mut player, &mut driver, toggle.clone());
+
+    send(
+        &mut player,
+        &mut driver,
+        Input::Click { object: "w".into() },
+    );
+    assert!(player.lightbox_open());
+    backend.set_position_ms("v", 9000);
+    backend.mark_ended("v");
+    let batch = driver.poll(Some(&Ready));
+    assert_eq!(dispatch(&mut player, &mut driver, batch), 1);
+    assert!(!player.is_media_playing("v"));
+
+    let calls_before_close = backend.recorded_calls().len();
+    send(&mut player, &mut driver, Input::CloseLightbox);
+    assert!(
+        backend.recorded_calls()[calls_before_close..]
+            .iter()
+            .any(|call| call == "stop:v"),
+        "closing a lightbox after natural end must stop the lightbox track: {:?}",
+        &backend.recorded_calls()[calls_before_close..]
+    );
+    assert!(!backend.is_playing("v"));
+    assert_eq!(backend.position_ms("v"), None);
+
+    send(&mut player, &mut driver, toggle);
+    assert!(backend.is_playing("v"));
+    assert_eq!(backend.position_ms("v"), Some(5000));
+}
+
+struct RetrySpy(RefCell<Vec<String>>);
+impl MediaSource for RetrySpy {
+    fn get(&self, _: &str) -> MediaFetch {
+        MediaFetch::Ready(vec![1].into())
+    }
+    fn retry(&self, src: &str) {
+        self.0.borrow_mut().push(src.to_owned());
+    }
+}
+
+#[test]
+fn m100_s16d_held_failure_clears_on_end_and_slide_change() {
+    // 1. Same-poll end + failure on the same slide and across a slide jump.
+    for jump in [false, true] {
+        let mut data = fixture();
+        if !jump {
+            data["scenes"][0]["slides"][0]["triggers"] = json!([]);
+        }
+        data["scenes"][0]["slides"][1]["objects"][0]["kind"]["src"] = json!("other.mp4");
+        data["scenes"][0]["slides"][1]["objects"][0]["kind"]["autoplay"] = json!(false);
+        let course: Course = serde_json::from_value(data).unwrap();
+        let mut player = Player::new(&course).unwrap();
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        driver.set_hold_failures(true);
+        let spy = RetrySpy(RefCell::new(Vec::new()));
+        let effects = player.handle(&Input::Start);
+        assert!(driver.apply(&player, &effects, Some(&spy)).is_empty());
+
+        if jump {
+            backend.mark_ended("w");
+        }
+        backend.mark_ended("v");
+        backend.mark_failed("v", MediaFailure::LoadFailed);
+        let batch = driver.poll(Some(&spy));
+        assert_eq!(dispatch(&mut player, &mut driver, batch), 1);
+        assert_eq!(
+            player.current_slide().unwrap().id,
+            if jump { "b" } else { "a" }
+        );
+        assert_eq!(driver.issue(), None);
+        assert!(spy.0.borrow().is_empty());
+    }
+
+    // 2. Earlier held failure on slide a clears on slide jump (no leak or spurious retry
+    //    on slide b's autoplaying "v"), while background audio's held failure survives.
+    let mut data = fixture();
+    data["background_audio"] = json!({"src": "music.wav", "loop": false});
+    data["scenes"][0]["slides"][1]["objects"][0]["kind"]["src"] = json!("other.mp4");
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    let spy = RetrySpy(RefCell::new(Vec::new()));
+    let effects = player.handle(&Input::Start);
+    assert!(driver.apply(&player, &effects, Some(&spy)).is_empty());
+
+    backend.mark_failed("v", MediaFailure::LoadFailed);
+    backend.mark_failed(BACKGROUND_AUDIO_ID, MediaFailure::AutoplayBlocked);
+    assert!(driver.poll(Some(&spy)).is_empty());
+    assert!(driver.issue().is_some());
+
+    backend.mark_ended("w");
+    let batch = driver.poll(Some(&spy));
+    for signal in batch {
+        if let Some(input) = driver.current_input(signal) {
+            let effects = player.handle(&input);
+            assert!(driver.apply(&player, &effects, Some(&spy)).is_empty());
+        }
+    }
+    assert_eq!(player.current_slide().unwrap().id, "b");
+    assert_eq!(
+        driver.issue(),
+        Some((BACKGROUND_AUDIO_ID, MediaFailure::AutoplayBlocked))
+    );
+    assert!(spy.0.borrow().is_empty());
+
+    // 3. Earlier held failure clears when that play ends naturally via current_input.
+    backend.mark_ended(BACKGROUND_AUDIO_ID);
+    let batch = driver.poll(Some(&spy));
+    assert_eq!(dispatch(&mut player, &mut driver, batch), 1);
+    assert_eq!(driver.issue(), None);
+}
+
+#[test]
+fn m100_s16d_box_untrimmed_starts_at_zero_and_forgets_saved_position() {
+    // Part (a): untrimmed lightbox clip with the same file starts at 0, not base's 5000 ms.
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"][1]["kind"] = json!({
+        "type": "video",
+        "src": "same.mp4",
+        "autoplay": true,
+        "controls": "always",
+        "trim": {"start_ms": 2000}
+    });
+    slides[0]["triggers"] = json!([
+        {"when": {"event": "click", "object": "w"}, "action": {"action": "lightbox_slide", "slide": "b"}}
+    ]);
+    slides[1]["objects"][0]["kind"] = json!({
+        "type": "video",
+        "src": "same.mp4",
+        "autoplay": true
+    });
+    slides[1]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let (mut player, mut driver, backend) = start(&course);
+    backend.set_position_ms("v", 5000);
+    send(
+        &mut player,
+        &mut driver,
+        Input::Click { object: "w".into() },
+    );
+    assert!(player.lightbox_open());
+    assert!(backend.is_playing("v"));
+    assert_eq!(backend.position_ms("v"), Some(0));
+
+    // Part (b): stop, seek, restart, and slide change forget a paused base clip's saved 5000 ms.
+    enum Invalidate {
+        Stop,
+        Seek,
+        Restart,
+        SlideChange,
+    }
+    for path in [
+        Invalidate::Stop,
+        Invalidate::Seek,
+        Invalidate::Restart,
+        Invalidate::SlideChange,
+    ] {
+        let mut data = fixture();
+        let slides = &mut data["scenes"][0]["slides"];
+        slides[0]["objects"][1]["kind"] = json!({
+            "type": "video",
+            "src": "same.mp4",
+            "autoplay": true,
+            "controls": "always"
+        });
+        slides[0]["objects"].as_array_mut().unwrap().push(json!({
+            "id": "btn_stop",
+            "frame": {"x": 200, "y": 0, "w": 50, "h": 50},
+            "kind": {"type": "shape", "shape": "rectangle", "fill": "#ffffff"}
+        }));
+        slides[0]["objects"].as_array_mut().unwrap().push(json!({
+            "id": "btn_restart",
+            "frame": {"x": 260, "y": 0, "w": 50, "h": 50},
+            "kind": {"type": "shape", "shape": "rectangle", "fill": "#ffffff"}
+        }));
+        slides[0]["triggers"] = json!([
+            {"when": {"event": "click", "object": "w"}, "action": {"action": "lightbox_slide", "slide": "b"}},
+            {"when": {"event": "click", "object": "v"}, "action": {"action": "toggle_media", "object": "v"}},
+            {"when": {"event": "click", "object": "btn_stop"}, "action": {"action": "stop_media", "object": "v"}},
+            {"when": {"event": "click", "object": "btn_restart"}, "action": {"action": "restart_course"}}
+        ]);
+        slides[1]["objects"][0]["kind"] = json!({
+            "type": "video",
+            "src": "same.mp4",
+            "autoplay": true
+        });
+        slides[1]["triggers"] = json!([]);
+        let course: Course = serde_json::from_value(data).unwrap();
+        let (mut player, mut driver, backend) = start(&course);
+        backend.set_position_ms("v", 5000);
+        // Pause base "v", open lightbox, then close it so 5000 ms sits in pending_seeks.
+        send(
+            &mut player,
+            &mut driver,
+            Input::Click { object: "v".into() },
+        );
+        send(
+            &mut player,
+            &mut driver,
+            Input::Click { object: "w".into() },
+        );
+        send(&mut player, &mut driver, Input::CloseLightbox);
+        assert!(!backend.is_playing("v"));
+
+        match path {
+            Invalidate::Stop => {
+                send(
+                    &mut player,
+                    &mut driver,
+                    Input::Click {
+                        object: "btn_stop".into(),
+                    },
+                );
+                send(
+                    &mut player,
+                    &mut driver,
+                    Input::Click { object: "v".into() },
+                );
+                assert!(backend.is_playing("v"));
+                assert_eq!(backend.position_ms("v"), Some(0));
+            }
+            Invalidate::Seek => {
+                send(
+                    &mut player,
+                    &mut driver,
+                    Input::VideoSeek {
+                        object: "v".into(),
+                        ms: 1200,
+                        duration_ms: Some(10_000),
+                    },
+                );
+                send(
+                    &mut player,
+                    &mut driver,
+                    Input::Click { object: "v".into() },
+                );
+                assert!(backend.is_playing("v"));
+                assert_eq!(backend.position_ms("v"), Some(1200));
+            }
+            Invalidate::Restart => {
+                send(
+                    &mut player,
+                    &mut driver,
+                    Input::Click {
+                        object: "btn_restart".into(),
+                    },
+                );
+                assert!(backend.is_playing("v"));
+                assert_eq!(backend.position_ms("v"), Some(0));
+            }
+            Invalidate::SlideChange => {
+                send(&mut player, &mut driver, Input::Next);
+                assert_eq!(player.current_slide().unwrap().id, "b");
+                assert!(backend.is_playing("v"));
+                assert_eq!(backend.position_ms("v"), Some(0));
             }
         }
     }
