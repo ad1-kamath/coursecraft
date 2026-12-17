@@ -201,7 +201,11 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
     drag(&mut h, 50.0, egui::Modifiers::NONE);
     assert_eq!(starts(&h), Some([0, 625, 1200].as_slice()));
     assert_eq!(h.editor.undo_len_for_test(), undo + 1);
-    h.editor.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(
+        h.ctx.memory(|m| m.focused().is_none()),
+        "dragging a bullet bar must not trap egui keyboard focus"
+    );
+    h.press(egui::Key::Z, egui::Modifiers::COMMAND);
     h.idle_frame();
     assert_eq!(starts(&h), None);
     h.editor.ui.timeline.playhead_ms = 1395;
@@ -214,6 +218,7 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
 
     let start = bullet_bar(&h, 1).center();
     let end = start - egui::vec2(500.0 * px_per_ms, 0.0);
+    let obj_bar = h.editor.ui.timeline.object_bar_rects["bullets"].center();
     let button = |pos, pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -226,6 +231,24 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
     h.idle_frame();
     assert!(h.editor.ui.timeline.bullet_drag.is_some());
     assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    let zoom_before = h.editor.ui.timeline.zoom;
+    let scroll_before = h.editor.ui.timeline.scroll_x;
+    h.frame(vec![
+        egui::Event::PointerMoved(obj_bar),
+        egui::Event::Zoom(2.0),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(-80.0, 0.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        },
+    ]);
+    assert!(h.editor.ui.timeline.bullet_drag.is_some());
+    assert!(h.editor.ui.timeline.active_drag.is_none());
+    assert!(h.editor.ui.timeline.active_row_drag.is_none());
+    assert_eq!(h.editor.ui.timeline.zoom, zoom_before);
+    assert_eq!(h.editor.ui.timeline.scroll_x, scroll_before);
     let undo_before_cancel = h.editor.undo_len_for_test();
     h.press(egui::Key::Escape, egui::Modifiers::NONE);
     h.frame(vec![button(end, false)]);
@@ -255,6 +278,113 @@ fn m100_50_timeline_arrow_nudge_does_not_move_canvas_object() {
             .len(),
         4
     );
+}
+
+#[test]
+fn m100_50_timeline_bullet_focus_preserves_undo_play_cue_and_canvas_nudge() {
+    let mut h = bullet_harness(3, false, false, 0);
+    h.editor
+        .set_timeline_playback(crate::timeline_playback::TimelinePlayback::with_backend(
+            Box::new(Box::new(coursecraft_playback::NullBackend::new())
+                as Box<dyn coursecraft_playback::MediaBackend>),
+        ));
+    expand_bullets(&mut h);
+    let frame = bullet_object(&h).frame;
+
+    // Clicking a bullet bar selects it for arrow nudging without trapping egui focus.
+    h.click_at(bullet_bar(&h, 1).center());
+    h.idle_frame();
+    assert!(h.ctx.memory(|m| m.focused().is_none()));
+    assert_eq!(
+        h.editor.ui.timeline.focused_bullet,
+        Some(("bullets".into(), 1))
+    );
+
+    h.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    assert_eq!(starts(&h), Some([0, 700, 1200].as_slice()));
+    assert_eq!(bullet_object(&h).frame, frame);
+
+    // Space still toggles timeline playback on and off.
+    h.press(egui::Key::Space, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.timeline_playback.is_playing());
+    h.press(egui::Key::Space, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(!h.editor.timeline_playback.is_playing());
+
+    // C adds a cue and Cmd/Ctrl+Z undoes the cue and then the bullet nudge.
+    h.press(egui::Key::C, egui::Modifiers::NONE);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("slide")
+            .unwrap()
+            .cue_points
+            .len(),
+        4
+    );
+    h.press(egui::Key::Z, egui::Modifiers::COMMAND);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("slide")
+            .unwrap()
+            .cue_points
+            .len(),
+        3
+    );
+    h.press(egui::Key::Z, egui::Modifiers::COMMAND);
+    assert_eq!(starts(&h), None);
+
+    // Clicking the object row returns horizontal arrows to canvas object nudging.
+    let obj_row = h.editor.ui.timeline.object_row_rects["bullets"];
+    h.click_at(obj_row.left_center() + egui::vec2(55.0, 0.0));
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.focused_bullet.is_none());
+    h.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    assert_eq!(starts(&h), None);
+    assert!(bullet_object(&h).frame.x > frame.x);
+
+    // Collapsing a parent group also clears focused_bullet so hidden bullets do not intercept keys.
+    let mut grouped = bullet_harness(3, true, false, 1);
+    expand_bullets(&mut grouped);
+    let grouped_frame = bullet_object(&grouped).frame;
+    grouped.click_at(bullet_bar(&grouped, 1).center());
+    assert_eq!(
+        grouped.editor.ui.timeline.focused_bullet,
+        Some(("bullets".into(), 1))
+    );
+    let group_toggle = grouped.editor.ui.timeline.group_toggle_rects["g"];
+    grouped.click_at(group_toggle.center());
+    grouped.idle_frame();
+    assert!(grouped.editor.ui.timeline.focused_bullet.is_none());
+    grouped.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    assert_eq!(starts(&grouped), None);
+    assert!(bullet_object(&grouped).frame.x > grouped_frame.x);
+
+    // Keyboard Tab focus on a bullet bar still nudges with ArrowRight and opens the Shift+F10 menu.
+    let mut tab_h = bullet_harness(3, false, false, 0);
+    expand_bullets(&mut tab_h);
+    let tab_frame = bullet_object(&tab_h).frame;
+    let mut reached_tab_focus = false;
+    for _ in 0..200 {
+        tab_h.press(egui::Key::Tab, egui::Modifiers::NONE);
+        if tab_h.ctx.memory(|m| m.focused().is_some())
+            && tab_h.editor.ui.timeline.focused_bullet == Some(("bullets".into(), 0))
+        {
+            reached_tab_focus = true;
+            break;
+        }
+    }
+    assert!(reached_tab_focus, "Tab should focus the first bullet bar");
+    tab_h.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    assert_eq!(starts(&tab_h), Some([100, 600, 1200].as_slice()));
+    assert_eq!(bullet_object(&tab_h).frame, tab_frame);
+    tab_h.press(egui::Key::F10, egui::Modifiers::SHIFT);
+    assert!(tab_h.find_text("Set to playhead").is_some());
+    assert!(tab_h.find_text("Reset to even spacing").is_some());
 }
 
 #[test]

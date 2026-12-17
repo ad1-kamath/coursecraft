@@ -519,6 +519,13 @@ pub fn snapped_playhead_ms(
 }
 
 impl TimelineState {
+    pub(crate) fn clear_bullet_focus(&mut self, ctx: &egui::Context) {
+        self.focused_bullet = None;
+        if let Some(id) = self.bullet_focus_id.take() {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
+    }
+
     /// Re-sync duration edit buffer if selection or revision changed.
     pub fn sync(&mut self, course: &Course, selection: &crate::Selection, revision: u64) {
         if self.last_synced_revision.is(revision) && &self.last_synced_selection == selection {
@@ -2291,6 +2298,7 @@ fn render_object_rows(
         let on_cue =
             pointer_pos.is_some_and(|pos| markers.iter().any(|(_, rect)| rect.contains(pos)));
         if !on_cue && row_response.container_secondary_clicked() {
+            editor.ui.timeline.clear_bullet_focus(ui.ctx());
             editor.ui.last_active_area = crate::ActiveArea::Canvas;
             if !editor.selection.contains(oid) {
                 select_timeline_row(editor, objects, oid, egui::Modifiers::NONE);
@@ -2302,7 +2310,7 @@ fn render_object_rows(
             });
         }
         if object.by_paragraph_entrance {
-            crate::timeline_menu::keyboard_menu(ui, &row_response, |ui| {
+            crate::timeline_menu::keyboard_menu(ui, &row_response, false, |ui| {
                 if !editor.selection.contains(oid) {
                     select_timeline_row(editor, objects, oid, egui::Modifiers::NONE);
                 }
@@ -2365,6 +2373,7 @@ fn render_object_rows(
             && editor.ui.timeline.group_drag.is_none()
             && editor.ui.timeline.anim_drag.is_none()
             && editor.ui.timeline.hscroll_drag.is_none()
+            && editor.ui.timeline.bullet_drag.is_none()
             && let Some(pos) = pointer_pos
             && !on_cue
             && !on_icons
@@ -2391,11 +2400,13 @@ fn render_object_rows(
                 )
             {
                 if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
                 }
             } else if in_track && left_h_rect.contains(pos) {
                 ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
                 if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::ResizeStart,
@@ -2412,6 +2423,7 @@ fn render_object_rows(
             } else if in_track && right_h_rect.contains(pos) {
                 ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
                 if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::ResizeEnd,
@@ -2428,6 +2440,7 @@ fn render_object_rows(
             } else if in_track && bar_rect.contains(pos) {
                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
                 if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::Move,
@@ -2447,6 +2460,7 @@ fn render_object_rows(
             {
                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
                 if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
                     if editor.selection.contains(oid) {
                         let unit_ids = row_unit_ids(editor, objects, oid);
@@ -2459,6 +2473,7 @@ fn render_object_rows(
                     }
                 }
             } else if row_rect.contains(pos) && primary_pressed {
+                editor.ui.timeline.clear_bullet_focus(ui.ctx());
                 select_timeline_row(editor, objects, oid, modifiers);
             }
         }
@@ -3404,7 +3419,7 @@ fn render_group_row(
     let lock_resp = crate::widgets::with_pointer(lock_resp, true);
 
     if toggle_resp.clicked() {
-        toggle_group_collapsed(editor, group);
+        toggle_group_collapsed(editor, ui.ctx(), group);
     }
     if eye_resp.clicked() {
         let hidden = !all_hidden;
@@ -3431,6 +3446,7 @@ fn render_group_row(
     });
 
     if row_response.container_secondary_clicked() {
+        editor.ui.timeline.clear_bullet_focus(ui.ctx());
         editor.ui.last_active_area = crate::ActiveArea::Canvas;
         if !editor.selection.contains(&first) {
             select_timeline_row(editor, objects, &first, egui::Modifiers::NONE);
@@ -3443,7 +3459,7 @@ fn render_group_row(
         && g.pointer_pos
             .is_some_and(|pos| header_row_rect.contains(pos) && !on_icons)
     {
-        toggle_group_collapsed(editor, group);
+        toggle_group_collapsed(editor, ui.ctx(), group);
     }
 
     let is_selected = member_ids.iter().all(|id| editor.selection.contains(id));
@@ -3664,7 +3680,8 @@ fn handle_group_row_press(
     let idle = tl.active_drag.is_none()
         && tl.active_row_drag.is_none()
         && tl.cue_drag.is_none()
-        && tl.group_drag.is_none();
+        && tl.group_drag.is_none()
+        && tl.bullet_drag.is_none();
     let Some(pos) = g.pointer_pos.filter(|_| idle && !on_icons) else {
         return;
     };
@@ -3672,6 +3689,7 @@ fn handle_group_row_press(
     if in_track && bar_rect.contains(pos) {
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
         if g.primary_pressed {
+            editor.ui.timeline.clear_bullet_focus(ui.ctx());
             select_timeline_row(editor, objects, first, g.modifiers);
             let timings: Vec<(String, Timing)> = members
                 .iter()
@@ -3691,6 +3709,7 @@ fn handle_group_row_press(
     } else if header_row_rect.contains(pos) && pointer_in_row {
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
         if g.primary_pressed {
+            editor.ui.timeline.clear_bullet_focus(ui.ctx());
             select_timeline_row(editor, objects, first, g.modifiers);
             if editor.selection.contains(first) {
                 let unit_ids = row_unit_ids(editor, objects, first);
@@ -3704,6 +3723,7 @@ fn handle_group_row_press(
             }
         }
     } else if row_rect.contains(pos) && g.primary_pressed {
+        editor.ui.timeline.clear_bullet_focus(ui.ctx());
         select_timeline_row(editor, objects, first, g.modifiers);
     }
 }
@@ -3731,10 +3751,11 @@ fn set_group_flag(
 }
 
 /// Collapse an expanded group row, or expand a collapsed one.
-fn toggle_group_collapsed(editor: &mut Editor, group: &str) {
-    let collapsed = &mut editor.ui.timeline.collapsed_groups;
-    if !collapsed.remove(group) {
-        collapsed.insert(group.to_owned());
+fn toggle_group_collapsed(editor: &mut Editor, ctx: &egui::Context, group: &str) {
+    let tl = &mut editor.ui.timeline;
+    if !tl.collapsed_groups.remove(group) {
+        tl.collapsed_groups.insert(group.to_owned());
+        tl.clear_bullet_focus(ctx);
     }
 }
 
@@ -3750,6 +3771,7 @@ fn zoom_and_scroll_track(editor: &mut Editor, ui: &Ui, area: Rect, track: Rect) 
         && state.active_drag.is_none()
         && state.group_drag.is_none()
         && state.anim_drag.is_none()
+        && state.bullet_drag.is_none()
     {
         let (delta, scroll, pointer) = ui.input(|i| {
             (
@@ -4672,12 +4694,16 @@ pub(crate) fn show_timeline_content(
                     );
                     editor.ui.timeline.empty_track_rect = Some(empty);
                     if empty.height() > 1.0 {
-                        ui.interact(
+                        let empty_resp = ui.interact(
                             empty,
                             ui.scope_id().with("timeline_empty_track"),
                             Sense::click(),
-                        )
-                        .context_menu(|ui| crate::timeline_menu::show_track_menu(editor, ui));
+                        );
+                        if empty_resp.clicked() || empty_resp.secondary_clicked() {
+                            editor.ui.timeline.clear_bullet_focus(ui.ctx());
+                        }
+                        empty_resp
+                            .context_menu(|ui| crate::timeline_menu::show_track_menu(editor, ui));
                     }
                     ui.allocate_space(vec2(ui.available_width(), content_height));
                 });

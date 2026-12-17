@@ -147,15 +147,18 @@ pub(crate) fn handle_bullet_shortcuts(editor: &mut Editor, ui: &Ui) {
         tl.bullet_drag = None;
         return;
     }
-    if egui::Popup::is_any_open(ui.ctx())
-        || !tl.focused
-        || !tl
-            .bullet_focus_id
-            .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+    if egui::Popup::is_any_open(ui.ctx()) || !tl.focused {
+        return;
+    }
+    let focused_is_bullet = tl
+        .bullet_focus_id
+        .is_some_and(|id| ui.memory(|m| m.has_focus(id)));
+    if !focused_is_bullet
+        && (ui.ctx().egui_wants_keyboard_input() || ui.memory(|m| m.focused().is_some()))
     {
         return;
     }
-    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::C)) {
+    if focused_is_bullet && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::C)) {
         crate::timeline_menu::add_cue_at_playhead(editor);
         return;
     }
@@ -170,10 +173,26 @@ pub(crate) fn handle_bullet_shortcuts(editor: &mut Editor, ui: &Ui) {
     let Some((id, part)) = &tl.focused_bullet else {
         return;
     };
+    if !tl.expanded_bullets.contains(id) {
+        return;
+    }
     let objects = std::sync::Arc::clone(&tl.cached_objects);
     let Some(object) = objects.iter().find(|object| &object.id == id) else {
         return;
     };
+    if !object.by_paragraph_entrance {
+        return;
+    }
+    if let Some(group) = object.group.as_deref()
+        && tl.collapsed_groups.contains(group)
+        && objects
+            .iter()
+            .filter(|other| other.group.as_deref() == Some(group))
+            .count()
+            >= 2
+    {
+        return;
+    }
     let Some(&start) = object.bullet_starts_ms.get(*part) else {
         return;
     };
@@ -319,8 +338,13 @@ pub(super) fn render_toggle(
     if response.clicked() {
         if expanded {
             tl.expanded_bullets.remove(&object.id);
-            tl.focused_bullet = None;
-            tl.bullet_focus_id = None;
+            if tl
+                .focused_bullet
+                .as_ref()
+                .is_some_and(|(id, _)| id == &object.id)
+            {
+                tl.clear_bullet_focus(ui.ctx());
+            }
         } else {
             tl.expanded_bullets.insert(object.id.clone());
         }
@@ -417,10 +441,17 @@ pub(super) fn render_row(
     bar_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     ui.ctx()
         .accesskit_node_builder(bar_response.id, |node| node.set_description(preview));
-    if bar_response.clicked() || bar_response.drag_started() {
-        bar_response.request_focus();
+    let pointer_released = ui.input(|i| i.pointer.primary_released());
+    let pointer_activated = ((response.clicked() || bar_response.clicked()) && pointer_released)
+        || bar_response.drag_started();
+    if pointer_activated {
+        if let Some(old_id) = tl.bullet_focus_id.take() {
+            ui.memory_mut(|m| m.surrender_focus(old_id));
+        }
+        tl.focused = true;
+        tl.focused_bullet = Some(key.clone());
     }
-    if bar_response.has_focus() {
+    if bar_response.has_focus() && !pointer_activated {
         tl.focused = true;
         tl.focused_bullet = Some(key.clone());
         tl.bullet_focus_id = Some(bar_response.id);
@@ -446,12 +477,24 @@ pub(super) fn render_row(
         });
         ui.ctx().request_repaint();
     }
+    let is_active_bullet = tl.focused
+        && tl.focused_bullet.as_ref() == Some(&key)
+        && ui.memory(|m| m.focused().is_none());
     tl.bullet_row_rects.insert(key.clone(), row);
     if hit.is_positive() {
         tl.bullet_bar_rects.insert(key, hit);
         let radius = CornerRadius::same(3);
         bar_painter.rect_filled(bar, radius, p.accent);
-        crate::widgets::paint_focus_ring(ui, hit, radius, &bar_response);
+        if bar_response.has_focus() {
+            crate::widgets::paint_focus_ring(ui, hit, radius, &bar_response);
+        } else if is_active_bullet {
+            bar_painter.rect_stroke(
+                hit.expand(1.0),
+                CornerRadius::same(4),
+                Stroke::new(2.0, p.accent_text),
+                egui::StrokeKind::Outside,
+            );
+        }
     }
     if response.clicked() || bar_response.clicked() || bar_response.drag_started() {
         select_timeline_row(editor, objects, &object.id, g.modifiers);
@@ -482,7 +525,8 @@ pub(super) fn render_row(
         .container_context_menu(|ui| {
             crate::timeline_menu::show_bullet_menu(editor, ui, object, part);
         });
-    crate::timeline_menu::keyboard_menu(ui, &bar_response, |ui| {
+    let bullet_menu_active = is_active_bullet && !ui.ctx().egui_wants_keyboard_input();
+    crate::timeline_menu::keyboard_menu(ui, &bar_response, bullet_menu_active, |ui| {
         crate::timeline_menu::show_bullet_menu(editor, ui, object, part);
     });
     bar_response

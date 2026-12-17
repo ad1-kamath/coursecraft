@@ -42,9 +42,14 @@ pub fn owner_cues(editor: &Editor) -> Vec<(String, String, u32)> {
     list
 }
 
-pub(crate) fn keyboard_menu(ui: &Ui, response: &egui::Response, contents: impl FnOnce(&mut Ui)) {
+pub(crate) fn keyboard_menu(
+    ui: &Ui,
+    response: &egui::Response,
+    active: bool,
+    contents: impl FnOnce(&mut Ui),
+) {
     let id = response.id.with("keyboard_menu");
-    if response.has_focus()
+    if (response.has_focus() || active)
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10))
     {
         egui::Popup::open_id(ui.ctx(), id);
