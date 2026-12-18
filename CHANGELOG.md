@@ -19,6 +19,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Editing the title box on a slide automatically updates the slide's title in Course Map, the slide list, Slide Properties and the player menu in one undo step, while hand-typed slide names stay untouched and **Use the title on the slide** in Slide Properties lets you switch syncing on or off (#54). Thanks to nexariusol.
 
 ### Fixes
+- Timeline-started motion paths, delayed question timing/entrances, and watched clock built-in triggers now wake on time even on slides without a seek bar, and reduced motion no longer spins on suppressed emphasis animations.
 - Player controls, popups, tooltips, notices, captions, close buttons, and focus rings stay visible and clickable above web videos and web objects.
 - Slide objects, layers, markers, question rows, drag items, and dialog or feedback cards drawn in front of web videos and web objects now appear and receive clicks above them with a still frame underneath.
 - Missing desktop or preview videos with cue points now end right away instead of hanging on a simulated clock, and undecodable fallback videos end at their trim end or known duration; retrying a failed or blocked trimmed or seeked clip restores its start or seeked position; and switching from audio or video to a Lottie object with the same id stops the previous slide's sound.

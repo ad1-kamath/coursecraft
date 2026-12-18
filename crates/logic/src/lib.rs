@@ -1965,9 +1965,10 @@ impl<'c> Player<'c> {
     }
 
     /// Wall-clock milliseconds until the next time-driven change (animation
-    /// frame, object appearance/disappearance, cue point, `timeline_reaches`,
-    /// `timeline_ends`, running timer, motion path, playing media, or seekbar
-    /// update), preserving desktop semantics.
+    /// frame, object/question appearance or disappearance, cue point,
+    /// `timeline_reaches`, `timeline_ends`, running timer, motion path,
+    /// watched clock built-in crossing, playing media, or seekbar update),
+    /// preserving desktop semantics.
     #[must_use]
     pub fn next_wake_ms(&self) -> Option<u32> {
         self.next_wake_ms_with(WakeOptions::default())
@@ -2118,6 +2119,54 @@ impl<'c> Player<'c> {
             }
         }
 
+        // e. Watched clock built-ins (`Slide.ElapsedMs`, `*.TimeSpentMs`) fire on
+        //    whole-second crossings; all four advance with `scale_tick`.
+        if let Some(ms) = self.clock_builtins_next_wake(slide, base_paused, speed_quarters) {
+            record_wall(ms);
+        }
+
+        best
+    }
+
+    fn clock_builtins_next_wake(
+        &self,
+        slide: &Slide,
+        base_paused: bool,
+        speed_quarters: u8,
+    ) -> Option<u32> {
+        if self.slide_cache.builtins.is_empty() {
+            return None;
+        }
+        let mut best: Option<u32> = None;
+        for &(builtin, _) in &self.slide_cache.builtins {
+            if !builtin.is_clock() {
+                continue;
+            }
+            let delta = match builtin {
+                coursecraft_course::Builtin::SlideElapsedMs => {
+                    if base_paused || self.st.base.ended || self.st.base.ms >= slide.duration_ms {
+                        continue;
+                    }
+                    let rem_to_sec = 1000 - (self.st.base.ms % 1000);
+                    rem_to_sec.min(slide.duration_ms - self.st.base.ms)
+                }
+                coursecraft_course::Builtin::CourseTimeSpentMs
+                | coursecraft_course::Builtin::SceneTimeSpentMs
+                | coursecraft_course::Builtin::SlideTimeSpentMs => {
+                    if self.st.player_paused {
+                        continue;
+                    }
+                    let cur_ms = self.clock_builtin_ms(builtin);
+                    (1000 - (cur_ms % 1000)) as u32
+                }
+                _ => continue,
+            };
+            if delta == 0 {
+                continue;
+            }
+            let wall = scale_wake_delta_ms(delta, speed_quarters);
+            best = Some(best.map_or(wall, |cur| cur.min(wall)));
+        }
         best
     }
 
@@ -3724,12 +3773,42 @@ fn clock_next_wake(
             }
         }
         for emph in emphasis {
-            let end = emph.end_ms();
+            let end = if player.reduced_motion() {
+                if !effects::emphasis_is_motion_free(&emph.effect.id) {
+                    continue;
+                }
+                emph.start_ms.saturating_add(emph.duration_ms.max(1))
+            } else {
+                emph.end_ms()
+            };
             if clock.ms >= emph.start_ms && clock.ms < end {
                 return Some(0);
             }
             if emph.start_ms > clock.ms {
                 best = best.min(emph.start_ms - clock.ms);
+            }
+        }
+        if let Some(obj) = object {
+            for path in &obj.motion_paths {
+                let Some(start) = path.start_ms else {
+                    continue;
+                };
+                if path.restart == coursecraft_course::MotionPathRestart::Stay
+                    && !path.auto_reverse
+                    && player
+                        .st
+                        .finished_paths
+                        .get(&obj.id)
+                        .is_some_and(|s| s.contains(&path.id))
+                {
+                    continue;
+                }
+                let end = start.saturating_add(path.run_ms().max(1));
+                if clock.ms < start {
+                    best = best.min(start - clock.ms);
+                } else if clock.ms < end {
+                    return Some(0);
+                }
             }
         }
         if timing.start_ms > clock.ms {
@@ -3742,6 +3821,15 @@ fn clock_next_wake(
         }
         None
     };
+
+    if layer_id.is_none()
+        && !player.base_objects_hidden()
+        && let Some(question) = &slide.question
+        && let Some(wake) =
+            inspect_anim(question.timing, question.entrance.as_ref(), None, &[], None)
+    {
+        return Some(wake);
+    }
 
     for obj in objects {
         if let Some(wake) = inspect_anim(
@@ -3949,6 +4037,8 @@ mod builtin_tests;
 mod f23_media_timeline_tests;
 #[cfg(test)]
 mod m100_52_visited_link_tests;
+#[cfg(test)]
+mod m100_s17a_tests;
 #[cfg(test)]
 mod m41_swipe_tests;
 #[cfg(test)]

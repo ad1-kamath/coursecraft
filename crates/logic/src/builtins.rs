@@ -340,6 +340,25 @@ impl Player<'_> {
         }
     }
 
+    /// Current raw milliseconds for a clock built-in (`b.is_clock()`).
+    pub(crate) fn clock_builtin_ms(&self, b: Builtin) -> u64 {
+        match b {
+            Builtin::CourseTimeSpentMs => self.st.time_spent.course_ms,
+            Builtin::SceneTimeSpentMs => self
+                .slide_cache
+                .scene
+                .filter(|_| self.st.started)
+                .and_then(|s| self.st.time_spent.scenes.get(&s).copied())
+                .unwrap_or(0),
+            Builtin::SlideElapsedMs => u64::from(self.st.base.ms),
+            Builtin::SlideTimeSpentMs => self
+                .started_slide()
+                .and_then(|s| self.st.time_spent.slides.get(&s.id).copied())
+                .unwrap_or(0),
+            _ => 0,
+        }
+    }
+
     /// Count `dt` milliseconds of time spent on the current slide and scene.
     pub(crate) fn count_time_spent(&mut self, dt: u32) {
         if !self.st.started {
