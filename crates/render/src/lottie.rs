@@ -838,6 +838,9 @@ struct LayerGroupState {
     masks: Vec<LottieMaskSpec>,
     mask_cursor: usize,
     expect_matte_isolation: bool,
+    outer_mask: Option<ClipRegion>,
+    layer_mask: Option<ClipRegion>,
+    saved_outer_mask: bool,
 }
 
 enum Frame {
@@ -911,6 +914,18 @@ impl<'a> EpaintSink<'a> {
         }
     }
 
+    fn is_capturing_matte(&self) -> bool {
+        self.stack.iter().rev().any(|frame| {
+            matches!(
+                frame,
+                Frame::TrackMatteCapture {
+                    capturing: true,
+                    ..
+                }
+            )
+        })
+    }
+
     fn emit_mesh(&mut self, mesh: Mesh) {
         let triangles = mesh.indices.len() / 3;
         if triangles == 0 {
@@ -979,6 +994,13 @@ impl<'a> EpaintSink<'a> {
         if self.alpha <= 0.0 || contours.is_empty() {
             return;
         }
+        // Track mattes need solid, fringe-free triangles so alpha stays exact
+        // and inverted matte boundary extraction is not corrupted by AA fringes.
+        let ppp = if self.is_capturing_matte() {
+            0.0
+        } else {
+            self.pixels_per_point
+        };
         match brush {
             peniko::Brush::Solid(color) => {
                 let Some(color) = solid_color(*color) else {
@@ -989,21 +1011,16 @@ impl<'a> EpaintSink<'a> {
                     return;
                 }
                 let kept = non_zero_contours(contours);
-                let mesh = fill_contours(&kept, color, self.pixels_per_point);
+                let mesh = fill_contours(&kept, color, ppp);
                 self.add_mesh(mesh);
             }
             peniko::Brush::Gradient(gradient) => {
                 let kept = non_zero_contours(contours);
                 let alpha = self.alpha;
-                let mesh = fill_contours_shaded(
-                    &kept,
-                    self.pixels_per_point,
-                    GRADIENT_MAX_EDGE,
-                    |point| {
-                        let color = gradient_color(gradient, affine, point);
-                        multiply_alpha(color, alpha)
-                    },
-                );
+                let mesh = fill_contours_shaded(&kept, ppp, GRADIENT_MAX_EDGE, |point| {
+                    let color = gradient_color(gradient, affine, point);
+                    multiply_alpha(color, alpha)
+                });
                 self.add_mesh(mesh);
             }
             peniko::Brush::Image(_) => {}
@@ -1039,19 +1056,17 @@ impl<'a> EpaintSink<'a> {
         if color.a() == 0 {
             return;
         }
+        let ppp = if self.is_capturing_matte() {
+            0.0
+        } else {
+            self.pixels_per_point
+        };
         let dash = dash_style(stroke);
         for contour in contours {
             if contour.points.len() < 2 {
                 continue;
             }
-            let mesh = stroke_path(
-                &contour.points,
-                contour.closed,
-                color,
-                width,
-                dash,
-                self.pixels_per_point,
-            );
+            let mesh = stroke_path(&contour.points, contour.closed, color, width, dash, ppp);
             self.add_mesh(mesh);
         }
     }
@@ -1069,11 +1084,17 @@ impl RenderSink for EpaintSink<'_> {
                 masks: plan.masks.clone(),
                 mask_cursor: 0,
                 expect_matte_isolation: plan.has_mask_layer,
+                outer_mask: None,
+                layer_mask: None,
+                saved_outer_mask: false,
             })
             .unwrap_or(LayerGroupState {
                 masks: Vec::new(),
                 mask_cursor: 0,
                 expect_matte_isolation: false,
+                outer_mask: None,
+                layer_mask: None,
+                saved_outer_mask: false,
             });
         self.layer_plan_cursor = self.layer_plan_cursor.saturating_add(1);
         self.layer_groups.push(entry);
@@ -1119,8 +1140,7 @@ impl RenderSink for EpaintSink<'_> {
             }
             let bounds = self.current_clip_bounds();
             let inverted = blend.compose == peniko::Compose::SrcOut;
-            let matte_region =
-                build_track_matte_region(&captured, bounds, inverted, self.pixels_per_point);
+            let matte_region = build_track_matte_region(&captured, bounds, inverted);
             let combined = match &self.active_mask {
                 Some(outer) => intersect_regions(outer, &matte_region),
                 None => matte_region,
@@ -1151,18 +1171,30 @@ impl RenderSink for EpaintSink<'_> {
 
     fn push_clip_layer(&mut self, transform: Affine, shape: &impl kurbo::Shape) {
         let affine = self.base * transform;
-        let layer_mask = self.layer_groups.last_mut().and_then(|group| {
+        let mask_info = self.layer_groups.last_mut().and_then(|group| {
             if group.mask_cursor < group.masks.len() {
                 let spec = group.masks[group.mask_cursor].clone();
+                let total_masks = group.masks.len();
                 group.mask_cursor += 1;
-                Some(spec)
+                Some((spec, total_masks))
             } else {
                 None
             }
         });
-        if let Some(spec) = layer_mask {
-            let opacity = (spec.opacity.evaluate(self.frame) / 100.0).clamp(0.0, 1.0) as f32;
-            if self.active_mask.is_none()
+        if let Some((spec, total_masks)) = mask_info {
+            if spec.mode == LottieMaskMode::None {
+                self.stack.push(Frame::Layer { alpha: self.alpha });
+                return;
+            }
+            let raw_opacity = spec.opacity.evaluate(self.frame) / 100.0;
+            let opacity = if raw_opacity.is_finite() {
+                raw_opacity.clamp(0.0, 1.0) as f32
+            } else {
+                1.0
+            };
+            if total_masks == 1
+                && self.active_mask.is_none()
+                && !self.is_capturing_matte()
                 && spec.mode == LottieMaskMode::Add
                 && !spec.inverted
                 && opacity >= 1.0 - 1e-4
@@ -1172,8 +1204,17 @@ impl RenderSink for EpaintSink<'_> {
                 return;
             }
             let bounds = self.current_clip_bounds();
-            let new_region = build_mask_region(
-                self.active_mask.as_ref(),
+            let (outer_mask, prev_layer_mask) = if let Some(group) = self.layer_groups.last_mut() {
+                if !group.saved_outer_mask {
+                    group.outer_mask = self.active_mask.clone();
+                    group.saved_outer_mask = true;
+                }
+                (group.outer_mask.clone(), group.layer_mask.clone())
+            } else {
+                (self.active_mask.clone(), None)
+            };
+            let next_layer_mask = build_mask_region(
+                prev_layer_mask.as_ref(),
                 shape,
                 affine,
                 &spec,
@@ -1181,7 +1222,41 @@ impl RenderSink for EpaintSink<'_> {
                 bounds,
                 self.pixels_per_point,
             );
-            let prev_region = self.active_mask.replace(new_region);
+            if let Some(group) = self.layer_groups.last_mut() {
+                group.layer_mask = Some(next_layer_mask.clone());
+            }
+            let combined = match outer_mask {
+                Some(ref outer) => intersect_regions(outer, &next_layer_mask),
+                None => next_layer_mask,
+            };
+            let prev_region = self.active_mask.replace(combined);
+            self.stack.push(Frame::MaskScope {
+                prev_region,
+                prev_alpha: self.alpha,
+            });
+            return;
+        }
+        if self.is_capturing_matte() {
+            let bounds = self.current_clip_bounds();
+            let spec = LottieMaskSpec {
+                mode: LottieMaskMode::Add,
+                inverted: false,
+                opacity: Value::Fixed(100.0),
+            };
+            let clip_region = build_mask_region(
+                None,
+                shape,
+                affine,
+                &spec,
+                1.0,
+                bounds,
+                self.pixels_per_point,
+            );
+            let combined = match &self.active_mask {
+                Some(outer) => intersect_regions(outer, &clip_region),
+                None => clip_region,
+            };
+            let prev_region = self.active_mask.replace(combined);
             self.stack.push(Frame::MaskScope {
                 prev_region,
                 prev_alpha: self.alpha,
@@ -1820,7 +1895,11 @@ fn build_layer_plan(
         };
         out.push(LayerPlanEntry {
             masks,
-            has_mask_layer: layer.mask_layer.is_some(),
+            has_mask_layer: matches!(
+                layer.mask_layer,
+                Some((mode, _))
+                    if matches!(mode.compose, peniko::Compose::SrcIn | peniko::Compose::SrcOut)
+            ),
         });
         if depth >= MAX_COMPOSITION_NESTING {
             return;
@@ -1901,13 +1980,20 @@ pub(crate) fn decode_embedded_images(
     composition: &Composition,
     warnings: &mut Vec<String>,
 ) -> HashMap<String, coursecraft_media::Rgba8Image> {
+    decode_embedded_images_with_limits(composition, coursecraft_media::Limits::default(), warnings)
+}
+
+pub(crate) fn decode_embedded_images_with_limits(
+    composition: &Composition,
+    base_limits: coursecraft_media::Limits,
+    warnings: &mut Vec<String>,
+) -> HashMap<String, coursecraft_media::Rgba8Image> {
     let mut decoded = HashMap::new();
     if composition.images.is_empty() {
         return decoded;
     }
     let mut ids: Vec<&String> = composition.images.keys().collect();
     ids.sort();
-    let base_limits = coursecraft_media::Limits::default();
     let mut remaining_bytes = base_limits.max_decoded_bytes;
     for id in ids {
         let Some(asset) = composition.images.get(id) else {
@@ -1971,10 +2057,14 @@ fn parse_data_uri_image(uri: &str) -> Result<Vec<u8>, String> {
     let Some((header, payload)) = rest.split_once(',') else {
         return Err("malformed data URI".to_string());
     };
-    if header.len() < 7 || !header[header.len() - 7..].eq_ignore_ascii_case(";base64") {
+    let header_bytes = header.as_bytes();
+    let Some(suffix_start) = header_bytes.len().checked_sub(7) else {
+        return Err("only base64 data URIs are supported".to_string());
+    };
+    if !header_bytes[suffix_start..].eq_ignore_ascii_case(b";base64") {
         return Err("only base64 data URIs are supported".to_string());
     }
-    let media_type = header[..header.len() - 7].trim();
+    let media_type = header.get(..suffix_start).unwrap_or("").trim();
     let mime = media_type.split(';').next().unwrap_or("").trim();
     if mime.eq_ignore_ascii_case("image/svg+xml") {
         return Err("SVG data URIs are not supported".to_string());
@@ -2039,29 +2129,41 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
 }
 
 fn is_axis_aligned_rect(shape: &impl kurbo::Shape, affine: Affine) -> bool {
+    if !affine.is_finite() {
+        return false;
+    }
     let [_, b, c, _, _, _] = affine.as_coeffs();
     if b.abs() > 1e-6 || c.abs() > 1e-6 {
         return false;
     }
-    if shape.as_rect().is_some() {
-        return true;
+    if let Some(rect) = shape.as_rect() {
+        return rect.x0.is_finite()
+            && rect.y0.is_finite()
+            && rect.x1.is_finite()
+            && rect.y1.is_finite();
     }
     let mut pts: Vec<Point> = Vec::with_capacity(5);
+    let mut closed = false;
     for el in shape.path_elements(0.5) {
+        if closed {
+            return false;
+        }
         match el {
             PathEl::MoveTo(p) => {
-                if !pts.is_empty() {
+                if !pts.is_empty() || !p.x.is_finite() || !p.y.is_finite() {
                     return false;
                 }
                 pts.push(p);
             }
             PathEl::LineTo(p) => {
-                if pts.len() >= 5 {
+                if pts.len() >= 5 || !p.x.is_finite() || !p.y.is_finite() {
                     return false;
                 }
                 pts.push(p);
             }
-            PathEl::ClosePath => {}
+            PathEl::ClosePath => {
+                closed = true;
+            }
             PathEl::QuadTo(..) | PathEl::CurveTo(..) => return false,
         }
     }
@@ -2071,37 +2173,62 @@ fn is_axis_aligned_rect(shape: &impl kurbo::Shape, affine: Affine) -> bool {
     if pts.len() != 4 {
         return false;
     }
+    let mut horiz = [false; 4];
     for i in 0..4 {
         let p = pts[i];
         let q = pts[(i + 1) % 4];
         let dx = (q.x - p.x).abs();
         let dy = (q.y - p.y).abs();
-        if dx > 1e-4 && dy > 1e-4 {
+        let is_h = dx > 1e-4 && dy <= 1e-4;
+        let is_v = dy > 1e-4 && dx <= 1e-4;
+        if !is_h && !is_v {
             return false;
         }
+        horiz[i] = is_h;
     }
-    true
+    horiz[0] != horiz[1] && horiz[1] != horiz[2] && horiz[2] != horiz[3] && horiz[3] != horiz[0]
 }
 
 fn is_convex_contour(pts: &[Pt]) -> bool {
-    let n = if pts.len() > 1 && pts.first() == pts.last() {
-        pts.len() - 1
-    } else {
-        pts.len()
-    };
+    let mut clean: Vec<Pt> = Vec::with_capacity(pts.len());
+    for &p in pts {
+        if !p.0.is_finite() || !p.1.is_finite() {
+            return false;
+        }
+        if let Some(&prev) = clean.last()
+            && (p.0 - prev.0).hypot(p.1 - prev.1) <= 1e-6
+        {
+            continue;
+        }
+        clean.push(p);
+    }
+    while clean.len() > 1
+        && let (Some(&first), Some(&last)) = (clean.first(), clean.last())
+        && (last.0 - first.0).hypot(last.1 - first.1) <= 1e-6
+    {
+        clean.pop();
+    }
+    let n = clean.len();
     if n < 3 {
         return false;
     }
     let mut sign = 0.0f32;
+    let mut total_turn = 0.0f64;
     for i in 0..n {
-        let a = pts[i];
-        let b = pts[(i + 1) % n];
-        let c = pts[(i + 2) % n];
-        if !a.0.is_finite() || !a.1.is_finite() {
+        let a = clean[i];
+        let b = clean[(i + 1) % n];
+        let c = clean[(i + 2) % n];
+        let e1 = (b.0 - a.0, b.1 - a.1);
+        let e2 = (c.0 - b.0, c.1 - b.1);
+        let cross = e1.0 * e2.1 - e1.1 * e2.0;
+        let dot = e1.0 * e2.0 + e1.1 * e2.1;
+        if !cross.is_finite() || !dot.is_finite() {
             return false;
         }
-        let cross = (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
         if cross.abs() <= 1e-6 {
+            if dot < 0.0 {
+                return false;
+            }
             continue;
         }
         if sign == 0.0 {
@@ -2109,11 +2236,16 @@ fn is_convex_contour(pts: &[Pt]) -> bool {
         } else if cross.signum() != sign {
             return false;
         }
+        let turn = cross.atan2(dot);
+        if !turn.is_finite() {
+            return false;
+        }
+        total_turn += f64::from(turn);
     }
-    sign != 0.0
+    sign != 0.0 && (total_turn.abs() - std::f64::consts::TAU).abs() <= 1e-2
 }
 
-fn contours_to_convex_polys(contours: &[Vec<Pt>], pixels_per_point: f32) -> Vec<Vec<Pos2>> {
+fn contours_to_convex_polys(contours: &[Vec<Pt>]) -> Vec<Vec<Pos2>> {
     if contours.is_empty() {
         return Vec::new();
     }
@@ -2127,11 +2259,11 @@ fn contours_to_convex_polys(contours: &[Vec<Pt>], pixels_per_point: f32) -> Vec<
         let poly: Vec<Pos2> = pts[..n].iter().map(|&(x, y)| pos2(x, y)).collect();
         return vec![poly];
     }
-    let mesh = fill_contours(contours, Color32::WHITE, pixels_per_point);
+    let mesh = fill_contours(contours, Color32::WHITE, 0.0);
     mesh_to_triangles(&mesh)
 }
 
-fn complement_polys(contours: &[Vec<Pt>], bounds: Rect, pixels_per_point: f32) -> Vec<Vec<Pos2>> {
+fn complement_polys(contours: &[Vec<Pt>], bounds: Rect) -> Vec<Vec<Pos2>> {
     if !bounds.is_positive()
         || ![bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y]
             .iter()
@@ -2139,19 +2271,52 @@ fn complement_polys(contours: &[Vec<Pt>], bounds: Rect, pixels_per_point: f32) -
     {
         return Vec::new();
     }
-    let outer = vec![
-        (bounds.min.x, bounds.min.y),
-        (bounds.max.x, bounds.min.y),
-        (bounds.max.x, bounds.max.y),
-        (bounds.min.x, bounds.max.y),
-    ];
     if contours.is_empty() {
-        return vec![outer.into_iter().map(|(x, y)| pos2(x, y)).collect()];
+        return vec![vec![
+            pos2(bounds.min.x, bounds.min.y),
+            pos2(bounds.max.x, bounds.min.y),
+            pos2(bounds.max.x, bounds.max.y),
+            pos2(bounds.min.x, bounds.max.y),
+        ]];
     }
+    // Expand the outer rectangle strictly past both `bounds` and every contour
+    // vertex so contours crossing the canvas edge remain strictly interior holes
+    // with zero edge crossings during triangulation.
+    let mut min_x = bounds.min.x;
+    let mut min_y = bounds.min.y;
+    let mut max_x = bounds.max.x;
+    let mut max_y = bounds.max.y;
+    for contour in contours {
+        for &(x, y) in contour {
+            if x.is_finite() && y.is_finite() {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    let span = (max_x - min_x).abs().max((max_y - min_y).abs());
+    let margin = (span * 1e-4).max(2.0);
+    let (min_x, min_y, max_x, max_y) = (
+        min_x - margin,
+        min_y - margin,
+        max_x + margin,
+        max_y + margin,
+    );
+    if ![min_x, min_y, max_x, max_y].iter().all(|v| v.is_finite()) {
+        return Vec::new();
+    }
+    let outer = vec![
+        (min_x, min_y),
+        (max_x, min_y),
+        (max_x, max_y),
+        (min_x, max_y),
+    ];
     let mut all = Vec::with_capacity(contours.len() + 1);
     all.push(outer);
     all.extend(contours.iter().cloned());
-    let mesh = fill_contours(&all, Color32::WHITE, pixels_per_point);
+    let mesh = fill_contours(&all, Color32::WHITE, 0.0);
     mesh_to_triangles(&mesh)
 }
 
@@ -2170,7 +2335,7 @@ fn mesh_to_triangles(mesh: &Mesh) -> Vec<Vec<Pos2>> {
         };
         let twice =
             (b.pos.x - a.pos.x) * (c.pos.y - a.pos.y) - (b.pos.y - a.pos.y) * (c.pos.x - a.pos.x);
-        if twice.abs() < 1e-6 {
+        if !twice.is_finite() || twice.abs() < 1e-6 {
             continue;
         }
         out.push(vec![a.pos, b.pos, c.pos]);
@@ -2189,7 +2354,7 @@ fn build_mask_region(
 ) -> ClipRegion {
     if spec.mode == LottieMaskMode::None {
         return prev.cloned().unwrap_or_else(|| ClipRegion {
-            polys: complement_polys(&[], bounds, pixels_per_point)
+            polys: complement_polys(&[], bounds)
                 .into_iter()
                 .map(|p| (p, 1.0))
                 .collect(),
@@ -2203,13 +2368,13 @@ fn build_mask_region(
     let contours = non_zero_contours(&raw_contours);
 
     let (inside_polys, outside_polys) = if spec.inverted {
-        let out = complement_polys(&contours, bounds, pixels_per_point);
-        let ins = contours_to_convex_polys(&contours, pixels_per_point);
+        let out = complement_polys(&contours, bounds);
+        let ins = contours_to_convex_polys(&contours);
         (out, ins)
     } else {
-        let ins = contours_to_convex_polys(&contours, pixels_per_point);
+        let ins = contours_to_convex_polys(&contours);
         let out = if spec.mode == LottieMaskMode::Subtract && prev.is_none() {
-            complement_polys(&contours, bounds, pixels_per_point)
+            complement_polys(&contours, bounds)
         } else {
             Vec::new()
         };
@@ -2234,7 +2399,7 @@ fn build_mask_region(
             LottieMaskMode::Subtract => {
                 if opacity <= 1e-4 {
                     ClipRegion {
-                        polys: complement_polys(&[], bounds, pixels_per_point)
+                        polys: complement_polys(&[], bounds)
                             .into_iter()
                             .map(|p| (p, 1.0))
                             .collect(),
@@ -2311,12 +2476,7 @@ fn build_mask_region(
     }
 }
 
-fn build_track_matte_region(
-    captured: &[Mesh],
-    bounds: Rect,
-    inverted: bool,
-    pixels_per_point: f32,
-) -> ClipRegion {
+fn build_track_matte_region(captured: &[Mesh], bounds: Rect, inverted: bool) -> ClipRegion {
     let mut matte_tris: Vec<(Vec<Pos2>, f32)> = Vec::new();
     for mesh in captured {
         for tri in mesh.indices.as_chunks::<3>().0 {
@@ -2339,7 +2499,7 @@ fn build_track_matte_region(
             }
             let twice = (b.pos.x - a.pos.x) * (c.pos.y - a.pos.y)
                 - (b.pos.y - a.pos.y) * (c.pos.x - a.pos.x);
-            if twice.abs() < 1e-6 {
+            if !twice.is_finite() || twice.abs() < 1e-6 {
                 continue;
             }
             let pts = if twice > 0.0 {
@@ -2361,7 +2521,7 @@ fn build_track_matte_region(
         return ClipRegion::default();
     }
     let boundary = triangles_boundary_contours(&matte_tris);
-    let mut polys: Vec<(Vec<Pos2>, f32)> = complement_polys(&boundary, bounds, pixels_per_point)
+    let mut polys: Vec<(Vec<Pos2>, f32)> = complement_polys(&boundary, bounds)
         .into_iter()
         .map(|p| (p, 1.0))
         .collect();
@@ -2467,7 +2627,7 @@ fn subtract_convex_from_region(
         let q = cutter[(i + 1) % cutter.len()];
         twice += p.x * q.y - q.x * p.y;
     }
-    if twice.abs() < 1e-6 {
+    if !twice.is_finite() || twice.abs() < 1e-6 {
         return region;
     }
     let sign = twice.signum();
