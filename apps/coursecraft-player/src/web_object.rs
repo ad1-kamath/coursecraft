@@ -608,32 +608,6 @@ fn install_guarded(
     }
 }
 
-const MAX_JS_INPUTS: usize = 1024;
-
-fn push_capped_input(
-    inputs: &std::cell::RefCell<Vec<Input>>,
-    warned: &std::cell::Cell<bool>,
-    input: Input,
-) -> bool {
-    let accepted = {
-        let Ok(mut list) = inputs.try_borrow_mut() else {
-            return false;
-        };
-        if list.len() < MAX_JS_INPUTS {
-            list.push(input);
-            true
-        } else {
-            false
-        }
-    };
-    if !accepted && !warned.replace(true) {
-        warn(&format!(
-            "CourseCraft: script exceeded {MAX_JS_INPUTS} follow-up calls; extra calls were ignored"
-        ));
-    }
-    accepted
-}
-
 /// Run author JavaScript with the `CourseCraft` helper and return the variable
 /// writes and jumps it made.
 ///
@@ -641,74 +615,42 @@ fn push_capped_input(
 /// and ignored. The caller feeds the returned inputs back into the player.
 #[must_use]
 pub fn run_javascript(player: &Player<'_>, code: &str) -> Vec<Input> {
-    let course: &Course = player.course();
-    let kinds: HashMap<String, ValueKind> = course
-        .variables
-        .iter()
-        .map(|variable| (variable.name.clone(), variable.value.kind()))
-        .collect();
-    // `getVar` reads this snapshot: the user variables, the built-in ones
-    // (`Course.Progress`, `Learner.Name`, ...) and the current slide's timers.
-    let mut values: HashMap<String, Value> = HashMap::new();
-    let mut names: Vec<String> = course.variables.iter().map(|v| v.name.clone()).collect();
-    names.extend(
-        coursecraft_course::BUILTINS
-            .iter()
-            .map(|b| b.name().to_owned()),
-    );
-    if let Some(slide) = player.current_slide() {
-        for object in slide
-            .objects
-            .iter()
-            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
-        {
-            if matches!(object.kind, ObjectKind::Timer { .. }) {
-                names.push(coursecraft_course::timer_remaining_variable(&object.id));
-            }
-        }
-    }
-    for name in names {
-        if let Some(value) = player.value(&name) {
-            values.insert(name, value);
-        }
-    }
-
-    let inputs = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let warned_cap = std::rc::Rc::new(std::cell::Cell::new(false));
-    let values = std::rc::Rc::new(std::cell::RefCell::new(values));
+    let state = std::rc::Rc::new(std::cell::RefCell::new(
+        crate::js_bridge::JsHostState::from_player(player),
+    ));
     let helper = js_sys::Object::new();
     // Each helper function is a guard around a Rust closure. When the code has
     // run, the guards are switched off, so a call made later (`setTimeout`, a
     // promise) does nothing instead of throwing a dropped-closure error.
     let mut revokers: Vec<js_sys::Function> = Vec::new();
 
-    let values_get = std::rc::Rc::clone(&values);
+    let state_get = std::rc::Rc::clone(&state);
     let get_var = Closure::<dyn FnMut(JsValue) -> JsValue>::new(move |name: JsValue| {
         let Some(name) = name.as_string() else {
             return JsValue::UNDEFINED;
         };
-        values_get
+        state_get
             .borrow()
-            .get(&name)
+            .get_var(&name)
             .map_or(JsValue::UNDEFINED, to_js)
     });
     set_helper(&helper, "getVar", &get_var, &mut revokers);
 
-    let values_set = std::rc::Rc::clone(&values);
-    let inputs_set = std::rc::Rc::clone(&inputs);
-    let warned_set = std::rc::Rc::clone(&warned_cap);
-    let kinds_set = kinds.clone();
+    let state_set = std::rc::Rc::clone(&state);
     let set_var = Closure::<dyn FnMut(JsValue, JsValue) -> JsValue>::new(
         move |name: JsValue, value: JsValue| {
+            let Ok(mut host) = state_set.try_borrow_mut() else {
+                return JsValue::UNDEFINED;
+            };
             let Some(name) = name.as_string() else {
-                warn("CourseCraft.setVar: the variable name must be a string");
+                host.set_var_invalid_name();
                 return JsValue::UNDEFINED;
             };
-            let Some(kind) = kinds_set.get(&name) else {
-                warn(&format!("CourseCraft.setVar: no variable named '{name}'"));
+            let Some(kind) = host.var_kind(&name) else {
+                host.set_var_unknown(&name);
                 return JsValue::UNDEFINED;
             };
-            let value = match kind {
+            let converted = match kind {
                 ValueKind::Bool => value.as_bool().map(Value::Bool),
                 ValueKind::Number => value
                     .as_f64()
@@ -716,35 +658,24 @@ pub fn run_javascript(player: &Player<'_>, code: &str) -> Vec<Input> {
                     .map(Value::Number),
                 ValueKind::Text => value.as_string().map(Value::Text),
             };
-            let Some(value) = value else {
-                warn(&format!(
-                    "CourseCraft.setVar: '{name}' does not accept that value type"
-                ));
-                return JsValue::UNDEFINED;
-            };
-            if push_capped_input(
-                &inputs_set,
-                &warned_set,
-                Input::SetVariable {
-                    variable: name.clone(),
-                    value: value.clone(),
-                },
-            ) && let Ok(mut map) = values_set.try_borrow_mut()
-            {
-                map.insert(name, value);
+            if let Some(converted) = converted {
+                host.set_var(&name, converted);
+            } else {
+                host.set_var_invalid_value(&name);
             }
             JsValue::UNDEFINED
         },
     );
     set_helper2(&helper, "setVar", &set_var, &mut revokers);
 
-    let inputs_jump = std::rc::Rc::clone(&inputs);
-    let warned_jump = std::rc::Rc::clone(&warned_cap);
+    let state_jump = std::rc::Rc::clone(&state);
     let jump = Closure::<dyn FnMut(JsValue) -> JsValue>::new(move |slide: JsValue| {
-        if let Some(slide) = slide.as_string() {
-            let _ = push_capped_input(&inputs_jump, &warned_jump, Input::Jump { slide });
-        } else {
-            warn("CourseCraft.jump: the slide id must be a string");
+        if let Ok(mut host) = state_jump.try_borrow_mut() {
+            if let Some(slide) = slide.as_string() {
+                host.jump(slide);
+            } else {
+                host.jump_invalid_slide();
+            }
         }
         JsValue::UNDEFINED
     });
@@ -767,8 +698,14 @@ pub fn run_javascript(player: &Player<'_>, code: &str) -> Vec<Input> {
     drop(get_var);
     drop(set_var);
     drop(jump);
-    let inputs = inputs.borrow();
-    inputs.clone()
+    let (inputs, warnings) = match std::rc::Rc::try_unwrap(state) {
+        Ok(cell) => cell.into_inner().into_results(),
+        Err(shared) => shared.borrow().clone().into_results(),
+    };
+    for warning in warnings {
+        warn(&warning);
+    }
+    inputs
 }
 
 fn compile(code: &str) -> Result<js_sys::Function, JsValue> {

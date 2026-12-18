@@ -36,3 +36,7 @@ conformance-hook = []
 
 [lints]
 workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies.boa_engine]
+version = "0.22.0"
+default-features = false

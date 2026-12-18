@@ -955,8 +955,8 @@ pub enum Effect {
     OpenUrl {
         url: String,
     },
-    /// Run `code` in the published course's web player. Other hosts log that
-    /// JavaScript only runs in the published course and do nothing.
+    /// Run `code` in the published web player or the desktop player. Editor
+    /// preview logs that JavaScript runs in the published course and does nothing.
     #[serde(rename = "run_javascript")]
     RunJavaScript {
         code: String,

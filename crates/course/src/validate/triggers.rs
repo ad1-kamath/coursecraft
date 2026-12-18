@@ -424,7 +424,7 @@ fn check_action(
                     crate::MAX_JAVASCRIPT_BYTES
                 ));
             }
-            cx.warn("Uses JavaScript, which runs only in the published course");
+            cx.warn("Uses JavaScript, which runs in the published web and desktop players (not in editor preview)");
         }
         Action::MoveOnPath { object, path } => {
             if check_object_ref(cx, slide, object).is_some()

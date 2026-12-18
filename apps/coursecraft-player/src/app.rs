@@ -580,6 +580,8 @@ impl Playing {
         let pending_a11y = &mut self.pending_a11y_announcements;
 
         let mut slide_entered = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        let js_turn_deadline = std::time::Instant::now() + crate::js_native::MAX_TURN_JS_TIME;
         sequence_input(
             &mut self.player,
             media,
@@ -661,14 +663,21 @@ impl Playing {
                             }
                             #[cfg(not(target_arch = "wasm32"))]
                             {
-                                let _ = code;
-                                let line = "JavaScript runs in the published course".to_owned();
-                                if log_effects {
-                                    println!("{line}");
+                                let result = crate::js_native::run_javascript(
+                                    player,
+                                    code,
+                                    Some(js_turn_deadline),
+                                );
+                                for warning in result.warnings {
+                                    log::warn!("{warning}");
+                                    if log_effects {
+                                        println!("{warning}");
+                                    }
+                                    if want_log {
+                                        push_log_entry(log, warning);
+                                    }
                                 }
-                                if want_log {
-                                    push_log_entry(log, line);
-                                }
+                                followups.extend(media.signals(result.inputs));
                             }
                         }
                         Effect::AnswerRequired => {}

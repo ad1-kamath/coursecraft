@@ -471,7 +471,7 @@ pub fn next_preview_focus(prev: bool, pressed: bool, pointer_inside: bool) -> bo
     }
 }
 
-fn record_effects(
+pub(crate) fn record_effects(
     effects: &[Effect],
     log: &mut Vec<String>,
     ended: &mut bool,

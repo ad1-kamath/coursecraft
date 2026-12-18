@@ -4992,7 +4992,9 @@ pub(crate) fn render_action_fields(
                 );
             }
             ui.label(
-                RichText::new(tl!("Runs only in the published course"))
+                RichText::new(tl!(
+                    "Runs in the published web and desktop players, not in Preview (window and document are web-only)"
+                ))
                     .small()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );

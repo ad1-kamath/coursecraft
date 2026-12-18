@@ -158,7 +158,7 @@ Plan: `docs/plans/m11-basics.md`.
 ## M12 Richer interactions ✅
 
 - Web object (a URL or a folder of HTML), with a first-frame preview in the editor if that's not too much work, otherwise a placeholder.
-- Run JavaScript as a trigger action (web player).
+- Run JavaScript as a trigger action (web and desktop players).
 - Text entry fields, sliders, dials, checkboxes and radio buttons that write to variables.
 - Tabs, accordions, markers, scrolling panels, lightbox slides.
 - Triggers: key pressed, dropped on an object, objects overlap, timer ends. Timer and progress-meter objects.

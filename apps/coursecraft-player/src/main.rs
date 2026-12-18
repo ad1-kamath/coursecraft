@@ -24,6 +24,9 @@ mod caption_prefs;
 mod drive;
 #[cfg(any(target_arch = "wasm32", test))]
 mod errors;
+mod js_bridge;
+#[cfg(not(target_arch = "wasm32"))]
+mod js_native;
 #[cfg(any(target_arch = "wasm32", test))]
 mod lifecycle;
 #[cfg(target_arch = "wasm32")]
@@ -123,6 +126,8 @@ mod web_resume;
 #[cfg(test)]
 mod m100_s14a_tests;
 #[cfg(test)]
+mod m100_s17e_tests;
+#[cfg(test)]
 mod m94_t3_player_tests;
 #[cfg(test)]
 mod m95_t6_hidden_base_player_tests;
@@ -174,6 +179,12 @@ fn show_loading_error(message: &str) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == js_native::RUN_SCRIPT_FLAG)
+    {
+        std::process::exit(js_native::run_child_cli());
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("CourseCraft player")

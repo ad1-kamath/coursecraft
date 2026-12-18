@@ -4,6 +4,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+### Added
+- `run_javascript` trigger actions now execute in the desktop player inside a sandboxed pure-Rust ECMAScript engine (`boa_engine`) in an isolated child process, supporting `CourseCraft.getVar`, `CourseCraft.setVar`, and `CourseCraft.jump` with strict time, loop, recursion, stack, and memory limits (without browser globals like `window` or `document`).
+
 ### Features
 - Answer rows now use the course theme to show hover, keyboard focus, presses, selections and locked answers across question types. Dots, checkmarks and bars distinguish selections without relying on colour alone (#55). Thanks to nexariusol.
 - New questions show feedback in an editable dialog with a themed panel, icon, heading, wrapped message and Continue or Try again button. Use Apply to Existing Questions to update older feedback, including feedback by choice (#55). Thanks to nexariusol.

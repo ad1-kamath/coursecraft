@@ -284,7 +284,7 @@ A `video` object may declare cue points (`at_ms`, `name`, `pause`; see [course-m
 
 ## Run JavaScript
 
-`run_javascript { code }` is a power-user action. The code is at most 64 KiB; validation warns "Uses JavaScript, which runs only in the published course". The action always emits `Effect::RunJavaScript { code }`; what a host does with it differs:
+`run_javascript { code }` is a power-user action. The code is at most 64 KiB; validation warns "Uses JavaScript, which runs in the published web and desktop players (not in editor preview)". The action always emits `Effect::RunJavaScript { code }`; what a host does with it differs:
 
 - **Published web player:** runs the code in the player page (not inside any web object's iframe) with a helper object named `CourseCraft`:
   - `CourseCraft.getVar(name)` returns the current value (`true`/`false`, a number or text) of a user variable, a built-in variable (such as `Course.Progress` or `Learner.Name`) or a `Timer.<id>.Remaining` variable of a timer on the current slide, or `undefined` when the variable does not exist. The values are read when the code starts. `setVar` still accepts user variables only.
@@ -294,11 +294,13 @@ A `video` object may declare cue points (`at_ms`, `name`, `pause`; see [course-m
   - Per player turn, at most 64 follow-up inputs (from JavaScript or media callbacks) are dispatched iteratively; exceeding that cap stops further follow-up dispatches and emits `Effect::Warning`.
   - The code is wrapped so an exception is caught and logged to the console; the learner keeps playing.
   - A syntax error is caught the same way. The helper works only while the code runs: calls made later (from `setTimeout`, promises or event handlers) do nothing.
-- **Desktop player:** ignores the action and logs "JavaScript runs in the published course".
+- **Desktop player:** runs the code in a sandboxed pure-Rust ECMAScript engine (`boa_engine`) inside an isolated child process with the exact same `CourseCraft.getVar`, `CourseCraft.setVar` and `CourseCraft.jump` contract, 64 KiB code cap, 1,024 calls/script cap and 64 follow-ups/turn cap as the web player.
+  - There is no filesystem, network, process or module access. `window`, `document` and other browser objects do not exist: scripts referencing them fail with a logged error (`ReferenceError`) and the learner keeps playing.
+  - Hard limits apply to execution time (at most 1 s per script and 2 s total per player turn), loop iterations, recursion depth, stack size and child-process memory/output (reply capped at 1 MiB) so runaway code cannot freeze or crash the player.
 - **Editor preview:** ignores the action and adds "JavaScript runs in the published course" to its effect log.
 - **`simulate`:** prints the effect as JSON like any other effect.
 
-JavaScript is not part of `PlayerState` or `suspend_data`. It runs only in the published web player, never in preview, offscreen renders or the desktop player.
+JavaScript is not part of `PlayerState` or `suspend_data`. It runs in the published web player and the desktop player, never in preview or offscreen renders.
 
 ## Input objects
 

@@ -6928,7 +6928,7 @@ fn trigger_form_run_javascript_shows_a_code_box_and_builds_the_action() {
     harness.idle_frame();
     assert!(
         harness
-            .find_text("Runs only in the published course")
+            .find_text("Runs in the published web and desktop players, not in Preview (window and document are web-only)")
             .is_some(),
         "the code box and its note are shown"
     );
@@ -6952,6 +6952,39 @@ fn trigger_form_run_javascript_shows_a_code_box_and_builds_the_action() {
             .is_err(),
         "code over the cap is refused"
     );
+}
+
+#[test]
+fn m100_s17e_editor_preview_keeps_logging_and_help_text_mentions_desktop_and_browser_limit() {
+    let mut log = Vec::new();
+    let mut ended = false;
+    crate::preview::record_effects(
+        &[coursecraft_logic::Effect::RunJavaScript {
+            code: "CourseCraft.setVar('x', 1);".to_owned(),
+        }],
+        &mut log,
+        &mut ended,
+        None,
+    );
+    assert!(
+        log.iter()
+            .any(|line| line == "JavaScript runs in the published course"),
+        "preview must keep logging the non-execution message: {log:?}"
+    );
+    assert!(!ended);
+
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    let mut harness = TestHarness::new(course);
+    open_trigger_form(&mut harness, false);
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.action_tag = ActionTag::RunJavaScript;
+    }
+    harness.idle_frame();
+    harness.idle_frame();
+    let note = harness
+        .find_text("Runs in the published web and desktop players, not in Preview (window and document are web-only)");
+    assert!(note.is_some(), "expected updated RunJavaScript help text");
 }
 
 #[test]
