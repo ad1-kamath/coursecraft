@@ -4,10 +4,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-### Added
-- `run_javascript` trigger actions now execute in the desktop player inside a sandboxed pure-Rust ECMAScript engine (`boa_engine`) in an isolated child process, supporting `CourseCraft.getVar`, `CourseCraft.setVar`, and `CourseCraft.jump` with strict time, loop, recursion, stack, and memory limits (without browser globals like `window` or `document`).
-
 ### Features
+- **Run JavaScript** triggers now work in the desktop player too. Scripts run in a separate sandbox with time and memory limits and can use `CourseCraft.getVar`, `CourseCraft.setVar` and `CourseCraft.jump`, but not browser features such as `window` or `document`.
 - Answer rows now use the course theme to show hover, keyboard focus, presses, selections and locked answers across question types. Dots, checkmarks and bars distinguish selections without relying on colour alone (#55). Thanks to nexariusol.
 - New questions show feedback in an editable dialog with a themed panel, icon, heading, wrapped message and Continue or Try again button. Use Apply to Existing Questions to update older feedback, including feedback by choice (#55). Thanks to nexariusol.
 - Remove an unused placeholder from one slide and bring it back with Restore placeholders or Reset slide (#55). Thanks to nexariusol.
@@ -30,7 +28,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Slide objects, layers, markers, question rows, drag items, and dialog or feedback cards drawn in front of web videos and web objects now appear and receive clicks above them with a still frame underneath.
 - Missing desktop or preview videos with cue points now end right away instead of hanging on a simulated clock, and undecodable fallback videos end at their trim end or known duration; retrying a failed or blocked trimmed or seeked clip restores its start or seeked position; and switching from audio or video to a Lottie object with the same id stops the previous slide's sound.
 - A late media end can no longer finish a new clip or close the course after a slide change. Opening a lightbox with a matching media id also preserves the original clip’s position.
-- Published courses keep audio, narration and video at the selected playback speed when learners change slides or reload media. Thanks to nexariusol.
+- Published courses keep audio, narration and video at the selected playback speed when learners change slides or reload media.
 - Question prompts now use the theme's heading font and weight, question choices, inputs, and buttons use the theme's body font and weight (and publish embeds them even when only a question uses them), long prompts wrap and measure with the real font so choices never overlap them, and clicking Submit with nothing chosen shows a visible `answerRequired` notice near Submit without covering choices or costing an attempt (#55). Thanks to nexariusol.
 - Large circles and curved shapes stay smooth across sizes and zoom levels. Thanks to Noe and yudark.
 - Slide and layer cue edits keep the editor timeline and its audio playing. Press C at successive playhead positions to add several cues in one pass (#49). Thanks to nexariusol.
