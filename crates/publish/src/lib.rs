@@ -1236,6 +1236,76 @@ pub fn collect_used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     coursecraft_course::used_font_weights(course)
 }
 
+fn is_svg_path(src: &str) -> bool {
+    let trimmed = src.trim();
+    trimmed
+        .as_bytes()
+        .get(trimmed.len().saturating_sub(4)..)
+        .is_some_and(|t| t.eq_ignore_ascii_case(b".svg"))
+        || trimmed
+            .as_bytes()
+            .get(trimmed.len().saturating_sub(5)..)
+            .is_some_and(|t| t.eq_ignore_ascii_case(b".svgz"))
+}
+
+fn collect_svg_font_lists_with_media(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+) -> Vec<coursecraft_media::SvgFontListUse> {
+    if media.is_empty() {
+        return Vec::new();
+    }
+    let media_map: HashMap<&str, &Arc<[u8]>> = media.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let mut seen_srcs: HashSet<String> = HashSet::new();
+    let mut out: Vec<coursecraft_media::SvgFontListUse> = Vec::new();
+    visit_course_media(course, MediaScope::Publishable, &mut |r| {
+        let src = r.src.trim();
+        if !is_svg_path(src) || !seen_srcs.insert(src.to_owned()) {
+            return;
+        }
+        let Some(bytes) = media_map.get(src).or_else(|| media_map.get(r.src)) else {
+            return;
+        };
+        for item in coursecraft_media::svg_used_font_lists(bytes) {
+            if !out.iter().any(|existing| {
+                existing.weight == item.weight
+                    && existing.italic == item.italic
+                    && existing.has_svg_fallback == item.has_svg_fallback
+                    && existing.families.len() == item.families.len()
+                    && existing
+                        .families
+                        .iter()
+                        .zip(&item.families)
+                        .all(|(a, b)| a.eq_ignore_ascii_case(b))
+            }) {
+                out.push(item);
+            }
+        }
+    });
+    out
+}
+
+/// Collect every non-Inter `(family, weight, italic)` face used by text or
+/// publishable SVG pictures in `course` (excluding authoring-only templates and
+/// feedback layouts, which are not published).
+#[must_use]
+pub fn collect_used_font_weights_with_media(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+) -> Vec<(String, u16, bool)> {
+    let mut out = collect_used_font_weights(course);
+    for list in collect_svg_font_lists_with_media(course, media) {
+        for family in list.families {
+            if !out.iter().any(|(f, w, i)| {
+                f.eq_ignore_ascii_case(&family) && *w == list.weight && *i == list.italic
+            }) {
+                out.push((family, list.weight, list.italic));
+            }
+        }
+    }
+    out
+}
+
 fn sanitize_font_slug(family: &str) -> String {
     let mut slug = String::new();
     for ch in family.chars() {
@@ -1253,59 +1323,77 @@ fn sanitize_font_slug(family: &str) -> String {
     }
 }
 
-/// Auto-embed installed font faces used by `course` that are not yet in
-/// `course.fonts`, respecting embedding permissions.
-///
-/// For any font that could not be embedded (restricted, missing, or unreadable),
-/// adds `"Learners without <font> will see Inter."` to `warnings`, followed by
-/// `"Font licences are your responsibility."` when any font was embedded or warned.
-#[must_use]
-pub fn auto_embed_fonts(
-    course: &Course,
-    provider: Option<&dyn PublishFontProvider>,
-) -> AutoEmbedResult {
-    let mut out_course = course.clone();
-    let mut embedded_files = Vec::new();
-    let mut embedded_families: Vec<String> = Vec::new();
-    let mut unembedded_families: Vec<String> = Vec::new();
-
-    let mut used_paths: HashSet<String> = out_course
-        .fonts
+fn push_unique_ci(list: &mut Vec<String>, name: &str) {
+    if !list
         .iter()
-        .map(|f| f.src.to_ascii_lowercase())
-        .collect();
+        .any(|existing| existing.eq_ignore_ascii_case(name))
+    {
+        list.push(name.to_owned());
+    }
+}
 
-    let push_unique = |list: &mut Vec<String>, name: &str| {
-        if !list
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(name))
-        {
-            list.push(name.to_owned());
-        }
-    };
+fn same_course_face(f: &FontFace, family: &str, weight: u16, italic: bool) -> bool {
+    f.family.trim().eq_ignore_ascii_case(family.trim())
+        && f.weight_value() == weight
+        && f.style.is_italic() == italic
+}
 
-    for (family, weight, italic) in collect_used_font_weights(course) {
-        let same_face = |f: &FontFace, w: u16, i: bool| {
-            f.family.eq_ignore_ascii_case(&family)
-                && f.weight_value() == w
-                && f.style.is_italic() == i
-        };
-        if out_course
+enum EmbedAttempt {
+    AlreadyPresent,
+    Embedded,
+    NotEmbeddable,
+    Missing,
+}
+
+struct EmbedState {
+    course: Course,
+    used_paths: HashSet<String>,
+    embedded_files: Vec<(FontFace, Vec<u8>)>,
+    embedded_families: Vec<String>,
+    unembedded_families: Vec<String>,
+}
+
+impl EmbedState {
+    fn new(course: &Course) -> Self {
+        let used_paths = course
             .fonts
             .iter()
-            .any(|f| same_face(f, weight, italic))
-        {
-            continue;
+            .map(|f| f.src.to_ascii_lowercase())
+            .collect();
+        Self {
+            course: course.clone(),
+            used_paths,
+            embedded_files: Vec::new(),
+            embedded_families: Vec::new(),
+            unembedded_families: Vec::new(),
         }
-        // Any face of the family already embedded draws this text, if not at
-        // this weight, so a failed lookup is not worth a warning.
-        let family_in_course = out_course
+    }
+
+    fn has_family(&self, family: &str) -> bool {
+        self.course
             .fonts
             .iter()
-            .any(|f| f.family.eq_ignore_ascii_case(&family));
+            .any(|f| f.family.trim().eq_ignore_ascii_case(family.trim()))
+    }
+
+    fn try_embed_face(
+        &mut self,
+        provider: Option<&dyn PublishFontProvider>,
+        family: &str,
+        weight: u16,
+        italic: bool,
+    ) -> EmbedAttempt {
+        if self
+            .course
+            .fonts
+            .iter()
+            .any(|f| same_course_face(f, family, weight, italic))
+        {
+            return EmbedAttempt::AlreadyPresent;
+        }
 
         let lookup = provider
-            .map(|p| p.lookup_font_weighted(&family, weight, italic))
+            .map(|p| p.lookup_font_weighted(family, weight, italic))
             .unwrap_or(PublishFontLookup::Missing);
 
         match lookup {
@@ -1318,57 +1406,133 @@ pub fn auto_embed_fonts(
                 let default_weight = if actual_style.is_bold() { 700 } else { 400 };
                 let face_weight = actual_weight.filter(|w| *w != default_weight);
                 let drawn = face_weight.unwrap_or(default_weight);
-                if out_course
+                if self
+                    .course
                     .fonts
                     .iter()
-                    .any(|f| same_face(f, drawn, actual_style.is_italic()))
+                    .any(|f| same_course_face(f, family, drawn, actual_style.is_italic()))
                 {
-                    continue;
+                    return EmbedAttempt::AlreadyPresent;
                 }
-                let slug = sanitize_font_slug(&family);
+                if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
+                    return EmbedAttempt::NotEmbeddable;
+                }
+                let slug = sanitize_font_slug(family);
                 let tag = match face_weight {
                     Some(w) => format!("{}-w{w}", actual_style.as_str()),
                     None => actual_style.as_str().to_owned(),
                 };
                 let mut candidate = format!("fonts/{slug}-{tag}.{extension}");
                 let mut n = 2usize;
-                while used_paths.contains(&candidate.to_ascii_lowercase()) {
+                while self.used_paths.contains(&candidate.to_ascii_lowercase()) {
                     candidate = format!("fonts/{slug}-{tag}-{n}.{extension}");
                     n += 1;
                 }
-                used_paths.insert(candidate.to_ascii_lowercase());
+                self.used_paths.insert(candidate.to_ascii_lowercase());
                 let face = FontFace {
-                    family: family.clone(),
+                    family: family.to_owned(),
                     style: actual_style,
                     weight: face_weight,
                     src: candidate,
                 };
-                out_course.fonts.push(face.clone());
-                embedded_files.push((face, bytes));
-                push_unique(&mut embedded_families, &family);
+                self.course.fonts.push(face.clone());
+                self.embedded_files.push((face, bytes));
+                push_unique_ci(&mut self.embedded_families, family);
+                EmbedAttempt::Embedded
             }
-            PublishFontLookup::Restricted
-            | PublishFontLookup::Unreadable
-            | PublishFontLookup::Missing => {
+            PublishFontLookup::Restricted | PublishFontLookup::Unreadable => {
+                EmbedAttempt::NotEmbeddable
+            }
+            PublishFontLookup::Missing => EmbedAttempt::Missing,
+        }
+    }
+}
+
+/// Auto-embed installed font faces used by `course` that are not yet in
+/// `course.fonts`, respecting embedding permissions.
+///
+/// For any font that could not be embedded (restricted, missing, or unreadable),
+/// adds `"Learners without <font> will see Inter."` to `warnings`, followed by
+/// `"Font licences are your responsibility."` when any font was embedded or warned.
+#[must_use]
+pub fn auto_embed_fonts(
+    course: &Course,
+    provider: Option<&dyn PublishFontProvider>,
+) -> AutoEmbedResult {
+    auto_embed_fonts_with_media(course, &[], provider)
+}
+
+/// Auto-embed installed font faces used by `course` text and publishable SVG
+/// pictures in `media` that are not yet in `course.fonts`, respecting embedding
+/// permissions and `MAX_FONT_FACES`.
+#[must_use]
+pub fn auto_embed_fonts_with_media(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    provider: Option<&dyn PublishFontProvider>,
+) -> AutoEmbedResult {
+    let mut state = EmbedState::new(course);
+
+    for (family, weight, italic) in collect_used_font_weights(course) {
+        let family_in_course = state.has_family(&family);
+        match state.try_embed_face(provider, &family, weight, italic) {
+            EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {}
+            EmbedAttempt::NotEmbeddable | EmbedAttempt::Missing => {
                 if !family_in_course {
-                    push_unique(&mut unembedded_families, &family);
+                    push_unique_ci(&mut state.unembedded_families, &family);
                 }
             }
         }
     }
 
-    let mut warnings: Vec<String> = unembedded_families
+    for list in collect_svg_font_lists_with_media(course, media) {
+        let mut resolved = false;
+        let mut first_unavailable: Option<String> = None;
+        for family in &list.families {
+            let family_in_course = state.has_family(family);
+            match state.try_embed_face(provider, family, list.weight, list.italic) {
+                EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {
+                    resolved = true;
+                    break;
+                }
+                EmbedAttempt::NotEmbeddable => {
+                    if family_in_course {
+                        resolved = true;
+                    } else {
+                        first_unavailable = first_unavailable.or_else(|| Some(family.clone()));
+                    }
+                    break;
+                }
+                EmbedAttempt::Missing => {
+                    if family_in_course {
+                        resolved = true;
+                        break;
+                    }
+                    first_unavailable = first_unavailable.or_else(|| Some(family.clone()));
+                }
+            }
+        }
+        if !resolved
+            && !list.has_svg_fallback
+            && let Some(first) = first_unavailable
+        {
+            push_unique_ci(&mut state.unembedded_families, &first);
+        }
+    }
+
+    let mut warnings: Vec<String> = state
+        .unembedded_families
         .into_iter()
         .map(|family| format!("Learners without {family} will see Inter."))
         .collect();
-    if !embedded_families.is_empty() || !warnings.is_empty() {
+    if !state.embedded_families.is_empty() || !warnings.is_empty() {
         warnings.push("Font licences are your responsibility.".to_owned());
     }
 
     AutoEmbedResult {
-        course: out_course,
-        embedded_files,
-        embedded_families,
+        course: state.course,
+        embedded_files: state.embedded_files,
+        embedded_families: state.embedded_families,
         warnings,
     }
 }

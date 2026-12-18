@@ -19,6 +19,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Editing the title box on a slide automatically updates the slide's title in Course Map, the slide list, Slide Properties and the player menu in one undo step, while hand-typed slide names stay untouched and **Use the title on the slide** in Slide Properties lets you switch syncing on or off (#54). Thanks to nexariusol.
 
 ### Fixes
+- SVG pictures now keep their own fonts instead of always drawing text in bundled Inter: embedded `@font-face` `data:` fonts, course fonts, and installed system fonts are resolved in order, and publishing embeds used SVG fonts (with missing-font and licence warnings) so learners see the same picture.
 - Published web objects (`<iframe>` and disk-mode video cards/thumbnails) and inline HTML `<video>` elements now follow object rotation, flips, scale/rotation animations, rotated groups, lightbox, zoom, and letterboxing, with overlay and slide/scroll-panel cut-outs computed in local transformed space while keeping `"Open PDF"` links, DOM captions, and per-video controls upright.
 - Timeline-started motion paths, delayed question timing/entrances, and watched clock built-in triggers now wake on time even on slides without a seek bar, and reduced motion no longer spins on suppressed emphasis animations.
 - Player controls, popups, tooltips, notices, captions, close buttons, and focus rings stay visible and clickable above web videos and web objects.

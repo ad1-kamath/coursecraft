@@ -17,13 +17,13 @@ use coursecraft_engine::Session;
 use coursecraft_format::{FolderRecord, fnv1a64};
 use coursecraft_publish::{
     CachedTranscoder, MediaTranscoder, PackageFile, PackageInput, PackageStandard,
-    auto_embed_fonts, build_package_standard_with_folders, default_cache_dir,
+    auto_embed_fonts_with_media, build_package_standard_with_folders, default_cache_dir,
 };
 use coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex;
 
 use super::{
-    CliFontProvider, Res, StandardArg, Step, collect_player_files, needs_system_font_scan, read,
-    write_course_output,
+    CliFontProvider, Res, StandardArg, Step, collect_player_files,
+    needs_system_font_scan_with_media, read, write_course_output,
 };
 
 /// Most courses one batch takes.
@@ -469,9 +469,13 @@ fn build_publish(
         ));
     }
     let (published_course, embedded_map): (Cow<'_, Course>, HashMap<String, Arc<[u8]>>) =
-        if needs_system_font_scan(&edited.course) {
+        if needs_system_font_scan_with_media(&edited.course, &edited.media) {
             let index = job.font_index.get_or_init(SystemFontIndex::scan_default);
-            let auto = auto_embed_fonts(&edited.course, Some(&CliFontProvider(index)));
+            let auto = auto_embed_fonts_with_media(
+                &edited.course,
+                &edited.media,
+                Some(&CliFontProvider(index)),
+            );
             let map = auto
                 .embedded_files
                 .into_iter()

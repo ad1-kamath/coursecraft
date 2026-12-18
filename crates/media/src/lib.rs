@@ -44,7 +44,11 @@ pub use picture::{
     fit_to_limits, fit_within, reencode_picture, resize_rgba, shrink_to_limits,
 };
 pub use srt::{parse_srt, tidy_cues, to_srt, to_webvtt};
-pub use svg::{MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_TEXT_CHARS, decode_svg, svg_natural_size};
+pub use svg::{
+    MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_EMBEDDED_FONT_TOTAL_BYTES, MAX_SVG_EMBEDDED_FONTS,
+    MAX_SVG_TEXT_CHARS, SvgFontListUse, SvgFontSet, SvgFontUse, decode_svg, decode_svg_with_fonts,
+    svg_has_text, svg_natural_size, svg_used_font_lists, svg_used_fonts,
+};
 pub use webvtt::{CaptionError, Cue, cue_text_at, next_cue_change_ms, parse_webvtt};
 
 /// Default maximum permitted image width (8192 px).

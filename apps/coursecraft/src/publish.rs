@@ -10,8 +10,8 @@ use coursecraft_course::Course;
 use coursecraft_course::{FontFace, FontStyle};
 #[cfg(not(target_arch = "wasm32"))]
 use coursecraft_publish::{
-    CachedTranscoder, PublishFontLookup, PublishFontProvider, auto_embed_fonts, default_cache_dir,
-    write_package_file,
+    CachedTranscoder, PublishFontLookup, PublishFontProvider, auto_embed_fonts_with_media,
+    default_cache_dir, write_package_file,
 };
 use coursecraft_publish::{
     MediaTranscoder, PackageFile, PackageInput, PackageStandard, PublishError, PublishProgress,
@@ -233,8 +233,9 @@ pub fn run_publish_job_with_progress(
     cancel: &dyn Fn() -> bool,
 ) -> Result<PublishOutcome, String> {
     let provider = font_index.map(DesktopFontProvider);
-    let auto = auto_embed_fonts(
+    let auto = auto_embed_fonts_with_media(
         &job.course,
+        &job.media,
         provider.as_ref().map(|p| p as &dyn PublishFontProvider),
     );
     let mut pending_save_fonts = Vec::with_capacity(auto.embedded_files.len());

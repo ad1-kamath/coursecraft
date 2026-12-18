@@ -7,7 +7,8 @@ use std::time::Duration;
 use coursecraft_course::ObjectKind;
 use coursecraft_logic::{Input, Player};
 use coursecraft_media::{
-    Animation, Limits, decode_animation, decode_image_fitted, decode_svg, svg_natural_size,
+    Animation, Limits, SvgFontSet, decode_animation, decode_image_fitted, decode_svg_with_fonts,
+    svg_has_text, svg_natural_size,
 };
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use velato::Composition;
@@ -50,6 +51,7 @@ fn is_animated_src(src: &str) -> bool {
 struct SvgEntry {
     texture: TextureHandle,
     target: (u32, u32),
+    font_key: u64,
     uploaded_bytes: u64,
     last_used: u64,
     last_frame: u64,
@@ -59,6 +61,7 @@ struct SvgEntry {
 struct SvgAsset {
     bytes: Arc<[u8]>,
     natural: (f32, f32),
+    has_text: bool,
     entries: Vec<SvgEntry>,
     last_raster: f64,
     use_counter: u64,
@@ -1309,7 +1312,21 @@ impl MediaCache {
                         return self.failed_view(src);
                     };
                     let desired = fit_svg_target(natural, target_px, &self.limits);
-                    match rasterise_svg(ctx, src, &bytes, desired, &self.limits) {
+                    let has_text = svg_has_text(&bytes);
+                    let (font_set, font_key) = if has_text {
+                        crate::font::svg_font_set_for_ctx(ctx, &bytes)
+                    } else {
+                        (SvgFontSet::default(), 0)
+                    };
+                    match rasterise_svg(
+                        ctx,
+                        src,
+                        &bytes,
+                        desired,
+                        &self.limits,
+                        &font_set,
+                        font_key,
+                    ) {
                         Ok((texture, size)) => {
                             let uploaded_bytes = u64::from(size.0)
                                 .saturating_mul(u64::from(size.1))
@@ -1323,9 +1340,11 @@ impl MediaCache {
                                 SvgAsset {
                                     bytes,
                                     natural,
+                                    has_text,
                                     entries: vec![SvgEntry {
                                         texture,
                                         target: size,
+                                        font_key,
                                         uploaded_bytes,
                                         last_used: 1,
                                         last_frame: frame,
@@ -1363,13 +1382,21 @@ impl MediaCache {
             return MediaView::Pending;
         };
         let desired = fit_svg_target(asset.natural, target_px, &self.limits);
+        let (font_set, font_key) = if asset.has_text {
+            crate::font::svg_font_set_for_ctx(ctx, &asset.bytes)
+        } else {
+            (SvgFontSet::default(), 0)
+        };
 
-        // Prefer a cached raster within 25% of the new drawn size.
+        // Prefer a cached raster within 25% of the new drawn size and matching active fonts.
         let mut reusable: Option<usize> = None;
         let mut reusable_diff = f32::INFINITY;
         let mut nearest: Option<usize> = None;
         let mut nearest_diff = f32::INFINITY;
         for (index, entry) in asset.entries.iter().enumerate() {
+            if entry.font_key != font_key {
+                continue;
+            }
             let diff = (entry.target.0 as f32 - desired.0 as f32).abs()
                 + (entry.target.1 as f32 - desired.1 as f32).abs();
             if diff < nearest_diff {
@@ -1421,7 +1448,7 @@ impl MediaCache {
             return MediaView::Pending;
         };
         let bytes = Arc::clone(&asset.bytes);
-        match rasterise_svg(ctx, src, &bytes, desired, &self.limits) {
+        match rasterise_svg(ctx, src, &bytes, desired, &self.limits, &font_set, font_key) {
             Ok((texture, size)) => {
                 let uploaded_bytes = u64::from(size.0)
                     .saturating_mul(u64::from(size.1))
@@ -1435,6 +1462,7 @@ impl MediaCache {
                     asset.entries.push(SvgEntry {
                         texture,
                         target: size,
+                        font_key,
                         uploaded_bytes,
                         last_used: used,
                         last_frame: frame,
@@ -2003,13 +2031,19 @@ fn rasterise_svg(
     bytes: &[u8],
     target: (u32, u32),
     limits: &Limits,
+    fonts: &SvgFontSet,
+    font_key: u64,
 ) -> Result<(TextureHandle, (u32, u32)), coursecraft_media::MediaError> {
-    let image = decode_svg(bytes, target, limits)?;
+    let image = decode_svg_with_fonts(bytes, target, limits, fonts)?;
     let (width, height) = (image.width, image.height);
     let color =
         ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &image.pixels);
     drop(image);
-    let key = format!("{src}\u{1}svg\u{1}{width}x{height}");
+    let key = if font_key == 0 {
+        format!("{src}\u{1}svg\u{1}{width}x{height}")
+    } else {
+        format!("{src}\u{1}svg\u{1}{font_key:x}\u{1}{width}x{height}")
+    };
     let handle = ctx.load_texture(key, color, TextureOptions::LINEAR);
     Ok((handle, (width, height)))
 }
@@ -2731,5 +2765,90 @@ mod tests {
         cache.begin_frame();
         assert_eq!(cache.video.len(), 0);
         assert_eq!(cache.total_bytes(), 0);
+    }
+
+    #[test]
+    fn m100_s17c_media_cache_key_rerasterises_svg_when_course_fonts_change() {
+        const DM_SERIF: &[u8] = include_bytes!(
+            "../../../examples/healthy-habits/media/fonts/dm-serif-display-regular.ttf"
+        );
+
+        struct SvgAndFontMedia {
+            text_svg: Arc<[u8]>,
+            shape_svg: Arc<[u8]>,
+            font_bytes: Arc<[u8]>,
+        }
+        impl MediaSource for SvgAndFontMedia {
+            fn get(&self, src: &str) -> MediaFetch {
+                match src {
+                    "text.svg" => MediaFetch::Ready(Arc::clone(&self.text_svg)),
+                    "shape.svg" => MediaFetch::Ready(Arc::clone(&self.shape_svg)),
+                    "fonts/dm-serif.ttf" => MediaFetch::Ready(Arc::clone(&self.font_bytes)),
+                    _ => MediaFetch::Missing,
+                }
+            }
+        }
+
+        let media = SvgAndFontMedia {
+            text_svg: Arc::from(
+                br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="DM Serif Display" font-size="28" fill="#000">Hi</text></svg>"##.as_slice(),
+            ),
+            shape_svg: Arc::from(
+                br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect x="4" y="4" width="72" height="32" fill="#112233"/></svg>"##.as_slice(),
+            ),
+            font_bytes: Arc::from(DM_SERIF),
+        };
+
+        let ctx = Context::default();
+        let mut course = coursecraft_course::Course::from_json(include_str!(
+            "../../../examples/hello-course/course.json"
+        ))
+        .unwrap();
+        course.fonts.clear();
+        crate::font::install_course_fonts(&ctx, &course, &media);
+
+        let mut cache = MediaCache::default();
+        let v1 = cache.texture_for(&ctx, "text.svg", &media, (80, 40));
+        assert!(matches!(v1, MediaView::Ready { .. }), "text.svg: {v1:?}");
+        let v2 = cache.texture_for(&ctx, "shape.svg", &media, (80, 40));
+        assert!(matches!(v2, MediaView::Ready { .. }), "shape.svg: {v2:?}");
+
+        let text_entry_before = cache.svg.get("text.svg").unwrap().entries[0].font_key;
+        let shape_entry_before = cache.svg.get("shape.svg").unwrap().entries[0].font_key;
+        assert_ne!(text_entry_before, 0);
+        assert_eq!(shape_entry_before, 0);
+        assert_eq!(cache.svg.get("text.svg").unwrap().entries.len(), 1);
+        assert_eq!(cache.svg.get("shape.svg").unwrap().entries.len(), 1);
+
+        // Install "DM Serif Display" into course.fonts and re-render.
+        course.fonts.push(coursecraft_course::FontFace {
+            family: "DM Serif Display".to_owned(),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: None,
+            src: "fonts/dm-serif.ttf".to_owned(),
+        });
+        crate::font::install_course_fonts(&ctx, &course, &media);
+
+        assert!(matches!(
+            cache.texture_for(&ctx, "text.svg", &media, (80, 40)),
+            MediaView::Ready { .. }
+        ));
+        assert!(matches!(
+            cache.texture_for(&ctx, "shape.svg", &media, (80, 40)),
+            MediaView::Ready { .. }
+        ));
+
+        let text_entries = &cache.svg.get("text.svg").unwrap().entries;
+        assert_eq!(
+            text_entries.len(),
+            2,
+            "text SVG must re-rasterise when course fonts change"
+        );
+        assert_ne!(text_entries[1].font_key, text_entry_before);
+        assert_eq!(
+            cache.svg.get("shape.svg").unwrap().entries.len(),
+            1,
+            "shape-only SVG must NOT re-rasterise when course fonts change"
+        );
     }
 }

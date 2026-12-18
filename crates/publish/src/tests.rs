@@ -6119,3 +6119,230 @@ fn m100_s15a_publish_embeds_question_only_theme_fonts() {
         "expected Montserrat 700 embedded when heading_font_weight is None: {default_faces:?}"
     );
 }
+
+#[test]
+fn m100_s17c_publish_auto_embeds_svg_fonts_respects_licence_and_warns_missing() {
+    fn b64_encode(bytes: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+        for chunk in bytes.chunks(3) {
+            let b0 = u32::from(chunk[0]);
+            let b1 = u32::from(chunk.get(1).copied().unwrap_or(0));
+            let b2 = u32::from(chunk.get(2).copied().unwrap_or(0));
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[((n >> 6) & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[(n & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+        }
+        out
+    }
+
+    struct SvgFontProvider;
+    impl PublishFontProvider for SvgFontProvider {
+        fn lookup_font(&self, family: &str, style: FontStyle) -> PublishFontLookup {
+            if family.eq_ignore_ascii_case("EmbedBrand") {
+                PublishFontLookup::Found {
+                    style,
+                    weight: None,
+                    bytes: b"embed-brand-ttf".to_vec(),
+                    extension: "ttf",
+                }
+            } else if family.eq_ignore_ascii_case("FallbackFound") {
+                PublishFontLookup::Found {
+                    style,
+                    weight: None,
+                    bytes: b"fallback-found-ttf".to_vec(),
+                    extension: "ttf",
+                }
+            } else if family.eq_ignore_ascii_case("RestrictedBrand") {
+                PublishFontLookup::Restricted
+            } else {
+                PublishFontLookup::Missing
+            }
+        }
+    }
+
+    const DM_SERIF: &[u8] =
+        include_bytes!("../../../examples/healthy-habits/media/fonts/dm-serif-display-regular.ttf");
+    let embedded_b64 = b64_encode(DM_SERIF);
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+            <style>
+                @font-face {{ font-family: "SvgEmbedded"; src: url("data:font/ttf;base64,{embedded_b64}"); }}
+                @font-face {{ font-family: "BrokenWoff2"; src: url("data:font/woff2;base64,d09GMgAAAAA="); }}
+            </style>
+            <text x="10" y="20" font-family="EmbedBrand">One</text>
+            <text x="10" y="40" font-family="RestrictedBrand">Two</text>
+            <text x="10" y="60" font-family="SvgEmbedded">Three</text>
+            <text x="10" y="80" font-family="MissingBrand">Four</text>
+            <text x="10" y="100" font-family="MissingBeforeFallback, FallbackFound, sans-serif">Five</text>
+            <text x="10" y="120" font-family="MissingFirstOnly, MissingSecondOnly, sans-serif">Six</text>
+            <text x="10" y="140" font-family="BrokenWoff2">Seven</text>
+        </svg>"##
+    );
+
+    let mut course = minimal_course("SVG Publish Fonts");
+    let mut pic = course.scenes[0].slides[0]
+        .objects
+        .first()
+        .cloned()
+        .unwrap_or_else(|| Object {
+            former_group: None,
+            button_set: None,
+            id: "pic1".into(),
+            name: "Picture".into(),
+            kind: ObjectKind::Image {
+                zoomable: false,
+                adjust: None,
+                reflection: None,
+                soft_edge: None,
+                effect_3d: None,
+                frame: None,
+                crop: None,
+                src: "pictures/diagram.svg".into(),
+                alt: "Diagram".into(),
+                outline: None,
+                shape: None,
+                compression: None,
+            },
+            frame: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 300.0,
+                h: 200.0,
+            },
+            timing: Timing::default(),
+            states: Vec::new(),
+            initial_state: "normal".into(),
+            state_transition_ms: 0,
+            entrance: None,
+            exit: None,
+            motion_paths: Vec::new(),
+            emphasis: Vec::new(),
+            focus_order: None,
+            decorative: false,
+            description: None,
+            group: None,
+            panel: None,
+            rotation: 0.0,
+            flip_h: false,
+            flip_v: false,
+            opacity: 1.0,
+            shadow: None,
+            glow: None,
+            drag: None,
+            locked: false,
+            editor_hidden: false,
+            placeholder: None,
+        });
+    pic.id = "pic1".into();
+    pic.kind = ObjectKind::Image {
+        zoomable: false,
+        adjust: None,
+        reflection: None,
+        soft_edge: None,
+        effect_3d: None,
+        frame: None,
+        crop: None,
+        src: "pictures/diagram.svg".into(),
+        alt: "Diagram".into(),
+        outline: None,
+        shape: None,
+        compression: None,
+    };
+    course.scenes[0].slides[0].objects.push(pic);
+
+    let media = vec![(
+        "pictures/diagram.svg".to_owned(),
+        Arc::<[u8]>::from(svg.into_bytes()),
+    )];
+
+    let res = crate::auto_embed_fonts_with_media(&course, &media, Some(&SvgFontProvider));
+
+    assert!(
+        res.course
+            .fonts
+            .iter()
+            .any(|f| f.family.eq_ignore_ascii_case("EmbedBrand")),
+        "EmbedBrand must be embedded"
+    );
+    assert!(
+        res.course
+            .fonts
+            .iter()
+            .any(|f| f.family.eq_ignore_ascii_case("FallbackFound")),
+        "FallbackFound must be embedded when MissingBeforeFallback is missing"
+    );
+    assert!(
+        !res.course
+            .fonts
+            .iter()
+            .any(|f| f.family.eq_ignore_ascii_case("RestrictedBrand")),
+        "RestrictedBrand must not be embedded"
+    );
+    assert!(
+        !res.course
+            .fonts
+            .iter()
+            .any(|f| f.family.eq_ignore_ascii_case("SvgEmbedded")),
+        "SVG-embedded @font-face font must not be re-embedded"
+    );
+
+    assert!(
+        res.warnings
+            .contains(&"Learners without RestrictedBrand will see Inter.".to_owned()),
+        "warnings: {:?}",
+        res.warnings
+    );
+    assert!(
+        res.warnings
+            .contains(&"Learners without MissingBrand will see Inter.".to_owned()),
+        "warnings: {:?}",
+        res.warnings
+    );
+    assert!(
+        res.warnings
+            .contains(&"Learners without MissingFirstOnly will see Inter.".to_owned()),
+        "warnings: {:?}",
+        res.warnings
+    );
+    assert!(
+        !res.warnings
+            .contains(&"Learners without MissingSecondOnly will see Inter.".to_owned()),
+        "only the first missing name in a fallback list may warn: {:?}",
+        res.warnings
+    );
+    assert!(
+        !res.warnings
+            .contains(&"Learners without MissingBeforeFallback will see Inter.".to_owned()),
+        "must not warn when a later fallback family was found: {:?}",
+        res.warnings
+    );
+    assert!(
+        !res.warnings.iter().any(|w| w.contains("SvgEmbedded")),
+        "must not warn for SVG-embedded @font-face font: {:?}",
+        res.warnings
+    );
+    assert!(
+        res.warnings
+            .contains(&"Learners without BrokenWoff2 will see Inter.".to_owned()),
+        "unreadable WOFF2 @font-face must be reported as missing: {:?}",
+        res.warnings
+    );
+    assert!(
+        res.warnings
+            .contains(&"Font licences are your responsibility.".to_owned()),
+        "warnings: {:?}",
+        res.warnings
+    );
+}

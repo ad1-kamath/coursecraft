@@ -1538,13 +1538,24 @@ fn run_publish(
 
     let player_files = collect_player_files(&player)?;
 
+    let course_dir = course.parent().unwrap_or_else(|| Path::new("."));
+    let course_dir = if course_dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        course_dir
+    };
+    let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
+
     let (published_course, embedded_files, embedded_families, font_warnings) =
-        if needs_system_font_scan(&c) {
+        if needs_system_font_scan_with_media(&c, &svg_media) {
             let font_index =
                 coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default(
                 );
-            let auto =
-                coursecraft_publish::auto_embed_fonts(&c, Some(&CliFontProvider(&font_index)));
+            let auto = coursecraft_publish::auto_embed_fonts_with_media(
+                &c,
+                &svg_media,
+                Some(&CliFontProvider(&font_index)),
+            );
             let published = if auto.embedded_files.is_empty() {
                 c
             } else {
@@ -1562,13 +1573,6 @@ fn run_publish(
     let published_course_text = published_course
         .to_json_compact()
         .map_err(|e| e.to_string())?;
-
-    let course_dir = course.parent().unwrap_or_else(|| Path::new("."));
-    let course_dir = if course_dir.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        course_dir
-    };
 
     // `src` is relative to the project's `media/` folder (docs/spec/course-model.md);
     // `build_package_standard_with_folders` checks it is a safe relative path before asking for it.
@@ -2196,17 +2200,62 @@ fn run_player_import(course: PathBuf, file: PathBuf, out: PathBuf) -> Res<ExitCo
     Ok(ExitCode::SUCCESS)
 }
 
-/// True when `course` references at least one non-Inter font face that is not
-/// already embedded in `course.fonts`, matching [`coursecraft_publish::auto_embed_fonts`].
-pub(crate) fn needs_system_font_scan(course: &Course) -> bool {
-    coursecraft_publish::collect_used_font_faces(course)
+/// Collect publishable `.svg`/`.svgz` media bytes referenced by `course`.
+pub(crate) fn collect_svg_media(
+    course: &Course,
+    archive_media: Option<&std::collections::HashMap<String, std::sync::Arc<[u8]>>>,
+    course_dir: &Path,
+) -> Vec<(String, std::sync::Arc<[u8]>)> {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    coursecraft_course::visit_course_media(
+        course,
+        coursecraft_course::MediaScope::Publishable,
+        &mut |r| {
+            let src = r.src.trim();
+            let is_svg = src
+                .as_bytes()
+                .get(src.len().saturating_sub(4)..)
+                .is_some_and(|t| t.eq_ignore_ascii_case(b".svg"))
+                || src
+                    .as_bytes()
+                    .get(src.len().saturating_sub(5)..)
+                    .is_some_and(|t| t.eq_ignore_ascii_case(b".svgz"));
+            if !is_svg || !seen.insert(src.to_owned()) {
+                return;
+            }
+            let bytes = match archive_media {
+                Some(map) => map.get(src).or_else(|| map.get(r.src)).cloned(),
+                None => read_media_file(&course_dir.join("media"), src).map(std::sync::Arc::from),
+            };
+            if let Some(bytes) = bytes {
+                out.push((src.to_owned(), bytes));
+            }
+        },
+    );
+    out
+}
+
+/// True when `course` (or its SVG pictures in `media`) references at least one
+/// non-Inter font face that is not already embedded in `course.fonts`.
+pub(crate) fn needs_system_font_scan_with_media(
+    course: &Course,
+    media: &[(String, std::sync::Arc<[u8]>)],
+) -> bool {
+    coursecraft_publish::collect_used_font_weights_with_media(course, media)
         .into_iter()
-        .any(|(family, style)| {
-            !course
-                .fonts
-                .iter()
-                .any(|f| f.family.eq_ignore_ascii_case(&family) && f.style == style)
+        .any(|(family, weight, italic)| {
+            !course.fonts.iter().any(|f| {
+                f.family.trim().eq_ignore_ascii_case(family.trim())
+                    && f.weight_value() == weight
+                    && f.style.is_italic() == italic
+            })
         })
+}
+
+#[cfg(test)]
+pub(crate) fn needs_system_font_scan(course: &Course) -> bool {
+    needs_system_font_scan_with_media(course, &[])
 }
 
 pub(crate) struct CliFontProvider<'a>(
@@ -2638,14 +2687,25 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         };
         let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
     }
-    let font_warnings: Vec<String> = if needs_system_font_scan(&c) {
+    let course_dir = course.parent().unwrap_or_else(|| Path::new("."));
+    let course_dir = if course_dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        course_dir
+    };
+    let svg_media = collect_svg_media(&c, None, course_dir);
+    let font_warnings: Vec<String> = if needs_system_font_scan_with_media(&c, &svg_media) {
         let font_index =
             coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
-        coursecraft_publish::auto_embed_fonts(&c, Some(&CliFontProvider(&font_index)))
-            .warnings
-            .into_iter()
-            .filter(|w| !w.contains("responsibility"))
-            .collect()
+        coursecraft_publish::auto_embed_fonts_with_media(
+            &c,
+            &svg_media,
+            Some(&CliFontProvider(&font_index)),
+        )
+        .warnings
+        .into_iter()
+        .filter(|w| !w.contains("responsibility"))
+        .collect()
     } else {
         Vec::new()
     };
