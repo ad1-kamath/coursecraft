@@ -1186,6 +1186,9 @@ impl MediaDriver {
                     &vid,
                     coursecraft_playback::VideoOverlayLayout {
                         rect: None,
+                        transform: coursecraft_playback::OverlayTransform::IDENTITY,
+                        local_clip: None,
+                        opacity: 1.0,
                         visible_clip: None,
                         cutouts: &[],
                         caption_cutouts: &[],
@@ -1224,6 +1227,9 @@ impl MediaDriver {
                         &vid,
                         coursecraft_playback::VideoOverlayLayout {
                             rect: None,
+                            transform: coursecraft_playback::OverlayTransform::IDENTITY,
+                            local_clip: None,
+                            opacity: 1.0,
                             visible_clip: None,
                             cutouts: &[],
                             caption_cutouts: &[],
@@ -1252,6 +1258,9 @@ impl MediaDriver {
                 open_vid,
                 coursecraft_playback::VideoOverlayLayout {
                     rect,
+                    transform: coursecraft_playback::OverlayTransform::IDENTITY,
+                    local_clip: None,
+                    opacity: 1.0,
                     visible_clip,
                     cutouts: &self.scratch_cutouts,
                     caption_cutouts: &self.scratch_cutouts,
@@ -1271,6 +1280,9 @@ impl MediaDriver {
                 gone,
                 coursecraft_playback::VideoOverlayLayout {
                     rect: None,
+                    transform: coursecraft_playback::OverlayTransform::IDENTITY,
+                    local_clip: None,
+                    opacity: 1.0,
                     visible_clip: None,
                     cutouts: &[],
                     caption_cutouts: &[],
@@ -1280,34 +1292,38 @@ impl MediaDriver {
             );
         }
         for vid in &current {
-            let (rect, visible_clip) = transform
-                .filter(|_| !transitioning)
-                .and_then(|t| {
-                    items.iter().find_map(|item| match &item.hit {
-                        Hit::Object(id)
-                            if id == vid
-                                && matches!(
-                                    item.visual,
-                                    Visual::Video {
-                                        new_window: false,
-                                        ..
-                                    }
-                                ) =>
-                        {
-                            let rect = crate::compose::overlay_screen_rect(&t, item)?;
-                            let vis = crate::compose::overlay_visible_clip(&t, item);
-                            Some((Some(rect), Some(vis)))
-                        }
-                        _ => None,
-                    })
+            let geom_and_vis = transform.filter(|_| !transitioning).and_then(|t| {
+                items.iter().find_map(|item| match &item.hit {
+                    Hit::Object(id)
+                        if id == vid
+                            && matches!(
+                                item.visual,
+                                Visual::Video {
+                                    new_window: false,
+                                    ..
+                                }
+                            ) =>
+                    {
+                        let g = crate::compose::overlay_screen_geometry(&t, item)?;
+                        let vis = if g.transform.is_identity() {
+                            crate::compose::overlay_visible_clip(&t, item)
+                        } else {
+                            g.visible_clip
+                        };
+                        Some((g, vis))
+                    }
+                    _ => None,
                 })
-                .unwrap_or((None, None));
+            });
             let occ = view.slide_overlay_occlusion(vid);
             if occ.is_some_and(|o| o.covered_by_dialog) {
                 self.backend.layout_video_clipped(
                     vid,
                     coursecraft_playback::VideoOverlayLayout {
                         rect: None,
+                        transform: coursecraft_playback::OverlayTransform::IDENTITY,
+                        local_clip: None,
+                        opacity: 1.0,
                         visible_clip: None,
                         cutouts: &[],
                         caption_cutouts: &[],
@@ -1326,17 +1342,40 @@ impl MediaDriver {
                             .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                     );
                 }
-                let needs_still = rect.is_some_and(|r| {
+                let needs_still = geom_and_vis.is_some_and(|(g, vis)| {
                     coursecraft_playback::overlay_clip::rects_intersect_any(
-                        r,
-                        visible_clip,
+                        g.screen_bounds(),
+                        Some(vis),
                         &self.scratch_cutouts,
                     )
                 });
+                let (rect, tx, local_clip, opacity, visible_clip) = match geom_and_vis {
+                    Some((g, vis)) => (
+                        Some(g.rect),
+                        g.transform,
+                        if g.transform.is_identity() {
+                            None
+                        } else {
+                            g.local_clip
+                        },
+                        g.opacity,
+                        Some(vis),
+                    ),
+                    None => (
+                        None,
+                        coursecraft_playback::OverlayTransform::IDENTITY,
+                        None,
+                        1.0,
+                        None,
+                    ),
+                };
                 self.backend.layout_video_clipped(
                     vid,
                     coursecraft_playback::VideoOverlayLayout {
                         rect,
+                        transform: tx,
+                        local_clip,
+                        opacity,
                         visible_clip,
                         cutouts: &self.scratch_cutouts,
                         caption_cutouts: chrome_cutouts,

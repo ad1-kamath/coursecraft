@@ -12,6 +12,12 @@ use std::fmt::Write as _;
 pub struct VideoOverlayLayout<'a> {
     /// Video element bounds in CSS pixels `[x, y, w, h]`, or `None` when hidden.
     pub rect: Option<[f32; 4]>,
+    /// 2D affine transform applied around `rect`'s centre.
+    pub transform: OverlayTransform,
+    /// Optional local-space wipe reveal `[min_x, min_y, max_x, max_y]` in `[0, 1]`.
+    pub local_clip: Option<[f32; 4]>,
+    /// Effective opacity in `[0.0, 1.0]`.
+    pub opacity: f32,
     /// Optional visible crop bounds in CSS pixels `[x, y, w, h]` (e.g. slide bounds).
     pub visible_clip: Option<[f32; 4]>,
     /// Chrome cutout rectangles in CSS pixels `[x, y, w, h]` to punch out of the video.
@@ -22,6 +28,195 @@ pub struct VideoOverlayLayout<'a> {
     pub needs_still: bool,
     /// Whether the video is covered by a dialog layer (including feedback cards).
     pub covered_by_dialog: bool,
+}
+
+/// 2D linear transform `[a, b, c, d]` in CSS column-major order around an element's centre:
+/// `(x', y') = (a * x + c * y, b * x + d * y)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OverlayTransform {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+}
+
+impl Default for OverlayTransform {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+impl OverlayTransform {
+    /// Identity 2×2 matrix.
+    pub const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+    };
+
+    /// Constructs a transform from CSS column-major components `[a, b, c, d]`.
+    #[must_use]
+    pub const fn from_matrix(a: f32, b: f32, c: f32, d: f32) -> Self {
+        Self { a, b, c, d }
+    }
+
+    /// Constructs `F * R(rot_deg) * S(sx, sy)` matching `MeshPost::apply`.
+    #[must_use]
+    pub fn from_scale_rot_flip(sx: f32, sy: f32, rot_deg: f32, flip_h: bool, flip_v: bool) -> Self {
+        let sx = if sx.is_finite() { sx } else { 1.0 };
+        let sy = if sy.is_finite() { sy } else { 1.0 };
+        let rad = if rot_deg.is_finite() {
+            rot_deg.to_radians()
+        } else {
+            0.0
+        };
+        let (sin, cos) = rad.sin_cos();
+        let fx = if flip_h { -1.0 } else { 1.0 };
+        let fy = if flip_v { -1.0 } else { 1.0 };
+        Self {
+            a: fx * sx * cos,
+            b: fy * sx * sin,
+            c: -fx * sy * sin,
+            d: fy * sy * cos,
+        }
+    }
+
+    /// Composes `outer * self` in CSS column-major order.
+    #[must_use]
+    pub fn then(self, outer: Self) -> Self {
+        Self {
+            a: outer.a * self.a + outer.c * self.b,
+            b: outer.b * self.a + outer.d * self.b,
+            c: outer.a * self.c + outer.c * self.d,
+            d: outer.b * self.c + outer.d * self.d,
+        }
+    }
+
+    /// Returns `true` when all four matrix entries are finite.
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.a.is_finite() && self.b.is_finite() && self.c.is_finite() && self.d.is_finite()
+    }
+
+    /// Determinant `a * d - b * c`.
+    #[must_use]
+    pub fn determinant(self) -> f32 {
+        self.a * self.d - self.b * self.c
+    }
+
+    /// Returns `true` when non-finite or nearly singular (`|det| < 1e-6`).
+    #[must_use]
+    pub fn is_degenerate(self) -> bool {
+        !self.is_finite() || self.determinant().abs() < 1e-6
+    }
+
+    /// Returns `true` when the matrix is within `1e-5` of [`Self::IDENTITY`].
+    #[must_use]
+    pub fn is_identity(self) -> bool {
+        (self.a - 1.0).abs() < 1e-5
+            && self.b.abs() < 1e-5
+            && self.c.abs() < 1e-5
+            && (self.d - 1.0).abs() < 1e-5
+    }
+
+    /// Returns the CSS `matrix(a, b, c, d, 0, 0)` value, or `None` for identity/non-finite.
+    #[must_use]
+    pub fn css_transform(self) -> Option<String> {
+        if !self.is_finite() || self.is_identity() {
+            return None;
+        }
+        let norm = |v: f32| if v == 0.0 { 0.0 } else { v };
+        Some(format!(
+            "matrix({:.6}, {:.6}, {:.6}, {:.6}, 0, 0)",
+            norm(self.a),
+            norm(self.b),
+            norm(self.c),
+            norm(self.d)
+        ))
+    }
+
+    /// Maps a point in element-local coordinates (`[0, w] × [0, h]`) to screen coordinates.
+    #[must_use]
+    pub fn map_point(self, rect: [f32; 4], local: (f32, f32)) -> (f32, f32) {
+        let hw = rect[2] * 0.5;
+        let hh = rect[3] * 0.5;
+        let cx = rect[0] + hw;
+        let cy = rect[1] + hh;
+        let qx = local.0 - hw;
+        let qy = local.1 - hh;
+        (
+            cx + self.a * qx + self.c * qy,
+            cy + self.b * qx + self.d * qy,
+        )
+    }
+
+    /// Inverse-maps a screen-space point into element-local coordinates (`[0, w] × [0, h]`).
+    #[must_use]
+    pub fn inv_map_point(self, rect: [f32; 4], screen: (f32, f32)) -> Option<(f32, f32)> {
+        let det = self.determinant();
+        if !self.is_finite()
+            || !det.is_finite()
+            || det.abs() < 1e-6
+            || !rect.iter().all(|v| v.is_finite())
+            || !screen.0.is_finite()
+            || !screen.1.is_finite()
+        {
+            return None;
+        }
+        let hw = rect[2] * 0.5;
+        let hh = rect[3] * 0.5;
+        let cx = rect[0] + hw;
+        let cy = rect[1] + hh;
+        let dx = screen.0 - cx;
+        let dy = screen.1 - cy;
+        let qx = (self.d * dx - self.c * dy) / det;
+        let qy = (-self.b * dx + self.a * dy) / det;
+        let lx = hw + qx;
+        let ly = hh + qy;
+        if lx.is_finite() && ly.is_finite() {
+            Some((lx, ly))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the axis-aligned screen bounding box `[x, y, w, h]` of `rect` under this transform.
+    #[must_use]
+    pub fn screen_bounds(self, rect: [f32; 4]) -> [f32; 4] {
+        if !rect.iter().all(|v| v.is_finite())
+            || rect[2] <= 0.0
+            || rect[3] <= 0.0
+            || !self.is_finite()
+        {
+            return [0.0, 0.0, 0.0, 0.0];
+        }
+        if self.is_identity() {
+            return rect;
+        }
+        let w = rect[2];
+        let h = rect[3];
+        let corners = [
+            self.map_point(rect, (0.0, 0.0)),
+            self.map_point(rect, (w, 0.0)),
+            self.map_point(rect, (w, h)),
+            self.map_point(rect, (0.0, h)),
+        ];
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for (px, py) in corners {
+            if !px.is_finite() || !py.is_finite() {
+                return [0.0, 0.0, 0.0, 0.0];
+            }
+            min_x = min_x.min(px);
+            min_y = min_y.min(py);
+            max_x = max_x.max(px);
+            max_y = max_y.max(py);
+        }
+        [min_x, min_y, max_x - min_x, max_y - min_y]
+    }
 }
 
 /// Maximum still capture dimension (px) when paused or one-shot.
@@ -163,11 +358,14 @@ pub enum OverlayClip {
     Hidden,
 }
 
-/// Quantized cache key (0.1 px units) to skip redundant DOM style writes.
+/// Quantized cache key (0.1 px units, `1e-4` matrix/clip units) to skip redundant DOM style writes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OverlayClipKey {
     valid: bool,
     elem: [i32; 4],
+    transform: [i32; 4],
+    local_clip: Option<[i32; 4]>,
+    opacity: u8,
     visible_clip: Option<[i32; 4]>,
     cutouts: Vec<[i32; 4]>,
     supports_clip_path: bool,
@@ -183,6 +381,30 @@ impl OverlayClipKey {
         cutouts: &[[f32; 4]],
         supports_clip_path: bool,
     ) -> bool {
+        self.matches_transformed_inputs(
+            elem,
+            OverlayTransform::IDENTITY,
+            None,
+            1.0,
+            visible_clip,
+            cutouts,
+            supports_clip_path,
+        )
+    }
+
+    /// Returns `true` when the quantized transformed inputs match this cached key without allocating.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn matches_transformed_inputs(
+        &self,
+        elem: [f32; 4],
+        transform: OverlayTransform,
+        local_clip: Option<[f32; 4]>,
+        opacity: f32,
+        visible_clip: Option<[f32; 4]>,
+        cutouts: &[[f32; 4]],
+        supports_clip_path: bool,
+    ) -> bool {
         if !self.valid || self.supports_clip_path != supports_clip_path {
             return false;
         }
@@ -190,6 +412,30 @@ impl OverlayClipKey {
             return false;
         };
         if self.elem != q_elem {
+            return false;
+        }
+        let Some(q_tx) = quantize_transform(transform) else {
+            return false;
+        };
+        if self.transform != q_tx {
+            return false;
+        }
+        let q_local = match local_clip {
+            Some(r) => {
+                let Some(q) = quantize_unit_rect(r) else {
+                    return false;
+                };
+                Some(q)
+            }
+            None => None,
+        };
+        if self.local_clip != q_local {
+            return false;
+        }
+        let Some(q_op) = quantize_opacity(opacity) else {
+            return false;
+        };
+        if self.opacity != q_op {
             return false;
         }
         let q_vis = match visible_clip {
@@ -204,9 +450,10 @@ impl OverlayClipKey {
         if self.visible_clip != q_vis {
             return false;
         }
+        let screen_bounds = transform.screen_bounds(elem);
         let mut idx = 0usize;
         for &c in cutouts {
-            let Some(clipped) = clip_to_elem_local(elem, c) else {
+            let Some(clipped) = clip_to_elem_local(screen_bounds, c) else {
                 continue;
             };
             let Some(q_c) = quantize_rect(clipped) else {
@@ -228,24 +475,62 @@ impl OverlayClipKey {
         cutouts: &[[f32; 4]],
         supports_clip_path: bool,
     ) {
+        self.update_from_transformed_inputs(
+            elem,
+            OverlayTransform::IDENTITY,
+            None,
+            1.0,
+            visible_clip,
+            cutouts,
+            supports_clip_path,
+        );
+    }
+
+    /// Updates this key in-place from the given transformed inputs, reusing its internal buffer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_from_transformed_inputs(
+        &mut self,
+        elem: [f32; 4],
+        transform: OverlayTransform,
+        local_clip: Option<[f32; 4]>,
+        opacity: f32,
+        visible_clip: Option<[f32; 4]>,
+        cutouts: &[[f32; 4]],
+        supports_clip_path: bool,
+    ) {
         self.supports_clip_path = supports_clip_path;
         let q_elem = quantize_rect(elem);
+        let q_tx = quantize_transform(transform);
+        let q_local = match local_clip {
+            Some(r) => quantize_unit_rect(r).map(Some),
+            None => Some(None),
+        };
+        let q_op = quantize_opacity(opacity);
         let q_vis = match visible_clip {
             Some(r) => quantize_rect(r).map(Some),
             None => Some(None),
         };
         self.cutouts.clear();
-        let (Some(q_elem), Some(q_vis)) = (q_elem, q_vis) else {
+        let (Some(q_elem), Some(q_tx), Some(q_local), Some(q_op), Some(q_vis)) =
+            (q_elem, q_tx, q_local, q_op, q_vis)
+        else {
             self.valid = false;
             self.elem = [0, 0, 0, 0];
+            self.transform = [0, 0, 0, 0];
+            self.local_clip = None;
+            self.opacity = 255;
             self.visible_clip = None;
             return;
         };
         self.valid = true;
         self.elem = q_elem;
+        self.transform = q_tx;
+        self.local_clip = q_local;
+        self.opacity = q_op;
         self.visible_clip = q_vis;
+        let screen_bounds = transform.screen_bounds(elem);
         for &c in cutouts {
-            if let Some(clipped) = clip_to_elem_local(elem, c)
+            if let Some(clipped) = clip_to_elem_local(screen_bounds, c)
                 && let Some(q_c) = quantize_rect(clipped)
             {
                 self.cutouts.push(q_c);
@@ -324,11 +609,41 @@ impl CachedOverlayClip {
         cutouts: &[[f32; 4]],
         supports_clip_path: bool,
     ) -> CachedClipAction {
-        if self
-            .key
-            .as_ref()
-            .is_some_and(|k| k.matches_inputs(elem, visible_clip, cutouts, supports_clip_path))
-        {
+        self.evaluate_transformed(
+            elem,
+            OverlayTransform::IDENTITY,
+            None,
+            1.0,
+            visible_clip,
+            cutouts,
+            supports_clip_path,
+        )
+    }
+
+    /// Evaluates a transformed element's clip against the cached key and updates state.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn evaluate_transformed(
+        &mut self,
+        elem: [f32; 4],
+        transform: OverlayTransform,
+        local_clip: Option<[f32; 4]>,
+        opacity: f32,
+        visible_clip: Option<[f32; 4]>,
+        cutouts: &[[f32; 4]],
+        supports_clip_path: bool,
+    ) -> CachedClipAction {
+        if self.key.as_ref().is_some_and(|k| {
+            k.matches_transformed_inputs(
+                elem,
+                transform,
+                local_clip,
+                opacity,
+                visible_clip,
+                cutouts,
+                supports_clip_path,
+            )
+        }) {
             return if self.hidden {
                 CachedClipAction::UnchangedHidden
             } else {
@@ -336,8 +651,27 @@ impl CachedOverlayClip {
             };
         }
         let key = self.key.get_or_insert_with(OverlayClipKey::default);
-        key.update_from_inputs(elem, visible_clip, cutouts, supports_clip_path);
-        let clip = compute_overlay_clip(elem, visible_clip, cutouts, supports_clip_path);
+        key.update_from_transformed_inputs(
+            elem,
+            transform,
+            local_clip,
+            opacity,
+            visible_clip,
+            cutouts,
+            supports_clip_path,
+        );
+        let clip = if !opacity.is_finite() || opacity <= 0.0 {
+            OverlayClip::Hidden
+        } else {
+            compute_overlay_clip_transformed(
+                elem,
+                transform,
+                local_clip,
+                visible_clip,
+                cutouts,
+                supports_clip_path,
+            )
+        };
         self.hidden = matches!(clip, OverlayClip::Hidden);
         self.has_clip_path = matches!(clip, OverlayClip::Cutout(_));
         CachedClipAction::Apply(clip)
@@ -350,6 +684,41 @@ fn quantize_coord(v: f32) -> Option<i32> {
     }
     let scaled = (v * 10.0).round().clamp(-1_000_000_000.0, 1_000_000_000.0);
     Some(scaled as i32)
+}
+
+fn quantize_unit(v: f32) -> Option<i32> {
+    if !v.is_finite() {
+        return None;
+    }
+    let scaled = (v * 10_000.0)
+        .round()
+        .clamp(-1_000_000_000.0, 1_000_000_000.0);
+    Some(scaled as i32)
+}
+
+fn quantize_transform(t: OverlayTransform) -> Option<[i32; 4]> {
+    Some([
+        quantize_unit(t.a)?,
+        quantize_unit(t.b)?,
+        quantize_unit(t.c)?,
+        quantize_unit(t.d)?,
+    ])
+}
+
+fn quantize_unit_rect(r: [f32; 4]) -> Option<[i32; 4]> {
+    Some([
+        quantize_unit(r[0])?,
+        quantize_unit(r[1])?,
+        quantize_unit(r[2])?,
+        quantize_unit(r[3])?,
+    ])
+}
+
+fn quantize_opacity(opacity: f32) -> Option<u8> {
+    if !opacity.is_finite() {
+        return None;
+    }
+    Some((opacity.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
 fn quantize_rect(r: [f32; 4]) -> Option<[i32; 4]> {
@@ -462,6 +831,248 @@ pub fn compute_overlay_clip(
     }
     path.push_str("\")");
     OverlayClip::Cutout(path)
+}
+
+/// Computes the CSS `OverlayClip` for an element at `elem` (`[x, y, w, h]`)
+/// with an affine `transform` around its centre and optional `local_clip`
+/// wipe fractions (`[min_x, min_y, max_x, max_y]`).
+///
+/// Screen-space `cutouts` and `visible_clip` are inverse-mapped into the
+/// element's local (pre-transform) space after decomposing overlapping
+/// screen-space cutouts into disjoint rectangles so `evenodd` fill never
+/// produces parity-3 overlaps.
+#[must_use]
+pub fn compute_overlay_clip_transformed(
+    elem: [f32; 4],
+    transform: OverlayTransform,
+    local_clip: Option<[f32; 4]>,
+    visible_clip: Option<[f32; 4]>,
+    cutouts: &[[f32; 4]],
+    supports_clip_path: bool,
+) -> OverlayClip {
+    let [_, _, ew, eh] = elem;
+    if !elem.iter().all(|v| v.is_finite()) || ew < 0.25 || eh < 0.25 || transform.is_degenerate() {
+        return OverlayClip::Hidden;
+    }
+    if transform.is_identity() && local_clip.is_none() {
+        return compute_overlay_clip(elem, visible_clip, cutouts, supports_clip_path);
+    }
+
+    let mut v_poly: Vec<(f32, f32)> = match local_clip {
+        Some([lx0, ly0, lx1, ly1]) => {
+            if !lx0.is_finite() || !ly0.is_finite() || !lx1.is_finite() || !ly1.is_finite() {
+                return OverlayClip::Hidden;
+            }
+            let x0 = lx0.clamp(0.0, 1.0) * ew;
+            let y0 = ly0.clamp(0.0, 1.0) * eh;
+            let x1 = lx1.clamp(0.0, 1.0) * ew;
+            let y1 = ly1.clamp(0.0, 1.0) * eh;
+            if x1 - x0 < 0.25 || y1 - y0 < 0.25 {
+                return OverlayClip::Hidden;
+            }
+            vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        }
+        None => vec![(0.0, 0.0), (ew, 0.0), (ew, eh), (0.0, eh)],
+    };
+
+    if let Some([vx, vy, vw, vh]) = visible_clip {
+        if !vx.is_finite()
+            || !vy.is_finite()
+            || !vw.is_finite()
+            || !vh.is_finite()
+            || vw <= 0.0
+            || vh <= 0.0
+        {
+            return OverlayClip::Hidden;
+        }
+        let Some(vis_quad) = inv_map_rect_corners(transform, elem, [vx, vy, vx + vw, vy + vh])
+        else {
+            return OverlayClip::Hidden;
+        };
+        v_poly = clip_convex_poly(&v_poly, &vis_quad);
+        if v_poly.len() < 3 || poly_area(&v_poly) < 0.25 {
+            return OverlayClip::Hidden;
+        }
+    }
+
+    let v_area = poly_area(&v_poly);
+    let sb = transform.screen_bounds(elem);
+    let [sbx, sby, sbw, sbh] = sb;
+    let mut screen_cutouts: Vec<[f32; 4]> = Vec::new();
+    if sbw >= 0.25 && sbh >= 0.25 {
+        for &[kx, ky, kw, kh] in cutouts {
+            if !kx.is_finite()
+                || !ky.is_finite()
+                || !kw.is_finite()
+                || !kh.is_finite()
+                || kw <= 0.0
+                || kh <= 0.0
+            {
+                continue;
+            }
+            let x0 = kx.max(sbx);
+            let y0 = ky.max(sby);
+            let x1 = (kx + kw).min(sbx + sbw);
+            let y1 = (ky + kh).min(sby + sbh);
+            if x1 - x0 >= 0.25 && y1 - y0 >= 0.25 {
+                screen_cutouts.push([x0, y0, x1, y1]);
+            }
+        }
+    }
+
+    let disjoint_screen = disjoint_rect_union(&screen_cutouts);
+    let mut holes: Vec<Vec<(f32, f32)>> = Vec::with_capacity(disjoint_screen.len());
+    let mut covered_area = 0.0_f64;
+    for r in disjoint_screen {
+        let Some(quad) = inv_map_rect_corners(transform, elem, r) else {
+            continue;
+        };
+        let hole = clip_convex_poly(&v_poly, &quad);
+        if hole.len() >= 3 {
+            let area = poly_area(&hole);
+            if area >= 0.25 {
+                covered_area += area;
+                holes.push(hole);
+            }
+        }
+    }
+
+    let full_area = f64::from(ew) * f64::from(eh);
+    if holes.is_empty() && v_area >= full_area - 0.5 {
+        return OverlayClip::Full;
+    }
+    if !supports_clip_path {
+        return OverlayClip::Hidden;
+    }
+    if covered_area >= v_area - 0.5 {
+        return OverlayClip::Hidden;
+    }
+
+    let mut path = String::with_capacity(64 + (1 + holes.len()) * 48);
+    path.push_str("path(evenodd, \"");
+    append_poly_path(&mut path, &v_poly);
+    for hole in &holes {
+        path.push(' ');
+        append_poly_path(&mut path, hole);
+    }
+    path.push_str("\")");
+    OverlayClip::Cutout(path)
+}
+
+fn inv_map_rect_corners(
+    transform: OverlayTransform,
+    elem: [f32; 4],
+    r: [f32; 4],
+) -> Option<[(f32, f32); 4]> {
+    Some([
+        transform.inv_map_point(elem, (r[0], r[1]))?,
+        transform.inv_map_point(elem, (r[2], r[1]))?,
+        transform.inv_map_point(elem, (r[2], r[3]))?,
+        transform.inv_map_point(elem, (r[0], r[3]))?,
+    ])
+}
+
+fn signed_poly_area(poly: &[(f32, f32)]) -> f64 {
+    if poly.len() < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0_f64;
+    for i in 0..poly.len() {
+        let (x0, y0) = poly[i];
+        let (x1, y1) = poly[(i + 1) % poly.len()];
+        sum += f64::from(x0) * f64::from(y1) - f64::from(x1) * f64::from(y0);
+    }
+    0.5 * sum
+}
+
+fn poly_area(poly: &[(f32, f32)]) -> f64 {
+    signed_poly_area(poly).abs()
+}
+
+/// Clips convex `subject` polygon against convex `clip_poly` (winding-independent).
+fn clip_convex_poly(subject: &[(f32, f32)], clip_poly: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    if subject.len() < 3 || clip_poly.len() < 3 {
+        return Vec::new();
+    }
+    let area = signed_poly_area(clip_poly);
+    if !area.is_finite() || area.abs() < 1e-6 {
+        return Vec::new();
+    }
+    let sign = if area >= 0.0 { 1.0_f64 } else { -1.0_f64 };
+    let mut output = subject.to_vec();
+    for i in 0..clip_poly.len() {
+        if output.len() < 3 {
+            return Vec::new();
+        }
+        let a = clip_poly[i];
+        let b = clip_poly[(i + 1) % clip_poly.len()];
+        let input = std::mem::take(&mut output);
+        let edge_dx = f64::from(b.0) - f64::from(a.0);
+        let edge_dy = f64::from(b.1) - f64::from(a.1);
+        let dist = |p: (f32, f32)| -> f64 {
+            sign * (edge_dx * (f64::from(p.1) - f64::from(a.1))
+                - edge_dy * (f64::from(p.0) - f64::from(a.0)))
+        };
+        let intersect = |s: (f32, f32), e: (f32, f32), ds: f64, de: f64| -> (f32, f32) {
+            let denom = ds - de;
+            if denom.abs() < 1e-12 {
+                return s;
+            }
+            let t = (ds / denom).clamp(0.0, 1.0);
+            let x = f64::from(s.0) + t * (f64::from(e.0) - f64::from(s.0));
+            let y = f64::from(s.1) + t * (f64::from(e.1) - f64::from(s.1));
+            (x as f32, y as f32)
+        };
+
+        let mut s = input[input.len() - 1];
+        let mut ds = dist(s);
+        for &e in &input {
+            let de = dist(e);
+            if de >= 0.0 {
+                if ds < 0.0 {
+                    output.push(intersect(s, e, ds, de));
+                }
+                output.push(e);
+            } else if ds >= 0.0 {
+                output.push(intersect(s, e, ds, de));
+            }
+            s = e;
+            ds = de;
+        }
+    }
+    dedup_poly(&mut output);
+    if output.len() < 3 { Vec::new() } else { output }
+}
+
+fn dedup_poly(poly: &mut Vec<(f32, f32)>) {
+    let mut cleaned: Vec<(f32, f32)> = Vec::with_capacity(poly.len());
+    for &p in poly.iter() {
+        if cleaned
+            .last()
+            .is_none_or(|&prev| (p.0 - prev.0).abs() > 1e-4 || (p.1 - prev.1).abs() > 1e-4)
+        {
+            cleaned.push(p);
+        }
+    }
+    if cleaned.len() >= 2
+        && let (Some(&first), Some(&last)) = (cleaned.first(), cleaned.last())
+        && (first.0 - last.0).abs() <= 1e-4
+        && (first.1 - last.1).abs() <= 1e-4
+    {
+        cleaned.pop();
+    }
+    *poly = cleaned;
+}
+
+fn append_poly_path(path: &mut String, poly: &[(f32, f32)]) {
+    let Some(&(x0, y0)) = poly.first() else {
+        return;
+    };
+    let _ = write!(path, "M{x0:.1} {y0:.1}");
+    for &(x, y) in &poly[1..] {
+        let _ = write!(path, " L{x:.1} {y:.1}");
+    }
+    path.push_str(" Z");
 }
 
 fn bounding_union(rects: &[[f32; 4]]) -> Vec<[f32; 4]> {
@@ -615,6 +1226,41 @@ fn check_css_supports() -> bool {
         .ok()
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
+}
+
+/// Applies `rect`, `transform`, `opacity`, and `clip` to a DOM element's inline `CSSStyleDeclaration`.
+#[cfg(target_arch = "wasm32")]
+pub fn apply_element_overlay_style(
+    style: &web_sys::CssStyleDeclaration,
+    rect: [f32; 4],
+    transform: OverlayTransform,
+    opacity: f32,
+    clip: &OverlayClip,
+) {
+    apply_element_overlay_clip(style, rect, clip);
+    if matches!(clip, OverlayClip::Hidden) {
+        let _ = style.remove_property("transform");
+        let _ = style.remove_property("transform-origin");
+        let _ = style.remove_property("opacity");
+        return;
+    }
+    if let Some(css) = transform.css_transform() {
+        let _ = style.set_property("transform", &css);
+        let _ = style.set_property("transform-origin", "center center");
+    } else {
+        let _ = style.remove_property("transform");
+        let _ = style.remove_property("transform-origin");
+    }
+    let op = if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    if op < 0.999 {
+        let _ = style.set_property("opacity", &format!("{op:.3}"));
+    } else {
+        let _ = style.remove_property("opacity");
+    }
 }
 
 /// Applies `rect` and `clip` to a DOM element's inline `CSSStyleDeclaration`.
@@ -1044,5 +1690,219 @@ mod tests {
         // Fast capture resets streak while keeping slow active until uncovered.
         record_still_capture_duration(2.0, &mut streak, &mut slow);
         assert_eq!((streak, slow), (0, true));
+    }
+
+    fn parse_poly_evenodd(css: &str) -> Vec<Vec<(f32, f32)>> {
+        let inner = css
+            .strip_prefix("path(evenodd, \"")
+            .and_then(|s| s.strip_suffix("\")"))
+            .expect("valid path(evenodd, ...)");
+        inner
+            .split('Z')
+            .filter_map(|seg| {
+                let seg = seg.trim();
+                if seg.is_empty() {
+                    return None;
+                }
+                let mut pts = Vec::new();
+                for token in seg
+                    .split(['M', 'L'])
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                {
+                    let mut parts = token.split_whitespace();
+                    let x: f32 = parts.next().expect("x").parse().expect("parse x");
+                    let y: f32 = parts.next().expect("y").parse().expect("parse y");
+                    pts.push((x, y));
+                }
+                Some(pts)
+            })
+            .collect()
+    }
+
+    fn point_in_poly(pt: (f32, f32), poly: &[(f32, f32)]) -> bool {
+        let mut inside = false;
+        let mut j = poly.len() - 1;
+        for i in 0..poly.len() {
+            let (xi, yi) = poly[i];
+            let (xj, yj) = poly[j];
+            let intersects =
+                ((yi > pt.1) != (yj > pt.1)) && (pt.0 < (xj - xi) * (pt.1 - yi) / (yj - yi) + xi);
+            if intersects {
+                inside = !inside;
+            }
+            j = i;
+        }
+        inside
+    }
+
+    #[test]
+    fn m100_s17b_css_transform_identity_returns_none_and_rotations_flips_match_mesh_post() {
+        assert_eq!(OverlayTransform::IDENTITY.css_transform(), None);
+        assert_eq!(
+            OverlayTransform::from_scale_rot_flip(1.0, 1.0, 0.0, false, false).css_transform(),
+            None
+        );
+
+        let rect = [100.0, 50.0, 200.0, 100.0];
+        let approx_pt = |a: (f32, f32), b: (f32, f32)| {
+            assert!(
+                (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3,
+                "point mismatch: {a:?} vs {b:?}"
+            );
+        };
+
+        // 30° clockwise around centre (200, 100)
+        let rot30 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 30.0, false, false);
+        assert!(rot30.css_transform().is_some());
+        let (sin30, cos30) = 30.0_f32.to_radians().sin_cos();
+        approx_pt(
+            rot30.map_point(rect, (200.0, 50.0)),
+            (200.0 + 100.0 * cos30, 100.0 + 100.0 * sin30),
+        );
+
+        // 90° and 180°
+        let rot90 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 90.0, false, false);
+        approx_pt(rot90.map_point(rect, (200.0, 50.0)), (200.0, 200.0));
+        let rot180 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 180.0, false, false);
+        approx_pt(rot180.map_point(rect, (200.0, 50.0)), (100.0, 100.0));
+
+        // Flips
+        let fh = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 0.0, true, false);
+        approx_pt(fh.map_point(rect, (200.0, 0.0)), (100.0, 50.0));
+        let fv = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 0.0, false, true);
+        approx_pt(fv.map_point(rect, (0.0, 100.0)), (100.0, 50.0));
+        let fhv = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 0.0, true, true);
+        approx_pt(fhv.map_point(rect, (200.0, 100.0)), (100.0, 50.0));
+
+        // Rotate-then-flip order matches MeshPost::apply: (100, 0) rotated 30° CW -> flipped H
+        let rot_flip = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 30.0, true, false);
+        approx_pt(
+            rot_flip.map_point(rect, (200.0, 50.0)),
+            (200.0 - 100.0 * cos30, 100.0 + 100.0 * sin30),
+        );
+
+        // Non-uniform scale
+        let scaled = OverlayTransform::from_scale_rot_flip(0.5, 2.0, 0.0, false, false);
+        approx_pt(scaled.map_point(rect, (200.0, 100.0)), (250.0, 200.0));
+
+        // Singular / NaN inputs return Hidden and never panic
+        let singular = OverlayTransform::from_scale_rot_flip(0.0, 1.0, 45.0, false, false);
+        assert_eq!(
+            compute_overlay_clip_transformed(rect, singular, None, None, &[], true),
+            OverlayClip::Hidden
+        );
+        let nan_tx = OverlayTransform::from_matrix(f32::NAN, 0.0, 0.0, 1.0);
+        assert_eq!(nan_tx.css_transform(), None);
+        assert_eq!(
+            compute_overlay_clip_transformed(rect, nan_tx, None, None, &[], true),
+            OverlayClip::Hidden
+        );
+    }
+
+    #[test]
+    fn m100_s17b_rotated_space_cutouts_single_overlapping_and_slide_edge() {
+        let elem = [100.0, 100.0, 200.0, 100.0];
+
+        // 1. 45° rotated element with a single screen-space cutout
+        let rot45 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 45.0, false, false);
+        let cutout = [180.0, 130.0, 60.0, 40.0];
+        let single = compute_overlay_clip_transformed(elem, rot45, None, None, &[cutout], true);
+        let OverlayClip::Cutout(css) = single else {
+            panic!("expected Cutout, got {single:?}");
+        };
+        let polys = parse_poly_evenodd(&css);
+        assert_eq!(polys.len(), 2, "outer box + 1 hole");
+        assert!(point_in_poly((100.0, 50.0), &polys[1]), "centre in hole");
+
+        // 2. Two overlapping screen-space cutouts over a 30° rotated element:
+        //    every point inside either cutout must lie inside an EVEN number of polygons (never 3).
+        let rot30 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 30.0, false, false);
+        let c1 = [150.0, 120.0, 80.0, 50.0];
+        let c2 = [190.0, 135.0, 80.0, 50.0];
+        let overlap = compute_overlay_clip_transformed(elem, rot30, None, None, &[c1, c2], true);
+        let OverlayClip::Cutout(overlap_css) = overlap else {
+            panic!("expected Cutout for overlap, got {overlap:?}");
+        };
+        let overlap_polys = parse_poly_evenodd(&overlap_css);
+        assert!(overlap_polys.len() >= 2);
+        for gx in 1..40 {
+            for gy in 1..20 {
+                let lx = gx as f32 * 5.0;
+                let ly = gy as f32 * 5.0;
+                let (sx, sy) = rot30.map_point(elem, (lx, ly));
+                let in_c1 = sx >= c1[0] + 0.5
+                    && sx <= c1[0] + c1[2] - 0.5
+                    && sy >= c1[1] + 0.5
+                    && sy <= c1[1] + c1[3] - 0.5;
+                let in_c2 = sx >= c2[0] + 0.5
+                    && sx <= c2[0] + c2[2] - 0.5
+                    && sy >= c2[1] + 0.5
+                    && sy <= c2[1] + c2[3] - 0.5;
+                if in_c1 || in_c2 {
+                    let count = overlap_polys
+                        .iter()
+                        .filter(|p| point_in_poly((lx, ly), p))
+                        .count();
+                    assert_eq!(
+                        count % 2,
+                        0,
+                        "cutout point ({lx}, {ly}) -> screen ({sx}, {sy}) must have even parity, got {count}"
+                    );
+                }
+            }
+        }
+
+        // 3. Overhanging visible_clip (letterboxed slide edge), full cover, and no clip-path support
+        let edge_clipped = compute_overlay_clip_transformed(
+            elem,
+            rot45,
+            None,
+            Some([100.0, 100.0, 100.0, 100.0]),
+            &[],
+            true,
+        );
+        assert!(matches!(edge_clipped, OverlayClip::Cutout(_)));
+        assert_eq!(
+            compute_overlay_clip_transformed(
+                elem,
+                rot45,
+                None,
+                Some([100.0, 100.0, 100.0, 100.0]),
+                &[],
+                false,
+            ),
+            OverlayClip::Hidden
+        );
+        assert_eq!(
+            compute_overlay_clip_transformed(
+                elem,
+                rot45,
+                None,
+                None,
+                &[[0.0, 0.0, 500.0, 500.0]],
+                true,
+            ),
+            OverlayClip::Hidden
+        );
+        assert_eq!(
+            compute_overlay_clip_transformed(elem, rot45, None, None, &[cutout], false),
+            OverlayClip::Hidden
+        );
+
+        // 4. Flipped element (det < 0) still maps cutouts accurately (winding-independent S-H)
+        let flipped = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 25.0, true, false);
+        assert!(flipped.determinant() < 0.0);
+        let flipped_clip =
+            compute_overlay_clip_transformed(elem, flipped, None, None, &[cutout], true);
+        let OverlayClip::Cutout(flipped_css) = flipped_clip else {
+            panic!("expected Cutout for flipped element, got {flipped_clip:?}");
+        };
+        let flipped_polys = parse_poly_evenodd(&flipped_css);
+        assert_eq!(flipped_polys.len(), 2);
+        let hole_local = flipped
+            .inv_map_point(elem, (210.0, 150.0))
+            .expect("inv map");
+        assert!(point_in_poly(hole_local, &flipped_polys[1]));
     }
 }

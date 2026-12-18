@@ -9,10 +9,10 @@ use std::collections::{HashMap, HashSet};
 use coursecraft_course::{Course, ObjectKind, Value, ValueKind};
 use coursecraft_logic::{Input, Player};
 use coursecraft_playback::overlay_clip::{
-    CachedClipAction, CachedOverlayClip, OverlayClip, apply_element_overlay_clip,
+    CachedClipAction, CachedOverlayClip, OverlayClip, apply_element_overlay_style,
     browser_supports_clip_path_evenodd,
 };
-use coursecraft_render::{Hit, SlideView, Visual};
+use coursecraft_render::{Hit, OverlayGeometry, SlideView, Visual};
 use eframe::wasm_bindgen::closure::Closure;
 use eframe::wasm_bindgen::{JsCast as _, JsValue};
 
@@ -247,22 +247,15 @@ impl WebObjects {
                 set_inert_hidden(link, false);
             }
             let (_, ref object_id) = key;
-            let (rect, visible_clip) = transform
-                .filter(|_| !transitioning)
-                .and_then(|t| {
-                    items.iter().find_map(|item| match &item.hit {
-                        Hit::Object(object) if object == object_id => match item.visual {
-                            Visual::Web { .. } => {
-                                let r = coursecraft_render::overlay_screen_rect(&t, item)?;
-                                let vis = coursecraft_render::overlay_visible_clip(&t, item);
-                                Some((Some(r), Some(vis)))
-                            }
-                            _ => None,
-                        },
+            let geom = transform.filter(|_| !transitioning).and_then(|t| {
+                items.iter().find_map(|item| match &item.hit {
+                    Hit::Object(object) if object == object_id => match item.visual {
+                        Visual::Web { .. } => coursecraft_render::overlay_screen_geometry(&t, item),
                         _ => None,
-                    })
+                    },
+                    _ => None,
                 })
-                .unwrap_or((None, None));
+            });
             self.scratch_cutouts.clear();
             self.scratch_cutouts.extend_from_slice(chrome_cutouts);
             if let Some(occ) = view.slide_overlay_occlusion(object_id) {
@@ -273,7 +266,7 @@ impl WebObjects {
                         .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                 );
             }
-            layout_frame_clipped(frame, rect, visible_clip, &self.scratch_cutouts);
+            layout_frame_clipped(frame, geom, &self.scratch_cutouts);
             self.laid_out.insert(key);
         }
     }
@@ -448,6 +441,9 @@ fn hide_frame(frame: &mut WebFrame) {
     let _ = style.set_property("display", "none");
     let _ = style.remove_property("clip-path");
     let _ = style.remove_property("-webkit-clip-path");
+    let _ = style.remove_property("transform");
+    let _ = style.remove_property("transform-origin");
+    let _ = style.remove_property("opacity");
     if let Some(link) = &frame.pdf_link {
         let link_style = link.style();
         let _ = link_style.set_property("display", "none");
@@ -458,22 +454,26 @@ fn hide_frame(frame: &mut WebFrame) {
 
 fn layout_frame_clipped(
     frame: &mut WebFrame,
-    rect: Option<[f32; 4]>,
-    visible_clip: Option<[f32; 4]>,
+    geom: Option<OverlayGeometry>,
     chrome_cutouts: &[[f32; 4]],
 ) {
-    let Some(rect) = rect else {
+    let Some(geom) = geom else {
         hide_frame(frame);
         return;
     };
+    let visible_clip = Some(geom.visible_clip);
     let supports_clip = browser_supports_clip_path_evenodd();
     let style = frame.element.style();
-    if let CachedClipAction::Apply(clip) =
-        frame
-            .frame_clip
-            .evaluate(rect, visible_clip, chrome_cutouts, supports_clip)
-    {
-        apply_element_overlay_clip(&style, rect, &clip);
+    if let CachedClipAction::Apply(clip) = frame.frame_clip.evaluate_transformed(
+        geom.rect,
+        geom.transform,
+        geom.local_clip,
+        geom.opacity,
+        visible_clip,
+        chrome_cutouts,
+        supports_clip,
+    ) {
+        apply_element_overlay_style(&style, geom.rect, geom.transform, geom.opacity, &clip);
     }
     let frame_hidden = frame.frame_clip.is_hidden();
 
@@ -491,7 +491,7 @@ fn layout_frame_clipped(
             .and_then(|window| window.inner_height().ok())
             .and_then(|height| height.as_f64())
             .map(|height| height as f32);
-        let (left, top) = crate::web_object_pdf_link_pos(rect, viewport_height);
+        let (left, top) = crate::web_object_pdf_link_pos(geom.screen_bounds(), viewport_height);
         let _ = link_style.set_property("left", &format!("{left}px"));
         let _ = link_style.set_property("top", &format!("{top}px"));
         if chrome_cutouts.is_empty() {

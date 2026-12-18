@@ -1707,7 +1707,15 @@ pub fn compute_slide_overlay_occlusions(
         ) {
             continue;
         }
-        let target_rect = t.to_screen_rect(target.rect).intersect(slide_rect);
+        let Some(geom) = crate::compose::overlay_screen_geometry(t, target) else {
+            continue;
+        };
+        let [sbx, sby, sbw, sbh] = geom.screen_bounds();
+        let [vx, vy, vw, vh] = geom.visible_clip;
+        let vis_rect = Rect::from_min_size(Pos2::new(vx, vy), egui::vec2(vw, vh));
+        let target_rect = Rect::from_min_size(Pos2::new(sbx, sby), egui::vec2(sbw, sbh))
+            .intersect(slide_rect)
+            .intersect(vis_rect);
         if !target_rect.is_finite() || !target_rect.is_positive() {
             continue;
         }
@@ -2217,7 +2225,14 @@ impl SlideView {
                     && !blocked_by_modal_layer(player, id)
                     && !video_behind_dialog_scrim(&items, id)
                 {
-                    let video_rect = active_t.to_screen_rect(item.rect);
+                    let video_rect = if let Some(geom) =
+                        crate::compose::overlay_screen_geometry(&active_t, item)
+                    {
+                        let [x, y, w, h] = geom.screen_bounds();
+                        Rect::from_min_size(Pos2::new(x, y), egui::vec2(w, h))
+                    } else {
+                        active_t.to_screen_rect(item.rect)
+                    };
                     if let Some(bar) = build_video_bar_view(
                         player,
                         id,

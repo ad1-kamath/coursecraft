@@ -1862,6 +1862,194 @@ pub fn item_content_bounds(item: &DrawItem) -> egui::Rect {
 
 /// Where a DOM overlay (web video or iframe) for `item` goes: its frame in screen
 /// pixels as `[x, y, w, h]`, or `None` while the overlay must hide.
+/// Transformed screen-space geometry for a DOM overlay (web object or inline video).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OverlayGeometry {
+    /// Unrotated border box `[x, y, w, h]` in CSS pixels, centred on the final screen centre.
+    pub rect: [f32; 4],
+    /// 2D affine transform applied around `rect`'s centre.
+    pub transform: coursecraft_playback::OverlayTransform,
+    /// Optional local-space wipe reveal `[min_x, min_y, max_x, max_y]` in `[0, 1]`.
+    pub local_clip: Option<[f32; 4]>,
+    /// Effective opacity in `[0.0, 1.0]`.
+    pub opacity: f32,
+    /// Screen-space visible viewport clip `[x, y, w, h]` (slide rect intersected with any scroll panel clip).
+    pub visible_clip: [f32; 4],
+}
+
+impl OverlayGeometry {
+    /// Axis-aligned screen bounding box `[x, y, w, h]` after applying [`Self::transform`].
+    #[must_use]
+    pub fn screen_bounds(self) -> [f32; 4] {
+        self.transform.screen_bounds(self.rect)
+    }
+}
+
+/// Computes the exact screen-space [`OverlayGeometry`] for a DOM overlay item,
+/// matching `MeshPost::apply` + `paint_group_run` (including rotation, flips,
+/// animation scale, `group_anim`, lightbox, zoom, and letterboxing).
+///
+/// Returns `None` when the item has zero opacity, degenerate scale/transform,
+/// zero wipe area, or lies completely outside the slide / scroll-panel clip.
+#[must_use]
+pub fn overlay_screen_geometry(
+    transform: &crate::layout::SlideTransform,
+    item: &DrawItem,
+) -> Option<OverlayGeometry> {
+    let mut opacity = if item.opacity.is_finite() {
+        item.opacity
+    } else {
+        0.0
+    };
+    if opacity <= 0.0 {
+        return None;
+    }
+    let (anim_sx, anim_sy) = item.anim.scale;
+    if !(anim_sx.is_finite() && anim_sy.is_finite()) || anim_sx < 1e-4 || anim_sy < 1e-4 {
+        return None;
+    }
+    let visual_rect = transform.to_screen_rect(item.rect);
+    if !visual_rect.is_finite() || visual_rect.width() <= 0.0 || visual_rect.height() <= 0.0 {
+        return None;
+    }
+    let w0 = visual_rect.width() / anim_sx;
+    let h0 = visual_rect.height() / anim_sy;
+    if !w0.is_finite() || !h0.is_finite() || w0 < 0.25 || h0 < 0.25 {
+        return None;
+    }
+    let c = visual_rect.center();
+    let m_item = coursecraft_playback::OverlayTransform::from_scale_rot_flip(
+        anim_sx,
+        anim_sy,
+        item.rotation,
+        item.flip_h,
+        item.flip_v,
+    );
+
+    let (c_final, combined) = if let Some(ga) = &item.group_anim {
+        let gop = if ga.sample.opacity.is_finite() {
+            ga.sample.opacity
+        } else {
+            1.0
+        };
+        opacity = (opacity * gop).clamp(0.0, 1.0);
+        if opacity <= 0.0 {
+            return None;
+        }
+        let gsx = if ga.sample.scale.0.is_finite() {
+            ga.sample.scale.0.max(0.0)
+        } else {
+            1.0
+        };
+        let gsy = if ga.sample.scale.1.is_finite() {
+            ga.sample.scale.1.max(0.0)
+        } else {
+            1.0
+        };
+        let grot = if ga.sample.rotation_deg.is_finite() {
+            ga.sample.rotation_deg
+        } else {
+            0.0
+        };
+        let goff_x = if ga.sample.offset.0.is_finite() {
+            ga.sample.offset.0 * transform.scale()
+        } else {
+            0.0
+        };
+        let goff_y = if ga.sample.offset.1.is_finite() {
+            ga.sample.offset.1 * transform.scale()
+        } else {
+            0.0
+        };
+        let gc = transform.to_screen_rect(ga.frame).center();
+        let m_group = coursecraft_playback::OverlayTransform::from_scale_rot_flip(
+            gsx, gsy, grot, false, false,
+        );
+        let rel_x = c.x - gc.x;
+        let rel_y = c.y - gc.y;
+        let c_final = egui::pos2(
+            gc.x + goff_x + m_group.a * rel_x + m_group.c * rel_y,
+            gc.y + goff_y + m_group.b * rel_x + m_group.d * rel_y,
+        );
+        (c_final, m_item.then(m_group))
+    } else {
+        opacity = opacity.clamp(0.0, 1.0);
+        (c, m_item)
+    };
+
+    if combined.is_degenerate() || !c_final.x.is_finite() || !c_final.y.is_finite() {
+        return None;
+    }
+
+    let rect = if item.group_anim.is_none()
+        && (anim_sx - 1.0).abs() < 1e-6
+        && (anim_sy - 1.0).abs() < 1e-6
+    {
+        [
+            visual_rect.min.x,
+            visual_rect.min.y,
+            visual_rect.width(),
+            visual_rect.height(),
+        ]
+    } else {
+        [c_final.x - w0 * 0.5, c_final.y - h0 * 0.5, w0, h0]
+    };
+    let local_clip = if let Some(frac) = item.clip {
+        let min_x = if frac.min_x.is_finite() {
+            frac.min_x.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let min_y = if frac.min_y.is_finite() {
+            frac.min_y.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let max_x = if frac.max_x.is_finite() {
+            frac.max_x.clamp(min_x, 1.0)
+        } else {
+            min_x
+        };
+        let max_y = if frac.max_y.is_finite() {
+            frac.max_y.clamp(min_y, 1.0)
+        } else {
+            min_y
+        };
+        if (max_x - min_x) * w0 < 0.25 || (max_y - min_y) * h0 < 0.25 {
+            return None;
+        }
+        if min_x <= 0.0 && min_y <= 0.0 && max_x >= 1.0 && max_y >= 1.0 {
+            None
+        } else {
+            Some([min_x, min_y, max_x, max_y])
+        }
+    } else {
+        None
+    };
+
+    let mut vis = transform.slide_rect();
+    if let Some(item_clip) = item.clip_rect {
+        vis = vis.intersect(transform.to_screen_rect(item_clip));
+    }
+    if !vis.is_finite() || vis.width() < 0.25 || vis.height() < 0.25 {
+        return None;
+    }
+    let sb = combined.screen_bounds(rect);
+    let sb_rect = egui::Rect::from_min_size(egui::pos2(sb[0], sb[1]), egui::vec2(sb[2], sb[3]));
+    let inter = sb_rect.intersect(vis);
+    if !inter.is_finite() || inter.width() < 0.25 || inter.height() < 0.25 {
+        return None;
+    }
+
+    Some(OverlayGeometry {
+        rect,
+        transform: combined,
+        local_clip,
+        opacity,
+        visible_clip: [vis.min.x, vis.min.y, vis.width(), vis.height()],
+    })
+}
+
 ///
 /// An overlay cannot be cut to a scroll panel's viewport, so an item that is not
 /// wholly inside its `clip_rect` hides, and the canvas poster, which is clipped,

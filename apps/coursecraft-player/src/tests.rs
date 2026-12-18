@@ -3385,6 +3385,28 @@ fn m76_s3_pdf_link_pos_clamps_within_viewport() {
 }
 
 #[test]
+fn m100_s17b_pdf_link_anchors_below_rotated_screen_bounds() {
+    use coursecraft_playback::OverlayTransform;
+
+    let rect = [100.0, 100.0, 300.0, 100.0];
+    // Unrotated stays identical
+    assert_eq!(
+        crate::web_object_pdf_link_pos(OverlayTransform::IDENTITY.screen_bounds(rect), Some(720.0)),
+        (100.0, 204.0)
+    );
+
+    // 45° rotated 300x100 box centred at (250, 150) has half-height = (300 + 100)/(2*sqrt(2)) ≈ 141.42 px,
+    // so its visual bottom edge is ~291.42 px (well below unrotated 200 px).
+    let rot45 = OverlayTransform::from_scale_rot_flip(1.0, 1.0, 45.0, false, false);
+    let bounds = rot45.screen_bounds(rect);
+    let (left, top) = crate::web_object_pdf_link_pos(bounds, Some(720.0));
+    assert!(
+        top > 290.0 && left > 100.0,
+        "PDF link should anchor below rotated bounds {bounds:?}, got ({left}, {top})"
+    );
+}
+
+#[test]
 fn m74_s2_player_app_next_slide_starts_at_zero() {
     let json = serde_json::json!({
         "schema_version": 1,

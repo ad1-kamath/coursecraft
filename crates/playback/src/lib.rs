@@ -17,7 +17,8 @@ use std::sync::Arc;
 
 pub mod overlay_clip;
 pub use overlay_clip::{
-    CachedClipAction, CachedOverlayClip, OverlayClip, OverlayClipKey, VideoOverlayLayout,
+    CachedClipAction, CachedOverlayClip, OverlayClip, OverlayClipKey, OverlayTransform,
+    VideoOverlayLayout,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1325,6 +1326,12 @@ fn track_rate(object: &str, rate: f32) -> f32 {
 pub struct RecordedVideoClip {
     /// Video element bounds `[x, y, w, h]`, or `None` when hidden.
     pub rect: Option<[f32; 4]>,
+    /// 2D affine transform around `rect`'s centre.
+    pub transform: OverlayTransform,
+    /// Optional local-space wipe reveal `[min_x, min_y, max_x, max_y]`.
+    pub local_clip: Option<[f32; 4]>,
+    /// Effective opacity in `[0.0, 1.0]`.
+    pub opacity: f32,
     /// Visible crop bounds `[x, y, w, h]`, if any.
     pub visible_clip: Option<[f32; 4]>,
     /// Chrome cutout rectangles passed for the video element.
@@ -1585,6 +1592,9 @@ impl MediaBackend for NullBackend {
                 object.to_string(),
                 RecordedVideoClip {
                     rect: layout.rect,
+                    transform: layout.transform,
+                    local_clip: layout.local_clip,
+                    opacity: layout.opacity,
                     visible_clip: layout.visible_clip,
                     cutouts: layout.cutouts.to_vec(),
                     caption_cutouts: layout.caption_cutouts.to_vec(),
@@ -3376,6 +3386,9 @@ impl MediaBackend for WebBackend {
             object,
             VideoOverlayLayout {
                 rect,
+                transform: OverlayTransform::IDENTITY,
+                local_clip: None,
+                opacity: 1.0,
                 visible_clip: None,
                 cutouts: &[],
                 caption_cutouts: &[],
@@ -3405,13 +3418,22 @@ impl MediaBackend for WebBackend {
             Some([x, y, w, h]) => {
                 let supports_clip = overlay_clip::browser_supports_clip_path_evenodd();
                 let rect = [x, y, w, h];
-                if let CachedClipAction::Apply(clip) = track.video_clip.evaluate(
+                if let CachedClipAction::Apply(clip) = track.video_clip.evaluate_transformed(
                     rect,
+                    layout.transform,
+                    layout.local_clip,
+                    layout.opacity,
                     layout.visible_clip,
                     layout.cutouts,
                     supports_clip,
                 ) {
-                    overlay_clip::apply_element_overlay_clip(&style, rect, &clip);
+                    overlay_clip::apply_element_overlay_style(
+                        &style,
+                        rect,
+                        layout.transform,
+                        layout.opacity,
+                        &clip,
+                    );
                 }
                 let video_hidden = track.video_clip.is_hidden();
                 if let Some(caption) = &track.caption {
@@ -3422,7 +3444,8 @@ impl MediaBackend for WebBackend {
                         let _ = container_style.remove_property("-webkit-clip-path");
                         track.caption_clip.reset();
                     } else {
-                        for (name, value) in caption_container_css(caption_look, rect) {
+                        let screen_bounds = layout.transform.screen_bounds(rect);
+                        for (name, value) in caption_container_css(caption_look, screen_bounds) {
                             let _ = container_style.set_property(name, &value);
                         }
                         let box_style = caption.box_el.style();
@@ -3490,6 +3513,9 @@ impl MediaBackend for WebBackend {
                 let _ = style.set_property("display", "none");
                 let _ = style.remove_property("clip-path");
                 let _ = style.remove_property("-webkit-clip-path");
+                let _ = style.remove_property("transform");
+                let _ = style.remove_property("transform-origin");
+                let _ = style.remove_property("opacity");
                 if let Some(caption) = &track.caption {
                     let container_style = caption.container.style();
                     let _ = container_style.set_property("display", "none");
