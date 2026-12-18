@@ -105,10 +105,11 @@ impl OverlayTransform {
         self.a * self.d - self.b * self.c
     }
 
-    /// Returns `true` when non-finite or nearly singular (`|det| < 1e-6`).
+    /// Returns `true` when non-finite, determinant overflows, or nearly singular (`|det| < 1e-6`).
     #[must_use]
     pub fn is_degenerate(self) -> bool {
-        !self.is_finite() || self.determinant().abs() < 1e-6
+        let det = self.determinant();
+        !self.is_finite() || !det.is_finite() || det.abs() < 1e-6
     }
 
     /// Returns `true` when the matrix is within `1e-5` of [`Self::IDENTITY`].
@@ -718,7 +719,11 @@ fn quantize_opacity(opacity: f32) -> Option<u8> {
     if !opacity.is_finite() {
         return None;
     }
-    Some((opacity.clamp(0.0, 1.0) * 255.0).round() as u8)
+    if opacity <= 0.0 {
+        Some(0)
+    } else {
+        Some(((opacity.clamp(0.0, 1.0) * 255.0).round() as u8).max(1))
+    }
 }
 
 fn quantize_rect(r: [f32; 4]) -> Option<[i32; 4]> {
@@ -1798,6 +1803,63 @@ mod tests {
             compute_overlay_clip_transformed(rect, nan_tx, None, None, &[], true),
             OverlayClip::Hidden
         );
+
+        // Huge finite scales whose determinant overflows f32 to +inf are degenerate and hidden
+        let huge_tx = OverlayTransform::from_matrix(1e25, 0.0, 0.0, 1e25);
+        assert!(huge_tx.is_degenerate());
+        assert_eq!(
+            compute_overlay_clip_transformed(
+                rect,
+                huge_tx,
+                None,
+                None,
+                &[[0.0, 0.0, 1000.0, 1000.0]],
+                true,
+            ),
+            OverlayClip::Hidden
+        );
+    }
+
+    #[test]
+    fn m100_s17b_cached_overlay_opacity_zero_threshold() {
+        let elem = [100.0, 100.0, 200.0, 100.0];
+        let mut cache = CachedOverlayClip::default();
+        assert_eq!(
+            cache.evaluate_transformed(
+                elem,
+                OverlayTransform::IDENTITY,
+                None,
+                0.001,
+                None,
+                &[],
+                true
+            ),
+            CachedClipAction::Apply(OverlayClip::Full)
+        );
+        assert_eq!(
+            cache.evaluate_transformed(
+                elem,
+                OverlayTransform::IDENTITY,
+                None,
+                0.0,
+                None,
+                &[],
+                true
+            ),
+            CachedClipAction::Apply(OverlayClip::Hidden)
+        );
+        assert_eq!(
+            cache.evaluate_transformed(
+                elem,
+                OverlayTransform::IDENTITY,
+                None,
+                0.001,
+                None,
+                &[],
+                true
+            ),
+            CachedClipAction::Apply(OverlayClip::Full)
+        );
     }
 
     #[test]
@@ -1904,5 +1966,32 @@ mod tests {
             .inv_map_point(elem, (210.0, 150.0))
             .expect("inv map");
         assert!(point_in_poly(hole_local, &flipped_polys[1]));
+
+        // 5. Local wipe clip (`local_clip`) on a rotated element clips the outer polygon cleanly
+        let wiped = compute_overlay_clip_transformed(
+            elem,
+            rot45,
+            Some([0.0, 0.0, 0.5, 1.0]),
+            None,
+            &[],
+            true,
+        );
+        let OverlayClip::Cutout(wiped_css) = wiped else {
+            panic!("expected Cutout for rotated local_clip, got {wiped:?}");
+        };
+        let wiped_polys = parse_poly_evenodd(&wiped_css);
+        assert_eq!(wiped_polys.len(), 1);
+        assert!(point_in_poly((50.0, 50.0), &wiped_polys[0]));
+        assert!(!point_in_poly((150.0, 50.0), &wiped_polys[0]));
+
+        // 6. Hostile >256 cutouts on a rotated element never panic or hang
+        let mut many = Vec::with_capacity(300);
+        for i in 0..300 {
+            let x = 160.0 + (i % 15) as f32 * 3.0;
+            let y = 125.0 + (i / 15) as f32 * 2.5;
+            many.push([x, y, 2.0, 2.0]);
+        }
+        let many_res = compute_overlay_clip_transformed(elem, rot45, None, None, &many, true);
+        assert!(matches!(many_res, OverlayClip::Cutout(_)));
     }
 }

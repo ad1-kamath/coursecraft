@@ -1305,12 +1305,14 @@ impl MediaDriver {
                             ) =>
                     {
                         let g = crate::compose::overlay_screen_geometry(&t, item)?;
-                        let vis = if g.transform.is_identity() {
+                        let use_axis_aligned_vis =
+                            g.transform.is_identity() && item.group_anim.is_none();
+                        let vis = if use_axis_aligned_vis {
                             crate::compose::overlay_visible_clip(&t, item)
                         } else {
                             g.visible_clip
                         };
-                        Some((g, vis))
+                        Some((g, vis, use_axis_aligned_vis))
                     }
                     _ => None,
                 })
@@ -1342,7 +1344,7 @@ impl MediaDriver {
                             .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                     );
                 }
-                let needs_still = geom_and_vis.is_some_and(|(g, vis)| {
+                let needs_still = geom_and_vis.is_some_and(|(g, vis, _)| {
                     coursecraft_playback::overlay_clip::rects_intersect_any(
                         g.screen_bounds(),
                         Some(vis),
@@ -1350,10 +1352,10 @@ impl MediaDriver {
                     )
                 });
                 let (rect, tx, local_clip, opacity, visible_clip) = match geom_and_vis {
-                    Some((g, vis)) => (
+                    Some((g, vis, use_axis_aligned_vis)) => (
                         Some(g.rect),
                         g.transform,
-                        if g.transform.is_identity() {
+                        if use_axis_aligned_vis {
                             None
                         } else {
                             g.local_clip
