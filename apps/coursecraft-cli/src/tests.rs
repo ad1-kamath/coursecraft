@@ -3569,3 +3569,67 @@ fn m93_t4_cli_run_patch_state_frame_and_commands_lists_patch_state() {
         })
     );
 }
+
+#[test]
+fn m100_s17c_cli_validate_warns_for_missing_svg_font_in_folder_and_ccraft() {
+    let mut course = Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+        .expect("parse hello-course");
+    course.fonts.clear();
+    let slide = &mut course.scenes[0].slides[0];
+    let mut pic = slide.objects[0].clone();
+    pic.id = "svg-pic".to_owned();
+    pic.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
+        adjust: None,
+        reflection: None,
+        soft_edge: None,
+        effect_3d: None,
+        frame: None,
+        crop: None,
+        src: "diagram.svg".to_owned(),
+        alt: "Diagram".to_owned(),
+        outline: None,
+        shape: None,
+        compression: None,
+    };
+    slide.objects.push(pic);
+
+    let svg_bytes = br##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><text x="4" y="40" font-family="NonexistentSvgFontM100" font-size="24" fill="#000">Hi</text></svg>"##;
+
+    // 1. Validate a project folder directly (not the course.json path).
+    let dir = scratch_dir("m100-s17c-validate-svg-folder");
+    let project_dir = dir.join("my-course");
+    std::fs::create_dir_all(project_dir.join("media")).expect("mkdir media");
+    std::fs::write(
+        project_dir.join("course.json"),
+        course.to_json().expect("serialize course"),
+    )
+    .expect("write course.json");
+    std::fs::write(project_dir.join("media/diagram.svg"), svg_bytes).expect("write diagram.svg");
+
+    let mut folder_out = Vec::new();
+    let folder_code = run_validate(&project_dir, &mut folder_out).expect("validate folder");
+    assert_eq!(folder_code, ExitCode::SUCCESS);
+    let folder_text = String::from_utf8(folder_out).expect("utf8");
+    assert!(
+        folder_text
+            .contains("warning: /fonts — Learners without NonexistentSvgFontM100 will see Inter."),
+        "folder validate must warn for missing SVG font: {folder_text}"
+    );
+
+    // 2. Validate a .ccraft archive containing the SVG.
+    let ccraft_path = dir.join("my-course.ccraft");
+    let archive_bytes = save_project(&course, &[("diagram.svg".to_owned(), svg_bytes.as_slice())])
+        .expect("save ccraft");
+    std::fs::write(&ccraft_path, archive_bytes).expect("write ccraft");
+
+    let mut ccraft_out = Vec::new();
+    let ccraft_code = run_validate(&ccraft_path, &mut ccraft_out).expect("validate ccraft");
+    assert_eq!(ccraft_code, ExitCode::SUCCESS);
+    let ccraft_text = String::from_utf8(ccraft_out).expect("utf8");
+    assert!(
+        ccraft_text
+            .contains("warning: /fonts — Learners without NonexistentSvgFontM100 will see Inter."),
+        ".ccraft validate must warn for missing SVG font: {ccraft_text}"
+    );
+}

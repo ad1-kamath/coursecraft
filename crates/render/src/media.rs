@@ -7,8 +7,8 @@ use std::time::Duration;
 use coursecraft_course::ObjectKind;
 use coursecraft_logic::{Input, Player};
 use coursecraft_media::{
-    Animation, Limits, SvgFontSet, decode_animation, decode_image_fitted, decode_svg_with_fonts,
-    svg_has_text, svg_natural_size,
+    Animation, Limits, SvgFontListUse, SvgFontSet, decode_animation, decode_image_fitted,
+    decode_svg_with_fonts, svg_has_text, svg_natural_size, svg_used_font_lists,
 };
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use velato::Composition;
@@ -62,6 +62,7 @@ struct SvgAsset {
     bytes: Arc<[u8]>,
     natural: (f32, f32),
     has_text: bool,
+    font_lists: Vec<SvgFontListUse>,
     entries: Vec<SvgEntry>,
     last_raster: f64,
     use_counter: u64,
@@ -1313,8 +1314,16 @@ impl MediaCache {
                     };
                     let desired = fit_svg_target(natural, target_px, &self.limits);
                     let has_text = svg_has_text(&bytes);
+                    let font_lists = if has_text {
+                        svg_used_font_lists(&bytes)
+                    } else {
+                        Vec::new()
+                    };
                     let (font_set, font_key) = if has_text {
-                        crate::font::svg_font_set_for_ctx(ctx, &bytes)
+                        (
+                            crate::font::svg_font_set_for_lists(ctx, &font_lists),
+                            crate::font::svg_font_cache_key(ctx),
+                        )
                     } else {
                         (SvgFontSet::default(), 0)
                     };
@@ -1341,6 +1350,7 @@ impl MediaCache {
                                     bytes,
                                     natural,
                                     has_text,
+                                    font_lists,
                                     entries: vec![SvgEntry {
                                         texture,
                                         target: size,
@@ -1382,10 +1392,10 @@ impl MediaCache {
             return MediaView::Pending;
         };
         let desired = fit_svg_target(asset.natural, target_px, &self.limits);
-        let (font_set, font_key) = if asset.has_text {
-            crate::font::svg_font_set_for_ctx(ctx, &asset.bytes)
+        let font_key = if asset.has_text {
+            crate::font::svg_font_cache_key(ctx)
         } else {
-            (SvgFontSet::default(), 0)
+            0
         };
 
         // Prefer a cached raster within 25% of the new drawn size and matching active fonts.
@@ -1448,6 +1458,11 @@ impl MediaCache {
             return MediaView::Pending;
         };
         let bytes = Arc::clone(&asset.bytes);
+        let font_set = if asset.has_text {
+            crate::font::svg_font_set_for_lists(ctx, &asset.font_lists)
+        } else {
+            SvgFontSet::default()
+        };
         match rasterise_svg(ctx, src, &bytes, desired, &self.limits, &font_set, font_key) {
             Ok((texture, size)) => {
                 let uploaded_bytes = u64::from(size.0)
@@ -2807,11 +2822,31 @@ mod tests {
         course.fonts.clear();
         crate::font::install_course_fonts(&ctx, &course, &media);
 
+        fn uploaded_pixels(ctx: &Context, id: egui::TextureId) -> Vec<egui::Color32> {
+            let mut delta = ctx.tex_manager().write().take_delta();
+            let pixels = delta.set.iter().find_map(|(tex_id, deltas)| {
+                if *tex_id == id
+                    && let Some(img_delta) = deltas.last()
+                {
+                    let egui::ImageData::Color(ref image) = img_delta.image;
+                    Some(image.pixels.clone())
+                } else {
+                    None
+                }
+            });
+            delta.clear();
+            pixels.unwrap_or_else(|| panic!("expected texture upload delta for {id:?}"))
+        }
+
         let mut cache = MediaCache::default();
-        let v1 = cache.texture_for(&ctx, "text.svg", &media, (80, 40));
-        assert!(matches!(v1, MediaView::Ready { .. }), "text.svg: {v1:?}");
+        let tex_before = match cache.texture_for(&ctx, "text.svg", &media, (80, 40)) {
+            MediaView::Ready { texture, .. } => texture.id(),
+            other => panic!("text.svg: {other:?}"),
+        };
+        let pixels_before = uploaded_pixels(&ctx, tex_before);
         let v2 = cache.texture_for(&ctx, "shape.svg", &media, (80, 40));
         assert!(matches!(v2, MediaView::Ready { .. }), "shape.svg: {v2:?}");
+        ctx.tex_manager().write().take_delta().clear();
 
         let text_entry_before = cache.svg.get("text.svg").unwrap().entries[0].font_key;
         let shape_entry_before = cache.svg.get("shape.svg").unwrap().entries[0].font_key;
@@ -2829,10 +2864,11 @@ mod tests {
         });
         crate::font::install_course_fonts(&ctx, &course, &media);
 
-        assert!(matches!(
-            cache.texture_for(&ctx, "text.svg", &media, (80, 40)),
-            MediaView::Ready { .. }
-        ));
+        let tex_after = match cache.texture_for(&ctx, "text.svg", &media, (80, 40)) {
+            MediaView::Ready { texture, .. } => texture.id(),
+            other => panic!("text.svg after font install: {other:?}"),
+        };
+        let pixels_after = uploaded_pixels(&ctx, tex_after);
         assert!(matches!(
             cache.texture_for(&ctx, "shape.svg", &media, (80, 40)),
             MediaView::Ready { .. }
@@ -2845,10 +2881,245 @@ mod tests {
             "text SVG must re-rasterise when course fonts change"
         );
         assert_ne!(text_entries[1].font_key, text_entry_before);
+        assert_ne!(
+            pixels_before, pixels_after,
+            "re-rasterised SVG must draw visibly different pixels once DM Serif Display is installed"
+        );
         assert_eq!(
             cache.svg.get("shape.svg").unwrap().entries.len(),
             1,
             "shape-only SVG must NOT re-rasterise when course fonts change"
+        );
+    }
+
+    #[test]
+    fn m100_s17c_media_cache_svg_hit_skips_system_font_queries_and_allocating_provider() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const DM_SERIF: &[u8] = include_bytes!(
+            "../../../examples/healthy-habits/media/fonts/dm-serif-display-regular.ttf"
+        );
+
+        struct FreshArcProvider {
+            calls: AtomicUsize,
+        }
+        impl crate::font::SystemFontProvider for FreshArcProvider {
+            fn load_face(
+                &self,
+                family: &str,
+                _style: coursecraft_course::FontStyle,
+            ) -> Option<(coursecraft_course::FontStyle, crate::font::SystemFontData)> {
+                if family.eq_ignore_ascii_case("DM Serif Display") {
+                    Some((
+                        coursecraft_course::FontStyle::Regular,
+                        crate::font::SystemFontData {
+                            bytes: Arc::from(DM_SERIF.to_vec()),
+                            face_index: 0,
+                        },
+                    ))
+                } else {
+                    None
+                }
+            }
+
+            fn load_face_weighted(
+                &self,
+                family: &str,
+                _weight: u16,
+                _italic: bool,
+            ) -> Option<(u16, bool, crate::font::SystemFontData)> {
+                self.calls.fetch_add(1, Ordering::Relaxed);
+                if family.eq_ignore_ascii_case("DM Serif Display") {
+                    Some((
+                        400,
+                        false,
+                        crate::font::SystemFontData {
+                            // Deliberately allocate a fresh Arc on every call.
+                            bytes: Arc::from(DM_SERIF.to_vec()),
+                            face_index: 0,
+                        },
+                    ))
+                } else {
+                    None
+                }
+            }
+        }
+
+        let mut source = TestSource::new();
+        source.add(
+            "text.svg",
+            br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="DM Serif Display" font-size="28" fill="#000">Hi</text></svg>"##.to_vec(),
+        );
+
+        let ctx = Context::default();
+        let provider = Arc::new(FreshArcProvider {
+            calls: AtomicUsize::new(0),
+        });
+        crate::font::set_system_font_provider(&ctx, Some(provider.clone()));
+
+        let mut cache = MediaCache::default();
+        assert!(matches!(
+            cache.texture_for(&ctx, "text.svg", &source, (80, 40)),
+            MediaView::Ready { .. }
+        ));
+        let calls_after_first = provider.calls.load(Ordering::Relaxed);
+        assert_eq!(calls_after_first, 1, "first load queries provider once");
+
+        // Second frame with unchanged fonts must hit cache without calling provider again.
+        cache.begin_frame();
+        assert!(matches!(
+            cache.texture_for(&ctx, "text.svg", &source, (80, 40)),
+            MediaView::Ready { .. }
+        ));
+        assert_eq!(
+            cache.svg.get("text.svg").unwrap().entries.len(),
+            1,
+            "fresh-Arc provider must not cause per-frame SVG cache misses"
+        );
+        assert_eq!(
+            provider.calls.load(Ordering::Relaxed),
+            calls_after_first,
+            "cache-hit frame must not call load_face_weighted"
+        );
+    }
+
+    #[test]
+    fn m100_s17c_svg_course_and_system_font_aliases_render_instead_of_inter() {
+        fn rename_ttf_family(base: &[u8], family: &str) -> Vec<u8> {
+            fn push_u16(out: &mut Vec<u8>, v: u16) {
+                out.extend_from_slice(&v.to_be_bytes());
+            }
+            let mut out = base.to_vec();
+            while !out.len().is_multiple_of(4) {
+                out.push(0);
+            }
+            let new_offset = out.len() as u32;
+            let fam_u16: Vec<u16> = family.encode_utf16().collect();
+            let sub_u16: Vec<u16> = "Regular".encode_utf16().collect();
+            let ps_u16: Vec<u16> = family
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .encode_utf16()
+                .collect();
+            let entries: [(u16, &[u16]); 4] =
+                [(1, &fam_u16), (2, &sub_u16), (6, &ps_u16), (16, &fam_u16)];
+            let mut name_table = Vec::new();
+            push_u16(&mut name_table, 0);
+            push_u16(&mut name_table, entries.len() as u16);
+            push_u16(&mut name_table, 6 + entries.len() as u16 * 12);
+            let mut str_off = 0u16;
+            for (id, units) in entries {
+                let len = (units.len() * 2) as u16;
+                push_u16(&mut name_table, 3);
+                push_u16(&mut name_table, 1);
+                push_u16(&mut name_table, 0x0409);
+                push_u16(&mut name_table, id);
+                push_u16(&mut name_table, len);
+                push_u16(&mut name_table, str_off);
+                str_off += len;
+            }
+            for (_, units) in entries {
+                for &u in units {
+                    push_u16(&mut name_table, u);
+                }
+            }
+            let new_len = name_table.len() as u32;
+            out.extend_from_slice(&name_table);
+            let num_tables = u16::from_be_bytes([out[4], out[5]]) as usize;
+            for i in 0..num_tables {
+                let rec = 12 + i * 16;
+                if &out[rec..rec + 4] == b"name" {
+                    out[rec + 8..rec + 12].copy_from_slice(&new_offset.to_be_bytes());
+                    out[rec + 12..rec + 16].copy_from_slice(&new_len.to_be_bytes());
+                    break;
+                }
+            }
+            out
+        }
+
+        let carlito = rename_ttf_family(coursecraft_media::text_metrics::INTER_BOLD, "Carlito");
+        let svg_calibri = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><text x="10" y="60" font-family="Calibri" font-size="60" fill="#000">A</text></svg>"##;
+        let svg_carlito = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><text x="10" y="60" font-family="Carlito" font-size="60" fill="#000">A</text></svg>"##;
+
+        let inter_img = decode_svg_with_fonts(
+            svg_calibri,
+            (80, 80),
+            &Limits::default(),
+            &SvgFontSet::default(),
+        )
+        .unwrap();
+        let carlito_direct = decode_svg_with_fonts(
+            svg_carlito,
+            (80, 80),
+            &Limits::default(),
+            &SvgFontSet {
+                course_fonts: vec![Arc::from(carlito.clone())],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_ne!(carlito_direct.pixels, inter_img.pixels);
+
+        // 1. Course font alias: course.fonts registers "Calibri" backed by internal "Carlito".
+        let mut source = TestSource::new();
+        source.add("fonts/carlito.ttf", carlito.clone());
+        let ctx = Context::default();
+        let mut course = coursecraft_course::Course::from_json(include_str!(
+            "../../../examples/hello-course/course.json"
+        ))
+        .unwrap();
+        course.fonts = vec![coursecraft_course::FontFace {
+            family: "Calibri".to_owned(),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: None,
+            src: "fonts/carlito.ttf".to_owned(),
+        }];
+        crate::font::install_course_fonts(&ctx, &course, &source);
+
+        let (course_set, _) = crate::font::svg_font_set_for_ctx(&ctx, svg_calibri);
+        let calibri_img =
+            decode_svg_with_fonts(svg_calibri, (80, 80), &Limits::default(), &course_set).unwrap();
+        assert_ne!(
+            calibri_img.pixels, inter_img.pixels,
+            "course font alias must not fall back to Inter"
+        );
+        assert_eq!(
+            calibri_img.pixels, carlito_direct.pixels,
+            "course font registered as Calibri backed by Carlito must draw Carlito"
+        );
+
+        // 2. System font alias: provider resolves "ArialMT" to internal "Carlito".
+        struct AliasSystemProvider(Arc<[u8]>);
+        impl crate::font::SystemFontProvider for AliasSystemProvider {
+            fn load_face(
+                &self,
+                family: &str,
+                _style: coursecraft_course::FontStyle,
+            ) -> Option<(coursecraft_course::FontStyle, crate::font::SystemFontData)> {
+                family.eq_ignore_ascii_case("ArialMT").then(|| {
+                    (
+                        coursecraft_course::FontStyle::Regular,
+                        crate::font::SystemFontData {
+                            bytes: Arc::clone(&self.0),
+                            face_index: 0,
+                        },
+                    )
+                })
+            }
+        }
+        let sys_ctx = Context::default();
+        crate::font::set_system_font_provider(
+            &sys_ctx,
+            Some(Arc::new(AliasSystemProvider(Arc::from(carlito)))),
+        );
+        let svg_arialmt = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><text x="10" y="60" font-family="ArialMT" font-size="60" fill="#000">A</text></svg>"##;
+        let (sys_set, _) = crate::font::svg_font_set_for_ctx(&sys_ctx, svg_arialmt);
+        let arialmt_img =
+            decode_svg_with_fonts(svg_arialmt, (80, 80), &Limits::default(), &sys_set).unwrap();
+        assert_eq!(
+            arialmt_img.pixels, carlito_direct.pixels,
+            "system font alias (ArialMT -> Carlito) must draw Carlito instead of Inter"
         );
     }
 }

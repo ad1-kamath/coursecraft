@@ -2669,13 +2669,33 @@ fn run_report(
 }
 
 fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
-    let c = match load(course) {
-        Ok(c) => c,
-        Err(err) => {
-            if let Some(hint) = explain_non_course_file(course) {
-                return Err(hint.to_string());
+    let course_path = course_file(course);
+    let (c, archive_media): (Course, Option<MediaMap>) = if is_ccraft_path(&course_path) {
+        match open_ccraft_file(&course_path) {
+            Ok(project) => {
+                let map = project
+                    .media
+                    .into_iter()
+                    .map(|(name, bytes)| (name, std::sync::Arc::from(bytes)))
+                    .collect();
+                (project.course, Some(map))
             }
-            return Err(err);
+            Err(err) => {
+                if let Some(hint) = explain_non_course_file(course) {
+                    return Err(hint.to_string());
+                }
+                return Err(err);
+            }
+        }
+    } else {
+        match load(&course_path) {
+            Ok(c) => (c, None),
+            Err(err) => {
+                if let Some(hint) = explain_non_course_file(course) {
+                    return Err(hint.to_string());
+                }
+                return Err(err);
+            }
         }
     };
     let issues = c.validate();
@@ -2687,13 +2707,13 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         };
         let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
     }
-    let course_dir = course.parent().unwrap_or_else(|| Path::new("."));
+    let course_dir = course_path.parent().unwrap_or_else(|| Path::new("."));
     let course_dir = if course_dir.as_os_str().is_empty() {
         Path::new(".")
     } else {
         course_dir
     };
-    let svg_media = collect_svg_media(&c, None, course_dir);
+    let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
     let font_warnings: Vec<String> = if needs_system_font_scan_with_media(&c, &svg_media) {
         let font_index =
             coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();

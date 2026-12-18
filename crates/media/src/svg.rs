@@ -65,6 +65,23 @@ pub struct SvgFontListUse {
 pub struct SvgFontSet {
     pub course_fonts: Vec<Arc<[u8]>>,
     pub system_fonts: Vec<Arc<[u8]>>,
+    /// Course fonts registered under a specific `course.fonts` family name
+    /// (which may differ from the internal OpenType `name` table).
+    pub course_font_aliases: Vec<(String, Arc<[u8]>)>,
+    /// System fonts matched under a specific requested family name or alias
+    /// (which may differ from the internal OpenType `name` table).
+    pub system_font_aliases: Vec<(String, Arc<[u8]>)>,
+}
+
+impl SvgFontSet {
+    /// Returns `true` when no extra course or system fonts are present.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.course_fonts.is_empty()
+            && self.system_fonts.is_empty()
+            && self.course_font_aliases.is_empty()
+            && self.system_font_aliases.is_empty()
+    }
 }
 
 /// Parse options that forbid external file and network references, cap
@@ -429,6 +446,33 @@ fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
     h.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n))
 }
 
+fn find_closing_paren(s: &str) -> Option<usize> {
+    let mut quote: Option<char> = None;
+    let mut prev_escape = false;
+    for (idx, ch) in s.char_indices() {
+        if prev_escape {
+            prev_escape = false;
+            continue;
+        }
+        if ch == '\\' && quote.is_some() {
+            prev_escape = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            ')' => return Some(idx),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn extract_url_data_base64(src_val: &str, remaining_budget: usize) -> Vec<Vec<u8>> {
     let mut decoded_list = Vec::new();
     for item in split_css_respecting_quotes_and_parens(src_val, ',') {
@@ -437,11 +481,15 @@ fn extract_url_data_base64(src_val: &str, remaining_budget: usize) -> Vec<Vec<u8
             continue;
         };
         let after_open = &trimmed[url_pos + 4..];
-        let Some(close_rel) = after_open.rfind(')') else {
+        let Some(close_rel) = find_closing_paren(after_open) else {
             continue;
         };
         let inner = unquote_css_token(&after_open[..close_rel]);
-        if inner.len() < 5 || !inner[..5].eq_ignore_ascii_case("data:") {
+        if inner
+            .as_bytes()
+            .get(..5)
+            .is_none_or(|p| !p.eq_ignore_ascii_case(b"data:"))
+        {
             // Strictly ignore external files, http(s), relative paths, etc.
             continue;
         }
@@ -593,16 +641,8 @@ impl CssFontProps {
     }
 
     fn apply_font_shorthand(&mut self, val: &str) {
-        // Split tokens up to the font-size (digit or leading dot + digit), then
-        // everything after font-size[/line-height] is font-family.
-        let mut rest = val.trim();
-        let mut weight: Option<u16> = None;
-        let mut italic: Option<bool> = None;
-        while !rest.is_empty() {
-            let token_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            let token = &rest[..token_end];
-            let after = rest[token_end..].trim_start();
-            let looks_like_size = token.as_bytes().first().is_some_and(|b| b.is_ascii_digit())
+        fn token_looks_like_size(token: &str) -> bool {
+            token.as_bytes().first().is_some_and(|b| b.is_ascii_digit())
                 || (token.starts_with('.')
                     && token.as_bytes().get(1).is_some_and(|b| b.is_ascii_digit()))
                 || matches!(
@@ -616,15 +656,80 @@ impl CssFontProps {
                         | "xx-large"
                         | "smaller"
                         | "larger"
-                );
-            if looks_like_size {
+                )
+        }
+
+        fn is_shorthand_preamble_keyword(token: &str) -> bool {
+            matches!(
+                token.to_ascii_lowercase().as_str(),
+                "normal"
+                    | "italic"
+                    | "oblique"
+                    | "small-caps"
+                    | "bold"
+                    | "bolder"
+                    | "lighter"
+                    | "ultra-condensed"
+                    | "extra-condensed"
+                    | "condensed"
+                    | "semi-condensed"
+                    | "semi-expanded"
+                    | "expanded"
+                    | "extra-expanded"
+                    | "ultra-expanded"
+            )
+        }
+
+        fn has_following_size(mut rest: &str) -> bool {
+            while !rest.is_empty() {
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let tok = &rest[..end];
+                if token_looks_like_size(tok) {
+                    return true;
+                }
+                if !is_shorthand_preamble_keyword(tok) {
+                    return false;
+                }
+                rest = rest[end..].trim_start();
+            }
+            false
+        }
+
+        // Split tokens up to the font-size (digit or leading dot + digit), then
+        // everything after font-size[/line-height] is font-family.
+        let mut rest = val.trim();
+        let mut weight: Option<u16> = None;
+        let mut italic: Option<bool> = None;
+        while !rest.is_empty() {
+            let token_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let token = &rest[..token_end];
+            let after = rest[token_end..].trim_start();
+            // A bare numeric font-weight (e.g. `700` in `font: 700 16px "Brand"`)
+            // precedes the font-size token and must not be mistaken for font-size.
+            if weight.is_none()
+                && let Some(w) = parse_css_weight(token)
+                && has_following_size(after)
+            {
+                weight = Some(w);
+                rest = after;
+                continue;
+            }
+            if token_looks_like_size(token) {
                 if let Some(w) = weight {
                     self.weight = Some(w);
                 }
                 if let Some(it) = italic {
                     self.italic = Some(it);
                 }
-                let fams = parse_css_family_list(after);
+                let mut family_rest = after;
+                if let Some(after_slash) = family_rest.strip_prefix('/') {
+                    let after_slash = after_slash.trim_start();
+                    let lh_end = after_slash
+                        .find(char::is_whitespace)
+                        .unwrap_or(after_slash.len());
+                    family_rest = after_slash[lh_end..].trim_start();
+                }
+                let fams = parse_css_family_list(family_rest);
                 if !fams.is_empty() {
                     self.families = Some(fams);
                 }
@@ -724,7 +829,12 @@ fn parse_css_rules(css: &str) -> Vec<CssRule> {
         let Some(open_rel) = rest.find('{') else {
             break;
         };
-        let header = rest[..open_rel].trim();
+        let raw_header = &rest[..open_rel];
+        let header = split_css_respecting_quotes_and_parens(raw_header, ';')
+            .last()
+            .copied()
+            .unwrap_or(raw_header)
+            .trim();
         let open_abs = pos + open_rel;
         let Some(close_abs) = find_matching_brace(css, open_abs) else {
             break;
@@ -1043,6 +1153,33 @@ fn load_embedded_svg_fonts(
     }
 }
 
+fn push_alias_for_face(
+    db: &mut fontdb::Database,
+    info: &fontdb::FaceInfo,
+    alias: &str,
+    svg_ref_families: &[String],
+    skip_existing: bool,
+) {
+    let mut extra_families: Vec<(String, fontdb::Language)> = Vec::new();
+    let already_has = |name: &str| skip_existing && info.families.iter().any(|(f, _)| f == name);
+    if !already_has(alias) {
+        extra_families.push((alias.to_owned(), fontdb::Language::English_UnitedStates));
+    }
+    for req in svg_ref_families {
+        if req.eq_ignore_ascii_case(alias)
+            && !already_has(req)
+            && !extra_families.iter().any(|(f, _)| f == req)
+        {
+            extra_families.push((req.clone(), fontdb::Language::English_UnitedStates));
+        }
+    }
+    if !extra_families.is_empty() {
+        let mut alias_info = info.clone();
+        alias_info.families = extra_families;
+        db.push_face_info(alias_info);
+    }
+}
+
 fn load_extra_svg_fonts(
     db: &mut fontdb::Database,
     fonts: &SvgFontSet,
@@ -1051,10 +1188,17 @@ fn load_extra_svg_fonts(
     loaded_families: &mut HashSet<String>,
 ) {
     let mut course_families: HashSet<String> = HashSet::new();
-    for course_bytes in &fonts.course_fonts {
+    let course_iter = fonts.course_fonts.iter().map(|b| (None, b)).chain(
+        fonts
+            .course_font_aliases
+            .iter()
+            .map(|(a, b)| (Some(a.as_str()), b)),
+    );
+    for (alias, course_bytes) in course_iter {
         if crate::font::font_collection_info(course_bytes).is_err() {
             continue;
         }
+        let alias_trimmed = alias.map(str::trim).filter(|s| !s.is_empty());
         let src: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Arc::clone(course_bytes));
         let ids = db.load_font_source(fontdb::Source::Binary(src));
         for id in ids {
@@ -1062,40 +1206,63 @@ fn load_extra_svg_fonts(
                 continue;
             };
             let italic = info.style != fontdb::Style::Normal;
-            let shadowed = info.families.iter().any(|(fam, _)| {
+            let internal_shadowed = info.families.iter().any(|(fam, _)| {
                 loaded_svg_faces.contains(&(fam.trim().to_ascii_lowercase(), info.weight.0, italic))
             });
-            if shadowed {
+            let alias_shadowed = alias_trimmed.is_some_and(|a| {
+                loaded_svg_faces.contains(&(a.to_ascii_lowercase(), info.weight.0, italic))
+            });
+            if internal_shadowed {
                 db.remove_face(id);
-                continue;
+            } else {
+                for (fam, _) in &info.families {
+                    course_families.insert(fam.trim().to_ascii_lowercase());
+                }
+                push_case_aliases_for_face(db, &info, svg_ref_families);
             }
-            for (fam, _) in &info.families {
-                course_families.insert(fam.trim().to_ascii_lowercase());
+            if let Some(alias_name) = alias_trimmed
+                && !alias_shadowed
+            {
+                course_families.insert(alias_name.to_ascii_lowercase());
+                push_alias_for_face(db, &info, alias_name, svg_ref_families, !internal_shadowed);
             }
-            push_case_aliases_for_face(db, &info, svg_ref_families);
         }
     }
     loaded_families.extend(course_families);
 
-    for sys_bytes in &fonts.system_fonts {
+    let system_iter = fonts.system_fonts.iter().map(|b| (None, b)).chain(
+        fonts
+            .system_font_aliases
+            .iter()
+            .map(|(a, b)| (Some(a.as_str()), b)),
+    );
+    for (alias, sys_bytes) in system_iter {
         if crate::font::font_collection_info(sys_bytes).is_err() {
             continue;
         }
+        let alias_trimmed = alias.map(str::trim).filter(|s| !s.is_empty());
         let src: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Arc::clone(sys_bytes));
         let ids = db.load_font_source(fontdb::Source::Binary(src));
         for id in ids {
             let Some(info) = db.face(id).cloned() else {
                 continue;
             };
-            let shadowed = info
+            let internal_shadowed = info
                 .families
                 .iter()
                 .any(|(fam, _)| loaded_families.contains(&fam.trim().to_ascii_lowercase()));
-            if shadowed {
+            let alias_shadowed =
+                alias_trimmed.is_some_and(|a| loaded_families.contains(&a.to_ascii_lowercase()));
+            if internal_shadowed {
                 db.remove_face(id);
-                continue;
+            } else {
+                push_case_aliases_for_face(db, &info, svg_ref_families);
             }
-            push_case_aliases_for_face(db, &info, svg_ref_families);
+            if let Some(alias_name) = alias_trimmed
+                && !alias_shadowed
+            {
+                push_alias_for_face(db, &info, alias_name, svg_ref_families, !internal_shadowed);
+            }
         }
     }
 }
@@ -1110,7 +1277,7 @@ fn build_svg_fontdb(bytes: &[u8], fonts: Option<&SvgFontSet>) -> Option<Arc<font
     let doc = roxmltree::Document::parse_with_options(source, options).ok()?;
     let css = collect_style_text(&doc);
     let embedded = extract_embedded_svg_fonts(&css);
-    let has_extra = fonts.is_some_and(|f| !f.course_fonts.is_empty() || !f.system_fonts.is_empty());
+    let has_extra = fonts.is_some_and(|f| !f.is_empty());
     if embedded.is_empty() && !has_extra {
         return None;
     }
@@ -1731,6 +1898,7 @@ mod tests {
             &SvgFontSet {
                 course_fonts: vec![],
                 system_fonts: vec![Arc::from(system_font.clone())],
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1741,6 +1909,7 @@ mod tests {
             &SvgFontSet {
                 course_fonts: vec![Arc::from(course_font.clone())],
                 system_fonts: vec![Arc::from(system_font.clone())],
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1751,6 +1920,7 @@ mod tests {
             &SvgFontSet {
                 course_fonts: vec![Arc::from(course_font.clone())],
                 system_fonts: vec![Arc::from(system_font)],
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1771,6 +1941,7 @@ mod tests {
             &SvgFontSet {
                 course_fonts: vec![Arc::from(course_font)],
                 system_fonts: vec![],
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1796,6 +1967,30 @@ mod tests {
             alias_img.pixels, inter_img.pixels,
             "@font-face CSS font-family alias must resolve even when it differs from OpenType name"
         );
+
+        // @font-face with format(...) hints and a leading unreadable woff2 entry.
+        let svg_fmt = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><style>@font-face {{ font-family: "FmtAlias"; src: url("data:font/woff2;base64,d09GMgAAAAA=") format("woff2"), url("data:font/ttf;base64,{internal_b64}") format("truetype"); }}</style><text x="10" y="60" font-family="FmtAlias" font-size="60" fill="#000">A</text></svg>"##
+        );
+        let fmt_img = decode_svg_with_fonts(
+            svg_fmt.as_bytes(),
+            (80, 80),
+            &Limits::default(),
+            &SvgFontSet::default(),
+        )
+        .unwrap();
+        assert_ne!(
+            fmt_img.pixels, inter_img.pixels,
+            "@font-face src with format(...) must decode the embedded font instead of falling back to Inter"
+        );
+        assert_eq!(
+            fmt_img.pixels, alias_img.pixels,
+            "@font-face with format(...) must match the same embedded font without format(...)"
+        );
+        assert!(
+            svg_used_fonts(svg_fmt.as_bytes()).is_empty(),
+            "FmtAlias satisfied by embedded @font-face with format(...) must not be reported as missing"
+        );
     }
 
     #[test]
@@ -1805,6 +2000,7 @@ mod tests {
             @font-face { font-family: "ExtFile"; src: url("file:///etc/passwd"); }
             @font-face { font-family: "ExtHttps"; src: url("https://example.com/a.ttf"); }
             @font-face { font-family: "ExtRel"; src: url("../secret.ttf"); }
+            @font-face { font-family: "Utf8Url"; src: url("ééé"); }
             @font-face { font-family: "BadB64"; src: url("data:font/ttf;base64,!!!not-base64!!!"); }
             @font-face { font-family: "BadTtf"; src: url("data:font/ttf;base64,bm90IGEgdHRm"); }
             @font-face { font-family: "Woff2Face"; src: url("data:font/woff2;base64,d09GMgAAAAA="); }
@@ -1818,7 +2014,12 @@ mod tests {
             ));
         }
         let svg = format!(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"><style>{style_blocks}</style><text x="2" y="24" font-family="ExtFile, ExtHttps, BadTtf, Woff2Face" font-size="24" fill="#000">45</text></svg>"##
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"><style>{style_blocks}</style><text x="2" y="24" font-family="ExtFile, ExtHttps, Utf8Url, BadTtf, Woff2Face" font-size="24" fill="#000">45</text></svg>"##
+        );
+        let used = svg_used_fonts(svg.as_bytes());
+        assert!(
+            used.iter().any(|u| u.family == "Utf8Url"),
+            "non-ASCII url(...) in @font-face must not panic and must remain unresolved"
         );
         let img = decode_svg_with_fonts(
             svg.as_bytes(),
@@ -1839,10 +2040,13 @@ mod tests {
         let svg = format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" font-family="InheritedBrand">
                 <style>
-                    @font-face {{ font-family: "EmbeddedAlias"; src: url("data:font/ttf;base64,{embedded_b64}"); }}
-                    @font-face {{ font-family: "BrokenWoff2"; src: url("data:font/woff2;base64,d09GMgAAAAA="); }}
+                    @charset "UTF-8";
+                    .cls {{ font: italic 700 18px/1.2 "ShorthandBrand", sans-serif; }}
+                    @font-face {{ font-family: "EmbeddedAlias"; src: url("data:font/ttf;base64,{embedded_b64}") format("truetype"); }}
+                    @font-face {{ font-family: "BrokenWoff2"; src: url("data:font/woff2;base64,d09GMgAAAAA=") format("woff2"); }}
                     .heading {{ font-family: "CssClassFont", Arial, sans-serif; font-weight: 700; font-style: italic; }}
                 </style>
+                <text class="cls" x="10" y="10">Shorthand</text>
                 <text class="heading" x="10" y="20">Title</text>
                 <text style="font-family: 'InlineFont', serif; font-weight: bold;" x="10" y="40">
                     <tspan>One</tspan>
@@ -1854,6 +2058,11 @@ mod tests {
             </svg>"##
         );
         let used = svg_used_fonts(svg.as_bytes());
+        assert!(used.contains(&SvgFontUse {
+            family: "ShorthandBrand".to_owned(),
+            weight: 700,
+            italic: true,
+        }));
         assert!(used.contains(&SvgFontUse {
             family: "CssClassFont".to_owned(),
             weight: 700,
@@ -1901,6 +2110,7 @@ mod tests {
             &SvgFontSet {
                 course_fonts: vec![Arc::from(extra.clone())],
                 system_fonts: vec![Arc::from(extra)],
+                ..Default::default()
             },
         )
         .unwrap();

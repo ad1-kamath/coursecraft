@@ -737,7 +737,6 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let Ok(faces) = coursecraft_media::font_collection_info(&bytes) else {
             continue;
         };
-        course_font_bytes.push((face.family.clone(), Arc::clone(&bytes)));
         let face_index = faces
             .iter()
             .find(|(_, info, aliases)| {
@@ -753,6 +752,15 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
                 })
             })
             .map_or(0, |(idx, _, _)| *idx);
+        course_font_bytes.push((face.family.clone(), Arc::clone(&bytes)));
+        if let Some((_, info, aliases)) = faces.iter().find(|(idx, _, _)| *idx == face_index) {
+            for extra in std::iter::once(&info.family).chain(aliases.iter()) {
+                let trimmed = extra.trim();
+                if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(face.family.trim()) {
+                    course_font_bytes.push((trimmed.to_owned(), Arc::clone(&bytes)));
+                }
+            }
+        }
         let data_key = format!("course-font-{index}");
         let shift = coursecraft_media::baseline_shift_fraction(&bytes, face_index);
         let mut font_data = FontData::from_owned(bytes.to_vec());
@@ -807,41 +815,57 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     store_course_font_key(ctx, key);
 }
 
-/// Resolve the course and installed system fonts referenced by an SVG's `<text>`
-/// elements, plus a deterministic cache key (`0` when the SVG has no `<text>`).
+/// Deterministic non-zero cache key for SVG `<text>` font state in `ctx`.
+///
+/// Changes whenever course fonts or the system font provider change, without
+/// hashing ephemeral allocation addresses.
+pub(crate) fn svg_font_cache_key(ctx: &egui::Context) -> u64 {
+    let mut hash = FNV_OFFSET_BASIS;
+    hash = fnv1a_bytes(hash, &font_epoch(ctx).to_le_bytes());
+    let (course_count, course_hash) = installed_course_font_key(ctx).unwrap_or((0, 0));
+    hash = fnv1a_bytes(hash, &course_count.to_le_bytes());
+    hash = fnv1a_bytes(hash, &course_hash.to_le_bytes());
+    if hash == 0 { 1 } else { hash }
+}
+
+/// Resolve course and installed system fonts for pre-parsed SVG font lists.
 ///
 /// Follows CSS fallback list order (`font-family="Brand, Arial, sans-serif"`):
 /// the first available family in `(SVG @font-face -> course -> installed)` wins,
 /// and look-alike fonts are never substituted.
-pub(crate) fn svg_font_set_for_ctx(
+pub(crate) fn svg_font_set_for_lists(
     ctx: &egui::Context,
-    svg_bytes: &[u8],
-) -> (coursecraft_media::SvgFontSet, u64) {
-    if !coursecraft_media::svg_has_text(svg_bytes) {
-        return (coursecraft_media::SvgFontSet::default(), 0);
+    font_lists: &[coursecraft_media::SvgFontListUse],
+) -> coursecraft_media::SvgFontSet {
+    let mut set = coursecraft_media::SvgFontSet::default();
+    if font_lists.is_empty() {
+        return set;
     }
 
-    let font_lists = coursecraft_media::svg_used_font_lists(svg_bytes);
     let course_bytes = ctx.data(|data| {
         data.get_temp::<Arc<Vec<(String, Arc<[u8]>)>>>(egui::Id::unique(COURSE_FONT_BYTES_ID))
     });
     let provider = system_font_provider(ctx);
 
-    let mut set = coursecraft_media::SvgFontSet::default();
-    let mut seen_course_ptrs: HashSet<(usize, usize)> = HashSet::new();
-    let mut seen_system_ptrs: HashSet<(usize, usize)> = HashSet::new();
+    let mut seen_course_indices: HashSet<usize> = HashSet::new();
+    let mut queried_system: std::collections::HashMap<(String, u16, bool), bool> =
+        std::collections::HashMap::new();
+    let mut seen_system_faces: HashSet<(String, u16, bool, u32)> = HashSet::new();
 
-    for list in &font_lists {
+    for list in font_lists {
         for family in &list.families {
             let trimmed = family.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
             if let Some(cb) = &course_bytes {
                 let mut matched_course = false;
-                for (cfam, bytes) in cb.iter() {
+                for (idx, (cfam, bytes)) in cb.iter().enumerate() {
                     if cfam.trim().eq_ignore_ascii_case(trimmed) {
                         matched_course = true;
-                        let ptr_key = (bytes.as_ptr() as usize, bytes.len());
-                        if seen_course_ptrs.insert(ptr_key) {
-                            set.course_fonts.push(Arc::clone(bytes));
+                        if seen_course_indices.insert(idx) {
+                            set.course_font_aliases
+                                .push((cfam.clone(), Arc::clone(bytes)));
                         }
                     }
                 }
@@ -849,35 +873,57 @@ pub(crate) fn svg_font_set_for_ctx(
                     break;
                 }
             }
-            if let Some(p) = &provider
-                && let Some((_, _, data)) = p.load_face_weighted(trimmed, list.weight, list.italic)
-            {
-                let ptr_key = (data.bytes.as_ptr() as usize, data.bytes.len());
-                if seen_system_ptrs.insert(ptr_key) {
-                    set.system_fonts.push(data.bytes);
+            if let Some(p) = &provider {
+                let lower = trimmed.to_ascii_lowercase();
+                let query_key = (lower.clone(), list.weight, list.italic);
+                if let Some(&matched) = queried_system.get(&query_key) {
+                    if matched {
+                        break;
+                    }
+                    continue;
                 }
-                break;
+                if let Some((actual_weight, actual_italic, data)) =
+                    p.load_face_weighted(trimmed, list.weight, list.italic)
+                {
+                    queried_system.insert(query_key, true);
+                    if seen_system_faces.insert((
+                        lower,
+                        actual_weight,
+                        actual_italic,
+                        data.face_index,
+                    )) {
+                        set.system_font_aliases
+                            .push((trimmed.to_owned(), data.bytes));
+                    }
+                    break;
+                }
+                queried_system.insert(query_key, false);
             }
         }
     }
 
-    let mut hash = FNV_OFFSET_BASIS;
-    hash = fnv1a_bytes(hash, &font_epoch(ctx).to_le_bytes());
-    let (course_count, course_hash) = installed_course_font_key(ctx).unwrap_or((0, 0));
-    hash = fnv1a_bytes(hash, &course_count.to_le_bytes());
-    hash = fnv1a_bytes(hash, &course_hash.to_le_bytes());
-    for bytes in &set.course_fonts {
-        hash = fnv1a_bytes(hash, &(bytes.as_ptr() as usize).to_le_bytes());
-        hash = fnv1a_bytes(hash, &bytes.len().to_le_bytes());
+    set
+}
+
+/// Resolve the course and installed system fonts referenced by an SVG's `<text>`
+/// elements, plus a deterministic cache key (`0` when the SVG has no `<text>`).
+///
+/// Follows CSS fallback list order (`font-family="Brand, Arial, sans-serif"`):
+/// the first available family in `(SVG @font-face -> course -> installed)` wins,
+/// and look-alike fonts are never substituted.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn svg_font_set_for_ctx(
+    ctx: &egui::Context,
+    svg_bytes: &[u8],
+) -> (coursecraft_media::SvgFontSet, u64) {
+    if !coursecraft_media::svg_has_text(svg_bytes) {
+        return (coursecraft_media::SvgFontSet::default(), 0);
     }
-    for bytes in &set.system_fonts {
-        hash = fnv1a_bytes(hash, &(bytes.as_ptr() as usize).to_le_bytes());
-        hash = fnv1a_bytes(hash, &bytes.len().to_le_bytes());
-    }
-    if hash == 0 {
-        hash = 1;
-    }
-    (set, hash)
+    let font_lists = coursecraft_media::svg_used_font_lists(svg_bytes);
+    (
+        svg_font_set_for_lists(ctx, &font_lists),
+        svg_font_cache_key(ctx),
+    )
 }
 
 fn to_course_style(style: coursecraft_media::FontFileStyle) -> FontStyle {
