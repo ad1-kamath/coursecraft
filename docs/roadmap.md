@@ -935,9 +935,9 @@ All 40 findings in `docs/bug-hunt/2026-12-16-break-it-0.15.0.md` (2 high, 22 med
 
 GitHub #48 (nexariusol): the renderer feathers the slanted outline of rotated pictures and video frames by about one pixel, on the canvas, in Preview, in published courses and in thumbnails.
 
-## M100 Tester requests: cues, bullets, fonts, theme colours, markers
+## M100 Tester requests: cues, bullets, fonts, theme colours, markers ✅ (done, pending release)
 
-Plan: `docs/testing/m100-plan.md`. GitHub #49 to #53 (nexariusol): adding a cue keeps timeline playback running; each bullet of a by-paragraph entrance gets its own start time on the timeline; installed font weights are all found and listed in the font list and the theme fonts; more theme colour slots; and a marker label's width and side.
+Plan: `docs/testing/m100-plan.md`; report: `docs/testing/m100-report.md`. Built on branch `m100` (31 steps `s1`–`s17e`, all gates, web player builds and perf green; pending owner verification and release). Covers GitHub #49 to #55 (nexariusol: adding a cue keeps timeline playback running; each bullet of a by-paragraph entrance gets its own start time on the timeline; installed font weights are all found and listed in the font list and the theme fonts; more theme colour slots and session visited links; marker label width and side; slide titles synced from the title placeholder; and question theme fonts, layout fitting, per-slide placeholder removal, designed feedback cards and built-in answer row states), Discord feedback (Noe and yudark: smooth large curves, expanded context menus with Save as Picture, Replace with Picture, Insert Picture, Edit Text, Change Shape and Default Shape, and an off-slide canvas work area with reachable-object notes), owner and player-review fixes (player chrome and foreground slide content clipped above web videos and web objects, persistent playback speed across slides, and five media-playback bugs), and five documented limitations removed (motion-path wake scheduling without a seek bar, rotated/flipped published web objects and videos, SVG font resolution and publish embedding, Lottie exact masks/track mattes/embedded raster images, and sandboxed desktop `run_javascript` via `boa_engine`).
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
