@@ -455,9 +455,16 @@ pub(crate) fn tint_mesh(mesh: &mut Mesh, tint: Tint) {
 /// Keep only the parts of `mesh` inside `polys` (convex, either winding, not overlapping).
 pub(crate) fn clip_mesh(mesh: &Mesh, polys: &[Vec<Pos2>]) -> Mesh {
     let mut out = Mesh::with_texture(mesh.texture_id);
-    let clips: Vec<Clip<'_>> = polys.iter().filter_map(|p| Clip::new(p)).collect();
-    if clips.is_empty() {
+    if mesh.vertices.is_empty() || mesh.indices.is_empty() {
         return out;
+    }
+    let clips: Vec<Clip<'_>> = polys.iter().filter_map(|p| Clip::new(p)).collect();
+    let Some(first_clip) = clips.first() else {
+        return out;
+    };
+    let mut overall = first_clip.bounds;
+    for clip in &clips[1..] {
+        overall = overall.union(clip.bounds);
     }
     let mut work: Vec<Vertex> = Vec::with_capacity(16);
     let mut next: Vec<Vertex> = Vec::with_capacity(16);
@@ -470,6 +477,9 @@ pub(crate) fn clip_mesh(mesh: &Mesh, polys: &[Vec<Pos2>]) -> Mesh {
             continue;
         };
         let bounds = Rect::from_points(&[a.pos, b.pos, c.pos]);
+        if !overall.intersects(bounds) {
+            continue;
+        }
         for clip in &clips {
             if !clip.bounds.intersects(bounds) {
                 continue;

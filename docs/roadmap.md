@@ -153,7 +153,7 @@ Plan: `docs/plans/m11-basics.md`.
 - Checked by Claude in offscreen renders of a test slide for every step. Review fixes by Claude: run the found agent CLI (M10), soft shadow edges, link underlines on the baseline, list markers on the first baseline, and `.lottie` read with the zip crate instead of a hand-written inflate.
 - Implementer: opencode with DeepSeek direct, about $2.40 for the seven steps.
 - **Not played by hand yet** in the web editor or the desktop app: the rotate handle, inspector controls for fills and effects, the formatting toolbar's list and link buttons, Add font…, table editing on the canvas, and Lottie in preview. No real PowerPoint deck with these features has been imported yet.
-- Known limits: spell check is left for later. Lottie masks clip to a bounding box, embedded Lottie images are skipped, and outlines show small spikes at some joins. Glows show faint rings. Find and replace that adds or removes line breaks doesn't realign paragraph styles. The autofit control sits at the bottom of the inspector.
+- Known limits: spell check is left for later. Lottie outlines show small spikes at some joins, and `velato 0.12` does not expose Luma vs Alpha track-matte distinction, mask feather/expansion, or `Lighten`/`Darken`/`Difference` mask modes. Glows show faint rings. Find and replace that adds or removes line breaks doesn't realign paragraph styles. The autofit control sits at the bottom of the inspector.
 
 ## M12 Richer interactions ✅
 

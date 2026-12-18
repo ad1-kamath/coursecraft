@@ -83,6 +83,11 @@ enum LottieEntry {
     Ready {
         composition: Box<Composition>,
         info: LottieInfo,
+        extras: Box<lottie::LottieExtras>,
+        images: HashMap<String, (TextureHandle, [u32; 2])>,
+        image_bytes: u64,
+        last_frame: u64,
+        global_use: u64,
         cached_frame: Option<lottie::CachedLottieFrame>,
     },
     Failed(String),
@@ -464,6 +469,7 @@ pub struct MediaCache {
     anim_cpu_bytes: u64,
     svg_bytes: u64,
     video_bytes: u64,
+    lottie_image_bytes: u64,
     frame: u64,
     use_counter: u64,
     picture_uses: HashMap<String, PictureUse>,
@@ -534,6 +540,7 @@ impl Default for MediaCache {
             anim_cpu_bytes: 0,
             svg_bytes: 0,
             video_bytes: 0,
+            lottie_image_bytes: 0,
             frame: 0,
             use_counter: 0,
             picture_uses: HashMap::new(),
@@ -661,6 +668,7 @@ impl MediaCache {
             .saturating_add(self.svg_bytes)
             .saturating_add(self.anim_cpu_bytes)
             .saturating_add(self.video_bytes)
+            .saturating_add(self.lottie_image_bytes)
     }
 
     fn tier_for_target(&self, target_px: (u32, u32)) -> DecodeTier {
@@ -731,6 +739,7 @@ impl MediaCache {
             AnimFrame(String, usize, String),
             SvgRaster(String, usize),
             ColdAnimation(String),
+            LottieImages(String),
         }
 
         fn pick_older(
@@ -823,9 +832,26 @@ impl MediaCache {
                 })
                 .min_by_key(|(counter, _)| *counter);
 
+            let oldest_lottie_images = self
+                .lottie
+                .iter()
+                .filter_map(|(src, entry)| match entry {
+                    LottieEntry::Ready {
+                        image_bytes,
+                        last_frame,
+                        global_use,
+                        ..
+                    } if *image_bytes > 0 && *last_frame < frame => {
+                        Some((*global_use, EvictTarget::LottieImages(src.clone())))
+                    }
+                    _ => None,
+                })
+                .min_by_key(|(counter, _)| *counter);
+
             let best = pick_older(oldest_entry, oldest_anim);
             let best = pick_older(best, oldest_svg);
             let best = pick_older(best, oldest_cold_anim);
+            let best = pick_older(best, oldest_lottie_images);
 
             let Some((_, target)) = best else {
                 break;
@@ -869,6 +895,21 @@ impl MediaCache {
                     let prefix = format!("{src}\u{1}anim\u{1}");
                     self.picture_uses.retain(|k, _| !k.starts_with(&prefix));
                 }
+                EvictTarget::LottieImages(src) => {
+                    if let Some(LottieEntry::Ready {
+                        images,
+                        image_bytes,
+                        cached_frame,
+                        ..
+                    }) = self.lottie.get_mut(&src)
+                    {
+                        self.lottie_image_bytes =
+                            self.lottie_image_bytes.saturating_sub(*image_bytes);
+                        *image_bytes = 0;
+                        images.clear();
+                        *cached_frame = None;
+                    }
+                }
             }
         }
         self.arc_hashes
@@ -904,8 +945,11 @@ impl MediaCache {
     pub fn lottie_view(&mut self, src: &str, source: &dyn MediaSource) -> LottieView<'_> {
         if !self.lottie.contains_key(src) {
             match source.get(src) {
-                MediaFetch::Ready(bytes) => match lottie::parse_composition(&bytes) {
-                    Ok(composition) => {
+                MediaFetch::Ready(bytes) => match lottie::parse_lottie(&bytes) {
+                    Ok((composition, extras)) => {
+                        for warning in &extras.warnings {
+                            log::warn!("Lottie {src}: {warning}");
+                        }
                         let Some(info) = lottie::info_of(&composition) else {
                             self.lottie.insert(
                                 src.to_owned(),
@@ -918,6 +962,11 @@ impl MediaCache {
                             LottieEntry::Ready {
                                 composition: Box::new(composition),
                                 info,
+                                extras: Box::new(extras),
+                                images: HashMap::new(),
+                                image_bytes: 0,
+                                last_frame: self.frame,
+                                global_use: 0,
                                 cached_frame: None,
                             },
                         );
@@ -968,54 +1017,100 @@ impl MediaCache {
             LottieView::Pending => return Err(None),
             LottieView::Failed(msg) => return Err(Some(msg.to_owned())),
         }
-        let Some(LottieEntry::Ready {
-            composition,
-            info,
-            cached_frame,
-        }) = self.lottie.get_mut(src)
-        else {
-            return Err(None);
-        };
-        if !dest.is_positive()
-            || ![dest.min.x, dest.min.y, dest.max.x, dest.max.y]
-                .iter()
-                .all(|value| value.is_finite())
+        self.use_counter = self.use_counter.saturating_add(1);
+        let use_counter = self.use_counter;
+        let current_frame = self.frame;
+        let mut uploaded_bytes_delta = 0u64;
         {
-            return Ok(());
-        }
-        let aspect = info.width as f32 / info.height as f32;
-        if !aspect.is_finite() || aspect <= 0.0 {
-            return Ok(());
-        }
-        let target =
-            crate::paint::image_dest_rect(dest, (info.width as f32, info.height as f32), None)
-                .unwrap_or(dest);
-        if !target.is_positive() {
-            return Ok(());
-        }
-        let (elapsed_ms, speed, loop_playback) = playback;
-        let frame = elapsed_ms.map_or(info.start_frame, |ms| {
-            lottie::frame_at(info, ms, speed, loop_playback)
-        });
-        let ppp = painter.pixels_per_point();
-        let key = lottie::frame_cache_key(frame, target.width(), target.height(), ppp, opacity);
-        if let Some(cached) = cached_frame.as_ref().filter(|c| c.key == key) {
-            #[cfg(test)]
-            {
-                self.lottie_cache_hits += 1;
-            }
-            cached.paint(painter, target.min);
-        } else {
-            let rendered = lottie::render_composition_cached(
+            let Some(LottieEntry::Ready {
                 composition,
                 info,
-                target.size(),
-                key,
-                opacity,
-                ppp,
-            );
-            rendered.paint(painter, target.min);
-            *cached_frame = Some(rendered);
+                extras,
+                images,
+                image_bytes,
+                last_frame,
+                global_use,
+                cached_frame,
+            }) = self.lottie.get_mut(src)
+            else {
+                return Err(None);
+            };
+            if !dest.is_positive()
+                || ![dest.min.x, dest.min.y, dest.max.x, dest.max.y]
+                    .iter()
+                    .all(|value| value.is_finite())
+            {
+                return Ok(());
+            }
+            let aspect = info.width as f32 / info.height as f32;
+            if !aspect.is_finite() || aspect <= 0.0 {
+                return Ok(());
+            }
+            let target =
+                crate::paint::image_dest_rect(dest, (info.width as f32, info.height as f32), None)
+                    .unwrap_or(dest);
+            if !target.is_positive() {
+                return Ok(());
+            }
+            *last_frame = current_frame;
+            *global_use = use_counter;
+            if !extras.decoded_images.is_empty() && images.is_empty() {
+                let mut total = 0u64;
+                for (id, rgba) in &extras.decoded_images {
+                    let size = [rgba.width as usize, rgba.height as usize];
+                    let color_img = ColorImage::from_rgba_unmultiplied(size, &rgba.pixels);
+                    let handle = painter.ctx().load_texture(
+                        format!("lottie:{src}:{id}"),
+                        color_img,
+                        TextureOptions::LINEAR,
+                    );
+                    total = total.saturating_add(
+                        u64::from(rgba.width)
+                            .saturating_mul(u64::from(rgba.height))
+                            .saturating_mul(4),
+                    );
+                    images.insert(id.clone(), (handle, [rgba.width, rgba.height]));
+                }
+                *image_bytes = total;
+                uploaded_bytes_delta = total;
+            }
+            let (elapsed_ms, speed, loop_playback) = playback;
+            let frame = elapsed_ms.map_or(info.start_frame, |ms| {
+                lottie::frame_at(info, ms, speed, loop_playback)
+            });
+            let ppp = painter.pixels_per_point();
+            let key = lottie::frame_cache_key(frame, target.width(), target.height(), ppp, opacity);
+            if let Some(cached) = cached_frame.as_ref().filter(|c| c.key == key) {
+                #[cfg(test)]
+                {
+                    self.lottie_cache_hits += 1;
+                }
+                cached.paint(painter, target.min);
+            } else {
+                let tex_ids: HashMap<String, (egui::TextureId, [u32; 2])> = images
+                    .iter()
+                    .map(|(id, (handle, dims))| (id.clone(), (handle.id(), *dims)))
+                    .collect();
+                let tex_opt = (!tex_ids.is_empty()).then_some(&tex_ids);
+                let rendered = lottie::render_composition_cached_with_extras(
+                    composition,
+                    info,
+                    Some(extras),
+                    tex_opt,
+                    target.size(),
+                    key,
+                    opacity,
+                    ppp,
+                );
+                rendered.paint(painter, target.min);
+                *cached_frame = Some(rendered);
+            }
+        }
+        if uploaded_bytes_delta > 0 {
+            self.lottie_image_bytes = self.lottie_image_bytes.saturating_add(uploaded_bytes_delta);
+            if self.total_bytes() > self.picture_budget {
+                self.evict_over_budget();
+            }
         }
         Ok(())
     }
@@ -1906,7 +2001,13 @@ impl MediaCache {
             }
             kept
         });
-        self.lottie.retain(|key, _| keep(key.as_str()));
+        self.lottie.retain(|key, entry| {
+            let kept = keep(key.as_str());
+            if !kept && let LottieEntry::Ready { image_bytes, .. } = entry {
+                self.lottie_image_bytes = self.lottie_image_bytes.saturating_sub(*image_bytes);
+            }
+            kept
+        });
         self.video.retain(|key, entry| {
             let kept = keep(key.as_str());
             if !kept {

@@ -11,12 +11,23 @@
 //! shape code's even-odd triangulator (non-zero is emulated by dropping nested
 //! contours that wind the same way). Strokes reuse the existing band builder,
 //! so joins are miter/bevel and caps are its fixed square ends; Lottie dash
-//! patterns are approximated as dash or dot. Layer masks are clipped to the
-//! mask path's bounding box, not its exact shape.
+//! patterns are approximated as dash or dot.
+//!
+//! Layer masks clip to exact flattened mask paths (`Add`, `Subtract`, `Intersect`,
+//! `None`, `inverted`, mask `opacity`, and animated mask paths), and track mattes
+//! (`Alpha` / `InvertedAlpha`, exposed by `velato 0.12` as `Compose::SrcIn` /
+//! `Compose::SrcOut`) isolate and mask the target layer without drawing the
+//! matte layer. Embedded `data:` URI raster images (`png`, `jpeg`, `webp`, `gif`)
+//! are decoded once per composition load under `coursecraft-media` limits;
+//! external image paths and URLs are refused and logged once as a warning.
+//! Remaining `velato 0.12` limits: Luma vs Alpha track-matte distinction
+//! (collapsed to `SrcIn` / `SrcOut`), mask feathering/expansion, and
+//! `Lighten`/`Darken`/`Difference` mask modes (logged once and skipped) are not
+//! exposed.
 
 use std::collections::{HashMap, HashSet};
 
-use egui::{Color32, Mesh, Painter, Rect, pos2};
+use egui::{Color32, Mesh, Painter, Pos2, Rect, pos2};
 use kurbo::{Affine, PathEl, Point};
 use peniko::color::{DynamicColor, Srgb};
 use velato::{
@@ -59,6 +70,45 @@ const GRADIENT_MAX_EDGE: f32 = 12.0;
 const MAX_FLATTEN_POINTS: usize = 4_000;
 /// Largest number of subpaths kept from one animation path.
 const MAX_CONTOURS: usize = 512;
+/// Largest number of convex polygons kept for one exact mask/matte clip region.
+pub(crate) const MAX_MASK_POLYGONS: usize = 4_096;
+
+/// Lottie mask combination mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LottieMaskMode {
+    /// Union with prior masks.
+    Add,
+    /// Subtract from prior masks or layer bounds.
+    Subtract,
+    /// Intersect with prior masks.
+    Intersect,
+    /// Mask is disabled.
+    None,
+}
+
+/// Mask metadata extracted from Lottie JSON alongside [`Composition`].
+#[derive(Debug, Clone)]
+pub struct LottieMaskSpec {
+    /// Combination mode (`a`/`s`/`i`/`n`).
+    pub mode: LottieMaskMode,
+    /// Whether the mask's inside and outside are swapped (`inv`).
+    pub inverted: bool,
+    /// Mask opacity (`0.0..=100.0`).
+    pub opacity: Value<f64>,
+}
+
+/// Extra Lottie data not exposed on [`velato::Composition`] (`mode`, `inv`, decoded `data:` images).
+#[derive(Debug, Clone, Default)]
+pub struct LottieExtras {
+    /// Mask specs for `composition.layers` (parallel to `composition.layers` and each `layer.masks`).
+    pub root_layer_masks: Vec<Vec<LottieMaskSpec>>,
+    /// Mask specs for `composition.assets[name]`.
+    pub asset_layer_masks: HashMap<String, Vec<Vec<LottieMaskSpec>>>,
+    /// Decoded embedded `data:` URI raster images, keyed by `ImageAsset.id`.
+    pub decoded_images: HashMap<String, coursecraft_media::Rgba8Image>,
+    /// One-time warnings emitted while loading mask metadata or image assets.
+    pub warnings: Vec<String>,
+}
 
 /// Metadata about a parsed animation, used to size objects and select frames.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,6 +133,53 @@ pub struct LottieInfo {
 /// Returns a human-readable reason when the file is too large, the archive has
 /// no animation, the JSON is too deep or too large, or velato rejects it.
 pub fn parse_composition(bytes: &[u8]) -> Result<Composition, String> {
+    let json = decode_lottie_json(bytes)?;
+    let composition = Composition::from_slice(&json).map_err(|e| format!("invalid Lottie: {e}"))?;
+    check_composition_limits(&composition)?;
+    Ok(composition)
+}
+
+/// Parse a `.json` or `.lottie` file into a [`Composition`] and [`LottieExtras`].
+///
+/// Extracts mask metadata (`mode`, `inv`, `opacity`) and decodes embedded `data:`
+/// URI raster images once under `coursecraft-media` limits while refusing
+/// external image paths and URLs with a one-time warning.
+///
+/// # Errors
+/// Same reasons as [`parse_composition`].
+pub fn parse_lottie(bytes: &[u8]) -> Result<(Composition, LottieExtras), String> {
+    let json = decode_lottie_json(bytes)?;
+    let composition = Composition::from_slice(&json).map_err(|e| format!("invalid Lottie: {e}"))?;
+    check_composition_limits(&composition)?;
+    let mut extras = LottieExtras::default();
+    if let Ok(schema) = serde_json::from_slice::<velato::schema::Animation>(&json) {
+        extras.root_layer_masks = extract_layer_masks(
+            &schema.composition.layers,
+            &composition.layers,
+            &mut extras.warnings,
+        );
+        if let Some(assets) = &schema.assets {
+            for asset in assets {
+                if let velato::schema::assets::AnyAsset::Precomposition(precomp) = asset
+                    && let Some(model_layers) = composition.assets.get(&precomp.asset.id)
+                {
+                    let masks = extract_layer_masks(
+                        &precomp.composition.layers,
+                        model_layers,
+                        &mut extras.warnings,
+                    );
+                    extras
+                        .asset_layer_masks
+                        .insert(precomp.asset.id.clone(), masks);
+                }
+            }
+        }
+    }
+    extras.decoded_images = decode_embedded_images(&composition, &mut extras.warnings);
+    Ok((composition, extras))
+}
+
+fn decode_lottie_json(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() > MAX_LOTTIE_BYTES {
         return Err(format!(
             "file is too large ({} bytes, max {})",
@@ -96,9 +193,7 @@ pub fn parse_composition(bytes: &[u8]) -> Result<Composition, String> {
         bytes.to_vec()
     };
     check_json_limits(&json)?;
-    let composition = Composition::from_slice(&json).map_err(|e| format!("invalid Lottie: {e}"))?;
-    check_composition_limits(&composition)?;
-    Ok(composition)
+    Ok(json)
 }
 
 /// Parse only the metadata needed to size and time an animation.
@@ -177,6 +272,32 @@ pub fn paint_composition(
     opacity: f32,
     pixels_per_point: f32,
 ) -> bool {
+    paint_composition_with_extras(
+        painter,
+        dest,
+        composition,
+        None,
+        None,
+        frame,
+        opacity,
+        pixels_per_point,
+    )
+}
+
+/// Paint `composition` fitted inside `dest` with extracted [`LottieExtras`] and uploaded image textures.
+///
+/// Returns `false` when the triangle budget was exceeded and drawing stopped.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_composition_with_extras(
+    painter: &Painter,
+    dest: Rect,
+    composition: &Composition,
+    extras: Option<&LottieExtras>,
+    image_textures: Option<&HashMap<String, (egui::TextureId, [u32; 2])>>,
+    frame: f64,
+    opacity: f32,
+    pixels_per_point: f32,
+) -> bool {
     let Some(info) = info_of(composition) else {
         return true;
     };
@@ -208,11 +329,37 @@ pub fn paint_composition(
     } else {
         1.0
     };
+    let mut fallback_handles: Vec<egui::TextureHandle> = Vec::new();
+    let mut fallback_map: HashMap<String, (egui::TextureId, [u32; 2])> = HashMap::new();
+    let tex_map = if let Some(map) = image_textures {
+        Some(map)
+    } else if composition.images.values().any(|img| img.is_data_url()) {
+        let mut warnings = Vec::new();
+        let decoded = decode_embedded_images(composition, &mut warnings);
+        for (id, rgba) in decoded {
+            let size = [rgba.width as usize, rgba.height as usize];
+            let image = egui::ColorImage::from_rgba_unmultiplied(size, &rgba.pixels);
+            let handle = painter.ctx().load_texture(
+                format!("lottie_uncached_{id}"),
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            fallback_map.insert(id, (handle.id(), [rgba.width, rgba.height]));
+            fallback_handles.push(handle);
+        }
+        Some(&fallback_map)
+    } else {
+        None
+    };
+    let layer_plan = build_layer_plan(composition, extras, frame);
     let mut sink = EpaintSink::new(
         SinkTarget::Painter(painter.clone()),
         base,
         alpha,
         pixels_per_point,
+        frame,
+        layer_plan,
+        tex_map,
     );
     Renderer::new().append(composition, frame, Affine::IDENTITY, 1.0, &mut sink);
     !sink.warned
@@ -310,6 +457,31 @@ pub fn render_composition_cached(
     opacity: f32,
     pixels_per_point: f32,
 ) -> CachedLottieFrame {
+    render_composition_cached_with_extras(
+        composition,
+        info,
+        None,
+        None,
+        target_size,
+        key,
+        opacity,
+        pixels_per_point,
+    )
+}
+
+/// Tessellate `composition` at `frame` with [`LottieExtras`] and uploaded image textures.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn render_composition_cached_with_extras(
+    composition: &Composition,
+    info: &LottieInfo,
+    extras: Option<&LottieExtras>,
+    image_textures: Option<&HashMap<String, (egui::TextureId, [u32; 2])>>,
+    target_size: egui::Vec2,
+    key: LottieFrameKey,
+    opacity: f32,
+    pixels_per_point: f32,
+) -> CachedLottieFrame {
     let sx = target_size.x as f64 / info.width as f64;
     let sy = target_size.y as f64 / info.height as f64;
     if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0) {
@@ -325,15 +497,6 @@ pub fn render_composition_cached(
     } else {
         1.0
     };
-    let mut sink = EpaintSink::new(
-        SinkTarget::Record {
-            clip: None,
-            shapes: Vec::new(),
-        },
-        base,
-        alpha,
-        pixels_per_point,
-    );
     let raw_frame = frame_from_key(key);
     // `end_frame` is exclusive in velato's layer visibility test, so clamp a
     // quantized frame back into the valid drawable range.
@@ -343,6 +506,19 @@ pub fn render_composition_cached(
     } else {
         raw_frame
     };
+    let layer_plan = build_layer_plan(composition, extras, render_frame);
+    let mut sink = EpaintSink::new(
+        SinkTarget::Record {
+            clip: None,
+            shapes: Vec::new(),
+        },
+        base,
+        alpha,
+        pixels_per_point,
+        render_frame,
+        layer_plan,
+        image_textures,
+    );
     Renderer::new().append(composition, render_frame, Affine::IDENTITY, 1.0, &mut sink);
     let within_budget = !sink.warned;
     let shapes = match sink.target {
@@ -647,6 +823,23 @@ enum SinkTarget {
     },
 }
 
+#[derive(Clone, Default)]
+struct ClipRegion {
+    /// Disjoint convex polygons in screen space, paired with mask alpha (`0.0..=1.0`).
+    polys: Vec<(Vec<Pos2>, f32)>,
+}
+
+struct LayerPlanEntry {
+    masks: Vec<LottieMaskSpec>,
+    has_mask_layer: bool,
+}
+
+struct LayerGroupState {
+    masks: Vec<LottieMaskSpec>,
+    mask_cursor: usize,
+    expect_matte_isolation: bool,
+}
+
 enum Frame {
     Layer {
         alpha: f32,
@@ -655,34 +848,70 @@ enum Frame {
         painter: Option<Painter>,
         clip: Option<Rect>,
     },
+    MaskScope {
+        prev_region: Option<ClipRegion>,
+        prev_alpha: f32,
+    },
+    TrackMatteCapture {
+        prev_alpha: f32,
+        capturing: bool,
+        captured: Vec<Mesh>,
+    },
 }
 
 struct EpaintSink<'a> {
     target: SinkTarget,
     base: Affine,
     alpha: f32,
+    frame: f64,
     stack: Vec<Frame>,
+    layer_plan: Vec<LayerPlanEntry>,
+    layer_plan_cursor: usize,
+    layer_groups: Vec<LayerGroupState>,
+    active_mask: Option<ClipRegion>,
+    image_textures: Option<&'a HashMap<String, (egui::TextureId, [u32; 2])>>,
     pixels_per_point: f32,
     triangles: usize,
     warned: bool,
-    _marker: std::marker::PhantomData<&'a ()>,
 }
 
 impl<'a> EpaintSink<'a> {
-    fn new(target: SinkTarget, base: Affine, alpha: f64, pixels_per_point: f32) -> Self {
+    fn new(
+        target: SinkTarget,
+        base: Affine,
+        alpha: f64,
+        pixels_per_point: f32,
+        frame: f64,
+        layer_plan: Vec<LayerPlanEntry>,
+        image_textures: Option<&'a HashMap<String, (egui::TextureId, [u32; 2])>>,
+    ) -> Self {
         Self {
             target,
             base,
             alpha: alpha.clamp(0.0, 1.0) as f32,
+            frame,
             stack: Vec::new(),
+            layer_plan,
+            layer_plan_cursor: 0,
+            layer_groups: Vec::new(),
+            active_mask: None,
+            image_textures,
             pixels_per_point,
             triangles: 0,
             warned: false,
-            _marker: std::marker::PhantomData,
         }
     }
 
-    fn add_mesh(&mut self, mesh: Mesh) {
+    fn current_clip_bounds(&self) -> Rect {
+        match &self.target {
+            SinkTarget::Painter(painter) => painter.clip_rect(),
+            SinkTarget::Record { clip, .. } => {
+                clip.unwrap_or_else(|| Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)))
+            }
+        }
+    }
+
+    fn emit_mesh(&mut self, mesh: Mesh) {
         let triangles = mesh.indices.len() / 3;
         if triangles == 0 {
             return;
@@ -705,6 +934,45 @@ impl<'a> EpaintSink<'a> {
                 shapes.push((*clip, mesh));
             }
         }
+    }
+
+    fn add_mesh(&mut self, mesh: Mesh) {
+        if mesh.indices.len() < 3 {
+            return;
+        }
+        if let Some(region) = &self.active_mask {
+            let clipped_meshes = clip_mesh_with_region(&mesh, region);
+            if clipped_meshes.is_empty() {
+                return;
+            }
+            for frame in self.stack.iter_mut().rev() {
+                if let Frame::TrackMatteCapture {
+                    capturing: true,
+                    captured,
+                    ..
+                } = frame
+                {
+                    captured.extend(clipped_meshes);
+                    return;
+                }
+            }
+            for m in clipped_meshes {
+                self.emit_mesh(m);
+            }
+            return;
+        }
+        for frame in self.stack.iter_mut().rev() {
+            if let Frame::TrackMatteCapture {
+                capturing: true,
+                captured,
+                ..
+            } = frame
+            {
+                captured.push(mesh);
+                return;
+            }
+        }
+        self.emit_mesh(mesh);
     }
 
     fn fill(&mut self, contours: &[Contour], affine: Affine, brush: &peniko::Brush) {
@@ -790,50 +1058,137 @@ impl<'a> EpaintSink<'a> {
 }
 
 impl RenderSink for EpaintSink<'_> {
+    fn begin_layer_group(&mut self, _name: &str, _index: usize) {
+        if self.layer_plan.is_empty() {
+            return;
+        }
+        let entry = self
+            .layer_plan
+            .get(self.layer_plan_cursor)
+            .map(|plan| LayerGroupState {
+                masks: plan.masks.clone(),
+                mask_cursor: 0,
+                expect_matte_isolation: plan.has_mask_layer,
+            })
+            .unwrap_or(LayerGroupState {
+                masks: Vec::new(),
+                mask_cursor: 0,
+                expect_matte_isolation: false,
+            });
+        self.layer_plan_cursor = self.layer_plan_cursor.saturating_add(1);
+        self.layer_groups.push(entry);
+    }
+
+    fn end_layer_group(&mut self) {
+        if self.layer_plan.is_empty() {
+            return;
+        }
+        self.layer_groups.pop();
+    }
+
     fn push_layer(
         &mut self,
-        _blend: impl Into<peniko::BlendMode>,
+        blend: impl Into<peniko::BlendMode>,
         alpha: f32,
         _transform: Affine,
         _shape: &impl kurbo::Shape,
     ) {
-        self.stack.push(Frame::Layer { alpha: self.alpha });
-        let alpha = if alpha.is_finite() {
-            alpha.clamp(0.0, 1.0)
+        let blend: peniko::BlendMode = blend.into();
+        let next_alpha = if alpha.is_finite() {
+            (self.alpha * alpha.clamp(0.0, 1.0)).clamp(0.0, 1.0)
         } else {
-            1.0
+            self.alpha
         };
-        self.alpha = (self.alpha * alpha).clamp(0.0, 1.0);
+        if matches!(
+            blend.compose,
+            peniko::Compose::SrcIn | peniko::Compose::SrcOut
+        ) {
+            let mut captured = Vec::new();
+            for frame in self.stack.iter_mut().rev() {
+                if let Frame::TrackMatteCapture {
+                    capturing,
+                    captured: buf,
+                    ..
+                } = frame
+                    && *capturing
+                {
+                    *capturing = false;
+                    captured = std::mem::take(buf);
+                    break;
+                }
+            }
+            let bounds = self.current_clip_bounds();
+            let inverted = blend.compose == peniko::Compose::SrcOut;
+            let matte_region =
+                build_track_matte_region(&captured, bounds, inverted, self.pixels_per_point);
+            let combined = match &self.active_mask {
+                Some(outer) => intersect_regions(outer, &matte_region),
+                None => matte_region,
+            };
+            let prev_region = self.active_mask.replace(combined);
+            self.stack.push(Frame::MaskScope {
+                prev_region,
+                prev_alpha: self.alpha,
+            });
+            self.alpha = next_alpha;
+            return;
+        }
+        if let Some(group) = self.layer_groups.last_mut()
+            && group.expect_matte_isolation
+        {
+            group.expect_matte_isolation = false;
+            self.stack.push(Frame::TrackMatteCapture {
+                prev_alpha: self.alpha,
+                capturing: true,
+                captured: Vec::new(),
+            });
+            self.alpha = next_alpha;
+            return;
+        }
+        self.stack.push(Frame::Layer { alpha: self.alpha });
+        self.alpha = next_alpha;
     }
 
     fn push_clip_layer(&mut self, transform: Affine, shape: &impl kurbo::Shape) {
         let affine = self.base * transform;
-        let bbox = shape_bbox(shape, affine);
-        match &mut self.target {
-            SinkTarget::Painter(painter) => {
-                let clip = bbox.map_or_else(
-                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
-                    |rect| painter.clip_rect().intersect(rect),
-                );
-                let prev = std::mem::replace(painter, painter.with_clip_rect(clip));
-                self.stack.push(Frame::Clip {
-                    painter: Some(prev),
-                    clip: None,
-                });
+        let layer_mask = self.layer_groups.last_mut().and_then(|group| {
+            if group.mask_cursor < group.masks.len() {
+                let spec = group.masks[group.mask_cursor].clone();
+                group.mask_cursor += 1;
+                Some(spec)
+            } else {
+                None
             }
-            SinkTarget::Record { clip, .. } => {
-                let new_clip = bbox.map_or_else(
-                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
-                    |rect| clip.map_or(rect, |cur| cur.intersect(rect)),
-                );
-                let prev_clip = *clip;
-                *clip = Some(new_clip);
-                self.stack.push(Frame::Clip {
-                    painter: None,
-                    clip: prev_clip,
-                });
+        });
+        if let Some(spec) = layer_mask {
+            let opacity = (spec.opacity.evaluate(self.frame) / 100.0).clamp(0.0, 1.0) as f32;
+            if self.active_mask.is_none()
+                && spec.mode == LottieMaskMode::Add
+                && !spec.inverted
+                && opacity >= 1.0 - 1e-4
+                && is_axis_aligned_rect(shape, affine)
+            {
+                self.push_rect_clip(shape, affine);
+                return;
             }
+            let bounds = self.current_clip_bounds();
+            let new_region = build_mask_region(
+                self.active_mask.as_ref(),
+                shape,
+                affine,
+                &spec,
+                opacity,
+                bounds,
+                self.pixels_per_point,
+            );
+            let prev_region = self.active_mask.replace(new_region);
+            self.stack.push(Frame::MaskScope {
+                prev_region,
+                prev_alpha: self.alpha,
+            });
+            return;
         }
+        self.push_rect_clip(shape, affine);
     }
 
     fn pop_layer(&mut self) {
@@ -851,6 +1206,16 @@ impl RenderSink for EpaintSink<'_> {
                     *cur = clip;
                 }
             },
+            Some(Frame::MaskScope {
+                prev_region,
+                prev_alpha,
+            }) => {
+                self.active_mask = prev_region;
+                self.alpha = prev_alpha;
+            }
+            Some(Frame::TrackMatteCapture { prev_alpha, .. }) => {
+                self.alpha = prev_alpha;
+            }
             None => {}
         }
     }
@@ -882,8 +1247,102 @@ impl RenderSink for EpaintSink<'_> {
         }
     }
 
-    fn draw_image(&mut self, _image: &velato::model::ImageAsset, _transform: Affine, _alpha: f64) {
-        // Raster images inside a Lottie file are out of scope for this step.
+    fn draw_image(&mut self, image: &velato::model::ImageAsset, transform: Affine, alpha: f64) {
+        if self.alpha <= 0.0 || self.warned {
+            return;
+        }
+        let Some(textures) = self.image_textures else {
+            return;
+        };
+        let Some(&(texture_id, [tex_w, tex_h])) = textures.get(&image.id) else {
+            return;
+        };
+        let img_alpha = if alpha.is_finite() {
+            alpha.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let eff_alpha = (f64::from(self.alpha) * img_alpha).clamp(0.0, 1.0) as f32;
+        if eff_alpha <= 0.0 {
+            return;
+        }
+        let w = image.width.unwrap_or(f64::from(tex_w));
+        let h = image.height.unwrap_or(f64::from(tex_h));
+        if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let affine = self.base * transform;
+        if !affine.is_finite() {
+            return;
+        }
+        let p0 = transform_point(affine, Point::new(0.0, 0.0));
+        let p1 = transform_point(affine, Point::new(w, 0.0));
+        let p2 = transform_point(affine, Point::new(w, h));
+        let p3 = transform_point(affine, Point::new(0.0, h));
+        let corners = [p0, p1, p2, p3];
+        if corners
+            .iter()
+            .any(|&(x, y)| !x.is_finite() || !y.is_finite())
+        {
+            return;
+        }
+        let color = Color32::WHITE.linear_multiply(eff_alpha);
+        let mut mesh = Mesh::with_texture(texture_id);
+        mesh.vertices = vec![
+            egui::epaint::Vertex {
+                pos: pos2(p0.0, p0.1),
+                uv: pos2(0.0, 0.0),
+                color,
+            },
+            egui::epaint::Vertex {
+                pos: pos2(p1.0, p1.1),
+                uv: pos2(1.0, 0.0),
+                color,
+            },
+            egui::epaint::Vertex {
+                pos: pos2(p2.0, p2.1),
+                uv: pos2(1.0, 1.0),
+                color,
+            },
+            egui::epaint::Vertex {
+                pos: pos2(p3.0, p3.1),
+                uv: pos2(0.0, 1.0),
+                color,
+            },
+        ];
+        mesh.indices = vec![0, 1, 2, 0, 2, 3];
+        self.add_mesh(mesh);
+    }
+}
+
+impl EpaintSink<'_> {
+    fn push_rect_clip(&mut self, shape: &impl kurbo::Shape, affine: Affine) {
+        let bbox = shape_bbox(shape, affine);
+        match &mut self.target {
+            SinkTarget::Painter(painter) => {
+                let clip = bbox.map_or_else(
+                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
+                    |rect| painter.clip_rect().intersect(rect),
+                );
+                let prev = std::mem::replace(painter, painter.with_clip_rect(clip));
+                self.stack.push(Frame::Clip {
+                    painter: Some(prev),
+                    clip: None,
+                });
+            }
+            SinkTarget::Record { clip, .. } => {
+                let new_clip = bbox.map_or_else(
+                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
+                    |rect| clip.map_or(rect, |cur| cur.intersect(rect)),
+                );
+                let prev_clip = *clip;
+                *clip = Some(new_clip);
+                self.stack.push(Frame::Clip {
+                    painter: None,
+                    clip: prev_clip,
+                });
+            }
+        }
     }
 }
 
@@ -1249,6 +1708,889 @@ fn gradient_color(gradient: &peniko::Gradient, affine: Affine, point: Pt) -> Col
         }
     };
     sample_stops(&gradient.stops, t)
+}
+
+// ---------------------------------------------------------------- masks & images
+
+fn extract_layer_masks(
+    schema_layers: &[velato::schema::layers::AnyLayer],
+    model_layers: &[Layer],
+    warnings: &mut Vec<String>,
+) -> Vec<Vec<LottieMaskSpec>> {
+    use velato::schema::constants::mask_mode::MaskMode;
+    use velato::schema::layers::AnyLayer;
+
+    let mut out = Vec::with_capacity(model_layers.len());
+    for (schema_layer, model_layer) in schema_layers.iter().zip(model_layers.iter()) {
+        let schema_masks = match schema_layer {
+            AnyLayer::Null(l) => l.visual_layer.masks_properties.as_deref(),
+            AnyLayer::Precomposition(l) => l.visual_layer.masks_properties.as_deref(),
+            AnyLayer::Shape(l) => l.visual_layer.masks_properties.as_deref(),
+            AnyLayer::Solid(l) => l.visual_layer.masks_properties.as_deref(),
+            AnyLayer::Image(l) => l.visual_layer.masks_properties.as_deref(),
+        };
+        let mut specs = Vec::with_capacity(model_layer.masks.len());
+        if let Some(schema_masks) = schema_masks {
+            let mut model_iter = model_layer.masks.iter();
+            for sm in schema_masks {
+                if sm.shape.is_none() {
+                    continue;
+                }
+                let Some(mm) = model_iter.next() else {
+                    break;
+                };
+                let mode = match sm.mode {
+                    None | Some(MaskMode::Add) => LottieMaskMode::Add,
+                    Some(MaskMode::Subtract) => LottieMaskMode::Subtract,
+                    Some(MaskMode::Intersect) => LottieMaskMode::Intersect,
+                    Some(MaskMode::None) => LottieMaskMode::None,
+                    Some(MaskMode::Lighten | MaskMode::Darken | MaskMode::Difference) => {
+                        let msg =
+                            "unsupported Lottie mask mode (Lighten/Darken/Difference); skipping mask"
+                                .to_string();
+                        if !warnings.contains(&msg) {
+                            warnings.push(msg);
+                        }
+                        LottieMaskMode::None
+                    }
+                };
+                specs.push(LottieMaskSpec {
+                    mode,
+                    inverted: sm.inverted.unwrap_or(false),
+                    opacity: mm.opacity.clone(),
+                });
+            }
+        }
+        while specs.len() < model_layer.masks.len() {
+            let mm = &model_layer.masks[specs.len()];
+            specs.push(LottieMaskSpec {
+                mode: LottieMaskMode::Add,
+                inverted: false,
+                opacity: mm.opacity.clone(),
+            });
+        }
+        out.push(specs);
+    }
+    out
+}
+
+fn build_layer_plan(
+    composition: &Composition,
+    extras: Option<&LottieExtras>,
+    frame: f64,
+) -> Vec<LayerPlanEntry> {
+    let any_masks = composition
+        .layers
+        .iter()
+        .chain(composition.assets.values().flatten())
+        .any(|l| !l.masks.is_empty() || l.mask_layer.is_some());
+    if !any_masks {
+        return Vec::new();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn visit(
+        composition: &Composition,
+        extras: Option<&LottieExtras>,
+        layer_set: &[Layer],
+        layer_idx: usize,
+        layer: &Layer,
+        frame: f64,
+        depth: usize,
+        asset_name: Option<&str>,
+        out: &mut Vec<LayerPlanEntry>,
+    ) {
+        let masks = if let Some(ext) = extras {
+            let slice = match asset_name {
+                None => ext.root_layer_masks.get(layer_idx),
+                Some(name) => ext
+                    .asset_layer_masks
+                    .get(name)
+                    .and_then(|v| v.get(layer_idx)),
+            };
+            if let Some(specs) = slice
+                && specs.len() == layer.masks.len()
+            {
+                specs.clone()
+            } else {
+                default_mask_specs(layer)
+            }
+        } else {
+            default_mask_specs(layer)
+        };
+        out.push(LayerPlanEntry {
+            masks,
+            has_mask_layer: layer.mask_layer.is_some(),
+        });
+        if depth >= MAX_COMPOSITION_NESTING {
+            return;
+        }
+        if let Some((_, mask_index)) = layer.mask_layer
+            && let Some(mask_layer) = layer_set.get(mask_index)
+            && mask_layer.frames.contains(&frame)
+        {
+            visit(
+                composition,
+                extras,
+                layer_set,
+                mask_index,
+                mask_layer,
+                frame,
+                depth + 1,
+                asset_name,
+                out,
+            );
+        }
+        if let Content::Instance { name, .. } = &layer.content
+            && let Some(asset_layers) = composition.assets.get(name)
+        {
+            let asset_frame = frame / layer.stretch + (-layer.start_frame / layer.stretch);
+            for (idx, asset_layer) in asset_layers.iter().enumerate().rev() {
+                if !asset_layer.is_mask && asset_layer.frames.contains(&asset_frame) {
+                    visit(
+                        composition,
+                        extras,
+                        asset_layers,
+                        idx,
+                        asset_layer,
+                        asset_frame,
+                        depth + 1,
+                        Some(name.as_str()),
+                        out,
+                    );
+                }
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for (idx, layer) in composition.layers.iter().enumerate().rev() {
+        if !layer.is_mask && layer.frames.contains(&frame) {
+            visit(
+                composition,
+                extras,
+                &composition.layers,
+                idx,
+                layer,
+                frame,
+                0,
+                None,
+                &mut out,
+            );
+        }
+    }
+    out
+}
+
+fn default_mask_specs(layer: &Layer) -> Vec<LottieMaskSpec> {
+    layer
+        .masks
+        .iter()
+        .map(|m| LottieMaskSpec {
+            mode: LottieMaskMode::Add,
+            inverted: false,
+            opacity: m.opacity.clone(),
+        })
+        .collect()
+}
+
+/// Decode all embedded `data:` URI raster images in `composition` under `coursecraft-media`
+/// per-image and cumulative byte limits; external paths and URLs are refused and recorded
+/// in `warnings`.
+pub(crate) fn decode_embedded_images(
+    composition: &Composition,
+    warnings: &mut Vec<String>,
+) -> HashMap<String, coursecraft_media::Rgba8Image> {
+    let mut decoded = HashMap::new();
+    if composition.images.is_empty() {
+        return decoded;
+    }
+    let mut ids: Vec<&String> = composition.images.keys().collect();
+    ids.sort();
+    let base_limits = coursecraft_media::Limits::default();
+    let mut remaining_bytes = base_limits.max_decoded_bytes;
+    for id in ids {
+        let Some(asset) = composition.images.get(id) else {
+            continue;
+        };
+        if !asset.is_data_url() {
+            warnings.push(format!(
+                "refused external Lottie image '{}' ({})",
+                asset.id,
+                asset.location()
+            ));
+            continue;
+        }
+        let raw = match parse_data_uri_image(&asset.file_name) {
+            Ok(bytes) => bytes,
+            Err(reason) => {
+                warnings.push(format!("Lottie image '{}' ignored: {reason}", asset.id));
+                continue;
+            }
+        };
+        if remaining_bytes < 4 {
+            warnings.push(format!(
+                "Lottie image '{}' skipped: cumulative decoded image byte budget exhausted",
+                asset.id
+            ));
+            continue;
+        }
+        let per_image_limits = coursecraft_media::Limits {
+            max_width: base_limits.max_width,
+            max_height: base_limits.max_height,
+            max_decoded_bytes: remaining_bytes,
+        };
+        match coursecraft_media::decode_image(&raw, &per_image_limits) {
+            Ok(img) => {
+                let bytes = u64::from(img.width)
+                    .saturating_mul(u64::from(img.height))
+                    .saturating_mul(4);
+                remaining_bytes = remaining_bytes.saturating_sub(bytes);
+                decoded.insert(asset.id.clone(), img);
+            }
+            Err(err) => {
+                warnings.push(format!(
+                    "Lottie image '{}' failed to decode: {err}",
+                    asset.id
+                ));
+            }
+        }
+    }
+    decoded
+}
+
+fn parse_data_uri_image(uri: &str) -> Result<Vec<u8>, String> {
+    let rest = if uri
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("data:"))
+    {
+        &uri[5..]
+    } else {
+        return Err("not a data URI".to_string());
+    };
+    let Some((header, payload)) = rest.split_once(',') else {
+        return Err("malformed data URI".to_string());
+    };
+    if header.len() < 7 || !header[header.len() - 7..].eq_ignore_ascii_case(";base64") {
+        return Err("only base64 data URIs are supported".to_string());
+    }
+    let media_type = header[..header.len() - 7].trim();
+    let mime = media_type.split(';').next().unwrap_or("").trim();
+    if mime.eq_ignore_ascii_case("image/svg+xml") {
+        return Err("SVG data URIs are not supported".to_string());
+    }
+    let allowed_mime = mime.is_empty()
+        || mime.eq_ignore_ascii_case("image/png")
+        || mime.eq_ignore_ascii_case("image/jpeg")
+        || mime.eq_ignore_ascii_case("image/jpg")
+        || mime.eq_ignore_ascii_case("image/webp")
+        || mime.eq_ignore_ascii_case("image/gif");
+    if !allowed_mime {
+        return Err(format!("unsupported image media type '{mime}'"));
+    }
+    decode_base64(payload)
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity((input.len() / 4).saturating_mul(3).min(MAX_LOTTIE_BYTES));
+    let mut buf = 0u32;
+    let mut bits = 0u8;
+    let mut padding = 0u8;
+    for &b in input.as_bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            padding = padding.saturating_add(1);
+            if padding > 2 {
+                return Err("invalid base64 padding".to_string());
+            }
+            continue;
+        }
+        if padding > 0 {
+            return Err("invalid base64 data after padding".to_string());
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("invalid base64 character".to_string()),
+        };
+        buf = (buf << 6) | u32::from(val);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            if out.len() >= MAX_LOTTIE_BYTES {
+                return Err("decoded data URI exceeds size limit".to_string());
+            }
+            out.push((buf >> bits) as u8);
+            buf &= (1u32 << bits) - 1;
+        }
+    }
+    if bits > 0 && buf != 0 {
+        // Ignore trailing non-zero padding bits only if standard-padded; reject truncated sextet.
+        if padding == 0 && bits >= 6 {
+            return Err("truncated base64 data".to_string());
+        }
+    }
+    Ok(out)
+}
+
+fn is_axis_aligned_rect(shape: &impl kurbo::Shape, affine: Affine) -> bool {
+    let [_, b, c, _, _, _] = affine.as_coeffs();
+    if b.abs() > 1e-6 || c.abs() > 1e-6 {
+        return false;
+    }
+    if shape.as_rect().is_some() {
+        return true;
+    }
+    let mut pts: Vec<Point> = Vec::with_capacity(5);
+    for el in shape.path_elements(0.5) {
+        match el {
+            PathEl::MoveTo(p) => {
+                if !pts.is_empty() {
+                    return false;
+                }
+                pts.push(p);
+            }
+            PathEl::LineTo(p) => {
+                if pts.len() >= 5 {
+                    return false;
+                }
+                pts.push(p);
+            }
+            PathEl::ClosePath => {}
+            PathEl::QuadTo(..) | PathEl::CurveTo(..) => return false,
+        }
+    }
+    if pts.len() == 5 && pts.first() == pts.last() {
+        pts.pop();
+    }
+    if pts.len() != 4 {
+        return false;
+    }
+    for i in 0..4 {
+        let p = pts[i];
+        let q = pts[(i + 1) % 4];
+        let dx = (q.x - p.x).abs();
+        let dy = (q.y - p.y).abs();
+        if dx > 1e-4 && dy > 1e-4 {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_convex_contour(pts: &[Pt]) -> bool {
+    let n = if pts.len() > 1 && pts.first() == pts.last() {
+        pts.len() - 1
+    } else {
+        pts.len()
+    };
+    if n < 3 {
+        return false;
+    }
+    let mut sign = 0.0f32;
+    for i in 0..n {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        let c = pts[(i + 2) % n];
+        if !a.0.is_finite() || !a.1.is_finite() {
+            return false;
+        }
+        let cross = (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
+        if cross.abs() <= 1e-6 {
+            continue;
+        }
+        if sign == 0.0 {
+            sign = cross.signum();
+        } else if cross.signum() != sign {
+            return false;
+        }
+    }
+    sign != 0.0
+}
+
+fn contours_to_convex_polys(contours: &[Vec<Pt>], pixels_per_point: f32) -> Vec<Vec<Pos2>> {
+    if contours.is_empty() {
+        return Vec::new();
+    }
+    if contours.len() == 1 && is_convex_contour(&contours[0]) {
+        let pts = &contours[0];
+        let n = if pts.len() > 1 && pts.first() == pts.last() {
+            pts.len() - 1
+        } else {
+            pts.len()
+        };
+        let poly: Vec<Pos2> = pts[..n].iter().map(|&(x, y)| pos2(x, y)).collect();
+        return vec![poly];
+    }
+    let mesh = fill_contours(contours, Color32::WHITE, pixels_per_point);
+    mesh_to_triangles(&mesh)
+}
+
+fn complement_polys(contours: &[Vec<Pt>], bounds: Rect, pixels_per_point: f32) -> Vec<Vec<Pos2>> {
+    if !bounds.is_positive()
+        || ![bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y]
+            .iter()
+            .all(|v| v.is_finite())
+    {
+        return Vec::new();
+    }
+    let outer = vec![
+        (bounds.min.x, bounds.min.y),
+        (bounds.max.x, bounds.min.y),
+        (bounds.max.x, bounds.max.y),
+        (bounds.min.x, bounds.max.y),
+    ];
+    if contours.is_empty() {
+        return vec![outer.into_iter().map(|(x, y)| pos2(x, y)).collect()];
+    }
+    let mut all = Vec::with_capacity(contours.len() + 1);
+    all.push(outer);
+    all.extend(contours.iter().cloned());
+    let mesh = fill_contours(&all, Color32::WHITE, pixels_per_point);
+    mesh_to_triangles(&mesh)
+}
+
+fn mesh_to_triangles(mesh: &Mesh) -> Vec<Vec<Pos2>> {
+    let mut out = Vec::new();
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        if out.len() >= MAX_MASK_POLYGONS {
+            break;
+        }
+        let (Some(a), Some(b), Some(c)) = (
+            mesh.vertices.get(tri[0] as usize),
+            mesh.vertices.get(tri[1] as usize),
+            mesh.vertices.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        let twice =
+            (b.pos.x - a.pos.x) * (c.pos.y - a.pos.y) - (b.pos.y - a.pos.y) * (c.pos.x - a.pos.x);
+        if twice.abs() < 1e-6 {
+            continue;
+        }
+        out.push(vec![a.pos, b.pos, c.pos]);
+    }
+    out
+}
+
+fn build_mask_region(
+    prev: Option<&ClipRegion>,
+    shape: &impl kurbo::Shape,
+    affine: Affine,
+    spec: &LottieMaskSpec,
+    opacity: f32,
+    bounds: Rect,
+    pixels_per_point: f32,
+) -> ClipRegion {
+    if spec.mode == LottieMaskMode::None {
+        return prev.cloned().unwrap_or_else(|| ClipRegion {
+            polys: complement_polys(&[], bounds, pixels_per_point)
+                .into_iter()
+                .map(|p| (p, 1.0))
+                .collect(),
+        });
+    }
+    if !affine.is_finite() {
+        return ClipRegion::default();
+    }
+    let tolerance = flatten_tolerance(affine, pixels_per_point);
+    let raw_contours = flatten_shape(shape, affine, tolerance);
+    let contours = non_zero_contours(&raw_contours);
+
+    let (inside_polys, outside_polys) = if spec.inverted {
+        let out = complement_polys(&contours, bounds, pixels_per_point);
+        let ins = contours_to_convex_polys(&contours, pixels_per_point);
+        (out, ins)
+    } else {
+        let ins = contours_to_convex_polys(&contours, pixels_per_point);
+        let out = if spec.mode == LottieMaskMode::Subtract && prev.is_none() {
+            complement_polys(&contours, bounds, pixels_per_point)
+        } else {
+            Vec::new()
+        };
+        (ins, out)
+    };
+
+    match prev {
+        None => match spec.mode {
+            LottieMaskMode::Add | LottieMaskMode::Intersect => {
+                if opacity <= 1e-4 {
+                    ClipRegion::default()
+                } else {
+                    ClipRegion {
+                        polys: inside_polys
+                            .into_iter()
+                            .take(MAX_MASK_POLYGONS)
+                            .map(|p| (p, opacity))
+                            .collect(),
+                    }
+                }
+            }
+            LottieMaskMode::Subtract => {
+                if opacity <= 1e-4 {
+                    ClipRegion {
+                        polys: complement_polys(&[], bounds, pixels_per_point)
+                            .into_iter()
+                            .map(|p| (p, 1.0))
+                            .collect(),
+                    }
+                } else if opacity >= 1.0 - 1e-4 {
+                    ClipRegion {
+                        polys: outside_polys
+                            .into_iter()
+                            .take(MAX_MASK_POLYGONS)
+                            .map(|p| (p, 1.0))
+                            .collect(),
+                    }
+                } else {
+                    let mut polys: Vec<(Vec<Pos2>, f32)> = outside_polys
+                        .into_iter()
+                        .take(MAX_MASK_POLYGONS)
+                        .map(|p| (p, 1.0))
+                        .collect();
+                    let rem = MAX_MASK_POLYGONS.saturating_sub(polys.len());
+                    polys.extend(
+                        inside_polys
+                            .into_iter()
+                            .take(rem)
+                            .map(|p| (p, 1.0 - opacity)),
+                    );
+                    ClipRegion { polys }
+                }
+            }
+            LottieMaskMode::None => ClipRegion::default(),
+        },
+        Some(prev_region) => match spec.mode {
+            LottieMaskMode::Intersect => {
+                if opacity <= 1e-4 {
+                    return ClipRegion::default();
+                }
+                let other = ClipRegion {
+                    polys: inside_polys.into_iter().map(|p| (p, opacity)).collect(),
+                };
+                intersect_regions(prev_region, &other)
+            }
+            LottieMaskMode::Subtract => {
+                if opacity <= 1e-4 {
+                    return prev_region.clone();
+                }
+                let mut polys = prev_region.polys.clone();
+                for cutter in &inside_polys {
+                    polys = subtract_convex_from_region(polys, cutter, opacity);
+                    if polys.len() >= MAX_MASK_POLYGONS {
+                        polys.truncate(MAX_MASK_POLYGONS);
+                        break;
+                    }
+                }
+                ClipRegion { polys }
+            }
+            LottieMaskMode::Add => {
+                if opacity <= 1e-4 {
+                    return prev_region.clone();
+                }
+                let mut added: Vec<(Vec<Pos2>, f32)> =
+                    inside_polys.into_iter().map(|p| (p, opacity)).collect();
+                for (existing, _) in &prev_region.polys {
+                    added = subtract_convex_from_region(added, existing, 1.0);
+                    if added.is_empty() {
+                        break;
+                    }
+                }
+                let mut polys = prev_region.polys.clone();
+                let rem = MAX_MASK_POLYGONS.saturating_sub(polys.len());
+                polys.extend(added.into_iter().take(rem));
+                ClipRegion { polys }
+            }
+            LottieMaskMode::None => prev_region.clone(),
+        },
+    }
+}
+
+fn build_track_matte_region(
+    captured: &[Mesh],
+    bounds: Rect,
+    inverted: bool,
+    pixels_per_point: f32,
+) -> ClipRegion {
+    let mut matte_tris: Vec<(Vec<Pos2>, f32)> = Vec::new();
+    for mesh in captured {
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            if matte_tris.len() >= MAX_MASK_POLYGONS {
+                break;
+            }
+            let (Some(a), Some(b), Some(c)) = (
+                mesh.vertices.get(tri[0] as usize),
+                mesh.vertices.get(tri[1] as usize),
+                mesh.vertices.get(tri[2] as usize),
+            ) else {
+                continue;
+            };
+            let alpha =
+                ((f32::from(a.color.a()) + f32::from(b.color.a()) + f32::from(c.color.a()))
+                    / (3.0 * 255.0))
+                    .clamp(0.0, 1.0);
+            if alpha <= 1e-4 {
+                continue;
+            }
+            let twice = (b.pos.x - a.pos.x) * (c.pos.y - a.pos.y)
+                - (b.pos.y - a.pos.y) * (c.pos.x - a.pos.x);
+            if twice.abs() < 1e-6 {
+                continue;
+            }
+            let pts = if twice > 0.0 {
+                vec![a.pos, b.pos, c.pos]
+            } else {
+                vec![a.pos, c.pos, b.pos]
+            };
+            matte_tris.push((pts, alpha));
+        }
+    }
+    if !inverted {
+        return ClipRegion { polys: matte_tris };
+    }
+    if !bounds.is_positive()
+        || ![bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y]
+            .iter()
+            .all(|v| v.is_finite())
+    {
+        return ClipRegion::default();
+    }
+    let boundary = triangles_boundary_contours(&matte_tris);
+    let mut polys: Vec<(Vec<Pos2>, f32)> = complement_polys(&boundary, bounds, pixels_per_point)
+        .into_iter()
+        .map(|p| (p, 1.0))
+        .collect();
+    for (tri, alpha) in matte_tris {
+        if polys.len() >= MAX_MASK_POLYGONS {
+            break;
+        }
+        if alpha < 1.0 - 1e-4 {
+            polys.push((tri, (1.0 - alpha).clamp(0.0, 1.0)));
+        }
+    }
+    ClipRegion { polys }
+}
+
+fn triangles_boundary_contours(tris: &[(Vec<Pos2>, f32)]) -> Vec<Vec<Pt>> {
+    type Key = (i64, i64);
+    let key = |p: Pos2| -> Key { ((p.x * 100.0).round() as i64, (p.y * 100.0).round() as i64) };
+    let mut directed: HashMap<(Key, Key), (Pos2, Pos2)> = HashMap::new();
+    for (tri, _) in tris {
+        if tri.len() < 3 {
+            continue;
+        }
+        for i in 0..3 {
+            let a = tri[i];
+            let b = tri[(i + 1) % 3];
+            let ka = key(a);
+            let kb = key(b);
+            if ka == kb {
+                continue;
+            }
+            if directed.remove(&(kb, ka)).is_none() {
+                directed.insert((ka, kb), (a, b));
+            }
+        }
+    }
+    let mut next_map: HashMap<Key, Vec<(Key, Pos2)>> = HashMap::new();
+    for ((ka, kb), (_, b)) in directed {
+        next_map.entry(ka).or_default().push((kb, b));
+    }
+    let mut contours = Vec::new();
+    while let Some((&start, _)) = next_map.iter().next() {
+        let mut contour: Vec<Pt> = Vec::new();
+        let mut cur = start;
+        for _ in 0..MAX_FLATTEN_POINTS {
+            let next_opt = if let Some(list) = next_map.get_mut(&cur) {
+                let item = list.pop();
+                if list.is_empty() {
+                    next_map.remove(&cur);
+                }
+                item
+            } else {
+                None
+            };
+            let Some((nxt, pos)) = next_opt else {
+                break;
+            };
+            contour.push((pos.x, pos.y));
+            cur = nxt;
+            if cur == start {
+                break;
+            }
+        }
+        if contour.len() >= 3 {
+            contours.push(contour);
+        }
+    }
+    contours
+}
+
+fn intersect_regions(a: &ClipRegion, b: &ClipRegion) -> ClipRegion {
+    let mut out = Vec::new();
+    for (pa, aa) in &a.polys {
+        let ba = Rect::from_points(pa);
+        for (pb, ab) in &b.polys {
+            if out.len() >= MAX_MASK_POLYGONS {
+                return ClipRegion { polys: out };
+            }
+            let bb = Rect::from_points(pb);
+            if !ba.intersects(bb) {
+                continue;
+            }
+            let inter = crate::mesh_post::intersect_convex(pa, pb);
+            let alpha = (*aa * *ab).clamp(0.0, 1.0);
+            if inter.len() >= 3 && alpha > 1e-4 {
+                out.push((inter, alpha));
+            }
+        }
+    }
+    ClipRegion { polys: out }
+}
+
+fn subtract_convex_from_region(
+    region: Vec<(Vec<Pos2>, f32)>,
+    cutter: &[Pos2],
+    cut_alpha: f32,
+) -> Vec<(Vec<Pos2>, f32)> {
+    if cutter.len() < 3 || cut_alpha <= 1e-4 {
+        return region;
+    }
+    let mut twice = 0.0f32;
+    for i in 0..cutter.len() {
+        let p = cutter[i];
+        let q = cutter[(i + 1) % cutter.len()];
+        twice += p.x * q.y - q.x * p.y;
+    }
+    if twice.abs() < 1e-6 {
+        return region;
+    }
+    let sign = twice.signum();
+    let cutter_bounds = Rect::from_points(cutter);
+    let mut out = Vec::with_capacity(region.len());
+    for (poly, poly_alpha) in region {
+        if out.len() >= MAX_MASK_POLYGONS {
+            out.push((poly, poly_alpha));
+            continue;
+        }
+        let poly_bounds = Rect::from_points(&poly);
+        if !poly_bounds.intersects(cutter_bounds) {
+            out.push((poly, poly_alpha));
+            continue;
+        }
+        let mut rem = poly;
+        for i in 0..cutter.len() {
+            let a = cutter[i];
+            let b = cutter[(i + 1) % cutter.len()];
+            let outside = clip_poly_halfplane(&rem, a, b, sign, true);
+            if outside.len() >= 3 {
+                out.push((outside, poly_alpha));
+            }
+            rem = clip_poly_halfplane(&rem, a, b, sign, false);
+            if rem.len() < 3 {
+                break;
+            }
+        }
+        if rem.len() >= 3 && cut_alpha < 1.0 - 1e-4 {
+            let rem_alpha = (poly_alpha * (1.0 - cut_alpha)).clamp(0.0, 1.0);
+            if rem_alpha > 1e-4 {
+                out.push((rem, rem_alpha));
+            }
+        }
+    }
+    out.truncate(MAX_MASK_POLYGONS);
+    out
+}
+
+fn clip_poly_halfplane(
+    poly: &[Pos2],
+    a: Pos2,
+    b: Pos2,
+    sign: f32,
+    keep_outside: bool,
+) -> Vec<Pos2> {
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    let side = |p: Pos2| -> f32 {
+        let cross = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * sign;
+        if keep_outside { -cross } else { cross }
+    };
+    let mut out = Vec::with_capacity(poly.len() + 2);
+    let mut prev = poly[poly.len() - 1];
+    let mut prev_d = side(prev);
+    for &cur in poly {
+        let d = side(cur);
+        if d >= 0.0 {
+            if prev_d < 0.0 {
+                let denom = prev_d - d;
+                let k = if denom.abs() > 1e-12 {
+                    (prev_d / denom).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                out.push(pos2(
+                    prev.x + (cur.x - prev.x) * k,
+                    prev.y + (cur.y - prev.y) * k,
+                ));
+            }
+            out.push(cur);
+        } else if prev_d >= 0.0 {
+            let denom = prev_d - d;
+            let k = if denom.abs() > 1e-12 {
+                (prev_d / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            out.push(pos2(
+                prev.x + (cur.x - prev.x) * k,
+                prev.y + (cur.y - prev.y) * k,
+            ));
+        }
+        prev = cur;
+        prev_d = d;
+    }
+    if out.len() >= 3 { out } else { Vec::new() }
+}
+
+fn clip_mesh_with_region(mesh: &Mesh, region: &ClipRegion) -> Vec<Mesh> {
+    if region.polys.is_empty() || mesh.indices.len() < 3 {
+        return Vec::new();
+    }
+    let all_opaque = region
+        .polys
+        .iter()
+        .all(|(_, alpha)| (*alpha - 1.0).abs() <= 1e-4);
+    if all_opaque {
+        let polys: Vec<Vec<Pos2>> = region.polys.iter().map(|(p, _)| p.clone()).collect();
+        let clipped = crate::mesh_post::clip_mesh(mesh, &polys);
+        return if clipped.indices.len() >= 3 {
+            vec![clipped]
+        } else {
+            Vec::new()
+        };
+    }
+    let mut out = Vec::new();
+    for (poly, alpha) in &region.polys {
+        if *alpha <= 1e-4 {
+            continue;
+        }
+        let mut clipped = crate::mesh_post::clip_mesh(mesh, std::slice::from_ref(poly));
+        if clipped.indices.len() >= 3 {
+            if (*alpha - 1.0).abs() > 1e-4 {
+                for v in &mut clipped.vertices {
+                    v.color = v.color.linear_multiply(*alpha);
+                }
+            }
+            out.push(clipped);
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------- .lottie archives
