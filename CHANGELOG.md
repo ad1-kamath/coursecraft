@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.16.0
 
 ### Features
 - **Run JavaScript** triggers now work in the desktop player too. Scripts run in a separate sandbox with time and memory limits and can use `CourseCraft.getVar`, `CourseCraft.setVar` and `CourseCraft.jump`, but not browser features such as `window` or `document`.
