@@ -1,84 +1,77 @@
+#![cfg(not(target_arch = "wasm32"))]
+
 use std::collections::HashMap;
-use std::io::{Read as _, Write as _};
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use coursecraft_course::{Value, ValueKind};
 use coursecraft_logic::Input;
 
+#[allow(dead_code)]
+#[path = "../src/js_bridge.rs"]
+mod js_bridge;
+#[allow(dead_code)]
+#[path = "../src/js_native.rs"]
+mod js_native;
+
 fn player_exe() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_coursecraft-player"))
 }
 
-fn run_in_child(
-    code: &str,
-    kinds: HashMap<String, ValueKind>,
-    values: HashMap<String, Value>,
-    timeout: Duration,
-) -> (Vec<Input>, Vec<String>) {
-    let payload = serde_json::to_vec(&serde_json::json!({
-        "code": code,
-        "kinds": kinds,
-        "values": values,
-    }))
-    .expect("encode request");
+#[test]
+fn m100_s17e_child_process_runs_normal_script_and_returns_inputs() {
+    let mut kinds = HashMap::new();
+    kinds.insert("score".to_owned(), ValueKind::Number);
+    kinds.insert("note".to_owned(), ValueKind::Text);
+    kinds.insert("done".to_owned(), ValueKind::Bool);
 
-    let mut child = Command::new(player_exe())
-        .arg("--run-script")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn player --run-script");
+    let mut values = HashMap::new();
+    values.insert("score".to_owned(), Value::Number(5.0));
+    values.insert("note".to_owned(), Value::Text(String::new()));
+    values.insert("done".to_owned(), Value::Bool(false));
+    values.insert("bad_nan".to_owned(), Value::Number(f64::NAN));
+    values.insert("Slide.Id".to_owned(), Value::Text("s1".to_owned()));
 
-    let mut stdin = child.stdin.take().expect("stdin");
-    let stdout = child.stdout.take().expect("stdout");
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.take(1024 * 1024 + 1).read_to_end(&mut buf);
-        buf
-    });
-    let writer = std::thread::spawn(move || {
-        let _ = stdin.write_all(&payload);
-        let _ = stdin.flush();
-    });
-
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait().expect("try_wait") {
-            Some(status) => break Ok(status),
-            None if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err("The script took too long".to_owned());
-            }
-            None => std::thread::sleep(Duration::from_millis(5)),
-        }
-    };
-    let _ = writer.join();
-    let bytes = reader.join().unwrap_or_default();
-
-    match status {
-        Err(msg) => (Vec::new(), vec![msg]),
-        Ok(st) => {
-            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                let inputs = val
-                    .get("inputs")
-                    .cloned()
-                    .and_then(|v| serde_json::from_value(v).ok())
-                    .unwrap_or_default();
-                let warnings = val
-                    .get("warnings")
-                    .cloned()
-                    .and_then(|v| serde_json::from_value(v).ok())
-                    .unwrap_or_default();
-                (inputs, warnings)
-            } else {
-                (Vec::new(), vec![format!("child exited ({st})")])
-            }
-        }
-    }
+    let code = "if (CourseCraft.getVar('bad_nan') !== undefined) throw new Error('expected undefined'); \
+                const cur = CourseCraft.getVar('score'); \
+                const sid = CourseCraft.getVar('Slide.Id'); \
+                CourseCraft.setVar('score', cur + 7); \
+                CourseCraft.setVar('note', sid + ':ok'); \
+                CourseCraft.setVar('done', true); \
+                CourseCraft.jump('s2');";
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        code,
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        Some(Instant::now() + js_native::MAX_TURN_JS_TIME),
+    );
+    assert!(
+        result.warnings.is_empty(),
+        "expected no warnings for valid script, got {:?}",
+        result.warnings
+    );
+    assert_eq!(
+        result.inputs,
+        vec![
+            Input::SetVariable {
+                variable: "score".to_owned(),
+                value: Value::Number(12.0),
+            },
+            Input::SetVariable {
+                variable: "note".to_owned(),
+                value: Value::Text("s1:ok".to_owned()),
+            },
+            Input::SetVariable {
+                variable: "done".to_owned(),
+                value: Value::Bool(true),
+            },
+            Input::Jump {
+                slide: "s2".to_owned(),
+            },
+        ]
+    );
 }
 
 #[test]
@@ -88,57 +81,174 @@ fn m100_s17e_desktop_js_limits_stop_infinite_loop_recursion_time_and_memory() {
     let mut values = HashMap::new();
     values.insert("x".to_owned(), Value::Number(1.0));
 
-    // 1. Infinite loop stops cleanly via boa loop limit or 1s child timeout.
+    // 1. Infinite loop stops cleanly via boa loop limit or 1 s child timeout.
     let start = Instant::now();
-    let (inputs, warnings) = run_in_child(
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
         "while (true) {}",
-        kinds.clone(),
-        values.clone(),
-        Duration::from_secs(1),
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
     );
     assert!(start.elapsed() < Duration::from_secs(3));
-    assert!(inputs.is_empty());
-    assert!(!warnings.is_empty(), "expected warning for infinite loop");
+    assert!(result.inputs.is_empty());
+    assert!(
+        !result.warnings.is_empty(),
+        "expected warning for infinite loop"
+    );
 
     // 2. Heavy built-in calls exceeding timeout are killed by parent with "The script took too long".
-    let (inputs, warnings) = run_in_child(
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
         "for (let i = 0; i < 200; i++) { 'a'.repeat(200000).split('').sort(); }",
-        kinds.clone(),
-        values.clone(),
+        &kinds,
+        &values,
         Duration::from_millis(50),
+        None,
     );
-    assert!(inputs.is_empty());
-    assert_eq!(warnings, vec!["The script took too long".to_owned()]);
+    assert!(result.inputs.is_empty());
+    assert_eq!(result.warnings, vec!["The script took too long".to_owned()]);
 
-    // 3. Infinite recursion stops cleanly (no stack overflow crash).
-    let (inputs, warnings) = run_in_child(
+    // 3. Infinite recursion stops cleanly via boa recursion limit (no stack overflow crash).
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
         "function f() { return f(); } f();",
-        kinds.clone(),
-        values.clone(),
-        Duration::from_secs(1),
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
     );
-    assert!(inputs.is_empty());
-    assert!(!warnings.is_empty(), "expected warning for recursion");
-
-    // 4. Memory bomb ("a".repeat(2 ** 30) and doubling loop) fails cleanly without crashing parent.
-    let (inputs, warnings) = run_in_child(
-        "let s = 'a'; for (let i = 0; i < 40; i++) s += s;",
-        kinds.clone(),
-        values.clone(),
-        Duration::from_secs(1),
-    );
-    assert!(inputs.is_empty());
+    assert!(result.inputs.is_empty());
     assert!(
-        !warnings.is_empty(),
+        result
+            .warnings
+            .iter()
+            .any(|w| w.contains("JavaScript failed")),
+        "expected recursion-limit warning, got {:?}",
+        result.warnings
+    );
+
+    // 4. Memory bombs (string doubling, repeat(2**30), giant array) fail cleanly without crashing parent.
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        "let s = 'a'; for (let i = 0; i < 40; i++) s += s;",
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
+    );
+    assert!(result.inputs.is_empty());
+    assert!(
+        !result.warnings.is_empty(),
         "expected warning for string doubling bomb"
     );
 
-    let (inputs, warnings) = run_in_child(
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
         "const a = 'a'.repeat(Math.pow(2, 30));",
-        kinds,
-        values,
-        Duration::from_secs(1),
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
     );
-    assert!(inputs.is_empty());
-    assert!(!warnings.is_empty(), "expected warning for repeat(2**30)");
+    assert!(result.inputs.is_empty());
+    assert!(
+        !result.warnings.is_empty(),
+        "expected warning for repeat(2**30)"
+    );
+
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        "const arr = new Array(1e8).fill(1);",
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
+    );
+    assert!(result.inputs.is_empty());
+    assert!(
+        !result.warnings.is_empty(),
+        "expected warning for giant array allocation"
+    );
+}
+
+#[test]
+fn m100_s17e_child_process_enforces_one_mib_reply_cap() {
+    let mut kinds = HashMap::new();
+    kinds.insert("note".to_owned(), ValueKind::Text);
+    let mut values = HashMap::new();
+    values.insert("note".to_owned(), Value::Text(String::new()));
+
+    // Emit > 1 MiB of serialized SetVariable inputs so the parent drops the reply.
+    let code = "const chunk = 'x'.repeat(200000); \
+                for (let i = 0; i < 8; i++) CourseCraft.setVar('note', chunk);";
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        code,
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        None,
+    );
+    assert!(result.inputs.is_empty());
+    assert_eq!(
+        result.warnings,
+        vec!["JavaScript output exceeded 1 MiB limit; ignored".to_owned()]
+    );
+}
+
+#[test]
+fn m100_s17e_child_process_enforces_turn_deadline() {
+    let kinds = HashMap::new();
+    let values = HashMap::new();
+
+    // Already-expired turn deadline returns immediately without running the script.
+    let expired = Instant::now()
+        .checked_sub(Duration::from_millis(10))
+        .unwrap_or_else(Instant::now);
+    let start = Instant::now();
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        "CourseCraft.jump('s2');",
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        Some(expired),
+    );
+    assert!(start.elapsed() < Duration::from_millis(200));
+    assert!(result.inputs.is_empty());
+    assert_eq!(result.warnings, vec!["The script took too long".to_owned()]);
+
+    // Zero per-script timeout returns immediately without spawning.
+    let start = Instant::now();
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        "CourseCraft.jump('s2');",
+        &kinds,
+        &values,
+        Duration::ZERO,
+        None,
+    );
+    assert!(start.elapsed() < Duration::from_millis(200));
+    assert!(result.inputs.is_empty());
+    assert_eq!(result.warnings, vec!["The script took too long".to_owned()]);
+
+    // A short turn_deadline caps a slow script even when per_script_timeout is 1 s.
+    let start = Instant::now();
+    let result = js_native::run_javascript_in_child(
+        player_exe(),
+        "for (let i = 0; i < 200; i++) { 'a'.repeat(200000).split('').sort(); }",
+        &kinds,
+        &values,
+        js_native::MAX_SCRIPT_WALL_TIME,
+        Some(Instant::now() + Duration::from_millis(60)),
+    );
+    assert!(
+        start.elapsed() < Duration::from_millis(800),
+        "expected turn_deadline to stop script well before 1 s, took {:?}",
+        start.elapsed()
+    );
+    assert!(result.inputs.is_empty());
+    assert_eq!(result.warnings, vec!["The script took too long".to_owned()]);
 }

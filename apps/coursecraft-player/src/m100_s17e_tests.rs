@@ -1,11 +1,16 @@
 use std::collections::HashMap;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 use coursecraft_course::{Course, Value, ValueKind};
-use coursecraft_logic::{Effect, Input, Player};
+use coursecraft_logic::{Input, Player};
 
 use crate::app::{MAX_FOLLOWUP_DISPATCHES, Playing};
 use crate::js_bridge::{JsHostState, MAX_JS_INPUTS};
-use crate::js_native::run_javascript_in_process;
+use crate::js_native::{
+    JsRunResult, MAX_CHILD_REPLY_BYTES, MAX_SCRIPT_WALL_TIME, decode_child_request,
+    encode_child_request, run_javascript_in_child, run_javascript_in_process,
+};
 
 #[test]
 fn m100_s17e_shared_bridge_get_set_jump_builtins_timers_and_cap() {
@@ -186,14 +191,16 @@ fn m100_s17e_desktop_js_browser_globals_and_errors_log_and_keep_playing() {
             { "id": "b_syn", "kind": { "type": "button", "label": "Syn" }, "frame": { "x": 10.0, "y": 110.0, "w": 80.0, "h": 40.0 } },
             { "id": "b_thr", "kind": { "type": "button", "label": "Thr" }, "frame": { "x": 10.0, "y": 160.0, "w": 80.0, "h": 40.0 } },
             { "id": "b_req", "kind": { "type": "button", "label": "Req" }, "frame": { "x": 10.0, "y": 210.0, "w": 80.0, "h": 40.0 } },
-            { "id": "b_after", "kind": { "type": "button", "label": "After" }, "frame": { "x": 10.0, "y": 260.0, "w": 80.0, "h": 40.0 } }
+            { "id": "b_fetch", "kind": { "type": "button", "label": "Fetch" }, "frame": { "x": 10.0, "y": 260.0, "w": 80.0, "h": 40.0 } },
+            { "id": "b_after", "kind": { "type": "button", "label": "After" }, "frame": { "x": 10.0, "y": 310.0, "w": 80.0, "h": 40.0 } }
           ],
           "triggers": [
             { "when": { "event": "click", "object": "b_win" }, "action": { "action": "run_javascript", "code": "CourseCraft.setVar('ok', true); void window.location;" } },
             { "when": { "event": "click", "object": "b_doc" }, "action": { "action": "run_javascript", "code": "void document.body;" } },
             { "when": { "event": "click", "object": "b_syn" }, "action": { "action": "run_javascript", "code": "{{{" } },
             { "when": { "event": "click", "object": "b_thr" }, "action": { "action": "run_javascript", "code": "throw new Error('boom');" } },
-            { "when": { "event": "click", "object": "b_req" }, "action": { "action": "run_javascript", "code": "require('fs'); fetch('https://example.com');" } },
+            { "when": { "event": "click", "object": "b_req" }, "action": { "action": "run_javascript", "code": "require('fs');" } },
+            { "when": { "event": "click", "object": "b_fetch" }, "action": { "action": "run_javascript", "code": "fetch('https://example.com');" } },
             { "when": { "event": "click", "object": "b_after" }, "action": { "action": "set_variable", "variable": "after", "value": true } }
           ]
         }]
@@ -206,12 +213,27 @@ fn m100_s17e_desktop_js_browser_globals_and_errors_log_and_keep_playing() {
     playing.show_log = true;
     playing.handle_input(&Input::Start, None);
 
-    for btn in ["b_win", "b_doc", "b_syn", "b_thr", "b_req"] {
+    for (btn, expected_error) in [
+        ("b_win", "ReferenceError"),
+        ("b_doc", "ReferenceError"),
+        ("b_syn", "SyntaxError"),
+        ("b_thr", "boom"),
+        ("b_req", "ReferenceError"),
+        ("b_fetch", "ReferenceError"),
+    ] {
+        let log_before = playing.log.len();
         playing.handle_input(
             &Input::Click {
                 object: btn.to_owned(),
             },
             None,
+        );
+        let added = &playing.log[log_before..];
+        assert!(
+            added
+                .iter()
+                .any(|entry| entry.contains("JavaScript failed") && entry.contains(expected_error)),
+            "expected '{expected_error}' warning for {btn}, got {added:?}"
         );
     }
     // Write before exception in b_win is preserved.
@@ -224,17 +246,37 @@ fn m100_s17e_desktop_js_browser_globals_and_errors_log_and_keep_playing() {
         None,
     );
     assert_eq!(playing.player.value("after"), Some(Value::Bool(true)));
+
+    let mut kinds = HashMap::new();
+    kinds.insert("ok".to_owned(), ValueKind::Bool);
+    let mut values = HashMap::new();
+    values.insert("ok".to_owned(), Value::Bool(false));
+
+    // Static import fails with a SyntaxError warning.
+    let res = run_javascript_in_process("import fs from 'fs';", kinds.clone(), values.clone());
+    assert!(res.inputs.is_empty());
     assert!(
-        playing
-            .log
+        res.warnings
             .iter()
-            .any(|entry| entry.contains("JavaScript failed")),
-        "expected logged JS errors, got {:?}",
-        playing.log
+            .any(|w| w.contains("JavaScript failed") && w.contains("SyntaxError")),
+        "expected static import syntax error, got {:?}",
+        res.warnings
     );
 
-    // Dynamic import() is also rejected by RejectingModuleLoader.
-    let res = run_javascript_in_process("import('fs');", HashMap::new(), HashMap::new());
+    // Dynamic import() is rejected by RejectingModuleLoader and cannot write back.
+    let res = run_javascript_in_process(
+        "import('fs').then(() => CourseCraft.setVar('ok', true));",
+        kinds.clone(),
+        values.clone(),
+    );
+    assert!(res.inputs.is_empty());
+
+    // Async Promise callbacks cannot write after the script returns (bridge revoked).
+    let res = run_javascript_in_process(
+        "Promise.resolve().then(() => CourseCraft.setVar('ok', true));",
+        kinds,
+        values,
+    );
     assert!(res.inputs.is_empty());
 }
 
@@ -304,8 +346,108 @@ fn m100_s17e_desktop_js_rejects_oversized_script_and_caps_trigger_loop() {
         "expected loop-limit warning in log, got {:?}",
         playing.log
     );
+}
 
-    // Unused ValueKind import check.
-    let _ = ValueKind::Bool;
-    let _ = Effect::Exit;
+#[test]
+fn m100_s17e_child_ipc_request_reply_and_pre_spawn_guards() {
+    assert_eq!(MAX_CHILD_REPLY_BYTES, 1024 * 1024);
+
+    // encode_child_request filters non-finite numbers so decode_child_request never fails on them.
+    let mut kinds = HashMap::new();
+    kinds.insert("ok".to_owned(), ValueKind::Bool);
+    kinds.insert("score".to_owned(), ValueKind::Number);
+    kinds.insert("note".to_owned(), ValueKind::Text);
+
+    let mut values = HashMap::new();
+    values.insert("ok".to_owned(), Value::Bool(true));
+    values.insert("score".to_owned(), Value::Number(42.5));
+    values.insert("note".to_owned(), Value::Text("hello".to_owned()));
+    values.insert("bad_nan".to_owned(), Value::Number(f64::NAN));
+    values.insert("bad_inf".to_owned(), Value::Number(f64::INFINITY));
+    values.insert("bad_ninf".to_owned(), Value::Number(f64::NEG_INFINITY));
+
+    let encoded = encode_child_request("CourseCraft.jump('s2');", &kinds, &values)
+        .expect("encode child request");
+    let decoded = decode_child_request(&encoded).expect("decode child request");
+    assert_eq!(decoded.code, "CourseCraft.jump('s2');");
+    assert_eq!(decoded.kinds, kinds);
+    assert_eq!(decoded.values.get("ok"), Some(&Value::Bool(true)));
+    assert_eq!(decoded.values.get("score"), Some(&Value::Number(42.5)));
+    assert_eq!(
+        decoded.values.get("note"),
+        Some(&Value::Text("hello".to_owned()))
+    );
+    assert!(!decoded.values.contains_key("bad_nan"));
+    assert!(!decoded.values.contains_key("bad_inf"));
+    assert!(!decoded.values.contains_key("bad_ninf"));
+
+    // Non-object JSON is rejected for both requests and replies.
+    for bad in [
+        b"null".as_slice(),
+        b"123".as_slice(),
+        b"[]".as_slice(),
+        b"\"text\"".as_slice(),
+    ] {
+        assert!(
+            decode_child_request(bad).is_err(),
+            "expected decode_child_request to reject {bad:?}"
+        );
+        assert!(
+            JsRunResult::from_json_slice(bad).is_err(),
+            "expected from_json_slice to reject {bad:?}"
+        );
+    }
+
+    let parsed = JsRunResult::from_json_slice(
+        br#"{"inputs":[{"input":"jump","slide":"s2"}],"warnings":["warn"]}"#,
+    )
+    .expect("valid reply object");
+    assert_eq!(
+        parsed,
+        JsRunResult {
+            inputs: vec![Input::Jump {
+                slide: "s2".to_owned()
+            }],
+            warnings: vec!["warn".to_owned()],
+        }
+    );
+
+    // Expired turn_deadline or zero per_script_timeout returns before spawning
+    // (proven by passing a non-existent executable path and still getting the timeout warning).
+    let missing_exe = Path::new("/nonexistent/coursecraft-player-missing-binary");
+    let expired = Instant::now()
+        .checked_sub(Duration::from_millis(5))
+        .unwrap_or_else(Instant::now);
+    let res = run_javascript_in_child(
+        missing_exe,
+        "1 + 1;",
+        &kinds,
+        &values,
+        MAX_SCRIPT_WALL_TIME,
+        Some(expired),
+    );
+    assert!(res.inputs.is_empty());
+    assert_eq!(res.warnings, vec!["The script took too long".to_owned()]);
+
+    let res = run_javascript_in_child(missing_exe, "1 + 1;", &kinds, &values, Duration::ZERO, None);
+    assert!(res.inputs.is_empty());
+    assert_eq!(res.warnings, vec!["The script took too long".to_owned()]);
+
+    // With a positive timeout, a missing executable logs a clean spawn error.
+    let res = run_javascript_in_child(
+        missing_exe,
+        "1 + 1;",
+        &kinds,
+        &values,
+        MAX_SCRIPT_WALL_TIME,
+        None,
+    );
+    assert!(res.inputs.is_empty());
+    assert!(
+        res.warnings
+            .iter()
+            .any(|w| w.contains("could not start script process")),
+        "expected spawn failure warning, got {:?}",
+        res.warnings
+    );
 }

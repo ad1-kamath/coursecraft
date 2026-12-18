@@ -24,14 +24,12 @@ use crate::js_bridge::JsHostState;
 pub const RUN_SCRIPT_FLAG: &str = "--run-script";
 
 /// Maximum wall-clock time a single script child process may run.
-#[cfg_attr(test, allow(dead_code))]
 pub const MAX_SCRIPT_WALL_TIME: Duration = Duration::from_secs(1);
 
 /// Maximum total wall-clock time all scripts in a single player turn may take.
 pub const MAX_TURN_JS_TIME: Duration = Duration::from_secs(2);
 
 /// Maximum JSON reply size accepted from the child process (1 MiB).
-#[cfg_attr(test, allow(dead_code))]
 pub const MAX_CHILD_REPLY_BYTES: usize = 1024 * 1024;
 
 /// Maximum JSON request size accepted by the child process on stdin (8 MiB).
@@ -62,18 +60,15 @@ impl JsRunResult {
         }))
     }
 
-    #[cfg_attr(test, allow(dead_code))]
-    fn from_json_slice(bytes: &[u8]) -> Result<Self, serde_json::Error> {
-        let value: serde_json::Value = serde_json::from_slice(bytes)?;
-        let inputs = value
-            .get("inputs")
-            .cloned()
+    pub(crate) fn from_json_slice(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        let mut obj: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(bytes)?;
+        let inputs = obj
+            .remove("inputs")
             .map(serde_json::from_value)
             .transpose()?
             .unwrap_or_default();
-        let warnings = value
-            .get("warnings")
-            .cloned()
+        let warnings = obj
+            .remove("warnings")
             .map(serde_json::from_value)
             .transpose()?
             .unwrap_or_default();
@@ -81,42 +76,43 @@ impl JsRunResult {
     }
 }
 
-#[cfg_attr(test, allow(dead_code))]
-fn encode_child_request(
+pub(crate) fn encode_child_request(
     code: &str,
     kinds: &HashMap<String, ValueKind>,
     values: &HashMap<String, Value>,
 ) -> Result<Vec<u8>, serde_json::Error> {
+    let finite_values: HashMap<&str, &Value> = values
+        .iter()
+        .filter(|(_, value)| !matches!(value, Value::Number(n) if !n.is_finite()))
+        .map(|(name, value)| (name.as_str(), value))
+        .collect();
     serde_json::to_vec(&serde_json::json!({
         "code": code,
         "kinds": kinds,
-        "values": values,
+        "values": finite_values,
     }))
 }
 
-struct ChildRequest {
-    code: String,
-    kinds: HashMap<String, ValueKind>,
-    values: HashMap<String, Value>,
+pub(crate) struct ChildRequest {
+    pub(crate) code: String,
+    pub(crate) kinds: HashMap<String, ValueKind>,
+    pub(crate) values: HashMap<String, Value>,
 }
 
-fn decode_child_request(bytes: &[u8]) -> Result<ChildRequest, serde_json::Error> {
-    let value: serde_json::Value = serde_json::from_slice(bytes)?;
-    let code = value
-        .get("code")
-        .cloned()
+pub(crate) fn decode_child_request(bytes: &[u8]) -> Result<ChildRequest, serde_json::Error> {
+    let mut obj: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(bytes)?;
+    let code = obj
+        .remove("code")
         .map(serde_json::from_value)
         .transpose()?
         .unwrap_or_default();
-    let kinds = value
-        .get("kinds")
-        .cloned()
+    let kinds = obj
+        .remove("kinds")
         .map(serde_json::from_value)
         .transpose()?
         .unwrap_or_default();
-    let values = value
-        .get("values")
-        .cloned()
+    let values = obj
+        .remove("values")
         .map(serde_json::from_value)
         .transpose()?
         .unwrap_or_default();
@@ -172,7 +168,6 @@ pub fn run_javascript(
 }
 
 /// Spawn `exe --run-script` to execute `code` against the snapshotted variables.
-#[cfg_attr(test, allow(dead_code))]
 pub(crate) fn run_javascript_in_child(
     exe: &Path,
     code: &str,
@@ -193,7 +188,10 @@ pub(crate) fn run_javascript_in_child(
 
     let timeout = match turn_deadline {
         Some(deadline) => {
-            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            let Some(remaining) = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|d| !d.is_zero())
+            else {
                 return JsRunResult {
                     inputs: Vec::new(),
                     warnings: vec!["The script took too long".to_owned()],
@@ -203,6 +201,12 @@ pub(crate) fn run_javascript_in_child(
         }
         None => per_script_timeout,
     };
+    if timeout.is_zero() {
+        return JsRunResult {
+            inputs: Vec::new(),
+            warnings: vec!["The script took too long".to_owned()],
+        };
+    }
 
     let Ok(payload) = encode_child_request(code, kinds, values) else {
         return JsRunResult {
@@ -311,6 +315,14 @@ pub(crate) fn run_javascript_in_child(
                 return JsRunResult {
                     inputs: Vec::new(),
                     warnings: vec!["JavaScript output exceeded 1 MiB limit; ignored".to_owned()],
+                };
+            }
+            if !status.success() {
+                return JsRunResult {
+                    inputs: Vec::new(),
+                    warnings: vec![format!(
+                        "JavaScript failed: script process exited unexpectedly ({status})"
+                    )],
                 };
             }
             match JsRunResult::from_json_slice(&bytes) {
