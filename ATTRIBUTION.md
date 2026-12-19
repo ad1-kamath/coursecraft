@@ -58,7 +58,7 @@ None of these models ships with CourseCraft. On the desktop app the author
 clicks Download in Preferences › Transcription; the files then download once
 from Hugging Face at the pinned revision below, are verified, and are kept on
 the author's computer. Transcription runs offline; no user data is sent.
-Ratings: `docs/testing/m101-t0-transcription-findings.md`. The owner must resolve the Whisper .en model-card Apache-2.0 versus upstream MIT wording recorded in T0 before release.
+Ratings: `docs/testing/m101-t0-transcription-findings.md`. Whisper is credited under its upstream MIT licence (owner decision, 2026-12-19), although some Hugging Face model cards tag it Apache-2.0.
 
 | Model (pinned revision) | Author | Source | License and credit |
 |---|---|---|---|
