@@ -2325,12 +2325,17 @@ fn show_tab_stops_rows(
         .as_ref()
         .filter(|(s, o, _, _)| s == slide_id && o == obj_id);
     let has_selection = cursor_range.is_some() || matching_inline.is_some();
-    let (para_start, para_end) = if let Some(cr) = cursor_range {
+    let (para_start, para_end) = if let Some(cr) = cursor_range
+        && !cr.is_empty()
+    {
         let sorted = cr.as_sorted_char_range();
         coursecraft_course::text::paragraph_range_at(current_text, sorted.start.0, sorted.end.0)
     } else if let Some((_, _, inline_range, inline_cursor)) = matching_inline {
         let (s, e) = inline_range.unwrap_or((*inline_cursor, *inline_cursor));
         coursecraft_course::text::paragraph_range_at(current_text, s, e)
+    } else if let Some(cr) = cursor_range {
+        let sorted = cr.as_sorted_char_range();
+        coursecraft_course::text::paragraph_range_at(current_text, sorted.start.0, sorted.end.0)
     } else {
         (0, coursecraft_course::text::paragraph_count(current_text))
     };

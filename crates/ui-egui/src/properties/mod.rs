@@ -1754,29 +1754,41 @@ fn route_state_font_requests(
     route: impl Fn((&'static str, Json)) -> (&'static str, Json),
 ) {
     for request in requests {
-        let crate::EditorRequest::AddSystemFont {
-            family,
-            apply: Some((cmd, params)),
-        } = request
-        else {
-            continue;
-        };
-        if cmd != "text.style_range" {
-            continue;
-        }
-        let weight = params
-            .get("weight")
-            .and_then(Json::as_f64)
-            .and_then(coursecraft_course::normalize_weight);
-        let (cmd, routed) = route(("text.style_range", std::mem::take(params)));
-        if let Some(weight) = weight {
-            *request = crate::EditorRequest::AddWeightedSystemFont {
-                family: std::mem::take(family),
-                weight,
-                steps: vec![(cmd.to_owned(), routed)],
-            };
-        } else if let crate::EditorRequest::AddSystemFont { apply, .. } = request {
-            *apply = Some((cmd.to_owned(), routed));
+        match request {
+            crate::EditorRequest::AddSystemFont {
+                family,
+                apply: Some((cmd, params)),
+            } => {
+                if cmd != "text.style_range" {
+                    continue;
+                }
+                let weight = params
+                    .get("weight")
+                    .and_then(Json::as_f64)
+                    .and_then(coursecraft_course::normalize_weight);
+                let (routed_cmd, routed) = route(("text.style_range", std::mem::take(params)));
+                if let Some(weight) = weight {
+                    *request = crate::EditorRequest::AddWeightedSystemFont {
+                        family: std::mem::take(family),
+                        weight,
+                        steps: vec![(routed_cmd.to_owned(), routed)],
+                    };
+                } else {
+                    *cmd = routed_cmd.to_owned();
+                    *params = routed;
+                }
+            }
+            crate::EditorRequest::AddWeightedSystemFont { steps, .. } => {
+                for (cmd, params) in steps {
+                    if cmd == "text.style_range" {
+                        let (routed_cmd, routed) =
+                            route(("text.style_range", std::mem::take(params)));
+                        *cmd = routed_cmd.to_owned();
+                        *params = routed;
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -3950,7 +3962,7 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
                         .get("weight")
                         .and_then(Json::as_f64)
                         .and_then(coursecraft_course::normalize_weight)
-                        .unwrap_or(400);
+                        .unwrap_or(0);
                     *request = crate::EditorRequest::AddWeightedSystemFont {
                         family: std::mem::take(family),
                         weight,

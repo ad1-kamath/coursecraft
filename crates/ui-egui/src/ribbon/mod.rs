@@ -3221,6 +3221,8 @@ fn submit_ribbon_paragraphs_preview(
                 editor.ui.inline_edit_selection.as_ref(),
             ) && edit.slide == *slide_id
                 && edit.object == *obj_id
+                && edit.extra_id.is_none()
+                && edit.cell.is_none()
                 && sel_slide == slide_id
                 && sel_obj == obj_id
             {

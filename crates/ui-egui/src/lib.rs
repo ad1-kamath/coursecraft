@@ -3769,8 +3769,10 @@ impl Editor {
             })
             .collect();
         let mut faces = found.faces_by_priority();
-        // Reserve room for the selected weight even when the course is nearly full.
-        faces.sort_by_key(|face| face.weight != weight);
+        if weight != 0 {
+            // Reserve room for the selected weight even when the course is nearly full.
+            faces.sort_by_key(|face| face.weight != weight);
+        }
         let mut registered: std::collections::HashSet<_> = self
             .session
             .course
@@ -3815,7 +3817,12 @@ impl Editor {
             self.media.push(src, bytes);
             registered.insert((face.weight, face.italic));
         }
-        if !registered.iter().any(|(w, _)| *w == weight) {
+        let weight_ok = if weight == 0 {
+            !registered.is_empty()
+        } else {
+            registered.iter().any(|(w, _)| *w == weight)
+        };
+        if !weight_ok {
             self.media.truncate(original_media_len);
             self.set_status(tl!(
                 "The selected font weight could not be added to the course"

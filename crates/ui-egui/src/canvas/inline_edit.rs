@@ -2600,11 +2600,16 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         galley
     };
     let popup_open = egui::Popup::is_any_open(ui.ctx());
+    let popup_was_open = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::unique("coursecraft_popup_open_prev_frame")))
+        .unwrap_or(false);
     let window_open = editor.ui.insert_text.any_window_open();
     let button_enter = edit.is_button
         && !editor.ui.inline_edit_yielded_to_panel
         && !window_open
         && !popup_open
+        && !popup_was_open
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let edit_builder = if edit.is_button && !style.wrap {
         egui::TextEdit::singleline(&mut buffer)
@@ -2724,7 +2729,10 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
 
     let cmd_enter = ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
     // Escape closes the Symbol or Reference window first, not the edit.
-    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape)) && !window_open && !popup_open;
+    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && !window_open
+        && !popup_open
+        && !popup_was_open;
     let toggle_bold = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::B));
     let toggle_italic = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::I));
     let toggle_underline = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::U));
@@ -2754,8 +2762,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     });
     let another_focused = ui
         .ctx()
-        .memory(|m| m.focused().filter(|id| *id != edit_id))
-        .is_some_and(|id| egui::TextEdit::load_state(ui.ctx(), id).is_some());
+        .memory(|m| m.focused().is_some_and(|id| id != edit_id));
     let should_reclaim = !output.response.has_focus()
         && !clicked_outside
         && !escaped
@@ -2763,7 +2770,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         && !popup_open
         && !another_focused
         && !window_open;
-    if edit.just_entered || should_reclaim {
+    if (edit.just_entered && !output.response.has_focus()) || should_reclaim {
         output.response.request_focus();
     }
     if !had_focus_before && should_reclaim && !edit.just_entered {
