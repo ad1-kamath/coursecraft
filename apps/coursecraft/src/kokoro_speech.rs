@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
-use coursecraft_kokoro::{Kokoro, KokoroError, SAMPLE_RATE, encode_wav};
+use coursecraft_kokoro::{Kokoro, SAMPLE_RATE, encode_wav};
 
 /// The text limit, the same one the other narration sources use.
 const MAX_TEXT_CHARS: usize = coursecraft_ai::MAX_SPEECH_CHARS;
@@ -85,9 +85,96 @@ pub fn evict_cached_model() {
     cache.evict();
 }
 
-/// Make a WAV file (16-bit, 24 kHz, mono) from text.
+/// A WAV file plus the transcript sidecar for its exact word timings.
+pub struct TimedWav {
+    /// The WAV bytes (16-bit, 24 kHz, mono).
+    pub wav: Vec<u8>,
+    /// The `<audio>.transcript.json` contents for `wav`.
+    pub transcript_json: Vec<u8>,
+}
+
+/// Convert Kokoro word timings to transcript JSON bytes.
+///
+/// Pure, so it can be checked without the model. Words with blank text are
+/// dropped by the transcript reader; confidence is `Some(1.0)` because
+/// these timings are the model's own predicted durations, not estimates.
+///
+/// # Errors
+/// A plain sentence when the transcript cannot be serialized.
+pub fn transcript_json_for_words(
+    words: &[coursecraft_kokoro::WordTiming],
+    duration_ms: u64,
+) -> Result<Vec<u8>, String> {
+    let transcript = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "kokoro-82m".to_string(),
+        aligner: None,
+        language: "en".to_string(),
+        duration_ms,
+        words: words
+            .iter()
+            .map(|word| coursecraft_course::TranscriptWord {
+                text: word.text.clone(),
+                start_ms: word.start_ms,
+                end_ms: word.end_ms,
+                confidence: Some(1.0),
+            })
+            .collect(),
+    };
+    coursecraft_course::to_transcript_json(&transcript).map_err(|error| error.to_string())
+}
+
+/// Make a WAV file (16-bit, 24 kHz, mono) from text, with word timings.
 ///
 /// `progress(done, total)` is called before the first part and after each one.
+///
+/// # Errors
+/// A plain sentence. A cancelled run says "Cancelled.".
+pub fn synthesize_wav_timed(
+    model_dir: &Path,
+    text: &str,
+    voice: &str,
+    speed: f32,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<TimedWav, String> {
+    if text.trim().is_empty() {
+        return Err("Type the words to speak.".to_string());
+    }
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err("Shorten the text to fit the character limit".to_string());
+    }
+    let run = || -> Result<TimedWav, String> {
+        let cached = {
+            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            cache.get(model_dir, Instant::now())
+        };
+        let kokoro = match cached {
+            Some(model) => model,
+            None => Arc::new(Kokoro::load(model_dir).map_err(|error| error.to_string())?),
+        };
+        let out = kokoro
+            .synthesize_timed_with_progress(text, voice, speed, cancel, progress)
+            .map_err(|error| error.to_string())?;
+        {
+            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            cache.put(model_dir.to_path_buf(), kokoro, Instant::now());
+        }
+        let duration_ms =
+            (out.samples.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
+        let transcript_json = transcript_json_for_words(&out.words, duration_ms)?;
+        Ok(TimedWav {
+            wav: encode_wav(&out.samples, SAMPLE_RATE),
+            transcript_json,
+        })
+    };
+    // The engine already turns panics into errors; this is the second net, so a
+    // surprise can never take the editor down.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err("The Kokoro voice stopped unexpectedly. Try again.".to_string()))
+}
+
+/// Make a WAV file (16-bit, 24 kHz, mono) from text.
 ///
 /// # Errors
 /// A plain sentence. A cancelled run says "Cancelled.".
@@ -99,37 +186,7 @@ pub fn synthesize_wav(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Vec<u8>, String> {
-    if text.trim().is_empty() {
-        return Err("Type the words to speak.".to_string());
-    }
-    if text.chars().count() > MAX_TEXT_CHARS {
-        return Err("Shorten the text to fit the character limit".to_string());
-    }
-    let run = || -> Result<Vec<u8>, KokoroError> {
-        let cached = {
-            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
-            cache.get(model_dir, Instant::now())
-        };
-        let kokoro = match cached {
-            Some(model) => model,
-            None => Arc::new(Kokoro::load(model_dir)?),
-        };
-        let samples = kokoro.synthesize_with_progress(text, voice, speed, cancel, progress)?;
-        {
-            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
-            cache.put(model_dir.to_path_buf(), kokoro, Instant::now());
-        }
-        Ok(encode_wav(&samples, SAMPLE_RATE))
-    };
-    // The engine already turns panics into errors; this is the second net, so a
-    // surprise can never take the editor down.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
-        .unwrap_or_else(|_| {
-            Err(KokoroError::Run(
-                "The Kokoro voice stopped unexpectedly. Try again.".to_string(),
-            ))
-        })
-        .map_err(|error| error.to_string())
+    Ok(synthesize_wav_timed(model_dir, text, voice, speed, cancel, progress)?.wav)
 }
 
 #[cfg(test)]

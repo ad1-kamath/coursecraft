@@ -94,6 +94,8 @@ pub struct SpeechState {
     pub phase: AudioPhase,
     /// The MP3 answer, as raw bytes.
     pub mp3: Option<Vec<u8>>,
+    /// Transcript sidecar bytes carried with timed local speech, if any.
+    pub transcript_json: Option<Vec<u8>>,
     /// A plain error or notice.
     pub error: Option<String>,
     /// Whether the generated audio is playing.
@@ -375,17 +377,31 @@ fn set_speech_result(editor: &mut Editor, slide: &str, result: Result<AiReply, S
     }
     state.phase = AudioPhase::Idle;
     match result {
+        Ok(AiReply::TimedSpeech {
+            audio,
+            transcript_json,
+        }) if !audio.is_empty()
+            && coursecraft_course::parse_transcript(&transcript_json).is_ok() =>
+        {
+            state.mp3 = Some(audio);
+            state.transcript_json = Some(transcript_json);
+            state.error = None;
+            state.phase = AudioPhase::Ready;
+        }
         Ok(AiReply::Speech(bytes)) if !bytes.is_empty() => {
             state.mp3 = Some(bytes);
+            state.transcript_json = None;
             state.error = None;
             state.phase = AudioPhase::Ready;
         }
         Ok(_) => {
             state.mp3 = None;
+            state.transcript_json = None;
             state.error = Some("The server didn't return audio.".to_string());
         }
         Err(message) => {
             state.mp3 = None;
+            state.transcript_json = None;
             state.error = Some(message);
         }
     }
@@ -1173,6 +1189,7 @@ fn start_speech(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     editor.ui.speech.phase = AudioPhase::Idle;
     editor.ui.speech.error = None;
     editor.ui.speech.mp3 = None;
+    editor.ui.speech.transcript_json = None;
     match editor.ui.speech_source {
         SpeechSource::ElevenLabs => {
             start_elevenlabs_speech(editor, requests);
@@ -1262,13 +1279,36 @@ fn apply_speech(editor: &mut Editor) {
     let Some(mp3) = editor.ui.speech.mp3.clone() else {
         return;
     };
+    let transcript_json = editor.ui.speech.transcript_json.clone();
     let extension = audio_extension(&mp3);
-    if editor
-        .add_narration_audio_with_extension(&slide, &mp3, extension)
-        .is_none()
-    {
+    let Some(added_id) = editor.add_narration_audio_with_extension(&slide, &mp3, extension) else {
         editor.ui.speech.error = Some("Couldn't add the audio. Nothing was changed.".to_string());
         return;
+    };
+    // Timed local speech (Kokoro) carries its exact word timings: save the
+    // sidecar beside the new audio now, so the Timeline word strip and
+    // everything built on it work with no transcription step.
+    if let Some(bytes) = transcript_json {
+        let src = editor
+            .session
+            .course
+            .slide(&slide)
+            .and_then(|slide| slide.object(&added_id))
+            .and_then(|(object, _)| match &object.kind {
+                coursecraft_course::ObjectKind::Audio { src, .. } => Some(src.clone()),
+                _ => None,
+            });
+        if let Some(src) = src
+            && let Some(sidecar) = coursecraft_course::transcript_sidecar_src(&src)
+        {
+            if editor.media.contains(&sidecar) {
+                editor.media.replace(&sidecar, bytes.into());
+            } else {
+                editor.media.push(sidecar, bytes.into());
+            }
+            editor.invalidate_transcript_cache(&src);
+            editor.mark_media_changed();
+        }
     }
     editor.set_status("Added the narration to the slide.");
     editor.ui.speech = SpeechState::default();
