@@ -42,7 +42,9 @@ pub use cohere::{
     CohereAudioEncoder, CohereEncoding, CohereTranscribeConfig, CohereTranscriber, full_config,
     nano_config,
 };
-pub use parakeet::{FastConformerEncoder, ParakeetConfig};
+pub use parakeet::decoder::{EmittedToken, JointNet, PredictionNet};
+pub use parakeet::tokenizer::ParakeetVocab;
+pub use parakeet::{FastConformerEncoder, ParakeetConfig, ParakeetTranscriber};
 pub use registry::{ModelFamily, ModelId, ModelRole, ModelSpec};
 
 /// The sample rate every model here consumes.
@@ -331,6 +333,9 @@ pub fn load_transcriber(
         ModelId::CohereTranscribe2Nano | ModelId::CohereTranscribe2 => Ok(Box::new(
             cohere::CohereTranscriber::load(id, model_dir, use_metal)?,
         )),
+        ModelId::ParakeetTdt06bV2 => Ok(Box::new(parakeet::ParakeetTranscriber::load(
+            model_dir, use_metal,
+        )?)),
         _ => Err(TranscribeError::Unsupported(format!(
             "The {} model is not supported in this build yet.",
             id.as_str()
