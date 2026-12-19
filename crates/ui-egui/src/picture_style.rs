@@ -1,6 +1,6 @@
 //! Picture Tools › Format menus: Brightness, Contrast, Recolour, Picture Shape, Picture Border and
-//! Picture Effects (docs/ui/contextual-tabs.md). Every pick is one `image.set_style` command, so
-//! it is one undo step. The preset tiles are drawn by the same pixel maths the picture gets
+//! Picture Effects (docs/ui/contextual-tabs.md). Every pick is one undo step.
+//! The preset tiles are drawn by the same pixel maths the picture gets
 //! (`coursecraft_render::picture_adjust`), so a tile shows what the pick will do.
 
 use coursecraft_course::{
@@ -52,6 +52,8 @@ const SAMPLE: [[u8; 3]; 6] = [
 pub(crate) struct Target {
     pub(crate) slide: String,
     pub(crate) ids: Vec<String>,
+    pub(crate) any_style: bool,
+    any_outline: bool,
     pub(crate) frame: Option<coursecraft_course::PictureFrame>,
     adjust: PictureAdjust,
     pub(crate) shape: Option<ShapeKind>,
@@ -70,11 +72,30 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         return None;
     }
     let mut first: Option<&coursecraft_course::Object> = None;
+    let mut any_style = false;
+    let mut any_outline = false;
     for id in &ids {
         let (object, _) = slide.object(id)?;
-        if !matches!(object.kind, ObjectKind::Image { .. }) {
+        let ObjectKind::Image {
+            frame,
+            shape,
+            outline,
+            reflection,
+            soft_edge,
+            ..
+        } = &object.kind
+        else {
             return None;
-        }
+        };
+        any_outline |= outline.is_some();
+        // Match the fields reset by picture_gallery::cleared.
+        any_style |= any_outline
+            || frame.is_some()
+            || shape.is_some()
+            || object.shadow.is_some()
+            || object.glow.is_some()
+            || reflection.is_some()
+            || soft_edge.is_some();
         if first.is_none() {
             first = Some(object);
         }
@@ -94,6 +115,8 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         return None;
     };
     Some(Target {
+        any_style,
+        any_outline,
         frame: frame.clone(),
         reflection: reflection.clone(),
         soft_edge: *soft_edge,
@@ -133,8 +156,47 @@ fn adjust_json(adjust: &PictureAdjust) -> Json {
     }
 }
 
-fn set_adjust(editor: &mut Editor, t: &Target, adjust: &PictureAdjust) {
-    set_style(editor, t, json!({ "adjust": adjust_json(adjust) }));
+/// The engine replaces nested fields wholesale. Share one command when the
+/// results agree, otherwise commit the per-picture replacements atomically.
+pub(crate) fn set_property(editor: &mut Editor, t: &Target, patch: impl Fn(&ObjectKind) -> Json) {
+    let Some(slide) = editor.session.course.slide(&t.slide) else {
+        return;
+    };
+    let mut patches = Vec::with_capacity(t.ids.len());
+    for id in &t.ids {
+        let Some((object, _)) = slide.object(id) else {
+            return;
+        };
+        patches.push(patch(&object.kind));
+    }
+    if let Some(first) = patches.first()
+        && patches.iter().all(|p| p == first)
+    {
+        set_style(editor, t, first.clone());
+        return;
+    }
+    let steps: Vec<_> = t
+        .ids
+        .iter()
+        .zip(patches)
+        .map(|(id, mut params)| {
+            params["slide"] = json!(t.slide);
+            params["object"] = json!(id);
+            ("image.set_style".to_owned(), params)
+        })
+        .collect();
+    editor.run_batch(&steps);
+}
+
+fn set_adjust(editor: &mut Editor, t: &Target, change: impl Fn(&mut PictureAdjust)) {
+    set_property(editor, t, |kind| {
+        let ObjectKind::Image { adjust, .. } = kind else {
+            return Json::Null;
+        };
+        let mut next = adjust.clone().unwrap_or_default();
+        change(&mut next);
+        json!({ "adjust": adjust_json(&next) })
+    });
 }
 
 /// Open the Format panel, where the sliders and exact values are.
@@ -211,15 +273,18 @@ fn amount_menu(editor: &mut Editor, ui: &mut Ui, brightness: bool) {
     };
     ui.horizontal(|ui| {
         for amount in AMOUNTS {
+            let change = |a: &mut PictureAdjust| {
+                if brightness {
+                    a.brightness = amount;
+                } else {
+                    a.contrast = amount;
+                }
+            };
             let mut next = t.adjust.clone();
-            if brightness {
-                next.brightness = amount;
-            } else {
-                next.contrast = amount;
-            }
+            change(&mut next);
             let selected = (current - amount).abs() < 0.005;
             if preview_tile(ui, &next, &percent_label(amount), selected).clicked() {
-                set_adjust(editor, &t, &next);
+                set_adjust(editor, &t, change);
                 ui.close();
             }
         }
@@ -275,7 +340,7 @@ pub(crate) fn recolor_menu(editor: &mut Editor, ui: &mut Ui) {
             };
             let selected = t.adjust.recolor == mode;
             if preview_tile(ui, &next, &name, selected).clicked() {
-                set_adjust(editor, &t, &next);
+                set_adjust(editor, &t, |a| a.recolor = mode.clone());
                 ui.close();
             }
         }
@@ -332,12 +397,17 @@ pub(crate) fn color_swatch(ui: &mut Ui, hex: &str, name: &str, selected: bool) -
     crate::widgets::with_pointer(response, true).on_hover_text(name)
 }
 
-/// The outline as JSON, starting from the current border or a plain 2 px black one.
-fn outline_base(t: &Target, accent: &str) -> Json {
-    match &t.outline {
-        Some(outline) => serde_json::to_value(outline).unwrap_or(Json::Null),
-        None => json!({ "color": accent, "width": 2.0 }),
-    }
+fn set_border(editor: &mut Editor, t: &Target, accent: &str, change: impl Fn(&mut Json)) {
+    set_property(editor, t, |kind| {
+        let mut outline = match kind {
+            ObjectKind::Image {
+                outline: Some(o), ..
+            } => json!(o),
+            _ => json!({ "color": accent, "width": 2.0 }),
+        };
+        change(&mut outline);
+        json!({ "outline": outline })
+    });
 }
 
 /// Picture Border ▾: colours, weight, dashes and No Border.
@@ -347,7 +417,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
     };
     let accent = editor.session.course.theme.accent.0.clone();
     if ui
-        .add_enabled(t.outline.is_some(), egui::Button::new(tl!("No Border")))
+        .add_enabled(t.any_outline, egui::Button::new(tl!("No Border")))
         .on_disabled_hover_text(tl!("The picture has no border"))
         .clicked()
     {
@@ -370,12 +440,12 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         for (name, hex) in colours {
             let selected = current.as_deref() == Some(hex.to_uppercase().as_str());
             if color_swatch(ui, &hex, &name, selected).clicked() {
-                let mut outline = outline_base(&t, &accent);
-                outline["color"] = json!(hex);
-                if outline["width"].as_f64().is_none_or(|w| w <= 0.0) {
-                    outline["width"] = json!(2.0);
-                }
-                set_style(editor, &t, json!({ "outline": outline }));
+                set_border(editor, &t, &accent, |outline| {
+                    outline["color"] = json!(hex);
+                    if outline["width"].as_f64().is_none_or(|w| w <= 0.0) {
+                        outline["width"] = json!(2.0);
+                    }
+                });
                 ui.close();
             }
         }
@@ -385,9 +455,9 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         for weight in BORDER_WEIGHTS {
             let on = width.is_some_and(|w| (w - weight).abs() < 0.01);
             if ui.radio(on, format!("{weight} px")).clicked() {
-                let mut outline = outline_base(&t, &accent);
-                outline["width"] = json!(weight);
-                set_style(editor, &t, json!({ "outline": outline }));
+                set_border(editor, &t, &accent, |outline| {
+                    outline["width"] = json!(weight)
+                });
                 ui.close();
             }
         }
@@ -405,10 +475,10 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
             ),
         ] {
             if ui.radio(dash == Some(style), name).clicked() {
-                let mut outline = outline_base(&t, &accent);
-                outline["dash"] = json!(value);
-                outline["dash_pattern"] = Json::Null;
-                set_style(editor, &t, json!({ "outline": outline }));
+                set_border(editor, &t, &accent, |outline| {
+                    outline["dash"] = json!(value);
+                    outline["dash_pattern"] = Json::Null;
+                });
                 ui.close();
             }
         }

@@ -46,6 +46,103 @@ fn kind_of<'a>(h: &'a TestHarness, id: &str) -> &'a ObjectKind {
     &slide.object(id).expect("object").0.kind
 }
 
+fn style_second(h: &mut TestHarness) {
+    h.editor.run(
+        "image.set_style",
+        serde_json::json!({
+            "slide": "sl1", "object": "pic2",
+            "adjust": {"contrast": 0.3, "recolor": {"type": "sepia"}},
+            "outline": {"color": "#993311", "width": 3, "dash": "dot"},
+            "frame": {"kind": "instant_photo", "accent": "#335577"}
+        }),
+    );
+    assert!(matches!(
+        kind_of(h, "pic2"),
+        ObjectKind::Image {
+            adjust: Some(_),
+            outline: Some(_),
+            frame: Some(_),
+            ..
+        }
+    ));
+}
+
+fn check_pick(h: &mut TestHarness, path: &[&str], change: impl Fn(&mut ObjectKind)) {
+    select_many(h, &["pic1", "pic2"]);
+    let before = h.editor.session.course.clone();
+    let steps = h.editor.session.undo_len();
+    for &label in path {
+        let pos = if label == "Picture Styles" {
+            h.find_icon(coursecraft_render::Icon::FrameCorners)
+        } else {
+            h.find_text(label)
+        };
+        h.click_at(pos.unwrap_or_else(|| panic!("missing {label}")));
+        frames(h, 3);
+    }
+    assert_eq!(h.editor.session.undo_len(), steps + 1, "{path:?}");
+    for id in ["pic1", "pic2"] {
+        let mut expected = before
+            .slide("sl1")
+            .unwrap()
+            .object(id)
+            .unwrap()
+            .0
+            .kind
+            .clone();
+        change(&mut expected);
+        assert_eq!(kind_of(h, id), &expected, "{path:?} on {id}");
+    }
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn m102_s1_property_picks_preserve_each_pictures_other_settings() {
+    let mut h = harness();
+    style_second(&mut h);
+    h.editor.run(
+        "image.set_style",
+        serde_json::json!({
+            "slide": "sl1", "object": "pic1",
+            "outline": {"color": "#112233", "width": 1},
+            "frame": {"kind": "gallery_mat", "color": "#778899"}
+        }),
+    );
+    check_pick(&mut h, &["Brightness", "+20 %"], |kind| {
+        if let ObjectKind::Image { adjust, .. } = kind {
+            adjust.get_or_insert_default().brightness = 0.2;
+        }
+    });
+    check_pick(&mut h, &["Picture Border", "Weight", "4 px"], |kind| {
+        if let ObjectKind::Image { outline, .. } = kind {
+            outline.as_mut().unwrap().width = 4.0;
+        }
+    });
+    check_pick(&mut h, &["Picture Styles", "Thickness", "150 %"], |kind| {
+        if let ObjectKind::Image { frame, .. } = kind {
+            frame.as_mut().unwrap().thickness = 1.5;
+        }
+    });
+}
+
+#[test]
+fn m102_s1_remove_style_and_border_when_only_second_picture_is_styled() {
+    let mut h = harness();
+    style_second(&mut h);
+    check_pick(&mut h, &["Picture Border", "No Border"], |kind| {
+        if let ObjectKind::Image { outline, .. } = kind {
+            *outline = None;
+        }
+    });
+    check_pick(&mut h, &["Picture Styles", "Remove style"], |kind| {
+        if let ObjectKind::Image { outline, frame, .. } = kind {
+            *outline = None;
+            *frame = None;
+        }
+    });
+}
+
 const STYLE_OPS: [ContextOp; 8] = [
     ContextOp::PictureStyles,
     ContextOp::PictureBrightness,
