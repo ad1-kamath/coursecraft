@@ -3,11 +3,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::canvas::{clamp_dimension_pill_origin, draw_dimension_pill};
 use crate::test_harness::TestHarness;
 use crate::{EditorRequest, canvas_fit_rect, canvas_rect};
 use coursecraft_course::Course;
 use coursecraft_render::SlideTransform;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use std::sync::Arc;
 
 fn title_course() -> Course {
@@ -341,5 +342,117 @@ fn m102_s5_publish_dialog_rejects_empty_title_and_accepts_character_by_character
     assert!(
         h.editor.ui.publish.title_error.is_none(),
         "the error clears once a valid title is committed"
+    );
+}
+
+#[test]
+fn m102_s5_publish_dialog_escape_reverts_title_without_closing_dialog() {
+    let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
+    h.editor.selection.slide = "s1".to_owned();
+    open_publish(&mut h);
+
+    let undo_before = h.editor.session.undo_len();
+    replace_title(&mut h, "Accidental Draft");
+    assert_eq!(h.editor.ui.publish.title_buf, "Accidental Draft");
+
+    // Escape while editing reverts the buffer and keeps the dialog open.
+    h.press(Key::Escape, Modifiers::NONE);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.publish.open,
+        "Escape while editing Title must not close the Publish dialog"
+    );
+    assert_eq!(
+        h.editor.session.course.title, "Original Title",
+        "Escape must not commit the drafted title"
+    );
+    assert_eq!(
+        h.editor.ui.publish.title_buf, "Original Title",
+        "Escape reverts the title buffer to the committed course title"
+    );
+    assert!(
+        h.editor.ui.publish.title_error.is_none(),
+        "title_error stays clear after Escape"
+    );
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before,
+        "Escape adds no undo entry"
+    );
+
+    // Trigger an inline empty-title error, then refocus the field and press Escape.
+    replace_title(&mut h, "   ");
+    let label_pos = h.find_text_last("Title").expect("Title label");
+    h.click_at(label_pos);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.publish.title_error.is_some(),
+        "blurring a blank title sets title_error"
+    );
+
+    let field_pos = pos2(label_pos.x + 160.0, label_pos.y);
+    h.click_at(field_pos);
+    h.idle_frame();
+    h.press(Key::Escape, Modifiers::NONE);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.publish.open,
+        "Escape after refocusing an errored Title field keeps the dialog open"
+    );
+    assert_eq!(h.editor.session.course.title, "Original Title");
+    assert_eq!(
+        h.editor.ui.publish.title_buf, "Original Title",
+        "Escape reverts the blank buffer back to the course title"
+    );
+    assert!(
+        h.editor.ui.publish.title_error.is_none(),
+        "Escape clears the inline title_error"
+    );
+
+    // Pressing Escape again while the Title field is unfocused closes the dialog.
+    h.press(Key::Escape, Modifiers::NONE);
+    h.idle_frame();
+    assert!(
+        !h.editor.ui.publish.open,
+        "Escape while unfocused still closes the Publish dialog"
+    );
+}
+
+#[test]
+fn m102_s5_dimension_pill_clamp_never_panics_on_tight_or_non_finite_clip() {
+    // Classic f32 rounding case where clip.width() >= size.x is true,
+    // yet clip.max.x - size.x < clip.min.x would panic in f32::clamp.
+    let tight_clip = Rect::from_min_max(pos2(0.1, 0.1), pos2(100.1, 100.1));
+    let size = vec2(100.0, 100.0);
+    assert!(tight_clip.width() >= size.x);
+    assert!(tight_clip.max.x - size.x < tight_clip.min.x);
+
+    let anchor = Rect::from_min_max(pos2(10.0, 10.0), pos2(120.0, 120.0));
+    let pos = clamp_dimension_pill_origin(anchor, size, tight_clip)
+        .expect("tight clip returns a finite origin without panicking");
+    assert!(pos.x.is_finite() && pos.y.is_finite());
+
+    // Non-finite clip bounds (Rect::EVERYTHING) must skip clamping without panicking.
+    let everything_pos = clamp_dimension_pill_origin(anchor, size, Rect::EVERYTHING)
+        .expect("Rect::EVERYTHING returns a finite origin");
+    assert!(everything_pos.x.is_finite() && everything_pos.y.is_finite());
+
+    // Non-finite size or anchor must return None cleanly.
+    assert!(clamp_dimension_pill_origin(anchor, vec2(f32::INFINITY, 12.0), tight_clip).is_none());
+    assert!(clamp_dimension_pill_origin(Rect::NAN, size, tight_clip).is_none());
+
+    // Non-finite dimensions passed to draw_dimension_pill must paint nothing and not panic.
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.painter();
+        draw_dimension_pill(painter, ui, anchor, f32::INFINITY, 300.0);
+        draw_dimension_pill(painter, ui, anchor, 400.0, f32::NAN);
+    });
+    out.textures_delta.clear();
+    assert!(
+        texts_in(&out.shapes).is_empty(),
+        "non-finite dimensions must not paint a dimension pill"
     );
 }

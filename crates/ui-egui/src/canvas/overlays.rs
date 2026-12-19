@@ -396,31 +396,59 @@ pub(super) fn draw_crop_overlay(editor: &Editor, painter: &Painter, t: &SlideTra
     }
 }
 
+/// Compute the top-left position for a dimension pill anchored inside the
+/// bottom-right of `anchor_rect`, clamped inside `clip` per axis when
+/// `clip` is finite and large enough.
+pub(crate) fn clamp_dimension_pill_origin(
+    anchor_rect: Rect,
+    size: egui::Vec2,
+    clip: Rect,
+) -> Option<Pos2> {
+    if !size.x.is_finite() || !size.y.is_finite() {
+        return None;
+    }
+    let mut min = anchor_rect.max - size - vec2(4.0, 4.0);
+    let max_x = clip.max.x - size.x;
+    let max_y = clip.max.y - size.y;
+    if clip.min.x.is_finite() && max_x.is_finite() && clip.min.x <= max_x {
+        min.x = min.x.clamp(clip.min.x, max_x);
+    }
+    if clip.min.y.is_finite() && max_y.is_finite() && clip.min.y <= max_y {
+        min.y = min.y.clamp(clip.min.y, max_y);
+    }
+    (min.x.is_finite() && min.y.is_finite()).then_some(min)
+}
+
 /// Paint a small `W × H` dimension pill inside the bottom-right of `anchor_rect`,
 /// clamped inside the painter's clip rect when it is large enough.
-fn draw_dimension_pill(painter: &Painter, ui: &Ui, anchor_rect: Rect, width: f32, height: f32) {
+pub(crate) fn draw_dimension_pill(
+    painter: &Painter,
+    ui: &Ui,
+    anchor_rect: Rect,
+    width: f32,
+    height: f32,
+) {
+    if !width.is_finite() || !height.is_finite() {
+        return;
+    }
     let p = coursecraft_render::palette(ui.ctx());
     let label = format!("{:.0} × {:.0}", width.max(0.0), height.max(0.0));
     let font = egui::TextStyle::Small.resolve(ui.style());
     let galley = painter.layout_no_wrap(label, font, p.text);
     let size = galley.size() + vec2(8.0, 4.0);
-    let mut min = anchor_rect.max - size - vec2(4.0, 4.0);
     let clip = painter.clip_rect().shrink(4.0);
-    if clip.width() >= size.x && clip.height() >= size.y {
-        min.x = min.x.clamp(clip.min.x, clip.max.x - size.x);
-        min.y = min.y.clamp(clip.min.y, clip.max.y - size.y);
-    }
+    let Some(min) = clamp_dimension_pill_origin(anchor_rect, size, clip) else {
+        return;
+    };
     let bg = Rect::from_min_size(min, size);
-    if bg.min.x.is_finite() && bg.min.y.is_finite() {
-        painter.rect_filled(bg, CornerRadius::same(3), p.raised);
-        painter.rect_stroke(
-            bg,
-            CornerRadius::same(3),
-            Stroke::new(1.0, p.border),
-            StrokeKind::Inside,
-        );
-        painter.galley(bg.min + vec2(4.0, 2.0), galley, p.text);
-    }
+    painter.rect_filled(bg, CornerRadius::same(3), p.raised);
+    painter.rect_stroke(
+        bg,
+        CornerRadius::same(3),
+        Stroke::new(1.0, p.border),
+        StrokeKind::Inside,
+    );
+    painter.galley(bg.min + vec2(4.0, 2.0), galley, p.text);
 }
 
 /// Paint `uv` of a texture onto a (possibly turned or mirrored) screen quad,

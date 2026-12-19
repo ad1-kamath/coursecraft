@@ -639,12 +639,11 @@ pub fn show_publish_dialog(
                                     .inner
                                     .on_disabled_hover_text(tl!("Wait for publishing to finish"));
                                 title_focus_id = Some(resp.id);
-                                if resp.has_focus()
-                                    && ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                if (resp.has_focus() || resp.lost_focus())
+                                    && ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                                    })
                                 {
-                                    ui.input_mut(|i| {
-                                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
-                                    });
                                     title_escape = true;
                                 } else if resp.lost_focus()
                                     || (resp.has_focus()
