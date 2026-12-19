@@ -369,3 +369,372 @@ fn m101_t9_captions_from_transcript_fills_editor_and_saves_one_undo() {
     h.editor.run("edit.undo", json!({})).expect("undo save");
     assert_eq!(captions_of(&h).as_deref(), Some("old.vtt"));
 }
+
+#[test]
+fn m101_t9_sync_respects_clip_timing_start_and_trim() {
+    let course = course_with(json!([
+        {
+            "id": "txt_before",
+            "name": "Trimmed intro",
+            "kind": { "type": "text", "text": "Welcome to" },
+            "frame": { "x": 80.0, "y": 40.0, "w": 400.0, "h": 50.0 },
+            "timing": { "start_ms": 8000 }
+        },
+        {
+            "id": "txt_visible",
+            "name": "Visible line",
+            "kind": { "type": "text", "text": "Please do not rush" },
+            "frame": { "x": 80.0, "y": 110.0, "w": 400.0, "h": 50.0 },
+            "timing": { "start_ms": 9000 }
+        },
+        {
+            "id": "txt_after",
+            "name": "Trimmed outro",
+            "kind": { "type": "text", "text": "Answer at your own pace" },
+            "frame": { "x": 80.0, "y": 180.0, "w": 400.0, "h": 50.0 },
+            "timing": { "start_ms": 9500 }
+        },
+        {
+            "id": "aud1",
+            "name": "Trimmed narration",
+            "kind": {
+                "type": "audio",
+                "src": "narration.wav",
+                "autoplay": false,
+                "trim": { "start_ms": 600, "end_ms": 3600 }
+            },
+            "frame": { "x": 80.0, "y": 260.0, "w": 48.0, "h": 48.0 },
+            "timing": { "start_ms": 2000, "end_ms": 6000 }
+        }
+    ]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.idle_frame();
+    h.idle_frame();
+
+    let rows = h.editor.ui.sync_narration.rows.clone();
+    let before = rows
+        .iter()
+        .find(|r| r.object_id == "txt_before")
+        .expect("trimmed intro row");
+    assert!(
+        before.flagged && !before.include,
+        "words before trim.start_ms must be trimmed out: {before:?}"
+    );
+    let after = rows
+        .iter()
+        .find(|r| r.object_id == "txt_after")
+        .expect("trimmed outro row");
+    assert!(
+        after.flagged && !after.include,
+        "words at/after trim.end_ms must be trimmed out: {after:?}"
+    );
+    let visible = rows
+        .iter()
+        .find(|r| r.object_id == "txt_visible")
+        .expect("visible line row");
+    // "Please" is at 1500 ms media time -> 2000 + (1500 - 600) = 2900 ms.
+    assert_eq!(visible.proposed_ms, Some(2900));
+    assert!(visible.include && !visible.flagged);
+
+    let apply = h.find_text_last("Apply").expect("Apply button");
+    h.click_at(apply);
+    h.idle_frame();
+    assert_eq!(timing_start(&h, "txt_visible"), 2900);
+    assert_eq!(timing_start(&h, "txt_before"), 8000);
+    assert_eq!(timing_start(&h, "txt_after"), 9500);
+}
+
+#[test]
+fn m101_t9_unchecked_row_stays_unchecked_on_blur_and_controls_are_labelled() {
+    let course = course_with(json!([
+        {
+            "id": "txt1",
+            "name": "Greeting",
+            "kind": { "type": "text", "text": "Welcome to the course" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 },
+            "timing": { "start_ms": 8000 }
+        },
+        {
+            "id": "txt2",
+            "name": "Absent text",
+            "kind": { "type": "text", "text": "Quantum baking frogs orbit silently" },
+            "frame": { "x": 80.0, "y": 160.0, "w": 400.0, "h": 60.0 },
+            "timing": { "start_ms": 7000 }
+        },
+        audio_object("aud1", None)
+    ]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.idle_frame();
+    h.idle_frame();
+
+    // Check accessible names on checkboxes and Start inputs.
+    let greeting_cb = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::CheckBox && w.label.as_deref() == Some("Greeting")
+        })
+        .cloned()
+        .expect("Greeting checkbox with accessible name");
+    assert!(
+        h.last_widgets.iter().any(|w| {
+            w.role == egui::accesskit::Role::CheckBox && w.label.as_deref() == Some("Absent text")
+        }),
+        "Absent text checkbox must have accessible name"
+    );
+    let greeting_start = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::TextInput
+                && w.label.as_deref() == Some("Start time for Greeting")
+        })
+        .cloned()
+        .expect("Greeting Start input with accessible name");
+    let absent_start = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::TextInput
+                && w.label.as_deref() == Some("Start time for Absent text")
+        })
+        .cloned()
+        .expect("Absent text Start input with accessible name");
+
+    // Uncheck the matched row, then focus and blur its Start field without editing.
+    assert!(h.editor.ui.sync_narration.rows[0].include);
+    h.click_at(greeting_cb.bounds.center());
+    h.idle_frame();
+    assert!(!h.editor.ui.sync_narration.rows[0].include);
+
+    h.click_at(greeting_start.bounds.center());
+    h.idle_frame();
+    let title = h.find_text_last("Sync to narration").expect("dialog title");
+    h.click_at(title);
+    h.idle_frame();
+    assert!(
+        !h.editor.ui.sync_narration.rows[0].include,
+        "blurring an unchanged Start field must not re-check an unchecked row"
+    );
+
+    // Entering a new time on an unmatched flagged row DOES auto-include it.
+    assert!(!h.editor.ui.sync_narration.rows[1].include);
+    h.click_at(absent_start.bounds.center());
+    h.idle_frame();
+    h.type_text("0:03.2");
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.sync_narration.rows[1].proposed_ms, Some(3200));
+    assert!(
+        h.editor.ui.sync_narration.rows[1].include,
+        "entering a valid time into an unmatched row auto-checks include"
+    );
+
+    let apply = h.find_text_last("Apply").expect("Apply button");
+    h.click_at(apply);
+    h.idle_frame();
+    assert_eq!(
+        timing_start(&h, "txt1"),
+        8000,
+        "unchecked row left untouched"
+    );
+    assert_eq!(timing_start(&h, "txt2"), 3200, "manually timed row applied");
+}
+
+#[test]
+fn m101_t9_clip_picker_switches_proposals_and_empty_state_error_not_duplicated() {
+    // 1. Slide with no transcribed clip shows only the clip-first error, not
+    //    the contradictory "No text on this slide to sync." message.
+    let no_clip_course = course_with(json!([
+        {
+            "id": "txt1",
+            "name": "Greeting",
+            "kind": { "type": "text", "text": "Welcome to the course" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 },
+            "timing": { "start_ms": 8000 }
+        }
+    ]));
+    let mut h_empty = TestHarness::new_with_size(no_clip_course, (1280.0, 900.0));
+    h_empty.editor.open_sync_to_narration(None);
+    h_empty.idle_frame();
+    h_empty.idle_frame();
+    assert!(
+        h_empty
+            .find_text("Transcribe an audio or video clip on this slide first.")
+            .is_some(),
+        "missing-clip error shown"
+    );
+    assert!(
+        h_empty
+            .find_text("No text on this slide to sync.")
+            .is_none(),
+        "contradictory no-text message must not appear when no clip is transcribed"
+    );
+
+    // 2. Slide with a transcribed clip but no text shows the message only once.
+    let no_text_course = course_with(json!([audio_object("aud1", None)]));
+    let mut h_notext = TestHarness::new_with_size(no_text_course, (1280.0, 900.0));
+    seed_transcript_media(&mut h_notext);
+    h_notext.editor.open_sync_to_narration(Some("aud1"));
+    h_notext.idle_frame();
+    h_notext.idle_frame();
+    assert_eq!(
+        h_notext.find_texts("No text on this slide to sync.").len(),
+        1,
+        "no-text error must not be duplicated"
+    );
+
+    // 3. Slide with two transcribed clips marks the active clip selected and
+    //    recomputes proposals when switched.
+    let two_clip_course = course_with(json!([
+        {
+            "id": "txt1",
+            "name": "Greeting",
+            "kind": { "type": "text", "text": "Welcome to the course" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 },
+            "timing": { "start_ms": 8000 }
+        },
+        audio_object("aud1", None),
+        {
+            "id": "aud2",
+            "name": "Second narration",
+            "kind": { "type": "audio", "src": "narration2.wav", "autoplay": false },
+            "frame": { "x": 160.0, "y": 200.0, "w": 48.0, "h": 48.0 },
+            "timing": { "start_ms": 0, "end_ms": 9000 }
+        }
+    ]));
+    let mut h = TestHarness::new_with_size(two_clip_course, (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+    let mut t2 = transcript();
+    for w in &mut t2.words {
+        w.start_ms += 4200;
+        w.end_ms += 4200;
+    }
+    t2.duration_ms += 4200;
+    h.editor
+        .media
+        .push("narration2.wav".to_owned(), vec![9_u8; 2048].into());
+    h.editor.media.push(
+        "narration2.wav.transcript.json".to_owned(),
+        to_transcript_json(&t2).expect("t2 json").into(),
+    );
+
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.sync_narration.clip_object_id, "aud1");
+    assert_eq!(h.editor.ui.sync_narration.rows[0].proposed_ms, Some(0));
+
+    // Open the Clip picker combo.
+    let combo_pos = h
+        .find_text_last("Narration clip")
+        .expect("clip picker combo");
+    h.click_at(combo_pos);
+    h.idle_frame();
+    assert!(
+        h.last_widgets.iter().any(|w| {
+            w.label.as_deref() == Some("Narration clip")
+                && w.toggled == Some(egui::accesskit::Toggled::True)
+        }),
+        "active clip must be marked selected in the clip picker"
+    );
+
+    let second = h
+        .find_text_last("Second narration")
+        .expect("Second narration option");
+    h.click_at(second);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.sync_narration.clip_object_id, "aud2");
+    assert_eq!(
+        h.editor.ui.sync_narration.rows[0].proposed_ms,
+        Some(4200),
+        "switching clips recomputes proposed times from the second transcript"
+    );
+}
+
+#[test]
+fn m101_t9_partial_bullet_sync_preserves_unchecked_bullets() {
+    let course = course_with(json!([
+        {
+            "id": "txt3",
+            "name": "Instructions",
+            "kind": {
+                "type": "text",
+                "text": "Please don't rush\nRead each question carefully\nAnswer at your own pace"
+            },
+            "frame": { "x": 80.0, "y": 240.0, "w": 480.0, "h": 140.0 },
+            "timing": { "start_ms": 500 },
+            "entrance": {
+                "effect": { "type": "fade" },
+                "duration_ms": 500,
+                "sequence": "by_paragraph",
+                "paragraph_starts_ms": [0, 1000, 5000]
+            }
+        },
+        audio_object("aud1", None)
+    ]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.sync_narration.rows.len(), 3);
+    assert_eq!(h.editor.ui.sync_narration.rows[0].proposed_ms, Some(1500));
+    assert_eq!(h.editor.ui.sync_narration.rows[1].proposed_ms, Some(2700));
+    assert_eq!(h.editor.ui.sync_narration.rows[2].proposed_ms, Some(3900));
+
+    // Uncheck bullets 0 and 2 so only bullet 1 is synced to 2700 ms.
+    h.editor.ui.sync_narration.rows[0].include = false;
+    h.editor.ui.sync_narration.rows[2].include = false;
+
+    let apply = h.find_text_last("Apply").expect("Apply button");
+    h.click_at(apply);
+    h.idle_frame();
+    assert!(!h.editor.ui.sync_narration.open);
+
+    assert_eq!(
+        timing_start(&h, "txt3"),
+        500,
+        "unchecked bullet 0 preserves object.timing.start_ms"
+    );
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    let (obj, _) = slide.object("txt3").expect("txt3");
+    let anim = obj.entrance.as_ref().expect("by-paragraph entrance");
+    assert_eq!(anim.sequence, Sequence::ByParagraph);
+    assert_eq!(
+        anim.paragraph_starts_ms.as_deref(),
+        Some(&[0, 2200, 5000][..]),
+        "unchecked bullets 0 and 2 keep their existing starts while bullet 1 moves to 2700 ms"
+    );
+
+    // Hostile part index (usize::MAX) must return Err instead of overflowing/OOMing.
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.editor
+        .ui
+        .sync_narration
+        .rows
+        .push(crate::sync_narration::SyncNarrationRow {
+            object_id: "txt3".to_owned(),
+            object_name: "Instructions".to_owned(),
+            part: Some(usize::MAX),
+            item_text: "Hostile".to_owned(),
+            matched_phrase: String::new(),
+            proposed_ms: Some(1000),
+            time_input: "0:01.0".to_owned(),
+            include: true,
+            score: 1.0,
+            flagged: false,
+            enable_by_paragraph: false,
+        });
+    assert!(
+        h.editor.sync_entries().is_err(),
+        "hostile part index >= MAX_PARAGRAPH_STARTS must be rejected cleanly"
+    );
+}

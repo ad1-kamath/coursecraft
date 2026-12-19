@@ -3,7 +3,8 @@
 //! to the course in one `slide.sync_to_transcript` undo step.
 
 use coursecraft_course::{
-    Object, ObjectKind, Sequence, SyncTarget, bullet_paragraph_texts, plan_sync,
+    MAX_PARAGRAPH_STARTS, Object, ObjectKind, Sequence, SyncTarget, Transcript, TranscriptWord,
+    Trim, bullet_paragraph_texts, plan_sync,
 };
 use egui::{RichText, TextEdit};
 use serde_json::{Value as Json, json};
@@ -49,12 +50,60 @@ fn clip_src(obj: &Object) -> Option<&str> {
     }
 }
 
-fn clip_trim_start_ms(obj: &Object) -> u32 {
-    let trim = match &obj.kind {
+fn clip_trim(obj: &Object) -> Option<Trim> {
+    match &obj.kind {
         ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => *trim,
         _ => None,
+    }
+}
+
+/// Filter `transcript` to words audible inside `clip`'s trim and timeline
+/// window, shifting each kept word's timestamps by `trim.start_ms` so
+/// `plan_sync(..., clip.timing.start_ms)` maps them to slide timeline time.
+fn visible_clip_transcript(transcript: &Transcript, clip: &Object) -> Transcript {
+    let trim = clip_trim(clip);
+    let trim_start = trim.map_or(0, |t| t.start_ms);
+    let trim_end = trim.and_then(|t| t.end_ms);
+    let clip_start = u64::from(clip.timing.start_ms);
+    let clip_end = clip.timing.end_ms;
+    let words = if clip_end.is_some_and(|end| end < clip.timing.start_ms) {
+        Vec::new()
+    } else {
+        transcript
+            .words
+            .iter()
+            .filter_map(|w| {
+                if w.start_ms < trim_start {
+                    return None;
+                }
+                if trim_end.is_some_and(|e| w.start_ms >= e) {
+                    return None;
+                }
+                let shifted_start = w.start_ms - trim_start;
+                if clip_end
+                    .is_some_and(|end| clip_start.saturating_add(shifted_start) > u64::from(end))
+                {
+                    return None;
+                }
+                let effective_end = trim_end.map_or(w.end_ms, |e| w.end_ms.min(e));
+                let shifted_end = effective_end.saturating_sub(trim_start).max(shifted_start);
+                Some(TranscriptWord {
+                    text: w.text.clone(),
+                    start_ms: shifted_start,
+                    end_ms: shifted_end,
+                    confidence: w.confidence,
+                })
+            })
+            .collect()
     };
-    trim.map_or(0, |t| u32::try_from(t.start_ms).unwrap_or(u32::MAX))
+    Transcript {
+        schema_version: transcript.schema_version,
+        model: transcript.model.clone(),
+        aligner: transcript.aligner.clone(),
+        language: transcript.language.clone(),
+        duration_ms: transcript.duration_ms.saturating_sub(trim_start),
+        words,
+    }
 }
 
 fn owner_objects(editor: &Editor, slide_id: &str, layer_id: Option<&str>) -> Vec<Object> {
@@ -174,7 +223,8 @@ impl Editor {
             state.rows.clear();
             return;
         };
-        let clip_start = clip_trim_start_ms(clip);
+        let visible_transcript = visible_clip_transcript(&transcript, clip);
+        let clip_start = clip.timing.start_ms;
         let selected = self.selection.ids();
         let is_text_bearing = |obj: &Object| {
             obj.kind
@@ -246,7 +296,7 @@ impl Editor {
                 text: e.text.clone(),
             })
             .collect();
-        let proposals = plan_sync(&targets, &transcript, clip_start);
+        let proposals = plan_sync(&targets, &visible_transcript, clip_start);
         state.rows = proposals
             .into_iter()
             .zip(&expanded)
@@ -277,6 +327,14 @@ impl Editor {
     /// grouping bullets per object with monotonic paragraph starts.
     pub fn sync_entries(&self) -> Result<Vec<Json>, String> {
         let state = &self.ui.sync_narration;
+        let owner_obj = |object_id: &str| -> Option<&Object> {
+            let slide = self.session.course.slide(&state.slide_id)?;
+            let list = match state.layer_id.as_deref() {
+                Some(lid) => &slide.layer(lid)?.objects,
+                None => &slide.objects,
+            };
+            list.iter().find(|o| o.id == object_id)
+        };
         // Preserve first-seen object order.
         let mut order: Vec<String> = Vec::new();
         for row in &state.rows {
@@ -305,30 +363,59 @@ impl Editor {
                 let (_, ms, _) = times[0];
                 entries.push(json!({ "object": object_id, "start_ms": ms }));
             } else {
-                let mut bullets: Vec<(usize, u32)> = times
-                    .iter()
-                    .filter_map(|(part, ms, _)| part.map(|p| (p, *ms)))
-                    .collect();
-                bullets.sort_by_key(|(part, _)| *part);
-                let Some((_, first_ms)) = bullets.first().copied() else {
+                let mut by_part: std::collections::BTreeMap<usize, u32> =
+                    std::collections::BTreeMap::new();
+                for (part, ms, _) in &times {
+                    if let Some(p) = *part {
+                        by_part.insert(p, *ms);
+                    }
+                }
+                let Some((&first_part, &first_included_ms)) = by_part.first_key_value() else {
                     continue;
                 };
-                let max_part = bullets.iter().map(|(p, _)| *p).max().unwrap_or(0);
-                let mut starts: Vec<u32> = Vec::with_capacity(max_part + 1);
+                let Some((&max_part, _)) = by_part.last_key_value() else {
+                    continue;
+                };
+                if max_part >= MAX_PARAGRAPH_STARTS {
+                    return Err(tl!("Too many bullets to sync.").to_owned());
+                }
+                let target_obj = owner_obj(object_id);
+                let existing_obj_start = target_obj.map(|o| o.timing.start_ms);
+                let existing_starts = target_obj
+                    .and_then(|o| o.entrance.as_ref())
+                    .and_then(|a| a.paragraph_starts_ms.as_deref());
+                let obj_start = if first_part == 0 {
+                    first_included_ms
+                } else {
+                    existing_obj_start.map_or(first_included_ms, |s| s.min(first_included_ms))
+                };
+                let existing_len = existing_starts.map_or(0, |s| s.len().min(MAX_PARAGRAPH_STARTS));
+                let total_parts = max_part.saturating_add(1).max(existing_len);
+                let mut starts: Vec<u32> = Vec::with_capacity(total_parts);
                 let mut previous = 0u32;
-                let mut by_part: std::collections::HashMap<usize, u32> =
-                    bullets.into_iter().collect();
-                for part in 0..=max_part {
-                    let offset = by_part
-                        .remove(&part)
-                        .map_or(previous, |ms| ms.saturating_sub(first_ms).max(previous));
+                for part in 0..total_parts {
+                    let offset = if let Some(&ms) = by_part.get(&part) {
+                        ms.saturating_sub(obj_start).max(previous)
+                    } else if let Some(old_rel) = existing_starts.and_then(|s| s.get(part)).copied()
+                    {
+                        let mut old_abs = existing_obj_start
+                            .unwrap_or(obj_start)
+                            .saturating_add(old_rel);
+                        if let Some((_, &next_ms)) = by_part.range(part.saturating_add(1)..).next()
+                        {
+                            old_abs = old_abs.min(next_ms);
+                        }
+                        old_abs.saturating_sub(obj_start).max(previous)
+                    } else {
+                        previous
+                    };
                     starts.push(offset);
                     previous = offset;
                 }
                 let enable = rows.iter().any(|r| r.enable_by_paragraph);
                 let mut entry = json!({
                     "object": object_id,
-                    "start_ms": first_ms,
+                    "start_ms": obj_start,
                     "paragraph_starts_ms": starts,
                 });
                 if enable {
@@ -422,9 +509,7 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                             .selected_text(selected_name)
                             .show_ui(ui, |ui| {
                                 for (id, name) in &clips {
-                                    if ui
-                                        .selectable_value(&mut String::new(), id.clone(), name)
-                                        .clicked()
+                                    if ui.selectable_label(id == &current, name).clicked()
                                         && id != &current
                                     {
                                         switch_clip = Some(id.clone());
@@ -436,7 +521,9 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                 }
 
                 if state.rows.is_empty() {
-                    ui.weak(tl!("No text on this slide to sync."));
+                    if state.error.is_none() {
+                        ui.weak(tl!("No text on this slide to sync."));
+                    }
                 } else {
                     ui.horizontal(|ui| {
                         ui.add_sized(
@@ -489,6 +576,21 @@ fn row_card(
     idx: usize,
     p: &coursecraft_render::Palette,
 ) {
+    let name = if row.object_name.trim().is_empty() {
+        row.object_id.as_str()
+    } else {
+        row.object_name.as_str()
+    };
+    let label = match row.part {
+        Some(part) => craft_i18n::fmt(
+            tl!("{name} — bullet {number}"),
+            &[
+                ("name", name),
+                ("number", &part.saturating_add(1).to_string()),
+            ],
+        ),
+        None => name.to_owned(),
+    };
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, p.border))
         .corner_radius(egui::CornerRadius::same(4))
@@ -496,18 +598,7 @@ fn row_card(
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.checkbox(&mut row.include, "");
-                let label = match row.part {
-                    Some(part) => craft_i18n::fmt(
-                        tl!("{name} — bullet {number}"),
-                        &[
-                            ("name", &row.object_name),
-                            ("number", &(part + 1).to_string()),
-                        ],
-                    ),
-                    None => row.object_name.clone(),
-                };
-                ui.label(RichText::new(label).strong());
+                ui.checkbox(&mut row.include, RichText::new(&label).strong());
             });
             ui.label(RichText::new(&row.item_text).color(p.text_secondary));
             ui.horizontal(|ui| {
@@ -531,14 +622,23 @@ fn row_card(
                         .hint_text("0:00.0")
                         .id_salt(("sync_narration_start", idx, row.object_id.clone())),
                 );
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_label(craft_i18n::fmt(
+                        tl!("Start time for {name}"),
+                        &[("name", &label)],
+                    ));
+                });
                 let committed = response.lost_focus()
                     || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                if committed && row.commit_time_input() {
-                    if let Some(ms) = row.proposed_ms {
-                        row.time_input = format_clip_time(u64::from(ms));
-                    }
-                    if row.proposed_ms.is_some() {
-                        row.include = true;
+                if committed {
+                    let prev_ms = row.proposed_ms;
+                    if row.commit_time_input() {
+                        if let Some(ms) = row.proposed_ms {
+                            row.time_input = format_clip_time(u64::from(ms));
+                        }
+                        if row.proposed_ms != prev_ms && row.proposed_ms.is_some() {
+                            row.include = true;
+                        }
                     }
                 }
             });
