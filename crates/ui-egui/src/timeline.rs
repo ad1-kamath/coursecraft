@@ -307,6 +307,10 @@ pub struct TimelineState {
     pub word_chip_rects: Vec<(String, usize, Rect)>,
     /// Word start snap targets computed for the current frame.
     pub word_snap_ms: Vec<u32>,
+    /// Snap target engaged by the active drag this frame, if any.
+    pub active_snap_ms: Option<u32>,
+    #[cfg(test)]
+    pub snap_guide_x: Option<f32>,
 
     /// Height the user last chose for the bottom panel (kept for the session).
     pub panel_height: f32,
@@ -402,6 +406,9 @@ impl Default for TimelineState {
             slide_cue_rects: HashMap::new(),
             word_chip_rects: Vec::new(),
             word_snap_ms: Vec::new(),
+            active_snap_ms: None,
+            #[cfg(test)]
+            snap_guide_x: None,
             panel_height: TIMELINE_PANEL_HEIGHT,
             panel_rect: None,
             duration_edit_rect: None,
@@ -1165,6 +1172,9 @@ fn handle_active_drag(
                         &snap_targets,
                     )
                 };
+                if let Some(cue) = snapped_cue {
+                    editor.ui.timeline.active_snap_ms = Some(cue);
+                }
                 let new_start = snapped_cue
                     .map(i64::from)
                     .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
@@ -1187,6 +1197,9 @@ fn handle_active_drag(
                         &snap_targets,
                     )
                 };
+                if let Some(cue) = snapped_cue {
+                    editor.ui.timeline.active_snap_ms = Some(cue);
+                }
                 let raw_end = snapped_cue
                     .map(i64::from)
                     .unwrap_or(eff_end as i64 + delta_ms);
@@ -1203,7 +1216,7 @@ fn handle_active_drag(
                         .max(snap_step as u32);
                     let max_start = drag.orig_duration_ms.saturating_sub(len);
                     let raw_unrounded = drag.orig_start_ms as i64 + delta_ms_raw;
-                    let snapped_start = if is_shift {
+                    let snapped_start_cue = if is_shift {
                         None
                     } else {
                         nearest_cue_ms(
@@ -1213,27 +1226,34 @@ fn handle_active_drag(
                             duration_ms,
                             &snap_targets,
                         )
-                        .or_else(|| {
-                            nearest_cue_ms(
-                                ms_to_x(raw_unrounded + i64::from(len)),
-                                track_x,
-                                track_width,
-                                duration_ms,
-                                &snap_targets,
-                            )
-                            .map(|cue| cue.saturating_sub(len))
-                        })
                     };
-                    let raw_start = snapped_start
+                    let snapped_end_cue = if is_shift {
+                        None
+                    } else {
+                        nearest_cue_ms(
+                            ms_to_x(raw_unrounded + i64::from(len)),
+                            track_x,
+                            track_width,
+                            duration_ms,
+                            &snap_targets,
+                        )
+                    };
+                    if let Some(cue) = snapped_start_cue {
+                        editor.ui.timeline.active_snap_ms = Some(cue);
+                    } else if let Some(cue) = snapped_end_cue {
+                        editor.ui.timeline.active_snap_ms = Some(cue);
+                    }
+                    let snapped_start = snapped_start_cue
                         .map(i64::from)
-                        .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
+                        .or_else(|| snapped_end_cue.map(|cue| i64::from(cue.saturating_sub(len))));
+                    let raw_start = snapped_start.unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = Some(new_start + len);
                 } else {
                     let max_start = drag.orig_duration_ms.saturating_sub(snap_step as u32);
                     let raw_unrounded = drag.orig_start_ms as i64 + delta_ms_raw;
-                    let snapped_start = if is_shift {
+                    let snapped_cue = if is_shift {
                         None
                     } else {
                         nearest_cue_ms(
@@ -1244,7 +1264,10 @@ fn handle_active_drag(
                             &snap_targets,
                         )
                     };
-                    let raw_start = snapped_start
+                    if let Some(cue) = snapped_cue {
+                        editor.ui.timeline.active_snap_ms = Some(cue);
+                    }
+                    let raw_start = snapped_cue
                         .map(i64::from)
                         .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
@@ -1884,6 +1907,47 @@ fn draw_cue_marker(painter: &egui::Painter, center: egui::Pos2, selected: bool) 
         Stroke::new(1.0, outline),
     ));
     Rect::from_center_size(center, vec2(r * 2.4, r * 2.4))
+}
+
+/// Width of a numbered ruler cue badge holding `number`.
+fn numbered_cue_badge_width(number: usize) -> f32 {
+    if number < 10 {
+        16.0
+    } else if number < 100 {
+        20.0
+    } else {
+        24.0
+    }
+}
+
+/// Paint one numbered ruler cue badge. Returns its rect.
+fn draw_numbered_cue_marker(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    number: usize,
+    selected: bool,
+) -> Rect {
+    let p = coursecraft_render::palette(painter.ctx());
+    let width = numbered_cue_badge_width(number);
+    let rect = Rect::from_center_size(center, vec2(width, 16.0));
+    let fill = if selected { p.text } else { p.accent };
+    let ink = if selected { p.app } else { p.accent_text };
+    let stroke_color = if selected { p.accent_text } else { p.text };
+    painter.rect_filled(rect, CornerRadius::same(4), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(4),
+        Stroke::new(1.0, stroke_color),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        number.to_string(),
+        FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
+        ink,
+    );
+    rect
 }
 
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
@@ -2743,6 +2807,9 @@ fn render_object_rows(
                         &word_snap_ms,
                     )
                 };
+                if let Some(word_ms) = word_snap {
+                    editor.ui.timeline.active_snap_ms = Some(word_ms);
+                }
                 let snapped = if let Some(word_ms) = word_snap {
                     f64::from(word_ms)
                 } else if shift_held {
@@ -4302,8 +4369,8 @@ fn render_slide_cue_markers(
     let track_width = *track_width;
 
     editor.ui.timeline.slide_cue_rects.clear();
-    let mut slide_cue_markers: Vec<(coursecraft_course::SlideCue, Rect)> = Vec::new();
-    for cue in *slide_cues {
+    let mut slide_cue_markers: Vec<(coursecraft_course::SlideCue, Rect, usize)> = Vec::new();
+    for (idx, cue) in (*slide_cues).iter().enumerate() {
         let dragging_this = editor
             .ui
             .timeline
@@ -4322,18 +4389,22 @@ fn render_slide_cue_markers(
         };
         let cx =
             track_rect.min.x + (at_ms.min(duration_ms) as f32 / duration_ms as f32) * track_width;
-        let rect = Rect::from_center_size(pos2(cx, ruler_rect.max.y - 6.0), vec2(12.0, 12.0));
+        let number = idx + 1;
+        let rect = Rect::from_center_size(
+            pos2(cx, ruler_rect.max.y - 8.5),
+            vec2(numbered_cue_badge_width(number), 16.0),
+        );
         if visible_track.x_range().contains(cx) {
-            slide_cue_markers.push((cue.clone(), rect));
+            slide_cue_markers.push((cue.clone(), rect, number));
         }
     }
     let on_slide_cue =
-        pointer_pos.is_some_and(|pos| slide_cue_markers.iter().any(|(_, r)| r.contains(pos)));
+        pointer_pos.is_some_and(|pos| slide_cue_markers.iter().any(|(_, r, _)| r.contains(pos)));
 
     let ruler_cue_painter = painter.with_clip_rect(painter.clip_rect().intersect(
         Rect::from_x_y_ranges(visible_track.x_range(), ruler_rect.y_range()),
     ));
-    for (cue, rect) in &slide_cue_markers {
+    for (cue, rect, number) in &slide_cue_markers {
         let selected = editor
             .ui
             .timeline
@@ -4353,7 +4424,7 @@ fn render_slide_cue_markers(
                 cue.name,
                 format_seconds(u64::from(cue.at_ms))
             ));
-        draw_cue_marker(&ruler_cue_painter, rect.center(), selected);
+        draw_numbered_cue_marker(&ruler_cue_painter, rect.center(), *number, selected);
         cue_marker_cursor(ui, &response);
         editor
             .ui
@@ -4463,6 +4534,9 @@ fn render_slide_cue_markers(
                     word_snap_ms,
                 )
             };
+            if let Some(word_ms) = word_snap {
+                editor.ui.timeline.active_snap_ms = Some(word_ms);
+            }
             let snapped = if let Some(word_ms) = word_snap {
                 f64::from(word_ms)
             } else if shift_held {
@@ -4542,6 +4616,11 @@ pub(crate) fn show_timeline_content(
         editor.session.revision,
     );
     refresh_transcript_flags(editor);
+    editor.ui.timeline.active_snap_ms = None;
+    #[cfg(test)]
+    {
+        editor.ui.timeline.snap_guide_x = None;
+    }
 
     // Escape cancels a row drag without also clearing the selection on the canvas.
     if editor.ui.timeline.active_row_drag.is_some()
@@ -4847,6 +4926,22 @@ pub(crate) fn show_timeline_content(
                 ],
                 Stroke::new(1.0, accent),
             );
+        }
+        if let Some(snap_ms) = editor.ui.timeline.active_snap_ms {
+            let snap_x = track_rect.min.x
+                + (snap_ms.min(duration_ms) as f32 / duration_ms as f32) * track_width;
+            if visible_track.x_range().contains(snap_x) {
+                painter.add(egui::Shape::dashed_line(
+                    &[pos2(snap_x, ruler_rect.min.y), pos2(snap_x, row_area.max.y)],
+                    Stroke::new(1.5, accent),
+                    4.0,
+                    3.0,
+                ));
+                #[cfg(test)]
+                {
+                    editor.ui.timeline.snap_guide_x = Some(snap_x);
+                }
+            }
         }
     }
 }

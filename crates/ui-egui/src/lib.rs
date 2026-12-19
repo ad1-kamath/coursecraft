@@ -343,6 +343,8 @@ mod m102_s2_map_and_preview_tests;
 #[cfg(test)]
 mod m102_s3_layer_media_and_empty_textbox_tests;
 #[cfg(test)]
+mod m102_s4_timeline_cues_and_snap_guide_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
