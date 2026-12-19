@@ -2,7 +2,7 @@
 
 use crate::Editor;
 use crate::timeline::{CachedTimelineObject, OBJECT_ROW_HEIGHT, format_timeline_ms};
-use coursecraft_course::{Transcript, Trim, sentence_spans};
+use coursecraft_course::{Transcript, TranscriptWord, Trim, sentence_spans};
 use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Ui, pos2};
 
 /// How much of the transcript the word strip shows at the current zoom.
@@ -42,6 +42,48 @@ fn to_u32_ms(ms: u64) -> u32 {
     ms.min(u64::from(u32::MAX)) as u32
 }
 
+fn map_word_start_ms(
+    word_ms: u64,
+    clip_start_ms: u32,
+    clip_end_ms: u32,
+    trim: Option<Trim>,
+) -> Option<u32> {
+    if clip_end_ms < clip_start_ms {
+        return None;
+    }
+    let trim_start = trim.map_or(0, |t| t.start_ms);
+    let trim_end = trim.and_then(|t| t.end_ms);
+    let clip_end = u64::from(clip_end_ms);
+    if word_ms < trim_start {
+        return None;
+    }
+    if let Some(end) = trim_end
+        && word_ms >= end
+    {
+        return None;
+    }
+    let mapped = u64::from(clip_start_ms).saturating_add(word_ms.saturating_sub(trim_start));
+    if mapped < u64::from(clip_start_ms) || mapped > clip_end {
+        return None;
+    }
+    Some(to_u32_ms(mapped))
+}
+
+fn map_word_end_ms(
+    word_ms: u64,
+    start_ms: u32,
+    clip_start_ms: u32,
+    clip_end_ms: u32,
+    trim: Option<Trim>,
+) -> u32 {
+    let trim_start = trim.map_or(0, |t| t.start_ms);
+    let trim_end = trim.and_then(|t| t.end_ms);
+    let clip_end = u64::from(clip_end_ms.max(clip_start_ms));
+    let effective_end = trim_end.map_or(word_ms, |end| word_ms.min(end));
+    let mapped = u64::from(clip_start_ms).saturating_add(effective_end.saturating_sub(trim_start));
+    to_u32_ms(mapped.min(clip_end)).max(start_ms)
+}
+
 /// Build the strip items for one clip.
 ///
 /// A word at media time `word_ms` (with `trim_start_ms` removed) lands at
@@ -56,53 +98,37 @@ pub fn build_word_strip_items(
     trim: Option<Trim>,
     pps: f32,
 ) -> Vec<WordStripItem> {
-    let trim_start = trim.map_or(0, |t| t.start_ms);
-    let trim_end = trim.and_then(|t| t.end_ms);
-    let clip_end = u64::from(clip_end_ms.max(clip_start_ms));
-
-    let map_start = |word_ms: u64| -> Option<u32> {
-        if word_ms < trim_start {
-            return None;
-        }
-        if let Some(end) = trim_end
-            && word_ms >= end
-        {
-            return None;
-        }
-        let mapped = u64::from(clip_start_ms).saturating_add(word_ms.saturating_sub(trim_start));
-        if mapped < u64::from(clip_start_ms) || mapped > clip_end {
-            return None;
-        }
-        Some(to_u32_ms(mapped))
-    };
-    let map_end = |word_ms: u64, start_ms: u32| -> u32 {
-        let mapped = u64::from(clip_start_ms).saturating_add(word_ms.saturating_sub(trim_start));
-        to_u32_ms(mapped.min(clip_end)).max(start_ms)
-    };
-
-    // Visible words, keeping their index in the full transcript.
-    let mut visible: Vec<(usize, coursecraft_course::TranscriptWord, u32)> = Vec::new();
-    for (index, word) in transcript.words.iter().enumerate() {
-        if let Some(start_ms) = map_start(word.start_ms) {
-            visible.push((index, word.clone(), start_ms));
-        }
+    if clip_end_ms < clip_start_ms {
+        return Vec::new();
     }
 
-    match zoom_mode(pps) {
+    // Visible words (borrowed), keeping their index in the full transcript.
+    let visible: Vec<(usize, &TranscriptWord, u32)> = transcript
+        .words
+        .iter()
+        .enumerate()
+        .filter_map(|(index, word)| {
+            let start_ms = map_word_start_ms(word.start_ms, clip_start_ms, clip_end_ms, trim)?;
+            Some((index, word, start_ms))
+        })
+        .collect();
+
+    let mode = zoom_mode(pps);
+    match mode {
         WordStripZoom::Words => visible
             .iter()
             .map(|(index, word, start_ms)| WordStripItem {
                 label: word.text.clone(),
                 full_text: word.text.clone(),
                 start_ms: *start_ms,
-                end_ms: map_end(word.end_ms, *start_ms),
+                end_ms: map_word_end_ms(word.end_ms, *start_ms, clip_start_ms, clip_end_ms, trim),
                 word_index: *index,
             })
             .collect(),
         WordStripZoom::Sentences | WordStripZoom::SentenceStarts => {
-            let words_only: Vec<coursecraft_course::TranscriptWord> =
-                visible.iter().map(|(_, w, _)| w.clone()).collect();
-            let starts_mode = zoom_mode(pps) == WordStripZoom::SentenceStarts;
+            let words_only: Vec<TranscriptWord> =
+                visible.iter().map(|(_, w, _)| (*w).clone()).collect();
+            let starts_mode = mode == WordStripZoom::SentenceStarts;
             sentence_spans(&words_only)
                 .iter()
                 .filter_map(|span| {
@@ -116,7 +142,13 @@ pub fn build_word_strip_items(
                         },
                         full_text: span.text.clone(),
                         start_ms: first.2,
-                        end_ms: map_end(last.1.end_ms, first.2),
+                        end_ms: map_word_end_ms(
+                            last.1.end_ms,
+                            first.2,
+                            clip_start_ms,
+                            clip_end_ms,
+                            trim,
+                        ),
                         word_index: first.0,
                     })
                 })
@@ -134,28 +166,35 @@ pub fn collect_word_snap_ms(
     duration_ms: u32,
 ) -> Vec<u32> {
     let mut out: Vec<u32> = Vec::new();
+    let raw_cap = MAX_WORD_SNAP_TARGETS * 2;
     for object in objects {
+        if object.timing.start_ms > duration_ms {
+            continue;
+        }
         let Some(src) = object.media_src.as_deref() else {
             continue;
         };
         let Some(transcript) = editor.transcript_for(src) else {
             continue;
         };
-        let clip_end = object.timing.end_ms.unwrap_or(duration_ms);
-        // Words mode (pps 120) so every word start is a snap target.
-        for item in build_word_strip_items(
-            &transcript,
-            object.timing.start_ms,
-            clip_end,
-            object.media_trim,
-            120.0,
-        ) {
-            out.push(item.start_ms);
-            if out.len() >= MAX_WORD_SNAP_TARGETS * 2 {
-                break;
+        let clip_end = object.timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
+        if clip_end < object.timing.start_ms {
+            continue;
+        }
+        for word in &transcript.words {
+            if let Some(start_ms) = map_word_start_ms(
+                word.start_ms,
+                object.timing.start_ms,
+                clip_end,
+                object.media_trim,
+            ) {
+                out.push(start_ms);
+                if out.len() >= raw_cap {
+                    break;
+                }
             }
         }
-        if out.len() >= MAX_WORD_SNAP_TARGETS * 2 {
+        if out.len() >= raw_cap {
             break;
         }
     }
@@ -163,6 +202,93 @@ pub fn collect_word_snap_ms(
     out.dedup();
     out.truncate(MAX_WORD_SNAP_TARGETS);
     out
+}
+
+struct ChipRenderCtx<'a> {
+    ui: &'a mut Ui,
+    bar_painter: &'a egui::Painter,
+    palette: &'a coursecraft_render::Palette,
+    object_id: &'a str,
+    duration_ms: u32,
+    playhead_ms: u32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_word_chip(
+    editor: &mut Editor,
+    ctx: &mut ChipRenderCtx<'_>,
+    label: &str,
+    full_text: &str,
+    start_ms: u32,
+    end_ms: u32,
+    word_index: usize,
+    chip: Rect,
+    last_label_right: &mut f32,
+) {
+    // Record every visible chip (clickable markers stay accurate); only
+    // the label is skipped when chips would collide.
+    editor
+        .ui
+        .timeline
+        .word_chip_rects
+        .push((ctx.object_id.to_owned(), word_index, chip));
+    let response = ctx.ui.interact(
+        chip,
+        ctx.ui
+            .scope_id()
+            .with("timeline_word_chip")
+            .with(ctx.object_id)
+            .with(word_index),
+        Sense::click(),
+    );
+    let time_text = format_timeline_ms(start_ms);
+    let a11y_label = format!("{label} ({time_text})");
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.clone()));
+    let hovered = response.hovered();
+    let clicked = response.clicked();
+    response.on_hover_text(format!("{full_text} ({time_text})"));
+
+    let at_playhead =
+        ctx.playhead_ms >= start_ms && ctx.playhead_ms < end_ms.max(start_ms.saturating_add(1));
+    let fill = if at_playhead || hovered {
+        ctx.palette.accent_subtle
+    } else {
+        ctx.palette.hover
+    };
+    ctx.bar_painter
+        .rect_filled(chip.shrink(1.0), CornerRadius::same(3), fill);
+    if hovered {
+        ctx.bar_painter.rect_stroke(
+            chip.shrink(1.0),
+            CornerRadius::same(3),
+            Stroke::new(1.0, ctx.palette.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let show_label = chip.width() >= MIN_CHIP_LABEL_WIDTH && chip.min.x >= *last_label_right + 2.0;
+    if show_label {
+        *last_label_right = chip.max.x;
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            label.to_owned(),
+            FontId::proportional(11.0),
+            ctx.palette.text,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width((chip.width() - 4.0).max(0.0));
+        let galley = ctx.bar_painter.layout_job(job);
+        let pos = pos2(chip.min.x + 2.0, chip.center().y - galley.size().y * 0.5);
+        ctx.bar_painter.galley(pos, galley, ctx.palette.text);
+    }
+    if clicked {
+        // Seek without touching the selection.
+        let target_ms = start_ms.min(ctx.duration_ms);
+        editor.ui.timeline.playhead_ms = target_ms;
+        let now_mono = editor.timeline_mono_ms;
+        editor
+            .timeline_playback
+            .seek_to(target_ms, ctx.duration_ms, now_mono);
+        ctx.ui.ctx().request_repaint();
+    }
 }
 
 /// Render the word strip row directly below a transcribed clip's row.
@@ -181,6 +307,9 @@ pub(crate) fn render_word_strip_row(
     duration_ms: u32,
     track_width: f32,
 ) {
+    if row_y + OBJECT_ROW_HEIGHT <= total_area.min.y || row_y >= total_area.max.y {
+        return;
+    }
     let p = coursecraft_render::palette(ui.ctx());
     let row_rect = Rect::from_min_max(
         pos2(total_area.min.x, row_y),
@@ -217,93 +346,109 @@ pub(crate) fn render_word_strip_row(
     if duration_ms == 0 || !track_width.is_finite() || track_width <= 0.0 {
         return;
     }
+    if object.timing.start_ms > duration_ms {
+        return;
+    }
+    let clip_end = object.timing.end_ms.unwrap_or(duration_ms).min(duration_ms);
+    if clip_end < object.timing.start_ms {
+        return;
+    }
+    let clip_viewport = visible_track.intersect(total_area);
+    if !clip_viewport.is_positive() || !clip_viewport.is_finite() {
+        return;
+    }
+
     let pps = track_width / (duration_ms as f32 / 1000.0);
-    let clip_end = object.timing.end_ms.unwrap_or(duration_ms);
-    let items = build_word_strip_items(
-        &transcript,
-        object.timing.start_ms,
-        clip_end,
-        object.media_trim,
-        pps,
-    );
     let playhead_ms = editor.ui.timeline.playhead_ms;
     let ms_to_x =
         |ms: u32| -> f32 { track_rect.min.x + (ms as f32 / duration_ms as f32) * track_width };
-
+    let mut chip_ctx = ChipRenderCtx {
+        ui,
+        bar_painter,
+        palette: &p,
+        object_id: &object.id,
+        duration_ms,
+        playhead_ms,
+    };
     let mut last_label_right = f32::NEG_INFINITY;
-    for item in &items {
-        let chip_x1 = ms_to_x(item.start_ms);
-        let chip_x2 = ms_to_x(item.end_ms).max(chip_x1 + 2.0);
-        let chip = Rect::from_min_max(
-            pos2(chip_x1, row_y + 4.0),
-            pos2(chip_x2, row_y + OBJECT_ROW_HEIGHT - 4.0),
-        )
-        .intersect(visible_track);
-        if !chip.is_positive() || !chip.is_finite() {
-            continue;
-        }
-        // Record every visible chip (clickable markers stay accurate); only
-        // the label is skipped when chips would collide.
-        editor
-            .ui
-            .timeline
-            .word_chip_rects
-            .push((object.id.clone(), item.word_index, chip));
-        let response = ui.interact(
-            chip,
-            ui.scope_id()
-                .with("timeline_word_chip")
-                .with(&object.id)
-                .with(item.word_index),
-            Sense::click(),
-        );
-        let time_text = format_timeline_ms(item.start_ms);
-        let a11y_label = format!("{} ({})", item.label, time_text);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.clone())
-        });
-        let hovered = response.hovered();
-        let clicked = response.clicked();
-        response.on_hover_text(format!("{} ({})", item.full_text, time_text));
 
-        let at_playhead = playhead_ms >= item.start_ms
-            && playhead_ms < item.end_ms.max(item.start_ms.saturating_add(1));
-        let fill = if at_playhead || hovered {
-            p.accent_subtle
-        } else {
-            p.hover
-        };
-        bar_painter.rect_filled(chip.shrink(1.0), CornerRadius::same(3), fill);
-        if hovered {
-            bar_painter.rect_stroke(
-                chip.shrink(1.0),
-                CornerRadius::same(3),
-                Stroke::new(1.0, p.accent),
-                egui::StrokeKind::Inside,
+    if zoom_mode(pps) == WordStripZoom::Words {
+        // Cull words against the visible horizontal range before allocating
+        // per-chip strings so zoomed-in huge transcripts stay fast.
+        for (word_index, word) in transcript.words.iter().enumerate() {
+            let Some(start_ms) = map_word_start_ms(
+                word.start_ms,
+                object.timing.start_ms,
+                clip_end,
+                object.media_trim,
+            ) else {
+                continue;
+            };
+            let end_ms = map_word_end_ms(
+                word.end_ms,
+                start_ms,
+                object.timing.start_ms,
+                clip_end,
+                object.media_trim,
+            );
+            let chip_x1 = ms_to_x(start_ms);
+            let chip_x2 = ms_to_x(end_ms).max(chip_x1 + 2.0);
+            if chip_x2 <= clip_viewport.min.x || chip_x1 >= clip_viewport.max.x {
+                continue;
+            }
+            let chip = Rect::from_min_max(
+                pos2(chip_x1, row_y + 4.0),
+                pos2(chip_x2, row_y + OBJECT_ROW_HEIGHT - 4.0),
+            )
+            .intersect(clip_viewport);
+            if !chip.is_positive() || !chip.is_finite() {
+                continue;
+            }
+            render_word_chip(
+                editor,
+                &mut chip_ctx,
+                &word.text,
+                &word.text,
+                start_ms,
+                end_ms,
+                word_index,
+                chip,
+                &mut last_label_right,
             );
         }
-        let show_label =
-            chip.width() >= MIN_CHIP_LABEL_WIDTH && chip.min.x >= last_label_right + 2.0;
-        if show_label {
-            last_label_right = chip.max.x;
-            let mut job = egui::text::LayoutJob::simple_singleline(
-                item.label.clone(),
-                FontId::proportional(11.0),
-                p.text,
+    } else {
+        let items = build_word_strip_items(
+            &transcript,
+            object.timing.start_ms,
+            clip_end,
+            object.media_trim,
+            pps,
+        );
+        for item in &items {
+            let chip_x1 = ms_to_x(item.start_ms);
+            let chip_x2 = ms_to_x(item.end_ms).max(chip_x1 + 2.0);
+            if chip_x2 <= clip_viewport.min.x || chip_x1 >= clip_viewport.max.x {
+                continue;
+            }
+            let chip = Rect::from_min_max(
+                pos2(chip_x1, row_y + 4.0),
+                pos2(chip_x2, row_y + OBJECT_ROW_HEIGHT - 4.0),
+            )
+            .intersect(clip_viewport);
+            if !chip.is_positive() || !chip.is_finite() {
+                continue;
+            }
+            render_word_chip(
+                editor,
+                &mut chip_ctx,
+                &item.label,
+                &item.full_text,
+                item.start_ms,
+                item.end_ms,
+                item.word_index,
+                chip,
+                &mut last_label_right,
             );
-            job.wrap = egui::text::TextWrapping::truncate_at_width((chip.width() - 4.0).max(0.0));
-            let galley = bar_painter.layout_job(job);
-            let pos = pos2(chip.min.x + 2.0, chip.center().y - galley.size().y * 0.5);
-            bar_painter.galley(pos, galley, p.text);
-        }
-        if clicked {
-            // Seek without touching the selection.
-            editor.ui.timeline.playhead_ms = item.start_ms;
-            let now_mono = editor.timeline_mono_ms;
-            editor
-                .timeline_playback
-                .seek_to(item.start_ms, duration_ms, now_mono);
-            ui.ctx().request_repaint();
         }
     }
 }

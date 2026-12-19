@@ -2785,7 +2785,13 @@ fn render_object_rows(
                     members.as_slice()
                 }
                 TimelineRow::Object { model_idx, .. } => {
-                    if matches!(rows.get(index + 1), Some(TimelineRow::Paragraph { .. })) {
+                    if matches!(
+                        rows.get(index + count),
+                        Some(TimelineRow::Transcript { .. })
+                    ) {
+                        count += 1;
+                    }
+                    if matches!(rows.get(index + count), Some(TimelineRow::Paragraph { .. })) {
                         count += objects[*model_idx].bullet_previews.len();
                     }
                     std::slice::from_ref(model_idx)
