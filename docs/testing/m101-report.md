@@ -1,6 +1,6 @@
 # M101 Editor Fixes and Word-Timed Narration Report
 
-**Milestone:** M101 (final review repairs, pending driver gate and release)
+**Milestone:** M101 (built, reviewed and gated; not released)
 
 **Scope:** 19 steps covering [editor fixes #56–#59](m101-plan.md) and [offline transcription and narration timing](m101-part2-plan.md). Authors can use a recording or Kokoro speech to time objects, bullets, cues and captions.
 
@@ -84,11 +84,29 @@ No steps were skipped. All 19 have completion markers and the driver produced no
 - Sync preserves exact milliseconds and unchecked bullet times, rejects conflicting starts and validates the full entrance against the object's timing window. A zero-confidence proportional fallback keeps Whisper's original timings. Script-only alignment can run with the helper alone, reads authored rich text and reports an empty script.
 - Model switching releases mismatched warm weights before loading another model. The Cohere Full note recommends 16 GB RAM or more. Combined download cancellation is shared through checksum verification and the install commit. Model descriptions, helper labels and runtime messages use the editor's localization lookup. The existing attribution table is included in the final fix.
 
+### Final gate and real-recording check
+
+After the final review fixes, the full gate (G6) and the web player build passed outside the sandbox, including the 21 localhost-dependent tests the reviewer's sandbox could not run.
+
+Real-recording check with the release CLI on spliced samples A–C (median word-start error against the annotated onsets, CPU on this Mac):
+
+| Model | Words matched | Median error | Peak memory |
+|---|---|---|---|
+| Whisper Tiny + word-timing helper | 87/90 | 27–43 ms | 1.2–3.0 GB |
+| Cohere Transcribe 2 Nano | 86/90 | 12–16 ms | 2.1–2.5 GB |
+| Parakeet TDT 0.6B v2 | 85/90 | 46–69 ms | 2.6–3.1 GB |
+
+These agree with the T0 measurements. Rust holds weights in 32-bit floats, so peak memory is higher than the T0 Python runs.
+
+### Who built and reviewed
+
+Muse Ember 1.1 (OpenCode Go) built every part 2 step (high effort; xhigh for T5a–T4b). Gemini 4 Neon reviewed and fixed T0–T2. Astra 6.3 (Codex, medium) reviewed and fixed T3 and T4b and reviewed T6a. Sol 6.2 (Codex, high) reviewed and fixed T5a, T5b and T4a, and did the final whole-milestone review and fixes. While the Codex five-hour window was full, Gemini 4 Neon made the T6a fixes and reviewed and fixed T6b–T10; those commits are labelled Astra 6.3 by mistake.
+
 ### Remaining owner checks
 
 - **Live models.** The final reviewer ran CPU smoke tests using sample A with Parakeet, Cohere Nano and Cohere Full (24.17 s for Full). After the fixes, the strengthened Rust CPU test passed on the supplied spliced sample A for Tiny (3.91 s), Base (6.80 s) and Small (21.51 s). The real wav2vec2 helper also passed on that sample (4.86 s), matching the exact script with positive confidence and word starts within 300 ms of the fixture's annotated onsets. Parakeet (7.11 s), Cohere Nano (5.95 s) and Cohere Full (24.56 s) passed fresh sample A CPU runs. These are checkpoint smoke-test wall times. The T0 Python/MLX accuracy and RTF measurements are separate. Full accuracy and CPU/Metal parity plus peak memory remain unverified. Whisper Medium and Turbo weights were absent from the supplied spike directories. The helper's dedicated hello/world fixture, installed Kokoro weights and manual UI acceptance remain outstanding.
 - **Licensing.** Resolve the Whisper .en model-card Apache-2.0 versus upstream MIT wording identified at T0 before release.
-- **Local test variability.** Earlier review recorded two debug font-picker timing spikes and two sandbox process-check failures. The original full gates passed. After the final review fixes, strict Clippy passed for all nine affected crates. The final focused run across those crates passed 152 M101 tests with six model-dependent tests ignored, and seven real-model CPU smoke tests passed separately. The full library and UI suites also passed (including 2,865 UI tests). The desktop and CLI full suites encountered 21 existing localhost-dependent test failures under the sandbox, including preview, control, recovery and LTI tests. The request for socket-access escalation could not proceed. The driver must rerun the full gate.
+- **Local test variability.** Earlier review recorded two debug font-picker timing spikes and two sandbox process-check failures. The original full gates passed. After the final review fixes, strict Clippy passed for all nine affected crates. The final focused run across those crates passed 152 M101 tests with six model-dependent tests ignored, and seven real-model CPU smoke tests passed separately. The full library and UI suites also passed (including 2,865 UI tests). The desktop and CLI full suites encountered 21 existing localhost-dependent test failures under the sandbox, including preview, control, recovery and LTI tests. The request for socket-access escalation could not proceed. The driver reran the full gate afterwards and it passed (G6).
 
 ## Owner’s manual checklist
 
