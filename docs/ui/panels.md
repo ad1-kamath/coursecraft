@@ -67,7 +67,9 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 
 Every other group has no ↘.
 
-The Text panel and Format inspector share the font picker with Home › Font. Use the chevron
+The Text panel and Format inspector share the font picker with Home › Font. Closed font pickers
+in Format, Text, and Theme Fonts display `Family Weight` for non-Regular weights (plain `Family`
+for Regular), truncate long names with `…`, and show the full name on hover. Use the chevron
 or Right Arrow to expand a family with weights beyond Regular and Bold. Left Arrow collapses
 the family, including from a weight row. Search accepts names such as `montserrat extra`.
 Left and Right Arrow move the cursor while editing search text. Up and Down Arrow move

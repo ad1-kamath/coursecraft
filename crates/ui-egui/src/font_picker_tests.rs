@@ -104,7 +104,7 @@ fn m100_51_picking_weight_row_sets_family_and_weight_in_one_undo() {
     assert_eq!(text_font(&harness), ("Montserrat".into(), Some(800)));
     assert_eq!(harness.editor.session.undo_len(), history + 1);
 
-    open_font_picker(&mut harness, "Montserrat");
+    open_font_picker(&mut harness, "Montserrat ExtraBold");
     harness.type_text("extrabold");
     let input = harness.next_raw_input(vec![]);
     let output = harness.ctx.run_ui(input, |ui| {
@@ -130,7 +130,7 @@ fn m100_51_picking_weight_row_sets_family_and_weight_in_one_undo() {
         .editor
         .run("edit.redo", serde_json::json!({}))
         .expect("redo");
-    open_font_picker(&mut harness, "Montserrat");
+    open_font_picker(&mut harness, "Montserrat ExtraBold");
     harness.type_text("inter");
     harness.press(Key::Enter, Modifiers::NONE);
     assert_eq!(text_font(&harness), ("Inter".into(), Some(800)));
@@ -1298,4 +1298,379 @@ fn m90_t3_cached_font_set_detects_font_list_change() {
         initial_rebuilds + 2
     );
     assert_eq!(font_warnings(&harness), 1);
+}
+
+fn find_elided_galley_in(
+    shapes: &[egui::epaint::ClippedShape],
+    target_text: &str,
+    in_rect: Rect,
+) -> Option<Rect> {
+    fn walk(shape: &Shape, target_text: &str, in_rect: Rect) -> Option<Rect> {
+        match shape {
+            Shape::Text(text) => {
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                if in_rect.contains(rect.center())
+                    && text.galley.text() == target_text
+                    && text.galley.elided
+                {
+                    return Some(rect);
+                }
+                None
+            }
+            Shape::Vec(v) => v.iter().find_map(|s| walk(s, target_text, in_rect)),
+            _ => None,
+        }
+    }
+    shapes
+        .iter()
+        .find_map(|cs| walk(&cs.shape, target_text, in_rect))
+}
+
+#[test]
+fn m101_59_closed_font_controls_show_family_and_weight() {
+    use crate::font_picker::displayed_font_with_weight;
+
+    // Unit checks on the label formatter.
+    assert_eq!(displayed_font_with_weight("", Some(600)), "");
+    assert_eq!(displayed_font_with_weight("Inter", None), "Inter");
+    assert_eq!(displayed_font_with_weight("Inter", Some(400)), "Inter");
+    assert_eq!(displayed_font_with_weight("Inter", Some(450)), "Inter");
+    assert_eq!(
+        displayed_font_with_weight("Open Sans", Some(700)),
+        "Inter Bold"
+    );
+    assert_eq!(
+        displayed_font_with_weight("Montserrat ExtraBold", Some(800)),
+        "Montserrat ExtraBold"
+    );
+    for (w, expected) in [
+        (100, "Inter Thin"),
+        (200, "Inter ExtraLight"),
+        (300, "Inter Light"),
+        (400, "Inter"),
+        (500, "Inter Medium"),
+        (600, "Inter SemiBold"),
+        (700, "Inter Bold"),
+        (800, "Inter ExtraBold"),
+        (900, "Inter Black"),
+    ] {
+        assert_eq!(displayed_font_with_weight("Inter", Some(w)), expected);
+    }
+
+    let mut harness = montserrat_harness("Inter");
+    harness.editor.ui.ribbon.visible = true;
+    harness.editor.ui.dock.enabled = true;
+    harness.editor.selection.slide = "slide1".into();
+    harness.editor.selection.object = Some("t1".into());
+    harness.editor.ui.inspector_tab = InspectorTab::Format;
+
+    for (family, weight, expected, weight_label) in [
+        ("Inter", Some(400), "Inter", "Regular (400)"),
+        ("Inter", None, "Inter", "Regular (400)"),
+        ("Inter", Some(600), "Inter SemiBold", "Semibold (600)"),
+        (
+            "Montserrat",
+            Some(800),
+            "Montserrat ExtraBold",
+            "Extra Bold (800)",
+        ),
+    ] {
+        // Apply text font + weight.
+        let mut params = serde_json::json!({
+            "slide": "slide1",
+            "object": "t1",
+            "start": 0,
+            "end": 0,
+            "font": family,
+            "weight": weight,
+            "bold": weight.is_some_and(|w| w >= 600),
+        });
+        if weight.is_none() {
+            params["weight"] = serde_json::Value::Null;
+        }
+        harness
+            .editor
+            .run("text.style_range", params)
+            .expect("style text");
+        // Apply theme fonts (heading + body) to match.
+        harness
+            .editor
+            .run(
+                "course.set_theme",
+                serde_json::json!({
+                    "font": family,
+                    "heading_font": family,
+                    "font_weight": weight,
+                    "heading_font_weight": weight,
+                }),
+            )
+            .expect("update theme");
+        harness.editor.ui.inspector_tab = InspectorTab::Format;
+        crate::panels::open_at(&mut harness.editor, crate::dock::Panel::Format, None);
+        for _ in 0..3 {
+            harness.idle_frame();
+        }
+
+        // 1. Ribbon Font combo.
+        assert_eq!(
+            crate::ribbon::combo_text(
+                &harness.editor,
+                crate::ribbon::spec::Action::Text(crate::ribbon::spec::TextOp::Font),
+            ),
+            expected
+        );
+        let ribbon = harness.editor.ui.ribbon.rect;
+        assert!(
+            harness.find_text_in(expected, ribbon).is_some(),
+            "ribbon should display {expected}"
+        );
+
+        // 2. Format Inspector + separate Weight combo.
+        let panel = harness
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::Format)
+            .expect("Format panel visible");
+        assert!(
+            harness.find_text_in(expected, panel).is_some(),
+            "Format Inspector should display {expected}"
+        );
+        assert!(
+            harness.find_text_in(weight_label, panel).is_some(),
+            "Format Inspector should keep separate Weight combo ({weight_label})"
+        );
+
+        // 3. Text Panel + separate Weight combo.
+        crate::panels::open_at(
+            &mut harness.editor,
+            crate::dock::Panel::Text,
+            Some(crate::panels::Section::Font),
+        );
+        for _ in 0..3 {
+            harness.idle_frame();
+        }
+        let text_panel = harness
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::Text)
+            .expect("Text panel visible");
+        assert!(
+            harness.find_text_in(expected, text_panel).is_some(),
+            "Text Panel should display {expected}"
+        );
+        assert!(
+            harness.find_text_in(weight_label, text_panel).is_some(),
+            "Text Panel should keep separate Weight combo ({weight_label})"
+        );
+
+        // 4. Theme Panel.
+        crate::panels::open_at(
+            &mut harness.editor,
+            crate::dock::Panel::Theme,
+            Some(crate::panels::Section::ThemeFonts),
+        );
+        for _ in 0..3 {
+            harness.idle_frame();
+        }
+        let theme_panel = harness
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::Theme)
+            .expect("Theme panel visible");
+        assert!(
+            harness.find_text_in(expected, theme_panel).is_some(),
+            "Theme Panel should display {expected}"
+        );
+
+        // 5. Create New Theme Fonts dialog (heading & body).
+        crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
+        harness.idle_frame();
+        harness.idle_frame();
+        let expected_combo = format!("Font {expected}");
+        let dialog_matches = harness
+            .last_widgets
+            .iter()
+            .filter(|w| w.label.as_deref() == Some(expected_combo.as_str()))
+            .count();
+        assert!(
+            dialog_matches >= 2,
+            "expected heading and body font pickers to show {expected_combo}, found {dialog_matches}"
+        );
+        harness.editor.ui.theme_dialog.fonts_open = false;
+        harness.idle_frame();
+    }
+}
+
+#[test]
+fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_at_1280x720() {
+    let long_family = "Supercalifragilistic Display Serif";
+    let full_label = format!("{long_family} ExtraBold");
+
+    let mut course = course_with_text(long_family, &[]);
+    let bytes: std::sync::Arc<[u8]> = include_bytes!("../../render/fonts/Inter-Medium.ttf")
+        .as_slice()
+        .into();
+    let src = "fonts/long.ttf".to_owned();
+    course.fonts = vec![
+        coursecraft_course::FontFace {
+            family: long_family.to_owned(),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: Some(400),
+            src: src.clone(),
+        },
+        coursecraft_course::FontFace {
+            family: long_family.to_owned(),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: Some(800),
+            src: src.clone(),
+        },
+    ];
+    let mut harness = TestHarness::new_with_size(course, (1280.0, 720.0));
+    harness.editor.set_media(vec![(src, bytes)]);
+    harness.editor.ui.system_fonts = Some(vec![]);
+    harness.editor.ui.ribbon.visible = true;
+    harness.editor.ui.dock.enabled = true;
+    harness.editor.selection.slide = "slide1".into();
+    harness.editor.selection.object = Some("t1".into());
+    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness
+        .editor
+        .run(
+            "text.style_range",
+            serde_json::json!({
+                "slide": "slide1",
+                "object": "t1",
+                "start": 0,
+                "end": 0,
+                "font": long_family,
+                "weight": 800,
+                "bold": true,
+            }),
+        )
+        .expect("apply long ExtraBold font");
+    harness
+        .editor
+        .run(
+            "course.set_theme",
+            serde_json::json!({
+                "font": long_family,
+                "heading_font": long_family,
+                "font_weight": 800,
+                "heading_font_weight": 800,
+            }),
+        )
+        .expect("update theme with long ExtraBold font");
+    for _ in 0..3 {
+        harness.idle_frame();
+    }
+
+    // 1. Ribbon Font combo stays <= 128.0 px wide, elides with '…', and shows full name on hover.
+    let ribbon_rect = harness.editor.ui.ribbon.rect;
+    let ribbon_combo = harness
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Font") && ribbon_rect.contains(w.bounds.center()))
+        .map(|w| w.bounds)
+        .expect("ribbon Font combo");
+    assert!(
+        ribbon_combo.width() <= 128.0 + 0.5,
+        "ribbon Font combo widened to {} px",
+        ribbon_combo.width()
+    );
+    let shapes = harness.frame_shapes(vec![]);
+    assert!(
+        find_elided_galley_in(&shapes, &full_label, ribbon_combo).is_some(),
+        "ribbon Font combo must elide long font+weight label with '…'"
+    );
+    let ribbon_tip = harness
+        .probe_tooltip(ribbon_combo.center())
+        .expect("hovering truncated ribbon Font combo must show tooltip");
+    assert!(
+        ribbon_tip.contains(&full_label),
+        "ribbon tooltip {ribbon_tip:?} must contain {full_label:?}"
+    );
+
+    // 2. Format Inspector font picker stays within panel bounds, elides, and shows full name on hover.
+    let panel = harness.right_panel_rect();
+    let expected_combo = format!("Font {full_label}");
+    let inspector_combo = harness
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.label.as_deref() == Some(expected_combo.as_str()) && panel.contains(w.bounds.center())
+        })
+        .map(|w| w.bounds)
+        .unwrap_or_else(|| {
+            let fonts: Vec<_> = harness
+                .last_widgets
+                .iter()
+                .filter(|w| w.label.as_deref().is_some_and(|l| l.starts_with("Font")))
+                .map(|w| (w.label.clone(), w.bounds))
+                .collect();
+            panic!(
+                "Format Inspector font picker {expected_combo:?} not found in {panel:?}; Font widgets: {fonts:?}"
+            );
+        });
+    assert!(
+        inspector_combo.left() >= panel.left() - 0.5
+            && inspector_combo.right() <= panel.right() + 0.5,
+        "Format Inspector font picker {inspector_combo:?} overflowed panel {panel:?}"
+    );
+    let shapes = harness.frame_shapes(vec![]);
+    assert!(
+        find_elided_galley_in(&shapes, &full_label, inspector_combo).is_some(),
+        "Format Inspector font picker must elide long font+weight label with '…'"
+    );
+    let inspector_tip = harness
+        .probe_tooltip(inspector_combo.center())
+        .expect("hovering truncated Format Inspector font picker must show tooltip");
+    assert!(
+        inspector_tip.contains(&full_label),
+        "Format Inspector tooltip {inspector_tip:?} must contain {full_label:?}"
+    );
+
+    // 3. Theme Panel font picker stays within panel bounds, elides, and shows full name on hover.
+    crate::panels::open_at(
+        &mut harness.editor,
+        crate::dock::Panel::Theme,
+        Some(crate::panels::Section::ThemeFonts),
+    );
+    for _ in 0..3 {
+        harness.idle_frame();
+    }
+    let theme_panel = harness
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Theme)
+        .expect("Theme panel visible");
+    let theme_combo = harness
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.label.as_deref() == Some(expected_combo.as_str())
+                && theme_panel.contains(w.bounds.center())
+        })
+        .map(|w| w.bounds)
+        .expect("Theme Panel font picker");
+    assert!(
+        theme_combo.left() >= theme_panel.left() - 0.5
+            && theme_combo.right() <= theme_panel.right() + 0.5,
+        "Theme Panel font picker {theme_combo:?} overflowed panel {theme_panel:?}"
+    );
+    let shapes = harness.frame_shapes(vec![]);
+    assert!(
+        find_elided_galley_in(&shapes, &full_label, theme_combo).is_some(),
+        "Theme Panel font picker must elide long font+weight label with '…'"
+    );
+    let theme_tip = harness
+        .probe_tooltip(theme_combo.center())
+        .expect("hovering truncated Theme Panel font picker must show tooltip");
+    assert!(
+        theme_tip.contains(&full_label),
+        "Theme Panel tooltip {theme_tip:?} must contain {full_label:?}"
+    );
 }

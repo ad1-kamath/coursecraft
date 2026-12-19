@@ -2417,6 +2417,7 @@ fn control(
         _ => false,
     };
     let icon = item_icon(editor, item);
+    let mut combo_elided: Option<String> = None;
     let (main, arrow) = match item.kind {
         Kind::Large | Kind::LargeSplit => {
             widgets::large(ui, icon, label, enabled, item.kind.is_split(), selected)
@@ -2434,10 +2435,14 @@ fn control(
             let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
             (main, Some(arrow))
         }
-        Kind::Combo { width } => (
-            widgets::combo_field(ui, label, &combo_text(editor, item.action), width, enabled),
-            None,
-        ),
+        Kind::Combo { width } => {
+            let value = combo_text(editor, item.action);
+            let (resp, elided) = widgets::combo_field_with_elide(ui, label, &value, width, enabled);
+            if elided && !value.is_empty() {
+                combo_elided = Some(value);
+            }
+            (resp, None)
+        }
         Kind::Number { width } => match item.action {
             Action::Ui(UiAction::Effect(spec::EffectOp::Duration(motion))) => (
                 gallery::duration_field(editor, ui, item, motion, width, enabled),
@@ -2489,6 +2494,11 @@ fn control(
         help::effective_help(item),
         &state,
     );
+    let tip = if let Some(value) = combo_elided {
+        format!("{value}\n{tip}")
+    } else {
+        tip
+    };
     let main = main.on_hover_text(&tip);
     let arrow = arrow.map(|a| a.on_hover_text(&tip));
     if item.can_pin_to_quick_access() {
@@ -2602,7 +2612,7 @@ pub(crate) fn combo_text(editor: &Editor, action: Action) -> String {
         Action::Text(spec::TextOp::Font) => st
             .font
             .as_deref()
-            .map(crate::font_picker::displayed_font)
+            .map(|family| crate::font_picker::displayed_font_with_weight(family, st.weight))
             .unwrap_or_default(),
         Action::Text(spec::TextOp::Size) => st
             .size

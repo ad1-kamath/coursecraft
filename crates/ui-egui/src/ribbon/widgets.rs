@@ -450,8 +450,15 @@ pub fn toggle_split_bar(
     (main, arrow)
 }
 
-/// A text field with a ▾ (font family, size) showing `text`.
-pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: bool) -> Response {
+/// A text field with a ▾ (font family, size) showing `text`, also reporting
+/// whether the text was truncated with an ellipsis.
+pub fn combo_field_with_elide(
+    ui: &mut Ui,
+    name: &str,
+    text: &str,
+    width: f32,
+    enabled: bool,
+) -> (Response, bool) {
     let p = palette(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(width, SMALL_H), sense(enabled));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
@@ -471,11 +478,26 @@ pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: boo
         egui::StrokeKind::Inside,
     );
     let col = if enabled { p.text } else { p.text_disabled };
-    painter.text(
-        pos2(rect.min.x + 6.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(SMALL_LABEL_SIZE),
+    let text_max_w = (rect.width() - 22.0).max(8.0);
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        egui::TextFormat {
+            font_id: FontId::proportional(SMALL_LABEL_SIZE),
+            color: col,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: text_max_w,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = painter.layout_job(job);
+    let elided = galley.elided;
+    painter.galley(
+        pos2(rect.min.x + 6.0, rect.center().y - galley.size().y * 0.5),
+        galley,
         col,
     );
     chevron(
@@ -484,7 +506,12 @@ pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: boo
         2.8,
         p.text_secondary,
     );
-    finish(ui, resp, rect.shrink(1.0), radius, enabled)
+    (finish(ui, resp, rect.shrink(1.0), radius, enabled), elided)
+}
+
+/// A text field with a ▾ (font family, size) showing `text`.
+pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: bool) -> Response {
+    combo_field_with_elide(ui, name, text, width, enabled).0
 }
 
 /// The ↘ launcher at the right of a group caption.

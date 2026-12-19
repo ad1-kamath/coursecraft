@@ -91,6 +91,34 @@ pub fn displayed_font(stored: &str) -> String {
     }
 }
 
+/// The font name shown in a closed font control: `Family Weight` for
+/// non-Regular weights in [`PICKER_WEIGHT_NAMES`], or plain `Family` for
+/// `None` / `Some(400)` / unknown weights.
+#[must_use]
+pub(crate) fn displayed_font_with_weight(family: &str, weight: Option<u16>) -> String {
+    if family.is_empty() {
+        return String::new();
+    }
+    let family = displayed_font(family);
+    let Some(weight) = weight.filter(|&w| w != 400) else {
+        return family;
+    };
+    let Some((_, weight_name)) = PICKER_WEIGHT_NAMES.iter().find(|&&(w, _)| w == weight) else {
+        return family;
+    };
+    let translated_weight = tl!(weight_name);
+    let lower = family.to_lowercase();
+    if lower.ends_with(&format!(" {}", weight_name.to_lowercase()))
+        || lower.ends_with(&format!(" {}", translated_weight.to_lowercase()))
+    {
+        return family;
+    }
+    craft_i18n::fmt(
+        tl!("{family} {weight}"),
+        &[("family", &family), ("weight", translated_weight)],
+    )
+}
+
 /// The course theme's `(heading, body)` fonts, for the "Theme Fonts" section.
 fn theme_fonts_id() -> egui::Id {
     egui::Id::unique("font_picker_theme_fonts")
@@ -163,6 +191,7 @@ fn combo_button(ui: &mut Ui, shown_font: &str, selected_font: FontId) -> Respons
         overflow_character: Some('…'),
     };
     let galley = ui.painter().layout_job(job);
+    let elided = galley.elided;
     ui.painter().galley(
         pos2(rect.left() + 8.0, rect.center().y - galley.size().y * 0.5),
         galley,
@@ -183,7 +212,12 @@ fn combo_button(ui: &mut Ui, shown_font: &str, selected_font: FontId) -> Respons
     ));
 
     crate::widgets::paint_focus_ring(ui, rect, CornerRadius::same(RADIUS_SM as u8), &response);
-    crate::widgets::with_pointer(response, true)
+    let response = crate::widgets::with_pointer(response, true);
+    if elided {
+        response.on_hover_text(shown_font)
+    } else {
+        response
+    }
 }
 
 const PICKER_WEIGHT_NAMES: [(u16, &str); 9] = [
@@ -465,7 +499,12 @@ pub fn show_font_picker(
     font_requests: &mut Vec<crate::EditorRequest>,
 ) -> Option<FontPickerAction> {
     let selected_font = preview_font_for_row(ui.ctx(), shown_font, current_weight);
-    let button_resp = combo_button(ui, shown_font, selected_font);
+    let button_label = if include_weights && !shown_font.is_empty() && shown_font != tl!("Mixed") {
+        displayed_font_with_weight(shown_font, current_weight)
+    } else {
+        shown_font.to_owned()
+    };
+    let button_resp = combo_button(ui, &button_label, selected_font);
     let popup_id = ui.make_persistent_id(("prop_font_popup", id_prefix));
     let state_id = ui.make_persistent_id(("prop_font_picker_state", id_prefix));
     let is_open = Popup::is_id_open(ui.ctx(), popup_id);

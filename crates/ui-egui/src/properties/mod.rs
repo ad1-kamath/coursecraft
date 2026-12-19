@@ -29,8 +29,8 @@ pub(crate) use inputs::input_patch;
 pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
 pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
 pub(crate) use shape_text::{
-    effects_tri_for_range, run_at_caret, style_at_cursor, style_for_range, style_tri_for_range,
-    weight_combo, weight_for_range,
+    effects_tri_for_range, font_for_range, run_at_caret, style_at_cursor, style_for_range,
+    style_tri_for_range, weight_combo, weight_for_range,
 };
 #[cfg(test)]
 pub(crate) use slide::{animation_command, animation_unchanged};
@@ -1495,13 +1495,23 @@ impl PropertiesState {
                 self.multi_italic = all_same_bool(styles.iter().map(|style| style.italic));
                 self.multi_underline = all_same_bool(styles.iter().map(|style| style.underline));
                 self.multi_align = all_same_align(styles.iter().map(|style| style.align));
-                let same_font = styles.iter().all(|style| style.font == first.font);
-                self.multi_font = if same_font {
-                    crate::font_picker::displayed_font(&first.font)
+                let mut fonts = objects.iter().filter_map(|object| match &object.kind {
+                    ObjectKind::Text {
+                        text, style, runs, ..
+                    } => Some(font_for_range(runs, style, (0, text.chars().count()))),
+                    _ => None,
+                });
+                let first_font = fonts.next().flatten();
+                let same_font = first_font.as_deref().filter(|f| {
+                    fonts.all(|o| o.as_deref().is_some_and(|of| of.eq_ignore_ascii_case(f)))
+                });
+                if let Some(font) = same_font {
+                    self.multi_font = font.to_owned();
+                    self.multi_font_mixed = false;
                 } else {
-                    String::new()
-                };
-                self.multi_font_mixed = !same_font;
+                    self.multi_font = String::new();
+                    self.multi_font_mixed = true;
+                }
             }
         }
 
@@ -4728,7 +4738,11 @@ fn show_multi_properties(
                 ui,
                 "multi_text",
                 label,
-                multi_weight,
+                if props.multi_font_mixed {
+                    None
+                } else {
+                    multi_weight
+                },
                 true,
                 &font_families,
                 &mut props.recent_fonts,

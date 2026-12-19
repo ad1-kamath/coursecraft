@@ -277,12 +277,14 @@ fn clicking_bold_on_the_ribbon_keeps_the_text_being_edited_open() {
 #[test]
 fn the_ribbon_font_box_opens_the_inspectors_font_picker() {
     let mut h = harness();
-    let font = text_format::state(&h.editor)
-        .and_then(|s| s.font)
-        .expect("the title has one font");
+    let st = text_format::state(&h.editor).expect("the title has text state");
+    let font = st.font.expect("the title has one font");
     let ribbon = h.editor.ui.ribbon.rect;
     let combo = h
-        .find_text_in(&crate::font_picker::displayed_font(&font), ribbon)
+        .find_text_in(
+            &crate::font_picker::displayed_font_with_weight(&font, st.weight),
+            ribbon,
+        )
         .expect("the Font box");
     h.click_at(combo);
     h.idle_frame();
@@ -330,8 +332,8 @@ fn ribbon_font_box_shows_inter_for_the_legacy_default_font() {
     h.idle_frame();
     assert_eq!(
         crate::ribbon::combo_text(&h.editor, Action::Text(TextOp::Font)),
-        "Inter",
-        "the ribbon Font box agrees with the inspector"
+        "Inter Bold",
+        "the ribbon Font box agrees with the inspector (title is bold)"
     );
 }
 
@@ -762,5 +764,117 @@ fn m66_inline_button_edit_shortcuts_commit_and_format_in_one_undo_step() {
     assert!(
         button_kind(&h).1.is_none(),
         "Ctrl+B inside a button state must not style the base button"
+    );
+}
+
+#[test]
+fn m101_59_mixed_selections_keep_mixed_state() {
+    let mut h = harness();
+    // Add a second text box on s-intro.
+    h.editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "id": "t-second",
+                "slide": "s-intro",
+                "frame": { "x": 100, "y": 300, "w": 300, "h": 80 },
+                "kind": {
+                    "type": "text",
+                    "text": "Second box",
+                    "style": { "font": "Montserrat", "weight": 600, "bold": true, "size": 24 }
+                }
+            }),
+        )
+        .expect("add second text box");
+
+    // Case A: Different families ("Open Sans" -> "Inter" vs "Montserrat"), same SemiBold (600).
+    h.editor
+        .run(
+            "text.style_range",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": "title",
+                "start": 0,
+                "end": 0,
+                "font": "Open Sans",
+                "weight": 600,
+                "bold": true,
+            }),
+        )
+        .expect("set title to SemiBold");
+    h.editor.selection.set_many(["title", "t-second"]);
+    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(
+        crate::ribbon::combo_text(&h.editor, Action::Text(TextOp::Font)),
+        "",
+        "ribbon Font combo stays blank when families are mixed"
+    );
+    let panel = h.right_panel_rect();
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.label.as_deref() == Some("Font Mixed") && panel.contains(w.bounds.center())),
+        "Format Inspector must show 'Font Mixed', never 'Mixed SemiBold'"
+    );
+    assert!(
+        h.find_text_in("Mixed SemiBold", panel).is_none(),
+        "Format Inspector must never show 'Mixed SemiBold'"
+    );
+    assert!(
+        h.find_text_in("Semibold (600)", panel).is_some(),
+        "Weight combo still shows uniform Semibold (600)"
+    );
+
+    // Case B: Same family ("Inter"), different weights (400 vs 600).
+    h.editor
+        .run(
+            "text.style_range",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": "title",
+                "start": 0,
+                "end": 0,
+                "font": "Inter",
+                "weight": 400,
+                "bold": false,
+            }),
+        )
+        .expect("set title to Inter 400");
+    h.editor
+        .run(
+            "text.style_range",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": "t-second",
+                "start": 0,
+                "end": 0,
+                "font": "Inter",
+                "weight": 600,
+                "bold": true,
+            }),
+        )
+        .expect("set t-second to Inter 600");
+    h.editor.selection.set_many(["title", "t-second"]);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(
+        crate::ribbon::combo_text(&h.editor, Action::Text(TextOp::Font)),
+        "Inter",
+        "ribbon shows plain family when weights are mixed"
+    );
+    let panel = h.right_panel_rect();
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.label.as_deref() == Some("Font Inter") && panel.contains(w.bounds.center())),
+        "Format Inspector Font picker shows plain 'Inter' when weights are mixed"
+    );
+    assert!(
+        h.find_text_in("Mixed", panel).is_some(),
+        "Weight combo shows 'Mixed' when weights differ"
     );
 }

@@ -64,6 +64,44 @@ pub(crate) fn weight_for_range(
     found.or(Some(of(None)))
 }
 
+/// The displayed font family text draws in for `range` (an empty range reads
+/// the run at the caret); `None` where it is mixed.
+pub(crate) fn font_for_range(
+    runs: &[TextRun],
+    style: &TextStyle,
+    range: (usize, usize),
+) -> Option<String> {
+    let of = |run: Option<&TextRun>| {
+        let raw = run
+            .and_then(|r| r.font.as_deref())
+            .unwrap_or(style.font.as_str());
+        crate::font_picker::displayed_font(raw)
+    };
+    let (start, end) = (range.0.min(range.1), range.0.max(range.1));
+    if runs.is_empty() {
+        return Some(of(None));
+    }
+    if start == end {
+        return Some(of(run_at_caret(runs, start)));
+    }
+    let mut offset = 0usize;
+    let mut found: Option<String> = None;
+    for run in runs {
+        let run_start = offset;
+        offset = offset.saturating_add(run.text.chars().count());
+        if offset <= start || run_start >= end {
+            continue;
+        }
+        let f = of(Some(run));
+        match &found {
+            None => found = Some(f),
+            Some(prev) if !prev.eq_ignore_ascii_case(&f) => return None,
+            Some(_) => {}
+        }
+    }
+    found.or_else(|| Some(of(None)))
+}
+
 /// Font weights and their names, lightest first.
 pub(crate) const WEIGHTS: [(u16, &str); 9] = [
     (100, "Thin"),

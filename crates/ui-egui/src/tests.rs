@@ -6083,7 +6083,7 @@ fn font_picker_lists_inter_and_a_course_family() {
     harness.editor.selection.object = Some("title".into());
     harness.idle_frame();
 
-    let picker = harness.find_text("Inter").expect("font picker");
+    let picker = harness.find_text("Inter Bold").expect("font picker");
     harness.click_at(picker);
     harness.idle_frame();
 
@@ -6109,7 +6109,7 @@ fn font_picker_lists_installed_family_and_adds_it() {
     }]);
     harness.idle_frame();
 
-    let picker = harness.find_text("Inter").expect("font picker");
+    let picker = harness.find_text("Inter Bold").expect("font picker");
     let opening = click_for_requests(&mut harness, picker);
     assert!(
         !opening
@@ -6151,7 +6151,7 @@ fn font_picker_requests_installed_list_only_once() {
     harness.editor.selection.object = Some("title".into());
     harness.idle_frame();
 
-    let picker = harness.find_text("Inter").expect("font picker");
+    let picker = harness.find_text("Inter Bold").expect("font picker");
     let mut requests = click_for_requests(&mut harness, picker);
     requests.extend(harness.frame(vec![]));
     assert!(

@@ -229,7 +229,7 @@ fn m101_56_ribbon_font_dropdown_keeps_two_line_selection_and_applies_weight_in_o
     // Click the ribbon Font control to open its popup.
     let ribbon_rect = h.editor.ui.ribbon.rect;
     let font_pos = h
-        .find_text_in("Inter", ribbon_rect)
+        .find_text_in("Inter Bold", ribbon_rect)
         .expect("ribbon font box");
     h.click_at(font_pos);
     h.idle_frame();
@@ -692,7 +692,7 @@ fn m101_56_escape_closes_ribbon_popup_without_exiting_inline_edit() {
 
     let ribbon_rect = h.editor.ui.ribbon.rect;
     let font_pos = h
-        .find_text_in("Inter", ribbon_rect)
+        .find_text_in("Inter Bold", ribbon_rect)
         .expect("ribbon font box");
     h.click_at(font_pos);
     h.idle_frame();
@@ -764,7 +764,7 @@ fn m101_56_state_edit_weighted_system_font_routes_to_patch_state() {
 
     // Open the Format Inspector font picker and click the weighted system font row.
     let right = h.right_panel_rect();
-    let font_btn = scroll_until_text(&mut h, "Inter", right);
+    let font_btn = scroll_until_text(&mut h, "Inter Bold", right);
     h.click_at(font_btn);
     h.idle_frame();
     h.type_text("installed display semibold");
@@ -839,7 +839,7 @@ fn m101_56_dirty_inline_family_only_non_400_system_font_embeds_in_one_undo() {
 
     // Pick family-only "DisplayOnly" (no weight) from Format Inspector while inline edit is dirty.
     let right = h.right_panel_rect();
-    let font_btn = scroll_until_text(&mut h, "Georgia", right);
+    let font_btn = scroll_until_text(&mut h, "Georgia Bold", right);
     h.click_at(font_btn);
     h.idle_frame();
     h.type_text("DisplayOnly");
