@@ -3,8 +3,9 @@
 //! This crate prepares 16 kHz mono audio, chunks it at quiet points, runs
 //! candle models behind the [`Transcriber`] and [`ForcedAligner`] traits,
 //! merges overlap words, and carries the pinned model registry plus a
-//! transport-agnostic resumable downloader. Model implementations plug in
-//! behind the traits in later steps; the factories are stubs until then.
+//! transport-agnostic resumable downloader. Whisper and the wav2vec2
+//! word-timing helper are implemented behind the traits; later steps add
+//! the remaining families behind the same traits.
 //! There is no HTTP client here: the desktop app supplies one to the
 //! downloader.
 
@@ -18,6 +19,7 @@
 )]
 #![forbid(unsafe_code)]
 
+pub mod aligner;
 pub mod audio;
 pub mod chunk;
 pub mod device;
@@ -317,16 +319,15 @@ pub fn load_transcriber(
     }
 }
 
-/// Loads the wav2vec2 word-timing helper from its install folder. The
-/// implementation plugs in here in a later step.
+/// Loads the wav2vec2 word-timing helper from its install folder.
 ///
 /// # Errors
-/// Always [`TranscribeError::Unsupported`] for now.
+/// [`TranscribeError::Model`] when the model files are missing or damaged.
 pub fn load_aligner(
-    _model_dir: &Path,
-    _use_metal: bool,
+    model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
-    Err(TranscribeError::Unsupported(
-        "The word-timing helper is not supported in this build yet.".to_owned(),
-    ))
+    Ok(Box::new(aligner::Wav2Vec2Aligner::load(
+        model_dir, use_metal,
+    )?))
 }

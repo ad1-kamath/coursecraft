@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use coursecraft_course::TranscriptWord;
 
+use crate::aligner::config::CtcVocab;
+use crate::aligner::ctc::{align_emissions, normalize_word_to_tokens};
 use crate::chunk::{merge_chunk_words, split_chunks};
 use crate::download::{
     DownloadError, Fetch, ModelPaths, Opened, Progress, download_files, installed_dir,
@@ -27,7 +29,7 @@ use crate::whisper::decode::{
 use crate::whisper::model::{WHISPER_MEL_FRAMES, build_whisper_mel_window};
 use crate::whisper::timestamps::{DecodedToken, extract_words, extract_words_with_decoder};
 use crate::{
-    ForcedAligner, TranscribeError, TranscribeOptions, Transcriber, load_transcriber,
+    ForcedAligner, TranscribeError, TranscribeOptions, Transcriber, load_aligner, load_transcriber,
     transcribe_samples,
 };
 
@@ -1746,4 +1748,502 @@ fn m101_t2_whisper_real_model_transcribes() {
     for w in &words {
         assert!(w.start_ms <= w.end_ms);
     }
+}
+
+// ---------------------------------------------------------------- wav2vec2 aligner (t3)
+
+fn synthetic_ctc_tokens() -> Vec<String> {
+    let mut tokens = vec![
+        "<pad>".to_owned(),
+        "<s>".to_owned(),
+        "</s>".to_owned(),
+        "<unk>".to_owned(),
+        "|".to_owned(),
+    ];
+    for c in 'A'..='Z' {
+        tokens.push(c.to_string());
+    }
+    tokens.push("'".to_owned());
+    tokens
+}
+
+fn synthetic_ctc_vocab() -> CtcVocab {
+    let mut map = serde_json::Map::new();
+    for (id, tok) in synthetic_ctc_tokens().iter().enumerate() {
+        map.insert(tok.clone(), serde_json::json!(id));
+    }
+    let text = serde_json::Value::Object(map).to_string();
+    CtcVocab::parse(&text, Some(32)).expect("synthetic vocab parses")
+}
+
+fn emissions_for_tokens(frames: &[usize], vocab_size: usize) -> Vec<Vec<f32>> {
+    frames
+        .iter()
+        .map(|&hot| {
+            let mut row = vec![-9.0f32; vocab_size];
+            if hot < vocab_size {
+                row[hot] = -0.01;
+            }
+            row
+        })
+        .collect()
+}
+
+#[test]
+fn m101_t3_ctc_viterbi_recovers_exact_word_spans_and_confidence() {
+    let vocab = synthetic_ctc_vocab();
+    assert_eq!(vocab.len(), 32);
+    let id = |s: &str| vocab.token_to_id(s).expect("token id");
+    // blank H E L blank L O blank | blank W O R L D blank blank
+    let frames: Vec<usize> = [
+        id("<pad>"),
+        id("H"),
+        id("E"),
+        id("L"),
+        id("<pad>"),
+        id("L"),
+        id("O"),
+        id("<pad>"),
+        id("|"),
+        id("<pad>"),
+        id("W"),
+        id("O"),
+        id("R"),
+        id("L"),
+        id("D"),
+        id("<pad>"),
+        id("<pad>"),
+    ]
+    .to_vec();
+    let emissions = emissions_for_tokens(&frames, 32);
+    let words = vec!["Hello,".to_owned(), "world!".to_owned()];
+    let aligned = align_emissions(&emissions, &words, &vocab, 320, 340);
+    assert_eq!(aligned.len(), 2, "{aligned:?}");
+    assert_eq!(aligned[0].text, "Hello,");
+    assert_eq!(aligned[1].text, "world!");
+    assert_eq!((aligned[0].start_ms, aligned[0].end_ms), (20, 140));
+    assert_eq!((aligned[1].start_ms, aligned[1].end_ms), (200, 300));
+    for w in &aligned {
+        let c = w.confidence.expect("confidence");
+        assert!(c > 0.9, "high confidence expected, got {c}");
+    }
+}
+
+#[test]
+fn m101_t3_ctc_handles_short_audio_and_unpronounceable_tokens() {
+    let vocab = synthetic_ctc_vocab();
+    let id = |s: &str| vocab.token_to_id(s).expect("token id");
+    // Normalization: apostrophe kept, digits spelled out, punctuation and
+    // emoji stripped, zero-token word yields no tokens.
+    let dont: Vec<usize> = ["D", "O", "N", "'", "T"].iter().map(|s| id(s)).collect();
+    assert_eq!(normalize_word_to_tokens("don't,", &vocab), dont);
+    let twelve: Vec<usize> = "TWELVE".chars().map(|c| id(&c.to_string())).collect();
+    assert_eq!(normalize_word_to_tokens("12", &vocab), twelve);
+    assert!(normalize_word_to_tokens("\u{2014}", &vocab).is_empty());
+    assert!(normalize_word_to_tokens("\u{1f642}", &vocab).is_empty());
+
+    // T == 0 returns empty.
+    let words: Vec<String> = [
+        "Hello,".to_owned(),
+        "\u{2014}".to_owned(),
+        "12".to_owned(),
+        "hi\u{1f642}".to_owned(),
+    ]
+    .to_vec();
+    assert!(align_emissions(&[], &words, &vocab, 320, 1000).is_empty());
+
+    // T shorter than the speakable token count: proportional fallback with
+    // zero confidence, original texts and order preserved, the zero-token
+    // em-dash word sits empty on its neighbour boundary.
+    let short = emissions_for_tokens(&[id("<pad>"), id("<pad>")], 32);
+    let aligned = align_emissions(&short, &words, &vocab, 320, 1000);
+    let texts: Vec<&str> = aligned.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["Hello,", "\u{2014}", "12", "hi\u{1f642}"]);
+    let spans: Vec<(u64, u64)> = aligned.iter().map(|w| (w.start_ms, w.end_ms)).collect();
+    assert_eq!(spans, vec![(0, 384), (384, 384), (384, 846), (846, 1000)]);
+    assert!(aligned.iter().all(|w| w.confidence == Some(0.0)));
+
+    // All -inf scores: proportional fallback instead of failing.
+    let neg_inf = vec![vec![f32::NEG_INFINITY; 32]; 20];
+    let pair = vec!["Hello".to_owned(), "world".to_owned()];
+    let fallback = align_emissions(&neg_inf, &pair, &vocab, 320, 1000);
+    let spans: Vec<(u64, u64)> = fallback.iter().map(|w| (w.start_ms, w.end_ms)).collect();
+    assert_eq!(spans, vec![(0, 500), (500, 1000)]);
+    assert!(fallback.iter().all(|w| w.confidence == Some(0.0)));
+}
+
+fn wav2_temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cc-wav2vec2-t3-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    dir
+}
+
+/// Tiny synthetic wav2vec2: 2 conv layers, 1 transformer layer, hidden 16,
+/// vocab 32. `fused_pos` selects a pre-fused positional-conv `weight` over
+/// the published `weight_g` / `weight_v` pair.
+fn write_synthetic_wav2vec2(dir: &std::path::Path, fused_pos: bool) {
+    std::fs::create_dir_all(dir).expect("dir");
+    let config = serde_json::json!({
+        "conv_dim": [16, 16],
+        "conv_kernel": [5, 3],
+        "conv_stride": [5, 4],
+        "hidden_size": 16,
+        "num_hidden_layers": 1,
+        "num_attention_heads": 2,
+        "intermediate_size": 32,
+        "num_conv_pos_embeddings": 3,
+        "num_conv_pos_embedding_groups": 2,
+        "vocab_size": 32,
+        "feat_extract_norm": "group",
+        "do_stable_layer_norm": false,
+        "layer_norm_eps": 1e-5,
+    });
+    std::fs::write(
+        dir.join("config.json"),
+        serde_json::to_string(&config).expect("config json"),
+    )
+    .expect("write config");
+    let mut map = serde_json::Map::new();
+    for (i, tok) in synthetic_ctc_tokens().iter().enumerate() {
+        map.insert(tok.clone(), serde_json::json!(i));
+    }
+    std::fs::write(
+        dir.join("vocab.json"),
+        serde_json::Value::Object(map).to_string(),
+    )
+    .expect("write vocab");
+
+    let mut rng = Lcg(0x9e37_79b9_7f4a_7c15);
+    let mut tensors: Vec<(String, Vec<usize>, Vec<u8>)> = Vec::new();
+    let put = |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
+               name: &str,
+               shape: Vec<usize>,
+               data: Vec<f32>| {
+        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        tensors.push((name.to_owned(), shape, bytes));
+    };
+    let rand = |rng: &mut Lcg, shape: Vec<usize>| {
+        let n: usize = shape.iter().product();
+        (shape, rng.vec(n, 0.05))
+    };
+    let ln = |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, prefix: &str| {
+        put(
+            tensors,
+            &format!("{prefix}.weight"),
+            vec![16],
+            vec![1.0f32; 16],
+        );
+        put(
+            tensors,
+            &format!("{prefix}.bias"),
+            vec![16],
+            vec![0.0f32; 16],
+        );
+    };
+
+    let (s, v) = rand(&mut rng, vec![16, 1, 5]);
+    put(
+        &mut tensors,
+        "wav2vec2.feature_extractor.conv_layers.0.conv.weight",
+        s,
+        v,
+    );
+    ln(
+        &mut tensors,
+        "wav2vec2.feature_extractor.conv_layers.0.layer_norm",
+    );
+    let (s, v) = rand(&mut rng, vec![16, 16, 3]);
+    put(
+        &mut tensors,
+        "wav2vec2.feature_extractor.conv_layers.1.conv.weight",
+        s,
+        v,
+    );
+    ln(&mut tensors, "wav2vec2.feature_projection.layer_norm");
+    let (s, v) = rand(&mut rng, vec![16, 16]);
+    put(
+        &mut tensors,
+        "wav2vec2.feature_projection.projection.weight",
+        s,
+        v,
+    );
+    put(
+        &mut tensors,
+        "wav2vec2.feature_projection.projection.bias",
+        vec![16],
+        rng.vec(16, 0.01),
+    );
+    if fused_pos {
+        let (s, v) = rand(&mut rng, vec![16, 8, 3]);
+        put(
+            &mut tensors,
+            "wav2vec2.encoder.pos_conv_embed.conv.weight",
+            s,
+            v,
+        );
+    } else {
+        put(
+            &mut tensors,
+            "wav2vec2.encoder.pos_conv_embed.conv.weight_g",
+            vec![1, 1, 3],
+            vec![0.5, 1.0, 0.8],
+        );
+        let (s, v) = rand(&mut rng, vec![16, 8, 3]);
+        put(
+            &mut tensors,
+            "wav2vec2.encoder.pos_conv_embed.conv.weight_v",
+            s,
+            v,
+        );
+    }
+    put(
+        &mut tensors,
+        "wav2vec2.encoder.pos_conv_embed.conv.bias",
+        vec![16],
+        rng.vec(16, 0.01),
+    );
+    ln(&mut tensors, "wav2vec2.encoder.layer_norm");
+    for part in ["q_proj", "k_proj", "v_proj", "out_proj"] {
+        let (s, v) = rand(&mut rng, vec![16, 16]);
+        put(
+            &mut tensors,
+            &format!("wav2vec2.encoder.layers.0.attention.{part}.weight"),
+            s,
+            v,
+        );
+        put(
+            &mut tensors,
+            &format!("wav2vec2.encoder.layers.0.attention.{part}.bias"),
+            vec![16],
+            rng.vec(16, 0.01),
+        );
+    }
+    ln(&mut tensors, "wav2vec2.encoder.layers.0.layer_norm");
+    let (s, v) = rand(&mut rng, vec![32, 16]);
+    put(
+        &mut tensors,
+        "wav2vec2.encoder.layers.0.feed_forward.intermediate_dense.weight",
+        s,
+        v,
+    );
+    put(
+        &mut tensors,
+        "wav2vec2.encoder.layers.0.feed_forward.intermediate_dense.bias",
+        vec![32],
+        rng.vec(32, 0.01),
+    );
+    let (s, v) = rand(&mut rng, vec![16, 32]);
+    put(
+        &mut tensors,
+        "wav2vec2.encoder.layers.0.feed_forward.output_dense.weight",
+        s,
+        v,
+    );
+    put(
+        &mut tensors,
+        "wav2vec2.encoder.layers.0.feed_forward.output_dense.bias",
+        vec![16],
+        rng.vec(16, 0.01),
+    );
+    ln(&mut tensors, "wav2vec2.encoder.layers.0.final_layer_norm");
+    let (s, v) = rand(&mut rng, vec![32, 16]);
+    put(&mut tensors, "lm_head.weight", s, v);
+    put(&mut tensors, "lm_head.bias", vec![32], rng.vec(32, 0.01));
+
+    let views: Vec<(String, safetensors::tensor::TensorView<'_>)> = tensors
+        .iter()
+        .map(|(name, shape, bytes)| {
+            (
+                name.clone(),
+                safetensors::tensor::TensorView::new(safetensors::Dtype::F32, shape.clone(), bytes)
+                    .expect("tensor view"),
+            )
+        })
+        .collect();
+    let encoded = safetensors::serialize(views, None).expect("serialize safetensors");
+    std::fs::write(dir.join("model.safetensors"), encoded).expect("write weights");
+}
+
+#[test]
+fn m101_t3_wav2vec2_synthetic_model_loads_runs_and_cancels() {
+    for (label, fused) in [("weightgnorm", false), ("fused", true)] {
+        let dir = wav2_temp_dir(label);
+        write_synthetic_wav2vec2(&dir, fused);
+        let aligner = load_aligner(&dir, false)
+            .unwrap_or_else(|e| panic!("{label} should load via load_aligner: {e}"));
+        let words = vec!["Hello".to_owned(), "world".to_owned()];
+        let aligned = aligner
+            .align(&tone(1.0, 440.0), &words, &AtomicBool::new(false))
+            .unwrap_or_else(|e| panic!("{label} should run: {e}"));
+        assert_eq!(aligned.len(), 2, "{label}: {aligned:?}");
+        assert_eq!(aligned[0].text, "Hello");
+        assert_eq!(aligned[1].text, "world");
+        for w in &aligned {
+            assert!(w.start_ms <= w.end_ms, "{label} {:?}", w.text);
+            assert!(w.end_ms <= 1000, "{label} {:?}", w.text);
+            let c = w.confidence.expect("confidence");
+            assert!(
+                c.is_finite() && (0.0..=1.0).contains(&c),
+                "{label} conf {c}"
+            );
+        }
+        assert!(aligned[1].start_ms >= aligned[0].start_ms);
+        // Cancellation is honoured.
+        let cancelled = aligner.align(&tone(1.0, 440.0), &words, &AtomicBool::new(true));
+        assert!(
+            matches!(cancelled, Err(TranscribeError::Cancelled)),
+            "{label} cancel: {cancelled:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn m101_t3_wav2vec2_damaged_files_return_model_error() {
+    // Empty directory: everything missing.
+    let dir = wav2_temp_dir("empty");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "empty dir");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Corrupt config.json.
+    let dir = wav2_temp_dir("badconfig");
+    write_synthetic_wav2vec2(&dir, false);
+    std::fs::write(dir.join("config.json"), "this is not json").expect("corrupt");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "bad config");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Hostile config: empty conv specs and zero hidden size.
+    let dir = wav2_temp_dir("hostileconfig");
+    write_synthetic_wav2vec2(&dir, false);
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("cfg"))
+            .expect("cfg json");
+    cfg["conv_dim"] = serde_json::json!([]);
+    cfg["hidden_size"] = serde_json::json!(0);
+    std::fs::write(dir.join("config.json"), cfg.to_string()).expect("cfg hostile");
+    let r = load_aligner(&dir, false);
+    assert!(
+        matches!(&r, Err(TranscribeError::Model(_))),
+        "hostile config"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Missing vocab.json.
+    let dir = wav2_temp_dir("novocab");
+    write_synthetic_wav2vec2(&dir, false);
+    std::fs::remove_file(dir.join("vocab.json")).expect("remove vocab");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "no vocab");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Vocab with duplicate ids.
+    let dir = wav2_temp_dir("dupvocab");
+    write_synthetic_wav2vec2(&dir, false);
+    std::fs::write(dir.join("vocab.json"), r#"{"<pad>":0,"A":0}"#).expect("dup vocab");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "dup vocab");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Corrupt weights.
+    let dir = wav2_temp_dir("badweights");
+    write_synthetic_wav2vec2(&dir, false);
+    std::fs::write(dir.join("model.safetensors"), "not safetensors").expect("corrupt weights");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "bad weights");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Valid safetensors with no tensors at all.
+    let dir = wav2_temp_dir("noweighttensors");
+    write_synthetic_wav2vec2(&dir, false);
+    let encoded = safetensors::serialize(
+        Vec::<(String, safetensors::tensor::TensorView<'_>)>::new(),
+        None,
+    )
+    .expect("empty safetensors");
+    std::fs::write(dir.join("model.safetensors"), encoded).expect("empty weights");
+    let r = load_aligner(&dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "no tensors");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t3_pipeline_sharpens_whisper_and_aligns_script_hint() {
+    let dir = wav2_temp_dir("pipeline");
+    write_synthetic_wav2vec2(&dir, false);
+    let aligner = load_aligner(&dir, false).expect("aligner loads");
+    let noop = &mut |_: usize, _: usize| {};
+
+    // Whisper rough times get sharpened: aligner confidences and slug appear,
+    // punctuation in the recognized text is preserved.
+    let whisper = MockTranscriber::new(
+        ModelId::WhisperSmallEn,
+        vec![word("Hello,", 0, 450), word("world!", 450, 900)],
+    );
+    let sharpened = transcribe_samples(
+        &tone(1.0, 440.0),
+        Some(&whisper),
+        Some(aligner.as_ref()),
+        &TranscribeOptions::default(),
+        &AtomicBool::new(false),
+        noop,
+    )
+    .expect("sharpened pipeline");
+    assert_eq!(sharpened.aligner.as_deref(), Some("wav2vec2-base-960h"));
+    let texts: Vec<&str> = sharpened.words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["Hello,", "world!"]);
+    assert!(
+        sharpened.words.iter().all(|w| w.confidence.is_some()),
+        "aligner confidence should replace the mock's missing confidence: {:?}",
+        sharpened.words
+    );
+    assert!(
+        sharpened
+            .words
+            .windows(2)
+            .all(|p| p[1].start_ms >= p[0].start_ms)
+    );
+    assert!(sharpened.words.iter().all(|w| w.end_ms <= 1000));
+
+    // A script hint aligns the exact script text; the transcriber never runs.
+    let whisper2 = MockTranscriber::new(ModelId::WhisperSmallEn, vec![word("Ignored", 0, 400)]);
+    let scripted_options = TranscribeOptions {
+        script_hint: Some("Hello, brave world!".to_owned()),
+        ..TranscribeOptions::default()
+    };
+    let scripted = transcribe_samples(
+        &tone(1.0, 440.0),
+        Some(&whisper2),
+        Some(aligner.as_ref()),
+        &scripted_options,
+        &AtomicBool::new(false),
+        noop,
+    )
+    .expect("script pipeline");
+    let texts: Vec<&str> = scripted.words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["Hello,", "brave", "world!"]);
+    assert_eq!(scripted.model, "wav2vec2-base-960h");
+    assert_eq!(whisper2.calls.load(Ordering::Relaxed), 0);
+    assert!(scripted.words.iter().all(|w| w.confidence.is_some()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "needs downloaded wav2vec2-base-960h in COURSECRAFT_ALIGNER_DIR"]
+fn m101_t3_real_aligner_accuracy() {
+    let Ok(dir) = std::env::var("COURSECRAFT_ALIGNER_DIR") else {
+        return;
+    };
+    let aligner = load_aligner(std::path::Path::new(&dir), false).expect("real aligner loads");
+    let words = vec!["Hello".to_owned(), "world".to_owned()];
+    let aligned = aligner
+        .align(&tone(1.0, 440.0), &words, &AtomicBool::new(false))
+        .expect("real aligner runs");
+    assert_eq!(aligned.len(), 2);
+    for w in &aligned {
+        assert!(w.start_ms <= w.end_ms);
+    }
+    assert!(aligned[1].start_ms >= aligned[0].start_ms);
 }
