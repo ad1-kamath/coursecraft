@@ -5,10 +5,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
-- Keep inline text selections active when opening ribbon popups or using Format and Text panel controls, and apply font, weight, colour, highlight, case, spacing, and bullet/numbering edits only to the selected text or paragraphs in one undo step (#56). Thanks to nexariusol.
-- Widen Question Form View choice, feedback, alt-text, and answer fields to use available width across screen sizes, and keep `Add ▾` and other form buttons on one line including long translations (#57). Thanks to nexariusol.
-- Index fonts with WWS names (name ID 21/22) or non-weight sub-families such as `Aptos Display` and `Aptos Narrow` under their own family name with all their weights across font pickers, Theme Fonts, and publishing, without colliding with their parent family or breaking weight-only legacy names (#58). Thanks to nexariusol.
-- Show the active weight alongside the font family name (such as `Inter SemiBold`, plain `Inter` for Regular) in closed font controls across the ribbon, Format/Text inspector, and Theme Fonts, keeping mixed states and truncating long names with the full name on hover (#59). Thanks to nexariusol.
+- Selected text stays selected when you open the font list or another ribbon or panel control, so font, weight, colour, highlight, case, spacing, bullets and numbering change only the selected text or lines, in one undo step (#56). Thanks to nexariusol.
+- In the question form view, choice, feedback, alt text and answer fields use the available width, and **Add ▾** and other buttons no longer wrap (#57). Thanks to nexariusol.
+- Fonts such as Aptos Display and Aptos Narrow now appear under their own names, with all their weights, in every font list, Theme Fonts and published courses, next to plain Aptos (#58). Thanks to nexariusol.
+- Font boxes in the ribbon, the Format and Text panels and Theme Fonts show the weight with the name, such as Inter SemiBold. Long names are shortened, with the full name on hover (#59). Thanks to nexariusol.
 
 ## 0.16.0
 
