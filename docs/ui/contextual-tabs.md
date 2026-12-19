@@ -93,6 +93,11 @@ Disabled swallows clicks, Hidden does not draw) and returns to the initial state
 
 ## Picture Tools › Format
 
+Brightness, Contrast, Recolour, Picture Styles, Picture Shape, Picture Border, Picture Effects
+and Zoom Picture work on one or more selected pictures in one undo step, as long as every
+selected object is a picture; they are disabled with "Select one or more pictures" otherwise.
+Crop and Reset Picture act on one picture only.
+
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens the Media panel at Picture ✅; menu of five preview tiles (-40 % … +40 %) and Options… (the Format inspector has the exact percent) |

@@ -337,6 +337,8 @@ mod m101_t7_timeline_word_strip_tests;
 #[cfg(test)]
 mod m101_t8_word_context_menu_tests;
 #[cfg(test)]
+mod m102_s1_picture_multiselect_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;

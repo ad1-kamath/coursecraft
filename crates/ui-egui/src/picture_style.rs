@@ -48,10 +48,10 @@ const SAMPLE: [[u8; 3]; 6] = [
     [240, 240, 240],
 ];
 
-/// The one selected picture and its style.
+/// The selected picture(s) and their style (shown from the first selected picture).
 pub(crate) struct Target {
     pub(crate) slide: String,
-    pub(crate) id: String,
+    pub(crate) ids: Vec<String>,
     pub(crate) frame: Option<coursecraft_course::PictureFrame>,
     adjust: PictureAdjust,
     pub(crate) shape: Option<ShapeKind>,
@@ -66,10 +66,20 @@ pub(crate) struct Target {
 pub(crate) fn target(editor: &Editor) -> Option<Target> {
     let slide = editor.session.course.slide(&editor.selection.slide)?;
     let ids = editor.selection.ids();
-    let [id] = ids.as_slice() else {
+    if ids.is_empty() {
         return None;
-    };
-    let (object, _) = slide.object(id)?;
+    }
+    let mut first: Option<&coursecraft_course::Object> = None;
+    for id in &ids {
+        let (object, _) = slide.object(id)?;
+        if !matches!(object.kind, ObjectKind::Image { .. }) {
+            return None;
+        }
+        if first.is_none() {
+            first = Some(object);
+        }
+    }
+    let object = first?;
     let ObjectKind::Image {
         adjust,
         shape,
@@ -89,7 +99,7 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         soft_edge: *soft_edge,
         effect_3d: effect_3d.clone(),
         slide: slide.id.clone(),
-        id: object.id.clone(),
+        ids,
         adjust: adjust.clone().unwrap_or_default(),
         shape: *shape,
         outline: outline.clone(),
@@ -98,9 +108,14 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
     })
 }
 
-/// Run `image.set_style` on the selected picture with `patch` merged into the parameters.
+/// Run `image.set_style` on the selected pictures with `patch` merged into the parameters.
+/// With several pictures selected this is one command, so one undo step for all of them.
 pub(crate) fn set_style(editor: &mut Editor, t: &Target, patch: Json) {
-    let mut params = json!({ "slide": t.slide, "object": t.id });
+    let mut params = if t.ids.len() == 1 {
+        json!({ "slide": t.slide, "object": t.ids[0] })
+    } else {
+        json!({ "slide": t.slide, "objects": t.ids })
+    };
     if let (Some(map), Some(extra)) = (params.as_object_mut(), patch.as_object()) {
         for (key, value) in extra {
             map.insert(key.clone(), value.clone());
