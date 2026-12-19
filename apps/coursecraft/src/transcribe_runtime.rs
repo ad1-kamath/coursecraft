@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 use coursecraft_course::Transcript;
@@ -123,6 +123,14 @@ impl<T> WarmCache<T> {
             self.0 = None;
         }
     }
+
+    fn touch(&mut self, dir: &Path, now: Instant) {
+        if let Some(entry) = self.0.as_mut()
+            && entry.dir == dir
+        {
+            entry.last_used = now;
+        }
+    }
 }
 
 /// At most one loaded transcriber and one loaded word-timing helper, each
@@ -227,8 +235,7 @@ impl TranscribeRuntime {
             .iter()
             .map(|spec| {
                 let install = if let Some(job) = &self.download_job
-                    && (job.model_id == spec.id.as_str()
-                        || job.ids.iter().any(|id| id == spec.id.as_str()))
+                    && job.ids.iter().any(|id| id == spec.id.as_str())
                 {
                     TranscribeModelInstall::Downloading {
                         done: job.progress.done.load(Ordering::Relaxed),
@@ -296,8 +303,14 @@ impl TranscribeRuntime {
         fetch: Arc<dyn Fetch>,
         repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<(), String> {
-        if self.download_job.is_some() {
-            return Ok(());
+        if let Some(job) = &self.download_job {
+            if job.model_id == model_id || job.ids.iter().any(|id| id == model_id) {
+                return Ok(());
+            }
+            return Err(
+                "Another model is already downloading. Wait for it to finish or cancel it first."
+                    .to_string(),
+            );
         }
         let Some(root) = self.models_root.clone() else {
             return Err("There is no folder to keep the transcription models in.".to_string());
@@ -357,7 +370,7 @@ impl TranscribeRuntime {
     /// the next click resumes.
     pub fn cancel_download(&self, model_id: &str) {
         if let Some(job) = &self.download_job
-            && job.model_id == model_id
+            && (job.model_id == model_id || job.ids.iter().any(|id| id == model_id))
         {
             job.progress.cancel.store(true, Ordering::Relaxed);
         }
@@ -399,8 +412,11 @@ impl TranscribeRuntime {
     /// Evict warm models idle for five minutes. Returns how long until the
     /// next eviction is due, when a model is still warm.
     pub(crate) fn evict_warm_if_idle(&self, now: Instant) -> Option<Duration> {
-        let mut warm = self.warm.lock().unwrap_or_else(|p| p.into_inner());
-        warm.evict_if_idle(now)
+        match self.warm.try_lock() {
+            Ok(mut warm) => warm.evict_if_idle(now),
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now),
+            Err(TryLockError::WouldBlock) => None,
+        }
     }
 
     /// Start transcribing one clip with an installed model, on a worker
@@ -427,7 +443,9 @@ impl TranscribeRuntime {
         let warm = Arc::clone(&self.warm);
         let model_id_owned = model_id.to_owned();
         let media_owned = media_src.to_owned();
-        let has_script = script_hint.is_some();
+        let has_script = script_hint
+            .as_deref()
+            .is_some_and(|script| !script.trim().is_empty());
         let uses_aligner = has_script
             || coursecraft_transcribe::registry::model_by_slug(model_id)
                 .is_some_and(|spec| spec.family == ModelFamily::Whisper);
@@ -523,11 +541,17 @@ impl TranscribeRuntime {
 
     /// Once a frame: move the download bar and transcription progress,
     /// deliver finished downloads and transcripts (dropping answers from an
-    /// older course generation), and evict idle warm models.
-    pub fn poll(&mut self, editor: &mut Editor) {
+    /// older course generation), and evict idle warm models when no
+    /// transcription is running. Returns how long until the next idle
+    /// eviction is due so the caller can schedule a delayed repaint.
+    pub fn poll(&mut self, editor: &mut Editor) -> Option<Duration> {
         self.poll_download(editor);
         self.poll_transcribe(editor);
-        let _ = self.evict_warm_if_idle(Instant::now());
+        if self.is_transcribing() {
+            None
+        } else {
+            self.evict_warm_if_idle(Instant::now())
+        }
     }
 
     fn poll_download(&mut self, editor: &mut Editor) {
@@ -536,11 +560,10 @@ impl TranscribeRuntime {
         };
         match job.rx.try_recv() {
             Err(std::sync::mpsc::TryRecvError::Empty) => {
-                editor.set_transcribe_download_progress(
-                    &job.model_id,
-                    job.progress.done.load(Ordering::Relaxed),
-                    job.total,
-                );
+                let done = job.progress.done.load(Ordering::Relaxed);
+                for id in &job.ids {
+                    editor.set_transcribe_download_progress(id, done, job.total);
+                }
                 self.download_job = Some(job);
             }
             Ok(result) => self.finish_download(editor, result),
@@ -568,10 +591,14 @@ impl TranscribeRuntime {
         };
         match job.rx.try_recv() {
             Err(std::sync::mpsc::TryRecvError::Empty) => {
-                editor.set_transcribe_progress(
-                    job.progress[0].load(Ordering::Relaxed),
-                    job.progress[1].load(Ordering::Relaxed),
-                );
+                if job.course_epoch != editor.course_epoch() {
+                    job.cancel.store(true, Ordering::Relaxed);
+                } else {
+                    editor.set_transcribe_progress(
+                        job.progress[0].load(Ordering::Relaxed),
+                        job.progress[1].load(Ordering::Relaxed),
+                    );
+                }
                 self.transcribe_job = Some(job);
             }
             Ok(result) => self.finish_transcribe(editor, &job, result),
@@ -673,36 +700,63 @@ fn run_transcription(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Transcript, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Transcription cancelled.".to_string());
+    }
     let Some(root) = models_root else {
         return Err("There is no folder to keep the transcription models in.".to_string());
-    };
-    let Some(spec) = coursecraft_transcribe::registry::model_by_slug(model_id) else {
-        return Err("That transcription model isn't available.".to_string());
-    };
-    if spec.role == ModelRole::Aligner {
-        return Err("Choose a transcription model, not the word-timing helper.".to_string());
-    }
-    let paths = download::ModelPaths::for_spec(root, spec);
-    let Some(model_dir) = download::installed_dir(spec, &paths) else {
-        return Err("Download that transcription model first.".to_string());
     };
     let has_script = script_hint
         .as_deref()
         .is_some_and(|script| !script.trim().is_empty());
     let aligner_spec = coursecraft_transcribe::registry::model_spec(ModelId::Wav2vec2Base960h);
-    let aligner_dir = if (spec.family == ModelFamily::Whisper || has_script)
-        && let Some(aligner) = aligner_spec
-    {
-        download::installed_dir(aligner, &download::ModelPaths::for_spec(root, aligner))
+
+    let (transcriber_dir, transcriber, aligner_dir) = if has_script {
+        let aligner_dir = aligner_spec.and_then(|aligner| {
+            download::installed_dir(aligner, &download::ModelPaths::for_spec(root, aligner))
+        });
+        if aligner_dir.is_none() {
+            return Err(
+                "Aligning a script needs the word-timing helper, which is not installed."
+                    .to_string(),
+            );
+        }
+        (None, None, aligner_dir)
     } else {
-        None
+        let Some(spec) = coursecraft_transcribe::registry::model_by_slug(model_id) else {
+            return Err("That transcription model isn't available.".to_string());
+        };
+        if spec.role == ModelRole::Aligner {
+            return Err("Choose a transcription model, not the word-timing helper.".to_string());
+        }
+        let paths = download::ModelPaths::for_spec(root, spec);
+        let Some(model_dir) = download::installed_dir(spec, &paths) else {
+            return Err("Download that transcription model first.".to_string());
+        };
+        let aligner_dir = if spec.family == ModelFamily::Whisper
+            && let Some(aligner) = aligner_spec
+        {
+            download::installed_dir(aligner, &download::ModelPaths::for_spec(root, aligner))
+        } else {
+            None
+        };
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Transcription cancelled.".to_string());
+        }
+        let loaded = load_cached_transcriber(warm, spec, &model_dir)?;
+        (Some(model_dir), Some(loaded), aligner_dir)
     };
 
-    let transcriber = load_cached_transcriber(warm, spec, &model_dir)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Transcription cancelled.".to_string());
+    }
     let aligner = match &aligner_dir {
         Some(dir) => Some(load_cached_aligner(warm, dir)?),
         None => None,
     };
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Transcription cancelled.".to_string());
+    }
     let ext_hint = Path::new(media_src)
         .extension()
         .and_then(|ext| ext.to_str())
@@ -714,16 +768,25 @@ fn run_transcription(
         overlap_secs: 5,
         use_metal: false,
     };
-    coursecraft_transcribe::transcribe_audio_bytes(
+    let result = coursecraft_transcribe::transcribe_audio_bytes(
         bytes,
         ext_hint.as_deref(),
-        Some(&**transcriber),
+        transcriber.as_deref().map(|boxed| &**boxed),
         aligner.as_deref().map(|boxed| &**boxed),
         &options,
         cancel,
         progress,
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string());
+    let now = Instant::now();
+    let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(dir) = &transcriber_dir {
+        cache.transcriber.touch(dir, now);
+    }
+    if let Some(dir) = &aligner_dir {
+        cache.aligner.touch(dir, now);
+    }
+    result
 }
 
 fn load_cached_transcriber(
@@ -1137,6 +1200,14 @@ mod tests {
             .expect("start transcription");
         poll_until_progress_1_of_2(&mut runtime, &mut editor);
         assert!(runtime.is_transcribing());
+        assert!(
+            runtime.remove_model("whisper-tiny-en").is_err(),
+            "model in use cannot be removed while transcribing"
+        );
+        assert!(
+            runtime.remove_model("wav2vec2-base-960h").is_err(),
+            "aligner in use cannot be removed while transcribing"
+        );
         release.store(true, Ordering::Relaxed);
         poll_until_not_transcribing(&mut runtime, &mut editor);
         assert!(editor.transcription.active_job.is_none());
@@ -1148,15 +1219,18 @@ mod tests {
         assert_eq!(parsed.words[0].text, "Hello");
 
         // Cancel stops the worker; no sidecar is saved for a cancelled run.
+        let saw_cancel = Arc::new(AtomicBool::new(false));
+        let saw_cancel_work = Arc::clone(&saw_cancel);
         let cancel_work: TranscribeWork = Arc::new(move |_, cancel, progress| {
             progress(0, 3);
             for _ in 0..500 {
                 if cancel.load(Ordering::Relaxed) {
+                    saw_cancel_work.store(true, Ordering::Relaxed);
                     return Err("Transcription cancelled.".to_string());
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Err("Transcription cancelled.".to_string())
+            Ok(fake_transcript())
         });
         let epoch = editor.course_epoch();
         set_active_job(&mut editor, epoch);
@@ -1179,16 +1253,21 @@ mod tests {
         }
         runtime.cancel_transcribe();
         poll_until_not_transcribing(&mut runtime, &mut editor);
+        assert!(
+            saw_cancel.load(Ordering::Relaxed),
+            "cancel_transcribe must deliver cancellation to the worker"
+        );
         let other_sidecar =
             coursecraft_course::transcript_sidecar_src("other.wav").expect("sidecar key");
         assert!(editor.media_get(&other_sidecar).is_none());
 
-        // Switching courses mid-run drops the late answer.
-        let release2 = Arc::new(AtomicBool::new(false));
-        let release2_work = Arc::clone(&release2);
-        let stale_work: TranscribeWork = Arc::new(move |_, _, _progress| {
+        // Switching courses mid-run cancels the stale worker and drops any late answer.
+        let saw_stale_cancel = Arc::new(AtomicBool::new(false));
+        let saw_stale_cancel_work = Arc::clone(&saw_stale_cancel);
+        let stale_work: TranscribeWork = Arc::new(move |_, cancel, _progress| {
             for _ in 0..500 {
-                if release2_work.load(Ordering::Relaxed) {
+                if cancel.load(Ordering::Relaxed) {
+                    saw_stale_cancel_work.store(true, Ordering::Relaxed);
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -1219,12 +1298,330 @@ mod tests {
             )
             .expect("second course"),
         );
-        release2.store(true, Ordering::Relaxed);
         poll_until_not_transcribing(&mut runtime, &mut editor);
+        assert!(
+            saw_stale_cancel.load(Ordering::Relaxed),
+            "poll() must cancel a worker from an older course epoch"
+        );
         let stale_sidecar =
             coursecraft_course::transcript_sidecar_src("stale.wav").expect("sidecar key");
         assert!(editor.media_get(&stale_sidecar).is_none());
         assert!(editor.transcription.active_job.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct ChunkThenBlockReader {
+        wrote_first: bool,
+        chunk_written: Arc<AtomicBool>,
+        release: Arc<AtomicBool>,
+    }
+    impl Read for ChunkThenBlockReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if !self.wrote_first {
+                self.wrote_first = true;
+                let n = buf.len().min(500);
+                buf[..n].fill(3);
+                return Ok(n);
+            }
+            self.chunk_written.store(true, Ordering::Relaxed);
+            for _ in 0..500 {
+                if self.release.load(Ordering::Relaxed) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let n = buf.len().min(500);
+            buf[..n].fill(4);
+            Ok(n)
+        }
+    }
+
+    struct ChunkThenBlockFetch {
+        chunk_written: Arc<AtomicBool>,
+        release: Arc<AtomicBool>,
+    }
+    impl Fetch for ChunkThenBlockFetch {
+        fn open(&self, _: &str, offset: u64) -> Result<Opened, String> {
+            Ok(Opened {
+                reader: Box::new(ChunkThenBlockReader {
+                    wrote_first: false,
+                    chunk_written: Arc::clone(&self.chunk_written),
+                    release: Arc::clone(&self.release),
+                }),
+                resumed: offset > 0,
+                complete: false,
+            })
+        }
+    }
+
+    fn install_fake_model(models_root: &Path, spec: &ModelSpec) {
+        let paths = download::ModelPaths::for_spec(models_root, spec);
+        std::fs::create_dir_all(&paths.install).expect("create install dir");
+        for file in spec.files {
+            let dest = paths.install.join(file.path);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).expect("create file parent");
+            }
+            let handle = std::fs::File::create(&dest).expect("create file");
+            handle.set_len(file.size).expect("set len");
+        }
+        std::fs::write(
+            paths.install.join(download::MARKER),
+            serde_json::json!({ "revision": spec.revision }).to_string(),
+        )
+        .expect("write marker");
+    }
+
+    #[test]
+    fn m101_t6b_runtime_combined_download_progress_cancel_and_overlap() {
+        let dir = temp_root("combined-download");
+        let config_dir = dir.join("config");
+        std::fs::create_dir_all(&config_dir).expect("config dir");
+        let mut editor = test_editor();
+        let mut runtime = TranscribeRuntime::new(Some(&config_dir));
+
+        let tiny_spec =
+            coursecraft_transcribe::registry::model_spec(ModelId::WhisperTinyEn).expect("tiny");
+        let aligner_spec = coursecraft_transcribe::registry::model_spec(ModelId::Wav2vec2Base960h)
+            .expect("aligner");
+        let expected_total = tiny_spec.total_bytes() + aligner_spec.total_bytes();
+
+        let chunk_written = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        runtime
+            .start_download_with(
+                "whisper-tiny-en",
+                true,
+                Arc::new(ChunkThenBlockFetch {
+                    chunk_written: Arc::clone(&chunk_written),
+                    release: Arc::clone(&release),
+                }),
+                Arc::new(|| {}),
+            )
+            .expect("start combined download");
+        editor.set_transcribe_models(runtime.model_infos());
+        wait_until("first download chunk to flush", || {
+            chunk_written.load(Ordering::Relaxed)
+        });
+
+        let _ = runtime.poll(&mut editor);
+        let tiny_row = editor
+            .transcription
+            .models
+            .iter()
+            .find(|m| m.id == "whisper-tiny-en")
+            .expect("tiny row");
+        let aligner_row = editor
+            .transcription
+            .models
+            .iter()
+            .find(|m| m.id == "wav2vec2-base-960h")
+            .expect("aligner row");
+        assert_eq!(
+            tiny_row.install,
+            TranscribeModelInstall::Downloading {
+                done: 500,
+                total: expected_total,
+            }
+        );
+        assert_eq!(
+            aligner_row.install,
+            TranscribeModelInstall::Downloading {
+                done: 500,
+                total: expected_total,
+            }
+        );
+
+        assert!(runtime.remove_model("wav2vec2-base-960h").is_err());
+        assert!(
+            runtime
+                .start_download_with(
+                    "parakeet-tdt-0.6b-v2",
+                    false,
+                    Arc::new(FailFetch),
+                    Arc::new(|| {}),
+                )
+                .is_err(),
+            "overlapping download for a different model must return Err"
+        );
+
+        // Cancel from the aligner row must cancel the combined download cleanly.
+        runtime.cancel_download("wav2vec2-base-960h");
+        release.store(true, Ordering::Relaxed);
+        poll_until_not_downloading(&mut runtime, &mut editor);
+        assert!(editor.transcription.error.is_none());
+
+        // When the main model is already installed and only the aligner is pending,
+        // model_infos() must keep the main model Ready and mark only the aligner Downloading.
+        install_fake_model(&config_dir.join(MODELS_FOLDER), tiny_spec);
+        let chunk_written2 = Arc::new(AtomicBool::new(false));
+        let release2 = Arc::new(AtomicBool::new(false));
+        runtime
+            .start_download_with(
+                "whisper-tiny-en",
+                true,
+                Arc::new(ChunkThenBlockFetch {
+                    chunk_written: Arc::clone(&chunk_written2),
+                    release: Arc::clone(&release2),
+                }),
+                Arc::new(|| {}),
+            )
+            .expect("start aligner-only download");
+        wait_until("aligner download chunk to flush", || {
+            chunk_written2.load(Ordering::Relaxed)
+        });
+        let infos = runtime.model_infos();
+        let tiny_info = infos
+            .iter()
+            .find(|m| m.id == "whisper-tiny-en")
+            .expect("tiny info");
+        let aligner_info = infos
+            .iter()
+            .find(|m| m.id == "wav2vec2-base-960h")
+            .expect("aligner info");
+        assert_eq!(tiny_info.install, TranscribeModelInstall::Ready);
+        assert_eq!(
+            aligner_info.install,
+            TranscribeModelInstall::Downloading {
+                done: 500,
+                total: aligner_spec.total_bytes(),
+            }
+        );
+        runtime.cancel_download("wav2vec2-base-960h");
+        release2.store(true, Ordering::Relaxed);
+        poll_until_not_downloading(&mut runtime, &mut editor);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t6b_runtime_poll_returns_ttl_and_skips_eviction_while_transcribing() {
+        let dir = temp_root("warm-poll");
+        let config_dir = dir.join("config");
+        std::fs::create_dir_all(&config_dir).expect("config dir");
+        let mut runtime = TranscribeRuntime::new(Some(&config_dir));
+        let mut editor = test_editor();
+        let spec = MODELS[0];
+        let paths = download::ModelPaths::for_spec(&config_dir.join(MODELS_FOLDER), &spec);
+        let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
+
+        // Idle with a fresh warm entry: poll() returns the remaining TTL for repaint scheduling.
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            warm.transcriber
+                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+        }
+        let remaining = runtime.poll(&mut editor);
+        assert!(
+            remaining.is_some_and(|left| left > Duration::from_secs(200)),
+            "poll() should return remaining idle TTL, got {remaining:?}"
+        );
+
+        // An expired warm entry must NOT be evicted while a transcription job is active.
+        let expired_at = Instant::now()
+            .checked_sub(IDLE_TTL + Duration::from_secs(10))
+            .expect("instant sub");
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            warm.transcriber
+                .put(paths.install.clone(), Arc::clone(&fake), expired_at);
+        }
+        let started = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let started_work = Arc::clone(&started);
+        let release_work = Arc::clone(&release);
+        let work: TranscribeWork = Arc::new(move |_, _, _| {
+            started_work.store(true, Ordering::Relaxed);
+            for _ in 0..500 {
+                if release_work.load(Ordering::Relaxed) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Ok(fake_transcript())
+        });
+        let epoch = editor.course_epoch();
+        set_active_job(&mut editor, epoch);
+        runtime
+            .start_transcribe_with(
+                "s1",
+                "clip",
+                "narration.wav",
+                "whisper-tiny-en",
+                false,
+                Arc::from(vec![1_u8].as_slice()),
+                epoch,
+                work,
+                Arc::new(|| {}),
+            )
+            .expect("start transcription");
+        wait_until("transcription worker to start", || {
+            started.load(Ordering::Relaxed)
+        });
+        assert_eq!(runtime.poll(&mut editor), None);
+        {
+            let warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber.0.is_some(),
+                "warm model must stay loaded while a transcription is running"
+            );
+        }
+
+        // Once the transcription completes, poll() evicts the expired entry.
+        release.store(true, Ordering::Relaxed);
+        poll_until_not_transcribing(&mut runtime, &mut editor);
+        {
+            let warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber.0.is_none(),
+                "expired warm model should be evicted after transcription ends"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t6b_script_alignment_skips_transcriber_and_respects_cancel() {
+        let dir = temp_root("script-align");
+        let models_root = dir.join(MODELS_FOLDER);
+        std::fs::create_dir_all(&models_root).expect("models root");
+        let warm = Arc::new(Mutex::new(WarmPair::new()));
+        let mut ignore = |_: usize, _: usize| {};
+
+        // With a script hint and no models installed, run_transcription must fail immediately
+        // asking for the word-timing helper rather than trying to load a transcriber.
+        let not_cancelled = AtomicBool::new(false);
+        let err = run_transcription(
+            Some(&models_root),
+            &warm,
+            "whisper-tiny-en",
+            "clip.wav",
+            Some("Hello world".to_string()),
+            b"not-audio",
+            &not_cancelled,
+            &mut ignore,
+        )
+        .expect_err("missing aligner should fail");
+        assert!(
+            err.contains("word-timing helper"),
+            "expected missing aligner error, got: {err}"
+        );
+
+        // Pre-set cancel flag short-circuits before checking or loading models.
+        let cancelled = AtomicBool::new(true);
+        let cancel_err = run_transcription(
+            Some(&models_root),
+            &warm,
+            "whisper-tiny-en",
+            "clip.wav",
+            Some("Hello world".to_string()),
+            b"not-audio",
+            &cancelled,
+            &mut ignore,
+        )
+        .expect_err("cancelled run should fail");
+        assert_eq!(cancel_err, "Transcription cancelled.");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

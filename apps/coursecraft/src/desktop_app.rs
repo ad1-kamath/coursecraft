@@ -267,6 +267,7 @@ impl EditorApp {
         );
         editor.set_transcription_available(true);
         editor.set_default_transcribe_model(&prefs.default_transcribe_model);
+        editor.set_transcribe_models(transcribe.model_infos());
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -2617,6 +2618,13 @@ impl EditorApp {
         }
     }
 
+    /// Once a frame: model downloads, clip transcription progress, and idle model eviction.
+    pub(crate) fn poll_transcribe(&mut self, ctx: &egui::Context) {
+        if let Some(remaining) = self.transcribe.poll(&mut self.editor) {
+            ctx.request_repaint_after(remaining);
+        }
+    }
+
     /// Make narration audio with a voice installed on this computer.
     fn start_system_speech(
         &mut self,
@@ -3566,5 +3574,71 @@ mod tests {
             "status was: {status}"
         );
         assert!(!status.contains("Skipped"), "status was: {status}");
+    }
+
+    fn install_fake_transcribe_model(
+        models_root: &Path,
+        spec: &coursecraft_transcribe::registry::ModelSpec,
+    ) {
+        let paths = coursecraft_transcribe::download::ModelPaths::for_spec(models_root, spec);
+        std::fs::create_dir_all(&paths.install).expect("create model install dir");
+        for file in spec.files {
+            let dest = paths.install.join(file.path);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).expect("create model file parent");
+            }
+            let handle = std::fs::File::create(&dest).expect("create model file");
+            handle.set_len(file.size).expect("set model file len");
+        }
+        std::fs::write(
+            paths.install.join(coursecraft_transcribe::download::MARKER),
+            serde_json::json!({ "revision": spec.revision }).to_string(),
+        )
+        .expect("write model install marker");
+    }
+
+    #[test]
+    fn m101_t6b_new_desktop_loads_installed_transcribe_models_on_startup() {
+        let config_dir = std::env::temp_dir().join(format!(
+            "coursecraft-m101-t6b-startup-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&config_dir);
+        let models_root = config_dir.join(crate::transcribe_runtime::MODELS_FOLDER);
+        let tiny = coursecraft_transcribe::registry::model_spec(
+            coursecraft_transcribe::registry::ModelId::WhisperTinyEn,
+        )
+        .expect("tiny spec");
+        let aligner = coursecraft_transcribe::registry::model_spec(
+            coursecraft_transcribe::registry::ModelId::Wav2vec2Base960h,
+        )
+        .expect("aligner spec");
+        install_fake_transcribe_model(&models_root, tiny);
+        install_fake_transcribe_model(&models_root, aligner);
+
+        let saved_prefs = prefs::Prefs {
+            default_transcribe_model: "whisper-tiny-en".to_string(),
+            ..prefs::Prefs::default()
+        };
+        prefs::save_prefs(&config_dir, &saved_prefs).expect("save prefs");
+
+        let app = EditorApp::new_desktop(crate::initial_course(true), Some(config_dir.clone()));
+        assert!(app.editor.transcription.checked);
+        let installed =
+            coursecraft_ui_egui::transcription::installed_transcribers(&app.editor.transcription);
+        assert!(installed.iter().any(|m| m.id == "whisper-tiny-en"));
+        assert_eq!(app.editor.transcription.default_model, "whisper-tiny-en");
+
+        // When no default is saved, startup picks the first runnable installed model.
+        prefs::save_prefs(&config_dir, &prefs::Prefs::default()).expect("save empty default prefs");
+        let app_default =
+            EditorApp::new_desktop(crate::initial_course(true), Some(config_dir.clone()));
+        assert!(app_default.editor.transcription.checked);
+        assert_eq!(
+            app_default.editor.transcription.default_model,
+            "whisper-tiny-en"
+        );
+
+        let _ = std::fs::remove_dir_all(&config_dir);
     }
 }

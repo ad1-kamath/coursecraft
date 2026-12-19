@@ -895,7 +895,7 @@ impl EditorApp {
             #[cfg(not(target_arch = "wasm32"))]
             self.poll_kokoro(ui.ctx());
             #[cfg(not(target_arch = "wasm32"))]
-            self.transcribe.poll(&mut self.editor);
+            self.poll_transcribe(ui.ctx());
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization
