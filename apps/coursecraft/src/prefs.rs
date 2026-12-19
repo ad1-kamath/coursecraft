@@ -302,6 +302,9 @@ pub struct Prefs {
     /// The Kokoro speech speed in percent. 0 means "not set", which reads as 100.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub kokoro_speed_percent: u32,
+    /// The default offline transcription model id, omitted when unset.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub default_transcribe_model: String,
     /// Minutes between autosaves. 0 turns autosave off.
     #[serde(default = "default_autosave_minutes")]
     pub autosave_minutes: u32,
@@ -535,6 +538,7 @@ impl Default for Prefs {
             system_voice: String::new(),
             kokoro_voice: String::new(),
             kokoro_speed_percent: 0,
+            default_transcribe_model: String::new(),
             autosave_minutes: default_autosave_minutes(),
             versions_to_keep: default_versions_to_keep(),
             default_slide: DefaultSlideSize::default(),
@@ -940,6 +944,29 @@ mod tests {
                 .expect("read prefs")
                 .contains("\"pixels\"")
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t6b_prefs_round_trips_default_transcribe_model() {
+        let dir =
+            std::env::temp_dir().join(format!("coursecraft-prefs-m101t6b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        // An older prefs file without the field loads with no default model.
+        std::fs::write(dir.join("prefs.json"), r#"{"recent": []}"#).expect("write legacy prefs");
+        let legacy = load_prefs(&dir);
+        assert_eq!(legacy.default_transcribe_model, "");
+
+        let populated = Prefs {
+            default_transcribe_model: "whisper-small-en".to_owned(),
+            ..Prefs::default()
+        };
+        save_prefs(&dir, &populated).expect("save prefs");
+        let reloaded = load_prefs(&dir);
+        assert_eq!(reloaded.default_transcribe_model, "whisper-small-en");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

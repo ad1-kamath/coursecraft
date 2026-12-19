@@ -191,6 +191,7 @@ pub(crate) fn control_waker(
 impl EditorApp {
     pub(crate) fn new_desktop(course: Course, config_dir: Option<PathBuf>) -> Self {
         let kokoro = crate::kokoro_runtime::Runtime::new(config_dir.as_deref());
+        let transcribe = crate::transcribe_runtime::TranscribeRuntime::new(config_dir.as_deref());
         let (prefs, prefs_notice) = config_dir.as_ref().map_or_else(
             || (prefs::Prefs::default(), None),
             |d| prefs::load_prefs_recovering(d),
@@ -264,6 +265,8 @@ impl EditorApp {
                 1.0
             },
         );
+        editor.set_transcription_available(true);
+        editor.set_default_transcribe_model(&prefs.default_transcribe_model);
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -331,6 +334,7 @@ impl EditorApp {
             system_font_index: None,
             system_voices_rx: None,
             kokoro,
+            transcribe,
             published_path: None,
             exported_path: None,
             preview_server: None,
@@ -1765,6 +1769,42 @@ impl EditorApp {
                 self.prefs.kokoro_speed_percent = (speed * 100.0).round().clamp(0.0, 1000.0) as u32;
                 self.persist_prefs();
             }
+            EditorRequest::TranscribeCheckModels => {
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+            }
+            EditorRequest::TranscribeDownloadModel {
+                model_id,
+                include_aligner,
+            } => self.start_transcribe_download(model_id, include_aligner, ctx),
+            EditorRequest::TranscribeCancelDownload { model_id } => {
+                self.transcribe.cancel_download(&model_id);
+            }
+            EditorRequest::TranscribeRemoveModel { model_id } => {
+                self.remove_transcribe_model(model_id);
+            }
+            EditorRequest::SetDefaultTranscribeModel(model_id) => {
+                self.prefs.default_transcribe_model.clone_from(&model_id);
+                self.editor.set_default_transcribe_model(&model_id);
+                self.persist_prefs();
+            }
+            EditorRequest::TranscribeClip {
+                slide,
+                object,
+                media_src,
+                model_id,
+                script_hint,
+                bytes,
+            } => self.start_transcribe_clip(
+                slide,
+                object,
+                media_src,
+                model_id,
+                script_hint,
+                bytes,
+                ctx,
+            ),
+            EditorRequest::CancelTranscribeClip => self.transcribe.cancel_transcribe(),
             EditorRequest::AgentDetect => {
                 self.start_agent_detect(ctx);
             }
@@ -2452,6 +2492,80 @@ impl EditorApp {
         let (install, voices) = self.kokoro.status();
         self.editor.set_kokoro_status(install, voices);
         self.editor.set_kokoro_error(result.err());
+    }
+
+    /// Start downloading an offline transcription model. Only ever called
+    /// from the author's click in the download dialog.
+    fn start_transcribe_download(
+        &mut self,
+        model_id: String,
+        include_aligner: bool,
+        ctx: &egui::Context,
+    ) {
+        let repaint_ctx = ctx.clone();
+        match self.transcribe.start_download(
+            &model_id,
+            include_aligner,
+            std::sync::Arc::new(move || repaint_ctx.request_repaint()),
+        ) {
+            Ok(()) => {
+                self.editor.set_transcribe_error(None);
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+            }
+            Err(message) => {
+                self.editor.set_transcribe_error(Some(message));
+            }
+        }
+    }
+
+    /// Delete a downloaded transcription model. Never while it downloads or
+    /// transcribes; the editor's list and the saved default follow suit.
+    fn remove_transcribe_model(&mut self, model_id: String) {
+        match self.transcribe.remove_model(&model_id) {
+            Ok(()) => {
+                if self.prefs.default_transcribe_model == model_id {
+                    self.prefs.default_transcribe_model.clear();
+                    self.editor.set_default_transcribe_model("");
+                    self.persist_prefs();
+                }
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+                self.editor.set_transcribe_error(None);
+            }
+            Err(message) => self.editor.set_transcribe_error(Some(message)),
+        }
+    }
+
+    /// Start transcribing one clip on the background worker. The dialog has
+    /// already recorded the editor's active job, so a synchronous refusal is
+    /// delivered through the same finish path as a worker error.
+    #[allow(clippy::too_many_arguments)]
+    fn start_transcribe_clip(
+        &mut self,
+        slide: String,
+        object: String,
+        media_src: String,
+        model_id: String,
+        script_hint: Option<String>,
+        bytes: std::sync::Arc<[u8]>,
+        ctx: &egui::Context,
+    ) {
+        let epoch = self.editor.course_epoch();
+        let repaint_ctx = ctx.clone();
+        if let Err(message) = self.transcribe.start_transcribe(
+            &slide,
+            &object,
+            &media_src,
+            &model_id,
+            script_hint,
+            bytes,
+            epoch,
+            std::sync::Arc::new(move || repaint_ctx.request_repaint()),
+        ) {
+            self.editor
+                .finish_transcribe_clip(&slide, &object, &media_src, epoch, Err(message));
+        }
     }
 
     /// Make narration audio with the downloaded Kokoro voice.

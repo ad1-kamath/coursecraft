@@ -1294,6 +1294,7 @@ dependencies = [
  "coursecraft-scorm",
  "coursecraft-scorm-import",
  "coursecraft-story",
+ "coursecraft-transcribe",
  "coursecraft-ui-egui",
  "coursecraft-xapi",
  "craft-update",

@@ -21,6 +21,8 @@ pub mod kokoro_runtime;
 pub mod kokoro_speech;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod system_speech;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod transcribe_runtime;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
@@ -229,6 +231,10 @@ pub(crate) struct EditorApp {
     /// The optional Kokoro voice: where its files live and its download.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) kokoro: kokoro_runtime::Runtime,
+    /// Offline transcription models: downloads, the background worker and
+    /// the warm model cache (desktop only).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) transcribe: transcribe_runtime::TranscribeRuntime,
     /// The cached installed font index found by the background scan.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_font_index: Option<
@@ -888,6 +894,8 @@ impl EditorApp {
             self.poll_system_voices();
             #[cfg(not(target_arch = "wasm32"))]
             self.poll_kokoro(ui.ctx());
+            #[cfg(not(target_arch = "wasm32"))]
+            self.transcribe.poll(&mut self.editor);
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization
@@ -1500,6 +1508,15 @@ impl EditorApp {
                             Err("Not available in the web editor.".to_string()),
                         );
                     }
+                    // Offline transcription is desktop only; the web editor
+                    // never offers it, and these requests are no-ops here.
+                    EditorRequest::TranscribeCheckModels
+                    | EditorRequest::TranscribeDownloadModel { .. }
+                    | EditorRequest::TranscribeCancelDownload { .. }
+                    | EditorRequest::TranscribeRemoveModel { .. }
+                    | EditorRequest::SetDefaultTranscribeModel(_)
+                    | EditorRequest::TranscribeClip { .. }
+                    | EditorRequest::CancelTranscribeClip => {}
                     EditorRequest::ElevenLabsVoices {
                         purpose,
                         page_token,
