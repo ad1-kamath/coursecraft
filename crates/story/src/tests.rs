@@ -565,6 +565,11 @@ fn slides_inherit_the_background_of_their_layout_or_master() {
 /// A pill button whose Normal state carries its own look, and a text that flies in
 /// along a reversed path with letter spacing.
 fn styled_package() -> Vec<u8> {
+    styled_package_with(r#"<p><tmCtxLst><paraTmCtx start="2250" dur="750" /></tmCtxLst></p>"#)
+}
+
+/// The styled slide with `peek_paragraphs` as the `parLst` of the "Peek" text box.
+fn styled_package_with(peek_paragraphs: &str) -> Vec<u8> {
     let normal = esc(
         r##"<Document><Content><Block><Style /><Span Text="Start"><Style FontSize="10" ForegroundColor="#000000" /></Span></Block></Content></Document>"##,
     );
@@ -594,7 +599,7 @@ fn styled_package() -> Vec<u8> {
   <linePath g="m1" shapeG="t1" aniDur="PT1S" reverse="true"><loc l="0" t="0" r="0" b="90" /></linePath>
   <textBox g="t2" name="Peek"><tmCtxLst><txtTmCtx start="1000" dur="2000" /></tmCtxLst><loc l="100" t="300" r="600" b="360" /><text>{spaced}</text>
     <animEffect><entr><wipe dur="PT0.5S" lvl="txt1" dir="none" wd="t" /></entr></animEffect>
-    <parLst><p><tmCtxLst><paraTmCtx start="2250" dur="750" /></tmCtxLst></p></parLst>
+    <parLst>{peek_paragraphs}</parLst>
     <trigLst><trig type="user"><data event="OnStart" action="Move"><other moveG="t2" motionPathG="m2" time="PT0S" /></data><condLst /></trig></trigLst></textBox>
   <linePath g="m2" shapeG="t2" aniDur="PT1S" reverse="true" easingType="cubic" easingDir="out"><loc l="0" t="0" r="1" b="-88" /></linePath>
   <textBox g="t3" name="Paras" state="107047"><tmCtxLst><txtTmCtx start="5000" dur="2000" /></tmCtxLst><loc l="0" t="0" r="400" b="100" /><text>{spaced}</text>
@@ -688,6 +693,38 @@ fn a_path_that_brings_its_object_in_becomes_the_entrance() {
             .any(|tr| format!("{:?}", tr.action).contains("MoveOnPath")
                 && format!("{:?}", tr.action).contains(&t.id)),
         "the move trigger is folded too"
+    );
+}
+
+#[test]
+fn a_folded_entrance_keeps_playing_by_paragraph() {
+    let c = import_story(&styled_package(), "T").unwrap().course;
+    let entrance = c.scenes[0].slides[0].objects[2].entrance.as_ref().unwrap();
+    assert_eq!(entrance.effect.id, "float_peek");
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+}
+
+#[test]
+fn paragraphs_with_their_own_starts_keep_the_path_that_brings_the_object_in() {
+    let package = styled_package_with(
+        r#"<p start="0"><tmCtxLst><paraTmCtx start="2250" /></tmCtxLst></p><p start="5"><tmCtxLst><paraTmCtx start="4250" /></tmCtxLst></p>"#,
+    );
+    let c = import_story(&package, "T").unwrap().course;
+    let t = &c.scenes[0].slides[0].objects[2];
+    let entrance = t.entrance.as_ref().unwrap();
+    assert_eq!(
+        entrance.effect.id, "wipe",
+        "not folded into Float & peek in"
+    );
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+    assert_eq!(
+        entrance.paragraph_starts_ms.as_deref(),
+        Some([0, 2000].as_slice())
+    );
+    assert_eq!(
+        t.motion_paths.len(),
+        1,
+        "the path still moves the object in"
     );
 }
 

@@ -633,9 +633,18 @@ fn starter_trigger(
 /// published player does: a wipe that also travels is Float & peek in (it travels the
 /// path's length from where it comes, revealed from its leading edge), a fade or no
 /// entrance that travels is Float in. False, leaving the path as it is, for any other
-/// entrance.
+/// entrance, and for paragraphs with starts of their own: the path moves the whole
+/// object in while each paragraph still comes at its own time. A folded entrance keeps
+/// playing by paragraph.
 fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
     let entrance = obj.get("entrance");
+    if entrance
+        .and_then(|e| e.get("paragraph_starts_ms"))
+        .is_some()
+    {
+        return false;
+    }
+    let sequence = entrance.and_then(|e| e.get("sequence")).cloned();
     let effect = entrance
         .and_then(|e| e.get("effect"))
         .and_then(|e| e.get("type"))
@@ -671,13 +680,14 @@ fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
         };
         e.insert("distance".into(), json!(distance));
     }
-    o.insert(
-        "entrance".into(),
-        json!({
-            "effect": effect,
-            "duration_ms": own.max(a.duration_ms).clamp(1, 60_000),
-            "easing": a.easing,
-        }),
-    );
+    let mut folded = json!({
+        "effect": effect,
+        "duration_ms": own.max(a.duration_ms).clamp(1, 60_000),
+        "easing": a.easing,
+    });
+    if let (Some(sequence), Value::Object(f)) = (sequence, &mut folded) {
+        f.insert("sequence".into(), sequence);
+    }
+    o.insert("entrance".into(), folded);
     true
 }
