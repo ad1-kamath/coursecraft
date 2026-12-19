@@ -251,6 +251,101 @@ fn d3_1_drag_bar_move_100ms_snap_vs_shift_10ms_and_undo() {
 }
 
 #[test]
+fn dragging_one_bar_of_a_multi_selection_moves_every_selected_bar() {
+    let mut h = TestHarness::new(make_timeline_course());
+    open_timeline(&mut h);
+    h.editor
+        .selection
+        .set_many(["obj1".to_owned(), "obj3".to_owned()]);
+    h.idle_frame();
+
+    let bar = h.editor.ui.timeline.object_bar_rects["obj1"];
+    let track_w = bar.width() / (2000.0 / 5000.0);
+    let dx = (300.0 / 5000.0) * track_w;
+    drag_with_modifiers(
+        &mut h,
+        bar.center(),
+        bar.center() + vec2(dx, 0.0),
+        Modifiers::NONE,
+        4,
+    );
+
+    let moved1 = timing_of(&h, "s1", "obj1");
+    let moved3 = timing_of(&h, "s1", "obj3");
+    let shift = moved1.start_ms - 500;
+    assert!(shift > 0, "obj1 should move right: {moved1:?}");
+    assert_eq!(moved1.end_ms, Some(2500 + shift));
+    assert_eq!(
+        moved3,
+        Timing {
+            start_ms: shift,
+            end_ms: Some(3000 + shift)
+        }
+    );
+    assert_eq!(
+        timing_of(&h, "s1", "obj2"),
+        Timing {
+            start_ms: 1000,
+            end_ms: None
+        }
+    );
+
+    // One undo puts both back.
+    assert!(undo(&mut h));
+    assert_eq!(
+        timing_of(&h, "s1", "obj1"),
+        Timing {
+            start_ms: 500,
+            end_ms: Some(2500)
+        }
+    );
+    assert_eq!(
+        timing_of(&h, "s1", "obj3"),
+        Timing {
+            start_ms: 0,
+            end_ms: Some(3000)
+        }
+    );
+}
+
+#[test]
+fn a_multi_selection_stops_moving_left_at_time_zero() {
+    let mut h = TestHarness::new(make_timeline_course());
+    open_timeline(&mut h);
+    h.editor
+        .selection
+        .set_many(["obj1".to_owned(), "obj3".to_owned()]);
+    h.idle_frame();
+
+    // obj3 already starts at 0, so pulling obj1 left moves nothing.
+    let bar = h.editor.ui.timeline.object_bar_rects["obj1"];
+    let track_w = bar.width() / (2000.0 / 5000.0);
+    let dx = (400.0 / 5000.0) * track_w;
+    drag_with_modifiers(
+        &mut h,
+        bar.center(),
+        bar.center() - vec2(dx, 0.0),
+        Modifiers::NONE,
+        4,
+    );
+
+    assert_eq!(
+        timing_of(&h, "s1", "obj1"),
+        Timing {
+            start_ms: 500,
+            end_ms: Some(2500)
+        }
+    );
+    assert_eq!(
+        timing_of(&h, "s1", "obj3"),
+        Timing {
+            start_ms: 0,
+            end_ms: Some(3000)
+        }
+    );
+}
+
+#[test]
 fn d3_2_trim_left_and_right_handles_with_clamping() {
     let mut h = TestHarness::new(make_timeline_course());
     open_timeline(&mut h);

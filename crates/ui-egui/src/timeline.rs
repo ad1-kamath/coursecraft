@@ -72,6 +72,15 @@ pub struct TimelineDrag {
     pub start_pointer_y: f32,
     pub current_start_ms: u32,
     pub current_end_ms: Option<u32>,
+    /// Other selected objects that move with a `Move` drag, with their timing at the press.
+    pub companions: Vec<(String, Timing)>,
+}
+
+impl TimelineDrag {
+    /// How far a `Move` drag has shifted the dragged object, in milliseconds.
+    fn move_shift_ms(&self) -> i64 {
+        i64::from(self.current_start_ms) - i64::from(self.orig_start_ms)
+    }
 }
 
 /// Active drag of one or more timeline rows in the name column.
@@ -1189,11 +1198,42 @@ fn handle_active_drag(
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = None;
                 }
+                if !drag.companions.is_empty() {
+                    // Every selected object moves by the same amount and stays on the timeline.
+                    let (lo, hi) =
+                        group_shift_limits(&drag.companions, duration_ms, snap_step as u32);
+                    let shift = drag.move_shift_ms().clamp(lo, hi);
+                    drag.current_start_ms = shifted_ms(drag.orig_start_ms, shift);
+                    drag.current_end_ms = drag.orig_end_ms.map(|end| shifted_ms(end, shift));
+                }
             }
         }
     } else if !pointer_down {
         let finished_drag = editor.ui.timeline.active_drag.take();
-        if let Some(drag) = finished_drag {
+        if let Some(drag) = finished_drag.as_ref().filter(|d| !d.companions.is_empty()) {
+            // The whole selection moves in one undo step.
+            let shift = drag.move_shift_ms();
+            if shift != 0 {
+                let own = Timing {
+                    start_ms: drag.orig_start_ms,
+                    end_ms: drag.orig_end_ms,
+                };
+                let steps: Vec<(String, Json)> = std::iter::once((&drag.object_id, own))
+                    .chain(drag.companions.iter().map(|(id, timing)| (id, *timing)))
+                    .map(|(id, timing)| {
+                        let moved = Timing {
+                            start_ms: shifted_ms(timing.start_ms, shift),
+                            end_ms: timing.end_ms.map(|end| shifted_ms(end, shift)),
+                        };
+                        (
+                            "object.update".to_owned(),
+                            serde_json::json!({ "slide": slide_id, "object": id, "timing": moved }),
+                        )
+                    })
+                    .collect();
+                editor.run_batch(&steps);
+            }
+        } else if let Some(drag) = finished_drag {
             let new_timing = Timing {
                 start_ms: drag.current_start_ms,
                 end_ms: drag.current_end_ms,
@@ -1513,6 +1553,37 @@ fn select_timeline_row(
     } else if !editor.selection.contains(oid) {
         editor.select_object_group(oid);
     }
+}
+
+/// The other selected objects on this timeline that move with a bar dragged from `oid`.
+fn move_companions(
+    editor: &Editor,
+    objects: &[CachedTimelineObject],
+    oid: &str,
+) -> Vec<(String, Timing)> {
+    if !editor.selection.contains(oid) {
+        return Vec::new();
+    }
+    let selected: Vec<&CachedTimelineObject> = objects
+        .iter()
+        .filter(|object| object.id != oid && editor.selection.contains(&object.id))
+        .collect();
+    // Clicking a member selects its whole group; its bar still moves on its own then.
+    let own_group = objects
+        .iter()
+        .find(|object| object.id == oid)
+        .and_then(|object| object.group.as_deref());
+    if own_group.is_some()
+        && selected
+            .iter()
+            .all(|object| object.group.as_deref() == own_group)
+    {
+        return Vec::new();
+    }
+    selected
+        .into_iter()
+        .map(|object| (object.id.clone(), object.timing))
+        .collect()
 }
 
 /// Objects in displayed row order: the frontmost object is the top row.
@@ -2418,6 +2489,7 @@ fn render_object_rows(
                         start_pointer_y: pos.y,
                         current_start_ms: timing.start_ms,
                         current_end_ms: timing.end_ms,
+                        companions: Vec::new(),
                     });
                 }
             } else if in_track && right_h_rect.contains(pos) {
@@ -2435,6 +2507,7 @@ fn render_object_rows(
                         start_pointer_y: pos.y,
                         current_start_ms: timing.start_ms,
                         current_end_ms: timing.end_ms,
+                        companions: Vec::new(),
                     });
                 }
             } else if in_track && bar_rect.contains(pos) {
@@ -2442,6 +2515,7 @@ fn render_object_rows(
                 if primary_pressed {
                     editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
+                    let companions = move_companions(editor, objects, oid);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::Move,
                         object_id: oid.clone(),
@@ -2452,6 +2526,7 @@ fn render_object_rows(
                         start_pointer_y: pos.y,
                         current_start_ms: timing.start_ms,
                         current_end_ms: timing.end_ms,
+                        companions,
                     });
                 }
             } else if !renaming_this
@@ -3050,7 +3125,7 @@ struct RowGeometry {
     modifiers: egui::Modifiers,
 }
 
-/// The shift of the group bar drag that includes `oid`, or 0.
+/// The shift of the group bar drag, or of the moved bar `oid` rides along with, or 0.
 fn group_drag_shift(editor: &Editor, oid: &str) -> i64 {
     editor
         .ui
@@ -3058,7 +3133,18 @@ fn group_drag_shift(editor: &Editor, oid: &str) -> i64 {
         .group_drag
         .as_ref()
         .filter(|drag| drag.members.iter().any(|(id, _)| id == oid))
-        .map_or(0, |drag| drag.delta_ms)
+        .map(|drag| drag.delta_ms)
+        .or_else(|| {
+            // Selected objects ride along with the bar being moved.
+            editor
+                .ui
+                .timeline
+                .active_drag
+                .as_ref()
+                .filter(|drag| drag.companions.iter().any(|(id, _)| id == oid))
+                .map(TimelineDrag::move_shift_ms)
+        })
+        .unwrap_or(0)
 }
 
 /// `ms` moved by `shift`, kept inside `u32`.
@@ -4758,6 +4844,7 @@ mod tests {
             start_pointer_y: 10.0,
             current_start_ms: 4950,
             current_end_ms: None,
+            companions: Vec::new(),
         });
         let ctx = egui::Context::default();
         let mut input = egui::RawInput::default();

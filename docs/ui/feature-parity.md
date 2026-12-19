@@ -205,7 +205,7 @@ Counted from the tables below; recount when a row changes.
 | Motion paths (add, duration, name, options) | `object.*motion_path` | ✅ | — |
 | Motion paths start on the timeline | `MotionPath.start_ms`: a new path (Add Motion Path or the Animate inspector) starts at the playhead when it is inside the object's time on screen, else at the object's start; each path card has **On timeline** and **Start** rows (`object.update_motion_path` `start_ms`, `null` for trigger only); the path shows as a violet strip on the object's timeline bar and the canvas moves the object along it when the playhead is scrubbed; a relative path that follows another on the timeline is drawn (dashed, with its handles) from where the one before leaves the object (`timeline_path_from`) | ✅ | — |
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
-| Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters) | ✅ | — |
+| Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters); dragging one bar of a multi-selection moves every selected bar by the same amount in one undo step, stopping when any of them reaches the start or end of the timeline (a member of one selected group still moves on its own) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback. | ✅ | M100 |
 | Slide duration | `slide.set_duration` | ✅ | — |
