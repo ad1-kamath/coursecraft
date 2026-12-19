@@ -2380,31 +2380,46 @@ fn cohere_temp_dir(name: &str) -> PathBuf {
 
 fn cohere_config_value(opts: &SyntheticCohereOpts) -> serde_json::Value {
     serde_json::json!({
-        "architectures": ["CohereTranscribe2ForConditionalGeneration"],
-        "model_type": "cohere-transcribe-2",
-        "audio_config": {
+        "architectures": ["CohereAsrV2ForConditionalGeneration"],
+        "model_type": "cohere_asr_v2",
+        "encoder_config": {
             "hidden_size": opts.enc_hidden,
             "num_hidden_layers": opts.enc_layers,
             "num_attention_heads": opts.enc_heads,
             "intermediate_size": opts.enc_inter,
-            "n_mels": opts.n_mels,
+            "num_mel_bins": opts.n_mels,
             "n_fft": 512,
             "win_length": 400,
             "hop_length": 160,
             "sample_rate": 16000,
             "pre_emphasis": 0.97,
             "subsampling_factor": 8,
-            "subsampling_channels": opts.sub_ch,
+            "subsampling_conv_channels": opts.sub_ch,
+            "subsampling_conv_kernel_size": 3,
+            "subsampling_conv_stride": 2,
+            "subsampling_act": "silu",
+            "hidden_act": "silu",
+            "attention_bias": false,
+            "attention_output_bias": true,
+            "mlp_bias": true,
+            "convolution_bias": true,
+            "qk_norm": true,
             "conv_kernel_size": 9,
-            "rope_theta": 10000.0,
+            "rope_parameters": {"rope_type": "default", "rope_theta": 10000.0},
             "rms_norm_eps": 2.44140625e-10,
             "feed_forward_residual_scale": 0.5,
         },
-        "text_config": {
+        "decoder_config": {
             "hidden_size": opts.dec_hidden,
             "num_hidden_layers": opts.dec_layers,
             "num_attention_heads": opts.dec_heads,
             "num_key_value_heads": opts.dec_kv_heads,
+            "head_dim": opts.dec_hidden / opts.dec_heads,
+            "encoder_hidden_size": opts.enc_hidden,
+            "hidden_act": "silu",
+            "attention_bias": false,
+            "mlp_bias": false,
+            "rope_parameters": {"rope_type": "default", "rope_theta": 10000.0},
             "intermediate_size": opts.dec_inter,
             "vocab_size": opts.vocab,
             "max_position_embeddings": 4096,
@@ -2413,9 +2428,11 @@ fn cohere_config_value(opts: &SyntheticCohereOpts) -> serde_json::Value {
         "bos_token_id": 4,
         "eos_token_id": 3,
         "pad_token_id": 2,
-        "word_timestamp_layer": (opts.enc_layers / 2).min(opts.enc_layers - 1),
-        "word_boundary_layer": opts.enc_layers - 1,
-        "alignment_vocab_size": 14965,
+        "alignment_head_config": {
+            "word_timestamp_layer": (opts.enc_layers / 2).min(opts.enc_layers - 1),
+            "word_boundary_layer": opts.enc_layers - 1,
+            "vocab_size": 14965,
+        },
     })
 }
 
@@ -2425,8 +2442,16 @@ fn serialize_cohere_tensors(tensors: &[(String, Vec<usize>, Vec<u8>)]) -> Vec<u8
         .map(|(name, shape, bytes)| {
             (
                 name.clone(),
-                safetensors::tensor::TensorView::new(safetensors::Dtype::F32, shape.clone(), bytes)
-                    .expect("tensor view"),
+                safetensors::tensor::TensorView::new(
+                    if name.ends_with("num_batches_tracked") {
+                        safetensors::Dtype::I64
+                    } else {
+                        safetensors::Dtype::BF16
+                    },
+                    shape.clone(),
+                    bytes,
+                )
+                .expect("tensor view"),
             )
         })
         .collect();
@@ -2459,24 +2484,44 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
                name: &str,
                shape: Vec<usize>,
                data: Vec<f32>| {
-        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let bytes: Vec<u8> = data
+            .iter()
+            .flat_map(|v| ((v.to_bits() >> 16) as u16).to_le_bytes())
+            .collect();
         tensors.push((name.to_owned(), shape, bytes));
     };
     let mut rand_put =
         |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, name: &str, shape: Vec<usize>| {
             let n: usize = shape.iter().product();
             let data = rng.vec(n, 0.05);
-            let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
-            tensors.push((name.to_owned(), shape, bytes));
+            put(tensors, name, shape, data);
         };
     // Frontend filterbank/window ship inside the real weights; include them
     // so the synthetic folder mirrors the published layout.
-    rand_put(
+    put(
         &mut tensors,
         "preprocessor.featurizer.fb",
         vec![1, opts.n_mels, 257],
+        (0..opts.n_mels * 257)
+            .map(|i| {
+                let mel = i / 257;
+                let bin = i % 257;
+                if bin.abs_diff(mel * 7 + 1) <= 3 {
+                    0.125
+                } else {
+                    0.0
+                }
+            })
+            .collect(),
     );
-    rand_put(&mut tensors, "preprocessor.featurizer.window", vec![400]);
+    put(
+        &mut tensors,
+        "preprocessor.featurizer.window",
+        vec![400],
+        (0..400)
+            .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / 399.0).cos())
+            .collect(),
+    );
 
     // Subsampling frontend and pre-encode projection.
     for (idx, out_ch, in_ch, kernel) in [
@@ -2514,10 +2559,9 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
         let base = format!("encoder.layers.{layer_idx}");
         for norm in [
             "norm_feed_forward1",
-            "norm_self_attn",
+            "norm_self_att",
             "norm_conv",
             "norm_feed_forward2",
-            "norm_out",
         ] {
             put(
                 &mut tensors,
@@ -2599,6 +2643,11 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
             vec![enc],
             vec![1.0f32; enc],
         );
+        tensors.push((
+            format!("{base}.conv.batch_norm.num_batches_tracked"),
+            vec![],
+            42i64.to_le_bytes().to_vec(),
+        ));
         rand_put(
             &mut tensors,
             &format!("{base}.conv.pointwise_conv2.weight"),
@@ -2658,7 +2707,7 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
         .expect("write weights");
         return;
     }
-    let split = tensors.len() / 2;
+    let split = tensors.len().div_ceil(2);
     let shard_names = [
         "model-00001-of-00002.safetensors",
         "model-00002-of-00002.safetensors",
@@ -2760,6 +2809,18 @@ fn m101_t5a_sharded_safe_loader_reads_multi_shard_and_rejects_traversal() {
         .get(opts.enc_hidden, "encoder.final_norm.weight")
         .expect("final norm tensor");
     assert_eq!(final_norm.dims(), [opts.enc_hidden]);
+    assert_eq!(
+        final_norm.to_vec1::<f32>().unwrap(),
+        vec![1.0; opts.enc_hidden]
+    );
+    let late_norm = vb
+        .get(opts.enc_hidden, "encoder.layers.2.norm_conv.weight")
+        .unwrap();
+    assert_eq!(
+        late_norm.to_vec1::<f32>().unwrap(),
+        vec![1.0; opts.enc_hidden]
+    );
+    assert!(!vb.contains_tensor("encoder.layers.0.conv.batch_norm.num_batches_tracked"));
 
     let index_path = dir.join("model.safetensors.index.json");
     let good_index = std::fs::read_to_string(&index_path).expect("index");
@@ -2829,6 +2890,91 @@ fn m101_t5a_sharded_safe_loader_reads_multi_shard_and_rejects_traversal() {
         "empty dir"
     );
     let _ = std::fs::remove_dir_all(&empty);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t5a_shard_map_rejects_wrong_assignments_and_escaped_files() {
+    use crate::safetensors_safe::load_sharded_or_single;
+    let (_, opts) = synthetic_cohere_shapes().pop().unwrap();
+    let dir = cohere_temp_dir("shard-map");
+    write_synthetic_cohere(&dir, &opts);
+    let device = candle_core::Device::Cpu;
+    let index_path = dir.join("model.safetensors.index.json");
+    let good_index = std::fs::read_to_string(&index_path).unwrap();
+    let shard_one = dir.join("model-00001-of-00002.safetensors");
+    let good_shard_one = std::fs::read(&shard_one).unwrap();
+    let mut wrong: serde_json::Value = serde_json::from_str(&good_index).unwrap();
+    wrong["weight_map"]["nonexistent"] = serde_json::json!("model-00001-of-00002.safetensors");
+    std::fs::write(&index_path, wrong.to_string()).unwrap();
+    assert!(matches!(
+        load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+        Err(TranscribeError::Model(_))
+    ));
+    let mut swapped: serde_json::Value = serde_json::from_str(&good_index).unwrap();
+    for value in swapped["weight_map"].as_object_mut().unwrap().values_mut() {
+        *value = if value.as_str().unwrap().contains("00001-of") {
+            serde_json::json!("model-00002-of-00002.safetensors")
+        } else {
+            serde_json::json!("model-00001-of-00002.safetensors")
+        };
+    }
+    std::fs::write(&index_path, swapped.to_string()).unwrap();
+    assert!(matches!(
+        load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+        Err(TranscribeError::Model(_))
+    ));
+    // Duplicate a real assignment with a conflicting entry first. A JSON
+    // parser that silently keeps the last value would load the valid index.
+    let valid: serde_json::Value = serde_json::from_str(&good_index).unwrap();
+    let key = valid["weight_map"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .next()
+        .unwrap();
+    let duplicate = good_index.replacen(
+        r#""weight_map":{"#,
+        &format!(r#""weight_map":{{"{}":"missing.safetensors","#, key),
+        1,
+    );
+    assert_ne!(duplicate, good_index);
+    std::fs::write(&index_path, duplicate).unwrap();
+    assert!(matches!(
+        load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+        Err(TranscribeError::Model(_))
+    ));
+    std::fs::write(&index_path, &good_index).unwrap();
+    #[cfg(unix)]
+    {
+        let outside = cohere_temp_dir("outside");
+        let outside_shard = outside.join("valid.safetensors");
+        std::fs::write(&outside_shard, &good_shard_one).unwrap();
+        std::fs::remove_file(&shard_one).unwrap();
+        std::os::unix::fs::symlink(&outside_shard, &shard_one).unwrap();
+        assert!(matches!(
+            load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+            Err(TranscribeError::Model(_))
+        ));
+        std::fs::remove_file(&shard_one).unwrap();
+        std::fs::write(&shard_one, &good_shard_one).unwrap();
+        std::fs::remove_dir_all(outside).unwrap();
+    }
+    std::fs::remove_file(&shard_one).unwrap();
+    std::fs::create_dir(&shard_one).unwrap();
+    assert!(matches!(
+        load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+        Err(TranscribeError::Model(_))
+    ));
+
+    // An existing index directory must not trigger the single-file fallback.
+    std::fs::remove_file(&index_path).unwrap();
+    std::fs::create_dir(&index_path).unwrap();
+    std::fs::write(dir.join("model.safetensors"), &good_shard_one).unwrap();
+    assert!(matches!(
+        load_sharded_or_single(&dir, candle_core::DType::F32, &device),
+        Err(TranscribeError::Model(_))
+    ));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2906,8 +3052,109 @@ fn m101_t5a_cohere_encoder_runs_synthetic_nano_and_full_configs() {
             .forward(&tone(1.0, 440.0), &AtomicBool::new(false))
             .expect("forward");
         assert_eq!(via_forward.dims()[1], 13, "{label} forward frames");
+        let other = encoder
+            .encode(&tone(1.0, 330.0), &AtomicBool::new(false))
+            .unwrap();
+        assert_ne!(
+            via_forward.to_vec3::<f32>().unwrap(),
+            other.to_vec3::<f32>().unwrap()
+        );
+        assert_eq!(check_finite(&tone(1.0, 440.0)[..1281], "partial hop")[1], 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+#[test]
+fn m101_t5a_encoder_requires_bias_and_rejects_long_audio() {
+    let (_, opts) = synthetic_cohere_shapes().remove(0);
+    let dir = cohere_temp_dir("required-bias");
+    write_synthetic_cohere(&dir, &opts);
+    let encoder = crate::CohereAudioEncoder::load(&dir, false).unwrap();
+    assert!(matches!(
+        encoder.encode(&vec![0.0; 560_001], &AtomicBool::new(false)),
+        Err(TranscribeError::Run(_))
+    ));
+    let weight_bytes = std::fs::read(dir.join("model.safetensors")).unwrap();
+    let tensors =
+        candle_core::safetensors::load_buffer(&weight_bytes, &candle_core::Device::Cpu).unwrap();
+    let original = candle_nn::VarBuilder::from_tensors(
+        tensors.clone(),
+        candle_core::DType::F32,
+        &candle_core::Device::Cpu,
+    );
+    assert!(
+        crate::CohereAudioEncoder::new(&original, encoder.config(), candle_core::Device::Cpu)
+            .is_ok()
+    );
+    for name in [
+        "encoder.layers.0.feed_forward1.gate_proj.bias",
+        "encoder.layers.0.self_attn.linear_out.bias",
+        "encoder.layers.0.conv.pointwise_conv1.bias",
+        "encoder.pre_encode.conv.0.bias",
+    ] {
+        let mut incomplete = tensors.clone();
+        assert!(incomplete.remove(name).is_some());
+        let vb = candle_nn::VarBuilder::from_tensors(
+            incomplete,
+            candle_core::DType::F32,
+            &candle_core::Device::Cpu,
+        );
+        assert!(
+            matches!(
+                crate::CohereAudioEncoder::new(&vb, encoder.config(), candle_core::Device::Cpu),
+                Err(TranscribeError::Model(_))
+            ),
+            "{name}"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn m101_t5a_encoder_consumes_checkpoint_feature_buffers() {
+    use candle_core::{DType, Device, Tensor};
+    let (_, opts) = synthetic_cohere_shapes().remove(0);
+    let dir = cohere_temp_dir("feature-buffers");
+    write_synthetic_cohere(&dir, &opts);
+    let encoder = crate::CohereAudioEncoder::load(&dir, false).unwrap();
+    let samples = tone(0.2, 440.0);
+    let cancel = AtomicBool::new(false);
+    let original = encoder
+        .encode(&samples, &cancel)
+        .unwrap()
+        .to_vec3::<f32>()
+        .unwrap();
+    let bytes = std::fs::read(dir.join("model.safetensors")).unwrap();
+    let tensors = candle_core::safetensors::load_buffer(&bytes, &Device::Cpu).unwrap();
+    for name in [
+        "preprocessor.featurizer.fb",
+        "preprocessor.featurizer.window",
+    ] {
+        let mut changed = tensors.clone();
+        let old = changed.get(name).unwrap();
+        changed.insert(
+            name.to_owned(),
+            Tensor::zeros(old.shape(), DType::F32, &Device::Cpu).unwrap(),
+        );
+        let vb = candle_nn::VarBuilder::from_tensors(changed, DType::F32, &Device::Cpu);
+        let changed = crate::CohereAudioEncoder::new(&vb, encoder.config(), Device::Cpu).unwrap();
+        assert_ne!(
+            original,
+            changed
+                .encode(&samples, &cancel)
+                .unwrap()
+                .to_vec3::<f32>()
+                .unwrap()
+        );
+    }
+    let config_file = dir.join("config.json");
+    std::fs::remove_file(&config_file).unwrap();
+    std::fs::create_dir(&config_file).unwrap();
+    assert!(matches!(
+        crate::CohereAudioEncoder::load(&dir, false),
+        Err(TranscribeError::Model(_))
+    ));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -3009,13 +3256,13 @@ fn m101_t5a_cohere_encoder_cancel_and_hostile_config() {
         Err(TranscribeError::Model(_))
     ));
     let mut wrong_type = cohere_config_value(&opts);
-    wrong_type["audio_config"]["hidden_size"] = serde_json::json!("wide");
+    wrong_type["encoder_config"]["hidden_size"] = serde_json::json!("wide");
     assert!(matches!(
         crate::CohereTranscribeConfig::parse(&wrong_type.to_string()),
         Err(TranscribeError::Model(_))
     ));
     let mut negative = cohere_config_value(&opts);
-    negative["audio_config"]["n_mels"] = serde_json::json!(-4);
+    negative["encoder_config"]["num_mel_bins"] = serde_json::json!(-4);
     assert!(matches!(
         crate::CohereTranscribeConfig::parse(&negative.to_string()),
         Err(TranscribeError::Model(_))

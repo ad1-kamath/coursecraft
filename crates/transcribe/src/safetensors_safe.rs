@@ -1,15 +1,18 @@
 //! Safe (zero-`unsafe`) safetensors loading.
 //!
 //! `VarBuilder::from_mmaped_safetensors` is `unsafe` and forbidden here.
-//! Instead each shard is read whole with `std::fs::read`, converted tensor by
-//! tensor, and the raw buffer is dropped before the next shard is read, so
-//! peak memory stays near one shard plus the loaded tensors.
+//! Cohere files (including shards) are streamed one tensor at a time.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use candle_core::safetensors::Load;
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
+use safetensors::tensor::{Dtype, TensorInfo, TensorView};
+use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 use crate::TranscribeError;
 
@@ -17,6 +20,50 @@ use crate::TranscribeError;
 pub const MAX_SHARD_INDEX_BYTES: u64 = 4 * 1024 * 1024;
 /// Upper bound on the number of shards in one sharded model folder.
 pub const MAX_SHARDS: usize = 1024;
+const MAX_HEADER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 6 * 1024 * 1024 * 1024;
+const MAX_TENSOR_BYTES: u64 = 256 * 1024 * 1024;
+// Full has about 8.6 GB of F32 resident weights.
+const MAX_MODEL_BYTES: u64 = 10 * 1024 * 1024 * 1024;
+const MAX_TENSORS: usize = 32_768;
+
+fn model_error(e: impl std::fmt::Display) -> TranscribeError {
+    TranscribeError::Model(format!("Couldn't read the model: {e}"))
+}
+
+/// Resolve model files before opening them, including links, and disallow
+/// directories and special files (such as FIFOs).
+fn regular_model_file(model_dir: &Path, name: &str) -> Result<PathBuf, TranscribeError> {
+    let dir = model_dir.canonicalize().map_err(model_error)?;
+    let path = dir.join(name).canonicalize().map_err(model_error)?;
+    if !path.starts_with(&dir) || !path.metadata().map_err(model_error)?.is_file() {
+        return Err(model_error(format!("Invalid model file {name}.")));
+    }
+    Ok(path)
+}
+
+pub(crate) fn read_model_json(
+    model_dir: &Path,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, TranscribeError> {
+    let path = regular_model_file(model_dir, name)?;
+    let file = File::open(path).map_err(model_error)?;
+    let meta = file.metadata().map_err(model_error)?;
+    if !meta.is_file() || meta.len() > limit {
+        return Err(model_error(format!("Invalid size or type of {name}.")));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(model_error)?;
+    if bytes.len() as u64 > limit {
+        return Err(model_error(format!(
+            "The file {name} is unexpectedly large."
+        )));
+    }
+    Ok(bytes)
+}
 
 /// Loads every shard in `paths` (in order) into one `VarBuilder`, converting
 /// tensors to `dtype` on the chosen `device`.
@@ -79,10 +126,9 @@ fn load_paths_into_map(
 ///
 /// Every shard name in the index is validated before anything is read: it
 /// must be a plain file name with no `..`, `/`, `\` or leading `/`, so a
-/// hostile index can never escape `model_dir`. Shards are read and
-/// converted one at a time and each shard's raw bytes are dropped before
-/// the next shard is read, keeping peak memory near one shard plus the
-/// loaded tensors (the ~4 GB Cohere Transcribe 2 weights included).
+/// hostile index can never escape `model_dir`. Each file is checked and
+/// streamed tensor by tensor, so even the single-file Full checkpoint
+/// needs only one tensor's raw bytes alongside resident weights.
 ///
 /// # Errors
 /// [`TranscribeError::Model`] when the index is oversized, malformed or
@@ -93,75 +139,226 @@ pub fn load_sharded_or_single(
     device: &Device,
 ) -> Result<VarBuilder<'static>, TranscribeError> {
     let index_path = model_dir.join("model.safetensors.index.json");
-    let paths = if index_path.is_file() {
-        let meta = std::fs::metadata(&index_path).map_err(|e| {
-            TranscribeError::Model(format!("Couldn't read {}: {e}", index_path.display()))
-        })?;
-        if meta.len() > MAX_SHARD_INDEX_BYTES {
-            return Err(TranscribeError::Model(format!(
-                "The shard index {} is unexpectedly large.",
-                index_path.display()
-            )));
+    let shards = match index_path.symlink_metadata() {
+        Ok(_) => {
+            let bytes = read_model_json(
+                model_dir,
+                "model.safetensors.index.json",
+                MAX_SHARD_INDEX_BYTES,
+            )?;
+            Some(shards_from_index(&bytes)?)
         }
-        let bytes = std::fs::read(&index_path).map_err(|e| {
-            TranscribeError::Model(format!("Couldn't read {}: {e}", index_path.display()))
-        })?;
-        if bytes.len() as u64 > MAX_SHARD_INDEX_BYTES {
-            return Err(TranscribeError::Model(format!(
-                "The shard index {} is unexpectedly large.",
-                index_path.display()
-            )));
-        }
-        let names = shard_names_from_index(&bytes, &index_path)?;
-        drop(bytes);
-        names
-            .into_iter()
-            .map(|name| model_dir.join(name))
-            .collect::<Vec<PathBuf>>()
-    } else {
-        vec![model_dir.join("model.safetensors")]
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(model_error(e)),
     };
-    if paths.is_empty() {
-        return Err(TranscribeError::Model(
-            "No model weight files were given.".to_owned(),
-        ));
+    let mut weights = StreamedWeights::default();
+    if let Some(shards) = shards {
+        for (name, expected) in shards {
+            weights.load_file(model_dir, &name, Some(&expected), dtype, device)?;
+        }
+    } else {
+        weights.load_file(model_dir, "model.safetensors", None, dtype, device)?;
     }
-    let tensors = load_paths_into_map(&paths, dtype, device)?;
-    Ok(VarBuilder::from_tensors(tensors, dtype, device))
+    Ok(VarBuilder::from_tensors(weights.tensors, dtype, device))
 }
 
-/// Parses a Hugging Face shard index and returns the distinct shard file
-/// names in sorted (deterministic) order after traversal validation.
-fn shard_names_from_index(bytes: &[u8], index_path: &Path) -> Result<Vec<String>, TranscribeError> {
-    let bad = |msg: String| {
-        TranscribeError::Model(format!(
-            "The shard index {} is damaged: {msg}",
-            index_path.display()
-        ))
-    };
-    let value: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| bad(format!("{e}")))?;
-    let weight_map = value
-        .get("weight_map")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| bad("it has no weight_map object.".to_owned()))?;
-    if weight_map.is_empty() {
-        return Err(bad("the weight_map is empty.".to_owned()));
+/// JSON maps in the header and index must not silently discard duplicate keys.
+struct UniqueMap<T>(HashMap<String, T>);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for UniqueMap<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct MapVisitor<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for MapVisitor<T> {
+            type Value = UniqueMap<T>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a map with unique keys")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut entries = HashMap::new();
+                while let Some((key, value)) = map.next_entry()? {
+                    if entries.insert(key, value).is_some() || entries.len() > MAX_TENSORS {
+                        return Err(serde::de::Error::custom(
+                            "Duplicate or excessive model entries",
+                        ));
+                    }
+                }
+                Ok(UniqueMap(entries))
+            }
+        }
+        deserializer.deserialize_map(MapVisitor(std::marker::PhantomData))
     }
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for (tensor, shard) in weight_map {
-        let Some(name) = shard.as_str() else {
-            return Err(bad(format!(
-                "the shard for tensor {tensor} is not a file name."
-            )));
-        };
-        validate_shard_name(name).map_err(bad)?;
-        names.insert(name.to_owned());
-        if names.len() > MAX_SHARDS {
-            return Err(bad(format!("it names more than {MAX_SHARDS} shard files.")));
+}
+
+fn shards_from_index(bytes: &[u8]) -> Result<BTreeMap<String, HashSet<String>>, TranscribeError> {
+    #[derive(serde::Deserialize)]
+    struct Index {
+        weight_map: UniqueMap<String>,
+    }
+    let index: Index = serde_json::from_slice(bytes).map_err(model_error)?;
+    let mut shards = BTreeMap::<String, HashSet<String>>::new();
+    for (tensor, name) in index.weight_map.0 {
+        validate_shard_name(&name).map_err(model_error)?;
+        shards.entry(name).or_default().insert(tensor);
+        if shards.len() > MAX_SHARDS {
+            return Err(model_error("Too many shard files."));
         }
     }
-    Ok(names.into_iter().collect())
+    if shards.is_empty() {
+        return Err(model_error("The weight map is empty."));
+    }
+    Ok(shards)
+}
+
+#[derive(Default)]
+struct StreamedWeights {
+    tensors: HashMap<String, Tensor>,
+    names: HashSet<String>,
+    resident_bytes: u64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum HeaderEntry {
+    Tensor(TensorInfo),
+    Metadata(UniqueMap<String>),
+}
+
+impl StreamedWeights {
+    fn load_file(
+        &mut self,
+        model_dir: &Path,
+        name: &str,
+        expected: Option<&HashSet<String>>,
+        dtype: DType,
+        device: &Device,
+    ) -> Result<(), TranscribeError> {
+        let path = regular_model_file(model_dir, name)?;
+        let mut file = File::open(path).map_err(model_error)?;
+        let meta = file.metadata().map_err(model_error)?;
+        if !meta.is_file() {
+            return Err(model_error("The weights must be a regular file."));
+        }
+        self.load_reader(&mut file, meta.len(), expected, dtype, device)
+    }
+
+    fn load_reader(
+        &mut self,
+        reader: &mut (impl Read + Seek),
+        file_len: u64,
+        expected: Option<&HashSet<String>>,
+        dtype: DType,
+        device: &Device,
+    ) -> Result<(), TranscribeError> {
+        if !(8..=MAX_FILE_BYTES).contains(&file_len) {
+            return Err(model_error("Invalid weight file size."));
+        }
+        let mut prefix = [0; 8];
+        reader.read_exact(&mut prefix).map_err(model_error)?;
+        let header_len = u64::from_le_bytes(prefix);
+        if header_len > MAX_HEADER_BYTES || header_len > file_len - 8 {
+            return Err(model_error("Invalid safetensors header size."));
+        }
+        let mut header = vec![0; header_len as usize];
+        reader.read_exact(&mut header).map_err(model_error)?;
+        let UniqueMap(mut entries) =
+            serde_json::from_slice::<UniqueMap<HeaderEntry>>(&header).map_err(model_error)?;
+        if let Some(entry) = entries.remove("__metadata__") {
+            match entry {
+                HeaderEntry::Metadata(metadata) => drop(metadata),
+                HeaderEntry::Tensor(_) => return Err(model_error("Invalid safetensors metadata.")),
+            }
+        }
+        let mut infos = entries
+            .into_iter()
+            .map(|(name, entry)| match entry {
+                HeaderEntry::Tensor(info) => Ok((name, info)),
+                HeaderEntry::Metadata(_) => Err(model_error("Invalid tensor header.")),
+            })
+            .collect::<Result<Vec<_>, TranscribeError>>()?;
+        if expected.is_some_and(|names| {
+            names.len() != infos.len() || infos.iter().any(|(name, _)| !names.contains(name))
+        }) {
+            return Err(model_error(
+                "The shard tensors do not match the weight map.",
+            ));
+        }
+        infos.sort_unstable_by_key(|(_, info)| info.data_offsets);
+        let data_start = 8 + header_len;
+        let mut end = 0;
+        // Validate all shapes, offsets and allocation sizes before reading data.
+        for (name, info) in &infos {
+            let (start, stop) = info.data_offsets;
+            let elements = info
+                .shape
+                .iter()
+                .try_fold(1usize, |n, d| n.checked_mul(*d))
+                .filter(|n| *n > 0 && info.shape.len() <= 8)
+                .ok_or_else(|| model_error("Invalid tensor shape."))?;
+            let bits = elements
+                .checked_mul(info.dtype.bitsize())
+                .ok_or_else(|| model_error("Tensor size overflow."))?;
+            let converted = (elements as u64)
+                .checked_mul(dtype.size_in_bytes() as u64)
+                .ok_or_else(|| model_error("Tensor size overflow."))?;
+            if start != end
+                || stop < start
+                || bits % 8 != 0
+                || stop - start != bits / 8
+                || stop as u64 > file_len - data_start
+                || (stop - start) as u64 > MAX_TENSOR_BYTES
+                || converted > MAX_TENSOR_BYTES
+            {
+                return Err(model_error(format!(
+                    "Invalid tensor offsets or size for {name}."
+                )));
+            }
+            if !self.names.insert(name.clone()) || self.names.len() > MAX_TENSORS {
+                return Err(model_error(format!(
+                    "Duplicate or excessive tensor {name}."
+                )));
+            }
+            if !is_batch_counter(name, info) {
+                self.resident_bytes = self
+                    .resident_bytes
+                    .checked_add(converted)
+                    .filter(|n| *n <= MAX_MODEL_BYTES)
+                    .ok_or_else(|| model_error("The model tensors are too large."))?;
+            }
+            end = stop;
+        }
+        if end as u64 != file_len - data_start || infos.is_empty() {
+            return Err(model_error("Incomplete safetensors data."));
+        }
+        for (name, info) in infos {
+            if is_batch_counter(&name, &info) {
+                continue;
+            }
+            let (start, stop) = info.data_offsets;
+            reader
+                .seek(SeekFrom::Start(data_start + start as u64))
+                .map_err(model_error)?;
+            let mut bytes = vec![0; stop - start];
+            reader.read_exact(&mut bytes).map_err(model_error)?;
+            let view = TensorView::new(info.dtype, info.shape, &bytes).map_err(model_error)?;
+            let tensor = view.load(&Device::Cpu).map_err(model_error)?;
+            drop(bytes);
+            let tensor = tensor
+                .to_dtype(dtype)
+                .map_err(model_error)?
+                .to_device(device)
+                .map_err(model_error)?;
+            self.tensors.insert(name, tensor);
+        }
+        Ok(())
+    }
+}
+
+fn is_batch_counter(name: &str, info: &TensorInfo) -> bool {
+    name.ends_with(".batch_norm.num_batches_tracked")
+        && info.dtype == Dtype::I64
+        && info.shape.is_empty()
 }
 
 /// A shard name must be one plain file name that stays inside the model
@@ -183,4 +380,130 @@ fn validate_shard_name(name: &str) -> Result<(), String> {
         return Err(format!("the shard name {name:?} is not a plain file name."));
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5a_streams_each_tensor_and_validates_before_reading_data() {
+    use std::io::Cursor;
+    struct BoundedReader {
+        cursor: Cursor<Vec<u8>>,
+        largest_read: usize,
+    }
+    impl Read for BoundedReader {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            self.largest_read = self.largest_read.max(bytes.len());
+            if bytes.len() > 2048 {
+                return Err(std::io::Error::other("Attempted an oversized read"));
+            }
+            self.cursor.read(bytes)
+        }
+    }
+    impl Seek for BoundedReader {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.cursor.seek(pos)
+        }
+    }
+    let a = [0x80, 0x3f].repeat(1024); // BF16 1
+    let b = [0x20, 0xc0].repeat(1024); // BF16 -2.5
+    let bytes = safetensors::serialize(
+        [
+            ("a", TensorView::new(Dtype::BF16, vec![1024], &a).unwrap()),
+            ("b", TensorView::new(Dtype::BF16, vec![1024], &b).unwrap()),
+        ],
+        Some(HashMap::from([(
+            "residual_stream_scale".to_owned(),
+            "64".to_owned(),
+        )])),
+    )
+    .unwrap();
+    let len = bytes.len() as u64;
+    let mut reader = BoundedReader {
+        cursor: Cursor::new(bytes),
+        largest_read: 0,
+    };
+    let mut weights = StreamedWeights::default();
+    weights
+        .load_reader(&mut reader, len, None, DType::F32, &Device::Cpu)
+        .unwrap();
+    assert_eq!(reader.largest_read, 2048);
+    assert_eq!(
+        weights.tensors["a"].to_vec1::<f32>().unwrap(),
+        vec![1.0; 1024]
+    );
+    assert_eq!(
+        weights.tensors["b"].to_vec1::<f32>().unwrap(),
+        vec![-2.5; 1024]
+    );
+    assert_eq!(weights.resident_bytes, 8192);
+
+    let make_file = |header: &str, data_len: usize| {
+        let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+        bytes.extend(header.as_bytes());
+        bytes.resize(bytes.len() + data_len, 0);
+        bytes
+    };
+    for bytes in [
+        vec![0; 7],
+        u64::MAX.to_le_bytes().to_vec(),
+        256u64.to_le_bytes().to_vec(),
+        make_file("{", 0),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}}"#,
+            2,
+        ),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[18446744073709551615,2],"data_offsets":[0,4]}}"#,
+            4,
+        ),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[2],"data_offsets":[0,18446744073709551615]}}"#,
+            4,
+        ),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[2],"data_offsets":[4,0]}}"#,
+            4,
+        ),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},"a":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}}"#,
+            4,
+        ),
+        make_file(
+            r#"{"a":{"dtype":"BF16","shape":[2],"shape":[2],"data_offsets":[0,4]}}"#,
+            4,
+        ),
+        make_file(
+            r#"{"__metadata__":42,"a":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}}"#,
+            4,
+        ),
+    ] {
+        let len = bytes.len() as u64;
+        let mut reader = BoundedReader {
+            cursor: Cursor::new(bytes),
+            largest_read: 0,
+        };
+        let mut weights = StreamedWeights::default();
+        assert!(matches!(
+            weights.load_reader(&mut reader, len, None, DType::F32, &Device::Cpu),
+            Err(TranscribeError::Model(_))
+        ));
+        assert!(weights.tensors.is_empty());
+    }
+    // The claimed length is plausible for Full, but a single tensor must
+    // never consume that much memory, even before reading the actual bytes.
+    let bytes = make_file(
+        r#"{"a":{"dtype":"BF16","shape":[268435456],"data_offsets":[0,536870912]}}"#,
+        0,
+    );
+    let len = bytes.len() as u64 + 536_870_912;
+    let mut reader = BoundedReader {
+        cursor: Cursor::new(bytes),
+        largest_read: 0,
+    };
+    let mut weights = StreamedWeights::default();
+    assert!(matches!(
+        weights.load_reader(&mut reader, len, None, DType::F32, &Device::Cpu),
+        Err(TranscribeError::Model(_))
+    ));
+    assert!(reader.largest_read < 2048);
 }

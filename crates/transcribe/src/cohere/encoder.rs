@@ -1,5 +1,5 @@
-//! The Cohere Transcribe 2 audio encoder on candle: the NeMo-style mel
-//! frontend (`crate::mel::log_mel_nemo`, 512-point FFTs of 400-sample
+//! The Cohere Transcribe 2 audio encoder on candle: the checkpoint mel
+//! frontend (`crate::mel::log_mel_cohere`, 512-point FFTs of 400-sample
 //! windows every 160 samples, 128 mel bins in the published models),
 //! 3x stride-2 depthwise-separable subsampling, the FastConformer stack
 //! (RMSNorm, RoPE self-attention with q/k norm, the conformer convolution
@@ -29,7 +29,7 @@ use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Linear, Module, VarB
 
 use crate::TranscribeError;
 use crate::device::select_device;
-use crate::safetensors_safe::load_sharded_or_single;
+use crate::safetensors_safe::{load_sharded_or_single, read_model_json};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 
@@ -56,32 +56,6 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
     }
 }
 
-/// Reads a small JSON file with a size cap (hostile files included).
-fn read_capped(path: &Path) -> Result<String, TranscribeError> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if meta.len() > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    let bytes = std::fs::read(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    String::from_utf8(bytes).map_err(|_| {
-        model_err(format!(
-            "The file {} is not valid UTF-8 text.",
-            path.display()
-        ))
-    })
-}
-
 /// RMSNorm over the last dimension's axis `dim`: `x * w / sqrt(mean(x^2) + eps)`
 /// with a weight-only gain, as in the published checkpoints.
 fn rms_norm(x: &Tensor, weight: &Tensor, eps: f64, dim: usize) -> Result<Tensor, TranscribeError> {
@@ -104,7 +78,7 @@ fn linear_with_optional_bias(
     biased: bool,
 ) -> Result<Linear, TranscribeError> {
     let weight = vb.get((out_dim, in_dim), "weight").map_err(weight_err)?;
-    let bias = if biased && vb.contains_tensor("bias") {
+    let bias = if biased {
         Some(vb.get(out_dim, "bias").map_err(weight_err)?)
     } else {
         None
@@ -358,11 +332,7 @@ fn conv1d_from(
     let weight = vb
         .get((out_channels, in_per_group, kernel), "weight")
         .map_err(weight_err)?;
-    let bias = if vb.contains_tensor("bias") {
-        Some(vb.get(out_channels, "bias").map_err(weight_err)?)
-    } else {
-        None
-    };
+    let bias = Some(vb.get(out_channels, "bias").map_err(weight_err)?);
     Ok(Conv1d::new(
         weight,
         bias,
@@ -386,11 +356,7 @@ fn conv2d_from(
     let weight = vb
         .get((out_channels, in_per_group, kernel, kernel), "weight")
         .map_err(weight_err)?;
-    let bias = if vb.contains_tensor("bias") {
-        Some(vb.get(out_channels, "bias").map_err(weight_err)?)
-    } else {
-        None
-    };
+    let bias = Some(vb.get(out_channels, "bias").map_err(weight_err)?);
     Ok(Conv2d::new(
         weight,
         bias,
@@ -418,7 +384,6 @@ struct EncoderLayerNet {
     conv: ConvModule,
     norm_ff2: Tensor,
     ff2: SwiGlu,
-    norm_out: Tensor,
 }
 
 impl EncoderLayerNet {
@@ -434,7 +399,12 @@ impl EncoderLayerNet {
             ff1: SwiGlu::load(&vb.pp("feed_forward1"), hidden, intermediate)?,
             norm_attn: rms_weight_from(
                 vb,
-                &["norm_self_attn", "norm_attn", "self_attn_layer_norm"],
+                &[
+                    "norm_self_att",
+                    "norm_self_attn",
+                    "norm_attn",
+                    "self_attn_layer_norm",
+                ],
                 hidden,
             )?,
             attn: RotaryAttention::load(vb, config)?,
@@ -446,7 +416,6 @@ impl EncoderLayerNet {
                 hidden,
             )?,
             ff2: SwiGlu::load(&vb.pp("feed_forward2"), hidden, intermediate)?,
-            norm_out: rms_weight_from(vb, &["norm_out", "out_norm", "final_layer_norm"], hidden)?,
         })
     }
 
@@ -474,9 +443,7 @@ impl EncoderLayerNet {
         let normed = rms_norm(&h, &self.norm_ff2, eps, 2)?;
         let ff = self.ff2.forward(&normed)?;
         let ff_scaled = (ff * scale).map_err(run_err)?;
-        h = h.broadcast_add(&ff_scaled).map_err(run_err)?;
-
-        rms_norm(&h, &self.norm_out, eps, 2)
+        h.broadcast_add(&ff_scaled).map_err(run_err)
     }
 }
 
@@ -520,7 +487,11 @@ impl PreEncode {
 
     /// `[1, n_mels, T]` mel -> `[1, T_enc, encoder_hidden]`.
     fn forward(&self, mel: &Tensor) -> Result<Tensor, TranscribeError> {
-        let x = mel.unsqueeze(0).map_err(run_err)?;
+        let x = mel
+            .transpose(1, 2)
+            .map_err(run_err)?
+            .unsqueeze(1)
+            .map_err(run_err)?;
         let x = self
             .conv0
             .forward(&x)
@@ -541,8 +512,8 @@ impl PreEncode {
             .map_err(run_err)?
             .silu()
             .map_err(run_err)?;
-        // [1, C, F, T] -> [1, T, C * F]
-        let x = x.permute((0, 3, 1, 2)).map_err(run_err)?;
+        // [1, C, T, F] -> [1, T, C * F]
+        let x = x.permute((0, 2, 1, 3)).map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let width = self.subsampling_channels.saturating_mul(self.freq_out);
@@ -561,6 +532,8 @@ impl PreEncode {
 #[derive(Debug)]
 pub struct CohereAudioEncoder {
     config: CohereTranscribeConfig,
+    window: Vec<f32>,
+    filters: Vec<Vec<f32>>,
     pre_encode: PreEncode,
     layers: Vec<EncoderLayerNet>,
     final_norm: Tensor,
@@ -598,6 +571,29 @@ impl CohereAudioEncoder {
         device: Device,
     ) -> Result<Self, TranscribeError> {
         config.validate()?;
+        let frontend = vb.pp("preprocessor.featurizer");
+        let window = frontend
+            .get(config.win_length, "window")
+            .map_err(weight_err)?
+            .to_vec1::<f32>()
+            .map_err(weight_err)?;
+        let bins = config.n_fft / 2 + 1;
+        let filters = frontend
+            .get((1, config.n_mels, bins), "fb")
+            .map_err(weight_err)?
+            .squeeze(0)
+            .map_err(weight_err)?
+            .to_vec2::<f32>()
+            .map_err(weight_err)?;
+        if window
+            .iter()
+            .chain(filters.iter().flatten())
+            .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
+        {
+            return Err(model_err(
+                "The Cohere audio feature buffers are invalid.".to_owned(),
+            ));
+        }
         let encoder = vb.pp("encoder");
         let mut layers: Vec<EncoderLayerNet> = Vec::with_capacity(config.encoder_layers);
         for i in 0..config.encoder_layers {
@@ -609,6 +605,8 @@ impl CohereAudioEncoder {
         let projector = projector_from(vb, config)?;
         Ok(Self {
             config: config.clone(),
+            window,
+            filters,
             pre_encode: PreEncode::load(&encoder.pp("pre_encode"), config)?,
             layers,
             final_norm: encoder
@@ -647,11 +645,14 @@ impl CohereAudioEncoder {
         cancel: &AtomicBool,
     ) -> Result<Tensor, TranscribeError> {
         check_cancel(cancel)?;
-        let owned = crate::audio::sanitize_samples(
-            &samples_16k[..samples_16k.len().min(crate::MAX_SAMPLES)],
+        self.config.check_window(samples_16k.len())?;
+        let mel = crate::mel::log_mel_cohere(
+            samples_16k,
+            &self.window,
+            &self.filters,
+            self.config.pre_emphasis,
+            1e-5,
         );
-        self.config.check_window(owned.len())?;
-        let mel = crate::mel::log_mel_nemo(&owned, self.config.n_mels);
         if mel.len() != self.config.n_mels || mel.iter().any(|row| row.is_empty()) {
             return Err(TranscribeError::Run(
                 "Couldn't build the Cohere audio features.".to_owned(),
@@ -745,7 +746,7 @@ fn projector_from(
                 &vb.pp(name),
                 config.encoder_hidden_size,
                 config.decoder_hidden_size,
-                true,
+                false,
             );
         }
     }
@@ -755,9 +756,91 @@ fn projector_from(
 }
 
 fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, TranscribeError> {
-    let config_text = read_capped(&model_dir.join("config.json"))?;
+    let config_text =
+        String::from_utf8(read_model_json(model_dir, "config.json", MAX_CONFIG_BYTES)?)
+            .map_err(weight_err)?;
     let config = CohereTranscribeConfig::parse(&config_text)?;
     let device = select_device(use_metal);
     let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
     CohereAudioEncoder::new(&vb, &config, device)
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5a_zero_sublayers_preserve_residual() {
+    let config = CohereTranscribeConfig {
+        encoder_hidden_size: 4,
+        encoder_attention_heads: 1,
+        encoder_intermediate_size: 8,
+        ..super::config::nano_config()
+    };
+    let vb = VarBuilder::zeros(DType::F32, &Device::Cpu);
+    let layer = EncoderLayerNet::load(&vb, &config).unwrap();
+    let input = Tensor::new(&[[[1f32, -2., 3., 4.], [2., 0., -1., 6.]]], &Device::Cpu).unwrap();
+    let residual = layer.forward(&input, &config, &Device::Cpu).unwrap();
+    assert_eq!(
+        residual.to_vec3::<f32>().unwrap(),
+        input.to_vec3::<f32>().unwrap()
+    );
+    let gain = Tensor::ones(4, DType::F32, &Device::Cpu).unwrap();
+    let normalized = rms_norm(&residual, &gain, config.rms_norm_eps, 2).unwrap();
+    let values = normalized.to_vec3::<f32>().unwrap();
+    assert!((values[0][0][0] - 1.0 / 7.5f32.sqrt()).abs() < 1e-6);
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5a_subsampling_uses_time_first_and_channel_major_frequency() {
+    let device = &Device::Cpu;
+    let conv = |weights: &[f32], shape: (usize, usize, usize, usize), stride, padding, groups| {
+        Conv2d::new(
+            Tensor::from_slice(weights, shape, device).unwrap(),
+            None,
+            Conv2dConfig {
+                stride,
+                padding,
+                groups,
+                ..Default::default()
+            },
+        )
+    };
+    // Channel 0 selects the next time frame; channel 1 the next frequency
+    // bin. The later stages select the center and preserve the channels.
+    let mut asymmetric = [0f32; 18];
+    asymmetric[7] = 1.0;
+    asymmetric[9 + 5] = 1.0;
+    let mut depthwise = [0f32; 18];
+    depthwise[4] = 1.0;
+    depthwise[13] = 1.0;
+    let identity = [1f32, 0., 0., 1.];
+    let pre = PreEncode {
+        conv0: conv(&asymmetric, (2, 1, 3, 3), 2, 1, 1),
+        conv2: conv(&depthwise, (2, 1, 3, 3), 2, 1, 2),
+        conv3: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
+        conv5: conv(&depthwise, (2, 1, 3, 3), 2, 1, 2),
+        conv6: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
+        out: Linear::new(Tensor::eye(4, DType::F32, device).unwrap(), None),
+        subsampling_channels: 2,
+        freq_out: 2,
+    };
+    let mel: Vec<f32> = (0..16)
+        .flat_map(|f| (0..16).map(move |t| (16 * t + f + 1) as f32 / 100.0))
+        .collect();
+    let mel = Tensor::from_vec(mel, (1, 16, 16), device).unwrap();
+    let actual = pre.forward(&mel).unwrap().to_vec3::<f32>().unwrap();
+    let silu = |x: f32| x / (1.0 + (-x).exp());
+    // At t=0, the four projected entries select (t,f) =
+    // (1,0), (1,8), (0,1), (0,9); at t=8 add eight time frames.
+    for (row, expected) in actual[0]
+        .iter()
+        .zip([[0.17, 0.25, 0.02, 0.10], [1.45, 1.53, 1.30, 1.38]])
+    {
+        for (&value, input) in row.iter().zip(expected) {
+            assert!(
+                (value - silu(silu(silu(input)))).abs() < 1e-6,
+                "{value}, {input}"
+            );
+        }
+    }
+    assert_eq!(actual[0].len(), 2);
 }

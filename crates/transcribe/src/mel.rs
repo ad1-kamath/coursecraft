@@ -308,3 +308,132 @@ pub fn log_mel_nemo(samples: &[f32], n_mels: usize) -> Vec<Vec<f32>> {
     }
     logged
 }
+
+/// Cohere's centered, zero-padded STFT with its checkpoint window and mel
+/// filters. The caller validates the 400-sample window and 257-bin filters.
+/// Only complete hops are valid frames. A sub-hop clip gets one zero frame
+/// so the encoder can also handle empty and very short inputs.
+pub(crate) fn log_mel_cohere(
+    samples: &[f32],
+    window: &[f32],
+    filters: &[Vec<f32>],
+    pre_emphasis: f64,
+    dither: f64,
+) -> Vec<Vec<f32>> {
+    const HOP: usize = 160;
+    const FFT: usize = 512;
+    const LOG_GUARD: f64 = 1.0 / 16_777_216.0;
+    let frames = samples.len() / HOP;
+    if frames <= 1 {
+        return vec![vec![0.0]; filters.len()];
+    }
+    // Fixed-seed Gaussian dither, applied before pre-emphasis. Keep model
+    // features reproducible without depending on an OS random generator.
+    let mut state = 0x1234_5678u32;
+    let mut uniform = || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (f64::from(state) + 0.5) / 4_294_967_296.0
+    };
+    let mut prev = 0.0;
+    let emphasized: Vec<f64> = samples
+        .iter()
+        .map(|&sample| {
+            let noise =
+                (-2.0 * uniform().ln()).sqrt() * (2.0 * std::f64::consts::PI * uniform()).cos();
+            let sample = f64::from(sanitize(sample).clamp(-1.0, 1.0)) + dither * noise;
+            let value = sample - pre_emphasis * prev;
+            prev = sample;
+            value
+        })
+        .collect();
+    let mut mel = vec![Vec::with_capacity(frames); filters.len()];
+    for t in 0..frames {
+        let start = t * HOP;
+        let mut frame = vec![(0.0, 0.0); FFT];
+        for (i, &w) in window.iter().enumerate() {
+            let sample = (start + i)
+                .checked_sub(window.len() / 2)
+                .and_then(|idx| emphasized.get(idx))
+                .copied()
+                .unwrap_or(0.0);
+            frame[i].0 = sample * f64::from(w);
+        }
+        let powers: Vec<f64> = fft_radix2(&frame)
+            .into_iter()
+            .take(FFT / 2 + 1)
+            .map(|(r, i)| r * r + i * i)
+            .collect();
+        for (filter, row) in filters.iter().zip(&mut mel) {
+            let power: f64 = filter
+                .iter()
+                .zip(&powers)
+                .map(|(&w, p)| f64::from(w) * p)
+                .sum();
+            row.push((power + LOG_GUARD).ln());
+        }
+    }
+    mel.into_iter()
+        .map(|row| {
+            let mean = row.iter().sum::<f64>() / frames as f64;
+            let var = row.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (frames - 1) as f64;
+            let denom = var.sqrt() + 1e-5;
+            row.into_iter()
+                .map(|v| ((v - mean) / denom) as f32)
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5a_cohere_features_match_reference_equations() {
+    // A window with a single nonzero center coefficient makes every FFT
+    // bin's power the square of that one pre-emphasized sample.
+    let mut window = vec![0.0f32; 400];
+    window[200] = 0.5;
+    let mut filter = vec![0.0f32; 257];
+    filter[0] = 0.25;
+    let filters = vec![filter.clone()];
+    let mut samples = vec![0.0f32; 481];
+    samples[0] = 0.1;
+    samples[159] = 0.1;
+    samples[160] = 0.5;
+    samples[319] = -0.2;
+    samples[320] = 0.8;
+    let actual = log_mel_cohere(&samples, &window, &filters, 0.97, 0.0);
+    let reference = |scale: f64| {
+        let logs = [0.1f64, 0.5 - 0.97 * 0.1, 0.8 + 0.97 * 0.2]
+            .map(|v| (scale * v * v + 2f64.powi(-24)).ln());
+        let mean = logs.iter().sum::<f64>() / 3.0;
+        let std = (logs.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / 2.0).sqrt();
+        logs.map(|v| ((v - mean) / (std + 1e-5)) as f32)
+    };
+    assert_eq!(actual[0].len(), 3);
+    for (&got, want) in actual[0].iter().zip(reference(0.0625)) {
+        assert!((got - want).abs() < 1e-6, "{got} != {want}");
+    }
+    // Lower filter power makes the additive guard appreciable.
+    filter[0] = 1e-5;
+    let changed = log_mel_cohere(&samples, &window, &[filter], 0.97, 0.0);
+    for (&got, want) in changed[0].iter().zip(reference(0.25e-5)) {
+        assert!((got - want).abs() < 1e-6);
+    }
+    assert_ne!(actual, changed);
+    assert_eq!(
+        log_mel_cohere(&samples[..161], &window, &filters, 0.97, 1e-5),
+        vec![vec![0.0]]
+    );
+    assert_eq!(
+        log_mel_cohere(&[], &window, &filters, 0.97, 1e-5),
+        vec![vec![0.0]]
+    );
+    let silence = vec![0.0; 1281];
+    let quiet = log_mel_cohere(&silence, &window, &filters, 0.97, 1e-5);
+    assert_eq!(quiet[0].len(), 8);
+    assert!(quiet[0].iter().all(|v| v.is_finite()));
+    assert_ne!(quiet, vec![vec![0.0; 8]]);
+    assert_eq!(
+        quiet,
+        log_mel_cohere(&silence, &window, &filters, 0.97, 1e-5)
+    );
+}

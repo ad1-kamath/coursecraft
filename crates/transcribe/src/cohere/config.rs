@@ -2,7 +2,7 @@
 //! `config.json` (both the Nano 450M and the Full 2B sizes, measured in
 //! the t0 spike: `docs/testing/m101-t0-transcription-findings.md`).
 //!
-//! The published files nest the sizes under `audio_config` / `text_config`;
+//! The published files nest the sizes under `encoder_config` / `decoder_config`;
 //! this parser also accepts flat and prefixed spellings, fills every
 //! missing field with the verified default, and validates every dimension
 //! before any tensor is allocated. A hostile or damaged config produces a
@@ -50,7 +50,7 @@ pub struct CohereTranscribeConfig {
     pub conv_kernel_size: usize,
     /// Rotary embedding base (`rope_theta`, 10000 in both).
     pub rope_theta: f64,
-    /// RMSNorm epsilon (`2^-32` in both published models).
+    /// RMSNorm epsilon (2.44140625e-10 in both published models).
     pub rms_norm_eps: f64,
     /// Residual scale applied to each encoder feed-forward block (0.5).
     pub feed_forward_residual_scale: f64,
@@ -245,10 +245,10 @@ impl CohereTranscribeConfig {
         {
             return Err(model_err("conv_kernel_size must be odd and in 3..=31"));
         }
-        if !self.rope_theta.is_finite() || self.rope_theta <= 0.0 || self.rope_theta > 1.0e7 {
+        if !self.rope_theta.is_finite() || !(1.0..=1.0e7).contains(&self.rope_theta) {
             return Err(model_err("rope_theta is out of range"));
         }
-        if !self.rms_norm_eps.is_finite() || self.rms_norm_eps < 0.0 || self.rms_norm_eps >= 0.1 {
+        if !self.rms_norm_eps.is_finite() || !(1e-12..0.1).contains(&self.rms_norm_eps) {
             return Err(model_err("rms_norm_eps is out of range"));
         }
         if !self.feed_forward_residual_scale.is_finite()
@@ -273,7 +273,10 @@ impl CohereTranscribeConfig {
                 "decoder_attention_heads does not divide the hidden size",
             ));
         }
-        if self.decoder_head_dim() == 0 || !self.decoder_head_dim().is_multiple_of(2) {
+        if self.decoder_head_dim() == 0
+            || self.decoder_head_dim() > 512
+            || !self.decoder_head_dim().is_multiple_of(2)
+        {
             return Err(model_err("the decoder head dimension is out of range"));
         }
         if self.decoder_key_value_heads == 0
@@ -336,23 +339,27 @@ impl CohereTranscribeConfig {
             }
             Ok(())
         };
-        let hop = self.hop_length.max(1);
-        let mel_frames = if samples == 0 {
-            1
-        } else {
-            samples.div_ceil(hop).max(1)
-        };
-        let mut frames = mel_frames;
-        for _ in 0..3 {
-            frames = frames.div_ceil(2);
-        }
+        check(&[samples], 35 * 16_000)?;
+        let mut frames = (samples / self.hop_length.max(1)).max(1);
         let mut freq = self.n_mels;
+        check(&[frames, self.n_fft], 8_000_000)?;
+        check(&[frames, freq], 8_000_000)?;
+        let mut channels = 1;
         for _ in 0..3 {
+            // Bound both the stage output and the unfolded 3x3 convolution
+            // input. Later pointwise convolutions have the output's size.
             freq = freq.div_ceil(2);
+            frames = frames.div_ceil(2);
+            check(&[frames, channels, freq, 9], 96_000_000)?;
+            check(&[frames, self.subsampling_channels, freq], 64_000_000)?;
+            channels = self.subsampling_channels;
         }
-        check(&[frames, self.subsampling_channels, freq], 64_000_000)?;
         check(&[frames, frames, self.encoder_attention_heads], 120_000_000)?;
         check(&[frames, self.encoder_hidden_size], 32_000_000)?;
+        check(
+            &[frames, self.encoder_hidden_size, self.conv_kernel_size],
+            64_000_000,
+        )?;
         check(&[frames, self.encoder_intermediate_size], 64_000_000)?;
         check(&[frames, self.decoder_hidden_size], 32_000_000)
     }
@@ -365,21 +372,51 @@ impl CohereTranscribeConfig {
     pub fn parse(text: &str) -> Result<Self, TranscribeError> {
         let root: Value = serde_json::from_str(text)
             .map_err(|e| model_err(&format!("config.json is not valid JSON ({e})")))?;
-        let Some(root_obj) = root.as_object() else {
+        if !root.is_object() {
             return Err(model_err("config.json must be a JSON object"));
-        };
-        let _ = root_obj;
+        }
         let audio = section(
             &root,
-            &["audio_config", "encoder_config", "audio_encoder_config"],
+            &["encoder_config", "audio_config", "audio_encoder_config"],
         )?;
         let text_sec = section(
             &root,
-            &["text_config", "decoder_config", "text_model_config"],
+            &["decoder_config", "text_config", "text_model_config"],
         )?;
+        let alignment = section(&root, &["alignment_head_config"])?;
+        let alignment_only: Vec<&Value> = alignment.into_iter().collect();
+        let alignment_secs: Vec<&Value> = [alignment, Some(&root)].into_iter().flatten().collect();
         let audio_secs: Vec<&Value> = [audio, Some(&root)].into_iter().flatten().collect();
         let text_secs: Vec<&Value> = [text_sec, Some(&root)].into_iter().flatten().collect();
         let root_secs: Vec<&Value> = vec![&root];
+        let token_secs: Vec<&Value> = [Some(&root), text_sec].into_iter().flatten().collect();
+        require_choice(&root_secs, "tie_word_embeddings", &Value::from(true))?;
+        require_choice(&root_secs, "is_encoder_decoder", &Value::from(true))?;
+        for (key, required) in [
+            ("hidden_act", Value::from("silu")),
+            ("subsampling_act", Value::from("silu")),
+            ("subsampling_conv_kernel_size", Value::from(3)),
+            ("subsampling_conv_stride", Value::from(2)),
+            ("attention_bias", Value::from(false)),
+            ("attention_output_bias", Value::from(true)),
+            ("mlp_bias", Value::from(true)),
+            ("convolution_bias", Value::from(true)),
+            ("qk_norm", Value::from(true)),
+        ] {
+            require_choice(&audio_secs, key, &required)?;
+        }
+        let decoder_only: Vec<&Value> = text_sec.into_iter().collect();
+        for (key, required) in [
+            ("hidden_act", Value::from("silu")),
+            ("attention_bias", Value::from(false)),
+            ("mlp_bias", Value::from(false)),
+            ("qk_norm", Value::from(true)),
+        ] {
+            require_choice(&decoder_only, key, &required)?;
+        }
+        let rope = section(audio.unwrap_or(&root), &["rope_parameters"])?;
+        let rope_secs: Vec<&Value> = [rope, audio, Some(&root)].into_iter().flatten().collect();
+        require_choice(&rope_secs, "rope_type", &Value::from("default"))?;
 
         let encoder_hidden_size = get_usize(&audio_secs, ENC_HIDDEN, 768)?;
         let encoder_layers = get_usize(&audio_secs, ENC_LAYERS, 24)?;
@@ -414,7 +451,7 @@ impl CohereTranscribeConfig {
             subsampling_factor: get_usize(&audio_secs, SUB_FACTOR, 8)?,
             subsampling_channels: get_usize(&audio_secs, SUB_CHANNELS, 256)?,
             conv_kernel_size: get_usize(&audio_secs, CONV_KERNEL, 9)?,
-            rope_theta: get_f64(&audio_secs, ROPE, 10_000.0)?,
+            rope_theta: get_f64(&rope_secs, ROPE, 10_000.0)?,
             rms_norm_eps: get_f64(&audio_secs, RMS_EPS, 2.441_406_25e-10)?,
             feed_forward_residual_scale: get_f64(&audio_secs, FF_SCALE, 0.5)?,
             decoder_hidden_size,
@@ -425,14 +462,47 @@ impl CohereTranscribeConfig {
             vocab_size: get_usize(&text_secs, VOCAB, 16_384)?,
             max_position_embeddings: get_usize(&text_secs, MAX_POS, 4096)?,
             decoder_start_token_id: get_usize(&root_secs, DEC_START, 13_764)?,
-            bos_token_id: get_usize(&root_secs, BOS, 4)?,
-            eos_token_id: get_usize(&root_secs, EOS, 3)?,
-            pad_token_id: get_usize(&root_secs, PAD, 2)?,
-            word_timestamp_layer: get_usize(&root_secs, TS_LAYER, timestamp_default)?,
-            word_boundary_layer: get_usize(&root_secs, BOUNDARY_LAYER, boundary_default)?,
-            alignment_vocab_size: get_usize(&root_secs, ALIGN_VOCAB, 14_965)?,
+            bos_token_id: get_usize(&token_secs, BOS, 4)?,
+            eos_token_id: get_usize(&token_secs, EOS, 3)?,
+            pad_token_id: get_usize(&token_secs, PAD, 2)?,
+            word_timestamp_layer: get_usize(&alignment_secs, TS_LAYER, timestamp_default)?,
+            word_boundary_layer: get_usize(&alignment_secs, BOUNDARY_LAYER, boundary_default)?,
+            alignment_vocab_size: get_usize(
+                &alignment_only,
+                VOCAB,
+                get_usize(&root_secs, ALIGN_VOCAB, 14_965)?,
+            )?,
         };
         cfg.validate()?;
+        require_choice(
+            &decoder_only,
+            "head_dim",
+            &Value::from(cfg.decoder_head_dim()),
+        )?;
+        require_choice(
+            &decoder_only,
+            "encoder_hidden_size",
+            &Value::from(cfg.encoder_hidden_size),
+        )?;
+        require_choice(&root_secs, "vocab_size", &Value::from(cfg.vocab_size))?;
+        for (key, id) in [
+            ("bos_token_id", cfg.bos_token_id),
+            ("eos_token_id", cfg.eos_token_id),
+            ("pad_token_id", cfg.pad_token_id),
+        ] {
+            require_choice(&decoder_only, key, &Value::from(id))?;
+        }
+        let decoder_rope = section(text_sec.unwrap_or(&root), &["rope_parameters"])?;
+        let decoder_rope_secs: Vec<&Value> =
+            [decoder_rope, text_sec].into_iter().flatten().collect();
+        require_choice(&decoder_rope_secs, "rope_type", &Value::from("default"))?;
+        if get_f64(&decoder_rope_secs, ROPE, cfg.rope_theta)? != cfg.rope_theta
+            || get_f64(&decoder_only, RMS_EPS, cfg.rms_norm_eps)? != cfg.rms_norm_eps
+        {
+            return Err(model_err(
+                "Encoder and decoder normalization or rotary parameters differ",
+            ));
+        }
         Ok(cfg)
     }
 }
@@ -489,6 +559,7 @@ const RATE: &[&str] = &["sample_rate", "sampling_rate"];
 const PRE_EMPHASIS: &[&str] = &["pre_emphasis", "preemphasis"];
 const SUB_FACTOR: &[&str] = &["subsampling_factor", "subsample_factor"];
 const SUB_CHANNELS: &[&str] = &[
+    "subsampling_conv_channels",
     "subsampling_channels",
     "subsample_channels",
     "pre_encode_channels",
@@ -506,6 +577,18 @@ const PAD: &[&str] = &["pad_token_id"];
 const TS_LAYER: &[&str] = &["word_timestamp_layer"];
 const BOUNDARY_LAYER: &[&str] = &["word_boundary_layer"];
 const ALIGN_VOCAB: &[&str] = &["alignment_vocab_size"];
+
+fn require_choice(sections: &[&Value], key: &str, required: &Value) -> Result<(), TranscribeError> {
+    for section in sections {
+        if let Some(value) = section.get(key) {
+            if value != required {
+                return Err(model_err(&format!("unsupported {key}: {value}")));
+            }
+            break;
+        }
+    }
+    Ok(())
+}
 
 /// The nested section named by one of `keys`, when present (it must be an
 /// object; anything else is a damaged config).
@@ -554,4 +637,165 @@ fn get_f64(sections: &[&Value], keys: &[&str], default: f64) -> Result<f64, Tran
         }
     }
     Ok(default)
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5a_published_nested_config_and_workspace_limits() {
+    for (expected, width, depth, intermediate, dec_depth, boundary) in [
+        (nano_config(), 768, 24, 2304, 4, 18),
+        (full_config(), 1280, 48, 3840, 8, 24),
+    ] {
+        // The pinned schemas differ only in encoder width/depth, decoder
+        // depth and the selected boundary layer.
+        let published = serde_json::json!({
+            "model_type": "cohere_asr_v2",
+            "encoder_config": {
+                "hidden_size": width,
+                "num_hidden_layers": depth,
+                "num_attention_heads": 8,
+                "intermediate_size": intermediate,
+                "hidden_act": "silu",
+                "attention_bias": false,
+                "mlp_bias": true,
+                "rms_norm_eps": 2.44140625e-10,
+                "rope_parameters": {"rope_type": "default", "rope_theta": 10000.0},
+                "convolution_bias": true,
+                "conv_kernel_size": 9,
+                "subsampling_factor": 8,
+                "subsampling_conv_channels": 256,
+                "subsampling_conv_kernel_size": 3,
+                "subsampling_conv_stride": 2,
+                "num_mel_bins": 128,
+                "attention_output_bias": true,
+                "feed_forward_residual_scale": 0.5,
+                "qk_norm": true,
+                "subsampling_act": "silu"
+            },
+            "decoder_config": {
+                "vocab_size": 16384,
+                "hidden_size": 1024,
+                "num_hidden_layers": dec_depth,
+                "num_attention_heads": 8,
+                "num_key_value_heads": 4,
+                "head_dim": 128,
+                "intermediate_size": 3072,
+                "hidden_act": "silu",
+                "rms_norm_eps": 2.44140625e-10,
+                "rope_parameters": {"rope_type": "default", "rope_theta": 10000.0},
+                "attention_bias": false,
+                "mlp_bias": false,
+                "max_position_embeddings": 4096,
+                "encoder_hidden_size": width,
+                "bos_token_id": 4,
+                "eos_token_id": 3,
+                "pad_token_id": 2
+            },
+            "vocab_size": 16384,
+            "tie_word_embeddings": true,
+            "is_encoder_decoder": true,
+            "bos_token_id": 4,
+            "eos_token_id": 3,
+            "pad_token_id": 2,
+            "decoder_start_token_id": 13764,
+            "alignment_head_config": {
+                "word_timestamp_layer": 8,
+                "vocab_size": 14965,
+                "word_boundary_layer": boundary,
+                "hidden_size": 256,
+                "kernel_size": 5,
+                "word_boundary_dilations": [1, 2, 4, 8]
+            }
+        });
+        let parsed = CohereTranscribeConfig::parse(&published.to_string()).unwrap();
+        assert_eq!(parsed, expected);
+        assert!(parsed.check_window(560_000).is_ok());
+        assert!(matches!(
+            parsed.check_window(560_001),
+            Err(TranscribeError::Run(_))
+        ));
+        let mut wide = parsed.clone();
+        wide.n_mels = 256;
+        wide.subsampling_channels = 1024;
+        wide.validate().unwrap();
+        assert!(matches!(
+            wide.check_window(560_000),
+            Err(TranscribeError::Run(_))
+        ));
+        assert!(matches!(
+            wide.check_window(2_432_000),
+            Err(TranscribeError::Run(_))
+        ));
+        for (path, bad) in [
+            ("/encoder_config/subsampling_conv_channels", Value::from(0)),
+            (
+                "/encoder_config/subsampling_conv_channels",
+                Value::from(1_000_000),
+            ),
+            (
+                "/encoder_config/subsampling_conv_kernel_size",
+                Value::from(4),
+            ),
+            ("/encoder_config/subsampling_conv_stride", Value::from(0)),
+            (
+                "/encoder_config/rope_parameters/rope_theta",
+                Value::from(-1),
+            ),
+            (
+                "/encoder_config/rope_parameters/rope_theta",
+                Value::from(1e-200),
+            ),
+            (
+                "/decoder_config/rope_parameters/rope_theta",
+                Value::from(-1),
+            ),
+            ("/encoder_config/rms_norm_eps", Value::from(0)),
+            ("/encoder_config/rms_norm_eps", Value::from(1e-200)),
+            ("/encoder_config/hidden_act", Value::from("relu")),
+            ("/encoder_config/qk_norm", Value::from(false)),
+            ("/encoder_config/attention_bias", Value::from(true)),
+            ("/encoder_config/attention_output_bias", Value::from(false)),
+            ("/encoder_config/mlp_bias", Value::from(false)),
+            ("/encoder_config/convolution_bias", Value::from(false)),
+            ("/encoder_config/subsampling_act", Value::from("relu")),
+            ("/decoder_config/head_dim", Value::from(64)),
+            ("/decoder_config/encoder_hidden_size", Value::from(0)),
+            ("/decoder_config/mlp_bias", Value::from(true)),
+            ("/decoder_config/bos_token_id", Value::from(1_000_000)),
+            ("/vocab_size", Value::from(0)),
+            ("/tie_word_embeddings", Value::from(false)),
+            ("/alignment_head_config/vocab_size", Value::from(0)),
+            (
+                "/alignment_head_config/word_timestamp_layer",
+                Value::from(100),
+            ),
+            (
+                "/alignment_head_config/word_boundary_layer",
+                Value::from(100),
+            ),
+        ] {
+            let mut hostile = published.clone();
+            *hostile.pointer_mut(path).unwrap() = bad;
+            assert!(
+                matches!(
+                    CohereTranscribeConfig::parse(&hostile.to_string()),
+                    Err(TranscribeError::Model(_))
+                ),
+                "{path}"
+            );
+        }
+        let mut changed = published;
+        changed["encoder_config"]["subsampling_conv_channels"] = Value::from(128);
+        changed["alignment_head_config"]["vocab_size"] = Value::from(9000);
+        changed["alignment_head_config"]["word_timestamp_layer"] = Value::from(5);
+        changed["alignment_head_config"]["word_boundary_layer"] = Value::from(10);
+        changed["encoder_config"]["rope_parameters"]["rope_theta"] = Value::from(5000.0);
+        changed["decoder_config"]["rope_parameters"]["rope_theta"] = Value::from(5000.0);
+        let parsed = CohereTranscribeConfig::parse(&changed.to_string()).unwrap();
+        assert_eq!(parsed.subsampling_channels, 128);
+        assert_eq!(parsed.alignment_vocab_size, 9000);
+        assert_eq!(parsed.word_timestamp_layer, 5);
+        assert_eq!(parsed.word_boundary_layer, 10);
+        assert_eq!(parsed.rope_theta, 5000.0);
+    }
 }
