@@ -312,18 +312,16 @@ impl Kokoro {
         let pause = vec![0.0_f32; SAMPLE_RATE as usize * PAUSE_MS / 1000];
         let mut audio: Vec<f32> = Vec::new();
         let mut words: Vec<WordTiming> = Vec::new();
-        let mut chunk_offset_ms: u64 = 0;
         for (index, chunk) in chunks.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Err(KokoroError::Cancelled);
             }
             if index > 0 {
                 audio.extend_from_slice(&pause);
-                chunk_offset_ms = chunk_offset_ms.saturating_add(PAUSE_MS as u64);
             }
+            let chunk_offset_ms =
+                (audio.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
             let (samples, pred_dur) = self.run_chunk_timed(&chunk.tokens, &pack, speed)?;
-            let chunk_dur_ms =
-                (samples.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
             words.extend(token_durations_to_word_timings(
                 &chunk.word_spans,
                 &pred_dur,
@@ -331,7 +329,6 @@ impl Kokoro {
                 SAMPLE_RATE,
                 chunk_offset_ms,
             ));
-            chunk_offset_ms = chunk_offset_ms.saturating_add(chunk_dur_ms);
             audio.extend_from_slice(&samples);
             if audio.len() > MAX_SAMPLES {
                 return Err(KokoroError::Text(
@@ -635,6 +632,22 @@ mod tests {
         );
     }
 
+    fn assert_monotonic(words: &[WordTiming]) {
+        for word in words {
+            assert!(word.start_ms <= word.end_ms);
+        }
+        for window in words.windows(2) {
+            assert!(window[0].end_ms <= window[1].start_ms);
+        }
+    }
+
+    fn assert_all_at(words: &[WordTiming], ms: u64) {
+        assert_eq!(words.len(), 2);
+        for word in words {
+            assert_eq!((word.start_ms, word.end_ms), (ms, ms));
+        }
+    }
+
     #[test]
     fn m101_t10_kokoro_duration_math_multi_word_chunks_and_pauses() {
         // Chunk 1: BOS=10, "Hello" tokens 0-1, space token 2, "world."
@@ -673,20 +686,27 @@ mod tests {
         let pred3 = vec![10_i64, 20, 10, 20, 10];
         let words3 = token_durations_to_word_timings(&spans3, &pred3, 1_680, SAMPLE_RATE, 0);
         assert_eq!(words3.len(), 3);
-        for window in words3.windows(2) {
-            assert!(window[0].start_ms <= window[0].end_ms);
-            assert!(window[0].end_ms <= window[1].end_ms);
-        }
+        assert_monotonic(&words3);
         assert_eq!(words3[1].start_ms, words3[1].end_ms);
 
         // Zero frames, negative frames, a zero sample rate and an
         // out-of-range span never panic or divide by zero.
         let hostile = vec![i64::MIN, -5, 0, i64::MAX];
-        let words4 = token_durations_to_word_timings(&spans, &hostile, 0, 0, 123);
-        assert_eq!(words4.len(), 2);
-        for word in &words4 {
-            assert_eq!((word.start_ms, word.end_ms), (123, 123));
-        }
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &hostile, 0, 0, 123),
+            123,
+        );
+        // Exercise the total_frames == 0 path with non-zero chunk duration.
+        let all_zero = vec![0_i64; 7];
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &all_zero, 2_400, SAMPLE_RATE, 90),
+            90,
+        );
+        let all_negative = vec![i64::MIN, -5, -1];
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &all_negative, 2_400, SAMPLE_RATE, 77),
+            77,
+        );
         let odd = vec![("far".to_string(), 10_000_usize, 20_000_usize)];
         let words5 = token_durations_to_word_timings(&odd, &pred, 2_400, SAMPLE_RATE, 50);
         assert_eq!(words5.len(), 1);
@@ -715,10 +735,7 @@ mod tests {
             last_end.abs_diff(wav_ms) <= 250,
             "final word ends at {last_end} ms, WAV is {wav_ms} ms"
         );
-        for window in out.words.windows(2) {
-            assert!(window[0].start_ms <= window[0].end_ms);
-            assert!(window[0].end_ms <= window[1].end_ms);
-        }
+        assert_monotonic(&out.words);
     }
 
     #[test]
