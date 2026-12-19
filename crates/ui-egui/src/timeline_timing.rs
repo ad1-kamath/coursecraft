@@ -174,6 +174,39 @@ pub fn plan_align(
     finish(items, new, owner_ms, extend)
 }
 
+/// End every item at `end_ms`, keeping its start. `None` when there is nothing to end or
+/// the end would leave an item shorter than [`MIN_BAR_MS`]. With `extend`, the slide or
+/// layer grows to hold the end.
+#[must_use]
+pub fn plan_end_at(
+    items: &[(String, Timing)],
+    owner_ms: u32,
+    end_ms: u32,
+    extend: bool,
+) -> Option<TimingPlan> {
+    if items.is_empty() {
+        return None;
+    }
+    let end = cap(end_ms);
+    if items
+        .iter()
+        .any(|(_, timing)| timing.start_ms.saturating_add(MIN_BAR_MS) > end)
+    {
+        return None;
+    }
+    let owner_ms = owner_ms.max(MIN_BAR_MS);
+    let limit = if extend {
+        MAX_TIMELINE_DURATION_MS
+    } else {
+        owner_ms
+    };
+    let new = items
+        .iter()
+        .map(|(_, old)| settle(old.start_ms, Some(end), limit))
+        .collect();
+    Some(finish(items, new, owner_ms, extend))
+}
+
 /// One object's contribution to Fit to Longest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FitItem {
@@ -319,6 +352,12 @@ pub fn has_timeline_selection(editor: &Editor) -> bool {
     selected_items(editor).is_some_and(|(_, _, _, items)| !items.is_empty())
 }
 
+/// The selected objects on this timeline, as `(object id, timing)`.
+#[must_use]
+pub(crate) fn selected_timings(editor: &Editor) -> Vec<(String, Timing)> {
+    selected_items(editor).map_or_else(Vec::new, |(_, _, _, items)| items)
+}
+
 /// Set the selected objects' mode (Show Until End, Show Always, Reset Timing).
 pub fn set_mode(editor: &mut Editor, mode: EndMode) {
     let Some((slide, layer, owner, items)) = selected_items(editor) else {
@@ -338,6 +377,18 @@ pub fn align_selection(editor: &mut Editor, to_ms: u32) {
         return;
     };
     let plan = plan_align(&items, owner, to_ms, false);
+    run_plan(editor, &slide, layer.as_deref(), &plan);
+}
+
+/// End the selected objects at `end_ms`, growing the slide or layer first when the end
+/// passes its duration. One undo step; a no-op when the end is too early for any of them.
+pub fn end_selection_at(editor: &mut Editor, end_ms: u32) {
+    let Some((slide, layer, owner, items)) = selected_items(editor) else {
+        return;
+    };
+    let Some(plan) = plan_end_at(&items, owner, end_ms, true) else {
+        return;
+    };
     run_plan(editor, &slide, layer.as_deref(), &plan);
 }
 

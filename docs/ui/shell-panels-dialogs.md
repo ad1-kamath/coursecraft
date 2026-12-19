@@ -78,7 +78,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Horizontal scrollbar under the track | ✅ |
 | Expand ▸ for paragraph build steps | ✅ (collapsed objects show start ticks; expanded rows have draggable, keyboard-adjustable starts and a cue alignment menu) |
 | Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
-| Timed word strip under transcribed audio/video clips | ✅ (`timeline_transcript.rs`: a **Transcript** row directly below each clip with a transcript sidecar; three zoom levels — single words at ≥80 px/s, whole sentences at 25–80 px/s, and the first 2–3 words of each sentence below 25 px/s; clicking a word seeks the playhead there without changing the selection; dragging an object start/end, a bullet start, or a slide/layer or video cue within snap distance lands exactly on a word start, and holding Shift disables word snapping) |
+| Timed word strip under transcribed audio/video clips | ✅ (`timeline_transcript.rs`: a **Transcript** row directly below each clip with a transcript sidecar; three zoom levels — single words at ≥80 px/s, whole sentences at 25–80 px/s, and the first 2–3 words of each sentence below 25 px/s; clicking a word seeks the playhead there without changing the selection; dragging an object start/end, a bullet start, or a slide/layer or video cue within snap distance lands exactly on a word start, and holding Shift disables word snapping; right-clicking a word — or `Shift+F10` on a focused word — opens the word menu below without changing the selection or the focused bullet) |
 | Header: Play/Pause and duration | ✅ |
 | Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
@@ -154,6 +154,10 @@ Accessibility… ✅.
 |---|---|
 | Align bullets to cues | On an object with a by-paragraph entrance and cues at or after its timeline start. Assigns those cues to paragraphs in time order. |
 | Set to playhead, Align to cue ▸, Reset to even spacing | On an expanded paragraph row. Reset restores even spacing for the whole object. |
+| Start "<object>" here / Start selected objects here | Right-click (or `Shift+F10`) a word on the Transcript row with one (named in the entry) or more objects selected. Starts the selection at the word's start in one undo step; disabled with "Select an object first" when nothing is selected or a custom state is being edited. |
+| End here | Same menu. Ends the selection at the word's end in one undo step, growing the slide or layer first when needed; disabled with "Word ends before the selected object starts" when the word would make a bar shorter than the minimum. |
+| Start this bullet here | Same menu, when a by-paragraph bullet row is focused. Starts that bullet at the word in one undo step; disabled with "Focus a bullet row first" or "Word is before the object starts". |
+| Add cue here | Same menu. Adds a cue point at the word's start on the slide (or layer being edited) in one undo step. |
 
 ### Scenes panel / Course Map
 

@@ -245,8 +245,23 @@ fn render_word_chip(
     let a11y_label = format!("{label} ({time_text})");
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.clone()));
+    // Right-click (and Shift+F10) times the current selection to this word; it must
+    // never select this clip or clear the focused bullet, so the menu is attached
+    // here and nowhere else on the strip row.
+    let item = WordStripItem {
+        label: label.to_owned(),
+        full_text: full_text.to_owned(),
+        start_ms,
+        end_ms,
+        word_index,
+    };
+    response.context_menu(|ui| crate::timeline_menu::show_word_menu(editor, ui, &item));
+    crate::timeline_menu::keyboard_menu(ctx.ui, &response, false, |ui| {
+        crate::timeline_menu::show_word_menu(editor, ui, &item)
+    });
     let hovered = response.hovered();
     let clicked = response.clicked();
+    let chip_id = response.id;
     response.on_hover_text(format!("{full_text} ({time_text})"));
 
     let at_playhead =
@@ -280,7 +295,11 @@ fn render_word_chip(
         ctx.bar_painter.galley(pos, galley, ctx.palette.text);
     }
     if clicked {
-        // Seek without touching the selection.
+        // Seek without touching the selection. Taking keyboard focus here is what
+        // lets Shift+F10 open this chip's menu afterwards.
+        ctx.ui
+            .ctx()
+            .memory_mut(|memory| memory.request_focus(chip_id));
         let target_ms = start_ms.min(ctx.duration_ms);
         editor.ui.timeline.playhead_ms = target_ms;
         let now_mono = editor.timeline_mono_ms;

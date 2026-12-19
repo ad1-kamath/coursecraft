@@ -296,16 +296,112 @@ pub fn show_track_menu(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
-/// `slide.add_cue` at the playhead on the timeline's owner.
-pub fn add_cue_at_playhead(editor: &mut Editor) {
+/// `slide.add_cue` at `at_ms` on the timeline's owner.
+pub(crate) fn add_cue_at(editor: &mut Editor, at_ms: u32) {
     let mut params = json!({
         "slide": editor.selection.slide,
-        "at_ms": editor.ui.timeline.playhead_ms,
+        "at_ms": at_ms,
     });
     if let Some(layer) = &editor.selection.layer {
         params["layer"] = json!(layer);
     }
     editor.run("slide.add_cue", params);
+}
+
+/// `slide.add_cue` at the playhead on the timeline's owner.
+pub fn add_cue_at_playhead(editor: &mut Editor) {
+    let at_ms = editor.ui.timeline.playhead_ms;
+    add_cue_at(editor, at_ms);
+}
+
+/// The menu of one word-strip chip: time the current selection (or the focused bullet)
+/// to this word, or add a cue point here. Each entry is one undo step, and opening the
+/// menu never changes the selection.
+pub(crate) fn show_word_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    item: &crate::timeline_transcript::WordStripItem,
+) {
+    let selected = timing::has_timeline_selection(editor) && !editor.is_editing_custom_state();
+    let timings = timing::selected_timings(editor);
+    let start_reason = tl!("Select an object first");
+    let start_label = if timings.len() == 1 {
+        let id = &timings[0].0;
+        let display_name = editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .map_or_else(
+                || id.clone(),
+                |slide| crate::triggers::object_name(slide, id),
+            );
+        craft_i18n::fmt(tl!("Start \"{name}\" here"), &[("name", &display_name)])
+    } else {
+        tl!("Start selected objects here").to_owned()
+    };
+    if ui
+        .add_enabled(selected, egui::Button::new(start_label))
+        .on_disabled_hover_text(start_reason)
+        .clicked()
+    {
+        timing::align_selection(editor, item.start_ms);
+        ui.close();
+    }
+    let end_fits = !timings.is_empty()
+        && timings
+            .iter()
+            .all(|(_, t)| t.start_ms.saturating_add(timing::MIN_BAR_MS) <= item.end_ms);
+    let end_enabled = selected && end_fits;
+    let end_reason = if selected {
+        tl!("Word ends before the selected object starts")
+    } else {
+        start_reason
+    };
+    if ui
+        .add_enabled(end_enabled, egui::Button::new(tl!("End here")))
+        .on_disabled_hover_text(end_reason)
+        .clicked()
+    {
+        timing::end_selection_at(editor, item.end_ms);
+        ui.close();
+    }
+    let focused = editor.ui.timeline.focused_bullet.clone();
+    let bullet_object = focused.and_then(|(id, part)| {
+        editor
+            .ui
+            .timeline
+            .cached_objects
+            .iter()
+            .find(|object| object.id == id && object.bullet_starts_ms.get(part).is_some())
+            .map(|object| (object.clone(), part))
+    });
+    let bullet_enabled = bullet_object.as_ref().is_some_and(|(object, _)| {
+        object.by_paragraph_entrance && item.start_ms >= object.timing.start_ms
+    });
+    let bullet_reason = match &bullet_object {
+        Some((object, _)) if object.by_paragraph_entrance => {
+            tl!("Word is before the object starts")
+        }
+        _ => tl!("Focus a bullet row first"),
+    };
+    if ui
+        .add_enabled(
+            bullet_enabled,
+            egui::Button::new(tl!("Start this bullet here")),
+        )
+        .on_disabled_hover_text(bullet_reason)
+        .clicked()
+    {
+        if let Some((object, part)) = &bullet_object {
+            let offset = item.start_ms.saturating_sub(object.timing.start_ms);
+            bullets::set_bullet(editor, object, *part, offset);
+        }
+        ui.close();
+    }
+    if ui.button(tl!("Add cue here")).clicked() {
+        add_cue_at(editor, item.start_ms);
+        ui.close();
+    }
 }
 
 /// Open the confirmation for Remove All Cue Points.
