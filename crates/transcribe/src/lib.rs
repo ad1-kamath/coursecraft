@@ -25,6 +25,7 @@ pub mod download;
 pub mod mel;
 pub mod registry;
 pub mod safetensors_safe;
+pub mod whisper;
 
 #[cfg(test)]
 mod tests;
@@ -291,20 +292,29 @@ pub fn transcribe_audio_bytes(
     transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
 }
 
-/// Loads a transcriber model from its install folder. Model implementations
-/// plug in here in later steps; until then this reports unsupported.
+/// Loads a transcriber model from its install folder.
 ///
 /// # Errors
-/// Always [`TranscribeError::Unsupported`] for now.
+/// [`TranscribeError::Model`] when the model files are missing or damaged;
+/// [`TranscribeError::Unsupported`] for model families not yet implemented.
 pub fn load_transcriber(
     id: ModelId,
-    _model_dir: &Path,
-    _use_metal: bool,
+    model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Box<dyn Transcriber>, TranscribeError> {
-    Err(TranscribeError::Unsupported(format!(
-        "The {} model is not supported in this build yet.",
-        id.as_str()
-    )))
+    match id {
+        ModelId::WhisperTinyEn
+        | ModelId::WhisperBaseEn
+        | ModelId::WhisperSmallEn
+        | ModelId::WhisperMediumEn
+        | ModelId::WhisperLargeV3Turbo => Ok(Box::new(whisper::WhisperTranscriber::load(
+            id, model_dir, use_metal,
+        )?)),
+        _ => Err(TranscribeError::Unsupported(format!(
+            "The {} model is not supported in this build yet.",
+            id.as_str()
+        ))),
+    }
 }
 
 /// Loads the wav2vec2 word-timing helper from its install folder. The

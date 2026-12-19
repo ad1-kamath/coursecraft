@@ -20,7 +20,12 @@ use crate::registry::{
     MODELS, ManifestFile, ModelFamily, ModelId, ModelSpec, combined_download_bytes, model_by_slug,
     model_spec,
 };
-use crate::{ForcedAligner, TranscribeError, TranscribeOptions, Transcriber, transcribe_samples};
+use crate::whisper::decode::{SpecialTokens, prompt_tokens, repetition_truncation};
+use crate::whisper::timestamps::{DecodedToken, extract_words};
+use crate::{
+    ForcedAligner, TranscribeError, TranscribeOptions, Transcriber, load_transcriber,
+    transcribe_samples,
+};
 
 fn word(text: &str, start_ms: u64, end_ms: u64) -> TranscriptWord {
     TranscriptWord {
@@ -625,5 +630,467 @@ fn m101_t1b_download_resume_checksum_oversize_and_atomic_install() {
         remove(&paths).expect("remove");
         assert!(!paths.install.exists() && !paths.staging.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+// ---------------------------------------------------------------- whisper (t2)
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn next_f32(&mut self, scale: f32) -> f32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let unit = ((self.0 >> 33) as u32) as f32 / u32::MAX as f32;
+        (unit * 2.0 - 1.0) * scale
+    }
+    fn vec(&mut self, n: usize, scale: f32) -> Vec<f32> {
+        (0..n).map(|_| self.next_f32(scale)).collect()
+    }
+}
+
+/// Synthetic Whisper vocab (64 ids): specials, a few word pieces, then
+/// timestamp tokens every 0.5 s from id 16.
+fn synthetic_vocab() -> Vec<(String, u32)> {
+    let mut vocab: Vec<(String, u32)> = [
+        "<|endoftext|>",
+        "<|startoftranscript|>",
+        "<|transcribe|>",
+        "<|en|>",
+        "<|nospeech|>",
+        "<|nocaptions|>",
+        "<|notimestamps|>",
+        "<|translate|>",
+        "<unk>",
+        "ĠHello",
+        "Ġworld",
+        "Ġbrave",
+        "Ġnew",
+        "Ġword",
+        "Ġthe",
+        "ing",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, s)| (s.to_string(), i as u32))
+    .collect();
+    for k in 0..48u64 {
+        let ms = k * 500;
+        vocab.push((
+            format!("<|{}.{:02}|>", ms / 1000, (ms % 1000) / 10),
+            16 + k as u32,
+        ));
+    }
+    vocab
+}
+
+fn write_synthetic_tokenizer(dir: &std::path::Path) {
+    let vocab: HashMap<String, u32> = synthetic_vocab().into_iter().collect();
+    let added: Vec<serde_json::Value> = vocab
+        .iter()
+        .filter(|(name, _)| {
+            name.starts_with("<|") && !name.chars().nth(2).is_some_and(|c| c.is_ascii_digit())
+        })
+        .map(|(name, id)| {
+            serde_json::json!({
+                "id": id,
+                "content": name,
+                "single_word": false,
+                "lstrip": false,
+                "rstrip": false,
+                "normalized": false,
+                "special": true,
+            })
+        })
+        .collect();
+    let tokenizer = serde_json::json!({
+        "version": "1.0",
+        "truncation": null,
+        "padding": null,
+        "added_tokens": added,
+        "normalizer": null,
+        "pre_tokenizer": {"type": "Whitespace"},
+        "post_processor": null,
+        "decoder": {"type": "BPEDecoder", "suffix": "Ġ"},
+        "model": {
+            "type": "WordLevel",
+            "unk_token": "<unk>",
+            "vocab": vocab,
+        },
+    });
+    std::fs::write(
+        dir.join("tokenizer.json"),
+        serde_json::to_string(&tokenizer).expect("tokenizer json"),
+    )
+    .expect("write tokenizer");
+}
+
+fn write_synthetic_whisper(
+    dir: &std::path::Path,
+    num_mel_bins: usize,
+    encoder_layers: usize,
+    decoder_layers: usize,
+) {
+    std::fs::create_dir_all(dir).expect("dir");
+    let d_model = 16usize;
+    let heads = 2usize;
+    let ffn = d_model * 4;
+    let vocab_size = 64usize;
+    let max_target = 64usize;
+    let config = serde_json::json!({
+        "num_mel_bins": num_mel_bins,
+        "d_model": d_model,
+        "encoder_layers": encoder_layers,
+        "encoder_attention_heads": heads,
+        "encoder_ffn_dim": ffn,
+        "decoder_layers": decoder_layers,
+        "decoder_attention_heads": heads,
+        "decoder_ffn_dim": ffn,
+        "vocab_size": vocab_size,
+        "max_source_positions": 1500,
+        "max_target_positions": max_target,
+        "suppress_tokens": [],
+    });
+    std::fs::write(
+        dir.join("config.json"),
+        serde_json::to_string(&config).expect("config json"),
+    )
+    .expect("write config");
+    write_synthetic_tokenizer(dir);
+
+    let mut rng = Lcg(0x1234_5678_9abc_def0);
+    let mut tensors: Vec<(String, Vec<usize>, Vec<u8>)> = Vec::new();
+    fn put_tensor(
+        tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
+        name: &str,
+        shape: Vec<usize>,
+        data: Vec<f32>,
+    ) {
+        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        tensors.push((name.to_owned(), shape, bytes));
+    }
+    let rand = |rng: &mut Lcg, shape: Vec<usize>| {
+        let n: usize = shape.iter().product();
+        let values = rng.vec(n, 0.05);
+        (shape, values)
+    };
+    let ln = |rng: &mut Lcg, tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, prefix: &str| {
+        let _ = rng;
+        for (suffix, values) in [
+            ("weight", vec![1.0f32; d_model]),
+            ("bias", vec![0.0; d_model]),
+        ] {
+            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+            tensors.push((format!("{prefix}.{suffix}"), vec![d_model], bytes));
+        }
+    };
+    let attn_block = |rng: &mut Lcg,
+                      tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
+                      prefix: &str,
+                      cross: bool| {
+        for part in ["q_proj", "v_proj", "out_proj"] {
+            let (shape, values) = rand(rng, vec![d_model, d_model]);
+            put_tensor(tensors, &format!("{prefix}.{part}.weight"), shape, values);
+            put_tensor(
+                tensors,
+                &format!("{prefix}.{part}.bias"),
+                vec![d_model],
+                rng.vec(d_model, 0.01),
+            );
+        }
+        let (shape, values) = rand(rng, vec![d_model, d_model]);
+        put_tensor(tensors, &format!("{prefix}.k_proj.weight"), shape, values);
+        if cross {
+            ln(rng, tensors, &format!("{prefix}_layer_norm"));
+        }
+    };
+
+    // Encoder.
+    let (s, v) = rand(&mut rng, vec![d_model, num_mel_bins, 3]);
+    put_tensor(&mut tensors, "model.encoder.conv1.weight", s, v);
+    put_tensor(
+        &mut tensors,
+        "model.encoder.conv1.bias",
+        vec![d_model],
+        rng.vec(d_model, 0.01),
+    );
+    let (s, v) = rand(&mut rng, vec![d_model, d_model, 3]);
+    put_tensor(&mut tensors, "model.encoder.conv2.weight", s, v);
+    put_tensor(
+        &mut tensors,
+        "model.encoder.conv2.bias",
+        vec![d_model],
+        rng.vec(d_model, 0.01),
+    );
+    for i in 0..encoder_layers {
+        let base = format!("model.encoder.layers.{i}");
+        attn_block(&mut rng, &mut tensors, &format!("{base}.self_attn"), false);
+        ln(
+            &mut rng,
+            &mut tensors,
+            &format!("{base}.self_attn_layer_norm"),
+        );
+        let (s, v) = rand(&mut rng, vec![ffn, d_model]);
+        put_tensor(&mut tensors, &format!("{base}.fc1.weight"), s, v);
+        put_tensor(
+            &mut tensors,
+            &format!("{base}.fc1.bias"),
+            vec![ffn],
+            rng.vec(ffn, 0.01),
+        );
+        let (s, v) = rand(&mut rng, vec![d_model, ffn]);
+        put_tensor(&mut tensors, &format!("{base}.fc2.weight"), s, v);
+        put_tensor(
+            &mut tensors,
+            &format!("{base}.fc2.bias"),
+            vec![d_model],
+            rng.vec(d_model, 0.01),
+        );
+        ln(&mut rng, &mut tensors, &format!("{base}.final_layer_norm"));
+    }
+    ln(&mut rng, &mut tensors, "model.encoder.layer_norm");
+
+    // Decoder.
+    let (s, v) = rand(&mut rng, vec![vocab_size, d_model]);
+    put_tensor(&mut tensors, "model.decoder.embed_tokens.weight", s, v);
+    let (s, v) = rand(&mut rng, vec![max_target, d_model]);
+    put_tensor(&mut tensors, "model.decoder.embed_positions.weight", s, v);
+    for i in 0..decoder_layers {
+        let base = format!("model.decoder.layers.{i}");
+        attn_block(&mut rng, &mut tensors, &format!("{base}.self_attn"), false);
+        ln(
+            &mut rng,
+            &mut tensors,
+            &format!("{base}.self_attn_layer_norm"),
+        );
+        attn_block(
+            &mut rng,
+            &mut tensors,
+            &format!("{base}.encoder_attn"),
+            true,
+        );
+        let (s, v) = rand(&mut rng, vec![ffn, d_model]);
+        put_tensor(&mut tensors, &format!("{base}.fc1.weight"), s, v);
+        put_tensor(
+            &mut tensors,
+            &format!("{base}.fc1.bias"),
+            vec![ffn],
+            rng.vec(ffn, 0.01),
+        );
+        let (s, v) = rand(&mut rng, vec![d_model, ffn]);
+        put_tensor(&mut tensors, &format!("{base}.fc2.weight"), s, v);
+        put_tensor(
+            &mut tensors,
+            &format!("{base}.fc2.bias"),
+            vec![d_model],
+            rng.vec(d_model, 0.01),
+        );
+        ln(&mut rng, &mut tensors, &format!("{base}.final_layer_norm"));
+    }
+    ln(&mut rng, &mut tensors, "model.decoder.layer_norm");
+
+    let views: Vec<(String, safetensors::tensor::TensorView<'_>)> = tensors
+        .iter()
+        .map(|(name, shape, bytes)| {
+            (
+                name.clone(),
+                safetensors::tensor::TensorView::new(safetensors::Dtype::F32, shape.clone(), bytes)
+                    .expect("tensor view"),
+            )
+        })
+        .collect();
+    let encoded = safetensors::serialize(views, None).expect("serialize safetensors");
+    std::fs::write(dir.join("model.safetensors"), encoded).expect("write weights");
+}
+
+fn whisper_temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cc-whisper-t2-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    dir
+}
+
+#[test]
+fn m101_t2_whisper_loads_and_runs_synthetic_80_and_128_mel_models() {
+    for (id, mels, enc, dec, label) in [
+        (ModelId::WhisperTinyEn, 80usize, 1usize, 1usize, "tiny80"),
+        (
+            ModelId::WhisperLargeV3Turbo,
+            128usize,
+            2usize,
+            1usize,
+            "turbo128",
+        ),
+        (ModelId::WhisperBaseEn, 80usize, 1usize, 1usize, "base80"),
+        (ModelId::WhisperSmallEn, 80usize, 1usize, 1usize, "small80"),
+        (
+            ModelId::WhisperMediumEn,
+            80usize,
+            1usize,
+            1usize,
+            "medium80",
+        ),
+    ] {
+        let dir = whisper_temp_dir(label);
+        write_synthetic_whisper(&dir, mels, enc, dec);
+        let transcriber = load_transcriber(id, &dir, false)
+            .unwrap_or_else(|e| panic!("{label} should load: {e}"));
+        assert_eq!(transcriber.model_id(), id);
+        let words = transcriber
+            .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+            .unwrap_or_else(|e| panic!("{label} should run: {e}"));
+        for w in &words {
+            assert!(w.start_ms <= w.end_ms, "{label} word {:?}", w.text);
+            assert!(w.end_ms <= 1000, "{label} word end {:?}", w.end_ms);
+            if let Some(c) = w.confidence {
+                assert!(
+                    c.is_finite() && (0.0..=1.0).contains(&c),
+                    "{label} conf {c}"
+                );
+            }
+        }
+        assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn m101_t2_whisper_timestamp_tokens_and_word_grouping() {
+    let mut stamps: HashMap<u32, u64> = HashMap::new();
+    stamps.insert(100, 0);
+    stamps.insert(101, 1000);
+    stamps.insert(102, 2000);
+    let tok = |id: u32, text: &str, prob: f32| DecodedToken {
+        id,
+        text: text.to_owned(),
+        prob,
+    };
+    let tokens = vec![
+        tok(100, "<|0.00|>", 0.9),
+        tok(1, "ĠHello", 0.8),
+        tok(2, "ing", 0.6),
+        tok(3, "Ġworld", 1.0),
+        tok(101, "<|1.00|>", 0.9),
+        tok(101, "<|1.00|>", 0.9),
+        tok(4, " again", 0.5),
+        tok(102, "<|2.00|>", 0.9),
+    ];
+    let words = extract_words(&tokens, &stamps, 2000, None);
+    let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["Helloing", "world", "again"], "{words:?}");
+    assert_eq!((words[0].start_ms, words[0].end_ms), (0, 615));
+    assert_eq!((words[1].start_ms, words[1].end_ms), (615, 1000));
+    assert_eq!((words[2].start_ms, words[2].end_ms), (1000, 2000));
+    assert!((words[0].confidence.expect("c0") - 0.7).abs() < 1e-6);
+    assert_eq!(words[1].confidence, Some(1.0));
+    assert_eq!(words[2].confidence, Some(0.5));
+    for w in &words {
+        assert!(w.start_ms <= w.end_ms);
+        assert!(w.end_ms <= 2000);
+        let c = w.confidence.expect("confidence");
+        assert!(c.is_finite() && (0.0..=1.0).contains(&c));
+    }
+    // Degenerate attention mass falls back to the same proportional times.
+    let zeros = vec![0.0f64; tokens.len()];
+    let with_attention = extract_words(&tokens, &stamps, 2000, Some(&zeros));
+    let times: Vec<(u64, u64)> = with_attention
+        .iter()
+        .map(|w| (w.start_ms, w.end_ms))
+        .collect();
+    assert_eq!(times, vec![(0, 615), (615, 1000), (1000, 2000)]);
+}
+
+#[test]
+fn m101_t2_whisper_repetition_guard_and_cancel() {
+    assert_eq!(repetition_truncation(&[9, 9, 9, 9]), Some(1));
+    assert_eq!(repetition_truncation(&[5, 1, 2, 1, 2, 1, 2, 1, 2]), Some(3));
+    assert_eq!(repetition_truncation(&[1, 2, 3, 4, 5, 6]), None);
+    assert_eq!(repetition_truncation(&[7, 7, 7]), None);
+
+    let specials = SpecialTokens {
+        sot: 1,
+        eot: 0,
+        transcribe: 2,
+        translate: Some(7),
+        no_timestamps: Some(6),
+        en: Some(3),
+        nospeech: Some(4),
+        nocaptions: Some(5),
+    };
+    assert_eq!(prompt_tokens(&specials, false), vec![1, 2]);
+    assert_eq!(prompt_tokens(&specials, true), vec![1, 3, 2]);
+
+    let dir = whisper_temp_dir("cancel");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let transcriber = load_transcriber(ModelId::WhisperTinyEn, &dir, false).expect("load");
+    let cancelled = transcriber.transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(true));
+    assert!(
+        matches!(cancelled, Err(TranscribeError::Cancelled)),
+        "{cancelled:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t2_whisper_damaged_files_return_model_error() {
+    // Empty directory: everything missing.
+    let dir = whisper_temp_dir("empty");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "empty dir");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Corrupt config.json.
+    let dir = whisper_temp_dir("badconfig");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    std::fs::write(dir.join("config.json"), "this is not json").expect("corrupt");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "bad config");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Invalid dimension: d_model = 0.
+    let dir = whisper_temp_dir("zerodmodel");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("cfg"))
+            .expect("cfg json");
+    cfg["d_model"] = serde_json::json!(0);
+    std::fs::write(dir.join("config.json"), cfg.to_string()).expect("cfg0");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "d_model 0");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Truncated weights.
+    let dir = whisper_temp_dir("truncated");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let weights = std::fs::read(dir.join("model.safetensors")).expect("weights");
+    std::fs::write(dir.join("model.safetensors"), &weights[..weights.len() / 2]).expect("truncate");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "truncated");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Missing tokenizer.json.
+    let dir = whisper_temp_dir("notokenizer");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    std::fs::remove_file(dir.join("tokenizer.json")).expect("remove tokenizer");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(matches!(&r, Err(TranscribeError::Model(_))), "no tokenizer");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "needs downloaded Whisper model in COURSECRAFT_WHISPER_DIR"]
+fn m101_t2_whisper_real_model_transcribes() {
+    let Ok(dir) = std::env::var("COURSECRAFT_WHISPER_DIR") else {
+        return;
+    };
+    let transcriber = load_transcriber(ModelId::WhisperTinyEn, std::path::Path::new(&dir), false)
+        .expect("real model loads");
+    let words = transcriber
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("real model runs");
+    for w in &words {
+        assert!(w.start_ms <= w.end_ms);
     }
 }
