@@ -2699,6 +2699,158 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
         vec![opts.dec_hidden, enc],
     );
 
+    // Decoder stack (t5b): tied embeddings, final norm, then per layer
+    // self-attention (grouped-query), cross-attention (full KV heads),
+    // the three residual norms and the bias-free SwiGLU feed-forward.
+    let dec = opts.dec_hidden;
+    let dec_head_dim = dec / opts.dec_heads;
+    let dec_kv_dim = opts.dec_kv_heads * dec_head_dim;
+    let dec_root = "transf_decoder._decoder";
+    rand_put(
+        &mut tensors,
+        &format!("{dec_root}.embedding.token_embedding.weight"),
+        vec![opts.vocab, dec],
+    );
+    put(
+        &mut tensors,
+        &format!("{dec_root}.final_norm.weight"),
+        vec![dec],
+        vec![1.0f32; dec],
+    );
+    for layer_idx in 0..opts.dec_layers {
+        let base = format!("{dec_root}.layers.{layer_idx}");
+        for norm in [
+            "self_attn_layer_norm",
+            "cross_attn_layer_norm",
+            "ffn_layer_norm",
+        ] {
+            put(
+                &mut tensors,
+                &format!("{base}.{norm}.weight"),
+                vec![dec],
+                vec![1.0f32; dec],
+            );
+        }
+        for (attn, kv_dim) in [("self_attn", dec_kv_dim), ("cross_attn", dec)] {
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{attn}.q_proj.weight"),
+                vec![dec, dec],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{attn}.k_proj.weight"),
+                vec![kv_dim, dec],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{attn}.v_proj.weight"),
+                vec![kv_dim, dec],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{attn}.o_proj.weight"),
+                vec![dec, dec],
+            );
+            put(
+                &mut tensors,
+                &format!("{base}.{attn}.q_norm.weight"),
+                vec![dec_head_dim],
+                vec![1.0f32; dec_head_dim],
+            );
+            put(
+                &mut tensors,
+                &format!("{base}.{attn}.k_norm.weight"),
+                vec![dec_head_dim],
+                vec![1.0f32; dec_head_dim],
+            );
+        }
+        rand_put(
+            &mut tensors,
+            &format!("{base}.ffn.gate_proj.weight"),
+            vec![opts.dec_inter, dec],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.ffn.up_proj.weight"),
+            vec![opts.dec_inter, dec],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.ffn.down_proj.weight"),
+            vec![dec, opts.dec_inter],
+        );
+    }
+
+    // Native alignment heads (t5b): CTC head at the configured timestamp
+    // layer plus the dilated-conv boundary head (hidden 256, kernel 5).
+    let ts_layer = (opts.enc_layers / 2).min(opts.enc_layers - 1);
+    rand_put(
+        &mut tensors,
+        &format!("aux_ctc.heads.{ts_layer}.net.1.weight"),
+        vec![14965, enc, 1],
+    );
+    rand_put(
+        &mut tensors,
+        &format!("aux_ctc.heads.{ts_layer}.net.1.bias"),
+        vec![14965],
+    );
+    let boundary = "aux_ctc.boundary_head";
+    rand_put(
+        &mut tensors,
+        &format!("{boundary}.enc_proj.weight"),
+        vec![256, enc],
+    );
+    rand_put(
+        &mut tensors,
+        &format!("{boundary}.enc_proj.bias"),
+        vec![256],
+    );
+    rand_put(
+        &mut tensors,
+        &format!("{boundary}.mel_proj.weight"),
+        vec![256, opts.n_mels, 5],
+    );
+    rand_put(
+        &mut tensors,
+        &format!("{boundary}.mel_proj.bias"),
+        vec![256],
+    );
+    rand_put(&mut tensors, &format!("{boundary}.sub"), vec![8, 256]);
+    for block_idx in 0..4 {
+        let block = format!("{boundary}.blocks.{block_idx}");
+        rand_put(
+            &mut tensors,
+            &format!("{block}.conv.weight"),
+            vec![256, 256, 5],
+        );
+        rand_put(&mut tensors, &format!("{block}.conv.bias"), vec![256]);
+        put(
+            &mut tensors,
+            &format!("{block}.norm.weight"),
+            vec![256],
+            vec![1.0f32; 256],
+        );
+        put(
+            &mut tensors,
+            &format!("{block}.norm.bias"),
+            vec![256],
+            vec![0.0f32; 256],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{block}.pw.weight"),
+            vec![256, 256, 1],
+        );
+        rand_put(&mut tensors, &format!("{block}.pw.bias"), vec![256]);
+    }
+    rand_put(
+        &mut tensors,
+        &format!("{boundary}.out.weight"),
+        vec![2, 256, 1],
+    );
+    rand_put(&mut tensors, &format!("{boundary}.out.bias"), vec![2]);
+
     if !opts.sharded {
         std::fs::write(
             dir.join("model.safetensors"),
@@ -3276,4 +3428,246 @@ fn m101_t5a_cohere_encoder_cancel_and_hostile_config() {
         "damaged config: {damaged:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- cohere (t5b)
+
+/// Minimal Cohere tokenizer covering every synthetic vocab id (256): the
+/// prompt/special tokens at low ids and one word piece per remaining id,
+/// so random-weight decoding still yields groupable word text.
+fn write_synthetic_cohere_tokenizer(dir: &std::path::Path) {
+    let mut vocab: HashMap<String, u32> = HashMap::new();
+    vocab.insert("<unused0>".to_owned(), 0);
+    vocab.insert("<unused1>".to_owned(), 1);
+    for (id, name) in [
+        (2u32, "<|pad|>"),
+        (3, "<|endoftext|>"),
+        (4, "<|bos|>"),
+        (5, "▁"),
+        (6, "<|startofcontext|>"),
+        (7, "<|startoftranscript|>"),
+        (8, "<|pnc|>"),
+        (9, "<|verbatim|>"),
+        (10, "<|en|>"),
+        (11, "<|clean|>"),
+        (12, "<unk>"),
+    ] {
+        vocab.insert(name.to_owned(), id);
+    }
+    for id in 13..256u32 {
+        vocab.insert(format!("▁w{id}"), id);
+    }
+    let added: Vec<serde_json::Value> = vocab
+        .iter()
+        .filter(|(name, _)| name.starts_with("<|"))
+        .map(|(name, id)| {
+            serde_json::json!({
+                "id": id,
+                "content": name,
+                "single_word": false,
+                "lstrip": false,
+                "rstrip": false,
+                "normalized": false,
+                "special": true,
+            })
+        })
+        .collect();
+    let tokenizer = serde_json::json!({
+        "version": "1.0",
+        "truncation": null,
+        "padding": null,
+        "added_tokens": added,
+        "normalizer": null,
+        "pre_tokenizer": {"type": "Whitespace"},
+        "post_processor": null,
+        "decoder": null,
+        "model": {
+            "type": "WordLevel",
+            "unk_token": "<unk>",
+            "vocab": vocab,
+        },
+    });
+    std::fs::write(
+        dir.join("tokenizer.json"),
+        serde_json::to_string(&tokenizer).expect("tokenizer json"),
+    )
+    .expect("write tokenizer");
+}
+
+/// Minimal alignment tokenizer: `<pad>` is blank id 0 and every synthetic
+/// word piece (`w13`..`w255`) is a single token.
+fn write_synthetic_cohere_alignment_tokenizer(dir: &std::path::Path) {
+    let mut vocab: HashMap<String, u32> = HashMap::new();
+    vocab.insert("<pad>".to_owned(), 0);
+    vocab.insert("<unk>".to_owned(), 1);
+    for id in 13..256u32 {
+        vocab.insert(format!("w{id}"), id - 11);
+    }
+    let added = vec![
+        serde_json::json!({
+            "id": 0, "content": "<pad>", "single_word": false, "lstrip": false,
+            "rstrip": false, "normalized": false, "special": true,
+        }),
+        serde_json::json!({
+            "id": 1, "content": "<unk>", "single_word": false, "lstrip": false,
+            "rstrip": false, "normalized": false, "special": true,
+        }),
+    ];
+    let tokenizer = serde_json::json!({
+        "version": "1.0",
+        "truncation": null,
+        "padding": null,
+        "added_tokens": added,
+        "normalizer": null,
+        "pre_tokenizer": {"type": "Whitespace"},
+        "post_processor": null,
+        "decoder": null,
+        "model": {
+            "type": "WordLevel",
+            "unk_token": "<unk>",
+            "vocab": vocab,
+        },
+    });
+    let alignment_dir = dir.join("alignment_tokenizer");
+    std::fs::create_dir_all(&alignment_dir).expect("alignment dir");
+    std::fs::write(
+        alignment_dir.join("tokenizer.json"),
+        serde_json::to_string(&tokenizer).expect("alignment tokenizer json"),
+    )
+    .expect("write alignment tokenizer");
+}
+
+/// Caps the synthetic decoder's position budget so random-weight greedy
+/// decoding terminates quickly in tests.
+fn cap_cohere_decode_budget(dir: &std::path::Path) {
+    let path = dir.join("config.json");
+    let text = std::fs::read_to_string(&path).expect("read config");
+    let mut value: serde_json::Value = serde_json::from_str(&text).expect("config json");
+    value["decoder_config"]["max_position_embeddings"] = serde_json::json!(48);
+    std::fs::write(&path, serde_json::to_string(&value).expect("config json"))
+        .expect("write config");
+}
+
+#[test]
+fn m101_t5b_cohere_full_synthetic_nano_and_full_load_and_decode() {
+    for (label, opts) in synthetic_cohere_shapes() {
+        let id = if label == "nano" {
+            ModelId::CohereTranscribe2Nano
+        } else {
+            ModelId::CohereTranscribe2
+        };
+        let dir = cohere_temp_dir(&format!("t5b-{label}"));
+        write_synthetic_cohere(&dir, &opts);
+        write_synthetic_cohere_tokenizer(&dir);
+        write_synthetic_cohere_alignment_tokenizer(&dir);
+        cap_cohere_decode_budget(&dir);
+
+        let transcriber = load_transcriber(id, &dir, false)
+            .unwrap_or_else(|e| panic!("{label} should load through load_transcriber: {e}"));
+        assert_eq!(transcriber.model_id(), id);
+
+        // Cancellation is honoured before any decoding work.
+        let cancelled = transcriber.transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(true));
+        assert!(
+            matches!(cancelled, Err(TranscribeError::Cancelled)),
+            "{label} cancel: {cancelled:?}"
+        );
+
+        let words = transcriber
+            .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+            .unwrap_or_else(|e| panic!("{label} should decode: {e}"));
+        assert!(!words.is_empty(), "{label} should produce words: {words:?}");
+        for w in &words {
+            assert!(w.start_ms <= w.end_ms, "{label} word {w:?}");
+            assert!(w.end_ms <= 1000, "{label} word {w:?}");
+            assert!(!w.text.trim().is_empty(), "{label} word {w:?}");
+            if let Some(c) = w.confidence {
+                assert!(
+                    c.is_finite() && (0.0..=1.0).contains(&c),
+                    "{label} confidence {c}"
+                );
+            }
+        }
+        assert!(
+            words.windows(2).all(|p| p[1].start_ms >= p[0].start_ms),
+            "{label} words must be monotonic: {words:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn m101_t5b_cohere_damaged_files_return_model_error() {
+    let (_, opts) = synthetic_cohere_shapes().remove(0);
+    let dir = cohere_temp_dir("t5b-damaged");
+    write_synthetic_cohere(&dir, &opts);
+    write_synthetic_cohere_tokenizer(&dir);
+    write_synthetic_cohere_alignment_tokenizer(&dir);
+    cap_cohere_decode_budget(&dir);
+    assert!(
+        load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false).is_ok(),
+        "synthetic model should load before damage"
+    );
+
+    // Missing main tokenizer.
+    std::fs::remove_file(dir.join("tokenizer.json")).expect("remove tokenizer");
+    let missing_tokenizer = load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false);
+    assert!(
+        matches!(missing_tokenizer, Err(TranscribeError::Model(_))),
+        "missing tokenizer should be a model error"
+    );
+    write_synthetic_cohere_tokenizer(&dir);
+
+    // Corrupt weights.
+    std::fs::write(
+        dir.join("model.safetensors"),
+        "this is not safetensors at all",
+    )
+    .expect("corrupt weights");
+    let corrupt = load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false);
+    assert!(
+        matches!(corrupt, Err(TranscribeError::Model(_))),
+        "corrupt weights should be a model error"
+    );
+
+    // Wrong (nested, empty) model directory and a missing config.
+    let empty = cohere_temp_dir("t5b-damaged-empty");
+    let nowhere = load_transcriber(ModelId::CohereTranscribe2, &empty, false);
+    assert!(
+        matches!(nowhere, Err(TranscribeError::Model(_))),
+        "empty dir should be a model error"
+    );
+    let _ = std::fs::remove_dir_all(&empty);
+    write_synthetic_cohere(&dir, &opts);
+    std::fs::remove_file(dir.join("config.json")).expect("remove config");
+    let no_config = load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false);
+    assert!(
+        matches!(no_config, Err(TranscribeError::Model(_))),
+        "missing config should be a model error"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "needs downloaded Cohere Transcribe 2 model in COURSECRAFT_COHERE_DIR"]
+fn m101_t5b_cohere_real_model_transcribes() {
+    let Ok(dir) = std::env::var("COURSECRAFT_COHERE_DIR") else {
+        return;
+    };
+    let transcriber = load_transcriber(
+        ModelId::CohereTranscribe2Nano,
+        std::path::Path::new(&dir),
+        false,
+    )
+    .expect("real Cohere model should load");
+    let words = transcriber
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("real Cohere model should decode");
+    for w in &words {
+        assert!(w.start_ms <= w.end_ms, "{w:?}");
+        if let Some(c) = w.confidence {
+            assert!(c.is_finite() && (0.0..=1.0).contains(&c), "{w:?}");
+        }
+    }
+    assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
 }

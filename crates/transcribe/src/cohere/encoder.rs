@@ -58,7 +58,12 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
 
 /// RMSNorm over the last dimension's axis `dim`: `x * w / sqrt(mean(x^2) + eps)`
 /// with a weight-only gain, as in the published checkpoints.
-fn rms_norm(x: &Tensor, weight: &Tensor, eps: f64, dim: usize) -> Result<Tensor, TranscribeError> {
+pub(crate) fn rms_norm(
+    x: &Tensor,
+    weight: &Tensor,
+    eps: f64,
+    dim: usize,
+) -> Result<Tensor, TranscribeError> {
     let mean_sq = x
         .sqr()
         .map_err(run_err)?
@@ -71,7 +76,7 @@ fn rms_norm(x: &Tensor, weight: &Tensor, eps: f64, dim: usize) -> Result<Tensor,
         .map_err(run_err)
 }
 
-fn linear_with_optional_bias(
+pub(crate) fn linear_with_optional_bias(
     vb: &VarBuilder,
     in_dim: usize,
     out_dim: usize,
@@ -541,6 +546,22 @@ pub struct CohereAudioEncoder {
     device: Device,
 }
 
+/// The output of [`CohereAudioEncoder::encode_capturing`]: the projected
+/// decoder states plus the intermediate states and mel spectrogram the
+/// native word-alignment heads consume (`None` for a layer index the
+/// encoder does not reach, which the config validator already rejects).
+#[derive(Debug)]
+pub struct CohereEncoding {
+    /// `[1, T_enc, decoder_hidden_size]` states for cross-attention.
+    pub projected: Tensor,
+    /// Raw encoder states after `word_timestamp_layer`, if captured.
+    pub timestamp_state: Option<Tensor>,
+    /// Raw encoder states after `word_boundary_layer`, if captured.
+    pub boundary_state: Option<Tensor>,
+    /// `[1, n_mels, T_mel]` log-mel spectrogram (10 ms frames).
+    pub mel: Tensor,
+}
+
 impl CohereAudioEncoder {
     /// Loads `model_dir` (`config.json` plus `model.safetensors`, or a
     /// sharded `model.safetensors.index.json` set) with safe loading.
@@ -644,6 +665,21 @@ impl CohereAudioEncoder {
         samples_16k: &[f32],
         cancel: &AtomicBool,
     ) -> Result<Tensor, TranscribeError> {
+        Ok(self.encode_capturing(samples_16k, cancel)?.projected)
+    }
+
+    /// Like [`Self::encode`], but also captures the mel spectrogram
+    /// (`[1, n_mels, T_mel]`) and the raw (pre-final-norm) encoder states
+    /// after the configured word-timestamp and word-boundary layers, for
+    /// the native `aux_ctc` alignment heads.
+    ///
+    /// # Errors
+    /// Same as [`Self::encode`].
+    pub fn encode_capturing(
+        &self,
+        samples_16k: &[f32],
+        cancel: &AtomicBool,
+    ) -> Result<CohereEncoding, TranscribeError> {
         check_cancel(cancel)?;
         self.config.check_window(samples_16k.len())?;
         let mel = crate::mel::log_mel_cohere(
@@ -673,15 +709,30 @@ impl CohereAudioEncoder {
                 "The Cohere audio encoder produced no frames.".to_owned(),
             ));
         }
-        for layer in &self.layers {
+        let mut timestamp_state: Option<Tensor> = None;
+        let mut boundary_state: Option<Tensor> = None;
+        for (index, layer) in self.layers.iter().enumerate() {
             check_cancel(cancel)?;
             x = layer.forward(&x, &self.config, &self.device)?;
+            if index == self.config.word_timestamp_layer {
+                timestamp_state = Some(x.clone());
+            }
+            if index == self.config.word_boundary_layer {
+                boundary_state = Some(x.clone());
+            }
         }
         check_cancel(cancel)?;
+        let mel_capture = mel_tensor.clone();
         x = rms_norm(&x, &self.final_norm, self.config.rms_norm_eps, 2)?;
         let projected = self.projector.forward(&x).map_err(run_err)?;
         check_cancel(cancel)?;
-        sanitize_output(projected, frames_enc, self.config.decoder_hidden_size)
+        let projected = sanitize_output(projected, frames_enc, self.config.decoder_hidden_size)?;
+        Ok(CohereEncoding {
+            projected,
+            timestamp_state,
+            boundary_state,
+            mel: mel_capture,
+        })
     }
 
     /// Alias for [`Self::encode`].

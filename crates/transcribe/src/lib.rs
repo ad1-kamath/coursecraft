@@ -3,9 +3,8 @@
 //! This crate prepares 16 kHz mono audio, chunks it at quiet points, runs
 //! candle models behind the [`Transcriber`] and [`ForcedAligner`] traits,
 //! merges overlap words, and carries the pinned model registry plus a
-//! transport-agnostic resumable downloader. Whisper and the wav2vec2
-//! word-timing helper are implemented behind the traits; later steps add
-//! the remaining families behind the same traits.
+//! transport-agnostic resumable downloader. Whisper, Cohere Transcribe 2
+//! and the wav2vec2 word-timing helper are implemented behind the traits.
 //! There is no HTTP client here: the desktop app supplies one to the
 //! downloader.
 
@@ -38,7 +37,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use coursecraft_course::{TRANSCRIPT_SCHEMA_VERSION, Transcript, TranscriptWord};
 
-pub use cohere::{CohereAudioEncoder, CohereTranscribeConfig, full_config, nano_config};
+pub use cohere::{
+    CohereAudioEncoder, CohereEncoding, CohereTranscribeConfig, CohereTranscriber, full_config,
+    nano_config,
+};
 pub use registry::{ModelFamily, ModelId, ModelRole, ModelSpec};
 
 /// The sample rate every model here consumes.
@@ -324,6 +326,9 @@ pub fn load_transcriber(
         | ModelId::WhisperLargeV3Turbo => Ok(Box::new(whisper::WhisperTranscriber::load(
             id, model_dir, use_metal,
         )?)),
+        ModelId::CohereTranscribe2Nano | ModelId::CohereTranscribe2 => Ok(Box::new(
+            cohere::CohereTranscriber::load(id, model_dir, use_metal)?,
+        )),
         _ => Err(TranscribeError::Unsupported(format!(
             "The {} model is not supported in this build yet.",
             id.as_str()
