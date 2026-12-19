@@ -625,11 +625,13 @@ impl TimelineState {
                     (None, _) => slide.objects.as_slice(),
                 };
                 self.cached_objects = objs.iter().map(CachedTimelineObject::from).collect();
-                self.cached_slide_cues = match (&selection.layer, layer) {
-                    (Some(_), Some(l)) => l.cue_points.clone().into(),
-                    (Some(_), None) => std::sync::Arc::from([]),
-                    (None, _) => slide.cue_points.clone().into(),
+                let mut cues = match (&selection.layer, layer) {
+                    (Some(_), Some(l)) => l.cue_points.clone(),
+                    (Some(_), None) => Vec::new(),
+                    (None, _) => slide.cue_points.clone(),
                 };
+                cues.sort_by_key(|c| c.at_ms);
+                self.cached_slide_cues = cues.into();
                 self.cached_audio_srcs = objs
                     .iter()
                     .filter_map(|o| match &o.kind {
@@ -1931,7 +1933,7 @@ fn draw_numbered_cue_marker(
     let width = numbered_cue_badge_width(number);
     let rect = Rect::from_center_size(center, vec2(width, 16.0));
     let fill = if selected { p.text } else { p.accent };
-    let ink = if selected { p.app } else { p.accent_text };
+    let ink = if selected { p.app } else { Color32::WHITE };
     let stroke_color = if selected { p.accent_text } else { p.text };
     painter.rect_filled(rect, CornerRadius::same(4), fill);
     painter.rect_stroke(

@@ -1261,6 +1261,7 @@ impl Editor {
             }
             if !keys_blocked
                 && self.preview.is_none()
+                && self.ui.inline_edit.is_none()
                 && self.timeline_visible()
                 && self.ui.timeline.timing_dialog.is_none()
                 && self.ui.timeline.pending_clear_cues.is_none()
