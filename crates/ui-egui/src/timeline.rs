@@ -153,6 +153,12 @@ pub struct CachedTimelineObject {
     pub(crate) entrance_duration_ms: u32,
     pub(crate) bullet_preview_labels: Vec<String>,
     pub(crate) video_cues: Vec<Cue>,
+    /// Media source for audio/video objects (`None` for other kinds).
+    pub media_src: Option<String>,
+    /// Trim window for audio/video objects.
+    pub media_trim: Option<coursecraft_course::Trim>,
+    /// Whether a transcript sidecar exists for `media_src` (refreshed per frame).
+    pub has_transcript: bool,
 }
 
 /// Active drag of a group's summary bar: every member's timing moves by the same amount.
@@ -181,6 +187,8 @@ pub(crate) enum TimelineRow {
         part_idx: usize,
         indented: bool,
     },
+    /// Word strip row under a transcribed clip.
+    Transcript { model_idx: usize, indented: bool },
 }
 
 /// Rows in display order. A group with two or more members on this timeline gets a
@@ -206,6 +214,12 @@ pub(crate) fn timeline_rows(
             indented,
         });
         let object = &objects[model_idx];
+        if object.has_transcript {
+            rows.push(TimelineRow::Transcript {
+                model_idx,
+                indented,
+            });
+        }
         if object.by_paragraph_entrance && expanded_bullets.contains(&object.id) {
             rows.extend(
                 (0..object.bullet_previews.len()).map(|part_idx| TimelineRow::Paragraph {
@@ -289,6 +303,10 @@ pub struct TimelineState {
     pub object_rename: Option<ObjectRename>,
     /// Slide/layer cue marker rects from the last frame, keyed by cue id.
     pub slide_cue_rects: HashMap<String, Rect>,
+    /// Word chip rects from the last frame: (object id, word index, rect).
+    pub word_chip_rects: Vec<(String, usize, Rect)>,
+    /// Word start snap targets computed for the current frame.
+    pub word_snap_ms: Vec<u32>,
 
     /// Height the user last chose for the bottom panel (kept for the session).
     pub panel_height: f32,
@@ -382,6 +400,8 @@ impl Default for TimelineState {
             pending_delete_cue: None,
             object_rename: None,
             slide_cue_rects: HashMap::new(),
+            word_chip_rects: Vec::new(),
+            word_snap_ms: Vec::new(),
             panel_height: TIMELINE_PANEL_HEIGHT,
             panel_rect: None,
             duration_edit_rect: None,
@@ -516,6 +536,43 @@ pub fn snapped_playhead_ms(
     (fraction * duration_ms as f32)
         .round()
         .clamp(0.0, duration_ms as f32) as u32
+}
+
+/// Refresh each cached object's `has_transcript` from the transcript cache,
+/// so a sidecar that arrives without a course revision change gains its row.
+fn refresh_transcript_flags(editor: &mut Editor) {
+    let srcs: Vec<(usize, String, bool)> = editor
+        .ui
+        .timeline
+        .cached_objects
+        .iter()
+        .enumerate()
+        .filter_map(|(index, object)| {
+            object
+                .media_src
+                .as_ref()
+                .map(|src| (index, src.clone(), object.has_transcript))
+        })
+        .collect();
+    if srcs.is_empty() {
+        return;
+    }
+    let mut changed: Vec<(usize, bool)> = Vec::new();
+    for (index, src, current) in srcs {
+        let has = editor.transcript_for(&src).is_some();
+        if has != current {
+            changed.push((index, has));
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+    let objects = std::sync::Arc::make_mut(&mut editor.ui.timeline.cached_objects);
+    for (index, has) in changed {
+        if let Some(object) = objects.get_mut(index) {
+            object.has_transcript = has;
+        }
+    }
 }
 
 impl TimelineState {
@@ -1046,6 +1103,7 @@ struct ActiveDragContext<'a> {
     track_x: f32,
     track_width: f32,
     cue_ms: &'a [u32],
+    word_snap_ms: &'a [u32],
     slide_id: &'a str,
 }
 
@@ -1060,8 +1118,12 @@ fn handle_active_drag(
         track_x,
         track_width,
         cue_ms,
+        word_snap_ms,
         slide_id,
     } = *ctx;
+    // Cue times and word starts are both snap targets (Shift bypasses both).
+    let mut snap_targets: Vec<u32> = cue_ms.to_vec();
+    snap_targets.extend_from_slice(word_snap_ms);
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         editor.ui.timeline.active_drag = None;
         return;
@@ -1100,7 +1162,7 @@ fn handle_active_drag(
                         track_x,
                         track_width,
                         duration_ms,
-                        cue_ms,
+                        &snap_targets,
                     )
                 };
                 let new_start = snapped_cue
@@ -1122,7 +1184,7 @@ fn handle_active_drag(
                         track_x,
                         track_width,
                         duration_ms,
-                        cue_ms,
+                        &snap_targets,
                     )
                 };
                 let raw_end = snapped_cue
@@ -1149,7 +1211,7 @@ fn handle_active_drag(
                             track_x,
                             track_width,
                             duration_ms,
-                            cue_ms,
+                            &snap_targets,
                         )
                         .or_else(|| {
                             nearest_cue_ms(
@@ -1157,7 +1219,7 @@ fn handle_active_drag(
                                 track_x,
                                 track_width,
                                 duration_ms,
-                                cue_ms,
+                                &snap_targets,
                             )
                             .map(|cue| cue.saturating_sub(len))
                         })
@@ -1179,7 +1241,7 @@ fn handle_active_drag(
                             track_x,
                             track_width,
                             duration_ms,
-                            cue_ms,
+                            &snap_targets,
                         )
                     };
                     let raw_start = snapped_start
@@ -1841,6 +1903,8 @@ fn render_object_rows(
 ) {
     let p = coursecraft_render::palette(ui.ctx());
     editor.ui.timeline.cue_marker_rects.clear();
+    editor.ui.timeline.word_chip_rects.clear();
+    let word_snap_ms = editor.ui.timeline.word_snap_ms.clone();
     // Rows of a collapsed group are not laid out, so drop last frame's rects.
     let tl = &mut editor.ui.timeline;
     tl.object_row_rects.clear();
@@ -1962,6 +2026,29 @@ fn render_object_rows(
                 model_idx,
                 indented,
             } => (*model_idx, *indented),
+            TimelineRow::Transcript {
+                model_idx,
+                indented,
+            } => {
+                if let Some(object) = objects.get(*model_idx) {
+                    let object = object.clone();
+                    crate::timeline_transcript::render_word_strip_row(
+                        editor,
+                        ui,
+                        painter,
+                        &bar_painter,
+                        &object,
+                        *indented,
+                        row_y,
+                        total_area,
+                        track_rect,
+                        visible_track,
+                        duration_ms,
+                        track_width,
+                    );
+                }
+                continue;
+            }
             TimelineRow::Paragraph {
                 model_idx,
                 part_idx,
@@ -2644,7 +2731,21 @@ fn render_object_rows(
                 let delta_x = pos.x - drag.start_pointer_x;
                 let raw = drag.orig_at_ms
                     + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-                let snapped = if ui.input(|i| i.modifiers.shift) {
+                let shift_held = ui.input(|i| i.modifiers.shift);
+                let word_snap = if shift_held {
+                    None
+                } else {
+                    nearest_cue_ms(
+                        pos.x,
+                        track_rect.min.x,
+                        track_width,
+                        duration_ms,
+                        &word_snap_ms,
+                    )
+                };
+                let snapped = if let Some(word_ms) = word_snap {
+                    f64::from(word_ms)
+                } else if shift_held {
                     raw
                 } else {
                     (raw / 100.0).round() * 100.0
@@ -3036,7 +3137,7 @@ fn render_base_objects_section(
 }
 
 /// How far a group's members' names are indented under its folder row.
-const GROUP_INDENT: f32 = 18.0;
+pub(crate) const GROUP_INDENT: f32 = 18.0;
 
 /// Shared layout and pointer facts for one frame of timeline rows.
 struct RowGeometry {
@@ -4169,6 +4270,7 @@ struct SlideCueRulerContext<'a> {
     duration_ms: u32,
     track_width: f32,
     pointer_pos: Option<egui::Pos2>,
+    word_snap_ms: &'a [u32],
 }
 
 fn render_slide_cue_markers(
@@ -4188,6 +4290,7 @@ fn render_slide_cue_markers(
         duration_ms,
         track_width,
         pointer_pos,
+        word_snap_ms,
     } = ctx;
     let duration_ms = *duration_ms;
     let track_width = *track_width;
@@ -4342,7 +4445,21 @@ fn render_slide_cue_markers(
             let delta_x = pos.x - drag.start_pointer_x;
             let raw = f64::from(drag.orig_at_ms)
                 + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-            let snapped = if ui.input(|i| i.modifiers.shift) {
+            let shift_held = ui.input(|i| i.modifiers.shift);
+            let word_snap = if shift_held {
+                None
+            } else {
+                nearest_cue_ms(
+                    pos.x,
+                    track_rect.min.x,
+                    track_width,
+                    duration_ms,
+                    word_snap_ms,
+                )
+            };
+            let snapped = if let Some(word_ms) = word_snap {
+                f64::from(word_ms)
+            } else if shift_held {
                 raw
             } else {
                 (raw / 100.0).round() * 100.0
@@ -4418,6 +4535,7 @@ pub(crate) fn show_timeline_content(
         &editor.selection,
         editor.session.revision,
     );
+    refresh_transcript_flags(editor);
 
     // Escape cancels a row drag without also clearing the selection on the canvas.
     if editor.ui.timeline.active_row_drag.is_some()
@@ -4547,6 +4665,9 @@ pub(crate) fn show_timeline_content(
     for cue in slide_cues.iter() {
         all_cue_ms.push(cue.at_ms);
     }
+    let word_snap_ms =
+        crate::timeline_transcript::collect_word_snap_ms(editor, &objects, duration_ms);
+    editor.ui.timeline.word_snap_ms.clone_from(&word_snap_ms);
 
     // Slide/layer cue markers on the ruler.
     let pointer_pos = ui
@@ -4562,6 +4683,7 @@ pub(crate) fn show_timeline_content(
         duration_ms,
         track_width,
         pointer_pos,
+        word_snap_ms: &word_snap_ms,
     };
     let playhead_response = ui.interact(
         ruler_rect,
@@ -4624,6 +4746,7 @@ pub(crate) fn show_timeline_content(
         track_x: track_rect.min.x,
         track_width,
         cue_ms: &all_cue_ms,
+        word_snap_ms: &word_snap_ms,
         slide_id: &slide_id,
     };
     handle_active_drag(editor, ui, &drag_ctx, actions);
@@ -4776,6 +4899,7 @@ mod tests {
                 track_x: 0.0,
                 track_width: 500.0,
                 cue_ms: &[],
+                word_snap_ms: &[],
                 slide_id: "slide1",
             };
             let mut actions = Vec::new();

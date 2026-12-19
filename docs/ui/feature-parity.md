@@ -159,7 +159,7 @@ Counted from the tables below; recount when a row changes.
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
-| Offline transcription / word-timed narration | `transcription.rs`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, transcript saved as `<src>.transcript.json` beside the clip; desktop downloads and inference follow in the desktop runtime | 🟡 model manager and Transcribe UI built; offline downloads/inference pending | M101 |
+| Offline transcription / word-timed narration | `transcription.rs`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, transcript saved as `<src>.transcript.json` beside the clip; desktop downloads and inference follow in the desktop runtime. The Timeline shows a timed word strip under each transcribed clip (`timeline_transcript.rs`, M101 t7): words, sentences, or sentence starts by zoom, click a word to seek (selection unchanged), object/bullet/cue drags snap to word starts (Shift bypasses) | 🟡 model manager, Transcribe UI and Timeline word strip built; offline downloads/inference pending | M101 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
@@ -208,7 +208,7 @@ Counted from the tables below; recount when a row changes.
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
 | Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
-| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback. | ✅ | M100 |
+| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback. Cue drags (and object and bullet start drags) also snap to transcript word starts when a transcribed clip is on the slide; Shift bypasses | ✅ | M100, M101 |
 | Slide duration | `slide.set_duration` | ✅ | — |
 | Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips; while editing a layer, a Base layer objects section offers per-object hide toggles) | ✅ | M95 |

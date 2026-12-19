@@ -176,6 +176,7 @@ pub mod timeline_bars;
 pub mod timeline_menu;
 pub mod timeline_playback;
 pub mod timeline_timing;
+pub mod timeline_transcript;
 pub mod toolbar;
 pub mod tracking_ui;
 pub mod transcription;
@@ -330,6 +331,8 @@ mod m101_56_inline_selection_tests;
 mod m101_57_question_form_layout_tests;
 #[cfg(test)]
 mod m101_t6a_transcription_ui_tests;
+#[cfg(test)]
+mod m101_t7_timeline_word_strip_tests;
 #[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]

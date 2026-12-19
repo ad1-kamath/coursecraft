@@ -23,6 +23,15 @@ impl From<&Object> for CachedTimelineObject {
                 ObjectKind::Video { cues, .. } => cues.clone(),
                 _ => Vec::new(),
             },
+            media_src: match &object.kind {
+                ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => Some(src.clone()),
+                _ => None,
+            },
+            media_trim: match &object.kind {
+                ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => *trim,
+                _ => None,
+            },
+            has_transcript: false,
             ..Self::default()
         };
         if let Some(entrance) = &object.entrance
@@ -267,6 +276,7 @@ pub(super) fn handle_drag(
             let raw = i64::from(absolute).saturating_add(delta);
             let x = ctx.track_x + raw as f32 / ctx.duration_ms as f32 * ctx.track_width;
             let mut snaps = ctx.cue_ms.to_vec();
+            snaps.extend_from_slice(ctx.word_snap_ms);
             snaps.push(editor.ui.timeline.playhead_ms);
             for other in objects.iter().filter(|other| other.id != object.id) {
                 snaps.extend([other.timing.start_ms, other.bullet_end(ctx.duration_ms)]);
