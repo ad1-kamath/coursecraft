@@ -144,12 +144,28 @@ pub struct TranscriptionUiState {
     pub transcribe_dialog: Option<TranscribeDialogState>,
     /// The clip transcription running now, if any.
     pub active_job: Option<ActiveTranscribeJob>,
+    /// A cancelled or replaced clip transcription whose host worker has not
+    /// yet reported completion; late results matching it are dropped and new
+    /// starts wait until it drains.
+    pub(crate) draining_job: Option<ActiveTranscribeJob>,
 }
 
-/// Megabytes for display, rounded.
+impl TranscriptionUiState {
+    /// Reset course-scoped clip dialog and job state while keeping model
+    /// preferences and download state.
+    pub(crate) fn reset_course_state(&mut self) {
+        self.transcribe_dialog = None;
+        self.active_job = None;
+        self.draining_job = None;
+    }
+}
+
+/// Megabytes for display, rounded without overflow.
 #[must_use]
 pub fn megabytes(bytes: u64) -> u64 {
-    (bytes + 500_000) / 1_000_000
+    let whole = bytes / 1_000_000;
+    let rem = bytes % 1_000_000;
+    if rem >= 500_000 { whole + 1 } else { whole }
 }
 
 /// A byte size as the author reads it, e.g. `531 MB`.
@@ -188,15 +204,60 @@ pub fn aligner_ready(state: &TranscriptionUiState) -> bool {
         .any(|m| m.is_aligner && m.install == TranscribeModelInstall::Ready)
 }
 
-/// Installed models that can transcribe (everything except the helper).
+/// Whether `model` can transcribe right now: installed, not the helper itself,
+/// and its required word-timing helper (if any) is also installed.
+#[must_use]
+pub fn model_runnable(model: &TranscribeModelInfo, helper_ready: bool) -> bool {
+    !model.is_aligner
+        && model.install == TranscribeModelInstall::Ready
+        && (!model.requires_aligner || helper_ready)
+}
+
+/// Installed models that can transcribe right now (everything except the
+/// helper, excluding models whose required word-timing helper is missing).
 #[must_use]
 pub fn installed_transcribers(state: &TranscriptionUiState) -> Vec<TranscribeModelInfo> {
+    let helper_ready = aligner_ready(state);
     state
         .models
         .iter()
-        .filter(|m| !m.is_aligner && m.install == TranscribeModelInstall::Ready)
+        .filter(|m| model_runnable(m, helper_ready))
         .cloned()
         .collect()
+}
+
+fn models_missing_required_helper(state: &TranscriptionUiState) -> Vec<TranscribeModelInfo> {
+    if aligner_ready(state) {
+        return Vec::new();
+    }
+    state
+        .models
+        .iter()
+        .filter(|m| {
+            !m.is_aligner && m.requires_aligner && m.install == TranscribeModelInstall::Ready
+        })
+        .cloned()
+        .collect()
+}
+
+fn revalidate_selection(state: &mut TranscriptionUiState) {
+    let installed = installed_transcribers(state);
+    if !installed.iter().any(|m| m.id == state.default_model) {
+        state.default_model = installed.first().map_or_else(String::new, |m| m.id.clone());
+    }
+    let helper_ready = aligner_ready(state);
+    if let Some(dialog) = &mut state.transcribe_dialog {
+        if !installed.iter().any(|m| m.id == dialog.model_id) {
+            dialog.model_id = if installed.iter().any(|m| m.id == state.default_model) {
+                state.default_model.clone()
+            } else {
+                installed.first().map_or_else(String::new, |m| m.id.clone())
+            };
+        }
+        if !helper_ready {
+            dialog.script_hint = ScriptHintSource::None;
+        }
+    }
 }
 
 /// The media `src` of an audio or video object, if it has one.
@@ -282,12 +343,7 @@ impl Editor {
         let state = &mut self.transcription;
         state.models = models;
         state.checked = true;
-        let installed = installed_transcribers(state);
-        if !installed.iter().any(|m| m.id == state.default_model)
-            && let Some(first) = installed.first()
-        {
-            state.default_model = first.id.clone();
-        }
+        revalidate_selection(state);
     }
 
     /// Update one model's download progress bar.
@@ -298,6 +354,7 @@ impl Editor {
                 break;
             }
         }
+        revalidate_selection(&mut self.transcription);
     }
 
     /// Show (or clear) the last transcription problem.
@@ -308,6 +365,9 @@ impl Editor {
     /// Remember the default transcription model.
     pub fn set_default_transcribe_model(&mut self, model_id: &str) {
         self.transcription.default_model = cap_text(model_id.trim(), 128);
+        if !self.transcription.models.is_empty() {
+            revalidate_selection(&mut self.transcription);
+        }
     }
 
     /// Update the running clip transcription's progress (`Part {done} of {total}`).
@@ -346,22 +406,59 @@ impl Editor {
         parsed
     }
 
-    /// Drop any transcript beside `media_src` (the clip file was replaced).
+    /// Clear every cached transcript (hits and misses) and bump the generation.
+    pub(crate) fn clear_transcript_cache(&mut self) {
+        self.transcript_cache.clear();
+        self.transcript_cache_gen = self.transcript_cache_gen.wrapping_add(1);
+    }
+
+    /// Remove one cached transcript entry (hit or miss) and bump the generation.
+    pub(crate) fn invalidate_transcript_cache(&mut self, media_src: &str) {
+        self.transcript_cache.remove(media_src);
+        self.transcript_cache_gen = self.transcript_cache_gen.wrapping_add(1);
+    }
+
+    /// Cancel the active clip transcription and hold its identity while the
+    /// host worker drains so late results are ignored and retries stay safe.
+    pub(crate) fn cancel_transcribe_clip(&mut self) {
+        if let Some(job) = self.transcription.active_job.take() {
+            self.transcription.draining_job = Some(job);
+            self.request(EditorRequest::CancelTranscribeClip);
+        }
+    }
+
+    pub(crate) fn cancel_transcribe_clip_into(&mut self, requests: &mut Vec<EditorRequest>) {
+        if let Some(job) = self.transcription.active_job.take() {
+            self.transcription.draining_job = Some(job);
+            requests.push(EditorRequest::CancelTranscribeClip);
+        }
+    }
+
+    /// Drop any transcript beside `media_src` (the clip file was replaced) and
+    /// invalidate any in-flight transcription running on the replaced bytes.
     pub(crate) fn discard_transcript_sidecar(&mut self, media_src: &str) {
         if let Some(sidecar) = coursecraft_course::transcript_sidecar_src(media_src)
             && self.media.contains(&sidecar)
         {
             self.media.retain(|(name, _)| name != &sidecar);
         }
-        self.transcript_cache.remove(media_src);
-        self.transcript_cache_gen = self.transcript_cache_gen.wrapping_add(1);
+        self.invalidate_transcript_cache(media_src);
+        if self
+            .transcription
+            .active_job
+            .as_ref()
+            .is_some_and(|job| job.media_src == media_src)
+        {
+            self.cancel_transcribe_clip();
+        }
     }
 
     /// Take the host's answer for one clip transcription.
     ///
-    /// On success the transcript is saved beside its clip as
-    /// `<media_src>.transcript.json`; answers from an older course
-    /// generation are dropped.
+    /// On success the transcript is validated against the sidecar reader's
+    /// limits and saved beside its clip as `<media_src>.transcript.json`;
+    /// answers from an older course generation, a cancelled/replaced job, or
+    /// an unmatched clip are dropped.
     pub fn finish_transcribe_clip(
         &mut self,
         slide: &str,
@@ -370,41 +467,84 @@ impl Editor {
         course_epoch: u64,
         result: Result<Transcript, String>,
     ) {
-        let matches_job = self.transcription.active_job.as_ref().is_some_and(|job| {
-            job.slide_id == slide && job.object_id == object && job.media_src == media_src
-        });
-        if matches_job {
-            self.transcription.active_job = None;
-        }
         if course_epoch != self.course_epoch() {
             return;
         }
+        let matches_key = |job: &ActiveTranscribeJob| {
+            job.slide_id == slide
+                && job.object_id == object
+                && job.media_src == media_src
+                && job.course_epoch == course_epoch
+        };
+        if self
+            .transcription
+            .draining_job
+            .as_ref()
+            .is_some_and(matches_key)
+        {
+            self.transcription.draining_job = None;
+            return;
+        }
+        if !self
+            .transcription
+            .active_job
+            .as_ref()
+            .is_some_and(matches_key)
+        {
+            return;
+        }
+        self.transcription.active_job = None;
         match result {
             Ok(transcript) => {
-                let words = transcript.words.len();
                 let Some(sidecar) = coursecraft_course::transcript_sidecar_src(media_src) else {
                     let msg = tl!("That clip cannot hold a transcript.").to_owned();
                     self.transcription.error = Some(msg.clone());
                     self.set_status(msg);
                     return;
                 };
-                match coursecraft_course::to_transcript_json(&transcript) {
-                    Ok(bytes) => {
-                        if self.media.contains(&sidecar) {
-                            self.media.replace(&sidecar, bytes.into());
-                        } else {
-                            self.media.push(sidecar, bytes.into());
-                        }
-                    }
+                if transcript.words.len() > coursecraft_course::MAX_TRANSCRIPT_WORDS {
+                    let msg = tl!(
+                        "The transcript has too many words to save. The previous transcript was kept."
+                    )
+                    .to_owned();
+                    self.transcription.error = Some(msg.clone());
+                    self.set_status(msg);
+                    return;
+                }
+                let bytes = match coursecraft_course::to_transcript_json(&transcript) {
+                    Ok(bytes) => bytes,
                     Err(error) => {
                         let msg = error.to_string();
                         self.transcription.error = Some(msg.clone());
                         self.set_status(msg);
                         return;
                     }
+                };
+                if bytes.len() > coursecraft_course::MAX_TRANSCRIPT_BYTES {
+                    let msg = tl!(
+                        "The transcript is too large to save (over 4 MB). The previous transcript was kept."
+                    )
+                    .to_owned();
+                    self.transcription.error = Some(msg.clone());
+                    self.set_status(msg);
+                    return;
                 }
-                self.transcript_cache.remove(media_src);
-                self.transcript_cache_gen = self.transcript_cache_gen.wrapping_add(1);
+                let parsed = match coursecraft_course::parse_transcript(&bytes) {
+                    Ok(parsed) => parsed,
+                    Err(error) => {
+                        let msg = error.to_string();
+                        self.transcription.error = Some(msg.clone());
+                        self.set_status(msg);
+                        return;
+                    }
+                };
+                let words = parsed.words.len();
+                if self.media.contains(&sidecar) {
+                    self.media.replace(&sidecar, bytes.into());
+                } else {
+                    self.media.push(sidecar, bytes.into());
+                }
+                self.invalidate_transcript_cache(media_src);
                 let dialog_matches =
                     self.transcription
                         .transcribe_dialog
@@ -441,7 +581,7 @@ impl Editor {
     }
 }
 
-fn install_status(model: &TranscribeModelInfo) -> String {
+fn install_status(model: &TranscribeModelInfo, helper_ready: bool) -> String {
     match model.install {
         TranscribeModelInstall::Unknown => tl!("Not checked yet").to_owned(),
         TranscribeModelInstall::Missing { partial } if partial > 0 => {
@@ -449,6 +589,9 @@ fn install_status(model: &TranscribeModelInfo) -> String {
         }
         TranscribeModelInstall::Missing { .. } => tl!("Not downloaded").to_owned(),
         TranscribeModelInstall::Downloading { .. } => tl!("Downloading…").to_owned(),
+        TranscribeModelInstall::Ready if model.requires_aligner && !helper_ready => {
+            tl!("Installed (word-timing helper required)").to_owned()
+        }
         TranscribeModelInstall::Ready => tl!("Installed").to_owned(),
     }
 }
@@ -478,6 +621,7 @@ pub fn show_transcription_settings(
     }
     ui.add_space(4.0);
 
+    let helper_ready = aligner_ready(&editor.transcription);
     let models = editor.transcription.models.clone();
     let mut previous_family = String::new();
     for model in &models {
@@ -491,7 +635,7 @@ pub fn show_transcription_settings(
         ui.label(
             RichText::new(format!(
                 "{} · {} · {}",
-                install_status(model),
+                install_status(model, helper_ready),
                 format_model_size(model.size_bytes),
                 model.licence
             ))
@@ -522,7 +666,7 @@ pub fn show_transcription_settings(
                 let fraction = if total == 0 {
                     0.0
                 } else {
-                    (done as f32 / total as f32).clamp(0.0, 1.0)
+                    (done.min(total) as f32 / total as f32).clamp(0.0, 1.0)
                 };
                 ui.add(egui::ProgressBar::new(fraction).text(craft_i18n::fmt(
                     tl!("{done} of {total} MB"),
@@ -537,10 +681,20 @@ pub fn show_transcription_settings(
             }
             TranscribeModelInstall::Ready => {
                 if !model.is_aligner {
-                    let is_default = editor.transcription.default_model == id;
-                    if ui.radio(is_default, tl!("Default")).clicked() && !is_default {
-                        editor.transcription.default_model.clone_from(&id);
-                        requests.push(EditorRequest::SetDefaultTranscribeModel(id.clone()));
+                    if model_runnable(model, helper_ready) {
+                        let is_default = editor.transcription.default_model == id;
+                        if ui.radio(is_default, tl!("Default")).clicked() && !is_default {
+                            editor.transcription.default_model.clone_from(&id);
+                            requests.push(EditorRequest::SetDefaultTranscribeModel(id.clone()));
+                        }
+                    } else {
+                        ui.label(
+                            RichText::new(tl!(
+                                "Download the word-timing helper (wav2vec2) below to use this model."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
                     }
                 }
                 if editor.transcription.confirm_remove.as_deref() == Some(id.as_str()) {
@@ -718,14 +872,37 @@ pub fn show_transcribe_dialog(
         return;
     };
     let installed = installed_transcribers(&editor.transcription);
+    let missing_helper = models_missing_required_helper(&editor.transcription);
     let helper_ready = aligner_ready(&editor.transcription);
-    let active_job = editor.transcription.active_job.clone().filter(|job| {
+    let matches_this_clip = |job: &ActiveTranscribeJob| {
         job.slide_id == state.slide_id
             && job.object_id == state.object_id
             && job.media_src == state.media_src
-    });
+    };
+    let active_job = editor
+        .transcription
+        .active_job
+        .clone()
+        .filter(matches_this_clip);
+    let other_job = editor
+        .transcription
+        .active_job
+        .clone()
+        .filter(|job| !matches_this_clip(job));
+    let draining = editor.transcription.draining_job.is_some();
+    let blocked_by_busy = other_job.is_some() || draining;
 
     let mut working = state.clone();
+    if !installed.iter().any(|m| m.id == working.model_id) {
+        working.model_id = if installed
+            .iter()
+            .any(|m| m.id == editor.transcription.default_model)
+        {
+            editor.transcription.default_model.clone()
+        } else {
+            installed.first().map_or_else(String::new, |m| m.id.clone())
+        };
+    }
     if !helper_ready {
         working.script_hint = ScriptHintSource::None;
     }
@@ -746,7 +923,8 @@ pub fn show_transcribe_dialog(
                     let fraction = if job.total_chunks == 0 {
                         0.0
                     } else {
-                        (job.done_chunks as f32 / job.total_chunks as f32).clamp(0.0, 1.0)
+                        (job.done_chunks.min(job.total_chunks) as f32 / job.total_chunks as f32)
+                            .clamp(0.0, 1.0)
                     };
                     ui.add(egui::ProgressBar::new(fraction).text(craft_i18n::fmt(
                         tl!("Part {done} of {total}"),
@@ -761,21 +939,64 @@ pub fn show_transcribe_dialog(
                             .color(p.text_secondary),
                     );
                 } else if installed.is_empty() {
-                    ui.label(tl!("No transcription model is installed yet."));
-                    ui.label(
-                        RichText::new(tl!(
-                            "Download a model once; transcription then runs offline on this computer."
-                        ))
-                        .small()
-                        .color(p.text_secondary),
-                    );
+                    if !missing_helper.is_empty() {
+                        ui.label(tl!(
+                            "Installed Whisper models need the word-timing helper (wav2vec2)."
+                        ));
+                        ui.label(
+                            RichText::new(tl!(
+                                "Open Preferences › Transcription and download the word-timing helper to use them again."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
+                    } else {
+                        ui.label(tl!("No transcription model is installed yet."));
+                        ui.label(
+                            RichText::new(tl!(
+                                "Download a model once; transcription then runs offline on this computer."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
+                    }
                 } else {
+                    if let Some(other) = &other_job {
+                        ui.label(
+                            RichText::new(craft_i18n::fmt(
+                                tl!("Another clip (“{src}”) is currently being transcribed. Wait for it to finish or cancel it first."),
+                                &[("src", &craft_i18n::ltr(&other.media_src))],
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
+                        ui.add_space(4.0);
+                    } else if draining {
+                        ui.label(
+                            RichText::new(tl!(
+                                "Stopping the previous transcription… Wait for it to finish before starting another."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
+                        ui.add_space(4.0);
+                    }
                     ui.label(RichText::new(tl!("Model")).strong());
                     for model in &installed {
                         ui.radio_value(
                             &mut working.model_id,
                             model.id.clone(),
                             model.display_name.clone(),
+                        );
+                    }
+                    if !missing_helper.is_empty() {
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(tl!(
+                                "Whisper models need the word-timing helper (wav2vec2). Download it in Preferences › Transcription to use them."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
                         );
                     }
                     ui.add_space(6.0);
@@ -822,8 +1043,22 @@ pub fn show_transcribe_dialog(
                         if ui.button(tl!("Cancel")).clicked() {
                             close_requested = true;
                         }
-                        if crate::primary_button(ui, tl!("Transcribe")).clicked() {
+                        let go = ui
+                            .add_enabled_ui(!blocked_by_busy, |ui| {
+                                crate::primary_button(ui, tl!("Transcribe"))
+                            })
+                            .inner;
+                        if go.clicked() {
                             start = true;
+                        }
+                        if other_job.is_some() {
+                            go.on_disabled_hover_text(tl!(
+                                "Wait for the current transcription to finish or cancel it first"
+                            ));
+                        } else if draining {
+                            go.on_disabled_hover_text(tl!(
+                                "Wait for the cancelled transcription to stop first"
+                            ));
                         }
                     }
                 });
@@ -836,7 +1071,7 @@ pub fn show_transcribe_dialog(
         return;
     }
     if cancel_job {
-        requests.push(EditorRequest::CancelTranscribeClip);
+        editor.cancel_transcribe_clip_into(requests);
     }
     if !open || close_requested {
         editor.transcription.transcribe_dialog = None;
@@ -844,6 +1079,10 @@ pub fn show_transcribe_dialog(
     }
     editor.transcription.transcribe_dialog = Some(working.clone());
     if start {
+        if editor.transcription.active_job.is_some() || editor.transcription.draining_job.is_some()
+        {
+            return;
+        }
         if !installed.iter().any(|m| m.id == working.model_id) {
             editor.transcription.error =
                 Some(tl!("Choose a transcription model first.").to_owned());
@@ -893,42 +1132,49 @@ pub fn show_transcript_row(
             let fraction = if total == 0 {
                 0.0
             } else {
-                (done as f32 / total as f32).clamp(0.0, 1.0)
+                (done.min(total) as f32 / total as f32).clamp(0.0, 1.0)
             };
-            ui.add(egui::ProgressBar::new(fraction).text(craft_i18n::fmt(
-                tl!("Part {done} of {total}"),
-                &[("done", &done.to_string()), ("total", &total.to_string())],
-            )));
-            if ui.button(tl!("Cancel")).clicked() {
-                *cancel_requested = true;
-            }
+            let avail = ui.available_width().max(40.0);
+            ui.vertical(|ui| {
+                ui.add(egui::ProgressBar::new(fraction).desired_width(avail).text(
+                    craft_i18n::fmt(
+                        tl!("Part {done} of {total}"),
+                        &[("done", &done.to_string()), ("total", &total.to_string())],
+                    ),
+                ));
+                if ui.button(tl!("Cancel")).clicked() {
+                    *cancel_requested = true;
+                }
+            });
             return;
         }
-        match word_count {
-            Some(words) => {
-                ui.label(craft_i18n::fmt(
-                    tl!("{words} words"),
-                    &[("words", &words.to_string())],
-                ));
+        ui.horizontal_wrapped(|ui| {
+            match word_count {
+                Some(words) => {
+                    ui.label(craft_i18n::fmt(
+                        tl!("{words} words"),
+                        &[("words", &words.to_string())],
+                    ));
+                }
+                None => {
+                    ui.label(tl!("None"));
+                }
             }
-            None => {
-                ui.label(tl!("None"));
+            let enabled = transcription_available && media_present;
+            let label = if word_count.is_some() {
+                tl!("Re-transcribe…")
+            } else {
+                tl!("Transcribe…")
+            };
+            let response = ui.add_enabled(enabled, egui::Button::new(label));
+            if response.clicked() {
+                *open_requested = true;
             }
-        }
-        let enabled = transcription_available && media_present;
-        let label = if word_count.is_some() {
-            tl!("Re-transcribe…")
-        } else {
-            tl!("Transcribe…")
-        };
-        let response = ui.add_enabled(enabled, egui::Button::new(label));
-        if response.clicked() {
-            *open_requested = true;
-        }
-        if !transcription_available {
-            response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
-        } else if !media_present {
-            response.on_disabled_hover_text(tl!("Media file not found in the media library"));
-        }
+            if !transcription_available {
+                response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
+            } else if !media_present {
+                response.on_disabled_hover_text(tl!("Media file not found in the media library"));
+            }
+        });
     });
 }

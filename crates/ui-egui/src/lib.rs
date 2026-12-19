@@ -1450,6 +1450,8 @@ impl Editor {
         self.timeline_mono_ms = 0;
 
         self.media.clear();
+        self.clear_transcript_cache();
+        self.transcription.reset_course_state();
         self.media_cache = coursecraft_render::MediaCache::new();
         self.sync_perf_profile(None);
         self.pending_image_pick = None;
@@ -1518,6 +1520,7 @@ impl Editor {
     /// Update the in-memory media list (e.g. after opening a project file).
     pub fn set_media(&mut self, media: Vec<(String, std::sync::Arc<[u8]>)>) {
         self.media.set_all(media);
+        self.clear_transcript_cache();
         self.media_cache = coursecraft_render::MediaCache::new();
         self.ui.applied_cache_profile = None;
         self.sync_perf_profile(None);
@@ -1525,7 +1528,13 @@ impl Editor {
 
     /// Append a raw media entry directly into the editor's media store.
     pub fn add_raw_media(&mut self, name: String, bytes: std::sync::Arc<[u8]>) {
+        let sidecar_owner = name
+            .strip_suffix(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX)
+            .map(str::to_owned);
         self.media.push(name, bytes);
+        if let Some(media_src) = sidecar_owner {
+            self.invalidate_transcript_cache(&media_src);
+        }
     }
 
     /// Open the Insert ▸ Web object dialog in the folder entry-picker view.

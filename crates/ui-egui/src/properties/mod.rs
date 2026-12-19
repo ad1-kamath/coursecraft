@@ -5622,6 +5622,16 @@ fn show_object_properties(
     let mut open_table_panel = false;
     let mut open_text_panel = false;
     let mut edit_points_requested = false;
+    // Resolve cached transcript word count before borrowing `slide` so
+    // repeated Properties frames reuse `editor.transcript_cache` instead of
+    // reparsing the sidecar JSON every frame.
+    let transcript_src: Option<String> = editor.selection.object.as_deref().and_then(|oid| {
+        crate::transcription::media_src_for_object(editor, &editor.selection.slide, oid)
+    });
+    let transcript_word_count: Option<usize> = transcript_src
+        .as_deref()
+        .and_then(|src| editor.transcript_for(src).map(|t| t.words.len()));
+
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         ui.label(tl!("No slide selected"));
         return;
@@ -5674,18 +5684,6 @@ fn show_object_properties(
         ObjectKind::Video { .. } => editor.timeline_playback.video_error_for(&obj.id),
         _ => None,
     };
-    let transcript_src: Option<String> = match &obj.kind {
-        ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => Some(src.clone()),
-        _ => None,
-    };
-    // The slide borrow is held for the whole panel, so read the sidecar
-    // straight from the media store here instead of through the cache.
-    let transcript_word_count: Option<usize> = transcript_src.as_deref().and_then(|src| {
-        coursecraft_course::transcript_sidecar_src(src)
-            .and_then(|key| editor.media.get(&key).cloned())
-            .and_then(|bytes| coursecraft_course::parse_transcript(&bytes).ok())
-            .map(|t| t.words.len())
-    });
     let transcript_media_present = transcript_src
         .as_deref()
         .is_some_and(|src| editor.media_contains(src));
@@ -5697,6 +5695,7 @@ fn show_object_properties(
             transcript_src
                 .as_ref()
                 .is_some_and(|src| &job.media_src == src)
+                && job.slide_id == slide.id
                 && job.object_id == obj.id
         })
         .map(|job| (job.done_chunks, job.total_chunks));
@@ -7080,6 +7079,16 @@ fn show_object_properties(
                 );
             });
 
+            crate::transcription::show_transcript_row(
+                ui,
+                transcript_word_count,
+                active_transcribe,
+                transcription_available,
+                transcript_media_present,
+                &mut transcribe_requested,
+                &mut cancel_transcribe_requested,
+            );
+
             ui.add_space(6.0);
             ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
             let max_ms = f64::from(cue_duration_ms.max(1));
@@ -7181,17 +7190,6 @@ fn show_object_properties(
                     .cue_row_rects
                     .push((cue.id.clone(), row.response.rect));
             }
-            // Below Captions in the Media panel; here it follows the Cues
-            // section so the cue list keeps its place in the inspector.
-            crate::transcription::show_transcript_row(
-                ui,
-                transcript_word_count,
-                active_transcribe,
-                transcription_available,
-                transcript_media_present,
-                &mut transcribe_requested,
-                &mut cancel_transcribe_requested,
-            );
             if let Some(action) = cue_action {
                 action_to_run = Some(action);
             }
@@ -8161,7 +8159,7 @@ fn show_object_properties(
         editor.open_captions_editor(&editor.selection.slide.clone(), &object);
     }
     if cancel_transcribe_requested {
-        editor.request(crate::EditorRequest::CancelTranscribeClip);
+        editor.cancel_transcribe_clip();
     }
     if transcribe_requested
         && let Some(object) = editor.selection.object.clone()

@@ -114,9 +114,13 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         .active_job
         .as_ref()
         .filter(|job| {
-            transcript_src
+            selected_obj
                 .as_ref()
-                .is_some_and(|src| &job.media_src == src)
+                .is_some_and(|obj| job.object_id == obj.id)
+                && job.slide_id == slide_id
+                && transcript_src
+                    .as_ref()
+                    .is_some_and(|src| &job.media_src == src)
         })
         .map(|job| (job.done_chunks, job.total_chunks));
     let transcription_available = editor.transcription_available;
@@ -206,7 +210,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         editor.open_captions_dialog(&slide_id, &object);
     }
     if callbacks.cancel_transcribe {
-        editor.request(crate::EditorRequest::CancelTranscribeClip);
+        editor.cancel_transcribe_clip();
     }
     if callbacks.transcribe
         && let Some(object) = editor.selection.object.clone()

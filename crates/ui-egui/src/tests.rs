@@ -16690,7 +16690,6 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
-    assert!(harness.find_text("Cues").is_some());
     let panel = harness.right_panel_rect();
     for _ in 0..8 {
         if let Some(pos) = harness.find_text_in("Add cue", panel)
@@ -16700,6 +16699,7 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
         }
         harness.scroll_over(panel.center(), -120.0);
     }
+    assert!(harness.find_text_in("Cues", panel).is_some());
     let add = harness
         .find_text_in("Add cue", panel)
         .expect("add cue button");
