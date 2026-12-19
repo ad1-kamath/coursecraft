@@ -476,7 +476,7 @@ pub fn show_font_picker(
     let just_closed = state.was_open && !is_open;
     state.was_open = is_open;
 
-    if just_closed {
+    if just_opened || just_closed {
         search_query.clear();
         state.highlighted = None;
         state.last_query.clear();

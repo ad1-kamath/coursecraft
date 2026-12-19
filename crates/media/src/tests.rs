@@ -607,6 +607,46 @@ fn m101_58_aptos_display_without_wws_names_and_narrow_index_separately() {
     assert_eq!(mont_extra.path, folder.0.join("Montserrat-ExtraBold.ttf"));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m101_58_alias_does_not_shadow_canonical_family_during_scan() {
+    let folder = test_font::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    std::fs::write(
+        folder.0.join("A-Alpha.ttf"),
+        test_font::weighted_font(
+            400,
+            &[(1, "Beta"), (2, "Regular"), (16, "Alpha"), (17, "Regular")],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("B-Beta.ttf"),
+        test_font::weighted_font(400, &[(1, "Beta"), (2, "Regular")]),
+    )
+    .unwrap();
+
+    let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let family_names: Vec<&str> = index.families().iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(family_names, vec!["Alpha", "Beta"]);
+    assert_eq!(index.find_family("Beta").unwrap().name, "Beta");
+    let (_, beta_face) = index.resolve_weighted("Beta", 400, false).unwrap();
+    assert_eq!(beta_face.path, folder.0.join("B-Beta.ttf"));
+}
+
+#[test]
+fn m101_58_matching_id1_id16_ending_in_roman_not_truncated() {
+    let bytes = test_font::weighted_font(
+        400,
+        &[
+            (1, "Times New Roman"),
+            (2, "Regular"),
+            (16, "Times New Roman"),
+            (17, "MT"),
+        ],
+    );
+    assert_eq!(font_info(&bytes).unwrap().family, "Times New Roman");
+}
+
 fn synthetic_font(fs_type: Option<u16>, licence: Option<&str>) -> Vec<u8> {
     fn u16be(out: &mut Vec<u8>, value: u16) {
         out.extend_from_slice(&value.to_be_bytes());

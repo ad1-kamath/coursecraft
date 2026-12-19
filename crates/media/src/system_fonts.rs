@@ -195,7 +195,7 @@ impl SystemFontIndex {
                     embedding_restricted: info.embedding_restricted,
                 };
                 let key = info.family.to_lowercase();
-                let idx = if let Some(&existing_idx) = lookup.get(&key) {
+                if let Some(&existing_idx) = lookup.get(&key) {
                     let family = &mut families[existing_idx];
                     if !family
                         .faces
@@ -210,20 +210,15 @@ impl SystemFontIndex {
                             family.aliases.push(alias.clone());
                         }
                     }
-                    existing_idx
                 } else {
                     let existing_idx = families.len();
                     families.push(SystemFontFamily {
                         name: info.family,
-                        aliases: aliases.clone(),
+                        aliases,
                         faces: vec![face],
                         embedding_restricted: info.embedding_restricted,
                     });
                     lookup.insert(key, existing_idx);
-                    existing_idx
-                };
-                for alias in aliases {
-                    lookup.entry(alias.to_lowercase()).or_insert(idx);
                 }
                 if let Some(name) = &info.face_family {
                     face_weights

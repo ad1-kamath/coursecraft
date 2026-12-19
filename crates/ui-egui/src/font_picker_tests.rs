@@ -430,7 +430,7 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     assert!(choices.iter().any(|c| c.name == "Aptos"));
     assert!(choices.iter().any(|c| c.name == "Aptos Display"));
 
-    let mut harness = TestHarness::new(course_with_text("Aptos Display", &[]));
+    let mut harness = TestHarness::new(course_with_text("Georgia", &[]));
     harness
         .editor
         .set_system_font_provider(Some(Arc::new(IndexProvider(Arc::clone(&index)))));
@@ -441,9 +441,10 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     harness.editor.ui.inspector_tab = InspectorTab::Format;
     harness.idle_frame();
     harness.idle_frame();
+    assert!(harness.find_text("Aptos Display").is_none());
 
     // 1. Format Inspector Font picker lists "Aptos Display", expands weights, and searches.
-    open_font_picker(&mut harness, "Aptos Display");
+    open_font_picker(&mut harness, "Georgia");
     assert!(harness.find_text("Aptos").is_some());
     assert!(harness.find_text("Aptos Display").is_some());
     let chevron = harness
@@ -460,27 +461,18 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     // Search "display" and "aptos display".
     harness.type_text("display");
     assert!(harness.find_text("Aptos Display").is_some());
+    assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    assert!(harness.find_text("Aptos").is_none());
     harness.press(Key::A, Modifiers::COMMAND);
     harness.press(Key::Backspace, Modifiers::NONE);
     harness.type_text("aptos display");
     assert!(harness.find_text("Aptos Display").is_some());
+    assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    assert!(harness.find_text("Aptos").is_none());
     harness.press(Key::Escape, Modifiers::NONE);
     harness.idle_frame();
 
-    // 2. Format Inspector Weight dropdown shows Aptos Display's weights (400/600/700).
-    let panel = harness.right_panel_rect();
-    let weight_combo = harness
-        .find_text_in("Regular (400)", panel)
-        .expect("Weight combo in Format panel");
-    harness.click_at(weight_combo);
-    harness.idle_frame();
-    assert!(harness.find_text("Semibold (600)").is_some());
-    assert!(harness.find_text("Bold (700)").is_some());
-    assert!(harness.find_text("Thin (100)").is_none());
-    harness.press(Key::Escape, Modifiers::NONE);
-    harness.idle_frame();
-
-    // 3. Ribbon Font dropdown lists "Aptos Display" and its weights via search.
+    // 2. Ribbon Font dropdown lists "Aptos Display" and its weights via search.
     let ribbon_rect = harness.editor.ui.ribbon.rect;
     let ribbon_font = harness
         .last_widgets
@@ -493,10 +485,11 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     harness.type_text("aptos display");
     assert!(harness.find_text("Aptos Display").is_some());
     assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    assert!(harness.find_text("Aptos").is_none());
     harness.press(Key::Escape, Modifiers::NONE);
     harness.idle_frame();
 
-    // 4. Theme Fonts dialog lists "Aptos Display".
+    // 3. Theme Fonts dialog lists "Aptos Display" and its weights via search.
     crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
     harness.idle_frame();
     harness.idle_frame();
@@ -507,7 +500,35 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     harness.idle_frame();
     harness.type_text("display");
     assert!(harness.find_text("Aptos Display").is_some());
+    assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    assert!(harness.find_text("Aptos").is_none());
     harness.press(Key::Escape, Modifiers::NONE);
+    harness.editor.ui.theme_dialog.fonts_open = false;
+    harness.idle_frame();
+
+    // 4. Format Inspector Weight dropdown shows Aptos Display's weights (400/600/700).
+    let mut params = crate::font_picker::font_fields("Aptos Display", None);
+    params["slide"] = serde_json::json!("slide1");
+    params["object"] = serde_json::json!("t1");
+    params["start"] = serde_json::json!(0);
+    params["end"] = serde_json::json!(0);
+    harness
+        .editor
+        .run("text.style_range", params)
+        .expect("set t1 font to Aptos Display");
+    harness.idle_frame();
+    harness.idle_frame();
+    let panel = harness.right_panel_rect();
+    let weight_combo = harness
+        .find_text_in("Regular (400)", panel)
+        .expect("Weight combo in Format panel");
+    harness.click_at(weight_combo);
+    harness.idle_frame();
+    assert!(harness.find_text("Semibold (600)").is_some());
+    assert!(harness.find_text("Bold (700)").is_some());
+    assert!(harness.find_text("Thin (100)").is_none());
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
 }
 
 fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {

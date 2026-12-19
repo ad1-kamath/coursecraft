@@ -346,7 +346,10 @@ fn extract_font_info_with_aliases(
                     )
             }
         };
-        if !id1_base.is_empty() && !id1_base.eq_ignore_ascii_case(typo_family) && distinct_subfamily
+        if !legacy.eq_ignore_ascii_case(typo_family)
+            && !id1_base.is_empty()
+            && !id1_base.eq_ignore_ascii_case(typo_family)
+            && distinct_subfamily
         {
             let sub = id2.clone().or(id17.clone()).unwrap_or_default();
             (id1_base, sub, FamilySource::LegacyOnly)
