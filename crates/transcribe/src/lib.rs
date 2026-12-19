@@ -25,6 +25,7 @@ pub(crate) mod cohere;
 pub mod device;
 pub mod download;
 pub mod mel;
+pub(crate) mod parakeet;
 pub mod registry;
 pub mod safetensors_safe;
 pub mod whisper;
@@ -41,6 +42,7 @@ pub use cohere::{
     CohereAudioEncoder, CohereEncoding, CohereTranscribeConfig, CohereTranscriber, full_config,
     nano_config,
 };
+pub use parakeet::{FastConformerEncoder, ParakeetConfig};
 pub use registry::{ModelFamily, ModelId, ModelRole, ModelSpec};
 
 /// The sample rate every model here consumes.
