@@ -22,6 +22,7 @@
 pub mod aligner;
 pub mod audio;
 pub mod chunk;
+pub(crate) mod cohere;
 pub mod device;
 pub mod download;
 pub mod mel;
@@ -37,6 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use coursecraft_course::{TRANSCRIPT_SCHEMA_VERSION, Transcript, TranscriptWord};
 
+pub use cohere::{CohereAudioEncoder, CohereTranscribeConfig, full_config, nano_config};
 pub use registry::{ModelFamily, ModelId, ModelRole, ModelSpec};
 
 /// The sample rate every model here consumes.

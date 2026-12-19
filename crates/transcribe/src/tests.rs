@@ -2352,3 +2352,681 @@ fn m101_t3_real_aligner_accuracy() {
         assert!(word.end_ms.abs_diff(onset + 500) <= 200, "{word:?}");
     }
 }
+
+// ---------------------------------------------------------------- Cohere Transcribe 2 (t5a)
+
+struct SyntheticCohereOpts {
+    n_mels: usize,
+    enc_hidden: usize,
+    enc_layers: usize,
+    enc_heads: usize,
+    enc_inter: usize,
+    sub_ch: usize,
+    dec_hidden: usize,
+    dec_layers: usize,
+    dec_heads: usize,
+    dec_kv_heads: usize,
+    dec_inter: usize,
+    vocab: usize,
+    sharded: bool,
+}
+
+fn cohere_temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cc-cohere-t5a-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    dir
+}
+
+fn cohere_config_value(opts: &SyntheticCohereOpts) -> serde_json::Value {
+    serde_json::json!({
+        "architectures": ["CohereTranscribe2ForConditionalGeneration"],
+        "model_type": "cohere-transcribe-2",
+        "audio_config": {
+            "hidden_size": opts.enc_hidden,
+            "num_hidden_layers": opts.enc_layers,
+            "num_attention_heads": opts.enc_heads,
+            "intermediate_size": opts.enc_inter,
+            "n_mels": opts.n_mels,
+            "n_fft": 512,
+            "win_length": 400,
+            "hop_length": 160,
+            "sample_rate": 16000,
+            "pre_emphasis": 0.97,
+            "subsampling_factor": 8,
+            "subsampling_channels": opts.sub_ch,
+            "conv_kernel_size": 9,
+            "rope_theta": 10000.0,
+            "rms_norm_eps": 2.44140625e-10,
+            "feed_forward_residual_scale": 0.5,
+        },
+        "text_config": {
+            "hidden_size": opts.dec_hidden,
+            "num_hidden_layers": opts.dec_layers,
+            "num_attention_heads": opts.dec_heads,
+            "num_key_value_heads": opts.dec_kv_heads,
+            "intermediate_size": opts.dec_inter,
+            "vocab_size": opts.vocab,
+            "max_position_embeddings": 4096,
+        },
+        "decoder_start_token_id": 200,
+        "bos_token_id": 4,
+        "eos_token_id": 3,
+        "pad_token_id": 2,
+        "word_timestamp_layer": (opts.enc_layers / 2).min(opts.enc_layers - 1),
+        "word_boundary_layer": opts.enc_layers - 1,
+        "alignment_vocab_size": 14965,
+    })
+}
+
+fn serialize_cohere_tensors(tensors: &[(String, Vec<usize>, Vec<u8>)]) -> Vec<u8> {
+    let views: Vec<(String, safetensors::tensor::TensorView<'_>)> = tensors
+        .iter()
+        .map(|(name, shape, bytes)| {
+            (
+                name.clone(),
+                safetensors::tensor::TensorView::new(safetensors::Dtype::F32, shape.clone(), bytes)
+                    .expect("tensor view"),
+            )
+        })
+        .collect();
+    safetensors::serialize(views, None).expect("serialize safetensors")
+}
+
+/// Writes a scaled-down Cohere model: Nano- or Full-shaped encoder stack
+/// with a few random layers, either as one `model.safetensors` or as two
+/// shards plus `model.safetensors.index.json`.
+fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
+    std::fs::create_dir_all(dir).expect("dir");
+    std::fs::write(
+        dir.join("config.json"),
+        serde_json::to_string(&cohere_config_value(opts)).expect("config json"),
+    )
+    .expect("write config");
+
+    let enc = opts.enc_hidden;
+    let inter = opts.enc_inter;
+    let sub = opts.sub_ch;
+    let mut freq = opts.n_mels;
+    for _ in 0..3 {
+        freq = freq.div_ceil(2);
+    }
+    let pre_in = sub * freq;
+    let head_dim = enc / opts.enc_heads;
+    let mut rng = Lcg(0xc0ff_ee12_3456_789a);
+    let mut tensors: Vec<(String, Vec<usize>, Vec<u8>)> = Vec::new();
+    let put = |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
+               name: &str,
+               shape: Vec<usize>,
+               data: Vec<f32>| {
+        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        tensors.push((name.to_owned(), shape, bytes));
+    };
+    let mut rand_put =
+        |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, name: &str, shape: Vec<usize>| {
+            let n: usize = shape.iter().product();
+            let data = rng.vec(n, 0.05);
+            let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+            tensors.push((name.to_owned(), shape, bytes));
+        };
+    // Frontend filterbank/window ship inside the real weights; include them
+    // so the synthetic folder mirrors the published layout.
+    rand_put(
+        &mut tensors,
+        "preprocessor.featurizer.fb",
+        vec![1, opts.n_mels, 257],
+    );
+    rand_put(&mut tensors, "preprocessor.featurizer.window", vec![400]);
+
+    // Subsampling frontend and pre-encode projection.
+    for (idx, out_ch, in_ch, kernel) in [
+        (0usize, sub, 1usize, 3usize),
+        (2, sub, 1, 3),
+        (3, sub, sub, 1),
+        (5, sub, 1, 3),
+        (6, sub, sub, 1),
+    ] {
+        rand_put(
+            &mut tensors,
+            &format!("encoder.pre_encode.conv.{idx}.weight"),
+            vec![out_ch, in_ch, kernel, kernel],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("encoder.pre_encode.conv.{idx}.bias"),
+            vec![out_ch],
+        );
+    }
+    rand_put(
+        &mut tensors,
+        "encoder.pre_encode.out.weight",
+        vec![enc, pre_in],
+    );
+    rand_put(&mut tensors, "encoder.pre_encode.out.bias", vec![enc]);
+    put(
+        &mut tensors,
+        "encoder.final_norm.weight",
+        vec![enc],
+        vec![1.0f32; enc],
+    );
+
+    for layer_idx in 0..opts.enc_layers {
+        let base = format!("encoder.layers.{layer_idx}");
+        for norm in [
+            "norm_feed_forward1",
+            "norm_self_attn",
+            "norm_conv",
+            "norm_feed_forward2",
+            "norm_out",
+        ] {
+            put(
+                &mut tensors,
+                &format!("{base}.{norm}.weight"),
+                vec![enc],
+                vec![1.0f32; enc],
+            );
+        }
+        for part in ["linear_q", "linear_k", "linear_v"] {
+            rand_put(
+                &mut tensors,
+                &format!("{base}.self_attn.{part}.weight"),
+                vec![enc, enc],
+            );
+        }
+        rand_put(
+            &mut tensors,
+            &format!("{base}.self_attn.linear_out.weight"),
+            vec![enc, enc],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.self_attn.linear_out.bias"),
+            vec![enc],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.self_attn.q_norm.weight"),
+            vec![head_dim],
+            vec![1.0f32; head_dim],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.self_attn.k_norm.weight"),
+            vec![head_dim],
+            vec![1.0f32; head_dim],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.pointwise_conv1.weight"),
+            vec![2 * enc, enc, 1],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.pointwise_conv1.bias"),
+            vec![2 * enc],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.depthwise_conv.weight"),
+            vec![enc, 1, 9],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.depthwise_conv.bias"),
+            vec![enc],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.conv.batch_norm.weight"),
+            vec![enc],
+            vec![1.0f32; enc],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.conv.batch_norm.bias"),
+            vec![enc],
+            vec![0.0f32; enc],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.conv.batch_norm.running_mean"),
+            vec![enc],
+            vec![0.0f32; enc],
+        );
+        put(
+            &mut tensors,
+            &format!("{base}.conv.batch_norm.running_var"),
+            vec![enc],
+            vec![1.0f32; enc],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.pointwise_conv2.weight"),
+            vec![enc, enc, 1],
+        );
+        rand_put(
+            &mut tensors,
+            &format!("{base}.conv.pointwise_conv2.bias"),
+            vec![enc],
+        );
+        for ff in ["feed_forward1", "feed_forward2"] {
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.gate_proj.weight"),
+                vec![inter, enc],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.gate_proj.bias"),
+                vec![inter],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.up_proj.weight"),
+                vec![inter, enc],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.up_proj.bias"),
+                vec![inter],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.down_proj.weight"),
+                vec![enc, inter],
+            );
+            rand_put(
+                &mut tensors,
+                &format!("{base}.{ff}.down_proj.bias"),
+                vec![enc],
+            );
+        }
+    }
+
+    // Modality projector into decoder-hidden states (bias-free).
+    rand_put(
+        &mut tensors,
+        "transf_decoder._decoder.encoder_bridge.weight",
+        vec![opts.dec_hidden, enc],
+    );
+
+    if !opts.sharded {
+        std::fs::write(
+            dir.join("model.safetensors"),
+            serialize_cohere_tensors(&tensors),
+        )
+        .expect("write weights");
+        return;
+    }
+    let split = tensors.len() / 2;
+    let shard_names = [
+        "model-00001-of-00002.safetensors",
+        "model-00002-of-00002.safetensors",
+    ];
+    let mut weight_map = serde_json::Map::new();
+    for (shard_idx, part) in tensors.chunks(split.max(1)).enumerate() {
+        let name = shard_names[shard_idx];
+        std::fs::write(dir.join(name), serialize_cohere_tensors(part)).expect("write shard");
+        for (tensor_name, _, _) in part {
+            weight_map.insert(tensor_name.clone(), serde_json::json!(name));
+        }
+    }
+    let index = serde_json::json!({
+        "metadata": {"total_size": 0},
+        "weight_map": weight_map,
+    });
+    std::fs::write(
+        dir.join("model.safetensors.index.json"),
+        serde_json::to_string(&index).expect("index json"),
+    )
+    .expect("write index");
+}
+
+fn synthetic_cohere_shapes() -> Vec<(&'static str, SyntheticCohereOpts)> {
+    vec![
+        (
+            "nano",
+            SyntheticCohereOpts {
+                n_mels: 32,
+                enc_hidden: 32,
+                enc_layers: 2,
+                enc_heads: 2,
+                enc_inter: 48,
+                sub_ch: 8,
+                dec_hidden: 32,
+                dec_layers: 2,
+                dec_heads: 4,
+                dec_kv_heads: 2,
+                dec_inter: 64,
+                vocab: 256,
+                sharded: false,
+            },
+        ),
+        (
+            "full",
+            SyntheticCohereOpts {
+                n_mels: 32,
+                enc_hidden: 64,
+                enc_layers: 3,
+                enc_heads: 4,
+                enc_inter: 96,
+                sub_ch: 16,
+                dec_hidden: 48,
+                dec_layers: 3,
+                dec_heads: 4,
+                dec_kv_heads: 2,
+                dec_inter: 96,
+                vocab: 256,
+                sharded: true,
+            },
+        ),
+    ]
+}
+
+#[test]
+fn m101_t5a_sharded_safe_loader_reads_multi_shard_and_rejects_traversal() {
+    use crate::safetensors_safe::load_sharded_or_single;
+
+    let opts = SyntheticCohereOpts {
+        n_mels: 32,
+        enc_hidden: 64,
+        enc_layers: 3,
+        enc_heads: 4,
+        enc_inter: 96,
+        sub_ch: 16,
+        dec_hidden: 48,
+        dec_layers: 3,
+        dec_heads: 4,
+        dec_kv_heads: 2,
+        dec_inter: 96,
+        vocab: 256,
+        sharded: true,
+    };
+    let dir = cohere_temp_dir("sharded");
+    write_synthetic_cohere(&dir, &opts);
+    let device = candle_core::Device::Cpu;
+
+    // Both shards load without unsafe mmap, and tensors from either shard
+    // are present with the config's shapes.
+    let vb = load_sharded_or_single(&dir, candle_core::DType::F32, &device).expect("sharded load");
+    let bridge = vb
+        .get(
+            (opts.dec_hidden, opts.enc_hidden),
+            "transf_decoder._decoder.encoder_bridge.weight",
+        )
+        .expect("bridge tensor");
+    assert_eq!(bridge.dims(), [opts.dec_hidden, opts.enc_hidden]);
+    let final_norm = vb
+        .get(opts.enc_hidden, "encoder.final_norm.weight")
+        .expect("final norm tensor");
+    assert_eq!(final_norm.dims(), [opts.enc_hidden]);
+
+    let index_path = dir.join("model.safetensors.index.json");
+    let good_index = std::fs::read_to_string(&index_path).expect("index");
+    let shard_one = dir.join("model-00001-of-00002.safetensors");
+    let good_shard_one = std::fs::read(&shard_one).expect("shard one");
+
+    let set_first_shard = |name: &str| {
+        let mut index: serde_json::Value = serde_json::from_str(&good_index).expect("index json");
+        if let Some(map) = index.get_mut("weight_map").and_then(|v| v.as_object_mut())
+            && let Some(value) = map.values_mut().next()
+        {
+            *value = serde_json::json!(name);
+        }
+        std::fs::write(&index_path, serde_json::to_string(&index).expect("index"))
+            .expect("write index");
+    };
+
+    // A traversal shard name is rejected even when a valid shard file
+    // exists at the escaped location.
+    let escape_path = dir
+        .parent()
+        .expect("temp parent")
+        .join("escape.safetensors");
+    std::fs::write(&escape_path, serialize_cohere_tensors(&[])).expect("escape shard");
+    set_first_shard("../escape.safetensors");
+    let traversal = load_sharded_or_single(&dir, candle_core::DType::F32, &device);
+    assert!(
+        matches!(traversal, Err(TranscribeError::Model(_))),
+        "traversal shard should be rejected"
+    );
+    let _ = std::fs::remove_file(&escape_path);
+
+    // A missing shard file is a model error.
+    set_first_shard("model-99999-of-00002.safetensors");
+    let missing = load_sharded_or_single(&dir, candle_core::DType::F32, &device);
+    assert!(
+        matches!(missing, Err(TranscribeError::Model(_))),
+        "missing shard should be rejected"
+    );
+
+    // A corrupt shard file is a model error.
+    std::fs::write(&index_path, &good_index).expect("restore index");
+    std::fs::write(&shard_one, "this is not safetensors").expect("corrupt shard");
+    let corrupt = load_sharded_or_single(&dir, candle_core::DType::F32, &device);
+    assert!(
+        matches!(corrupt, Err(TranscribeError::Model(_))),
+        "corrupt shard should be rejected"
+    );
+    std::fs::write(&shard_one, &good_shard_one).expect("restore shard");
+
+    // An oversized index JSON is rejected before parsing.
+    let mut big = String::from("{");
+    big.push_str(&" ".repeat((4 * 1024 * 1024 + 1) as usize));
+    big.push('}');
+    std::fs::write(&index_path, big).expect("write big index");
+    let oversized = load_sharded_or_single(&dir, candle_core::DType::F32, &device);
+    assert!(
+        matches!(oversized, Err(TranscribeError::Model(_))),
+        "oversized index should be rejected"
+    );
+
+    // No index and no single file: a model error, not a panic.
+    let empty = cohere_temp_dir("sharded-empty");
+    let nowhere = load_sharded_or_single(&empty, candle_core::DType::F32, &device);
+    assert!(
+        matches!(nowhere, Err(TranscribeError::Model(_))),
+        "empty dir"
+    );
+    let _ = std::fs::remove_dir_all(&empty);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t5a_cohere_encoder_runs_synthetic_nano_and_full_configs() {
+    for (label, opts) in synthetic_cohere_shapes() {
+        let dir = cohere_temp_dir(label);
+        write_synthetic_cohere(&dir, &opts);
+        let encoder = crate::CohereAudioEncoder::load(&dir, false)
+            .unwrap_or_else(|e| panic!("{label} should load: {e}"));
+        assert_eq!(
+            encoder.config().encoder_hidden_size,
+            opts.enc_hidden,
+            "{label}"
+        );
+        assert_eq!(encoder.config().encoder_layers, opts.enc_layers, "{label}");
+        assert_eq!(
+            encoder.config().decoder_hidden_size,
+            opts.dec_hidden,
+            "{label}"
+        );
+        assert_eq!(encoder.config().n_mels, opts.n_mels, "{label}");
+
+        let check_finite = |samples: &[f32], what: &str| -> Vec<usize> {
+            let out = encoder
+                .encode(samples, &AtomicBool::new(false))
+                .unwrap_or_else(|e| panic!("{label} {what} should encode: {e}"));
+            let dims = out.dims().to_vec();
+            assert_eq!(dims.len(), 3, "{label} {what} dims {dims:?}");
+            assert_eq!(dims[0], 1, "{label} {what} dims {dims:?}");
+            assert_eq!(dims[2], opts.dec_hidden, "{label} {what} dims {dims:?}");
+            assert!(dims[1] > 0, "{label} {what} dims {dims:?}");
+            let flat = out
+                .reshape((dims[1] * dims[2],))
+                .expect("flatten")
+                .to_vec1::<f32>()
+                .expect("to vec");
+            assert!(
+                flat.iter().all(|v| v.is_finite()),
+                "{label} {what} output must be finite"
+            );
+            assert!(
+                flat.iter().any(|v| *v != 0.0),
+                "{label} {what} output should not be all zeros"
+            );
+            dims
+        };
+
+        // One second of sine: 100 mel frames -> 50 -> 25 -> 13 encoder frames.
+        let sine_dims = check_finite(&tone(1.0, 440.0), "sine");
+        assert_eq!(
+            sine_dims[1], 13,
+            "{label} sine encoder frames {sine_dims:?}"
+        );
+
+        // Short, empty, silent and non-finite inputs stay finite.
+        check_finite(&tone(0.05, 440.0), "short");
+        check_finite(&[0.5f32; 10], "tiny");
+        check_finite(&[], "empty");
+        check_finite(&vec![0.0f32; 16_000], "silence");
+        let mut noisy = tone(0.5, 330.0);
+        if let Some(first) = noisy.first_mut() {
+            *first = f32::NAN;
+        }
+        if let Some(second) = noisy.get_mut(1) {
+            *second = f32::INFINITY;
+        }
+        if let Some(third) = noisy.get_mut(2) {
+            *third = f32::NEG_INFINITY;
+        }
+        check_finite(&noisy, "non-finite samples");
+
+        // `forward` is the same encode under its other name.
+        let via_forward = encoder
+            .forward(&tone(1.0, 440.0), &AtomicBool::new(false))
+            .expect("forward");
+        assert_eq!(via_forward.dims()[1], 13, "{label} forward frames");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn m101_t5a_cohere_encoder_cancel_and_hostile_config() {
+    let opts = SyntheticCohereOpts {
+        n_mels: 32,
+        enc_hidden: 32,
+        enc_layers: 2,
+        enc_heads: 2,
+        enc_inter: 48,
+        sub_ch: 8,
+        dec_hidden: 32,
+        dec_layers: 2,
+        dec_heads: 4,
+        dec_kv_heads: 2,
+        dec_inter: 64,
+        vocab: 256,
+        sharded: false,
+    };
+    let dir = cohere_temp_dir("cancel");
+    write_synthetic_cohere(&dir, &opts);
+    let encoder = crate::CohereAudioEncoder::load(&dir, false).expect("synthetic encoder loads");
+
+    // Cancellation stops the encode.
+    let cancelled = encoder.encode(&tone(1.0, 440.0), &AtomicBool::new(true));
+    assert!(
+        matches!(cancelled, Err(TranscribeError::Cancelled)),
+        "cancelled: {cancelled:?}"
+    );
+
+    // The verified Nano and Full configurations validate as published.
+    let nano = crate::nano_config();
+    assert_eq!((nano.encoder_hidden_size, nano.encoder_layers), (768, 24));
+    assert_eq!((nano.decoder_layers, nano.word_boundary_layer), (4, 18));
+    assert_eq!(nano.pre_encode_in_features(), 4096);
+    assert_eq!(nano.encoder_frame_ms(), 80.0);
+    assert!(nano.validate().is_ok(), "{nano:?}");
+    let full = crate::full_config();
+    assert_eq!((full.encoder_hidden_size, full.encoder_layers), (1280, 48));
+    assert_eq!((full.decoder_layers, full.word_boundary_layer), (8, 24));
+    assert_eq!(full.pre_encode_in_features(), 4096);
+    assert!(full.validate().is_ok(), "{full:?}");
+
+    // Zero, corrupt and hostile dimensions are model errors.
+    let base = crate::CohereTranscribeConfig::parse(
+        &serde_json::to_string(&cohere_config_value(&opts)).expect("config json"),
+    )
+    .expect("base config parses");
+    type Mutator = Box<dyn Fn(&mut crate::CohereTranscribeConfig)>;
+    let mut hostile: Vec<Mutator> = vec![
+        Box::new(|c| c.encoder_hidden_size = 0),
+        Box::new(|c| c.encoder_attention_heads = 0),
+        Box::new(|c| c.encoder_attention_heads = 3),
+        Box::new(|c| c.encoder_hidden_size = 999_999),
+        Box::new(|c| c.encoder_layers = 0),
+        Box::new(|c| c.encoder_layers = 10_000),
+        Box::new(|c| c.encoder_intermediate_size = 0),
+        Box::new(|c| c.n_mels = 0),
+        Box::new(|c| c.n_mels = 999),
+        Box::new(|c| c.n_fft = 256),
+        Box::new(|c| c.win_length = 0),
+        Box::new(|c| c.hop_length = 0),
+        Box::new(|c| c.sample_rate = 44_100),
+        Box::new(|c| c.pre_emphasis = f64::NAN),
+        Box::new(|c| c.subsampling_factor = 4),
+        Box::new(|c| c.subsampling_channels = 0),
+        Box::new(|c| c.conv_kernel_size = 8),
+        Box::new(|c| c.rope_theta = -1.0),
+        Box::new(|c| c.rope_theta = f64::INFINITY),
+        Box::new(|c| c.rms_norm_eps = -1.0),
+        Box::new(|c| c.feed_forward_residual_scale = 0.0),
+        Box::new(|c| c.decoder_hidden_size = 0),
+        Box::new(|c| c.decoder_key_value_heads = 0),
+        Box::new(|c| c.decoder_key_value_heads = 3),
+        Box::new(|c| c.decoder_layers = 0),
+        Box::new(|c| c.decoder_intermediate_size = 0),
+        Box::new(|c| c.vocab_size = 0),
+        Box::new(|c| c.bos_token_id = 999_999),
+        Box::new(|c| c.word_timestamp_layer = c.encoder_layers),
+        Box::new(|c| c.word_boundary_layer = c.encoder_layers),
+        Box::new(|c| c.alignment_vocab_size = 0),
+    ];
+    for mutate in hostile.drain(..) {
+        let mut cfg = base.clone();
+        mutate(&mut cfg);
+        assert!(
+            matches!(cfg.validate(), Err(TranscribeError::Model(_))),
+            "hostile config should fail: {cfg:?}"
+        );
+    }
+
+    // Corrupt JSON, wrong shapes and wrong field types are model errors.
+    assert!(matches!(
+        crate::CohereTranscribeConfig::parse("{not json"),
+        Err(TranscribeError::Model(_))
+    ));
+    assert!(matches!(
+        crate::CohereTranscribeConfig::parse("[1, 2, 3]"),
+        Err(TranscribeError::Model(_))
+    ));
+    let mut wrong_type = cohere_config_value(&opts);
+    wrong_type["audio_config"]["hidden_size"] = serde_json::json!("wide");
+    assert!(matches!(
+        crate::CohereTranscribeConfig::parse(&wrong_type.to_string()),
+        Err(TranscribeError::Model(_))
+    ));
+    let mut negative = cohere_config_value(&opts);
+    negative["audio_config"]["n_mels"] = serde_json::json!(-4);
+    assert!(matches!(
+        crate::CohereTranscribeConfig::parse(&negative.to_string()),
+        Err(TranscribeError::Model(_))
+    ));
+
+    // A damaged config.json on disk is a model error at load.
+    std::fs::write(dir.join("config.json"), "not a config").expect("corrupt config");
+    let damaged = crate::CohereAudioEncoder::load(&dir, false);
+    assert!(
+        matches!(damaged, Err(TranscribeError::Model(_))),
+        "damaged config: {damaged:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
