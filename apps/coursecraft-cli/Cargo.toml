@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 coursecraft-course.workspace = true
+coursecraft-media.workspace = true
 coursecraft-logic.workspace = true
 coursecraft-engine.workspace = true
 coursecraft-scorm.workspace = true

@@ -1803,6 +1803,30 @@ impl Editor {
         let prev_media_len = self.media.len();
         let mut renames = std::collections::HashMap::new();
         let mut media_added = false;
+        let mut recordings = std::collections::BTreeSet::new();
+        coursecraft_course::visit_slide_media(&slide, &mut |r| {
+            if matches!(
+                r.role,
+                coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
+            ) {
+                recordings.insert(r.src.to_owned());
+            }
+        });
+        let mut media: std::collections::BTreeMap<_, _> = media.into_iter().collect();
+        for src in recordings {
+            let Some(key) = coursecraft_course::transcript_sidecar_src(&src) else {
+                continue;
+            };
+            let sidecar = media.remove(&key).map(std::sync::Arc::from);
+            let Some(bytes) = media.remove(&src) else {
+                continue;
+            };
+            let dest = clipboard_media::import_recording(self, &src, bytes.into(), sidecar);
+            if dest != src {
+                renames.insert(src, dest);
+            }
+        }
+        media_added |= self.media.len() != prev_media_len;
         for (src, bytes) in media {
             if let Some((existing_name, existing)) = self
                 .media
@@ -1827,6 +1851,7 @@ impl Editor {
         }
         let Ok(slide_json) = serde_json::to_value(&slide) else {
             self.media.truncate(prev_media_len);
+            self.clear_transcript_cache();
             return;
         };
         let mut params = serde_json::json!({ "slide": slide_json });
@@ -1842,6 +1867,7 @@ impl Editor {
             }
         } else {
             self.media.truncate(prev_media_len);
+            self.clear_transcript_cache();
         }
     }
 

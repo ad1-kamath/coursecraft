@@ -2810,12 +2810,14 @@ fn default_transcribe_models_dir(given: Option<PathBuf>) -> PathBuf {
     if let Some(dir) = given {
         return dir;
     }
-    if let Some(cache) = coursecraft_publish::default_cache_dir()
-        && let Some(parent) = cache.parent()
-    {
-        return parent.join("models");
-    }
-    PathBuf::from(".coursecraft-models")
+    transcribe_models_from_config(coursecraft_control::config_location())
+}
+
+fn transcribe_models_from_config(config: coursecraft_control::ConfigLocation) -> PathBuf {
+    config.dir.map_or_else(
+        || PathBuf::from(".coursecraft-models"),
+        |dir| dir.join("models"),
+    )
 }
 
 /// The model list as JSON (with `--json`) or a plain table.
@@ -2868,23 +2870,10 @@ fn transcribe_list_output(models_dir: &Path, json: bool) -> Res<String> {
     Ok(out)
 }
 
-fn transcribe_vtt(transcript: &coursecraft_course::Transcript) -> String {
-    fn stamp(ms: u64) -> String {
-        let secs = ms / 1000;
-        format!(
-            "{:02}:{:02}:{:02}.{:03}",
-            secs / 3600,
-            (secs / 60) % 60,
-            secs % 60,
-            ms % 1000
-        )
-    }
-    let mut out = String::from("WEBVTT\n\n");
-    for (start, end, text) in coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000)
-    {
-        out.push_str(&format!("{} --> {}\n{text}\n\n", stamp(start), stamp(end)));
-    }
-    out
+fn transcribe_vtt(transcript: &coursecraft_course::Transcript) -> Res<String> {
+    let groups = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000);
+    let cues = coursecraft_media::transcript_cues(groups, 84, 6000)?;
+    Ok(coursecraft_media::to_webvtt(&cues))
 }
 
 fn transcribe_sidecar_path(p: &Path) -> PathBuf {
@@ -2906,6 +2895,94 @@ fn upsert_archive_media(media_vec: &mut Vec<(String, Vec<u8>)>, key: String, byt
     media_vec.push((key, bytes));
 }
 
+/// The implicit project output must remain inside its media directory. Refuse
+/// symlinks and special files before the atomic sibling replacement.
+fn write_project_transcript(course_json: &Path, src: &str, bytes: &[u8]) -> Res<()> {
+    let key = coursecraft_course::transcript_sidecar_src(src)
+        .ok_or_else(|| "Unsafe transcript path".to_owned())?;
+    if !coursecraft_format::is_safe_relative_path(&key) {
+        return Err("Unsafe transcript path".to_owned());
+    }
+    let mut dest = course_json
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("media");
+    if !dest
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
+    {
+        return Err("Unsafe media directory".to_owned());
+    }
+    let mut segments = key.split('/').peekable();
+    while let Some(segment) = segments.next() {
+        dest.push(segment);
+        match dest.symlink_metadata() {
+            Ok(m)
+                if (segments.peek().is_some() && m.is_dir())
+                    || (segments.peek().is_none() && m.is_file()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && segments.peek().is_none() => {}
+            _ => return Err(format!("{}: unsafe transcript path", dest.display())),
+        }
+    }
+    coursecraft_format::write_file_atomic(&dest, bytes)
+        .map_err(|e| format!("{}: {e}", dest.display()))
+}
+
+fn store_transcript(
+    args: &TranscribeArgs,
+    input: &Path,
+    archive: Option<TranscribeArchive>,
+    folder_course_json: Option<&Path>,
+    default_out: PathBuf,
+    transcript: &coursecraft_course::Transcript,
+) -> Res<(String, Vec<u8>)> {
+    let json_bytes =
+        coursecraft_course::to_transcript_json(transcript).map_err(|e| e.to_string())?;
+    let wrote = if let Some((course, mut media_vec, src_key)) = archive
+        && args.out.is_none()
+    {
+        let key = coursecraft_course::transcript_sidecar_src(&src_key)
+            .ok_or_else(|| "Unsafe transcript path".to_owned())?;
+        upsert_archive_media(&mut media_vec, key, json_bytes.clone());
+        write_ccraft_archive(input, &course, &media_vec)?;
+        format!("{src_key} (inside {})", input.display())
+    } else {
+        let out_path = args.out.clone().unwrap_or(default_out);
+        if args.out.is_none()
+            && let (Some(course_json), Some(src)) = (folder_course_json, &args.media)
+        {
+            write_project_transcript(course_json, src, &json_bytes)?;
+        } else {
+            coursecraft_format::write_file_atomic(&out_path, &json_bytes)
+                .map_err(|e| format!("{}: {e}", out_path.display()))?;
+        }
+        out_path.display().to_string()
+    };
+    Ok((wrote, json_bytes))
+}
+
+fn read_transcribe_input(path: &Path, cap: u64) -> Res<Vec<u8>> {
+    use std::io::Read;
+    let metadata = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !metadata.is_file() || metadata.len() > cap {
+        return Err(format!(
+            "{}: the input is not a regular file within the size limit",
+            path.display()
+        ));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(cap.saturating_add(1)).read_to_end(&mut bytes))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() as u64 > cap {
+        return Err(format!(
+            "{}: the input exceeds the size limit",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
 fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     use coursecraft_transcribe::registry;
     let models_dir = default_transcribe_models_dir(args.models_dir.clone());
@@ -2918,9 +2995,15 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     };
     let script_hint = match &args.script {
         Some(path) => {
-            let text = read(path)?;
+            let script_bytes =
+                read_transcribe_input(path, coursecraft_course::MAX_TRANSCRIPT_BYTES as u64)?;
+            let text =
+                String::from_utf8(script_bytes).map_err(|e| format!("{}: {e}", path.display()))?;
             let text = text.trim().to_owned();
-            (!text.is_empty()).then_some(text)
+            if text.is_empty() {
+                return Err("The script is empty.".to_owned());
+            }
+            Some(text)
         }
         None => None,
     };
@@ -2969,65 +3052,73 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
                 models_dir.display()
             ));
         }
+        if id.is_whisper()
+            && !aligner_spec.is_some_and(|helper| {
+                coursecraft_transcribe::download::is_installed(&models_dir, helper)
+            })
+        {
+            return Err("Whisper needs the word-timing helper. Download it in CourseCraft under Preferences, Transcription.".to_owned());
+        }
         Some((id, spec))
     };
 
     // Resolve the media bytes and where the transcript goes.
     let mut archive: Option<TranscribeArchive> = None;
-    let (bytes, ext_hint, default_out): (Vec<u8>, Option<String>, PathBuf) = if let Some(src) =
-        &args.media
-    {
-        if !transcribe_is_project(&input) {
-            return Err(
-                "--media needs a project (.ccraft, a project folder or course.json)".to_owned(),
-            );
-        }
-        if !coursecraft_format::is_safe_relative_path(src) {
-            return Err(format!("media path {src:?} is not a safe relative path"));
-        }
-        let ext = Path::new(src)
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_owned);
-        if is_ccraft_path(&input) {
-            let project = open_ccraft_file(&input)?;
-            let entry = project
-                .media
-                .iter()
-                .find(|(name, _)| name == src)
-                .ok_or_else(|| format!("{src} is not in {}", input.display()))?;
-            let media_bytes = entry.1.clone();
-            archive = Some((project.course, project.media, src.clone()));
-            (media_bytes, ext, input.clone())
-        } else {
-            let root = if input.is_dir() {
-                input.clone()
+    let mut folder_course_json = None;
+    let (bytes, ext_hint, default_out): (Vec<u8>, Option<String>, PathBuf) =
+        if let Some(src) = &args.media {
+            if !transcribe_is_project(&input) {
+                return Err(
+                    "--media needs a project (.ccraft, a project folder or course.json)".to_owned(),
+                );
+            }
+            if !coursecraft_format::is_safe_relative_path(src) {
+                return Err(format!("media path {src:?} is not a safe relative path"));
+            }
+            let ext = Path::new(src)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_owned);
+            if is_ccraft_path(&input) {
+                let project = open_ccraft_file(&input)?;
+                let entry = project
+                    .media
+                    .iter()
+                    .find(|(name, _)| name == src)
+                    .ok_or_else(|| format!("{src} is not in {}", input.display()))?;
+                let media_bytes = entry.1.clone();
+                archive = Some((project.course, project.media, src.clone()));
+                (media_bytes, ext, input.clone())
             } else {
-                input
-                    .parent()
-                    .map_or_else(|| Path::new(".").to_path_buf(), Path::to_path_buf)
-            };
-            let media_dir = root.join("media");
-            let media_bytes = read_media_file(&media_dir, src).ok_or_else(|| {
-                format!("{}: media file not found", media_dir.join(src).display())
-            })?;
-            let out = transcribe_sidecar_path(&media_dir.join(src));
-            (media_bytes, ext, out)
-        }
-    } else {
-        if transcribe_is_project(&input) {
-            return Err("--media <src> is required when transcribing a project".to_owned());
-        }
-        if !input.is_file() {
-            return Err(format!("{}: no such file", input.display()));
-        }
-        let media_bytes = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
-        let ext = input
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_owned);
-        (media_bytes, ext, transcribe_sidecar_path(&input))
-    };
+                let root = if input.is_dir() {
+                    input.clone()
+                } else {
+                    input
+                        .parent()
+                        .map_or_else(|| Path::new(".").to_path_buf(), Path::to_path_buf)
+                };
+                folder_course_json = Some(root.join("course.json"));
+                let media_dir = root.join("media");
+                let media_bytes = read_media_file(&media_dir, src).ok_or_else(|| {
+                    format!("{}: media file not found", media_dir.join(src).display())
+                })?;
+                let out = transcribe_sidecar_path(&media_dir.join(src));
+                (media_bytes, ext, out)
+            }
+        } else {
+            if transcribe_is_project(&input) {
+                return Err("--media <src> is required when transcribing a project".to_owned());
+            }
+            if !input.is_file() {
+                return Err(format!("{}: no such file", input.display()));
+            }
+            let media_bytes = read_transcribe_input(&input, coursecraft_format::MAX_ENTRY_BYTES)?;
+            let ext = input
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_owned);
+            (media_bytes, ext, transcribe_sidecar_path(&input))
+        };
 
     let (transcriber, aligner) = if let Some((id, spec)) = chosen_transcriber {
         let model_dir =
@@ -3035,14 +3126,12 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
             .map_err(|e| e.to_string())?;
         let aligner = if id.is_whisper() {
-            aligner_spec
-                .filter(|s| coursecraft_transcribe::download::is_installed(&models_dir, s))
-                .and_then(|s| {
-                    let dir =
-                        coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, s)
-                            .install;
-                    coursecraft_transcribe::load_aligner(&dir, false).ok()
-                })
+            let helper = aligner_spec.ok_or_else(|| {
+                "Word-timing helper model is missing from the registry.".to_owned()
+            })?;
+            let dir =
+                coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, helper).install;
+            Some(coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?)
         } else {
             None
         };
@@ -3080,28 +3169,21 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         &mut progress,
     )
     .map_err(|e| e.to_string())?;
-    let json_bytes =
-        coursecraft_course::to_transcript_json(&transcript).map_err(|e| e.to_string())?;
-
-    let wrote: String = if let Some((course, mut media_vec, src_key)) = archive
-        && args.out.is_none()
-    {
-        // Inside an archive the transcript rides beside its media entry.
-        upsert_archive_media(
-            &mut media_vec,
-            format!("{src_key}{}", coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX),
-            json_bytes.clone(),
-        );
-        write_ccraft_archive(&input, &course, &media_vec)?;
-        format!("{src_key} (inside {})", input.display())
-    } else {
-        let out_path = args.out.clone().unwrap_or(default_out);
-        std::fs::write(&out_path, &json_bytes)
-            .map_err(|e| format!("{}: {e}", out_path.display()))?;
-        out_path.display().to_string()
-    };
-    if let Some(vtt_path) = &args.vtt {
-        std::fs::write(vtt_path, transcribe_vtt(&transcript))
+    let vtt = args
+        .vtt
+        .as_ref()
+        .map(|_| transcribe_vtt(&transcript))
+        .transpose()?;
+    let (wrote, json_bytes) = store_transcript(
+        &args,
+        &input,
+        archive,
+        folder_course_json.as_deref(),
+        default_out,
+        &transcript,
+    )?;
+    if let (Some(vtt_path), Some(vtt)) = (&args.vtt, vtt) {
+        coursecraft_format::write_file_atomic(vtt_path, vtt.as_bytes())
             .map_err(|e| format!("{}: {e}", vtt_path.display()))?;
     }
     if args.json {

@@ -472,7 +472,7 @@ pub static MODELS: &[ModelSpec] = &[
         role: ModelRole::Transcriber,
         licence: "Apache-2.0",
         credit: COHERE_CREDIT,
-        speed_note: "Largest download and heaviest memory use; needs at least 8 GB of RAM.",
+        speed_note: "Largest download and heaviest memory use; 16 GB of RAM or more is recommended.",
         accuracy_note: "Native word times near 16-19 ms median error on test narrations, like Nano.",
         files: COHERE_FILES,
     },

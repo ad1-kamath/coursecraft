@@ -92,32 +92,22 @@ fn load_paths_into_map(
     dtype: DType,
     device: &Device,
 ) -> Result<HashMap<String, Tensor>, TranscribeError> {
-    let mut tensors: HashMap<String, Tensor> = HashMap::new();
-    for path in paths {
-        let bytes = std::fs::read(path).map_err(|e| {
-            TranscribeError::Model(format!("Couldn't read {}: {e}", path.display()))
-        })?;
-        let shard = candle_core::safetensors::load_buffer(&bytes, device).map_err(|e| {
-            TranscribeError::Model(format!("Couldn't read {}: {e}", path.display()))
-        })?;
-        drop(bytes);
-        for (name, tensor) in shard {
-            let tensor = if tensor.dtype() == dtype {
-                tensor
-            } else {
-                tensor
-                    .to_dtype(dtype)
-                    .map_err(|e| TranscribeError::Model(format!("Couldn't convert {name}: {e}")))?
-            };
-            if tensors.insert(name.clone(), tensor).is_some() {
-                return Err(TranscribeError::Model(format!(
-                    "The model file {} repeats the tensor {name}.",
-                    path.display()
-                )));
-            }
-        }
+    let mut weights = StreamedWeights::default();
+    if paths.len() > MAX_SHARDS {
+        return Err(model_error("Too many weight files."));
     }
-    Ok(tensors)
+    for path in paths {
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| model_error("Invalid weight file name."))?;
+        weights.load_file(dir, name, None, dtype, device)?;
+    }
+    Ok(weights.tensors)
 }
 
 /// Loads a model folder that may hold either one `model.safetensors` file or
@@ -138,6 +128,17 @@ pub fn load_sharded_or_single(
     dtype: DType,
     device: &Device,
 ) -> Result<VarBuilder<'static>, TranscribeError> {
+    load_sharded_or_single_limited(model_dir, dtype, device, MAX_MODEL_BYTES)
+}
+
+/// Bound resident weights to the selected checkpoint's feasible size as well
+/// as the global ceiling, including callers with unregistered model folders.
+pub(crate) fn load_sharded_or_single_limited(
+    model_dir: &Path,
+    dtype: DType,
+    device: &Device,
+    resident_limit: u64,
+) -> Result<VarBuilder<'static>, TranscribeError> {
     let index_path = model_dir.join("model.safetensors.index.json");
     let shards = match index_path.symlink_metadata() {
         Ok(_) => {
@@ -151,7 +152,10 @@ pub fn load_sharded_or_single(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(model_error(e)),
     };
-    let mut weights = StreamedWeights::default();
+    let mut weights = StreamedWeights {
+        resident_limit: resident_limit.min(MAX_MODEL_BYTES),
+        ..Default::default()
+    };
     if let Some(shards) = shards {
         for (name, expected) in shards {
             weights.load_file(model_dir, &name, Some(&expected), dtype, device)?;
@@ -160,6 +164,16 @@ pub fn load_sharded_or_single(
         weights.load_file(model_dir, "model.safetensors", None, dtype, device)?;
     }
     Ok(VarBuilder::from_tensors(weights.tensors, dtype, device))
+}
+
+pub(crate) fn load_registered_weights(
+    id: crate::ModelId,
+    dir: &Path,
+    device: &Device,
+) -> Result<VarBuilder<'static>, TranscribeError> {
+    let spec = crate::registry::model_spec(id).ok_or_else(|| model_error("Unknown model."))?;
+    let limit = spec.total_bytes().saturating_mul(2);
+    load_sharded_or_single_limited(dir, DType::F32, device, limit)
 }
 
 /// JSON maps in the header and index must not silently discard duplicate keys.
@@ -211,11 +225,21 @@ fn shards_from_index(bytes: &[u8]) -> Result<BTreeMap<String, HashSet<String>>, 
     Ok(shards)
 }
 
-#[derive(Default)]
 struct StreamedWeights {
     tensors: HashMap<String, Tensor>,
     names: HashSet<String>,
     resident_bytes: u64,
+    resident_limit: u64,
+}
+impl Default for StreamedWeights {
+    fn default() -> Self {
+        Self {
+            tensors: HashMap::new(),
+            names: HashSet::new(),
+            resident_bytes: 0,
+            resident_limit: MAX_MODEL_BYTES,
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -251,7 +275,7 @@ impl StreamedWeights {
         dtype: DType,
         device: &Device,
     ) -> Result<(), TranscribeError> {
-        if !(8..=MAX_FILE_BYTES).contains(&file_len) {
+        if !(8..=MAX_FILE_BYTES.min(self.resident_limit)).contains(&file_len) {
             return Err(model_error("Invalid weight file size."));
         }
         let mut prefix = [0; 8];
@@ -323,7 +347,7 @@ impl StreamedWeights {
                 self.resident_bytes = self
                     .resident_bytes
                     .checked_add(converted)
-                    .filter(|n| *n <= MAX_MODEL_BYTES)
+                    .filter(|n| *n <= self.resident_limit)
                     .ok_or_else(|| model_error("The model tensors are too large."))?;
             }
             end = stop;

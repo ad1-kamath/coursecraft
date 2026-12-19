@@ -139,7 +139,11 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
                 EngineError::NotFound(format!("layer {l:?} is not on this slide"))
             })?;
         }
+        let mut seen = std::collections::HashSet::new();
         for entry in &entries {
+            if !seen.insert(&entry.object) {
+                return Err(bad(C, "each object may occur only once in the entries"));
+            }
             let (obj, owner) = slide.object(&entry.object).ok_or_else(|| {
                 EngineError::NotFound(format!("object {:?} is not on slide {sid:?}", entry.object))
             })?;
@@ -171,6 +175,9 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
                 if starts.len() > MAX_PARAGRAPH_STARTS {
                     return Err(bad(C, "too many paragraph starts"));
                 }
+                if !starts.is_sorted() {
+                    return Err(bad(C, "paragraph starts must be in order"));
+                }
                 if starts.iter().any(|v| *v > MAX_DURATION_MS) {
                     return Err(bad(C, "paragraph starts exceed the maximum duration"));
                 }
@@ -192,6 +199,10 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
     }
     let mut needed: u32 = 0;
     let slide = slide_mut(s, &sid)?;
+    let owner_duration = lid
+        .as_deref()
+        .and_then(|id| slide.layer(id))
+        .map_or(slide.duration_ms, |layer| layer.duration_ms);
     for entry in &entries {
         let obj = find_object_mut(slide, &entry.object)?;
         if let Some(new_start) = entry.start_ms {
@@ -203,9 +214,14 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
                 && old_end <= new_start
             {
                 let dur = old_end.saturating_sub(old_start);
-                obj.timing.end_ms = new_start
-                    .checked_add(dur)
-                    .filter(|&e| e <= MAX_DURATION_MS && e > new_start);
+                obj.timing.end_ms = Some(
+                    new_start
+                        .checked_add(dur)
+                        .filter(|&e| e <= MAX_DURATION_MS && e > new_start)
+                        .ok_or_else(|| {
+                            bad(C, "the moved object would exceed the timeline limit")
+                        })?,
+                );
             }
         }
         if let Some(end) = entry.end_ms {
@@ -249,18 +265,43 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
                 Some(starts.clone())
             };
         }
-        let obj_needed = obj
-            .timing
-            .end_ms
-            .unwrap_or(obj.timing.start_ms)
-            .max(obj.timing.start_ms);
-        let para_needed = obj
-            .entrance
-            .as_ref()
-            .and_then(|a| a.paragraph_starts_ms.as_ref())
-            .and_then(|starts| starts.iter().copied().max())
-            .map_or(0, |last| obj.timing.start_ms.saturating_add(last));
-        needed = needed.max(obj_needed).max(para_needed);
+        let start = obj.timing.start_ms;
+        let entrance_time = obj.entrance.as_ref().map_or(1, |anim| {
+            let offset = anim.custom_paragraph_starts().map_or(0, |starts| {
+                let count = obj
+                    .kind
+                    .paragraph_animation_text()
+                    .map_or(1, |text| coursecraft_course::bullet_paragraph_count(&text));
+                coursecraft_course::resolve_paragraph_start_ms(
+                    starts,
+                    count.saturating_sub(1),
+                    anim.duration_ms,
+                )
+                .max(starts.iter().copied().max().unwrap_or(0))
+            });
+            offset.saturating_add(anim.duration_ms.max(1))
+        });
+        let finish = start
+            .checked_add(entrance_time)
+            .filter(|ms| *ms <= MAX_DURATION_MS)
+            .ok_or_else(|| bad(C, "the synced entrance would exceed the timeline limit"))?;
+        if obj.timing.end_ms.is_some_and(|end| end < finish) {
+            return Err(bad(
+                C,
+                format!(
+                    "the entrance of object {:?} would finish after its end time; extend its timing or choose earlier starts",
+                    entry.object
+                ),
+            ));
+        }
+        let obj_needed = obj.timing.end_ms.unwrap_or(finish).max(finish);
+        if !extend_owner && obj_needed > owner_duration {
+            return Err(bad(
+                C,
+                "the synced timing exceeds the owner duration; extend the timeline or choose earlier starts",
+            ));
+        }
+        needed = needed.max(obj_needed);
     }
     if extend_owner && needed > 0 {
         let needed = needed.min(MAX_DURATION_MS);
@@ -296,20 +337,12 @@ pub(super) fn transcript_to_webvtt(s: &mut Session, p: &Json) -> Result<Json> {
         .map_err(|e| bad(C, format!("`transcript`: {e}")))?;
     let raw =
         coursecraft_course::words_to_webvtt_cues(&transcript.words, max_chars, max_duration_ms);
-    let cues: Vec<coursecraft_media::Cue> = raw
-        .iter()
-        .map(|(start_ms, end_ms, text)| coursecraft_media::Cue {
-            start_ms: *start_ms,
-            end_ms: *end_ms,
-            text: text.clone(),
-        })
-        .collect();
+    let cues = coursecraft_media::transcript_cues(raw, max_chars, max_duration_ms)
+        .map_err(|e| bad(C, e))?;
     let vtt = coursecraft_media::to_webvtt(&cues);
-    let cues_json: Vec<Json> = raw
+    let cues_json: Vec<Json> = cues
         .iter()
-        .map(|(start_ms, end_ms, text)| {
-            json!({ "start_ms": start_ms, "end_ms": end_ms, "text": text })
-        })
+        .map(|cue| json!({ "start_ms": cue.start_ms, "end_ms": cue.end_ms, "text": cue.text }))
         .collect();
     Ok(json!({ "vtt": vtt, "cues": cues_json }))
 }

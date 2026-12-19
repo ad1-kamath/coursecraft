@@ -69,10 +69,7 @@ impl std::error::Error for TranscriptError {}
 pub fn transcript_sidecar_src(media_src: &str) -> Option<String> {
     if media_src.trim().is_empty()
         || media_src.contains("..")
-        || media_src.starts_with('/')
-        || media_src.contains('\\')
-        || media_src.starts_with("http://")
-        || media_src.starts_with("https://")
+        || !crate::is_safe_media_path(media_src)
     {
         return None;
     }
@@ -115,10 +112,37 @@ pub fn parse_transcript(bytes: &[u8]) -> Result<Transcript, TranscriptError> {
 }
 
 pub fn to_transcript_json(t: &Transcript) -> Result<Vec<u8>, TranscriptError> {
-    let mut s =
-        serde_json::to_string_pretty(t).map_err(|e| TranscriptError::InvalidJson(e.to_string()))?;
-    s.push('\n');
-    Ok(s.into_bytes())
+    if t.schema_version != TRANSCRIPT_SCHEMA_VERSION {
+        return Err(TranscriptError::UnsupportedVersion(t.schema_version));
+    }
+    if t.words.len() > MAX_TRANSCRIPT_WORDS {
+        return Err(TranscriptError::TooLarge);
+    }
+    // Reserve one byte for the trailing newline, and stop serialization itself
+    // at the reader's cap even when a caller supplies a huge string.
+    struct BoundedJson(Vec<u8>);
+    impl std::io::Write for BoundedJson {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if bytes.len() >= MAX_TRANSCRIPT_BYTES.saturating_sub(self.0.len()) {
+                return Err(std::io::Error::other("transcript size limit"));
+            }
+            self.0.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut output = BoundedJson(Vec::new());
+    serde_json::to_writer_pretty(&mut output, t).map_err(|e| {
+        if e.is_io() {
+            TranscriptError::TooLarge
+        } else {
+            TranscriptError::InvalidJson(e.to_string())
+        }
+    })?;
+    output.0.push(b'\n');
+    Ok(output.0)
 }
 
 fn is_terminal(text: &str) -> bool {
@@ -193,23 +217,23 @@ pub fn words_to_webvtt_cues(
             .map(|w| w.text.as_str())
             .collect::<Vec<_>>()
             .join(" ");
-        let s = cur.first().map_or(0, |w| w.start_ms);
-        let e = cur.last().map_or(s, |w| w.end_ms).max(s);
+        let s = cur.first().map_or(0, |w| w.start_ms).min(u64::MAX - 1);
+        let e = cur.iter().map(|w| w.end_ms).max().unwrap_or(s).max(s + 1);
         out.push((s, e, text));
         cur.clear();
     }
     let mut out: Vec<(u64, u64, String)> = Vec::new();
     let mut cur: Vec<&TranscriptWord> = Vec::new();
     let mut cur_chars = 0usize;
+    let mut cur_end = 0;
     for word in words {
         if word.text.trim().is_empty() {
             continue;
         }
         let mut flush = false;
         if let Some(first) = cur.first() {
-            let prev_end = cur.last().map_or(word.start_ms, |w| w.end_ms);
-            let gap = word.start_ms.saturating_sub(prev_end);
-            let dur = word.end_ms.saturating_sub(first.start_ms);
+            let gap = word.start_ms.saturating_sub(cur_end);
+            let dur = cur_end.max(word.end_ms).saturating_sub(first.start_ms);
             if gap >= 600
                 || dur > max_duration_ms
                 || cur_chars + 1 + word.text.chars().count() > max_chars
@@ -220,15 +244,18 @@ pub fn words_to_webvtt_cues(
         if flush {
             flush_cue(&mut out, &mut cur);
             cur_chars = 0;
+            cur_end = 0;
         }
         if !cur.is_empty() {
             cur_chars += 1;
         }
         cur_chars += word.text.chars().count();
+        cur_end = cur_end.max(word.end_ms);
         cur.push(word);
         if is_terminal(&word.text) {
             flush_cue(&mut out, &mut cur);
             cur_chars = 0;
+            cur_end = 0;
         }
     }
     flush_cue(&mut out, &mut cur);

@@ -177,21 +177,60 @@ pub fn transcribe_samples(
     if is_cancelled(cancel) {
         return Err(TranscribeError::Cancelled);
     }
-    let owned = audio::sanitize_samples(&samples_16k[..samples_16k.len().min(MAX_SAMPLES)]);
-    let samples: &[f32] = &owned;
+    if samples_16k.len() > MAX_SAMPLES {
+        return Err(TranscribeError::Audio(
+            "The recording exceeds the audio preparation budget.".to_owned(),
+        ));
+    }
+    // Decoder output is already sanitized. Only copy externally supplied samples if needed.
+    let mut needs_sanitizing = false;
+    for block in samples_16k.chunks(16_384) {
+        if is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        needs_sanitizing |= block
+            .iter()
+            .any(|s| !s.is_finite() || !(-1.0..=1.0).contains(s));
+    }
+    let owned;
+    let samples = if needs_sanitizing {
+        let mut sanitized = Vec::new();
+        for block in samples_16k.chunks(16_384) {
+            if is_cancelled(cancel) {
+                return Err(TranscribeError::Cancelled);
+            }
+            sanitized.extend(audio::sanitize_samples(block));
+        }
+        owned = sanitized;
+        owned.as_slice()
+    } else {
+        samples_16k
+    };
 
     let script = options
         .script_hint
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    if options.script_hint.is_some() && script.is_none() {
+        return Err(TranscribeError::Unsupported(
+            "The script is empty.".to_owned(),
+        ));
+    }
     let model_name = match (script, transcriber) {
         (Some(_), _) => ALIGNER_SLUG.to_owned(),
         (None, Some(t)) => t.model_id().as_str().to_owned(),
         (None, None) => String::new(),
     };
 
-    if audio::is_silence(samples) {
+    let mut energy = 0.0f64;
+    for block in samples.chunks(16_384) {
+        if is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        energy += block.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
+    }
+    if energy < samples.len().max(1) as f64 * 1e-10 {
         progress(1, 1);
         let mut t = empty_transcript(&model_name, options, samples);
         if script.is_some() {
@@ -241,17 +280,19 @@ pub fn transcribe_samples(
     let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
     let (chunk_secs, overlap_secs) =
         chunk::clamp_chunk_params(options.chunk_secs, options.overlap_secs);
-    let chunks = chunk::split_chunks(samples, chunk_secs, overlap_secs);
+    let chunks = chunk::split_chunks_cancellable(samples, chunk_secs, overlap_secs, || {
+        is_cancelled(cancel)
+    })?;
     let total = chunks.len().max(1);
     let overlap_ms = u64::from(overlap_secs).saturating_mul(1000);
-    let mut collected: Vec<(u64, Vec<TranscriptWord>)> = Vec::with_capacity(chunks.len());
+    let mut collected: Vec<TranscriptWord> = Vec::new();
     let mut used_aligner = false;
     progress(0, total);
     for (index, audio_chunk) in chunks.iter().enumerate() {
         if is_cancelled(cancel) {
             return Err(TranscribeError::Cancelled);
         }
-        let mut words = guarded(|| transcriber.transcribe_chunk(&audio_chunk.samples, cancel))?;
+        let mut words = guarded(|| transcriber.transcribe_chunk(audio_chunk.samples, cancel))?;
         if is_cancelled(cancel) {
             return Err(TranscribeError::Cancelled);
         }
@@ -260,19 +301,20 @@ pub fn transcribe_samples(
             && let Some(aligner_impl) = aligner
         {
             let texts: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
-            match guarded(|| aligner_impl.align(&audio_chunk.samples, &texts, cancel)) {
-                Ok(aligned) if !aligned.is_empty() => {
-                    if aligned.len() == words.len() {
-                        let mut merged = aligned;
-                        for (slot, raw) in merged.iter_mut().zip(words.iter()) {
-                            if slot.confidence.is_none() {
-                                slot.confidence = raw.confidence;
-                            }
+            match guarded(|| aligner_impl.align(audio_chunk.samples, &texts, cancel)) {
+                Ok(mut aligned)
+                    if aligned.len() == words.len()
+                        && !aligned.is_empty()
+                        && aligned.iter().any(|w| w.confidence != Some(0.0)) =>
+                {
+                    for (slot, raw) in aligned.iter_mut().zip(words.iter()) {
+                        if slot.confidence == Some(0.0) {
+                            *slot = raw.clone();
+                        } else if slot.confidence.is_none() {
+                            slot.confidence = raw.confidence;
                         }
-                        words = merged;
-                    } else {
-                        words = aligned;
                     }
+                    words = aligned;
                     used_aligner = true;
                 }
                 Ok(_) => {}
@@ -287,14 +329,15 @@ pub fn transcribe_samples(
                 return Err(TranscribeError::Cancelled);
             }
         }
-        collected.push((audio_chunk.start_ms(), words));
+        chunk::merge_one_chunk(&mut collected, audio_chunk.start_ms(), &words, overlap_ms);
         progress(index + 1, total);
     }
     let mut transcript = empty_transcript(&model_name, options, samples);
     if used_aligner {
         transcript.aligner = Some(ALIGNER_SLUG.to_owned());
     }
-    transcript.words = chunk::merge_chunk_words(&collected, overlap_ms);
+    collected.sort_by_key(|w| w.start_ms);
+    transcript.words = collected;
     Ok(transcript)
 }
 
@@ -308,7 +351,7 @@ pub fn transcribe_audio_bytes(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Transcript, TranscribeError> {
-    let samples = audio::decode_to_16k_mono(bytes, ext_hint)?;
+    let samples = audio::decode_cancellable(bytes, ext_hint, || is_cancelled(cancel))?;
     transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
 }
 

@@ -7,10 +7,25 @@ pub fn decode_to_16k_mono(
     bytes: &[u8],
     ext_hint: Option<&str>,
 ) -> Result<Vec<f32>, TranscribeError> {
-    let samples =
-        coursecraft_codecs::decode_mono_resampled(bytes, ext_hint, SAMPLE_RATE, MAX_AUDIO_SECS)
-            .map_err(|e| TranscribeError::Audio(e.to_string()))?;
-    Ok(sanitize_samples(&samples))
+    decode_cancellable(bytes, ext_hint, || false)
+}
+
+pub(crate) fn decode_cancellable(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<f32>, TranscribeError> {
+    coursecraft_codecs::audio::decode_mono_resampled_cancellable(
+        bytes,
+        ext_hint,
+        SAMPLE_RATE,
+        MAX_AUDIO_SECS,
+        cancelled,
+    )
+    .map_err(|e| match e {
+        coursecraft_codecs::CodecError::Cancelled => TranscribeError::Cancelled,
+        _ => TranscribeError::Audio(e.to_string()),
+    })
 }
 
 /// Replaces non-finite samples with 0 and clamps the rest to -1..=1.

@@ -22818,3 +22818,68 @@ fn m101_t1a_engine_transcript_layer_and_edge_cases() {
         assert!(s.is_playable(), "course remains valid");
     }
 }
+
+#[test]
+fn m101_final_sync_refuses_hidden_bullets_and_fits_implicit_end() {
+    let mut s = Session::blank("Sync window");
+    for layer in [None, Some("sync-layer")] {
+        if let Some(id) = layer {
+            ok(
+                &mut s,
+                "layer.add",
+                json!({"slide":"slide1","id":id,"title":"Layer"}),
+            );
+        }
+        let id = if layer.is_some() {
+            "layer-text"
+        } else {
+            "base-text"
+        };
+        let mut add = json!({"slide":"slide1","id":id,"kind":{"type":"text","text":"First\nSecond"},"frame":{"x":0,"y":0,"w":100,"h":100},"timing":{"start_ms":1000,"end_ms":3000}});
+        if let Some(layer) = layer {
+            add["layer"] = json!(layer);
+        }
+        ok(&mut s, "object.add", add);
+        let mut params = json!({"slide":"slide1","entries":[{"object":id,"enable_by_paragraph":true,"paragraph_starts_ms":[0,3000]}]});
+        if let Some(layer) = layer {
+            params["layer"] = json!(layer);
+        }
+        let before = s.course.clone();
+        assert!(s.execute("slide.sync_to_transcript", &params).is_err());
+        assert_eq!(s.course, before);
+        // Explicitly place the end after the final entrance, then prove owner growth is required.
+        params["entries"][0]["end_ms"] = json!(15000);
+        params["extend_owner"] = json!(false);
+        assert!(s.execute("slide.sync_to_transcript", &params).is_err());
+        assert_eq!(s.course, before);
+        params["extend_owner"] = json!(true);
+        ok(&mut s, "slide.sync_to_transcript", params);
+        let slide = s.course.slide("slide1").unwrap();
+        let duration = layer.map_or(slide.duration_ms, |id| slide.layer(id).unwrap().duration_ms);
+        assert!(duration >= 15000);
+        ok(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.course, before);
+    }
+}
+
+#[test]
+fn m101_final_sync_grows_for_last_bullet_entrance_with_implicit_end() {
+    let mut s = Session::blank("Sync window");
+    ok(
+        &mut s,
+        "object.add",
+        json!({"slide":"slide1","id":"implicit","kind":{"type":"text","text":"One\nTwo"},"frame":{"x":0,"y":0,"w":100,"h":100},"timing":{"start_ms":1000}}),
+    );
+    let before = s.course.clone();
+    let duration = s.course.slide("slide1").unwrap().duration_ms;
+    let mut params = json!({"slide":"slide1","extend_owner":false,"entries":[{"object":"implicit","paragraph_starts_ms":[0,duration],"enable_by_paragraph":true}]});
+    assert!(s.execute("slide.sync_to_transcript", &params).is_err());
+    assert_eq!(s.course, before);
+    params["extend_owner"] = json!(true);
+    ok(&mut s, "slide.sync_to_transcript", params);
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(slide.duration_ms, duration + 1500);
+    assert!(slide.object("implicit").unwrap().0.timing.end_ms.is_none());
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+}

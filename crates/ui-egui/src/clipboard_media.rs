@@ -118,9 +118,10 @@ impl ClipMedia {
 /// Media keys and `web/<dir>/` prefixes referenced by `visit`.
 fn collect_refs(
     visit: impl FnOnce(&mut dyn FnMut(coursecraft_course::MediaRef<'_>)),
-) -> (BTreeSet<String>, BTreeSet<String>) {
+) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
     let mut keys = BTreeSet::new();
     let mut folders = BTreeSet::new();
+    let mut recordings = BTreeSet::new();
     visit(&mut |r| {
         if r.role == MediaRole::WebFolder {
             let trimmed = r.src.trim_end_matches('/');
@@ -129,9 +130,14 @@ fn collect_refs(
             }
         } else if !r.src.is_empty() {
             keys.insert(r.src.to_owned());
+            if matches!(r.role, MediaRole::Audio | MediaRole::Video)
+                && coursecraft_course::transcript_sidecar_src(r.src).is_some()
+            {
+                recordings.insert(r.src.to_owned());
+            }
         }
     });
-    (keys, folders)
+    (keys, folders, recordings)
 }
 
 /// Media keys used by `visit`, with every file under a used web folder.
@@ -139,7 +145,12 @@ fn collect(
     editor: &Editor,
     visit: impl FnOnce(&mut dyn FnMut(coursecraft_course::MediaRef<'_>)),
 ) -> Vec<ClipMedia> {
-    let (keys, folders) = collect_refs(visit);
+    let (mut keys, folders, recordings) = collect_refs(visit);
+    keys.extend(
+        recordings
+            .iter()
+            .filter_map(|src| coursecraft_course::transcript_sidecar_src(src)),
+    );
     editor
         .media
         .iter()
@@ -397,22 +408,87 @@ pub fn bring_in_for_objects(
     media: &[ClipMedia],
     objects: &[Object],
 ) -> Imported {
-    let (used_keys, used_folders) = collect_refs(|visit| {
+    let (used_keys, used_folders, recordings) = collect_refs(|visit| {
         for object in objects {
             coursecraft_course::visit_object_media(object, visit);
         }
     });
-    bring_in_used(editor, media, &used_keys, &used_folders)
+    bring_in_used(editor, media, &used_keys, &used_folders, &recordings)
 }
 
 /// Add the media files referenced by `slides` that this project lacks.
 pub fn bring_in_for_slides(editor: &mut Editor, media: &[ClipMedia], slides: &[Slide]) -> Imported {
-    let (used_keys, used_folders) = collect_refs(|visit| {
+    let (used_keys, used_folders, recordings) = collect_refs(|visit| {
         for slide in slides {
             coursecraft_course::visit_slide_media(slide, visit);
         }
     });
-    bring_in_used(editor, media, &used_keys, &used_folders)
+    bring_in_used(editor, media, &used_keys, &used_folders, &recordings)
+}
+
+/// Add a recording and its optional transcript as a pair. Only append media:
+/// callers can roll back both files by truncating the store on command failure.
+pub(crate) fn import_recording(
+    editor: &mut Editor,
+    src: &str,
+    bytes: Arc<[u8]>,
+    transcript: Option<Arc<[u8]>>,
+) -> String {
+    let compatible = |name: &str| {
+        let Some(key) = coursecraft_course::transcript_sidecar_src(name) else {
+            return false;
+        };
+        match &transcript {
+            None => true,
+            Some(incoming) => editor.media.get(&key).map_or_else(
+                || !has_case_or_prefix_collision(&key, &editor.media),
+                |old| old == incoming,
+            ),
+        }
+    };
+    let existing = editor
+        .media
+        .iter()
+        .find(|(name, old)| name.eq_ignore_ascii_case(src) && old == &bytes && compatible(name))
+        .or_else(|| {
+            editor
+                .media
+                .iter()
+                .find(|(name, old)| !name.starts_with("web/") && old == &bytes && compatible(name))
+        })
+        .map(|(name, _)| name.clone());
+    let dest = if let Some(name) = existing {
+        name
+    } else {
+        let free = |name: &str| {
+            !has_case_or_prefix_collision(name, &editor.media)
+                && coursecraft_course::transcript_sidecar_src(name)
+                    .is_some_and(|key| !has_case_or_prefix_collision(&key, &editor.media))
+        };
+        let name = if is_safe_portable_path(src) && free(src) {
+            src.to_owned()
+        } else {
+            let base = unique_sanitized_src(src, &editor.media);
+            let (stem, ext) = base.rsplit_once('.').unwrap_or((&base, "wav"));
+            let mut name = base.clone();
+            let mut counter = 2usize;
+            while !free(&name) {
+                name = format!("{stem}-{counter}.{ext}");
+                counter = counter.saturating_add(1);
+            }
+            name
+        };
+        editor.media.push(name.clone(), bytes);
+        name
+    };
+    if let Some(transcript) = transcript
+        && let Some(key) = coursecraft_course::transcript_sidecar_src(&dest)
+        && !editor.media.contains(&key)
+    {
+        editor.media.push(key, transcript);
+        editor.invalidate_transcript_cache(&dest);
+    }
+    dest
 }
 
 fn bring_in_used(
@@ -420,6 +496,7 @@ fn bring_in_used(
     media: &[ClipMedia],
     used_keys: &BTreeSet<String>,
     used_folders: &BTreeSet<String>,
+    recordings: &BTreeSet<String>,
 ) -> Imported {
     let mut out = Imported {
         media_len_before: editor.media.len(),
@@ -498,6 +575,34 @@ fn bring_in_used(
             continue;
         }
         if !used_keys.contains(&item.src) || !seen_non_web.insert(item.src.clone()) {
+            continue;
+        }
+        if recordings.contains(&item.src) {
+            let bytes = editor
+                .media
+                .iter()
+                .find(|(_, bytes)| item.matches(bytes))
+                .map(|(_, bytes)| bytes.clone())
+                .or_else(|| resolve_item_bytes(item, stash.as_ref(), max_len));
+            let Some(bytes) = bytes else {
+                out.missing += 1;
+                continue;
+            };
+            let sidecar = coursecraft_course::transcript_sidecar_src(&item.src)
+                .and_then(|key| media.iter().find(|entry| entry.src == key))
+                .and_then(|entry| {
+                    resolve_item_bytes(
+                        entry,
+                        stash.as_ref(),
+                        coursecraft_course::MAX_TRANSCRIPT_BYTES,
+                    )
+                });
+            let before = editor.media.len();
+            let dest = import_recording(editor, &item.src, bytes, sidecar);
+            out.added |= editor.media.len() != before;
+            if dest != item.src {
+                out.renames.insert(item.src.clone(), dest);
+            }
             continue;
         }
         if let Some(existing) = editor.media.get(&item.src)
@@ -644,4 +749,28 @@ mod tests {
         assert!(json[0].get("data").is_some());
         assert!(json[1].get("data").is_none());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn m101_final_recording_dedup_respects_sidecar_identity() {
+    let mut editor = Editor::new(coursecraft_engine::Session::blank("Test").course);
+    let audio: Arc<[u8]> = Arc::from([1u8, 2, 3]);
+    let timing_a: Arc<[u8]> = Arc::from(&b"first"[..]);
+    let timing_b: Arc<[u8]> = Arc::from(&b"second"[..]);
+    let first = import_recording(&mut editor, "n.wav", audio.clone(), None);
+    assert_eq!(first, "n.wav");
+    let reused = import_recording(&mut editor, "n.wav", audio.clone(), Some(timing_a.clone()));
+    assert_eq!(reused, first);
+    assert_eq!(editor.media.len(), 2);
+    let reused = import_recording(&mut editor, "n.wav", audio.clone(), Some(timing_a.clone()));
+    assert_eq!(reused, first);
+    assert_eq!(editor.media.len(), 2);
+    let renamed = import_recording(&mut editor, "n.wav", audio, Some(timing_b.clone()));
+    assert_ne!(renamed, first);
+    assert_eq!(editor.media.get("n.wav.transcript.json"), Some(&timing_a));
+    assert_eq!(
+        editor.media.get(&format!("{renamed}.transcript.json")),
+        Some(&timing_b)
+    );
 }

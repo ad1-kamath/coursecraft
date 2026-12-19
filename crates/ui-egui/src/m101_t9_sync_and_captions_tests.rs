@@ -243,7 +243,7 @@ fn m101_t9_sync_time_field_accepts_character_by_character_typing() {
     h.click_at(egui::pos2(start_label.x + 60.0, start_label.y));
     h.idle_frame();
     h.press(Key::A, Modifiers::COMMAND);
-    let typed = "0:04.5";
+    let typed = "0:04.567";
     for (n, ch) in typed.chars().enumerate() {
         h.type_text(&ch.to_string());
         // Mid-typing the buffer keeps exactly the prefix typed so far.
@@ -256,18 +256,18 @@ fn m101_t9_sync_time_field_accepts_character_by_character_typing() {
         );
     }
     assert_eq!(
-        h.editor.ui.sync_narration.rows[0].time_input, "0:04.5",
+        h.editor.ui.sync_narration.rows[0].time_input, "0:04.567",
         "typing one character per frame is kept verbatim"
     );
     h.press(Key::Enter, Modifiers::NONE);
     h.idle_frame();
-    assert_eq!(h.editor.ui.sync_narration.rows[0].proposed_ms, Some(4500));
+    assert_eq!(h.editor.ui.sync_narration.rows[0].proposed_ms, Some(4567));
     assert!(h.editor.ui.sync_narration.rows[0].include);
 
     let apply = h.find_text_last("Apply").expect("Apply button");
     h.click_at(apply);
     h.idle_frame();
-    assert_eq!(timing_start(&h, "txt1"), 4500, "Apply writes 4500 ms");
+    assert_eq!(timing_start(&h, "txt1"), 4567, "Apply writes 4567 ms");
 }
 
 #[test]
@@ -401,10 +401,10 @@ fn m101_t9_sync_respects_clip_timing_start_and_trim() {
                 "type": "audio",
                 "src": "narration.wav",
                 "autoplay": false,
-                "trim": { "start_ms": 600, "end_ms": 3600 }
+                "trim": { "start_ms": 613, "end_ms": 3600 }
             },
             "frame": { "x": 80.0, "y": 260.0, "w": 48.0, "h": 48.0 },
-            "timing": { "start_ms": 2000, "end_ms": 6000 }
+            "timing": { "start_ms": 2047, "end_ms": 6000 }
         }
     ]));
     let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
@@ -435,14 +435,15 @@ fn m101_t9_sync_respects_clip_timing_start_and_trim() {
         .iter()
         .find(|r| r.object_id == "txt_visible")
         .expect("visible line row");
-    // "Please" is at 1500 ms media time -> 2000 + (1500 - 600) = 2900 ms.
-    assert_eq!(visible.proposed_ms, Some(2900));
+    // "Please" is at 1500 ms media time -> 2047 + (1500 - 613) = 2934 ms.
+    assert_eq!(visible.proposed_ms, Some(2934));
+    assert_eq!(visible.effective_ms(), Some(2934));
     assert!(visible.include && !visible.flagged);
 
     let apply = h.find_text_last("Apply").expect("Apply button");
     h.click_at(apply);
     h.idle_frame();
-    assert_eq!(timing_start(&h, "txt_visible"), 2900);
+    assert_eq!(timing_start(&h, "txt_visible"), 2934);
     assert_eq!(timing_start(&h, "txt_before"), 8000);
     assert_eq!(timing_start(&h, "txt_after"), 9500);
 }
@@ -526,10 +527,10 @@ fn m101_t9_unchecked_row_stays_unchecked_on_blur_and_controls_are_labelled() {
     assert!(!h.editor.ui.sync_narration.rows[1].include);
     h.click_at(absent_start.bounds.center());
     h.idle_frame();
-    h.type_text("0:03.2");
-    h.press(Key::Enter, Modifiers::NONE);
+    h.type_text("0:03.234");
+    h.click_at(title);
     h.idle_frame();
-    assert_eq!(h.editor.ui.sync_narration.rows[1].proposed_ms, Some(3200));
+    assert_eq!(h.editor.ui.sync_narration.rows[1].proposed_ms, Some(3234));
     assert!(
         h.editor.ui.sync_narration.rows[1].include,
         "entering a valid time into an unmatched row auto-checks include"
@@ -543,7 +544,7 @@ fn m101_t9_unchecked_row_stays_unchecked_on_blur_and_controls_are_labelled() {
         8000,
         "unchecked row left untouched"
     );
-    assert_eq!(timing_start(&h, "txt2"), 3200, "manually timed row applied");
+    assert_eq!(timing_start(&h, "txt2"), 3234, "manually timed row applied");
 }
 
 #[test]
@@ -736,5 +737,79 @@ fn m101_t9_partial_bullet_sync_preserves_unchecked_bullets() {
     assert!(
         h.editor.sync_entries().is_err(),
         "hostile part index >= MAX_PARAGRAPH_STARTS must be rejected cleanly"
+    );
+}
+
+#[test]
+fn m101_final_partial_sync_keeps_implicit_starts_and_exact_milliseconds() {
+    let course = course_with(json!([
+        {"id":"txt3","name":"Instructions","kind":{"type":"text","text":"Please don't rush\nRead each question carefully\nAnswer at your own pace"},"frame":{"x":80,"y":240,"w":480,"h":140},"timing":{"start_ms":500},"entrance":{"effect":{"type":"fade"},"duration_ms":600,"sequence":"by_paragraph"}},
+        audio_object("aud1", None)
+    ]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+    h.editor.open_sync_to_narration(Some("aud1"));
+    let rows = &mut h.editor.ui.sync_narration.rows;
+    assert_eq!(rows.len(), 3);
+    rows[0].include = false;
+    rows[2].include = false;
+    rows[1].time_input = "0:00.803".to_owned();
+    assert!(rows[1].commit_time_input());
+    assert_eq!(rows[1].effective_ms(), Some(803));
+    let entries = h.editor.sync_entries().unwrap();
+    assert_eq!(entries[0]["paragraph_starts_ms"], json!([0, 303, 400]));
+    let before = h.editor.session.course.clone();
+    assert!(h.editor.apply_sync_to_narration());
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .unwrap()
+            .object("txt3")
+            .unwrap()
+            .0
+            .entrance
+            .as_ref()
+            .unwrap()
+            .paragraph_starts_ms
+            .as_deref(),
+        Some(&[0, 303, 400][..])
+    );
+    assert!(h.editor.run("edit.undo", json!({})).is_some());
+    assert_eq!(before, h.editor.session.course);
+    h.editor.open_sync_to_narration(Some("aud1"));
+    let rows = &mut h.editor.ui.sync_narration.rows;
+    rows[0].include = false;
+    rows[2].include = false;
+    rows[1].time_input = "0:01.001".to_owned();
+    assert!(
+        h.editor.sync_entries().is_err(),
+        "unchecked third bullet cannot be silently moved"
+    );
+    assert!(
+        h.editor
+            .run(
+                "object.set_paragraph_starts",
+                json!({"slide":"s1","object":"txt3","starts_ms":[0,200]})
+            )
+            .is_some()
+    );
+    h.editor.open_sync_to_narration(Some("aud1"));
+    let rows = &mut h.editor.ui.sync_narration.rows;
+    rows[0].include = false;
+    rows[2].include = false;
+    rows[1].time_input = "0:00.803".to_owned();
+    let entries = h.editor.sync_entries().unwrap();
+    assert_eq!(
+        entries[0]["paragraph_starts_ms"],
+        json!([0, 303, 800]),
+        "preserve the runtime-derived third start from a short explicit list"
+    );
+    h.editor.ui.sync_narration.rows[0].include = true;
+    h.editor.ui.sync_narration.rows[0].time_input = "0:01.200".to_owned();
+    assert!(
+        h.editor.sync_entries().is_err(),
+        "reject conflicting checked starts"
     );
 }

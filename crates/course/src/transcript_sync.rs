@@ -202,7 +202,10 @@ pub fn plan_sync(
             })
             .count();
         let score = (matches as f32 / m as f32).clamp(0.0, 1.0);
-        let flagged = score < 0.55;
+        let flagged = score < 0.55
+            || pairs
+                .iter()
+                .any(|(_, tj)| transcript.words[toks[*tj].word_idx].confidence == Some(0.0));
         let (matched_phrase, start_ms) = if pairs.is_empty() || score < 0.35 {
             (String::new(), None)
         } else {

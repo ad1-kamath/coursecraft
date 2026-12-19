@@ -368,13 +368,20 @@ pub(crate) fn fill_state_from_transcript(
     state: &mut CaptionsEditorState,
     transcript: &coursecraft_course::Transcript,
 ) {
-    state.cues = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6_000)
+    let groups = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000);
+    let cues = match coursecraft_media::transcript_cues(groups, 84, 6000) {
+        Ok(cues) => cues,
+        Err(error) => {
+            state.error = Some(tl!(&error).to_owned());
+            return;
+        }
+    };
+    state.cues = cues
         .into_iter()
-        .take(MAX_CUES)
-        .map(|(start_ms, end_ms, text)| CaptionRow {
-            start: format_cue_time(start_ms),
-            end: format_cue_time(end_ms.max(start_ms.saturating_add(1))),
-            text,
+        .map(|cue| CaptionRow {
+            start: format_cue_time(cue.start_ms),
+            end: format_cue_time(cue.end_ms),
+            text: cue.text,
         })
         .collect();
     state.error = None;

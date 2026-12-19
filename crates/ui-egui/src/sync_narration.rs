@@ -11,7 +11,8 @@ use serde_json::{Value as Json, json};
 
 use crate::Editor;
 use crate::dialog::Dialog;
-use crate::properties::{format_clip_time, parse_clip_time};
+
+use crate::properties::parse_clip_time;
 
 /// One proposed start time (object-level, or one bullet) in the dialog.
 #[derive(Debug, Clone, PartialEq)]
@@ -146,6 +147,17 @@ pub(crate) fn slide_has_transcribed_clip(editor: &mut Editor) -> bool {
     let slide_id = editor.selection.slide.clone();
     let layer_id = editor.selection.layer.clone();
     !transcribed_clips(editor, &slide_id, layer_id.as_deref()).is_empty()
+}
+
+fn format_sync_time(ms: u64) -> String {
+    let minutes = ms / 60_000;
+    let seconds = (ms / 1000) % 60;
+    let millis = ms % 1000;
+    if millis.is_multiple_of(100) {
+        format!("{minutes}:{seconds:02}.{}", millis / 100)
+    } else {
+        format!("{minutes}:{seconds:02}.{millis:03}")
+    }
 }
 
 impl SyncNarrationRow {
@@ -309,7 +321,7 @@ impl Editor {
                 proposed_ms: proposal.start_ms,
                 time_input: proposal
                     .start_ms
-                    .map_or_else(String::new, |ms| format_clip_time(u64::from(ms))),
+                    .map_or_else(String::new, |ms| format_sync_time(u64::from(ms))),
                 include: !proposal.flagged && proposal.start_ms.is_some(),
                 score: proposal.score,
                 flagged: proposal.flagged,
@@ -379,39 +391,46 @@ impl Editor {
                 if max_part >= MAX_PARAGRAPH_STARTS {
                     return Err(tl!("Too many bullets to sync.").to_owned());
                 }
-                let target_obj = owner_obj(object_id);
-                let existing_obj_start = target_obj.map(|o| o.timing.start_ms);
-                let existing_starts = target_obj
-                    .and_then(|o| o.entrance.as_ref())
-                    .and_then(|a| a.paragraph_starts_ms.as_deref());
+                let target_obj = owner_obj(object_id).ok_or_else(|| {
+                    tl!("The selected object is no longer on this slide.").to_owned()
+                })?;
+                let existing_obj_start = target_obj.timing.start_ms;
+                let total_parts = target_obj
+                    .kind
+                    .paragraph_animation_text()
+                    .map_or(0, |text| coursecraft_course::bullet_paragraph_count(&text));
+                if max_part >= total_parts || total_parts > MAX_PARAGRAPH_STARTS {
+                    return Err(tl!("Too many bullets to sync.").to_owned());
+                }
+                let anim = target_obj.entrance.as_ref();
+                let duration = anim.map_or(500, |a| a.duration_ms);
+                let mut absolute =
+                    if let Some(starts) = anim.and_then(|a| a.custom_paragraph_starts()) {
+                        let mut sorted = starts.to_vec();
+                        sorted.sort_unstable();
+                        (0..total_parts)
+                            .map(|i| {
+                                coursecraft_course::resolve_paragraph_start_ms(&sorted, i, duration)
+                            })
+                            .collect()
+                    } else {
+                        coursecraft_course::even_paragraph_starts_ms(total_parts, duration)
+                    };
+                for (part, start) in absolute.iter_mut().enumerate() {
+                    *start = by_part
+                        .get(&part)
+                        .copied()
+                        .unwrap_or_else(|| existing_obj_start.saturating_add(*start));
+                }
                 let obj_start = if first_part == 0 {
                     first_included_ms
                 } else {
-                    existing_obj_start.map_or(first_included_ms, |s| s.min(first_included_ms))
+                    existing_obj_start
                 };
-                let existing_len = existing_starts.map_or(0, |s| s.len().min(MAX_PARAGRAPH_STARTS));
-                let total_parts = max_part.saturating_add(1).max(existing_len);
-                let mut starts: Vec<u32> = Vec::with_capacity(total_parts);
-                let mut previous = 0u32;
-                for part in 0..total_parts {
-                    let offset = if let Some(&ms) = by_part.get(&part) {
-                        ms.saturating_sub(obj_start).max(previous)
-                    } else if let Some(old_rel) = existing_starts.and_then(|s| s.get(part)).copied()
-                    {
-                        let mut old_abs = existing_obj_start
-                            .unwrap_or(obj_start)
-                            .saturating_add(old_rel);
-                        if let Some((_, &next_ms)) = by_part.range(part.saturating_add(1)..).next()
-                        {
-                            old_abs = old_abs.min(next_ms);
-                        }
-                        old_abs.saturating_sub(obj_start).max(previous)
-                    } else {
-                        previous
-                    };
-                    starts.push(offset);
-                    previous = offset;
+                if !absolute.is_sorted() || absolute.first().is_some_and(|ms| *ms < obj_start) {
+                    return Err(tl!("Bullet starts must be in order. Adjust the selected times or include the conflicting bullets.").to_owned());
                 }
+                let starts: Vec<u32> = absolute.into_iter().map(|ms| ms - obj_start).collect();
                 let enable = rows.iter().any(|r| r.enable_by_paragraph);
                 let mut entry = json!({
                     "object": object_id,
@@ -604,11 +623,16 @@ fn row_card(
             ui.horizontal(|ui| {
                 if row.flagged {
                     ui.label(
-                        RichText::new(tl!("Not matched"))
-                            .background_color(p.warning)
-                            .color(egui::Color32::BLACK),
+                        RichText::new(if row.score >= 0.55 && row.proposed_ms.is_some() {
+                            tl!("Check word timing")
+                        } else {
+                            tl!("Not matched")
+                        })
+                        .background_color(p.warning)
+                        .color(egui::Color32::BLACK),
                     );
-                } else if !row.matched_phrase.is_empty() {
+                }
+                if !row.matched_phrase.is_empty() && (!row.flagged || row.score >= 0.55) {
                     ui.label(RichText::new(&row.matched_phrase).color(p.text_secondary));
                 }
                 ui.label(tl!("Start"));
@@ -634,7 +658,7 @@ fn row_card(
                     let prev_ms = row.proposed_ms;
                     if row.commit_time_input() {
                         if let Some(ms) = row.proposed_ms {
-                            row.time_input = format_clip_time(u64::from(ms));
+                            row.time_input = format_sync_time(u64::from(ms));
                         }
                         if row.proposed_ms != prev_ms && row.proposed_ms.is_some() {
                             row.include = true;

@@ -1337,6 +1337,7 @@ dependencies = [
  "coursecraft-logic",
  "coursecraft-lti",
  "coursecraft-lti-server",
+ "coursecraft-media",
  "coursecraft-open-fonts",
  "coursecraft-pptx",
  "coursecraft-publish",

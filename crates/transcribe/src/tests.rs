@@ -1735,18 +1735,307 @@ fn m101_t2_whisper_damaged_files_return_model_error() {
 }
 
 #[test]
-#[ignore = "needs downloaded Whisper model in COURSECRAFT_WHISPER_DIR"]
+#[ignore = "needs COURSECRAFT_WHISPER_DIR and COURSECRAFT_WHISPER_WAV (spliced sample A)"]
 fn m101_t2_whisper_real_model_transcribes() {
-    let Ok(dir) = std::env::var("COURSECRAFT_WHISPER_DIR") else {
-        return;
+    let dir = std::env::var("COURSECRAFT_WHISPER_DIR").expect("set COURSECRAFT_WHISPER_DIR");
+    let wav = std::env::var("COURSECRAFT_WHISPER_WAV")
+        .expect("set COURSECRAFT_WHISPER_WAV to spliced sample A");
+    let dir = std::path::Path::new(&dir);
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("config.json")).expect("model config"))
+            .expect("valid config");
+    let id = match config["d_model"].as_u64() {
+        Some(384) => ModelId::WhisperTinyEn,
+        Some(512) => ModelId::WhisperBaseEn,
+        Some(768) => ModelId::WhisperSmallEn,
+        Some(1024) => ModelId::WhisperMediumEn,
+        Some(1280) => ModelId::WhisperLargeV3Turbo,
+        _ => panic!("unknown Whisper model width"),
     };
-    let transcriber = load_transcriber(ModelId::WhisperTinyEn, std::path::Path::new(&dir), false)
-        .expect("real model loads");
+    let transcriber = load_transcriber(id, dir, false).expect("real model loads");
+    let samples =
+        crate::audio::decode_to_16k_mono(&std::fs::read(wav).expect("spoken WAV"), Some("wav"))
+            .expect("spoken samples");
     let words = transcriber
-        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .transcribe_chunk(&samples, &AtomicBool::new(false))
         .expect("real model runs");
+    let text = words
+        .iter()
+        .map(|w| w.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        words.len() >= 7
+            && text.contains("welcome")
+            && text.contains("slide")
+            && text.contains("narration"),
+        "{text}"
+    );
+    assert!(words.windows(2).all(|p| p[0].start_ms <= p[1].start_ms));
     for w in &words {
-        assert!(w.start_ms <= w.end_ms);
+        assert!(
+            w.start_ms <= w.end_ms && w.end_ms <= crate::duration_ms(&samples),
+            "{w:?}"
+        );
+    }
+    assert!(
+        (7000..=9000).contains(&crate::duration_ms(&samples)),
+        "use the spliced sample A fixture"
+    );
+    for (text, expected) in [("welcome", 0), ("slide", 4832), ("narration", 6876)] {
+        let recognized = words
+            .iter()
+            .find(|word| word.text.to_lowercase().contains(text))
+            .expect("recognized word");
+        assert!(
+            recognized.start_ms.abs_diff(expected) <= 1200,
+            "word time outside raw Whisper tolerance: {recognized:?}"
+        );
+    }
+}
+
+#[test]
+fn m101_final_overlap_is_bounded_and_cancellable() {
+    let samples = tone(35.0, 440.0);
+    let chunks = split_chunks(&samples, 3600, 3599);
+    assert!(chunks.len() >= 2 && chunks.len() <= 4);
+    for chunk in &chunks {
+        assert!(chunk.samples.len() <= 32 * 16000);
+        assert_eq!(
+            chunk.samples.as_ptr(),
+            samples[chunk.start_sample..].as_ptr()
+        );
+    }
+    assert_eq!(chunks.last().unwrap().end_sample(), samples.len());
+    let model = MockTranscriber::new(ModelId::ParakeetTdt06bV2, vec![word("word", 100, 200)]);
+    let mut progress = Vec::new();
+    let transcript = transcribe_samples(
+        &samples,
+        Some(&model),
+        None,
+        &TranscribeOptions {
+            chunk_secs: 3600,
+            overlap_secs: 3599,
+            ..Default::default()
+        },
+        &AtomicBool::new(false),
+        &mut |done, total| progress.push((done, total)),
+    )
+    .unwrap();
+    assert_eq!(model.calls.load(Ordering::Relaxed), chunks.len());
+    assert_eq!(
+        progress,
+        (0..=chunks.len())
+            .map(|done| (done, chunks.len()))
+            .collect::<Vec<_>>()
+    );
+    assert!(!transcript.words.is_empty());
+    let checks = std::cell::Cell::new(0);
+    assert!(matches!(
+        crate::chunk::split_chunks_cancellable(&samples, 3600, 3599, || {
+            checks.set(checks.get() + 1);
+            checks.get() > 1
+        }),
+        Err(TranscribeError::Cancelled)
+    ));
+}
+
+#[test]
+fn m101_final_sharpening_keeps_whisper_on_proportional_fallback() {
+    struct Fallback;
+    impl ForcedAligner for Fallback {
+        fn align(
+            &self,
+            _: &[f32],
+            words: &[String],
+            _: &AtomicBool,
+        ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+            Ok(words
+                .iter()
+                .map(|text| TranscriptWord {
+                    text: text.clone(),
+                    start_ms: 500,
+                    end_ms: 900,
+                    confidence: Some(0.0),
+                })
+                .collect())
+        }
+    }
+    let raw = vec![word("Welcome", 12, 399)];
+    let model = MockTranscriber::new(ModelId::WhisperTinyEn, raw.clone());
+    let samples = tone(1.0, 440.0);
+    let transcript = transcribe_samples(
+        &samples,
+        Some(&model),
+        Some(&Fallback),
+        &TranscribeOptions::default(),
+        &AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(transcript.words, raw);
+    assert_eq!(transcript.aligner, None);
+    let scripted = transcribe_samples(
+        &samples,
+        None,
+        Some(&Fallback),
+        &TranscribeOptions {
+            script_hint: Some("Welcome".to_owned()),
+            ..Default::default()
+        },
+        &AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(scripted.words[0].confidence, Some(0.0));
+}
+
+#[test]
+fn m101_final_public_model_loaders_refuse_oversized_files() {
+    let whisper = whisper_temp_dir("final-oversized");
+    write_synthetic_whisper(&whisper, 80, 1, 1);
+    let sparse = std::fs::OpenOptions::new()
+        .write(true)
+        .open(whisper.join("model.safetensors"))
+        .unwrap();
+    sparse.set_len(7 * 1024 * 1024 * 1024).unwrap();
+    drop(sparse);
+    assert!(matches!(
+        load_transcriber(ModelId::WhisperTinyEn, &whisper, false),
+        Err(TranscribeError::Model(_))
+    ));
+    let tokenizer = std::fs::OpenOptions::new()
+        .write(true)
+        .open(whisper.join("tokenizer.json"))
+        .unwrap();
+    tokenizer.set_len(33 * 1024 * 1024).unwrap();
+    drop(tokenizer);
+    assert!(
+        matches!(load_transcriber(ModelId::WhisperTinyEn, &whisper, false), Err(TranscribeError::Model(m)) if m.contains("tokenizer"))
+    );
+    let helper = whisper_temp_dir("final-helper-oversized");
+    write_synthetic_wav2vec2(&helper, false);
+    let sparse = std::fs::OpenOptions::new()
+        .write(true)
+        .open(helper.join("model.safetensors"))
+        .unwrap();
+    sparse.set_len(7 * 1024 * 1024 * 1024).unwrap();
+    drop(sparse);
+    assert!(matches!(
+        load_aligner(&helper, false),
+        Err(TranscribeError::Model(_))
+    ));
+    #[cfg(unix)]
+    {
+        write_synthetic_whisper(&whisper, 80, 1, 1);
+        let weights = whisper.join("model.safetensors");
+        std::fs::remove_file(&weights).unwrap();
+        std::os::unix::fs::symlink(helper.join("model.safetensors"), &weights).unwrap();
+        assert!(
+            matches!(load_transcriber(ModelId::WhisperTinyEn, &whisper, false), Err(TranscribeError::Model(m)) if m.contains("Invalid model file"))
+        );
+    }
+    let _ = std::fs::remove_dir_all(whisper);
+    let _ = std::fs::remove_dir_all(helper);
+}
+
+#[test]
+fn m101_final_cancel_completed_part_and_last_byte() {
+    let body = vec![17; 5000];
+    let (spec, files) = test_spec(&body);
+    let root = temp_root("final-cancel");
+    let paths = ModelPaths::for_spec(&root, &spec);
+    let fetch = mem_fetch(body.clone(), false, 0, None);
+    let progress = Progress::default();
+    let result = download_files(
+        spec.repo,
+        spec.revision,
+        files,
+        &paths,
+        &fetch,
+        &progress,
+        &|| {
+            if progress.done.load(Ordering::Relaxed) >= body.len() as u64 {
+                progress.cancel.store(true, Ordering::Relaxed);
+            }
+        },
+    );
+    assert_eq!(result, Err(DownloadError::Cancelled));
+    let part = paths.staging.join("weights/model.bin.part");
+    assert_eq!(std::fs::metadata(&part).unwrap().len(), body.len() as u64);
+    assert!(!paths.install.exists());
+    assert_eq!(
+        download_files(
+            spec.repo,
+            spec.revision,
+            files,
+            &paths,
+            &fetch,
+            &progress,
+            &|| {}
+        ),
+        Err(DownloadError::Cancelled)
+    );
+    assert!(part.exists());
+    progress.cancel.store(false, Ordering::Relaxed);
+    download_files(
+        spec.repo,
+        spec.revision,
+        files,
+        &paths,
+        &fetch,
+        &progress,
+        &|| {},
+    )
+    .unwrap();
+    assert!(paths.install.join("installed.json").exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+#[ignore = "needs COURSECRAFT_ALIGNER_DIR and COURSECRAFT_WHISPER_WAV (spliced sample A)"]
+fn m101_final_real_helper_sample_a() {
+    let dir = std::env::var("COURSECRAFT_ALIGNER_DIR").expect("set COURSECRAFT_ALIGNER_DIR");
+    let wav = std::env::var("COURSECRAFT_WHISPER_WAV")
+        .expect("set COURSECRAFT_WHISPER_WAV to spliced sample A");
+    let aligner = load_aligner(std::path::Path::new(&dir), false).expect("real helper loads");
+    let samples =
+        crate::audio::decode_to_16k_mono(&std::fs::read(wav).unwrap(), Some("wav")).unwrap();
+    let script = "Welcome to CourseCraft. Let's sync this slide to your narration.";
+    let transcript = transcribe_samples(
+        &samples,
+        None,
+        Some(aligner.as_ref()),
+        &TranscribeOptions {
+            script_hint: Some(script.to_owned()),
+            ..Default::default()
+        },
+        &AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(
+        transcript
+            .words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect::<Vec<_>>(),
+        script.split_whitespace().collect::<Vec<_>>()
+    );
+    assert!(
+        transcript
+            .words
+            .iter()
+            .all(|w| w.confidence.is_some_and(|c| c > 0.0)
+                && w.start_ms <= w.end_ms
+                && w.end_ms <= crate::duration_ms(&samples))
+    );
+    for (word, onset) in transcript
+        .words
+        .iter()
+        .zip([0, 791, 1410, 2747, 3495, 4206, 4832, 5613, 6232, 6876])
+    {
+        assert!(word.start_ms.abs_diff(onset) <= 300, "{word:?}");
     }
 }
 

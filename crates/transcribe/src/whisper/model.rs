@@ -4,15 +4,15 @@
 //! [`TranscribeError::Model`].
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
-use candle_core::{DType, Device, Tensor};
+use candle_core::{Device, Tensor};
 use candle_transformers::models::whisper::model::Whisper;
 use tokenizers::Tokenizer;
 
 use crate::device::select_device;
-use crate::safetensors_safe::load_safetensors_files;
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 use crate::{TranscribeError, Transcriber};
 
 use super::config::{MAX_CONFIG_BYTES, WhisperConfig, alignment_heads_from_generation};
@@ -29,29 +29,9 @@ fn model_err(msg: String) -> TranscribeError {
 }
 
 /// Reads a small JSON file with a size cap (hostile files included).
-fn read_capped(path: &Path) -> Result<String, TranscribeError> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if meta.len() > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    let bytes = std::fs::read(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    String::from_utf8(bytes).map_err(|_| {
-        model_err(format!(
-            "The file {} is not valid UTF-8 text.",
-            path.display()
-        ))
-    })
+fn read_capped(dir: &Path, name: &str) -> Result<String, TranscribeError> {
+    String::from_utf8(read_model_json(dir, name, MAX_CONFIG_BYTES)?)
+        .map_err(|_| model_err(format!("The file {name} is not valid UTF-8 text.")))
 }
 
 /// Resolves the special-token ids every Whisper tokenizer must carry.
@@ -215,20 +195,21 @@ fn load_inner(
     use_metal: bool,
     multilingual: bool,
 ) -> Result<WhisperTranscriber, TranscribeError> {
-    let config_text = read_capped(&dir.join("config.json"))?;
+    let config_text = read_capped(dir, "config.json")?;
     let mut config = WhisperConfig::parse(&config_text)?;
     if config.alignment_heads.is_none() {
         let gen_path = dir.join("generation_config.json");
         if gen_path.exists()
-            && let Ok(text) = read_capped(&gen_path)
+            && let Ok(text) = read_capped(dir, "generation_config.json")
             && let Some(heads) = alignment_heads_from_generation(&text)
         {
             config.alignment_heads = Some(heads);
             config.validate()?;
         }
     }
-    let tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
-        .map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))?;
+    let tokenizer =
+        Tokenizer::from_bytes(read_model_json(dir, "tokenizer.json", 32 * 1024 * 1024)?)
+            .map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))?;
     let specials = special_tokens(&tokenizer, multilingual)?;
     let timestamps = timestamp_map(&tokenizer);
     let special_ids = collect_special_ids(&tokenizer, &specials, &timestamps);
@@ -237,8 +218,7 @@ fn load_inner(
     suppress_tokens.sort_unstable();
     suppress_tokens.dedup();
     let device = select_device(use_metal);
-    let weights: Vec<PathBuf> = vec![dir.join("model.safetensors")];
-    let vb = load_safetensors_files(&weights, DType::F32, &device)?;
+    let vb = load_registered_weights(id, dir, &device)?;
     let model = Whisper::load(&vb, config.to_candle_config())
         .map_err(|e| model_err(format!("The Whisper weights do not match the config: {e}")))?;
     Ok(WhisperTranscriber {

@@ -99,6 +99,14 @@ impl<T> WarmCache<T> {
         }
     }
 
+    fn get_or_evict(&mut self, dir: &Path, now: Instant) -> Option<Arc<T>> {
+        let hit = self.get(dir, now);
+        if hit.is_none() {
+            self.0 = None;
+        }
+        hit
+    }
+
     fn put(&mut self, dir: PathBuf, value: Arc<T>, now: Instant) {
         self.0 = Some(WarmEntry {
             dir,
@@ -259,7 +267,7 @@ impl TranscribeRuntime {
                     licence: spec.licence.to_owned(),
                     credit: spec.credit.to_owned(),
                     model_page_url: spec.page_url(),
-                    speed_accuracy_note: format!("{} {}", spec.speed_note, spec.accuracy_note),
+                    speed_accuracy_note: format!("{}\n{}", spec.speed_note, spec.accuracy_note),
                     install,
                 }
             })
@@ -642,7 +650,7 @@ fn family_label(family: ModelFamily) -> &'static str {
 
 /// Download each pending spec in turn, reporting one combined `done / total`
 /// through `combined`. Cancel is set on the combined progress and reaches
-/// each per-model download through the progress callback.
+/// each per-model download through the same cancellation flag.
 fn download_specs(
     root: &Path,
     specs: &[ModelSpec],
@@ -655,7 +663,10 @@ fn download_specs(
         if combined.cancel.load(Ordering::Relaxed) {
             return Err(DownloadError::Cancelled);
         }
-        let inner = Progress::default();
+        let inner = Progress {
+            cancel: Arc::clone(&combined.cancel),
+            ..Progress::default()
+        };
         let start_offset = offset;
         let result = download::download_files(
             spec.repo,
@@ -669,9 +680,6 @@ fn download_specs(
                     start_offset.saturating_add(inner.done.load(Ordering::Relaxed)),
                     Ordering::Relaxed,
                 );
-                if combined.cancel.load(Ordering::Relaxed) {
-                    inner.cancel.store(true, Ordering::Relaxed);
-                }
                 repaint();
             },
         );
@@ -733,10 +741,15 @@ fn run_transcription(
         let Some(model_dir) = download::installed_dir(spec, &paths) else {
             return Err("Download that transcription model first.".to_string());
         };
-        let aligner_dir = if spec.family == ModelFamily::Whisper
-            && let Some(aligner) = aligner_spec
-        {
-            download::installed_dir(aligner, &download::ModelPaths::for_spec(root, aligner))
+        let aligner_dir = if spec.family == ModelFamily::Whisper {
+            let dir = aligner_spec
+                .and_then(|aligner| {
+                    download::installed_dir(aligner, &download::ModelPaths::for_spec(root, aligner))
+                })
+                .ok_or_else(|| {
+                    "Whisper needs the word-timing helper. Download it first.".to_owned()
+                })?;
+            Some(dir)
         } else {
             None
         };
@@ -796,7 +809,7 @@ fn load_cached_transcriber(
 ) -> Result<Arc<Box<dyn Transcriber>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.transcriber.get(model_dir, Instant::now()) {
+        if let Some(hit) = cache.transcriber.get_or_evict(model_dir, Instant::now()) {
             return Ok(hit);
         }
     }
@@ -816,7 +829,7 @@ fn load_cached_aligner(
 ) -> Result<Arc<Box<dyn ForcedAligner>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.aligner.get(model_dir, Instant::now()) {
+        if let Some(hit) = cache.aligner.get_or_evict(model_dir, Instant::now()) {
             return Ok(hit);
         }
     }
@@ -1069,6 +1082,81 @@ mod tests {
         {
             Ok(Vec::new())
         }
+    }
+
+    #[test]
+    fn m101_final_combined_cancel_preserves_completed_part() {
+        use coursecraft_transcribe::registry::ManifestFile;
+        let root = temp_root("combined-completed");
+        let body = b"ready";
+        let spec = ModelSpec {
+            id: ModelId::WhisperTinyEn,
+            display_name: "Test",
+            family: ModelFamily::Whisper,
+            role: ModelRole::Transcriber,
+            repo: "test/test",
+            revision: "test",
+            licence: "test",
+            credit: "",
+            speed_note: "",
+            accuracy_note: "",
+            files: Box::leak(
+                vec![ManifestFile {
+                    path: "model.bin",
+                    size: body.len() as u64,
+                    sha256: Box::leak(
+                        download::sha256_file(&{
+                            let path = root.join("source");
+                            std::fs::write(&path, body).unwrap();
+                            path
+                        })
+                        .unwrap()
+                        .into_boxed_str(),
+                    ),
+                }]
+                .into_boxed_slice(),
+            ),
+        };
+        let paths = download::ModelPaths::for_spec(&root, &spec);
+        std::fs::create_dir_all(&paths.staging).unwrap();
+        std::fs::write(paths.staging.join("model.bin.part"), body).unwrap();
+        let progress = Progress::default();
+        let result = download_specs(&root, &[spec], &FailFetch, &progress, &|| {
+            progress.cancel.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(result, Err(DownloadError::Cancelled));
+        assert!(paths.staging.join("model.bin.part").exists());
+        assert!(!paths.install.exists());
+        progress.cancel.store(false, Ordering::Relaxed);
+        download_specs(&root, &[spec], &FailFetch, &progress, &|| {}).unwrap();
+        assert!(paths.install.join("installed.json").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn m101_final_warm_switch_drops_old_model_before_loading() {
+        struct DropProbe(Arc<AtomicBool>);
+        impl Drop for DropProbe {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let dropped = Arc::new(AtomicBool::new(false));
+        let mut cache = WarmCache::new();
+        let a = PathBuf::from("a");
+        let b = PathBuf::from("b");
+        cache.put(
+            a.clone(),
+            Arc::new(DropProbe(Arc::clone(&dropped))),
+            Instant::now(),
+        );
+        assert!(cache.get_or_evict(&a, Instant::now()).is_some());
+        assert!(!dropped.load(Ordering::Relaxed));
+        assert!(cache.get_or_evict(&b, Instant::now()).is_none());
+        assert!(
+            dropped.load(Ordering::Relaxed),
+            "old allocation dropped before new loader runs"
+        );
     }
 
     #[test]

@@ -6,14 +6,14 @@ use super::SAMPLE_RATE;
 
 /// One slice of the audio handed to a model, with chunk-relative samples.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AudioChunk {
+pub struct AudioChunk<'a> {
     /// Sample offset of this chunk in the whole recording.
     pub start_sample: usize,
-    /// The chunk's samples (a copy of that span).
-    pub samples: Vec<f32>,
+    /// The chunk borrows its samples from the recording.
+    pub samples: &'a [f32],
 }
 
-impl AudioChunk {
+impl AudioChunk<'_> {
     #[must_use]
     pub fn start_ms(&self) -> u64 {
         (self.start_sample as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE)
@@ -26,16 +26,15 @@ impl AudioChunk {
 }
 
 /// Clamps chunk and overlap durations into safe bounds: a zero chunk length
-/// means 30 s, chunk length is capped at 1 hour, and overlap stays strictly
-/// below the chunk length.
+/// means 30 s, chunk length is capped at 30 seconds, and overlap at half the chunk.
 #[must_use]
 pub(crate) fn clamp_chunk_params(chunk_secs: u32, overlap_secs: u32) -> (u32, u32) {
     let chunk_secs = if chunk_secs == 0 {
         30
     } else {
-        chunk_secs.min(3600)
+        chunk_secs.min(30)
     };
-    let overlap_secs = overlap_secs.min(chunk_secs.saturating_sub(1));
+    let overlap_secs = overlap_secs.min(chunk_secs / 2);
     (chunk_secs, overlap_secs)
 }
 
@@ -45,34 +44,46 @@ pub(crate) fn clamp_chunk_params(chunk_secs: u32, overlap_secs: u32) -> (u32, u3
 /// a word is unlikely to be split. Hostile values are clamped: a zero chunk
 /// length means 30 s, and the overlap is kept below the chunk length.
 #[must_use]
-pub fn split_chunks(samples: &[f32], chunk_secs: u32, overlap_secs: u32) -> Vec<AudioChunk> {
+pub fn split_chunks(samples: &[f32], chunk_secs: u32, overlap_secs: u32) -> Vec<AudioChunk<'_>> {
+    split_chunks_cancellable(samples, chunk_secs, overlap_secs, || false).unwrap_or_default()
+}
+
+pub(crate) fn split_chunks_cancellable(
+    samples: &[f32],
+    chunk_secs: u32,
+    overlap_secs: u32,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<AudioChunk<'_>>, crate::TranscribeError> {
     let rate = SAMPLE_RATE as usize;
     let (chunk_secs, overlap_secs) = clamp_chunk_params(chunk_secs, overlap_secs);
     let chunk_len = chunk_secs as usize * rate;
     let overlap_len = overlap_secs as usize * rate;
     if samples.is_empty() || chunk_len == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     if samples.len() <= chunk_len {
-        return vec![AudioChunk {
+        return Ok(vec![AudioChunk {
             start_sample: 0,
-            samples: samples.to_vec(),
-        }];
+            samples,
+        }]);
     }
     let search_radius = (2 * rate).min(chunk_len / 4).max(rate / 10);
     let mut chunks = Vec::new();
     let mut start = 0usize;
     loop {
+        if cancelled() {
+            return Err(crate::TranscribeError::Cancelled);
+        }
         let nominal_end = start.saturating_add(chunk_len).min(samples.len());
         let cut = if nominal_end >= samples.len() {
             samples.len()
         } else {
-            quietest_cut(samples, nominal_end, search_radius, start)
+            quietest_cut(samples, nominal_end, search_radius, start).min(nominal_end)
         };
         let cut = cut.max(start + 1).min(samples.len());
         chunks.push(AudioChunk {
             start_sample: start,
-            samples: samples[start..cut].to_vec(),
+            samples: &samples[start..cut],
         });
         if cut >= samples.len() {
             break;
@@ -84,7 +95,7 @@ pub fn split_chunks(samples: &[f32], chunk_secs: u32, overlap_secs: u32) -> Vec<
             break;
         }
     }
-    chunks
+    Ok(chunks)
 }
 
 /// The centre of the quietest 100 ms window near `nominal`, searching
@@ -141,39 +152,51 @@ pub fn merge_chunk_words(
     overlap_ms: u64,
 ) -> Vec<TranscriptWord> {
     let mut out: Vec<TranscriptWord> = Vec::new();
-    'chunks: for &(offset_ms, ref words) in chunks_words {
-        let prev_len = out.len();
-        for word in words {
-            if out.len() >= MAX_TRANSCRIPT_WORDS {
-                break 'chunks;
-            }
-            if word.text.trim().is_empty() {
-                continue;
-            }
-            let start_ms = offset_ms.saturating_add(word.start_ms);
-            let end_ms = offset_ms.saturating_add(word.end_ms).max(start_ms);
-            let text_norm = normalized(&word.text);
-            let in_overlap = start_ms < offset_ms.saturating_add(overlap_ms.max(1));
-            let duplicate = in_overlap
-                && out[..prev_len].iter().rev().take(64).any(|kept| {
-                    normalized(&kept.text) == text_norm
-                        && ((start_ms < kept.end_ms && kept.start_ms < end_ms)
-                            || (start_ms == kept.start_ms && end_ms == kept.end_ms))
-                });
-            if duplicate {
-                continue;
-            }
-            out.push(TranscriptWord {
-                text: word.text.clone(),
-                start_ms,
-                end_ms,
-                confidence: word
-                    .confidence
-                    .filter(|c| c.is_finite())
-                    .map(|c| c.clamp(0.0, 1.0)),
-            });
+    for (offset_ms, words) in chunks_words {
+        merge_one_chunk(&mut out, *offset_ms, words, overlap_ms);
+        if out.len() >= MAX_TRANSCRIPT_WORDS {
+            break;
         }
     }
     out.sort_by_key(|w| w.start_ms);
     out
+}
+
+pub(crate) fn merge_one_chunk(
+    out: &mut Vec<TranscriptWord>,
+    offset_ms: u64,
+    words: &[TranscriptWord],
+    overlap_ms: u64,
+) {
+    let prev_len = out.len();
+    for word in words {
+        if out.len() >= MAX_TRANSCRIPT_WORDS {
+            break;
+        }
+        if word.text.trim().is_empty() {
+            continue;
+        }
+        let start_ms = offset_ms.saturating_add(word.start_ms);
+        let end_ms = offset_ms.saturating_add(word.end_ms).max(start_ms);
+        let text_norm = normalized(&word.text);
+        let in_overlap = start_ms < offset_ms.saturating_add(overlap_ms.max(1));
+        let duplicate = in_overlap
+            && out[..prev_len].iter().rev().take(64).any(|kept| {
+                normalized(&kept.text) == text_norm
+                    && ((start_ms < kept.end_ms && kept.start_ms < end_ms)
+                        || (start_ms == kept.start_ms && end_ms == kept.end_ms))
+            });
+        if duplicate {
+            continue;
+        }
+        out.push(TranscriptWord {
+            text: word.text.clone(),
+            start_ms,
+            end_ms,
+            confidence: word
+                .confidence
+                .filter(|c| c.is_finite())
+                .map(|c| c.clamp(0.0, 1.0)),
+        });
+    }
 }

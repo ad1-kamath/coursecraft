@@ -354,7 +354,7 @@ impl Kokoro {
             None => {
                 return Err(KokoroError::Voice(
                     "This voice is not available.".to_string(),
-                ))
+                ));
             }
         };
         let g2p = self.g2p_for(british)?;
@@ -576,9 +576,8 @@ mod tests {
     #[test]
     #[ignore = "needs the downloaded Kokoro files"]
     fn real_model_speaks() {
-        let Ok(dir) = std::env::var("COURSECRAFT_KOKORO_DIR") else {
-            return;
-        };
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
         let started = std::time::Instant::now();
         let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
         println!("load: {:?}", started.elapsed());
@@ -718,17 +717,63 @@ mod tests {
     #[test]
     #[ignore = "needs downloaded Kokoro files in COURSECRAFT_KOKORO_DIR"]
     fn m101_t10_real_kokoro_produces_word_timings() {
-        let Ok(dir) = std::env::var("COURSECRAFT_KOKORO_DIR") else {
-            return;
-        };
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
         let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
-        let sample = "Welcome to this course. You will learn the safety checklist.";
+        let sample = "Welcome to this course. You will learn the safety checklist. ".repeat(8);
+        let sample = sample.trim();
         let expected_words = sample.split_whitespace().count();
         let cancel = AtomicBool::new(false);
         let out = kokoro
             .synthesize_timed_with_progress(sample, "af_heart", 1.0, &cancel, &mut |_, _| {})
             .expect("speak timed");
         assert_eq!(out.words.len(), expected_words, "one timing per word");
+        assert_eq!(
+            out.words
+                .iter()
+                .map(|w| w.text.as_str())
+                .collect::<Vec<_>>(),
+            sample.split_whitespace().collect::<Vec<_>>()
+        );
+        let chunks = kokoro
+            .plan(&prepare_text(sample).unwrap(), "af_heart")
+            .unwrap();
+        assert!(
+            chunks.len() >= 2,
+            "the sample must cross a synthesis chunk boundary"
+        );
+        let pack = kokoro.pack("af_heart").unwrap();
+        let mut offset_samples = 0usize;
+        let mut word_idx = 0usize;
+        for (index, chunk) in chunks.iter().enumerate() {
+            if index > 0 {
+                let pause = SAMPLE_RATE as usize * PAUSE_MS / 1000;
+                assert!(out.samples[offset_samples..offset_samples + pause]
+                    .iter()
+                    .all(|s| *s == 0.0));
+                offset_samples += pause;
+            }
+            let (samples, durations) = kokoro.run_chunk_timed(&chunk.tokens, &pack, 1.0).unwrap();
+            assert_eq!(durations.len(), chunk.tokens.len() + 2);
+            let frames: u64 = durations.iter().map(|d| (*d).max(0) as u64).sum();
+            assert!(frames > 0);
+            let chunk_ms = samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE);
+            let offset = offset_samples as u64 * 1000 / u64::from(SAMPLE_RATE);
+            for (text, start, end) in &chunk.word_spans {
+                let boundary = |token: usize| {
+                    let before: u64 = durations[..=token].iter().map(|d| (*d).max(0) as u64).sum();
+                    offset + before * chunk_ms / frames
+                };
+                let word = &out.words[word_idx];
+                assert_eq!(&word.text, text);
+                assert_eq!(word.start_ms, boundary(*start));
+                assert_eq!(word.end_ms, boundary(*end));
+                word_idx += 1;
+            }
+            offset_samples += samples.len();
+        }
+        assert_eq!(offset_samples, out.samples.len());
+        assert_eq!(word_idx, out.words.len());
         let wav_ms = (out.samples.len() as u64 * 1000) / u64::from(SAMPLE_RATE);
         let last_end = out.words.last().map_or(0, |w| w.end_ms);
         assert!(

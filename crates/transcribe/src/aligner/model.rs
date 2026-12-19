@@ -3,18 +3,18 @@
 //! the CTC `lm_head`, producing per-frame log-probabilities.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_safetensors_files`] inside a
+//! [`crate::safetensors_safe::load_registered_weights`] inside a
 //! `catch_unwind`, and every failure becomes [`TranscribeError::Model`].
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use candle_core::{DType, Device, Tensor};
+use candle_core::{Device, Tensor};
 use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, LayerNorm, Linear, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
 
 use crate::device::select_device;
-use crate::safetensors_safe::load_safetensors_files;
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 use crate::{ForcedAligner, TranscribeError};
 
 use super::config::{CtcVocab, MAX_CONFIG_BYTES, Wav2Vec2Config};
@@ -55,29 +55,9 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
 }
 
 /// Reads a small JSON file with a size cap (hostile files included).
-fn read_capped(path: &Path) -> Result<String, TranscribeError> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if meta.len() > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    let bytes = std::fs::read(path)
-        .map_err(|e| model_err(format!("Couldn't read {}: {e}", path.display())))?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(model_err(format!(
-            "The file {} is unexpectedly large.",
-            path.display()
-        )));
-    }
-    String::from_utf8(bytes).map_err(|_| {
-        model_err(format!(
-            "The file {} is not valid UTF-8 text.",
-            path.display()
-        ))
-    })
+fn read_capped(dir: &Path, name: &str) -> Result<String, TranscribeError> {
+    String::from_utf8(read_model_json(dir, name, MAX_CONFIG_BYTES)?)
+        .map_err(|_| model_err(format!("The file {name} is not valid UTF-8 text.")))
 }
 
 /// Number of output frames a chain of valid convolutions yields.
@@ -590,9 +570,9 @@ impl Wav2Vec2Aligner {
 }
 
 fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, TranscribeError> {
-    let config_text = read_capped(&dir.join("config.json"))?;
+    let config_text = read_capped(dir, "config.json")?;
     let config = Wav2Vec2Config::parse(&config_text)?;
-    let vocab_text = read_capped(&dir.join("vocab.json"))?;
+    let vocab_text = read_capped(dir, "vocab.json")?;
     let vocab = CtcVocab::parse(&vocab_text, Some(config.vocab_size))?;
     if ["|", "'", "<unk>"]
         .iter()
@@ -604,8 +584,7 @@ fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, Transcribe
         ));
     }
     let device = select_device(use_metal);
-    let weights: Vec<PathBuf> = vec![dir.join("model.safetensors")];
-    let vb = load_safetensors_files(&weights, DType::F32, &device)?;
+    let vb = load_registered_weights(crate::ModelId::Wav2vec2Base960h, dir, &device)?;
     let net = Wav2Vec2Net::load(&vb, &config, &device)?;
     Ok(Wav2Vec2Aligner { net, vocab })
 }

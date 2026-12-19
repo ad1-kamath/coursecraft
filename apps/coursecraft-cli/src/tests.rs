@@ -3784,3 +3784,135 @@ fn m101_t1b_cli_transcribe_ccraft_sidecar_replaces_existing() {
     assert_eq!(sidecars, vec![updated_json.as_slice()]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn m101_final_cli_models_follow_config_location() {
+    let root = scratch_dir("m101-final-config");
+    std::fs::create_dir_all(&root).unwrap();
+    let exe = root.join("coursecraft-cli");
+    let normal = root.join("normal");
+    let spec = coursecraft_transcribe::registry::model_spec(
+        coursecraft_transcribe::ModelId::WhisperTinyEn,
+    )
+    .unwrap();
+    for portable in [false, true] {
+        if portable {
+            std::fs::write(root.join(coursecraft_control::PORTABLE_MARKER), "").unwrap();
+        }
+        let config = coursecraft_control::resolve_config_location(Some(&exe), Some(normal.clone()));
+        let models = crate::transcribe_models_from_config(config);
+        let expected = if portable {
+            root.join(coursecraft_control::PORTABLE_DATA_DIR)
+                .join("models")
+        } else {
+            normal.join("models")
+        };
+        assert_eq!(models, expected);
+        let install = models.join(spec.id.as_str());
+        std::fs::create_dir_all(&install).unwrap();
+        for file in spec.files {
+            let f = std::fs::File::create(install.join(file.path)).unwrap();
+            f.set_len(file.size).unwrap();
+        }
+        std::fs::write(
+            install.join("installed.json"),
+            serde_json::json!({"revision":spec.revision}).to_string(),
+        )
+        .unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_str(&crate::transcribe_list_output(&models, true).unwrap()).unwrap();
+        let row = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == spec.id.as_str())
+            .unwrap();
+        assert_eq!(row["installed"], true);
+    }
+    assert_eq!(
+        crate::default_transcribe_models_dir(Some(root.clone())),
+        root
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn m101_final_cli_store_refuses_unreadable_transcripts_and_unsafe_implicit_paths() {
+    let root = scratch_dir("m101-final-sidecar");
+    let media_dir = root.join("media");
+    std::fs::create_dir_all(&media_dir).unwrap();
+    let folder_json = root.join("course.json");
+    let archive_path = root.join("test.ccraft");
+    let key = "audio.wav.transcript.json";
+    let mut t = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "test".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 200,
+        words: vec![coursecraft_course::TranscriptWord {
+            text: "<word> & literal".to_owned(),
+            start_ms: 1,
+            end_ms: 1,
+            confidence: None,
+        }],
+    };
+    let valid = coursecraft_course::to_transcript_json(&t).unwrap();
+    let vtt = crate::transcribe_vtt(&t).unwrap();
+    let cues = coursecraft_media::parse_webvtt(vtt.as_bytes()).unwrap();
+    assert_eq!(cues[0].text, "<word> & literal");
+    assert_eq!((cues[0].start_ms, cues[0].end_ms), (1, 2));
+    let sidecar = media_dir.join(key);
+    std::fs::write(&sidecar, &valid).unwrap();
+    let course = coursecraft_engine::Session::blank("Test").course;
+    let media = vec![(key.to_owned(), valid.clone())];
+    crate::write_ccraft_archive(&archive_path, &course, &media).unwrap();
+    let prior_archive = std::fs::read(&archive_path).unwrap();
+    let args = crate::TranscribeArgs {
+        input: None,
+        list_models: false,
+        media: Some("audio.wav".to_owned()),
+        model: None,
+        models_dir: None,
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    };
+    t.words = vec![
+        coursecraft_course::TranscriptWord {
+            text: "x".repeat(128),
+            start_ms: 0,
+            end_ms: 1,
+            confidence: None
+        };
+        30_000
+    ];
+    assert!(
+        crate::store_transcript(&args, &root, None, Some(&folder_json), sidecar.clone(), &t)
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&sidecar).unwrap(), valid);
+    assert!(
+        crate::store_transcript(
+            &args,
+            &archive_path,
+            Some((course, media, "audio.wav".to_owned())),
+            None,
+            archive_path.clone(),
+            &t
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read(&archive_path).unwrap(), prior_archive);
+    #[cfg(unix)]
+    {
+        let sentinel = root.join("sentinel");
+        std::fs::write(&sentinel, b"untouched").unwrap();
+        std::fs::remove_file(&sidecar).unwrap();
+        std::os::unix::fs::symlink(&sentinel, &sidecar).unwrap();
+        assert!(crate::write_project_transcript(&folder_json, "audio.wav", &valid).is_err());
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"untouched");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -189,6 +189,35 @@ fn sanitize_model(mut model: TranscribeModelInfo) -> TranscribeModelInfo {
     model
 }
 
+fn model_display_name(model: &TranscribeModelInfo) -> String {
+    if model.is_aligner {
+        tl!("Word-timing helper (wav2vec2)").to_owned()
+    } else {
+        model.display_name.clone()
+    }
+}
+
+fn localized_model_note(note: &str) -> String {
+    note.lines()
+        .map(|line| tl!(line).to_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn localized_transcribe_error(error: &str) -> String {
+    for (prefix, template) in [
+        ("Model error: ", "Model error: {detail}"),
+        ("Audio error: ", "Audio error: {detail}"),
+        ("Transcription failed: ", "Transcription failed: {detail}"),
+        ("Not supported: ", "Not supported: {detail}"),
+    ] {
+        if let Some(detail) = error.strip_prefix(prefix) {
+            return crate::i18n::translate_with(template, &[("detail", &craft_i18n::ltr(detail))]);
+        }
+    }
+    tl!(error).to_owned()
+}
+
 /// The word-timing helper in the list, if the host listed it.
 #[must_use]
 pub fn aligner_model(models: &[TranscribeModelInfo]) -> Option<TranscribeModelInfo> {
@@ -245,18 +274,14 @@ fn revalidate_selection(state: &mut TranscriptionUiState) {
     if !installed.iter().any(|m| m.id == state.default_model) {
         state.default_model = installed.first().map_or_else(String::new, |m| m.id.clone());
     }
-    let helper_ready = aligner_ready(state);
-    if let Some(dialog) = &mut state.transcribe_dialog {
-        if !installed.iter().any(|m| m.id == dialog.model_id) {
-            dialog.model_id = if installed.iter().any(|m| m.id == state.default_model) {
-                state.default_model.clone()
-            } else {
-                installed.first().map_or_else(String::new, |m| m.id.clone())
-            };
-        }
-        if !helper_ready {
-            dialog.script_hint = ScriptHintSource::None;
-        }
+    if let Some(dialog) = &mut state.transcribe_dialog
+        && !installed.iter().any(|m| m.id == dialog.model_id)
+    {
+        dialog.model_id = if installed.iter().any(|m| m.id == state.default_model) {
+            state.default_model.clone()
+        } else {
+            installed.first().map_or_else(String::new, |m| m.id.clone())
+        };
     }
 }
 
@@ -286,7 +311,8 @@ pub fn script_hint_text(
             let mut parts: Vec<String> = Vec::new();
             let mut collect = |objects: &[coursecraft_course::Object]| {
                 for object in objects {
-                    if let ObjectKind::Text { text, .. } = &object.kind
+                    if matches!(&object.kind, ObjectKind::Text { .. })
+                        && let Some(text) = object.kind.paragraph_animation_text()
                         && !text.trim().is_empty()
                     {
                         parts.push(text.trim().to_owned());
@@ -301,8 +327,12 @@ pub fn script_hint_text(
         }
         ScriptHintSource::SlideNotes => slide.notes.trim().to_owned(),
     };
-    let text = cap_text(text.trim(), 100_000);
-    if text.is_empty() { None } else { Some(text) }
+    let text = text.trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_owned())
+    }
 }
 
 /// Open the Transcribe dialog for one audio or video clip.
@@ -359,7 +389,8 @@ impl Editor {
 
     /// Show (or clear) the last transcription problem.
     pub fn set_transcribe_error(&mut self, error: Option<String>) {
-        self.transcription.error = error.map(|e| cap_text(&e, MAX_MODEL_TEXT_CHARS));
+        self.transcription.error =
+            error.map(|e| localized_transcribe_error(&cap_text(&e, MAX_MODEL_TEXT_CHARS)));
     }
 
     /// Remember the default transcription model.
@@ -514,21 +545,15 @@ impl Editor {
                 let bytes = match coursecraft_course::to_transcript_json(&transcript) {
                     Ok(bytes) => bytes,
                     Err(error) => {
-                        let msg = error.to_string();
+                        let msg = match error {
+                            coursecraft_course::TranscriptError::TooLarge => tl!("The transcript is too large to save (over 4 MB). The previous transcript was kept.").to_owned(),
+                            _ => crate::i18n::translate_with("Could not save the transcript: {detail}", &[("detail", &error.to_string())]),
+                        };
                         self.transcription.error = Some(msg.clone());
                         self.set_status(msg);
                         return;
                     }
                 };
-                if bytes.len() > coursecraft_course::MAX_TRANSCRIPT_BYTES {
-                    let msg = tl!(
-                        "The transcript is too large to save (over 4 MB). The previous transcript was kept."
-                    )
-                    .to_owned();
-                    self.transcription.error = Some(msg.clone());
-                    self.set_status(msg);
-                    return;
-                }
                 let parsed = match coursecraft_course::parse_transcript(&bytes) {
                     Ok(parsed) => parsed,
                     Err(error) => {
@@ -568,7 +593,7 @@ impl Editor {
                 ));
             }
             Err(message) => {
-                let message = cap_text(&message, MAX_MODEL_TEXT_CHARS);
+                let message = localized_transcribe_error(&cap_text(&message, MAX_MODEL_TEXT_CHARS));
                 self.transcription.error = Some(message.clone());
                 self.set_status(message);
             }
@@ -628,10 +653,17 @@ pub fn show_transcription_settings(
         if model.family_label != previous_family {
             previous_family.clone_from(&model.family_label);
             ui.separator();
-            ui.label(RichText::new(model.family_label.clone()).strong());
+            ui.label(
+                RichText::new(if model.is_aligner {
+                    tl!("Word-timing helper").to_owned()
+                } else {
+                    model.family_label.clone()
+                })
+                .strong(),
+            );
         }
         ui.add_space(2.0);
-        ui.label(RichText::new(model.display_name.clone()).strong());
+        ui.label(RichText::new(model_display_name(model)).strong());
         ui.label(
             RichText::new(format!(
                 "{} · {} · {}",
@@ -651,7 +683,7 @@ pub fn show_transcription_settings(
         }
         if !model.speed_accuracy_note.is_empty() {
             ui.label(
-                RichText::new(model.speed_accuracy_note.clone())
+                RichText::new(localized_model_note(&model.speed_accuracy_note))
                     .small()
                     .color(p.text_secondary),
             );
@@ -764,14 +796,17 @@ pub fn show_download_dialog(
     let mut confirm = false;
     let mut cancel = false;
     let p = coursecraft_render::palette(ctx);
-    let title = craft_i18n::fmt(tl!("Download {name}"), &[("name", &model.display_name)]);
+    let title = craft_i18n::fmt(
+        tl!("Download {name}"),
+        &[("name", &model_display_name(&model))],
+    );
     Dialog::new(title)
         .id(egui::Id::unique(("coursecraft_dialog", "TranscribeDownload")))
         .open(&mut open)
         .width(480.0)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
-                ui.label(RichText::new(&model.display_name).strong());
+                ui.label(RichText::new(model_display_name(&model)).strong());
                 ui.label(
                     RichText::new(format!(
                         "{} · {}",
@@ -785,7 +820,7 @@ pub fn show_download_dialog(
                     ui.label(RichText::new(&model.credit).small().color(p.text_tertiary));
                 }
                 if !model.speed_accuracy_note.is_empty() {
-                    ui.label(RichText::new(&model.speed_accuracy_note).small());
+                    ui.label(RichText::new(localized_model_note(&model.speed_accuracy_note)).small());
                 }
                 if whisper_needs_helper
                     && let Some(helper) = &aligner
@@ -903,9 +938,6 @@ pub fn show_transcribe_dialog(
             installed.first().map_or_else(String::new, |m| m.id.clone())
         };
     }
-    if !helper_ready {
-        working.script_hint = ScriptHintSource::None;
-    }
     let mut open = true;
     let mut close_requested = false;
     let mut start = false;
@@ -919,6 +951,9 @@ pub fn show_transcribe_dialog(
         .width(460.0)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
+                if let Some(error) = &editor.transcription.error {
+                    ui.colored_label(p.danger, error);
+                }
                 if let Some(job) = &active_job {
                     let fraction = if job.total_chunks == 0 {
                         0.0
@@ -938,7 +973,7 @@ pub fn show_transcribe_dialog(
                             .small()
                             .color(p.text_secondary),
                     );
-                } else if installed.is_empty() {
+                } else if installed.is_empty() && !helper_ready {
                     if !missing_helper.is_empty() {
                         ui.label(tl!(
                             "Installed Whisper models need the word-timing helper (wav2vec2)."
@@ -982,6 +1017,12 @@ pub fn show_transcribe_dialog(
                         ui.add_space(4.0);
                     }
                     ui.label(RichText::new(tl!("Model")).strong());
+                    if installed.is_empty() {
+                        ui.label(tl!("The word-timing helper can align a script. Download a transcription model for audio-only transcription."));
+                        if ui.button(tl!("Open Preferences › Transcription")).clicked() {
+                            open_prefs = true;
+                        }
+                    }
                     for model in &installed {
                         ui.radio_value(
                             &mut working.model_id,
@@ -1030,7 +1071,7 @@ pub fn show_transcribe_dialog(
                         if ui.button(tl!("Cancel")).clicked() {
                             cancel_job = true;
                         }
-                    } else if installed.is_empty() {
+                    } else if installed.is_empty() && !helper_ready {
                         if ui.button(tl!("Cancel")).clicked() {
                             close_requested = true;
                         }
@@ -1044,7 +1085,7 @@ pub fn show_transcribe_dialog(
                             close_requested = true;
                         }
                         let go = ui
-                            .add_enabled_ui(!blocked_by_busy, |ui| {
+                            .add_enabled_ui(!blocked_by_busy && if working.script_hint == ScriptHintSource::None { !installed.is_empty() } else { helper_ready }, |ui| {
                                 crate::primary_button(ui, tl!("Transcribe"))
                             })
                             .inner;
@@ -1083,7 +1124,9 @@ pub fn show_transcribe_dialog(
         {
             return;
         }
-        if !installed.iter().any(|m| m.id == working.model_id) {
+        if working.script_hint == ScriptHintSource::None
+            && !installed.iter().any(|m| m.id == working.model_id)
+        {
             editor.transcription.error =
                 Some(tl!("Choose a transcription model first.").to_owned());
             return;
@@ -1093,7 +1136,16 @@ pub fn show_transcribe_dialog(
                 Some(tl!("Media file not found in the media library.").to_owned());
             return;
         };
+        if working.script_hint != ScriptHintSource::None && !helper_ready {
+            editor.transcription.error =
+                Some(tl!("Download the word-timing helper first.").to_owned());
+            return;
+        }
         let script_hint = script_hint_text(editor, &working.slide_id, working.script_hint);
+        if working.script_hint != ScriptHintSource::None && script_hint.is_none() {
+            editor.transcription.error = Some(tl!("The selected script is empty.").to_owned());
+            return;
+        }
         editor.transcription.error = None;
         editor.transcription.active_job = Some(ActiveTranscribeJob {
             slide_id: working.slide_id.clone(),

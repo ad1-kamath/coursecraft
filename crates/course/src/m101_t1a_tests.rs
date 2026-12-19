@@ -321,3 +321,29 @@ fn m101_t1a_fuzzy_sync_matches_and_flags_unmatched() {
     assert!(keys.contains("v.mp4.transcript.json"));
     assert!(!keys.contains("p.png.transcript.json"));
 }
+
+#[test]
+fn m101_final_writer_enforces_reader_cap_and_flags_fallback() {
+    let mut transcript = crate::Transcript {
+        schema_version: 1,
+        model: "wav2vec2-base-960h".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 100,
+        words: vec![word("Welcome", 0, 100)],
+    };
+    transcript.words[0].confidence = Some(0.0);
+    let targets = [SyncTarget {
+        object_id: "t".to_owned(),
+        part: None,
+        text: "Welcome".to_owned(),
+    }];
+    let proposal = &plan_sync(&targets, &transcript, 0)[0];
+    assert!(proposal.flagged);
+    assert_eq!(proposal.start_ms, Some(0));
+    transcript.words = vec![word(&"x".repeat(128), 0, 100); 30_000];
+    assert_eq!(
+        to_transcript_json(&transcript),
+        Err(crate::TranscriptError::TooLarge)
+    );
+}

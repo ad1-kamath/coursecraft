@@ -1,12 +1,12 @@
 # M101 Editor Fixes and Word-Timed Narration Report
 
-**Milestone:** M101 ✅ (pending release)
+**Milestone:** M101 (final review repairs, pending driver gate and release)
 
 **Scope:** 19 steps covering [editor fixes #56–#59](m101-plan.md) and [offline transcription and narration timing](m101-part2-plan.md). Authors can use a recording or Kokoro speech to time objects, bullets, cues and captions.
 
 ## What shipped and test coverage
 
-The final workspace gate ran 139 tests named `m101_*`. Of these, 134 passed and five need downloaded models. Counts below are passes. The five ignored tests are listed under owner verification. Steps follow the driver's execution order.
+The pre-final-review workspace gate ran 139 tests named `m101_*`. Of these, 134 passed and five need downloaded models. Counts below are passes. The five ignored tests are listed under owner verification. Steps follow the driver's execution order.
 
 | Step | Crate / area | What shipped | Passed | Coverage added |
 |---|---|---|---:|---|
@@ -32,7 +32,7 @@ The final workspace gate ran 139 tests named `m101_*`. Of these, 134 passed and 
 
 ## Driver gates and perf
 
-All five `cargo xtask ci` gates passed, including formatting, strict Clippy, workspace tests, layers, Story catalog and model checks, and wasm. The driver repeated G2 after the T3 review fixes. T6b completed the desktop request handling flagged at T6a.
+Before the final review fixes, all five `cargo xtask ci` gates passed, including formatting, strict Clippy, workspace tests, layers, Story catalog and model checks, and wasm. The driver repeated G2 after the T3 review fixes. T6b completed the desktop request handling flagged at T6a.
 
 | Gate | Through | Passed | Failed | Ignored |
 |---|---|---:|---:|---:|
@@ -76,10 +76,19 @@ No steps were skipped. All 19 have completion markers and the driver produced no
 
 `target/m101/REVIEW.md` records 18 requests for fixes, each followed by a fixed verdict. S4 passed first review. The following owner checks remain.
 
-- **Transcript retention.** Media Library’s `used_count` and `unused_srcs` account for font licences but do not explicitly protect transcript sidecars. **Delete unused** may remove a transcript belonging to a clip still in use.
-- **Cohere Full memory.** The registry says at least 8 GB of RAM. Review estimates about 8.6 GB for F32 weights alone, before workspaces and the app. Verify peak use and the download warning.
-- **Live models.** A separate Parakeet CPU smoke test recognized “Welcome” in sample A. Full word timing accuracy and CPU/Metal parity remain unverified. Confirm the Whisper `.en` MIT licence wording flagged at T0.
-- **Local test variability.** Review recorded two debug font-picker timing spikes and two sandbox process-check failures. The full gates passed.
+### Final review repairs
+
+- Audio preparation now streams decoded PCM through continuous resampling filters with an independent output budget and cancellation checks. Chunking borrows the recording's samples and limits chunks to 30 seconds with at most half overlap. Whisper and wav2vec2 use the capped, contained tensor loader and bounded JSON/tokenizer reads.
+- The CLI resolves the model directory through the desktop configuration resolver, including portable mode. Transcript serialization enforces the reader's 4 MiB limit. Implicit project output refuses linked or special files and uses an atomic replacement. The CLI, engine and caption editor share checked WebVTT generation.
+- Template and clipboard insertion pair the recording with its transcript when renaming or deduplicating. Media Library protects referenced sidecars and invalidates its transcript cache when deleting files.
+- Sync preserves exact milliseconds and unchecked bullet times, rejects conflicting starts and validates the full entrance against the object's timing window. A zero-confidence proportional fallback keeps Whisper's original timings. Script-only alignment can run with the helper alone, reads authored rich text and reports an empty script.
+- Model switching releases mismatched warm weights before loading another model. The Cohere Full note recommends 16 GB RAM or more. Combined download cancellation is shared through checksum verification and the install commit. Model descriptions, helper labels and runtime messages use the editor's localization lookup. The existing attribution table is included in the final fix.
+
+### Remaining owner checks
+
+- **Live models.** The final reviewer ran CPU smoke tests using sample A with Parakeet, Cohere Nano and Cohere Full (24.17 s for Full). After the fixes, the strengthened Rust CPU test passed on the supplied spliced sample A for Tiny (3.91 s), Base (6.80 s) and Small (21.51 s). The real wav2vec2 helper also passed on that sample (4.86 s), matching the exact script with positive confidence and word starts within 300 ms of the fixture's annotated onsets. Parakeet (7.11 s), Cohere Nano (5.95 s) and Cohere Full (24.56 s) passed fresh sample A CPU runs. These are checkpoint smoke-test wall times. The T0 Python/MLX accuracy and RTF measurements are separate. Full accuracy and CPU/Metal parity plus peak memory remain unverified. Whisper Medium and Turbo weights were absent from the supplied spike directories. The helper's dedicated hello/world fixture, installed Kokoro weights and manual UI acceptance remain outstanding.
+- **Licensing.** Resolve the Whisper .en model-card Apache-2.0 versus upstream MIT wording identified at T0 before release.
+- **Local test variability.** Earlier review recorded two debug font-picker timing spikes and two sandbox process-check failures. The original full gates passed. After the final review fixes, strict Clippy passed for all nine affected crates. The final focused run across those crates passed 152 M101 tests with six model-dependent tests ignored, and seven real-model CPU smoke tests passed separately. The full library and UI suites also passed (including 2,865 UI tests). The desktop and CLI full suites encountered 21 existing localhost-dependent test failures under the sandbox, including preview, control, recovery and LTI tests. The request for socket-access escalation could not proceed. The driver must rerun the full gate.
 
 ## Owner’s manual checklist
 
@@ -90,7 +99,7 @@ Adapted from the [editor plan](m101-plan.md), [narration outline](m101-part2-out
 - [ ] **#58** With real Aptos, Display, Narrow and Montserrat fonts installed, check search, weights and Theme Fonts. Publish and verify the actual Display face is embedded.
 - [ ] **#59** Check Regular, non-Regular and mixed selections across the ribbon, inspector, Text and Theme panels and Theme Fonts dialog. Verify the separate weight control, selected row, 128 px ribbon width and full hover label at 1280×720.
 - [ ] **Models** Check size, source, licence, NVIDIA credit, RAM warning and default in Preferences. Cancel and resume a download, remove and reinstall a model. Check the bundled helper size for Whisper and optional script alignment for Cohere and Parakeet.
-- [ ] **Live accuracy** Run the ignored Whisper, aligner, Parakeet and Cohere tests with downloaded weights. For the aligner use “hello” at 0.5–1 s and “world” at 1.5–2 s. Check both Cohere sizes with sample A. Compare A–C word starts with T0 and compare CPU and Metal where available.
+- [ ] **Live accuracy** Run the ignored Whisper, aligner, Parakeet and Cohere tests with downloaded weights. For Whisper use `COURSECRAFT_WHISPER_DIR` and `COURSECRAFT_WHISPER_WAV` pointing to the spliced sample A. For the aligner use “hello” at 0.5–1 s and “world” at 1.5–2 s. Check both Cohere sizes with sample A. Compare A–C word starts with T0 and compare CPU and Metal where available.
 - [ ] **Recording and storage** Transcribe from both clip controls and the CLI. Try a supplied script, long audio, silence, noise, damaged files and Cancel. Save and reopen archive and folder projects. On a copy, try Delete unused. Check the transcript survives and stays out of published output.
 - [ ] **Timeline** Try all three zoom levels on a trimmed, offset clip. Seek, snap objects, bullets and cues, bypass with Shift, then try all four word-menu actions. Check selection, Space, C and single-step undo.
 - [ ] **Sync and captions** Match slightly different wording, inspect unmatched text, edit a proposed time and leave one bullet unchecked. Apply and undo once. Generate captions, edit, save and verify playback.

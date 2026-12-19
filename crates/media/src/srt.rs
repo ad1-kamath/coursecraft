@@ -86,6 +86,50 @@ pub fn to_webvtt(cues: &[Cue]) -> String {
     out
 }
 
+/// Normalize word groups into editable captions and verify reader limits.
+/// Overlapping groups advance to the preceding end, keeping every group's text.
+/// A word that cannot fit the requested grouping limits requires manual editing
+/// or larger limits.
+pub fn transcript_cues(
+    groups: Vec<(u64, u64, String)>,
+    max_chars: usize,
+    max_duration_ms: u64,
+) -> Result<Vec<Cue>, String> {
+    let max_chars = if max_chars == 0 { 84 } else { max_chars }.min(crate::webvtt::MAX_CUE_CHARS);
+    let max_duration_ms = if max_duration_ms == 0 {
+        6000
+    } else {
+        max_duration_ms
+    };
+    if groups.len() > MAX_CUES {
+        return Err("The transcript has too many caption cues.".to_owned());
+    }
+    let mut cues: Vec<Cue> = Vec::with_capacity(groups.len());
+    for (start, end, text) in groups {
+        let start_ms = start.max(cues.last().map_or(0, |cue| cue.end_ms));
+        let end_ms = end.max(start_ms.saturating_add(1));
+        if end_ms <= start_ms
+            || end_ms - start_ms > max_duration_ms
+            || text.chars().count() > max_chars
+        {
+            return Err(
+                "A transcript cue exceeds the caption length or duration limit.".to_owned(),
+            );
+        }
+        cues.push(Cue {
+            start_ms,
+            end_ms,
+            text,
+        });
+    }
+    let vtt = to_webvtt(&cues);
+    let parsed = crate::parse_webvtt(vtt.as_bytes()).map_err(|e| e.to_string())?;
+    if parsed.len() != cues.len() {
+        return Err("The transcript contains unreadable caption cues.".to_owned());
+    }
+    Ok(parsed)
+}
+
 /// Write cues as a 1-based SubRip (`.srt`) file.
 ///
 /// Empty/blank cues and cues with `end_ms <= start_ms` are skipped.
@@ -225,4 +269,28 @@ fn field(raw: &str) -> Option<u64> {
         return None;
     }
     raw.parse().ok()
+}
+
+#[cfg(test)]
+#[test]
+fn m101_final_transcript_cues_round_trip_and_refuse_reader_limits() {
+    let cues = transcript_cues(
+        vec![
+            (100, 101, "<word> & literal".to_owned()),
+            (100, 200, "next\n\nline".to_owned()),
+        ],
+        84,
+        6000,
+    )
+    .unwrap();
+    assert_eq!(cues[0].text, "<word> & literal");
+    assert_eq!(cues[1].start_ms, 101);
+    assert_eq!(cues[1].text, "next\nline");
+    assert_eq!(
+        crate::parse_webvtt(to_webvtt(&cues).as_bytes()).unwrap(),
+        cues
+    );
+    assert!(transcript_cues(vec![(0, 1, "a".repeat(85))], 84, 6000).is_err());
+    assert!(transcript_cues(vec![(0, 6001, "word".to_owned())], 84, 6000).is_err());
+    assert!(transcript_cues(vec![(0, 1, "x".to_owned()); MAX_CUES + 1], 84, 6000).is_err());
 }

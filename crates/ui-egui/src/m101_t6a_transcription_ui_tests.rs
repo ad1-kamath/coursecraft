@@ -1327,9 +1327,13 @@ fn m101_t6a_oversized_transcript_preserves_existing_sidecar() {
             .collect(),
     };
     assert!(oversized.words.len() < coursecraft_course::MAX_TRANSCRIPT_WORDS);
-    let serialized_len = coursecraft_course::to_transcript_json(&oversized)
+    let serialized_len = serde_json::to_vec_pretty(&oversized)
         .expect("serializes")
         .len();
+    assert_eq!(
+        coursecraft_course::to_transcript_json(&oversized),
+        Err(coursecraft_course::TranscriptError::TooLarge)
+    );
     assert!(
         serialized_len > coursecraft_course::MAX_TRANSCRIPT_BYTES,
         "fixture must exceed 4 MiB, got {serialized_len}"
@@ -2002,5 +2006,240 @@ fn m101_t6a_preferences_and_transcribe_dialogs_fit_at_1280x720() {
                 "TranscribeClip control \"{required}\" must be visible inside its clip at {size:?}"
             );
         }
+    }
+}
+
+#[test]
+fn m101_final_helper_only_routes_script_and_rejects_empty_notes() {
+    use crate::transcription::ScriptHintSource;
+    let mut h = harness_with(
+        vec![helper(TranscribeModelInstall::Ready)],
+        (1280.0, 1000.0),
+    );
+    h.editor
+        .open_transcribe_dialog("s1", "aud1", "narration.wav");
+    h.idle_frame();
+    h.idle_frame();
+    let go = h.find_text("Transcribe").unwrap();
+    assert!(
+        !h.click_at_requests(go)
+            .iter()
+            .any(|r| matches!(r, EditorRequest::TranscribeClip { .. }))
+    );
+    assert!(h.editor.transcription.active_job.is_none());
+    let mut course = serde_json::to_value(&h.editor.session.course).unwrap();
+    course["scenes"][0]["slides"][0]["notes"] = serde_json::json!("");
+    course["scenes"][0]["slides"][0]["objects"][0]["kind"]["runs"] =
+        serde_json::json!([{"text":"Rich authored text"}]);
+    h.editor.session.course = serde_json::from_value(course).unwrap();
+    h.editor
+        .transcription
+        .transcribe_dialog
+        .as_mut()
+        .unwrap()
+        .script_hint = ScriptHintSource::SlideNotes;
+    h.idle_frame();
+    let go = h.find_text("Transcribe").unwrap();
+    assert!(
+        !h.click_at_requests(go)
+            .iter()
+            .any(|r| matches!(r, EditorRequest::TranscribeClip { .. }))
+    );
+    assert!(
+        h.editor
+            .transcription
+            .error
+            .as_ref()
+            .is_some_and(|e| e.contains("empty"))
+    );
+    h.editor
+        .transcription
+        .transcribe_dialog
+        .as_mut()
+        .unwrap()
+        .script_hint = ScriptHintSource::SlideText;
+    h.idle_frame();
+    let go = h.find_text("Transcribe").unwrap();
+    let requests = h.click_at_requests(go);
+    assert!(requests.iter().any(|r| matches!(r, EditorRequest::TranscribeClip { script_hint: Some(text), .. } if text == "Rich authored text")));
+}
+
+#[test]
+fn m101_final_model_manager_localizes_helper_description_and_error() {
+    let mut h = harness_with(
+        vec![
+            helper(TranscribeModelInstall::Ready),
+            parakeet(TranscribeModelInstall::Ready),
+        ],
+        (1280.0, 1100.0),
+    );
+    h.editor.set_language("pseudo");
+    crate::i18n::set_current(crate::i18n::Lang::PSEUDO);
+    h.editor
+        .set_transcribe_error(Some("Download cancelled.".to_owned()));
+    h.editor.open_transcription_preferences();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text("⟦Word-timing helper⟧").is_some());
+    assert!(
+        h.find_text("⟦Sharpens word times; aligns a supplied script exactly.⟧")
+            .is_some()
+    );
+    assert!(h.find_text("⟦Download cancelled.⟧").is_some());
+    assert!(h.find_text("Parakeet TDT 0.6B v2").is_some());
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+}
+
+#[test]
+fn m101_final_media_library_keeps_transcripts_and_drops_cached_orphans() {
+    let mut h = harness_with(Vec::new(), (1280.0, 1000.0));
+    h.editor.run("object.add", serde_json::json!({"slide":"s1","id":"video","kind":{"type":"video","src":"video.mp4"},"frame":{"x":100,"y":100,"w":100,"h":100}})).unwrap();
+    for src in ["video.mp4", "orphan.wav"] {
+        h.editor.media.push(src.to_owned(), Arc::from([1u8, 2, 3]));
+    }
+    let bytes = coursecraft_course::to_transcript_json(&small_transcript()).unwrap();
+    for src in ["narration.wav", "video.mp4", "orphan.wav"] {
+        h.editor
+            .media
+            .push(format!("{src}.transcript.json"), Arc::from(bytes.clone()));
+        assert!(h.editor.transcript_for(src).is_some());
+    }
+    let unused = crate::media_library::unused_srcs(&h.editor);
+    assert_eq!(unused, vec!["orphan.wav", "orphan.wav.transcript.json"]);
+    h.editor.ui.show_media_library = true;
+    h.editor.ui.media_library.selected = Some("narration.wav.transcript.json".to_owned());
+    h.idle_frame();
+    let delete = h.find_text("Delete").unwrap();
+    h.click_at(delete);
+    h.idle_frame();
+    assert!(h.editor.ui.media_library.confirm.is_none());
+    let delete_unused = h.find_text("Delete unused").unwrap();
+    h.click_at(delete_unused);
+    h.idle_frame();
+    let confirm = h.find_text_last("Delete").unwrap();
+    h.click_at(confirm);
+    h.idle_frame();
+    assert!(h.editor.transcript_for("orphan.wav").is_none());
+    assert!(!h.editor.media.contains("orphan.wav"));
+    assert!(!h.editor.media.contains("orphan.wav.transcript.json"));
+    let used = h.editor.used_media();
+    let project = coursecraft_format::open_project(
+        &coursecraft_format::save_project(&h.editor.session.course, &used).unwrap(),
+    )
+    .unwrap();
+    for src in ["narration.wav", "video.mp4"] {
+        assert!(h.editor.transcript_for(src).is_some());
+        assert!(
+            project
+                .media
+                .iter()
+                .any(|(key, _)| key == &format!("{src}.transcript.json"))
+        );
+    }
+}
+
+#[test]
+fn m101_final_template_and_clipboard_keep_recording_pairs() {
+    let mut source = harness_with(Vec::new(), (1280.0, 900.0));
+    let mut incoming = small_transcript();
+    incoming.words[0].text = "Imported".to_owned();
+    let incoming = coursecraft_course::to_transcript_json(&incoming).unwrap();
+    source.editor.media.push(
+        "narration.wav.transcript.json".to_owned(),
+        Arc::from(incoming.clone()),
+    );
+    let slide = source.editor.session.course.slide("s1").unwrap().clone();
+    let media = source.editor.slide_media(&slide);
+    source.editor.selection.object = Some("aud1".to_owned());
+    let (clipboard, _) = crate::clipboard::copy_objects(&source.editor).unwrap();
+    assert!(
+        clipboard
+            .media
+            .iter()
+            .any(|m| m.src == "narration.wav.transcript.json")
+    );
+    let slide_clipboard = crate::clipboard::copy_slide(&source.editor).unwrap();
+    assert!(
+        slide_clipboard
+            .media
+            .iter()
+            .any(|m| m.src == "narration.wav.transcript.json")
+    );
+    for (payload, has_original) in [
+        (None, false),
+        (None, true),
+        (Some(&clipboard), false),
+        (Some(&clipboard), true),
+        (Some(&slide_clipboard), false),
+        (Some(&slide_clipboard), true),
+    ] {
+        let mut dest = harness_with(Vec::new(), (1280.0, 900.0));
+        dest.editor
+            .media
+            .replace("narration.wav", Arc::from([9u8; 10]));
+        let original = coursecraft_course::to_transcript_json(&small_transcript()).unwrap();
+        if has_original {
+            dest.editor.media.push(
+                "narration.wav.transcript.json".to_owned(),
+                Arc::from(original.clone()),
+            );
+        }
+        assert_eq!(
+            dest.editor.transcript_for("narration.wav").is_some(),
+            has_original
+        );
+        let before = dest.editor.session.course.clone();
+        if let Some(payload) = payload {
+            crate::clipboard::paste(&mut dest.editor, payload.clone());
+        } else {
+            dest.editor.insert_library_template(
+                slide.clone(),
+                media.clone(),
+                None,
+                Some("s1".to_owned()),
+            );
+        }
+        let mut imported = None;
+        for scene in &dest.editor.session.course.scenes {
+            for slide in &scene.slides {
+                for obj in &slide.objects {
+                    if let coursecraft_course::ObjectKind::Audio { src, .. } = &obj.kind
+                        && src != "narration.wav"
+                    {
+                        imported = Some(src.clone());
+                    }
+                }
+            }
+        }
+        let imported = imported.expect("pasted recording has a fresh media key");
+        assert_eq!(
+            dest.editor
+                .media
+                .get("narration.wav.transcript.json")
+                .map(|bytes| bytes.as_ref()),
+            has_original.then_some(original.as_slice())
+        );
+        assert_eq!(
+            dest.editor.transcript_for("narration.wav").is_some(),
+            has_original
+        );
+        assert_eq!(
+            dest.editor
+                .media
+                .get(&format!("{imported}.transcript.json"))
+                .unwrap()
+                .as_ref(),
+            incoming
+        );
+        assert_eq!(
+            dest.editor.transcript_for(&imported).unwrap().words[0].text,
+            "Imported"
+        );
+        assert!(
+            dest.editor
+                .run("edit.undo", serde_json::json!({}))
+                .is_some()
+        );
+        assert_eq!(dest.editor.session.course, before);
     }
 }
