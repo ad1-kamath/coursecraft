@@ -235,9 +235,12 @@ impl SystemFontIndex {
 
         families.sort_by_key(|family| family.name.to_lowercase());
         // Rebuild lookup after sorting so indices match `families`.
+        // Insert canonical names first so no alias can shadow a real family.
         lookup.clear();
         for (idx, family) in families.iter().enumerate() {
-            lookup.entry(family.name.to_lowercase()).or_insert(idx);
+            lookup.insert(family.name.to_lowercase(), idx);
+        }
+        for (idx, family) in families.iter().enumerate() {
             for alias in &family.aliases {
                 lookup.entry(alias.to_lowercase()).or_insert(idx);
             }

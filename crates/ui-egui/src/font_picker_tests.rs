@@ -316,6 +316,200 @@ fn m100_51_theme_font_rows_carry_weight_without_child_indent_or_collapse() {
     assert_eq!(text_font(&harness), ("Montserrat".into(), Some(800)));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../media/src/test_font.rs"]
+mod m101_font_fixture;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
+    use coursecraft_media::system_fonts::SystemFontIndex;
+    use coursecraft_render::SystemFontData;
+    use std::sync::Arc;
+
+    struct IndexProvider(Arc<SystemFontIndex>);
+
+    impl crate::SystemFontProvider for IndexProvider {
+        fn load_face(
+            &self,
+            family: &str,
+            style: coursecraft_course::FontStyle,
+        ) -> Option<(coursecraft_course::FontStyle, SystemFontData)> {
+            let (_, face) = self.0.resolve_face(
+                family,
+                match style {
+                    coursecraft_course::FontStyle::Regular => {
+                        coursecraft_media::FontFileStyle::Regular
+                    }
+                    coursecraft_course::FontStyle::Bold => coursecraft_media::FontFileStyle::Bold,
+                    coursecraft_course::FontStyle::Italic => {
+                        coursecraft_media::FontFileStyle::Italic
+                    }
+                    coursecraft_course::FontStyle::BoldItalic => {
+                        coursecraft_media::FontFileStyle::BoldItalic
+                    }
+                },
+            )?;
+            let bytes = self.0.load_face_bytes(face)?;
+            Some((
+                style,
+                SystemFontData {
+                    bytes,
+                    face_index: face.face_index,
+                },
+            ))
+        }
+
+        fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
+            self.0.weights(family, italic)
+        }
+    }
+
+    let folder = m101_font_fixture::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    for (weight, legacy, sub, file) in [
+        (400, "Aptos", "Regular", "Aptos.ttf"),
+        (700, "Aptos", "Bold", "Aptos-Bold.ttf"),
+    ] {
+        let bytes = m101_font_fixture::weighted_font(
+            weight,
+            &[(1, legacy), (2, sub), (16, "Aptos"), (17, sub)],
+        );
+        std::fs::write(folder.0.join(file), bytes).unwrap();
+    }
+    for (weight, id1, id2, id17, id22, file) in [
+        (
+            400,
+            "Aptos Display",
+            "Regular",
+            "Display",
+            "Regular",
+            "Aptos-Display.ttf",
+        ),
+        (
+            600,
+            "Aptos Display SemiBold",
+            "Regular",
+            "Display SemiBold",
+            "SemiBold",
+            "Aptos-Display-SemiBold.ttf",
+        ),
+        (
+            700,
+            "Aptos Display",
+            "Bold",
+            "Display Bold",
+            "Bold",
+            "Aptos-Display-Bold.ttf",
+        ),
+    ] {
+        let bytes = m101_font_fixture::weighted_font(
+            weight,
+            &[
+                (1, id1),
+                (2, id2),
+                (16, "Aptos"),
+                (17, id17),
+                (21, "Aptos Display"),
+                (22, id22),
+            ],
+        );
+        std::fs::write(folder.0.join(file), bytes).unwrap();
+    }
+
+    let index = Arc::new(SystemFontIndex::from_folders(std::slice::from_ref(
+        &folder.0,
+    )));
+    let choices: Vec<SystemFontChoice> = index
+        .families()
+        .iter()
+        .map(|f| SystemFontChoice {
+            name: f.name.clone(),
+            embedding_restricted: f.embedding_restricted,
+        })
+        .collect();
+    assert!(choices.iter().any(|c| c.name == "Aptos"));
+    assert!(choices.iter().any(|c| c.name == "Aptos Display"));
+
+    let mut harness = TestHarness::new(course_with_text("Aptos Display", &[]));
+    harness
+        .editor
+        .set_system_font_provider(Some(Arc::new(IndexProvider(Arc::clone(&index)))));
+    harness.editor.ui.system_fonts = Some(choices);
+    harness.editor.ui.ribbon.visible = true;
+    harness.editor.selection.slide = "slide1".into();
+    harness.editor.selection.object = Some("t1".into());
+    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.idle_frame();
+    harness.idle_frame();
+
+    // 1. Format Inspector Font picker lists "Aptos Display", expands weights, and searches.
+    open_font_picker(&mut harness, "Aptos Display");
+    assert!(harness.find_text("Aptos").is_some());
+    assert!(harness.find_text("Aptos Display").is_some());
+    let chevron = harness
+        .last_widgets
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Expand weights for Aptos Display"))
+        .expect("expand weights button for Aptos Display")
+        .bounds
+        .center();
+    harness.click_at(chevron);
+    assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    assert!(harness.find_text("Aptos Display Bold").is_some());
+
+    // Search "display" and "aptos display".
+    harness.type_text("display");
+    assert!(harness.find_text("Aptos Display").is_some());
+    harness.press(Key::A, Modifiers::COMMAND);
+    harness.press(Key::Backspace, Modifiers::NONE);
+    harness.type_text("aptos display");
+    assert!(harness.find_text("Aptos Display").is_some());
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
+
+    // 2. Format Inspector Weight dropdown shows Aptos Display's weights (400/600/700).
+    let panel = harness.right_panel_rect();
+    let weight_combo = harness
+        .find_text_in("Regular (400)", panel)
+        .expect("Weight combo in Format panel");
+    harness.click_at(weight_combo);
+    harness.idle_frame();
+    assert!(harness.find_text("Semibold (600)").is_some());
+    assert!(harness.find_text("Bold (700)").is_some());
+    assert!(harness.find_text("Thin (100)").is_none());
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
+
+    // 3. Ribbon Font dropdown lists "Aptos Display" and its weights via search.
+    let ribbon_rect = harness.editor.ui.ribbon.rect;
+    let ribbon_font = harness
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Font") && ribbon_rect.contains(w.bounds.center()))
+        .map(|w| w.bounds.center())
+        .expect("Font combo in Ribbon");
+    harness.click_at(ribbon_font);
+    harness.idle_frame();
+    harness.type_text("aptos display");
+    assert!(harness.find_text("Aptos Display").is_some());
+    assert!(harness.find_text("Aptos Display SemiBold").is_some());
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
+
+    // 4. Theme Fonts dialog lists "Aptos Display".
+    crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
+    harness.idle_frame();
+    harness.idle_frame();
+    let theme_font = harness
+        .find_text("Inter")
+        .expect("Theme Fonts picker button");
+    harness.click_at(theme_font);
+    harness.idle_frame();
+    harness.type_text("display");
+    assert!(harness.find_text("Aptos Display").is_some());
+    harness.press(Key::Escape, Modifiers::NONE);
+}
+
 fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {
     let fonts_json: Vec<serde_json::Value> = extra_fonts
         .iter()

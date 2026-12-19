@@ -36,9 +36,11 @@ impl FontFileStyle {
 /// Family and style read from a font file's `name` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FontInfo {
-    /// Family name, from nameID 16 (typographic family) or 1.
+    /// Family name, from nameID 21 (WWS family), a distinct non-weight
+    /// sub-family in nameID 1, nameID 16 (typographic family), or nameID 1.
     pub family: String,
-    /// Subfamily name, from nameID 17 (typographic subfamily) or 2.
+    /// Subfamily name, from nameID 22 (WWS subfamily), 17 (typographic
+    /// subfamily), or 2.
     pub subfamily: String,
     /// The face style inferred from the subfamily and the OS/2 attributes.
     pub style: FontFileStyle,
@@ -62,8 +64,10 @@ const MAX_COLLECTION_FACES: u32 = 64;
 
 /// Inspect a TrueType or OpenType font at `face_index`.
 ///
-/// Reads nameID 16/17 when present, falling back to 1/2. The input must be at
-/// most [`MAX_FONT_BYTES`].
+/// Reads nameID 21/22 (WWS family/subfamily) when present, keeps non-weight
+/// sub-families (such as `Aptos Display`) separate from nameID 16, and
+/// otherwise falls back from nameID 16/17 to 1/2. The input must be at most
+/// [`MAX_FONT_BYTES`].
 ///
 /// # Errors
 /// Returns [`MediaError::FontTooLarge`] when the input exceeds the cap and
@@ -117,8 +121,10 @@ pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
 
 /// Inspect a TrueType or OpenType font (face index 0).
 ///
-/// Reads nameID 16/17 when present, falling back to 1/2. The input must be at
-/// most [`MAX_FONT_BYTES`].
+/// Reads nameID 21/22 (WWS family/subfamily) when present, keeps non-weight
+/// sub-families (such as `Aptos Display`) separate from nameID 16, and
+/// otherwise falls back from nameID 16/17 to 1/2. The input must be at most
+/// [`MAX_FONT_BYTES`].
 ///
 /// # Errors
 /// Returns [`MediaError::FontTooLarge`] when the input exceeds the cap and
@@ -153,8 +159,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
     let mut out = Vec::new();
     match file_ref {
         skrifa::raw::FileRef::Font(font) => {
-            let info = extract_font_info(&font)?;
-            let aliases = collect_family_aliases(&font, &info.family);
+            let (info, aliases) = extract_font_info_with_aliases(&font)?;
             out.push((0, info, aliases));
         }
         skrifa::raw::FileRef::Collection(coll) => {
@@ -163,8 +168,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
                 let Ok(font) = coll.get(idx) else {
                     continue;
                 };
-                if let Ok(info) = extract_font_info(&font) {
-                    let aliases = collect_family_aliases(&font, &info.family);
+                if let Ok((info, aliases)) = extract_font_info_with_aliases(&font) {
                     out.push((idx, info, aliases));
                 }
             }
@@ -178,18 +182,117 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
     Ok(out)
 }
 
-fn collect_family_aliases(font: &skrifa::FontRef<'_>, primary: &str) -> Vec<String> {
+enum FamilySource {
+    /// Name ID 21 (`WWS_FAMILY_NAME`) was chosen.
+    Wws { include_id16: bool },
+    /// Legacy Name ID 1 was chosen over a different Name ID 16.
+    LegacyOnly,
+    /// Normal Name ID 16 / 1 resolution.
+    TypographicOrLegacy,
+}
+
+fn is_weight_or_slope_token(token: &str) -> bool {
+    matches!(
+        token,
+        "thin"
+            | "hairline"
+            | "extralight"
+            | "ultralight"
+            | "extra"
+            | "ultra"
+            | "light"
+            | "regular"
+            | "normal"
+            | "book"
+            | "roman"
+            | "medium"
+            | "semibold"
+            | "demibold"
+            | "semi"
+            | "demi"
+            | "bold"
+            | "extrabold"
+            | "ultrabold"
+            | "black"
+            | "heavy"
+            | "italic"
+            | "oblique"
+            | "slanted"
+    )
+}
+
+fn is_weight_or_slope_only(name: &str) -> bool {
+    let mut saw_token = false;
+    for token in name
+        .split(|ch: char| ch.is_whitespace() || ch == '-' || ch == '_')
+        .filter(|t| !t.is_empty())
+    {
+        saw_token = true;
+        if !is_weight_or_slope_token(&token.to_ascii_lowercase()) {
+            return false;
+        }
+    }
+    saw_token
+}
+
+fn strip_trailing_weight_and_slope(name: &str) -> String {
+    let mut current = name.trim_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '_');
+    while let Some((prefix, last)) =
+        current.rsplit_once(|ch: char| ch.is_whitespace() || ch == '-' || ch == '_')
+    {
+        let next = prefix.trim_end_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '_');
+        if next.is_empty() || !is_weight_or_slope_token(&last.to_ascii_lowercase()) {
+            break;
+        }
+        current = next;
+    }
+    current.to_string()
+}
+
+fn push_unique_alias(aliases: &mut Vec<String>, primary: &str, candidate: String) {
+    if !candidate.is_empty()
+        && !candidate.eq_ignore_ascii_case(primary)
+        && !aliases
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(&candidate))
+    {
+        aliases.push(candidate);
+    }
+}
+
+fn collect_family_aliases(
+    font: &skrifa::FontRef<'_>,
+    primary: &str,
+    source: FamilySource,
+) -> Vec<String> {
     let mut aliases = Vec::new();
-    for id in [16u16, 1u16] {
-        for loc in font.localized_strings(StringId::new(id)) {
-            let cleaned = clean_name(&loc.to_string());
-            if !cleaned.is_empty()
-                && !cleaned.eq_ignore_ascii_case(primary)
-                && !aliases
-                    .iter()
-                    .any(|existing: &String| existing.eq_ignore_ascii_case(&cleaned))
-            {
-                aliases.push(cleaned);
+    match source {
+        FamilySource::Wws { include_id16 } => {
+            for loc in font.localized_strings(StringId::new(21)) {
+                push_unique_alias(&mut aliases, primary, clean_name(&loc.to_string()));
+            }
+            for loc in font.localized_strings(StringId::new(1)) {
+                let cleaned = clean_name(&loc.to_string());
+                if strip_trailing_weight_and_slope(&cleaned).eq_ignore_ascii_case(primary) {
+                    push_unique_alias(&mut aliases, primary, cleaned);
+                }
+            }
+            if include_id16 {
+                for loc in font.localized_strings(StringId::new(16)) {
+                    push_unique_alias(&mut aliases, primary, clean_name(&loc.to_string()));
+                }
+            }
+        }
+        FamilySource::LegacyOnly => {
+            for loc in font.localized_strings(StringId::new(1)) {
+                push_unique_alias(&mut aliases, primary, clean_name(&loc.to_string()));
+            }
+        }
+        FamilySource::TypographicOrLegacy => {
+            for id in [16u16, 1u16] {
+                for loc in font.localized_strings(StringId::new(id)) {
+                    push_unique_alias(&mut aliases, primary, clean_name(&loc.to_string()));
+                }
             }
         }
     }
@@ -197,6 +300,12 @@ fn collect_family_aliases(font: &skrifa::FontRef<'_>, primary: &str) -> Vec<Stri
 }
 
 fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError> {
+    extract_font_info_with_aliases(font).map(|(info, _)| info)
+}
+
+fn extract_font_info_with_aliases(
+    font: &skrifa::FontRef<'_>,
+) -> Result<(FontInfo, Vec<String>), MediaError> {
     // MetadataProvider's string helper prefers English strings and falls back
     // to the first record, which is what a file browser shows.
     let read = |id: u16| -> Option<String> {
@@ -205,19 +314,56 @@ fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError>
             .map(|value| value.to_string())
     };
 
-    let family = read(16)
-        .or_else(|| read(1))
-        .map(|value| clean_name(&value))
-        .unwrap_or_default();
+    let id1 = read(1).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+    let id2 = read(2).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+    let id16 = read(16).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+    let id17 = read(17).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+    let id21 = read(21).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+    let id22 = read(22).map(|v| clean_name(&v)).filter(|v| !v.is_empty());
+
+    let (family, subfamily, alias_source) = if let Some(wws_family) = id21 {
+        let include_id16 = id16
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&wws_family));
+        let sub = id22
+            .clone()
+            .or(id2.clone())
+            .or(id17.clone())
+            .unwrap_or_default();
+        (wws_family, sub, FamilySource::Wws { include_id16 })
+    } else if let (Some(typo_family), Some(legacy)) = (&id16, &id1) {
+        let id1_base = strip_trailing_weight_and_slope(legacy);
+        let distinct_subfamily = match &id17 {
+            Some(typo_sub) => !is_weight_or_slope_only(typo_sub),
+            None => {
+                id1_base.len() > typo_family.len()
+                    && id1_base
+                        .get(..typo_family.len())
+                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(typo_family))
+                    && matches!(
+                        id1_base.as_bytes().get(typo_family.len()),
+                        Some(b' ' | b'-')
+                    )
+            }
+        };
+        if !id1_base.is_empty() && !id1_base.eq_ignore_ascii_case(typo_family) && distinct_subfamily
+        {
+            let sub = id2.clone().or(id17.clone()).unwrap_or_default();
+            (id1_base, sub, FamilySource::LegacyOnly)
+        } else {
+            let sub = id17.clone().or(id2.clone()).unwrap_or_default();
+            (typo_family.clone(), sub, FamilySource::TypographicOrLegacy)
+        }
+    } else {
+        let fam = id16.clone().or(id1.clone()).unwrap_or_default();
+        let sub = id17.clone().or(id2.clone()).unwrap_or_default();
+        (fam, sub, FamilySource::TypographicOrLegacy)
+    };
     if family.is_empty() {
         return Err(MediaError::InvalidFont(
             "font has no family name".to_string(),
         ));
     }
-    let subfamily = read(17)
-        .or_else(|| read(2))
-        .map(|value| clean_name(&value))
-        .unwrap_or_default();
 
     // fsType bit 0x0002 is "restricted licence embedding". When another
     // permission bit (0x0004 preview & print, 0x0008 editable) is also set, the
@@ -248,7 +394,7 @@ fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError>
     let legacy_family = read(1);
     let raw_weight = font.os2().map_or(0.0, |_| attributes.weight.value());
     let weight = resolve_weight(raw_weight, &lower, || {
-        [read(17), read(2), legacy_family.clone()]
+        [id22, id17, id2, legacy_family.clone()]
             .iter()
             .flatten()
             .find_map(|name| weight_from_name(name))
@@ -264,16 +410,21 @@ fn extract_font_info(font: &skrifa::FontRef<'_>) -> Result<FontInfo, MediaError>
         (true, true) => FontFileStyle::BoldItalic,
     };
 
-    Ok(FontInfo {
-        family,
-        subfamily,
-        style,
-        weight,
-        italic,
-        face_family,
-        embedding_restricted,
-        licence,
-    })
+    let aliases = collect_family_aliases(font, &family, alias_source);
+
+    Ok((
+        FontInfo {
+            family,
+            subfamily,
+            style,
+            weight,
+            italic,
+            face_family,
+            embedding_restricted,
+            licence,
+        },
+        aliases,
+    ))
 }
 
 pub(super) fn resolve_weight(

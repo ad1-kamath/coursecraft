@@ -330,6 +330,283 @@ fn m100_51_sane_multiple_of_100_wins_over_name_and_whole_word_matching() {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m101_58_aptos_display_with_wws_names_indexes_separately_from_aptos() {
+    let folder = test_font::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+
+    // Aptos: 300/400/600/700/800/900 + italic
+    for (weight, name, italic) in [
+        (300, "Light", false),
+        (400, "Regular", false),
+        (600, "SemiBold", false),
+        (700, "Bold", false),
+        (800, "ExtraBold", false),
+        (900, "Black", false),
+        (400, "Italic", true),
+    ] {
+        let legacy = if matches!(name, "Regular" | "Bold" | "Italic") {
+            "Aptos".to_owned()
+        } else {
+            format!("Aptos {name}")
+        };
+        let bytes = test_font::weighted_font(
+            weight,
+            &[(1, &legacy), (2, name), (16, "Aptos"), (17, name)],
+        );
+        std::fs::write(folder.0.join(format!("Aptos-{name}.ttf")), bytes).unwrap();
+        let _ = italic;
+    }
+
+    // Aptos Display: 400/600/700 + italic, with WWS ID 21/22
+    for (weight, id1, id2, id17, id22, file) in [
+        (
+            400,
+            "Aptos Display",
+            "Regular",
+            "Display",
+            "Regular",
+            "Aptos-Display.ttf",
+        ),
+        (
+            600,
+            "Aptos Display SemiBold",
+            "Regular",
+            "Display SemiBold",
+            "SemiBold",
+            "Aptos-Display-SemiBold.ttf",
+        ),
+        (
+            700,
+            "Aptos Display",
+            "Bold",
+            "Display Bold",
+            "Bold",
+            "Aptos-Display-Bold.ttf",
+        ),
+        (
+            400,
+            "Aptos Display",
+            "Italic",
+            "Display Italic",
+            "Italic",
+            "Aptos-Display-Italic.ttf",
+        ),
+    ] {
+        let bytes = test_font::weighted_font(
+            weight,
+            &[
+                (1, id1),
+                (2, id2),
+                (16, "Aptos"),
+                (17, id17),
+                (21, "Aptos Display"),
+                (22, id22),
+            ],
+        );
+        std::fs::write(folder.0.join(file), bytes).unwrap();
+    }
+
+    let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let family_names: Vec<&str> = index.families().iter().map(|f| f.name.as_str()).collect();
+    assert!(family_names.contains(&"Aptos"), "got {family_names:?}");
+    assert!(
+        family_names.contains(&"Aptos Display"),
+        "got {family_names:?}"
+    );
+
+    assert_eq!(
+        index.weights("Aptos", false),
+        [300, 400, 600, 700, 800, 900]
+    );
+    assert_eq!(index.weights("Aptos", true), [400]);
+    assert_eq!(index.weights("Aptos Display", false), [400, 600, 700]);
+    assert_eq!(index.weights("Aptos Display", true), [400]);
+
+    let (_, aptos_reg) = index.resolve_weighted("Aptos", 400, false).unwrap();
+    assert_eq!(aptos_reg.path, folder.0.join("Aptos-Regular.ttf"));
+    let (_, aptos_bold) = index.resolve_weighted("Aptos", 700, false).unwrap();
+    assert_eq!(aptos_bold.path, folder.0.join("Aptos-Bold.ttf"));
+
+    let (_, display_reg) = index.resolve_weighted("Aptos Display", 400, false).unwrap();
+    assert_eq!(display_reg.path, folder.0.join("Aptos-Display.ttf"));
+    let (_, display_semi) = index.resolve_weighted("Aptos Display", 600, false).unwrap();
+    assert_eq!(
+        display_semi.path,
+        folder.0.join("Aptos-Display-SemiBold.ttf")
+    );
+    let (_, display_bold) = index.resolve_weighted("Aptos Display", 700, false).unwrap();
+    assert_eq!(display_bold.path, folder.0.join("Aptos-Display-Bold.ttf"));
+    let (_, display_italic) = index.resolve_weighted("Aptos Display", 400, true).unwrap();
+    assert_eq!(
+        display_italic.path,
+        folder.0.join("Aptos-Display-Italic.ttf")
+    );
+
+    let display_fam = index.find_family("Aptos Display").unwrap();
+    assert!(
+        !display_fam
+            .aliases
+            .iter()
+            .any(|a| a.eq_ignore_ascii_case("Aptos")),
+        "Aptos Display must not alias Aptos: {:?}",
+        display_fam.aliases
+    );
+
+    // Check face_family behavior on Aptos Display Regular vs SemiBold.
+    let reg_bytes = std::fs::read(folder.0.join("Aptos-Display.ttf")).unwrap();
+    assert_eq!(font_info(&reg_bytes).unwrap().face_family, None);
+    let semi_bytes = std::fs::read(folder.0.join("Aptos-Display-SemiBold.ttf")).unwrap();
+    assert_eq!(
+        font_info(&semi_bytes).unwrap().face_family.as_deref(),
+        Some("Aptos Display SemiBold")
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m101_58_aptos_display_without_wws_names_and_narrow_index_separately() {
+    let folder = test_font::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+
+    // Aptos Regular & Bold
+    std::fs::write(
+        folder.0.join("Aptos.ttf"),
+        test_font::weighted_font(
+            400,
+            &[(1, "Aptos"), (2, "Regular"), (16, "Aptos"), (17, "Regular")],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("Aptos-Bold.ttf"),
+        test_font::weighted_font(
+            700,
+            &[(1, "Aptos"), (2, "Bold"), (16, "Aptos"), (17, "Bold")],
+        ),
+    )
+    .unwrap();
+
+    // Aptos Display WITHOUT Name ID 21/22
+    std::fs::write(
+        folder.0.join("Aptos-Display.ttf"),
+        test_font::weighted_font(
+            400,
+            &[
+                (1, "Aptos Display"),
+                (2, "Regular"),
+                (16, "Aptos"),
+                (17, "Display"),
+            ],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("Aptos-Display-SemiBold.ttf"),
+        test_font::weighted_font(
+            600,
+            &[
+                (1, "Aptos Display SemiBold"),
+                (2, "Regular"),
+                (16, "Aptos"),
+                (17, "Display SemiBold"),
+            ],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("Aptos-Display-Bold.ttf"),
+        test_font::weighted_font(
+            700,
+            &[
+                (1, "Aptos Display"),
+                (2, "Bold"),
+                (16, "Aptos"),
+                (17, "Display Bold"),
+            ],
+        ),
+    )
+    .unwrap();
+
+    // Aptos Narrow WITHOUT Name ID 21/22
+    std::fs::write(
+        folder.0.join("Aptos-Narrow.ttf"),
+        test_font::weighted_font(
+            400,
+            &[
+                (1, "Aptos Narrow"),
+                (2, "Regular"),
+                (16, "Aptos"),
+                (17, "Narrow"),
+            ],
+        ),
+    )
+    .unwrap();
+
+    // Montserrat with weight-only legacy names (Thin at weight 250, Regular, ExtraBold)
+    std::fs::write(
+        folder.0.join("Montserrat-Thin.ttf"),
+        test_font::weighted_font(
+            250,
+            &[
+                (1, "Montserrat Thin"),
+                (2, "Regular"),
+                (16, "Montserrat"),
+                (17, "Thin"),
+            ],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("Montserrat-Regular.ttf"),
+        test_font::weighted_font(
+            400,
+            &[
+                (1, "Montserrat"),
+                (2, "Regular"),
+                (16, "Montserrat"),
+                (17, "Regular"),
+            ],
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.0.join("Montserrat-ExtraBold.ttf"),
+        test_font::weighted_font(
+            800,
+            &[
+                (1, "Montserrat ExtraBold"),
+                (2, "Regular"),
+                (16, "Montserrat"),
+                (17, "ExtraBold"),
+            ],
+        ),
+    )
+    .unwrap();
+
+    let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let family_names: Vec<&str> = index.families().iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        family_names,
+        vec!["Aptos", "Aptos Display", "Aptos Narrow", "Montserrat"]
+    );
+    assert_eq!(index.weights("Aptos", false), [400, 700]);
+    assert_eq!(index.weights("Aptos Display", false), [400, 600, 700]);
+    assert_eq!(index.weights("Aptos Narrow", false), [400]);
+    assert_eq!(index.weights("Montserrat", false), [100, 400, 800]);
+
+    let (_, aptos_reg) = index.resolve_weighted("Aptos", 400, false).unwrap();
+    assert_eq!(aptos_reg.path, folder.0.join("Aptos.ttf"));
+    let (_, display_bold) = index.resolve_weighted("Aptos Display", 700, false).unwrap();
+    assert_eq!(display_bold.path, folder.0.join("Aptos-Display-Bold.ttf"));
+    let (_, narrow_reg) = index.resolve_weighted("Aptos Narrow", 400, false).unwrap();
+    assert_eq!(narrow_reg.path, folder.0.join("Aptos-Narrow.ttf"));
+    let (_, mont_extra) = index
+        .resolve_weighted("Montserrat ExtraBold", 400, false)
+        .unwrap();
+    assert_eq!(mont_extra.weight, 800);
+    assert_eq!(mont_extra.path, folder.0.join("Montserrat-ExtraBold.ttf"));
+}
+
 fn synthetic_font(fs_type: Option<u16>, licence: Option<&str>) -> Vec<u8> {
     fn u16be(out: &mut Vec<u8>, value: u16) {
         out.extend_from_slice(&value.to_be_bytes());

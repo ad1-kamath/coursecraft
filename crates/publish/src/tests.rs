@@ -5089,6 +5089,148 @@ fn m100_51_publish_embeds_thin_and_extralight_from_index() {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m101_58_publish_embeds_aptos_display_faces() {
+    use coursecraft_course::FontStyle;
+    use coursecraft_media::system_fonts::SystemFontIndex;
+
+    struct IndexedProvider(SystemFontIndex);
+    impl crate::PublishFontProvider for IndexedProvider {
+        fn lookup_font(&self, family: &str, style: FontStyle) -> crate::PublishFontLookup {
+            self.lookup_font_weighted(
+                family,
+                if style.is_bold() { 700 } else { 400 },
+                style.is_italic(),
+            )
+        }
+
+        fn lookup_font_weighted(
+            &self,
+            family: &str,
+            weight: u16,
+            italic: bool,
+        ) -> crate::PublishFontLookup {
+            let Some((_, face)) = self.0.resolve_weighted(family, weight, italic) else {
+                return crate::PublishFontLookup::Missing;
+            };
+            let Some(bytes) = self.0.load_face_bytes(face) else {
+                return crate::PublishFontLookup::Missing;
+            };
+            crate::PublishFontLookup::Found {
+                style: if face.italic {
+                    FontStyle::Italic
+                } else {
+                    FontStyle::Regular
+                },
+                weight: Some(face.weight),
+                bytes: bytes.to_vec(),
+                extension: "ttf",
+            }
+        }
+    }
+
+    let folder = m100_font_fixture::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    let aptos_regular = m100_font_fixture::weighted_font(
+        400,
+        &[(1, "Aptos"), (2, "Regular"), (16, "Aptos"), (17, "Regular")],
+    );
+    let aptos_bold = m100_font_fixture::weighted_font(
+        700,
+        &[(1, "Aptos"), (2, "Bold"), (16, "Aptos"), (17, "Bold")],
+    );
+    let display_regular = m100_font_fixture::weighted_font(
+        400,
+        &[
+            (1, "Aptos Display"),
+            (2, "Regular"),
+            (16, "Aptos"),
+            (17, "Display"),
+            (21, "Aptos Display"),
+            (22, "Regular"),
+        ],
+    );
+    let display_bold = m100_font_fixture::weighted_font(
+        700,
+        &[
+            (1, "Aptos Display"),
+            (2, "Bold"),
+            (16, "Aptos"),
+            (17, "Display Bold"),
+            (21, "Aptos Display"),
+            (22, "Bold"),
+        ],
+    );
+    std::fs::write(folder.0.join("Aptos.ttf"), &aptos_regular).unwrap();
+    std::fs::write(folder.0.join("Aptos-Bold.ttf"), &aptos_bold).unwrap();
+    std::fs::write(folder.0.join("Aptos-Display.ttf"), &display_regular).unwrap();
+    std::fs::write(folder.0.join("Aptos-Display-Bold.ttf"), &display_bold).unwrap();
+
+    let index = SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let mut course = minimal_course("Aptos Display test");
+    course.theme.font = "Aptos".into();
+    course.theme.heading_font = Some("Aptos Display".into());
+    course.theme.heading_font_weight = Some(700);
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "t1",
+            "kind": {
+                "type": "text",
+                "text": "Display heading",
+                "style": { "font": "Aptos Display", "weight": 400 }
+            },
+            "frame": { "x": 0.0, "y": 0.0, "w": 300.0, "h": 40.0 }
+        }))
+        .unwrap(),
+    );
+
+    let result = crate::auto_embed_fonts(&course, Some(&IndexedProvider(index)));
+    let media = |src: &str| {
+        result
+            .embedded_files
+            .iter()
+            .find(|(face, _)| face.src == src)
+            .map(|(_, bytes)| Arc::<[u8]>::from(bytes.as_slice()))
+    };
+    let course_json = result.course.to_json().unwrap();
+    let package = build_package(&PackageInput {
+        course: &result.course,
+        course_json: &course_json,
+        player_files: &fake_player(),
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    })
+    .unwrap();
+
+    let find_bytes = |family: &str, weight: u16| -> Vec<u8> {
+        let face = result
+            .course
+            .fonts
+            .iter()
+            .find(|f| f.family == family && f.weight_value() == weight)
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing embedded face {family} {weight}: {:?}",
+                    result.course.fonts
+                )
+            });
+        let path = format!("media/{}", face.src);
+        package
+            .iter()
+            .find(|file| file.path == path)
+            .unwrap()
+            .bytes
+            .to_vec()
+    };
+
+    assert_eq!(find_bytes("Aptos", 400), aptos_regular);
+    assert_eq!(find_bytes("Aptos Display", 400), display_regular);
+    assert_eq!(find_bytes("Aptos Display", 700), display_bold);
+    assert_ne!(find_bytes("Aptos", 400), find_bytes("Aptos Display", 400));
+}
+
 #[test]
 fn m50_s4_xapi_cmi5_and_tincan_use_course_language() {
     let mut course = minimal_course("Bonjour");
