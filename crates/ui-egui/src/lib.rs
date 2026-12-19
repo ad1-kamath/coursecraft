@@ -3366,24 +3366,16 @@ impl Editor {
         kind: MediaKind,
         duration_ms: u32,
     ) {
-        let what = match kind {
-            MediaKind::Audio => "sound",
-            MediaKind::Video => "video",
-        };
         let secs = duration_ms / 1000;
         let tenths = (duration_ms % 1000) / 100;
         let time = format!("{}:{:02}.{}", secs / 60, secs % 60, tenths);
-        if on_layer {
-            self.set_status(craft_i18n::fmt(
-                tl!("Layer lengthened to {time} to fit the {what}"),
-                &[("time", time.as_str()), ("what", what)],
-            ));
-        } else {
-            self.set_status(craft_i18n::fmt(
-                tl!("Slide lengthened to {time} to fit the {what}"),
-                &[("time", time.as_str()), ("what", what)],
-            ));
-        }
+        let template = match (on_layer, kind) {
+            (true, MediaKind::Audio) => tl!("Layer lengthened to {time} to fit the sound"),
+            (true, MediaKind::Video) => tl!("Layer lengthened to {time} to fit the video"),
+            (false, MediaKind::Audio) => tl!("Slide lengthened to {time} to fit the sound"),
+            (false, MediaKind::Video) => tl!("Slide lengthened to {time} to fit the video"),
+        };
+        self.set_status(craft_i18n::fmt(template, &[("time", time.as_str())]));
     }
 
     /// Size-check, sanitise and store a media file, returning its `media/` name.

@@ -613,6 +613,11 @@ fn restore_failed_inline_edit(
 }
 
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
+    commit_inline_edit_inner(editor);
+    super::hit_test::settle_fresh_placeholder(editor);
+}
+
+fn commit_inline_edit_inner(editor: &mut Editor) {
     let Some(edit) = editor.ui.inline_edit.take() else {
         return;
     };

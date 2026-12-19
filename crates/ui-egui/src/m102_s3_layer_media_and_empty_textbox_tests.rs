@@ -252,6 +252,140 @@ fn m102_s3_media_library_and_question_media_extend_layer_not_base_slide() {
             .is_none(),
         "a layer that already fits the clip needs no lengthening"
     );
+
+    // Media Library's "Insert on slide" action also lengthens the selected
+    // layer in one undo step without changing the base slide duration.
+    let mut h_lib = harness();
+    h_lib.editor.selection.layer = Some("l1".to_owned());
+    h_lib
+        .editor
+        .media
+        .push("library-clip.wav".to_owned(), Arc::from(wav_bytes(8000)));
+    h_lib.editor.ui.show_media_library = true;
+    h_lib.idle_frame();
+    h_lib.idle_frame();
+
+    let clip_row = h_lib
+        .find_text("library-clip.wav")
+        .expect("library-clip.wav row in Media Library");
+    h_lib.click_at(clip_row);
+    h_lib.idle_frame();
+
+    let lib_undo_before = h_lib.editor.session.undo_len();
+    let insert_btn = h_lib
+        .find_text("Insert on slide")
+        .expect("Insert on slide button");
+    h_lib.click_at(insert_btn);
+    h_lib.idle_frame();
+
+    assert!(
+        layer_has_audio(&h_lib, "library-clip.wav"),
+        "Media Library insert must place audio onto the selected layer"
+    );
+    assert!(
+        layer_duration(&h_lib) >= 8000,
+        "Media Library insert must lengthen the selected layer, got {}",
+        layer_duration(&h_lib)
+    );
+    assert_eq!(
+        slide_duration(&h_lib),
+        5000,
+        "Media Library insert on a layer must leave base slide duration unchanged"
+    );
+    assert_eq!(
+        h_lib.editor.session.undo_len(),
+        lib_undo_before + 1,
+        "Media Library insert and layer lengthening share one undo step"
+    );
+
+    h_lib.editor.run("edit.undo", serde_json::json!({}));
+    assert!(
+        !layer_has_audio(&h_lib, "library-clip.wav"),
+        "one undo removes the Media Library audio from the layer"
+    );
+    assert_eq!(
+        layer_duration(&h_lib),
+        5000,
+        "one undo restores the layer duration after Media Library insert"
+    );
+    assert_eq!(slide_duration(&h_lib), 5000);
+}
+
+#[test]
+fn m102_s3_timeline_fitted_status_is_fully_localized() {
+    let mut h = harness();
+    h.editor.set_language("pseudo");
+    h.idle_frame();
+
+    let cases = [
+        (
+            true,
+            MediaKind::Audio,
+            "Layer lengthened to {time} to fit the sound",
+            "⟦Layer lengthened to 0:08.0 to fit the sound⟧",
+        ),
+        (
+            true,
+            MediaKind::Video,
+            "Layer lengthened to {time} to fit the video",
+            "⟦Layer lengthened to 0:08.0 to fit the video⟧",
+        ),
+        (
+            false,
+            MediaKind::Audio,
+            "Slide lengthened to {time} to fit the sound",
+            "⟦Slide lengthened to 0:08.0 to fit the sound⟧",
+        ),
+        (
+            false,
+            MediaKind::Video,
+            "Slide lengthened to {time} to fit the video",
+            "⟦Slide lengthened to 0:08.0 to fit the video⟧",
+        ),
+    ];
+
+    for (on_layer, kind, key, expected_status) in cases {
+        h.editor.note_timeline_fitted(on_layer, kind, 8000);
+        let status = h
+            .editor
+            .ui
+            .status_message
+            .as_ref()
+            .map(|(msg, _)| msg.as_str());
+        assert_eq!(
+            status,
+            Some(expected_status),
+            "status for on_layer={on_layer}, kind={kind:?} must be localized"
+        );
+        let looked_up = crate::i18n::I18N.looked_up();
+        assert!(
+            looked_up.iter().any(|entry| entry == key),
+            "expected complete tl! catalog key {key:?} in looked_up, not a piecewise noun interpolation"
+        );
+    }
+
+    h.editor.set_language("en");
+    h.idle_frame();
+}
+
+#[test]
+fn m102_s3_flush_pending_edits_discards_blank_new_text_box_immediately() {
+    let mut h = harness();
+
+    // Untouched blank new text box flushed immediately (as Save / Preview /
+    // Publish / Course Map do in the same frame, with no extra idle frame).
+    let undo_before = h.editor.session.undo_len();
+    let id = place_text_by_click(&mut h);
+    h.editor.flush_pending_edits();
+    assert_discarded(&h, &id, undo_before);
+
+    // Whitespace-only new text box flushed immediately.
+    let undo_before = h.editor.session.undo_len();
+    let id = place_text_by_click(&mut h);
+    h.type_text("   ");
+    h.idle_frame();
+    h.editor.flush_pending_edits();
+    assert_discarded(&h, &id, undo_before);
 }
 
 #[test]
