@@ -1084,6 +1084,13 @@ impl Preview {
         self.preview_subset.is_some()
     }
 
+    /// Actual slide IDs in play order for a partial preview (test hook).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn preview_play_order_for_test(&self) -> Option<&[String]> {
+        self.preview_subset.as_deref()
+    }
+
     /// Whether a simulated LMS/LRS bridge is currently active.
     #[must_use]
     pub fn has_lms_bridge(&self) -> bool {
