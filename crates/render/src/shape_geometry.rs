@@ -2847,11 +2847,14 @@ fn speech_bubble(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 
 fn thought_bubble(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
+    // Trailing circles sit fully inside the frame, so clamping never flattens
+    // their bottoms (#60).
+    let circle = |cx: f32, cy: f32, r: f32| ellipse(cx, cy.min(h - r), r, r, ppu);
     vec![
         cloud_body(w, h * 0.74, ppu),
-        ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07, ppu),
-        ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05, ppu),
-        ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035, ppu),
+        circle(w * 0.34, h * 0.85, d * 0.07),
+        circle(w * 0.21, h * 0.92, d * 0.05),
+        circle(w * 0.11, h * 0.97, d * 0.035),
     ]
 }
 
@@ -4002,6 +4005,19 @@ pub fn shape_contours_with_detail(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thought_bubble_circles_stay_round_inside_the_frame() {
+        // #60: the smallest circle used to hang below the frame and get flattened.
+        for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (300.0, 80.0)] {
+            for contour in thought_bubble(w, h, 1.0) {
+                for &(x, y) in &contour {
+                    assert!(x >= -0.01 && x <= w + 0.01, "x {x} outside {w}x{h}");
+                    assert!(y >= -0.01 && y <= h + 0.01, "y {y} outside {w}x{h}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn diagonal_snip_cuts_each_pair_of_corners_on_its_own() {

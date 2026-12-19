@@ -12,6 +12,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - In the question form view, choice, feedback, alt text and answer fields use the available width, and **Add ▾** and other buttons no longer wrap (#57). Thanks to nexariusol.
 - Fonts such as Aptos Display and Aptos Narrow now appear under their own names, with all their weights, in every font list, Theme Fonts and published courses, next to plain Aptos (#58). Thanks to nexariusol.
 - Font boxes in the ribbon, the Format and Text panels and Theme Fonts show the weight with the name, such as Inter SemiBold. Long names are shortened, with the full name on hover (#59). Thanks to nexariusol.
+- The thought balloon caption shape keeps its trailing circles round instead of cutting off the smallest one at the bottom (#60). Thanks to nexariusol.
 
 ## 0.16.0
 
