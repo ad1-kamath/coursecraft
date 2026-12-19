@@ -3633,3 +3633,70 @@ fn m100_s17c_cli_validate_warns_for_missing_svg_font_in_folder_and_ccraft() {
         ".ccraft validate must warn for missing SVG font: {ccraft_text}"
     );
 }
+
+#[test]
+fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
+    use crate::{TranscribeArgs, run_transcribe, transcribe_list_output};
+
+    let dir = scratch_dir("m101-t1b-transcribe");
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let models_dir = dir.join("models");
+
+    // Parsing the CLI shape works (the variant is wired into dispatch).
+    let cli = <Cli as clap::Parser>::try_parse_from([
+        "coursecraft-cli",
+        "transcribe",
+        "--list-models",
+        "--json",
+        "--models-dir",
+        models_dir.to_str().expect("utf8 path"),
+    ])
+    .expect("parse transcribe --list-models");
+    assert!(matches!(
+        cli.cmd,
+        Cmd::Transcribe {
+            list_models: true,
+            ..
+        }
+    ));
+
+    // JSON listing names every registry model, none installed in an empty dir.
+    let json_text = transcribe_list_output(&models_dir, true).expect("list json");
+    let rows: serde_json::Value = serde_json::from_str(&json_text).expect("json parses");
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 9);
+    assert!(
+        rows.iter()
+            .all(|r| r["installed"] == serde_json::json!(false))
+    );
+    let ids: Vec<&str> = rows.iter().filter_map(|r| r["id"].as_str()).collect();
+    assert!(ids.contains(&"whisper-small-en"));
+    assert!(ids.contains(&"wav2vec2-base-960h"));
+    assert!(ids.contains(&"cohere-transcribe-2"));
+
+    // The plain table lists them too.
+    let table = transcribe_list_output(&models_dir, false).expect("list table");
+    assert!(table.contains("whisper-tiny-en"));
+    assert!(table.contains("not downloaded"));
+
+    // Transcribing with a model that is not downloaded is a clean error.
+    let wav_path = dir.join("narration.wav");
+    std::fs::write(&wav_path, b"RIFF....WAVEfmt ").expect("write dummy wav");
+    let result = run_transcribe(TranscribeArgs {
+        input: Some(wav_path),
+        list_models: false,
+        media: None,
+        model: Some("whisper-tiny-en".to_owned()),
+        models_dir: Some(models_dir.clone()),
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    });
+    let message = result.expect_err("missing model must fail");
+    assert!(
+        message.contains("not downloaded"),
+        "expected a clean not-downloaded error, got: {message}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -445,6 +445,35 @@ enum Cmd {
         #[command(subcommand)]
         action: PlayerCmd,
     },
+    /// Transcribe audio or video to word times (offline models, desktop only).
+    Transcribe {
+        /// Audio/video file, or a project (.ccraft, project folder, course.json) with --media.
+        input: Option<PathBuf>,
+        /// List the transcription models and whether each is downloaded.
+        #[arg(long)]
+        list_models: bool,
+        /// Media path inside the project (for example `narration.wav`).
+        #[arg(long)]
+        media: Option<String>,
+        /// Model slug, such as `whisper-small-en` (default `whisper-small-en`).
+        #[arg(long)]
+        model: Option<String>,
+        /// Folder holding downloaded models.
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Text file with an exact script to align instead of transcribing.
+        #[arg(long)]
+        script: Option<PathBuf>,
+        /// Transcript JSON output path (default: beside the media file).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Also write WebVTT captions to this path.
+        #[arg(long)]
+        vtt: Option<PathBuf>,
+        /// Print JSON instead of plain text.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2763,6 +2792,283 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     })
 }
 
+type TranscribeArchive = (Course, Vec<(String, Vec<u8>)>, String);
+
+struct TranscribeArgs {
+    input: Option<PathBuf>,
+    list_models: bool,
+    media: Option<String>,
+    model: Option<String>,
+    models_dir: Option<PathBuf>,
+    script: Option<PathBuf>,
+    out: Option<PathBuf>,
+    vtt: Option<PathBuf>,
+    json: bool,
+}
+
+fn default_transcribe_models_dir(given: Option<PathBuf>) -> PathBuf {
+    if let Some(dir) = given {
+        return dir;
+    }
+    if let Some(cache) = coursecraft_publish::default_cache_dir()
+        && let Some(parent) = cache.parent()
+    {
+        return parent.join("models");
+    }
+    PathBuf::from(".coursecraft-models")
+}
+
+/// The model list as JSON (with `--json`) or a plain table.
+fn transcribe_list_output(models_dir: &Path, json: bool) -> Res<String> {
+    use coursecraft_transcribe::registry;
+    if json {
+        let installed = |id: registry::ModelId| {
+            registry::model_spec(id).is_some_and(|spec| {
+                coursecraft_transcribe::download::is_installed(models_dir, spec)
+            })
+        };
+        let rows: Vec<serde_json::Value> = registry::MODELS
+            .iter()
+            .map(|spec| {
+                serde_json::json!({
+                    "id": spec.id.as_str(),
+                    "display_name": spec.display_name,
+                    "family": spec.family.as_str(),
+                    "role": spec.role.as_str(),
+                    "repo": spec.repo,
+                    "revision": spec.revision,
+                    "licence": spec.licence,
+                    "credit": spec.credit,
+                    "download_bytes": spec.total_bytes(),
+                    "combined_download_bytes": registry::combined_download_bytes(spec.id, &installed),
+                    "installed": installed(spec.id),
+                })
+            })
+            .collect();
+        return serde_json::to_string_pretty(&rows).map_err(|e| e.to_string());
+    }
+    let mut out = format!(
+        "{:<24} {:<40} {:>14}  {}\n",
+        "model", "name", "download", "status"
+    );
+    for spec in registry::MODELS {
+        let status = if coursecraft_transcribe::download::is_installed(models_dir, spec) {
+            "installed"
+        } else {
+            "not downloaded"
+        };
+        out.push_str(&format!(
+            "{:<24} {:<40} {:>14}  {}\n",
+            spec.id.as_str(),
+            spec.display_name,
+            spec.total_bytes(),
+            status
+        ));
+    }
+    Ok(out)
+}
+
+fn transcribe_vtt(transcript: &coursecraft_course::Transcript) -> String {
+    fn stamp(ms: u64) -> String {
+        let secs = ms / 1000;
+        format!(
+            "{:02}:{:02}:{:02}.{:03}",
+            secs / 3600,
+            (secs / 60) % 60,
+            secs % 60,
+            ms % 1000
+        )
+    }
+    let mut out = String::from("WEBVTT\n\n");
+    for (start, end, text) in coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000)
+    {
+        out.push_str(&format!("{} --> {}\n{text}\n\n", stamp(start), stamp(end)));
+    }
+    out
+}
+
+fn transcribe_sidecar_path(p: &Path) -> PathBuf {
+    let mut name = p.as_os_str().to_os_string();
+    name.push(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX);
+    PathBuf::from(name)
+}
+
+fn transcribe_is_project(p: &Path) -> bool {
+    p.is_dir()
+        || is_ccraft_path(p)
+        || p.file_name().is_some_and(|n| n == "course.json")
+        || p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("ccraft-folder"))
+}
+
+fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
+    use coursecraft_transcribe::registry;
+    let models_dir = default_transcribe_models_dir(args.models_dir.clone());
+    if args.list_models {
+        print!("{}", transcribe_list_output(&models_dir, args.json)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let Some(input) = args.input.clone() else {
+        return Err("transcribe needs an input file (or --list-models)".to_owned());
+    };
+    let slug = args
+        .model
+        .clone()
+        .unwrap_or_else(|| "whisper-small-en".to_owned());
+    let Some(id) = registry::ModelId::from_slug(&slug) else {
+        let known: Vec<&str> = registry::MODELS.iter().map(|s| s.id.as_str()).collect();
+        return Err(format!(
+            "unknown model {slug:?}; known models: {}",
+            known.join(", ")
+        ));
+    };
+    let Some(spec) = registry::model_spec(id) else {
+        return Err(format!("unknown model {slug:?}"));
+    };
+    if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
+        return Err(format!(
+            "The {} model ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
+            spec.display_name,
+            id.as_str(),
+            models_dir.display()
+        ));
+    }
+    let script_hint = match &args.script {
+        Some(path) => {
+            let text = read(path)?;
+            let text = text.trim().to_owned();
+            (!text.is_empty()).then_some(text)
+        }
+        None => None,
+    };
+
+    // Resolve the media bytes and where the transcript goes.
+    let mut archive: Option<TranscribeArchive> = None;
+    let (bytes, ext_hint, default_out): (Vec<u8>, Option<String>, PathBuf) = if let Some(src) =
+        &args.media
+    {
+        if !transcribe_is_project(&input) {
+            return Err(
+                "--media needs a project (.ccraft, a project folder or course.json)".to_owned(),
+            );
+        }
+        if !coursecraft_format::is_safe_relative_path(src) {
+            return Err(format!("media path {src:?} is not a safe relative path"));
+        }
+        let ext = Path::new(src)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_owned);
+        if is_ccraft_path(&input) {
+            let project = open_ccraft_file(&input)?;
+            let entry = project
+                .media
+                .iter()
+                .find(|(name, _)| name == src)
+                .ok_or_else(|| format!("{src} is not in {}", input.display()))?;
+            let media_bytes = entry.1.clone();
+            archive = Some((project.course, project.media, src.clone()));
+            (media_bytes, ext, input.clone())
+        } else {
+            let root = if input.is_dir() {
+                input.clone()
+            } else {
+                input
+                    .parent()
+                    .map_or_else(|| Path::new(".").to_path_buf(), Path::to_path_buf)
+            };
+            let media_dir = root.join("media");
+            let media_bytes = read_media_file(&media_dir, src).ok_or_else(|| {
+                format!("{}: media file not found", media_dir.join(src).display())
+            })?;
+            let out = transcribe_sidecar_path(&media_dir.join(src));
+            (media_bytes, ext, out)
+        }
+    } else {
+        if transcribe_is_project(&input) {
+            return Err("--media <src> is required when transcribing a project".to_owned());
+        }
+        if !input.is_file() {
+            return Err(format!("{}: no such file", input.display()));
+        }
+        let media_bytes = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
+        let ext = input
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_owned);
+        (media_bytes, ext, transcribe_sidecar_path(&input))
+    };
+
+    let model_dir =
+        coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
+    let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
+        .map_err(|e| e.to_string())?;
+    let aligner_spec = registry::model_spec(registry::ModelId::Wav2vec2Base960h);
+    let aligner = aligner_spec
+        .filter(|s| coursecraft_transcribe::download::is_installed(&models_dir, s))
+        .and_then(|s| {
+            let dir =
+                coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, s).install;
+            coursecraft_transcribe::load_aligner(&dir, false).ok()
+        });
+    let options = coursecraft_transcribe::TranscribeOptions {
+        language: Some("en".to_owned()),
+        script_hint,
+        chunk_secs: 30,
+        overlap_secs: 5,
+        use_metal: false,
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let json = args.json;
+    let mut progress = |done: usize, total: usize| {
+        if !json && total > 0 {
+            eprintln!("transcribing: {done}/{total} chunks");
+        }
+    };
+    let transcript = coursecraft_transcribe::transcribe_audio_bytes(
+        &bytes,
+        ext_hint.as_deref(),
+        Some(transcriber.as_ref()),
+        aligner.as_deref(),
+        &options,
+        &cancel,
+        &mut progress,
+    )
+    .map_err(|e| e.to_string())?;
+    let json_bytes =
+        coursecraft_course::to_transcript_json(&transcript).map_err(|e| e.to_string())?;
+
+    let wrote: String = if let Some((course, mut media_vec, src_key)) = archive
+        && args.out.is_none()
+    {
+        // Inside an archive the transcript rides beside its media entry.
+        media_vec.push((
+            format!("{src_key}{}", coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX),
+            json_bytes.clone(),
+        ));
+        write_ccraft_archive(&input, &course, &media_vec)?;
+        format!("{src_key} (inside {})", input.display())
+    } else {
+        let out_path = args.out.clone().unwrap_or(default_out);
+        std::fs::write(&out_path, &json_bytes)
+            .map_err(|e| format!("{}: {e}", out_path.display()))?;
+        out_path.display().to_string()
+    };
+    if let Some(vtt_path) = &args.vtt {
+        std::fs::write(vtt_path, transcribe_vtt(&transcript))
+            .map_err(|e| format!("{}: {e}", vtt_path.display()))?;
+    }
+    if args.json {
+        println!(
+            "{}",
+            String::from_utf8(json_bytes).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("Wrote transcript to {wrote}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run(cli: Cli) -> Res<ExitCode> {
     match cli.cmd {
         Cmd::New { out, title } => {
@@ -3002,6 +3308,27 @@ fn run(cli: Cli) -> Res<ExitCode> {
             PlayerCmd::Export { course, out } => run_player_export(course, out),
             PlayerCmd::Import { course, file, out } => run_player_import(course, file, out),
         },
+        Cmd::Transcribe {
+            input,
+            list_models,
+            media,
+            model,
+            models_dir,
+            script,
+            out,
+            vtt,
+            json,
+        } => run_transcribe(TranscribeArgs {
+            input,
+            list_models,
+            media,
+            model,
+            models_dir,
+            script,
+            out,
+            vtt,
+            json,
+        }),
     }
 }
 

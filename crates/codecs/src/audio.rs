@@ -140,6 +140,121 @@ fn check_shape(buf: &AudioBuffer) -> Result<(), CodecError> {
     Ok(())
 }
 
+/// The longest audio [`decode_mono_resampled`] decodes, in seconds (two hours).
+pub const MAX_MONO_RESAMPLE_SECS: u64 = 2 * 3600;
+
+/// Decodes `bytes` (any audio or video container the codec library reads) to mono `f32`
+/// samples at `target_rate` Hz. `max_secs` is clamped to two hours; a longer input is
+/// refused by [`CodecError::Unsupported`] before it is decoded when its header declares
+/// its length, and as soon as it decodes past the limit when it does not. The output is
+/// capped at `max_secs` seconds of `target_rate` samples: non-finite samples become 0
+/// and every sample is clamped to -1..=1.
+pub fn decode_mono_resampled(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    target_rate: u32,
+    max_secs: u64,
+) -> Result<Vec<f32>, CodecError> {
+    if !(1..=MAX_SAMPLE_RATE).contains(&target_rate) {
+        return Err(CodecError::Unsupported(format!(
+            "target sample rate {target_rate} Hz"
+        )));
+    }
+    let secs = max_secs.min(MAX_MONO_RESAMPLE_SECS);
+    let info = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?
+        .info()
+        .clone();
+    if !(1..=MAX_SAMPLE_RATE).contains(&info.sample_rate) {
+        return Err(CodecError::Unsupported(format!(
+            "sample rate {} Hz",
+            info.sample_rate
+        )));
+    }
+    let channels = u64::from(info.channels);
+    if channels == 0 || channels > u64::try_from(MAX_CHANNELS).unwrap_or(u64::MAX) {
+        return Err(CodecError::Unsupported(format!("{channels} channels")));
+    }
+    let rate = u64::from(info.sample_rate);
+    let max_frames = secs.saturating_mul(rate);
+    if max_frames == 0 {
+        return Err(CodecError::Unsupported(
+            "audio length limit is zero seconds".to_owned(),
+        ));
+    }
+    // Refuse a header-declared over-long file before decoding anything.
+    // (`length_known` is about the frame count; some containers know the
+    // duration but not the frame count, so also check a declared duration.)
+    let decoder = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?;
+    if decoder.length_known() && info.frames > max_frames {
+        return Err(CodecError::Unsupported(format!(
+            "audio is longer than {secs} seconds"
+        )));
+    }
+    let limit = max_frames.saturating_mul(channels);
+    let (_, buf) = craft_audio::decode_with(
+        bytes,
+        ext_hint,
+        &DecodeOptions::default().with_max_samples(limit),
+    )?;
+    check_shape(&buf)?;
+    if u64::try_from(buf.frames()).unwrap_or(u64::MAX) > max_frames {
+        return Err(CodecError::Unsupported(format!(
+            "audio is longer than {secs} seconds"
+        )));
+    }
+    let mono = downmix(&buf);
+    let resampled = resample_stepwise(&mono, target_rate)?;
+    let Some(channel) = resampled.channels.first() else {
+        return Err(CodecError::Empty("no samples"));
+    };
+    let cap = usize::try_from(secs.saturating_mul(u64::from(target_rate))).unwrap_or(usize::MAX);
+    let out: Vec<f32> = channel
+        .iter()
+        .take(cap)
+        .map(|&s| sanitize_sample(s))
+        .collect();
+    if out.is_empty() {
+        return Err(CodecError::Empty("no samples"));
+    }
+    Ok(out)
+}
+
+fn sanitize_sample(x: f32) -> f32 {
+    if x.is_finite() {
+        x.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Resamples, stepping by factors of two when the rate change exceeds the
+/// single-filter limit ([`MAX_RATE_RATIO`], e.g. 384 kHz down to 16 kHz).
+fn resample_stepwise(buf: &AudioBuffer, target: u32) -> Result<AudioBuffer, CodecError> {
+    let mut current = buf.clone();
+    while current.sample_rate != target {
+        let from = u64::from(current.sample_rate);
+        let to = u64::from(target);
+        let (hi, lo) = if from > to { (from, to) } else { (to, from) };
+        if hi <= lo.saturating_mul(MAX_RATE_RATIO) {
+            return resample(&current, target);
+        }
+        let next = if from > to {
+            u32::try_from(from / 2).unwrap_or(target)
+        } else {
+            u32::try_from(to / 2).unwrap_or(target)
+        };
+        let next = next.clamp(1, MAX_SAMPLE_RATE);
+        if next == current.sample_rate || next == 0 {
+            return Err(CodecError::Unsupported(format!(
+                "resample {} Hz to {target} Hz",
+                current.sample_rate
+            )));
+        }
+        current = resample(&current, next)?;
+    }
+    Ok(current)
+}
+
 /// Re-encodes a sound for publish. `None` means "ship the original": the settings keep it as it
 /// is, it cannot be decoded or encoded, or the result is not smaller.
 pub fn reencode_audio(bytes: &[u8], ext_hint: Option<&str>, s: &AudioSettings) -> Option<Encoded> {

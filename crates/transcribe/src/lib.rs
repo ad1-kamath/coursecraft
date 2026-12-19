@@ -1,0 +1,320 @@
+//! CourseCraft offline transcription (desktop only, never built for wasm).
+//!
+//! This crate prepares 16 kHz mono audio, chunks it at quiet points, runs
+//! candle models behind the [`Transcriber`] and [`ForcedAligner`] traits,
+//! merges overlap words, and carries the pinned model registry plus a
+//! transport-agnostic resumable downloader. Model implementations plug in
+//! behind the traits in later steps; the factories are stubs until then.
+//! There is no HTTP client here: the desktop app supplies one to the
+//! downloader.
+
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
+#![forbid(unsafe_code)]
+
+pub mod audio;
+pub mod chunk;
+pub mod device;
+pub mod download;
+pub mod mel;
+pub mod registry;
+pub mod safetensors_safe;
+
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use coursecraft_course::{TRANSCRIPT_SCHEMA_VERSION, Transcript, TranscriptWord};
+
+pub use registry::{ModelFamily, ModelId, ModelRole, ModelSpec};
+
+/// The sample rate every model here consumes.
+pub const SAMPLE_RATE: u32 = 16_000;
+/// The longest recording transcription will decode, in seconds (two hours).
+pub const MAX_AUDIO_SECS: u64 = 2 * 3600;
+/// The most 16 kHz samples transcription will hold at once.
+pub const MAX_SAMPLES: usize = (MAX_AUDIO_SECS * 16_000) as usize;
+
+/// Why transcription failed, as a plain sentence.
+#[derive(Debug, thiserror::Error)]
+pub enum TranscribeError {
+    /// The model files could not be read or used.
+    #[error("model error: {0}")]
+    Model(String),
+    /// The audio could not be decoded.
+    #[error("audio error: {0}")]
+    Audio(String),
+    /// The caller cancelled.
+    #[error("Transcription cancelled.")]
+    Cancelled,
+    /// The model run itself failed.
+    #[error("transcription failed: {0}")]
+    Run(String),
+    /// The model or path is not available yet.
+    #[error("not supported: {0}")]
+    Unsupported(String),
+}
+
+/// Options for one transcription run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranscribeOptions {
+    /// Spoken language tag (default `"en"`).
+    pub language: Option<String>,
+    /// An exact script to align word by word, when the author supplied one.
+    pub script_hint: Option<String>,
+    /// Chunk length in seconds (30 by default in the pipeline).
+    pub chunk_secs: u32,
+    /// Overlap between chunks in seconds.
+    pub overlap_secs: u32,
+    /// Prefer the GPU (Metal on macOS) when available.
+    pub use_metal: bool,
+}
+
+impl Default for TranscribeOptions {
+    fn default() -> Self {
+        Self {
+            language: None,
+            script_hint: None,
+            chunk_secs: 30,
+            overlap_secs: 5,
+            use_metal: false,
+        }
+    }
+}
+
+/// A speech-to-text model. `transcribe_chunk` returns words with times
+/// relative to the start of the chunk it was given.
+pub trait Transcriber: Send + Sync {
+    fn model_id(&self) -> ModelId;
+    fn transcribe_chunk(
+        &self,
+        samples_16k: &[f32],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError>;
+}
+
+/// A word-timing helper that aligns known words to audio. `align` returns
+/// words with times relative to the start of the audio it was given; the
+/// returned texts are the given words, in order.
+pub trait ForcedAligner: Send + Sync {
+    fn align(
+        &self,
+        samples_16k: &[f32],
+        words: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError>;
+}
+
+const ALIGNER_SLUG: &str = "wav2vec2-base-960h";
+
+fn is_cancelled(cancel: &AtomicBool) -> bool {
+    cancel.load(Ordering::Relaxed)
+}
+
+/// Runs `f`, turning a model panic into a plain run error.
+fn guarded<T>(f: impl FnOnce() -> Result<T, TranscribeError>) -> Result<T, TranscribeError> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(result) => result,
+        Err(_) => Err(TranscribeError::Run(
+            "The model stopped unexpectedly.".to_owned(),
+        )),
+    }
+}
+
+fn duration_ms(samples: &[f32]) -> u64 {
+    (samples.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE)
+}
+
+fn empty_transcript(model: &str, options: &TranscribeOptions, samples: &[f32]) -> Transcript {
+    Transcript {
+        schema_version: TRANSCRIPT_SCHEMA_VERSION,
+        model: model.to_owned(),
+        aligner: None,
+        language: options
+            .language
+            .clone()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| "en".to_owned()),
+        duration_ms: duration_ms(samples),
+        words: Vec::new(),
+    }
+}
+
+/// Transcribes already-decoded 16 kHz mono samples.
+///
+/// Rules: silence (RMS below 1e-5) short-circuits to no words; a non-empty
+/// `script_hint` aligns that exact text with the helper directly; a Whisper
+/// model's rough times are sharpened with the helper when one is available,
+/// while Parakeet and Cohere keep their native times. `progress` is called
+/// with (chunks done, chunks total). Model panics are caught and reported.
+pub fn transcribe_samples(
+    samples_16k: &[f32],
+    transcriber: Option<&dyn Transcriber>,
+    aligner: Option<&dyn ForcedAligner>,
+    options: &TranscribeOptions,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Transcript, TranscribeError> {
+    if is_cancelled(cancel) {
+        return Err(TranscribeError::Cancelled);
+    }
+    let mut owned = audio::sanitize_samples(samples_16k);
+    owned.truncate(MAX_SAMPLES);
+    let samples: &[f32] = &owned;
+
+    let script = options
+        .script_hint
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let model_name = match (script, transcriber) {
+        (Some(_), _) => ALIGNER_SLUG.to_owned(),
+        (None, Some(t)) => t.model_id().as_str().to_owned(),
+        (None, None) => String::new(),
+    };
+
+    if audio::is_silence(samples) {
+        progress(1, 1);
+        let mut t = empty_transcript(&model_name, options, samples);
+        if script.is_some() {
+            t.aligner = Some(ALIGNER_SLUG.to_owned());
+        }
+        return Ok(t);
+    }
+
+    if let Some(script_text) = script {
+        let Some(aligner) = aligner else {
+            return Err(TranscribeError::Unsupported(
+                "Aligning a script needs the word-timing helper, which is not installed."
+                    .to_owned(),
+            ));
+        };
+        let words: Vec<String> = script_text.split_whitespace().map(str::to_owned).collect();
+        if words.is_empty() {
+            return Ok(empty_transcript(&model_name, options, samples));
+        }
+        let aligned = guarded(|| aligner.align(samples, &words, cancel))?;
+        if is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        progress(1, 1);
+        let mut transcript = empty_transcript(&model_name, options, samples);
+        transcript.aligner = Some(ALIGNER_SLUG.to_owned());
+        transcript.words = chunk::merge_chunk_words(&[(0, aligned)], 1);
+        return Ok(transcript);
+    }
+
+    let Some(transcriber) = transcriber else {
+        return Err(TranscribeError::Unsupported(
+            "No transcription model was chosen.".to_owned(),
+        ));
+    };
+    let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
+    let chunks = chunk::split_chunks(samples, options.chunk_secs, options.overlap_secs);
+    let total = chunks.len().max(1);
+    let overlap_ms = u64::from(options.overlap_secs) * 1000;
+    let mut collected: Vec<(u64, Vec<TranscriptWord>)> = Vec::with_capacity(chunks.len());
+    let mut used_aligner = false;
+    progress(0, total);
+    for (index, audio_chunk) in chunks.iter().enumerate() {
+        if is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        let mut words = guarded(|| transcriber.transcribe_chunk(&audio_chunk.samples, cancel))?;
+        if is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        if sharpen
+            && !words.is_empty()
+            && let Some(aligner_impl) = aligner
+        {
+            let texts: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
+            match guarded(|| aligner_impl.align(&audio_chunk.samples, &texts, cancel)) {
+                Ok(aligned) if !aligned.is_empty() => {
+                    if aligned.len() == words.len() {
+                        let mut merged = aligned;
+                        for (slot, raw) in merged.iter_mut().zip(words.iter()) {
+                            if slot.confidence.is_none() {
+                                slot.confidence = raw.confidence;
+                            }
+                        }
+                        words = merged;
+                    } else {
+                        words = aligned;
+                    }
+                    used_aligner = true;
+                }
+                Ok(_) => {}
+                Err(TranscribeError::Cancelled) => {
+                    return Err(TranscribeError::Cancelled);
+                }
+                Err(_) => {
+                    // Sharpening is best-effort: keep the model's own times.
+                }
+            }
+            if is_cancelled(cancel) {
+                return Err(TranscribeError::Cancelled);
+            }
+        }
+        collected.push((audio_chunk.start_ms(), words));
+        progress(index + 1, total);
+    }
+    let mut transcript = empty_transcript(&model_name, options, samples);
+    if used_aligner {
+        transcript.aligner = Some(ALIGNER_SLUG.to_owned());
+    }
+    transcript.words = chunk::merge_chunk_words(&collected, overlap_ms);
+    Ok(transcript)
+}
+
+/// Decodes `bytes` to 16 kHz mono and transcribes the result.
+pub fn transcribe_audio_bytes(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    transcriber: Option<&dyn Transcriber>,
+    aligner: Option<&dyn ForcedAligner>,
+    options: &TranscribeOptions,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Transcript, TranscribeError> {
+    let samples = audio::decode_to_16k_mono(bytes, ext_hint)?;
+    transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
+}
+
+/// Loads a transcriber model from its install folder. Model implementations
+/// plug in here in later steps; until then this reports unsupported.
+///
+/// # Errors
+/// Always [`TranscribeError::Unsupported`] for now.
+pub fn load_transcriber(
+    id: ModelId,
+    _model_dir: &Path,
+    _use_metal: bool,
+) -> Result<Box<dyn Transcriber>, TranscribeError> {
+    Err(TranscribeError::Unsupported(format!(
+        "The {} model is not supported in this build yet.",
+        id.as_str()
+    )))
+}
+
+/// Loads the wav2vec2 word-timing helper from its install folder. The
+/// implementation plugs in here in a later step.
+///
+/// # Errors
+/// Always [`TranscribeError::Unsupported`] for now.
+pub fn load_aligner(
+    _model_dir: &Path,
+    _use_metal: bool,
+) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
+    Err(TranscribeError::Unsupported(
+        "The word-timing helper is not supported in this build yet.".to_owned(),
+    ))
+}

@@ -39,6 +39,7 @@ coursecraft-strict-lms = { path = "crates/strict-lms" }
 coursecraft-icons = { path = "crates/icons" }
 coursecraft-codecs = { path = "crates/codecs" }
 coursecraft-kokoro = { path = "crates/kokoro" }
+coursecraft-transcribe = { path = "crates/transcribe" }
 coursecraft-open-fonts = { path = "crates/open-fonts" }
 
 # external
