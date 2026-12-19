@@ -15,20 +15,13 @@ fn object_targets(
     layer: Option<&str>,
     selected: Option<&[String]>,
 ) -> Vec<coursecraft_course::SyncTarget> {
-    let mut objects: Vec<&coursecraft_course::Object> = Vec::new();
-    match layer {
-        Some(lid) => {
-            if let Some(l) = slide.layer(lid) {
-                objects.extend(l.objects.iter());
-            }
-        }
-        None => {
-            objects.extend(slide.objects.iter());
-            for l in &slide.layers {
-                objects.extend(l.objects.iter());
-            }
-        }
-    }
+    let objects: &[coursecraft_course::Object] = match layer {
+        Some(lid) => match slide.layer(lid) {
+            Some(l) => &l.objects,
+            None => &[],
+        },
+        None => &slide.objects,
+    };
     let mut out = Vec::new();
     for obj in objects {
         if selected.is_some_and(|sel| !sel.iter().any(|id| id == &obj.id)) {
@@ -150,24 +143,30 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
             let (obj, owner) = slide.object(&entry.object).ok_or_else(|| {
                 EngineError::NotFound(format!("object {:?} is not on slide {sid:?}", entry.object))
             })?;
-            if let Some(l) = &lid
-                && owner != Some(l.as_str())
-            {
-                return Err(bad(
-                    C,
-                    format!("object {:?} is not on layer {l:?}", entry.object),
-                ));
+            if owner != lid.as_deref() {
+                return Err(match &lid {
+                    Some(l) => bad(
+                        C,
+                        format!("object {:?} is not on layer {l:?}", entry.object),
+                    ),
+                    None => bad(
+                        C,
+                        format!("object {:?} is not on the base slide", entry.object),
+                    ),
+                });
             }
             if entry.start_ms.is_some_and(|v| v > MAX_DURATION_MS)
                 || entry.end_ms.is_some_and(|v| v > MAX_DURATION_MS)
             {
                 return Err(bad(C, "entry times exceed the maximum timeline duration"));
             }
-            if let (Some(start), Some(end)) = (entry.start_ms, entry.end_ms)
-                && end < start
-            {
-                return Err(bad(C, "`end_ms` cannot be before `start_ms`"));
+            if let Some(end) = entry.end_ms {
+                let effective_start = entry.start_ms.unwrap_or(obj.timing.start_ms);
+                if end <= effective_start {
+                    return Err(bad(C, "`end_ms` must be after `start_ms`"));
+                }
             }
+            let enable = entry.enable_by_paragraph.unwrap_or(false);
             if let Some(starts) = &entry.paragraph_starts_ms {
                 if starts.len() > MAX_PARAGRAPH_STARTS {
                     return Err(bad(C, "too many paragraph starts"));
@@ -175,32 +174,72 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
                 if starts.iter().any(|v| *v > MAX_DURATION_MS) {
                     return Err(bad(C, "paragraph starts exceed the maximum duration"));
                 }
+                if !starts.is_empty()
+                    && (!obj.kind.allows_paragraph_starts()
+                        || (!enable
+                            && !obj
+                                .entrance
+                                .as_ref()
+                                .is_some_and(|a| a.sequence == Sequence::ByParagraph)))
+                {
+                    return Err(bad(
+                        C,
+                        "paragraph starts require a by-paragraph object entrance",
+                    ));
+                }
             }
-            let _ = obj;
         }
     }
     let mut needed: u32 = 0;
     let slide = slide_mut(s, &sid)?;
     for entry in &entries {
         let obj = find_object_mut(slide, &entry.object)?;
-        if let Some(start) = entry.start_ms {
-            obj.timing.start_ms = start;
+        if let Some(new_start) = entry.start_ms {
+            let old_start = obj.timing.start_ms;
+            obj.timing.start_ms = new_start;
+            super::object::shift_emphasis_slice(&mut obj.emphasis, old_start, new_start);
+            if entry.end_ms.is_none()
+                && let Some(old_end) = obj.timing.end_ms
+                && old_end <= new_start
+            {
+                let dur = old_end.saturating_sub(old_start);
+                obj.timing.end_ms = new_start
+                    .checked_add(dur)
+                    .filter(|&e| e <= MAX_DURATION_MS && e > new_start);
+            }
         }
         if let Some(end) = entry.end_ms {
             obj.timing.end_ms = Some(end);
         }
         let enable = entry.enable_by_paragraph.unwrap_or(false);
-        if enable && obj.entrance.is_none() && obj.kind.allows_paragraph_starts() {
-            obj.entrance = Some(Animation {
-                effect: AnimEffect {
-                    id: "fade".to_owned(),
-                    ..AnimEffect::default()
-                },
-                duration_ms: 500,
-                easing: Default::default(),
-                sequence: Sequence::ByParagraph,
-                paragraph_starts_ms: entry.paragraph_starts_ms.clone().filter(|v| !v.is_empty()),
-            });
+        if enable && obj.kind.allows_paragraph_starts() {
+            match &mut obj.entrance {
+                None => {
+                    obj.entrance = Some(Animation {
+                        effect: AnimEffect {
+                            id: "fade".to_owned(),
+                            ..AnimEffect::default()
+                        },
+                        duration_ms: 500,
+                        easing: Default::default(),
+                        sequence: Sequence::ByParagraph,
+                        paragraph_starts_ms: entry
+                            .paragraph_starts_ms
+                            .clone()
+                            .filter(|v| !v.is_empty()),
+                    });
+                }
+                Some(anim) => {
+                    anim.sequence = Sequence::ByParagraph;
+                    if let Some(starts) = &entry.paragraph_starts_ms {
+                        anim.paragraph_starts_ms = if starts.is_empty() {
+                            None
+                        } else {
+                            Some(starts.clone())
+                        };
+                    }
+                }
+            }
         } else if let Some(starts) = &entry.paragraph_starts_ms
             && let Some(anim) = &mut obj.entrance
         {
@@ -219,7 +258,7 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
             .entrance
             .as_ref()
             .and_then(|a| a.paragraph_starts_ms.as_ref())
-            .and_then(|starts| starts.last().copied())
+            .and_then(|starts| starts.iter().copied().max())
             .map_or(0, |last| obj.timing.start_ms.saturating_add(last));
         needed = needed.max(obj_needed).max(para_needed);
     }

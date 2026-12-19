@@ -62,17 +62,32 @@ const CONTRACTIONS: &[(&str, &str)] = &[
 #[must_use]
 pub fn normalize_tokens(text: &str) -> Vec<String> {
     let lower = text.to_lowercase().replace(['\u{2019}', '\u{02bc}'], "'");
-    let mut expanded = lower;
-    for (from, to) in CONTRACTIONS {
-        expanded = expanded.replace(from, &format!(" {to} "));
-    }
-    expanded
+    let cleaned: String = lower
         .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-        .collect::<String>()
-        .split_whitespace()
-        .map(ToOwned::to_owned)
-        .collect()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '\'' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let mut out = Vec::new();
+    for raw in cleaned.split_whitespace() {
+        let word = raw.trim_matches('\'');
+        if word.is_empty() {
+            continue;
+        }
+        if let Some((_, expanded)) = CONTRACTIONS.iter().find(|(from, _)| *from == word) {
+            out.extend(expanded.split_whitespace().map(ToOwned::to_owned));
+        } else {
+            let stripped = word.replace('\'', "");
+            if !stripped.is_empty() {
+                out.push(stripped);
+            }
+        }
+    }
+    out
 }
 
 struct Tok {
@@ -115,24 +130,30 @@ pub fn plan_sync(
         let seg_len = (toks.len() - seg_start).clamp(1, 5000);
         let seg_end = seg_start + seg_len;
         let n = seg_len;
-        // DP cost matrix (m+1) x (n+1)
+        // DP cost matrix (m+1) x (n+1).
+        // Semi-global alignment: leading transcript skips (row 0) are free so a
+        // target can match after arbitrary spoken intro or filler words, while
+        // internal transcript skips cost 0.5 to keep matches locally cohesive.
+        // Substitution cost (1.05) exceeds skip_target (1.0) so unmatched
+        // boundary words are not pulled into the matched span, while remaining
+        // below skip_t + skip_target (1.5) so internal substitutions win.
+        const SUB_COST: f32 = 1.05;
+        const SKIP_T_COST: f32 = 0.5;
+        const SKIP_TARGET_COST: f32 = 1.0;
+
         let cols = n + 1;
         let mut cost = vec![0f32; (m + 1) * cols];
         let idx = |i: usize, j: usize| i * cols + j;
-        for j in 1..=n {
-            let p = idx(0, j);
-            cost[p] = cost[idx(0, j - 1)] + 0.5;
-        }
         for i in 1..=m {
             let p = idx(i, 0);
-            cost[p] = cost[idx(i - 1, 0)] + 1.0;
+            cost[p] = cost[idx(i - 1, 0)] + SKIP_TARGET_COST;
         }
         for i in 1..=m {
             for j in 1..=n {
                 let equal = ttoks[i - 1] == toks[seg_start + j - 1].norm;
-                let diag = cost[idx(i - 1, j - 1)] + if equal { 0.0 } else { 1.0 };
-                let skip_t = cost[idx(i, j - 1)] + 0.5;
-                let skip_target = cost[idx(i - 1, j)] + 1.0;
+                let diag = cost[idx(i - 1, j - 1)] + if equal { 0.0 } else { SUB_COST };
+                let skip_t = cost[idx(i, j - 1)] + SKIP_T_COST;
+                let skip_target = cost[idx(i - 1, j)] + SKIP_TARGET_COST;
                 let p = idx(i, j);
                 cost[p] = diag.min(skip_t).min(skip_target);
             }
@@ -147,13 +168,13 @@ pub fn plan_sync(
                 best_j = j;
             }
         }
-        // Backtrace pairs (target pos, transcript token pos in toks).
+        // Backtrace pairs (target pos, transcript token pos in toks) until i == 0.
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         let (mut i, mut j) = (m, best_j);
-        while i > 0 || j > 0 {
-            if i > 0 && j > 0 {
+        while i > 0 {
+            if j > 0 {
                 let equal = ttoks[i - 1] == toks[seg_start + j - 1].norm;
-                let diag = cost[idx(i - 1, j - 1)] + if equal { 0.0 } else { 1.0 };
+                let diag = cost[idx(i - 1, j - 1)] + if equal { 0.0 } else { SUB_COST };
                 if (cost[idx(i, j)] - diag).abs() < 1e-4 {
                     pairs.push((i - 1, seg_start + j - 1));
                     i -= 1;
@@ -161,16 +182,15 @@ pub fn plan_sync(
                     continue;
                 }
             }
-            if j > 0 && (cost[idx(i, j)] - (cost[idx(i, j - 1)] + 0.5)).abs() < 1e-4 {
-                j -= 1;
-                continue;
-            }
-            if i > 0 {
-                // skip target token
+            if (cost[idx(i, j)] - (cost[idx(i - 1, j)] + SKIP_TARGET_COST)).abs() < 1e-4 {
                 i -= 1;
                 continue;
             }
-            break;
+            if j > 0 && (cost[idx(i, j)] - (cost[idx(i, j - 1)] + SKIP_T_COST)).abs() < 1e-4 {
+                j -= 1;
+                continue;
+            }
+            i -= 1;
         }
         pairs.reverse();
         let matches = pairs
@@ -183,13 +203,17 @@ pub fn plan_sync(
             .count();
         let score = (matches as f32 / m as f32).clamp(0.0, 1.0);
         let flagged = score < 0.55;
-        let (matched_phrase, start_ms) = if pairs.is_empty() {
+        let (matched_phrase, start_ms) = if pairs.is_empty() || score < 0.35 {
             (String::new(), None)
         } else {
-            let first_word = pairs.first().map_or(0, |(_, tj)| toks[*tj].word_idx);
-            let last_word = pairs.last().map_or(first_word, |(_, tj)| {
-                toks.get(*tj).map_or(first_word, |t| t.word_idx)
-            });
+            let first_word = pairs
+                .first()
+                .and_then(|(_, tj)| toks.get(*tj))
+                .map_or(0, |t| t.word_idx);
+            let last_word = pairs
+                .last()
+                .and_then(|(_, tj)| toks.get(*tj))
+                .map_or(first_word, |t| t.word_idx);
             let phrase = transcript
                 .words
                 .iter()
@@ -198,13 +222,9 @@ pub fn plan_sync(
                 .map(|(_, w)| w.text.as_str())
                 .collect::<Vec<_>>()
                 .join(" ");
-            let start = if score >= 0.35 {
-                transcript.words.get(first_word).map(|w| {
-                    clip_start_ms.saturating_add(u32::try_from(w.start_ms).unwrap_or(u32::MAX))
-                })
-            } else {
-                None
-            };
+            let start = transcript.words.get(first_word).map(|w| {
+                clip_start_ms.saturating_add(u32::try_from(w.start_ms).unwrap_or(u32::MAX))
+            });
             (phrase, start)
         };
         if score >= 0.35 && seg_end >= seg_start && best_j > 0 {

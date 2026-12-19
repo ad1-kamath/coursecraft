@@ -22618,3 +22618,203 @@ fn m101_t1a_engine_transcript_commands_and_single_undo() {
     ok(&mut s, "edit.redo", json!({}));
     assert_eq!(s.course.slide("slide1").expect("slide1").duration_ms, 9000);
 }
+
+#[test]
+fn m101_t1a_engine_transcript_layer_and_edge_cases() {
+    let mut s = Session::blank("T1aEdge");
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "t1",
+            "kind": { "type": "text", "text": "Welcome to the course" },
+            "frame": { "x": 10, "y": 10, "w": 400, "h": 120 }
+        }),
+    );
+    let transcript = json!({
+        "schema_version": 1, "model": "m", "language": "en",
+        "words": [
+            { "text": "Welcome", "start_ms": 1000, "end_ms": 1400 },
+            { "text": "to", "start_ms": 1400, "end_ms": 1600 },
+            { "text": "the", "start_ms": 1600, "end_ms": 1800 },
+            { "text": "course", "start_ms": 1800, "end_ms": 2200 }
+        ]
+    });
+
+    // Layer scoping: layer: None excludes layer objects; layer: Some("l1") includes only layer objects.
+    ok(
+        &mut s,
+        "layer.add",
+        json!({ "slide": "slide1", "id": "l1", "title": "Popup" }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "layer": "l1", "id": "lt1",
+            "kind": { "type": "text", "text": "Welcome to the course" },
+            "frame": { "x": 10, "y": 10, "w": 300, "h": 80 }
+        }),
+    );
+    let base_plan = ok(
+        &mut s,
+        "slide.plan_transcript_sync",
+        json!({ "slide": "slide1", "transcript": transcript }),
+    );
+    let base_ids: Vec<&str> = base_plan["proposals"]
+        .as_array()
+        .expect("base proposals")
+        .iter()
+        .filter_map(|p| p["object"].as_str())
+        .collect();
+    assert!(base_ids.contains(&"t1"), "{base_ids:?}");
+    assert!(
+        !base_ids.contains(&"lt1"),
+        "base plan must exclude layer objects: {base_ids:?}"
+    );
+
+    let layer_plan = ok(
+        &mut s,
+        "slide.plan_transcript_sync",
+        json!({ "slide": "slide1", "layer": "l1", "transcript": transcript }),
+    );
+    let layer_ids: Vec<&str> = layer_plan["proposals"]
+        .as_array()
+        .expect("layer proposals")
+        .iter()
+        .filter_map(|p| p["object"].as_str())
+        .collect();
+    assert_eq!(layer_ids, vec!["lt1"]);
+
+    // Base sync rejects layer object with no mutation; layer sync updates it and grows layer.duration_ms.
+    let before_layer_err = s.course.clone();
+    s.execute(
+        "slide.sync_to_transcript",
+        &json!({
+            "slide": "slide1",
+            "entries": [{ "object": "lt1", "start_ms": 1000, "end_ms": 8000 }]
+        }),
+    )
+    .expect_err("layer object must be rejected when layer is None");
+    assert_eq!(s.course, before_layer_err);
+
+    ok(
+        &mut s,
+        "slide.sync_to_transcript",
+        json!({
+            "slide": "slide1", "layer": "l1",
+            "entries": [{ "object": "lt1", "start_ms": 1000, "end_ms": 12000 }]
+        }),
+    );
+    {
+        let slide = s.course.slide("slide1").expect("slide1");
+        let layer = slide.layer("l1").expect("l1");
+        assert_eq!(layer.duration_ms, 12000, "layer grew to fit");
+        let (lobj, owner) = slide.object("lt1").expect("lt1");
+        assert_eq!(owner, Some("l1"));
+        assert_eq!(lobj.timing.start_ms, 1000);
+        assert_eq!(lobj.timing.end_ms, Some(12000));
+    }
+
+    // Timing & by-paragraph edge cases.
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "t2",
+            "kind": { "type": "text", "text": "Line one\nLine two" },
+            "frame": { "x": 10, "y": 150, "w": 400, "h": 120 },
+            "timing": { "start_ms": 0, "end_ms": 3000 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add_emphasis",
+        json!({
+            "slide": "slide1", "object": "t2",
+            "effect": "pulse", "start_ms": 1000, "duration_ms": 500
+        }),
+    );
+    // (a) Moving start_ms past existing end_ms (with end_ms omitted) preserves duration and shifts emphasis.
+    ok(
+        &mut s,
+        "slide.sync_to_transcript",
+        json!({
+            "slide": "slide1",
+            "entries": [{ "object": "t2", "start_ms": 5000 }]
+        }),
+    );
+    {
+        let (obj, _) = s
+            .course
+            .slide("slide1")
+            .expect("slide1")
+            .object("t2")
+            .expect("t2");
+        assert_eq!(obj.timing.start_ms, 5000);
+        assert_eq!(obj.timing.end_ms, Some(8000), "preserved 3000 ms duration");
+        assert_eq!(
+            obj.emphasis[0].start_ms, 6000,
+            "emphasis shifted with start_ms"
+        );
+    }
+
+    // (b) Equal start_ms and end_ms fails with no mutation.
+    let before_eq = s.course.clone();
+    s.execute(
+        "slide.sync_to_transcript",
+        &json!({
+            "slide": "slide1",
+            "entries": [{ "object": "t2", "start_ms": 1000, "end_ms": 1000 }]
+        }),
+    )
+    .expect_err("end_ms == start_ms must fail");
+    assert_eq!(s.course, before_eq);
+
+    // (d) Non-empty paragraph_starts_ms without enable_by_paragraph on an object with no entrance fails with no mutation.
+    let before_no_anim = s.course.clone();
+    s.execute(
+        "slide.sync_to_transcript",
+        &json!({
+            "slide": "slide1",
+            "entries": [{ "object": "t2", "paragraph_starts_ms": [0, 2000] }]
+        }),
+    )
+    .expect_err("paragraph_starts_ms without by-paragraph entrance must fail");
+    assert_eq!(s.course, before_no_anim);
+
+    // (c) enable_by_paragraph: true + paragraph_starts_ms on an object that already has an AsOne entrance switches it to ByParagraph.
+    ok(
+        &mut s,
+        "object.set_animation",
+        json!({
+            "slide": "slide1", "object": "t2", "which": "entrance",
+            "animation": { "effect": { "type": "fly_in" }, "duration_ms": 600, "sequence": "as_one" }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.sync_to_transcript",
+        json!({
+            "slide": "slide1",
+            "entries": [{
+                "object": "t2",
+                "enable_by_paragraph": true,
+                "paragraph_starts_ms": [0, 2000]
+            }]
+        }),
+    );
+    {
+        let (obj, _) = s
+            .course
+            .slide("slide1")
+            .expect("slide1")
+            .object("t2")
+            .expect("t2");
+        let anim = obj.entrance.as_ref().expect("entrance");
+        assert_eq!(anim.effect.id, "fly_in");
+        assert_eq!(anim.sequence, coursecraft_course::Sequence::ByParagraph);
+        assert_eq!(anim.paragraph_starts_ms.as_deref(), Some(&[0, 2000][..]));
+        assert!(s.is_playable(), "course remains valid");
+    }
+}
