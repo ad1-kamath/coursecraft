@@ -15,7 +15,7 @@ use crate::{
     audio_editor, canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page,
     find, focus_order, format_painter, hover_preview, insert_text, media_library, panels,
     preferences, record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog,
-    slides, snap, spell_check, version_history, video_editor,
+    slides, snap, spell_check, sync_narration, version_history, video_editor,
 };
 use coursecraft_course::{Course, FontStyle, ShapeKind, shape_label};
 
@@ -640,6 +640,8 @@ pub struct CourseUiState {
     pub video_editor: video_editor::VideoEditorState,
     /// Closed Captions editor modal window.
     pub captions_editor: captions_editor::CaptionsEditorState,
+    /// Sync to narration modal window.
+    pub sync_narration: sync_narration::SyncNarrationState,
     /// Translate with AI window and its batch run.
     pub translate: TranslateState,
     /// Open the Text styles window on the next frame (it keeps its open flag in the context).
@@ -859,6 +861,7 @@ impl Default for CourseUiState {
             audio_editor: audio_editor::AudioEditorState::default(),
             video_editor: video_editor::VideoEditorState::default(),
             captions_editor: captions_editor::CaptionsEditorState::default(),
+            sync_narration: sync_narration::SyncNarrationState::default(),
             translate: TranslateState::default(),
             open_text_styles_window: false,
             last_selected_object: None,

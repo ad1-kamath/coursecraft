@@ -205,6 +205,45 @@ pub(crate) fn show_object_timing_menu(
         } else if !enabled {
             response.on_disabled_hover_text(tl!("Media file not found in the media library"));
         }
+        if has_transcript {
+            if ui.button(tl!("Sync to narration…")).clicked() {
+                editor.open_sync_to_narration(Some(&object_id));
+                ui.close();
+            }
+            if ui.button(tl!("Captions from transcript…")).clicked() {
+                editor.open_captions_editor_from_transcript(&slide_id, &object_id);
+                ui.close();
+            }
+        }
+    }
+    // Selected text/shape objects can sync when this slide/layer has a
+    // transcribed clip to match against.
+    let text_target = object
+        .and_then(|o| {
+            editor
+                .session
+                .course
+                .slide(&editor.selection.slide)
+                .and_then(|slide| slide.object(&o.id).map(|(obj, _)| obj.clone()))
+        })
+        .or_else(|| {
+            editor.selection.object.as_ref().and_then(|oid| {
+                editor
+                    .session
+                    .course
+                    .slide(&editor.selection.slide)
+                    .and_then(|slide| slide.object(oid).map(|(obj, _)| obj.clone()))
+            })
+        });
+    if text_target.as_ref().is_some_and(|obj| {
+        obj.kind
+            .paragraph_animation_text()
+            .is_some_and(|t| !t.trim().is_empty())
+    }) && crate::sync_narration::slide_has_transcribed_clip(editor)
+        && ui.button(tl!("Sync to narration…")).clicked()
+    {
+        editor.open_sync_to_narration(None);
+        ui.close();
     }
     ui.separator();
     crate::menu::show_object_row_menu(editor, ui);

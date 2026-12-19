@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 23 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
-| Media | 17 | 1 | 1 | 1 |
+| Media | 19 | 1 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **242** | **8** | **4** | **12** |
+| **Total** | **244** | **8** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -159,7 +159,9 @@ Counted from the tables below; recount when a row changes.
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
-| Offline transcription / word-timed narration | `transcription.rs`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, transcript saved as `<src>.transcript.json` beside the clip; desktop downloads and inference follow in the desktop runtime. The Timeline shows a timed word strip under each transcribed clip (`timeline_transcript.rs`, M101 t7): words, sentences, or sentence starts by zoom, click a word to seek (selection unchanged), object/bullet/cue drags snap to word starts (Shift bypasses). Right-clicking a word (or `Shift+F10`) opens a word menu (`timeline_menu.rs::show_word_menu`, M101 t8) — **Start "<object>" here**, **End here**, **Start this bullet here**, **Add cue here** — each in one undo step with the selection and focused bullet preserved | 🟡 model manager, Transcribe UI, Timeline word strip and word menu built; offline downloads/inference pending | M101 |
+| Offline transcription / word-timed narration | `transcription.rs`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, transcript saved as `<src>.transcript.json` beside the clip; desktop downloads and inference follow in the desktop runtime. The Timeline shows a timed word strip under each transcribed clip (`timeline_transcript.rs`, M101 t7): words, sentences, or sentence starts by zoom, click a word to seek (selection unchanged), object/bullet/cue drags snap to word starts (Shift bypasses). Right-clicking a word (or `Shift+F10`) opens a word menu (`timeline_menu.rs::show_word_menu`, M101 t8) — **Start "<object>" here**, **End here**, **Start this bullet here**, **Add cue here** — each in one undo step with the selection and focused bullet preserved. Sync to narration and Captions from transcript (separate rows below, M101 t9) consume the same sidecar | 🟡 model manager, Transcribe UI, Timeline word strip, word menu, Sync to narration and Captions from transcript built; offline downloads/inference pending | M101 |
+| Sync to narration | `sync_narration.rs`: **Sync to narration…** in the timeline menus and **Sync…** in the Transcript row match selected text boxes and bullets to a transcribed clip's wording (clip trim offset honoured, clip picker when several clips are transcribed), flag unmatched items for manual entry with editable proposed times, and **Apply** writes them in one `slide.sync_to_transcript` undo step | ✅ | M101 |
+| Captions from transcript | `captions_editor.rs`: **Captions from transcript…** in the timeline clip menu, **Captions…** in the Transcript row, and **Fill from transcript** in the Captions Editor toolbar fill the Captions Editor from a clip's word timings; Save writes the WebVTT via one `object.set_captions` undo step | ✅ | M101 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |

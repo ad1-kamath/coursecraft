@@ -343,6 +343,41 @@ impl Editor {
 
         self.ui.captions_editor = state;
     }
+
+    /// Open the Captions Editor for `(slide_id, object_id)` pre-filled from
+    /// the clip's transcript word timings.
+    ///
+    /// The course is untouched until the author clicks Save in the editor,
+    /// which runs one `object.set_captions` undo step as usual. When the
+    /// clip has no transcript the editor opens with its existing captions.
+    pub fn open_captions_editor_from_transcript(&mut self, slide_id: &str, object_id: &str) {
+        self.open_captions_editor(slide_id, object_id);
+        if !self.ui.captions_editor.open {
+            return;
+        }
+        let media_src = self.ui.captions_editor.media_src.clone();
+        if let Some(transcript) = self.transcript_for(&media_src) {
+            fill_state_from_transcript(&mut self.ui.captions_editor, &transcript);
+        }
+    }
+}
+
+/// Replace `state.cues` with caption rows generated from transcript words
+/// (84 characters / 6 s maximum per cue), ready to edit and Save.
+pub(crate) fn fill_state_from_transcript(
+    state: &mut CaptionsEditorState,
+    transcript: &coursecraft_course::Transcript,
+) {
+    state.cues = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6_000)
+        .into_iter()
+        .take(MAX_CUES)
+        .map(|(start_ms, end_ms, text)| CaptionRow {
+            start: format_cue_time(start_ms),
+            end: format_cue_time(end_ms.max(start_ms.saturating_add(1))),
+            text,
+        })
+        .collect();
+    state.error = None;
 }
 
 /// Close the Captions Editor window, stop preview playback, and release state.
@@ -585,6 +620,8 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let now = ctx.input(|i| i.time);
     tick_playback(&mut editor.ui.captions_editor, now);
     let has_media = editor.media_contains(&editor.ui.captions_editor.media_src);
+    let media_src_for_transcript = editor.ui.captions_editor.media_src.clone();
+    let has_transcript = editor.transcript_for(&media_src_for_transcript).is_some();
 
     let mut open = true;
     let mut cancel = false;
@@ -592,6 +629,7 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut start_play = false;
     let mut stop_play = false;
     let mut add_cue = false;
+    let mut fill_from_transcript = false;
     let mut remove_idx = None;
 
     Dialog::new(tl!("Closed captions"))
@@ -627,6 +665,9 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                     {
                         add_cue = true;
                     }
+                    if has_transcript && ui.button(tl!("Fill from transcript")).clicked() {
+                        fill_from_transcript = true;
+                    }
                     ui.weak(crate::i18n::trn_count(
                         state.cues.len(),
                         "1 cue",
@@ -657,6 +698,12 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
             });
         });
 
+    if fill_from_transcript {
+        let media_src = editor.ui.captions_editor.media_src.clone();
+        if let Some(transcript) = editor.transcript_for(&media_src) {
+            fill_state_from_transcript(&mut editor.ui.captions_editor, &transcript);
+        }
+    }
     if add_cue {
         editor.ui.captions_editor.add_cue();
     }

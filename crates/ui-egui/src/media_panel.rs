@@ -31,6 +31,8 @@ struct MediaCallbacks {
     generate_captions: bool,
     transcribe: bool,
     cancel_transcribe: bool,
+    sync_to_narration: bool,
+    captions_from_transcript: bool,
     crop_action: CropAction,
 }
 
@@ -47,6 +49,8 @@ impl Default for MediaCallbacks {
             generate_captions: false,
             transcribe: false,
             cancel_transcribe: false,
+            sync_to_narration: false,
+            captions_from_transcript: false,
             crop_action: CropAction::None,
         }
     }
@@ -217,6 +221,16 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         && let Some(media_src) = transcript_src.clone()
     {
         crate::transcription::open_transcribe_dialog(editor, &slide_id, &object, &media_src);
+    }
+    if callbacks.sync_to_narration
+        && let Some(object) = editor.selection.object.clone()
+    {
+        editor.open_sync_to_narration(Some(&object));
+    }
+    if callbacks.captions_from_transcript
+        && let Some(object) = editor.selection.object.clone()
+    {
+        editor.open_captions_editor_from_transcript(&slide_id, &object);
     }
     if callbacks.edit_audio
         && let Some(object) = editor.selection.object.clone()
@@ -521,6 +535,8 @@ fn show_video_section(
         transcript_media_present,
         &mut callbacks.transcribe,
         &mut callbacks.cancel_transcribe,
+        &mut callbacks.sync_to_narration,
+        &mut callbacks.captions_from_transcript,
     );
 
     show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single_action);
@@ -632,6 +648,8 @@ fn show_audio_section(
         transcript_media_present,
         &mut callbacks.transcribe,
         &mut callbacks.cancel_transcribe,
+        &mut callbacks.sync_to_narration,
+        &mut callbacks.captions_from_transcript,
     );
 
     show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single_action);

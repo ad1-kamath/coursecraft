@@ -5614,6 +5614,8 @@ fn show_object_properties(
     let mut edit_captions_requested = false;
     let mut transcribe_requested = false;
     let mut cancel_transcribe_requested = false;
+    let mut sync_to_narration_requested = false;
+    let mut captions_from_transcript_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
     let mut reset_natural_size_src: Option<String> = None;
@@ -6957,6 +6959,8 @@ fn show_object_properties(
                 transcript_media_present,
                 &mut transcribe_requested,
                 &mut cancel_transcribe_requested,
+                &mut sync_to_narration_requested,
+                &mut captions_from_transcript_requested,
             );
 
             show_media_fade_rows(
@@ -7087,6 +7091,8 @@ fn show_object_properties(
                 transcript_media_present,
                 &mut transcribe_requested,
                 &mut cancel_transcribe_requested,
+                &mut sync_to_narration_requested,
+                &mut captions_from_transcript_requested,
             );
 
             ui.add_space(6.0);
@@ -8167,6 +8173,13 @@ fn show_object_properties(
     {
         let slide_id = editor.selection.slide.clone();
         crate::transcription::open_transcribe_dialog(editor, &slide_id, &object, &media_src);
+    }
+    if sync_to_narration_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_sync_to_narration(Some(&object));
+    }
+    if captions_from_transcript_requested && let Some(object) = editor.selection.object.clone() {
+        let slide_id = editor.selection.slide.clone();
+        editor.open_captions_editor_from_transcript(&slide_id, &object);
     }
     if generate_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_dialog(&editor.selection.slide.clone(), &object);

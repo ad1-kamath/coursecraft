@@ -1126,6 +1126,8 @@ pub fn show_transcript_row(
     media_present: bool,
     open_requested: &mut bool,
     cancel_requested: &mut bool,
+    sync_requested: &mut bool,
+    captions_requested: &mut bool,
 ) {
     inspector_row(ui, "Transcript", |ui| {
         if let Some((done, total)) = active {
@@ -1174,6 +1176,14 @@ pub fn show_transcript_row(
                 response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
             } else if !media_present {
                 response.on_disabled_hover_text(tl!("Media file not found in the media library"));
+            }
+            if word_count.is_some() {
+                if ui.button(tl!("Sync…")).clicked() {
+                    *sync_requested = true;
+                }
+                if ui.button(tl!("Captions…")).clicked() {
+                    *captions_requested = true;
+                }
             }
         });
     });

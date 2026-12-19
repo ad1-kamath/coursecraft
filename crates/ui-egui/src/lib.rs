@@ -167,6 +167,7 @@ pub mod spell_check;
 pub mod state_text_route;
 pub mod states;
 pub mod status;
+pub mod sync_narration;
 pub mod text_format;
 pub mod text_styles_ui;
 pub mod text_units;
@@ -390,6 +391,8 @@ mod m89_t2_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
 
+#[cfg(test)]
+mod m101_t9_sync_and_captions_tests;
 #[cfg(test)]
 mod m42_anim_panels_tests;
 #[cfg(test)]
@@ -5844,6 +5847,9 @@ impl Editor {
 
         // Closed Captions editor modal window
         captions_editor::show_captions_editor_window(self, ui.ctx());
+
+        // Sync to narration modal window
+        sync_narration::show_sync_narration_window(self, ui.ctx());
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);
