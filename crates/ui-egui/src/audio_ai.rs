@@ -281,7 +281,12 @@ impl Editor {
             "name": "Narration",
         });
         // A slide shorter than the narration grows to fit it.
-        let fit = self.media_fit_step(slide_id, coursecraft_playback::MediaKind::Audio, &name);
+        let fit = self.media_fit_step(
+            slide_id,
+            None,
+            coursecraft_playback::MediaKind::Audio,
+            &name,
+        );
         let mut steps = vec![("object.add".to_owned(), add)];
         if let Some((step, _)) = &fit {
             steps.push(step.clone());

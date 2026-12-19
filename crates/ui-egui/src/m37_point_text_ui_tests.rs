@@ -116,7 +116,7 @@ fn pt_08_canvas_click_places_point_text_and_drag_places_area_text() {
         .as_ref()
         .expect("clicking TextBox must enter inline edit")
         .clone();
-    assert_eq!(edit.buffer, "Text");
+    assert_eq!(edit.buffer, "");
 
     let initial_obj = h
         .editor
@@ -133,7 +133,7 @@ fn pt_08_canvas_click_places_point_text_and_drag_places_area_text() {
             point_text,
             ..
         } => {
-            assert_eq!(text, "Text");
+            assert_eq!(text, "");
             assert!(*point_text, "click placement must set point_text = true");
             assert!(!style.wrap, "click placement must set style.wrap = false");
         }
@@ -445,7 +445,9 @@ fn pt_10_inspector_wrap_and_width_handle_convert_point_text() {
         .expect("inline edit")
         .object
         .clone();
-    // Dismiss inline edit so the point-text object is cleanly selected.
+    // Type first (a blank new text box clicked away is discarded), then
+    // dismiss inline edit so the point-text object is cleanly selected.
+    h.type_text("Label");
     h.press(Key::Escape, Modifiers::NONE);
     h.editor.ui.inspector_tab = InspectorTab::Format;
     h.idle_frame();

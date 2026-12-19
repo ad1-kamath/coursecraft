@@ -313,8 +313,12 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .expect("Duration field");
     harness.set_field(dur_pos, "4");
 
-    // Text object `title`
+    // Text object `title`. A new text box starts empty, so type its text
+    // before styling it in the inspector below.
     insert_object(harness, "Text box");
+    harness.type_text("Workplace Safety Basics");
+    harness.press(Key::Enter, Modifiers::COMMAND);
+    harness.idle_frame();
     set_object_name(harness, "title");
     set_object_frame(harness, 80.0, 120.0, 1120.0, 80.0);
     let panel_mid = harness.right_panel_rect().center();

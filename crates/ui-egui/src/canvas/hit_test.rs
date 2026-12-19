@@ -960,7 +960,7 @@ pub(crate) fn settle_fresh_placeholder(editor: &mut Editor) {
         .slide(&slide_id)
         .and_then(|slide| slide.object(&object_id))
         .is_some_and(|(object, _)| {
-            matches!(&object.kind, ObjectKind::Text { text, runs, .. } if text.is_empty() && runs.iter().all(|r| r.text.is_empty()))
+            matches!(&object.kind, ObjectKind::Text { text, runs, .. } if text.trim().is_empty() && runs.iter().all(|r| r.text.trim().is_empty()))
         });
     if still_empty && editor.session.undo_len() == undo_len && editor.session.undo_discard().is_ok()
     {

@@ -77,7 +77,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Text panel › Text Box converts to area text) | ✅ | — |
+| Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Text panel › Text Box converts to area text); a newly placed text box starts empty, and one clicked away (or escaped) while blank or only whitespace is discarded with no undo step, like a click-filled placeholder | ✅ | — |
 | Font family and size, grow/shrink | `text.style_range`; Home › Font through `text_format.rs`; sizes shown in points (default) or px per Preferences › Interface › Text size unit | ✅ | — |
 | Bold, italic, underline, strikethrough | `text.style_range` | ✅ | — |
 | Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font index resolves unusual stored weights from standard face names. The font picker in the ribbon, Format inspector and Text panel exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | M100 |
@@ -147,7 +147,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Audio from file | `object.add` | ✅ | — |
+| Audio from file | `object.add`; placing a sound or video longer than the slide layer it goes on automatically lengthens that layer (not the base slide) in the same undo step | ✅ | — |
 | Record microphone | `record_narration.rs` | ✅ | — |
 | Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only). Kokoro narration automatically attaches its exact predicted word timings as `<src>.transcript.json` when added to a slide — no transcription step — so the Timeline word strip, word right-click actions, Sync to narration and Captions from transcript work immediately (M101 t10) |
 | Background audio | `course.set_background_audio` | ✅ | — |
