@@ -613,6 +613,11 @@ fn restore_failed_inline_edit(
 }
 
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
+    commit_inline_edit_inner(editor);
+    super::hit_test::settle_fresh_placeholder(editor);
+}
+
+fn commit_inline_edit_inner(editor: &mut Editor) {
     let Some(edit) = editor.ui.inline_edit.take() else {
         return;
     };
@@ -675,6 +680,18 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
             autofit,
             ..
         } => {
+            // A just-placed text box left blank (or only whitespace) is
+            // discarded by `settle_fresh_placeholder` with no undo step, so
+            // saving the whitespace would only leave a stray undo step.
+            if edit.buffer.trim().is_empty()
+                && editor
+                    .ui
+                    .fresh_placeholder
+                    .as_ref()
+                    .is_some_and(|(s, o, _)| s == &edit.slide && o == &edit.object)
+            {
+                return;
+            }
             let mut params = serde_json::json!({
                 "slide": edit.slide,
                 "object": edit.object,

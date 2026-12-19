@@ -122,6 +122,24 @@ fn one(editor: &Editor) -> Option<(&Slide, &Object)> {
     }
 }
 
+/// Every selected object, when there is at least one and every one is a picture.
+fn selected_images(editor: &Editor) -> Option<(&Slide, Vec<&Object>)> {
+    let slide = editor.session.course.slide(&editor.selection.slide)?;
+    let ids = editor.selection.ids();
+    if ids.is_empty() {
+        return None;
+    }
+    let mut images = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let (object, _) = slide.object(id)?;
+        if !matches!(object.kind, ObjectKind::Image { .. }) {
+            return None;
+        }
+        images.push(object);
+    }
+    Some((slide, images))
+}
+
 const ONE: &str = "Select one object";
 
 /// The media file a picture, video or audio object shows.
@@ -167,9 +185,11 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             matches!(kind, Some(ObjectKind::Shape { .. })),
             "Select one shape",
         ),
-        ContextOp::Crop
-        | ContextOp::ResetPicture
-        | ContextOp::PictureBrightness
+        ContextOp::Crop | ContextOp::ResetPicture => need(
+            matches!(kind, Some(ObjectKind::Image { .. })),
+            "Select one picture",
+        ),
+        ContextOp::PictureBrightness
         | ContextOp::PictureContrast
         | ContextOp::PictureRecolor
         | ContextOp::PictureStyles
@@ -177,8 +197,8 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
         | ContextOp::PictureZoom => need(
-            matches!(kind, Some(ObjectKind::Image { .. })),
-            "Select one picture",
+            selected_images(editor).is_some(),
+            "Select one or more pictures",
         ),
         ContextOp::ButtonIconPick => need(
             matches!(kind, Some(ObjectKind::Button { .. })),
@@ -404,8 +424,10 @@ pub fn selected(editor: &Editor, op: ContextOp) -> bool {
                         if background.as_ref().map(|b| b.shape) == want)
                 })
         }
-        ContextOp::PictureZoom => one(editor)
-            .is_some_and(|(_, o)| matches!(o.kind, ObjectKind::Image { zoomable: true, .. })),
+        ContextOp::PictureZoom => selected_images(editor).is_some_and(|(_, imgs)| {
+            imgs.iter()
+                .all(|o| matches!(o.kind, ObjectKind::Image { zoomable: true, .. }))
+        }),
         ContextOp::QuestionView(form) => editor.ui.question_form_view == form,
         ContextOp::QuestionShuffle => editor
             .session
@@ -1179,9 +1201,17 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         }
         ContextOp::ResetPicture => reset_picture(editor),
         ContextOp::PictureZoom => {
-            if let Some((slide, o)) = one(editor) {
-                let on = matches!(o.kind, ObjectKind::Image { zoomable: true, .. });
-                let params = json!({ "slide": slide.id, "object": o.id, "zoomable": !on });
+            if let Some((slide, imgs)) = selected_images(editor) {
+                let all_on = imgs
+                    .iter()
+                    .all(|o| matches!(o.kind, ObjectKind::Image { zoomable: true, .. }));
+                let ids: Vec<String> = imgs.iter().map(|o| o.id.clone()).collect();
+                let slide_id = slide.id.clone();
+                let params = if ids.len() == 1 {
+                    json!({ "slide": slide_id, "object": ids[0], "zoomable": !all_on })
+                } else {
+                    json!({ "slide": slide_id, "objects": ids, "zoomable": !all_on })
+                };
                 editor.run("image.set_style", params);
             }
         }

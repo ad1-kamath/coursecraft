@@ -11,7 +11,7 @@
 //!   reflection, soft edge), the same things a PowerPoint picture style saves. A pick sets
 //!   all of them and removes the frame.
 //!
-//! Every pick is one `image.set_style`, so one undo step. The menu ends with the frame's
+//! Every pick is one undo step. The menu ends with the frame's
 //! colour, accent colour and thickness, and Remove Style.
 
 use coursecraft_course::{
@@ -356,11 +356,23 @@ pub(crate) fn frame_picker_row(
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
 }
 
-/// The frame as the patch's `frame` value, with one part changed.
-fn frame_patch(t: &Target, change: impl FnOnce(&mut PictureFrame)) -> Option<Json> {
-    let mut frame = t.frame.clone()?;
-    change(&mut frame);
-    Some(json!({ "frame": serde_json::to_value(frame.sanitised()).ok()? }))
+fn set_frame_property(editor: &mut Editor, t: &Target, change: impl Fn(&mut PictureFrame)) {
+    let Some(primary) = &t.frame else {
+        return;
+    };
+    crate::picture_style::set_property(editor, t, |kind| {
+        let mut frame = match kind {
+            coursecraft_course::ObjectKind::Image { frame: Some(f), .. } => f.clone(),
+            _ => PictureFrame {
+                kind: primary.kind,
+                color: None,
+                accent: None,
+                thickness: 1.0,
+            },
+        };
+        change(&mut frame);
+        json!({ "frame": frame.sanitised() })
+    });
 }
 
 fn colour_menu(editor: &mut Editor, ui: &mut Ui, t: &Target, accent: bool) {
@@ -383,15 +395,14 @@ fn colour_menu(editor: &mut Editor, ui: &mut Ui, t: &Target, accent: bool) {
             },
         )
         .clicked()
-        && let Some(patch) = frame_patch(t, |f| {
+    {
+        set_frame_property(editor, t, |f| {
             if accent {
                 f.accent = None;
             } else {
                 f.color = None;
             }
-        })
-    {
-        set_style(editor, t, patch);
+        });
         ui.close();
     }
     ui.horizontal_wrapped(|ui| {
@@ -410,17 +421,15 @@ fn colour_menu(editor: &mut Editor, ui: &mut Ui, t: &Target, accent: bool) {
         ]);
         for (name, hex) in colours {
             let selected = current.as_deref() == Some(hex.to_uppercase().as_str());
-            if color_swatch(ui, &hex, &name, selected).clicked()
-                && let Some(patch) = frame_patch(t, |f| {
+            if color_swatch(ui, &hex, &name, selected).clicked() {
+                set_frame_property(editor, t, |f| {
                     let value = Some(coursecraft_course::Color(hex.clone()));
                     if accent {
                         f.accent = value;
                     } else {
                         f.color = value;
                     }
-                })
-            {
-                set_style(editor, t, patch);
+                });
                 ui.close();
             }
         }
@@ -490,9 +499,8 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
                 if ui
                     .radio(on, format!("{} %", (value * 100.0).round()))
                     .clicked()
-                    && let Some(patch) = frame_patch(&t, |f| f.thickness = value)
                 {
-                    set_style(editor, &t, patch);
+                    set_frame_property(editor, &t, |f| f.thickness = value);
                     ui.close();
                 }
             }
@@ -500,15 +508,8 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
         .response
         .on_disabled_hover_text(why);
     });
-    let styled = framed
-        || t.shape.is_some()
-        || t.outline.is_some()
-        || t.shadow.is_some()
-        || t.glow.is_some()
-        || t.reflection.is_some()
-        || t.soft_edge.is_some();
     if ui
-        .add_enabled(styled, egui::Button::new(tl!("Remove style")))
+        .add_enabled(t.any_style, egui::Button::new(tl!("Remove style")))
         .on_disabled_hover_text(tl!("The picture has no style"))
         .clicked()
     {

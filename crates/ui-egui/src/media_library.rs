@@ -703,18 +703,14 @@ fn insert_on_slide(editor: &mut Editor, src: &str) {
     if let Some(layer) = &editor.selection.layer {
         params["layer"] = serde_json::json!(layer);
     }
-    let fit_media_kind = if editor.selection.layer.is_none() {
-        match kind {
-            MediaKindFilter::Audio => Some(coursecraft_playback::MediaKind::Audio),
-            MediaKindFilter::Video => Some(coursecraft_playback::MediaKind::Video),
-            _ => None,
-        }
-    } else {
-        None
+    let fit_media_kind = match kind {
+        MediaKindFilter::Audio => Some(coursecraft_playback::MediaKind::Audio),
+        MediaKindFilter::Video => Some(coursecraft_playback::MediaKind::Video),
+        _ => None,
     };
     let fitted = fit_media_kind.and_then(|mk| {
         editor
-            .media_fit_step(&slide_id, mk, src)
+            .media_fit_step(&slide_id, editor.selection.layer.as_deref(), mk, src)
             .map(|(step, ms)| (mk, step, ms))
     });
     let result = if let Some((_, fit_step, _)) = &fitted {
@@ -733,7 +729,7 @@ fn insert_on_slide(editor: &mut Editor, src: &str) {
     }
     if result.is_some() {
         if let Some((mk, _, duration_ms)) = fitted {
-            editor.note_slide_fitted(mk, duration_ms);
+            editor.note_timeline_fitted(editor.selection.layer.is_some(), mk, duration_ms);
         } else {
             editor.set_status(format!("Inserted “{src}”."));
         }

@@ -1535,7 +1535,7 @@ fn dragging_a_text_tool_still_enters_inline_edit() {
         .inline_edit
         .as_ref()
         .expect("inline edit after dragging a text box");
-    assert_eq!(edit.buffer, "Text");
+    assert_eq!(edit.buffer, "");
     let slide = harness
         .editor
         .session
@@ -10008,7 +10008,7 @@ fn placing_a_text_box_enters_inline_edit_and_selects_the_placeholder() {
         .inline_edit
         .as_ref()
         .expect("inline edit after placing text");
-    assert_eq!(edit.buffer, "Text");
+    assert_eq!(edit.buffer, "");
     harness.type_text("Typed");
     harness.press(Key::Enter, Modifiers::COMMAND);
     harness.idle_frame();

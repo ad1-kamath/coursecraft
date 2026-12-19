@@ -51,7 +51,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
-zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click a scene title to rename it ✅, double-click a slide's title to rename it inline in the map ✅ (the same inline rename starts with `F2` while a slide is selected), double-click a slide's thumbnail opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses **Slide Properties** in the right panel (`InspectorTab::Slide`):
 
 | Field | Values | Action | Status |
@@ -77,10 +77,10 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Bars show the object's kind icon and text preview | ✅ |
 | Horizontal scrollbar under the track | ✅ |
 | Expand ▸ for paragraph build steps | ✅ (collapsed objects show start ticks; expanded rows have draggable, keyboard-adjustable starts and a cue alignment menu) |
-| Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
+| Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` works during playback even when the Timeline is not focused, provided no text field or modal has focus, and also with the timeline focused while paused. Ruler cues display sequential numbers (1, 2, 3, …), and snapping to a cue or transcript word draws a vertical snap guide across the tracks. Cue edits preserve playback.) |
 | Timed word strip under transcribed audio/video clips | ✅ (`timeline_transcript.rs`: a **Transcript** row directly below each clip with a transcript sidecar; three zoom levels — single words at ≥80 px/s, whole sentences at 25–80 px/s, and the first 2–3 words of each sentence below 25 px/s; clicking a word seeks the playhead there without changing the selection; dragging an object start/end, a bullet start, or a slide/layer or video cue within snap distance lands exactly on a word start, and holding Shift disables word snapping; right-clicking a word — or `Shift+F10` on a focused word — opens the word menu below without changing the selection or the focused bullet) |
 | Header: Play/Pause and duration | ✅ |
-| Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
+| Stop button, zoom control | 🟡 (Stop button built in `timeline.rs`; zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
 
 Notes tab: per-slide text, background follows the player colours, optional learner-facing tab
@@ -184,7 +184,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `slides::show_new_slide_popup`, `interaction_gallery.rs` | ✅ unified dialog with category filters (All, Layouts, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
 | Insert Question | New Slide ▾ / Question ▾ | `insert_slide_dialog.rs`, `toolbar::insert_question` | ✅ opens the same unified dialog focused on Graded or Survey questions, with question tiles and use-count badges |
 | Player Properties | Home › Player | `player_properties.rs` | ✅ 7-tab strip (Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other) and live preview of the player chrome |
-| Publish | Home › Publish | `publish.rs` | ✅ left list: Share for Review 🚫 (hidden), Web, Video (MP4), Word (.docx), PDF, LMS (SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI 1.3); Tracking controls (`tracking_ui.rs`); SCORM 1.2 Report status as, six choices with a hint for the two Automatic ones; Logic Guard warnings and **Test course** (Course Autopilot) pre-flight check; progress while publishing (step: Preparing, Re-encoding media, Writing package; bar with percentage; file N of M and the current file) with **Cancel** (stops the job, writes nothing, shows a neutral "Publish cancelled" note), desktop and web alike; Properties section with clickable Player and Quality links and inline Publish scope selector |
+| Publish | Home › Publish | `publish.rs` | ✅ left list: Share for Review 🚫 (hidden), Web, Video (MP4), Word (.docx), PDF, LMS (SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI 1.3); editable course **Title** field (commits on blur, Enter, and before Publish/Export as one `course.update` undo step; an empty title is rejected inline and blocks publishing); Tracking controls (`tracking_ui.rs`); SCORM 1.2 Report status as, six choices with a hint for the two Automatic ones; Logic Guard warnings and **Test course** (Course Autopilot) pre-flight check; progress while publishing (step: Preparing, Re-encoding media, Writing package; bar with percentage; file N of M and the current file) with **Cancel** (stops the job, writes nothing, shows a neutral "Publish cancelled" note), desktop and web alike; Properties section with clickable Player and Quality links and inline Publish scope selector |
 | Font, Paragraph | ↘ launchers | Text settings panel (`panels.rs`) | 🟡 caps, highlight, underline styles, tab stops, columns to come ([panels.md](panels.md)) |
 | Size and Position | ↘ launcher, context menu | the Size and Position panel | 🟡 built and opened from Animations; the context menu entry is still to do |
 | Find and Replace | Home › Find / Replace | `find.rs` | ✅ |

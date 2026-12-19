@@ -284,6 +284,9 @@ pub(super) fn handle_drag(
             if let Some(snap) =
                 nearest_cue_ms(x, ctx.track_x, ctx.track_width, ctx.duration_ms, &snaps)
             {
+                if down {
+                    editor.ui.timeline.active_snap_ms = Some(snap);
+                }
                 target = i64::from(snap);
             }
         }

@@ -337,6 +337,16 @@ mod m101_t7_timeline_word_strip_tests;
 #[cfg(test)]
 mod m101_t8_word_context_menu_tests;
 #[cfg(test)]
+mod m102_s1_picture_multiselect_tests;
+#[cfg(test)]
+mod m102_s2_map_and_preview_tests;
+#[cfg(test)]
+mod m102_s3_layer_media_and_empty_textbox_tests;
+#[cfg(test)]
+mod m102_s4_timeline_cues_and_snap_guide_tests;
+#[cfg(test)]
+mod m102_s5_crop_readout_and_publish_title_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
@@ -3283,13 +3293,16 @@ impl Editor {
         Some(src)
     }
 
-    /// The `slide.update` step that lengthens base slide `slide_id` to fit
-    /// media `src` starting at 0, when the media is longer than the slide,
-    /// with the new duration. `None` when it already fits or the length
-    /// cannot be read (the web editor, an unreadable file).
+    /// The step that lengthens the timeline media `src` is placed on — the
+    /// base slide (`slide.update`) or, when `layer_id` names one, that layer
+    /// (`layer.update`) — to fit the media starting at 0, when the media is
+    /// longer than that timeline, with the new duration. `None` when it
+    /// already fits or the length cannot be read (the web editor, an
+    /// unreadable file).
     pub(crate) fn media_fit_step(
         &self,
         slide_id: &str,
+        layer_id: Option<&str>,
         kind: MediaKind,
         src: &str,
     ) -> Option<((String, Json), u32)> {
@@ -3319,6 +3332,19 @@ impl Editor {
             .saturating_mul(100)
             .min(24 * 60 * 60 * 1000);
         let needed = u32::try_from(needed).ok()?;
+        if let Some(lid) = layer_id {
+            let layer = slide.layers.iter().find(|l| l.id == lid)?;
+            if needed <= layer.duration_ms {
+                return None;
+            }
+            return Some((
+                (
+                    "layer.update".to_owned(),
+                    serde_json::json!({ "slide": slide_id, "layer": lid, "duration_ms": needed }),
+                ),
+                needed,
+            ));
+        }
         if needed <= slide.duration_ms {
             return None;
         }
@@ -3333,18 +3359,27 @@ impl Editor {
 
     /// Status line after a slide was lengthened to fit media.
     pub(crate) fn note_slide_fitted(&mut self, kind: MediaKind, duration_ms: u32) {
-        let what = match kind {
-            MediaKind::Audio => "sound",
-            MediaKind::Video => "video",
-        };
+        self.note_timeline_fitted(false, kind, duration_ms);
+    }
+
+    /// Status line after the base slide (`on_layer` false) or a slide layer
+    /// (`on_layer` true) was lengthened to fit media.
+    pub(crate) fn note_timeline_fitted(
+        &mut self,
+        on_layer: bool,
+        kind: MediaKind,
+        duration_ms: u32,
+    ) {
         let secs = duration_ms / 1000;
         let tenths = (duration_ms % 1000) / 100;
-        self.set_status(format!(
-            "Slide lengthened to {}:{:02}.{} to fit the {what}",
-            secs / 60,
-            secs % 60,
-            tenths
-        ));
+        let time = format!("{}:{:02}.{}", secs / 60, secs % 60, tenths);
+        let template = match (on_layer, kind) {
+            (true, MediaKind::Audio) => tl!("Layer lengthened to {time} to fit the sound"),
+            (true, MediaKind::Video) => tl!("Layer lengthened to {time} to fit the video"),
+            (false, MediaKind::Audio) => tl!("Slide lengthened to {time} to fit the sound"),
+            (false, MediaKind::Video) => tl!("Slide lengthened to {time} to fit the video"),
+        };
+        self.set_status(craft_i18n::fmt(template, &[("time", time.as_str())]));
     }
 
     /// Size-check, sanitise and store a media file, returning its `media/` name.
@@ -4295,6 +4330,22 @@ impl Editor {
     pub fn open_preview_selected(&mut self) {
         let ids = self.selection.slide_ids();
         self.open_preview_subset(&ids);
+    }
+
+    /// Open the in-editor preview restricted to the scene containing `slide_id`.
+    /// Returns the first slide ID of that scene, or `None` if not a scene slide.
+    pub fn open_preview_scene(&mut self, slide_id: &str) -> Option<String> {
+        let scene_slides: Vec<String> = self
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
+            .map(|scene| scene.slides.iter().map(|slide| slide.id.clone()).collect())
+            .unwrap_or_default();
+        let first = scene_slides.first().cloned()?;
+        self.open_preview_subset(&scene_slides);
+        Some(first)
     }
 
     /// Show a neutral status message in the status bar.

@@ -1259,8 +1259,16 @@ impl Editor {
                     self.delete_selection();
                 }
             }
-            if self.timeline_visible()
-                && self.ui.timeline.focused
+            if !keys_blocked
+                && self.preview.is_none()
+                && self.ui.inline_edit.is_none()
+                && self.timeline_visible()
+                && self.ui.timeline.timing_dialog.is_none()
+                && self.ui.timeline.pending_clear_cues.is_none()
+                && self.ui.timeline.pending_delete_cue.is_none()
+                && self.ui.timeline.cue_rename.is_none()
+                && self.ui.timeline.slide_cue_rename.is_none()
+                && (self.ui.timeline.focused || self.timeline_playback.is_playing())
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C))
             {
                 let mut params = serde_json::json!({

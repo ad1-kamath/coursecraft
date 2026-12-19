@@ -1067,7 +1067,12 @@ pub(crate) fn insert_webcam_take(editor: &mut Editor) -> bool {
         "name": obj_name,
     });
 
-    let fit = editor.media_fit_step(&slide_id, MediaKind::Video, &name);
+    let fit = editor.media_fit_step(
+        &slide_id,
+        editor.selection.layer.as_deref(),
+        MediaKind::Video,
+        &name,
+    );
     let mut steps = vec![("object.add".to_owned(), add)];
     if let Some((step, _)) = &fit {
         steps.push(step.clone());
