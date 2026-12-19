@@ -383,6 +383,44 @@ pub(super) fn draw_crop_overlay(editor: &Editor, painter: &Painter, t: &SlideTra
             StrokeKind::Middle,
         );
     }
+
+    if editor.ui.crop_drag.is_some() {
+        let kept_bounds = Rect::from_points(&kept_quad);
+        draw_dimension_pill(
+            painter,
+            ui,
+            kept_bounds,
+            session.edit.frame.width(),
+            session.edit.frame.height(),
+        );
+    }
+}
+
+/// Paint a small `W × H` dimension pill inside the bottom-right of `anchor_rect`,
+/// clamped inside the painter's clip rect when it is large enough.
+fn draw_dimension_pill(painter: &Painter, ui: &Ui, anchor_rect: Rect, width: f32, height: f32) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let label = format!("{:.0} × {:.0}", width.max(0.0), height.max(0.0));
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let galley = painter.layout_no_wrap(label, font, p.text);
+    let size = galley.size() + vec2(8.0, 4.0);
+    let mut min = anchor_rect.max - size - vec2(4.0, 4.0);
+    let clip = painter.clip_rect().shrink(4.0);
+    if clip.width() >= size.x && clip.height() >= size.y {
+        min.x = min.x.clamp(clip.min.x, clip.max.x - size.x);
+        min.y = min.y.clamp(clip.min.y, clip.max.y - size.y);
+    }
+    let bg = Rect::from_min_size(min, size);
+    if bg.min.x.is_finite() && bg.min.y.is_finite() {
+        painter.rect_filled(bg, CornerRadius::same(3), p.raised);
+        painter.rect_stroke(
+            bg,
+            CornerRadius::same(3),
+            Stroke::new(1.0, p.border),
+            StrokeKind::Inside,
+        );
+        painter.galley(bg.min + vec2(4.0, 2.0), galley, p.text);
+    }
 }
 
 /// Paint `uv` of a texture onto a (possibly turned or mirrored) screen quad,
@@ -482,19 +520,13 @@ pub(super) fn draw_placement_preview(
         );
     }
 
-    let label = format!(
-        "{:.0} × {:.0}",
-        drag.frame.width().max(0.0),
-        drag.frame.height().max(0.0)
+    draw_dimension_pill(
+        painter,
+        ui,
+        screen_rect,
+        drag.frame.width(),
+        drag.frame.height(),
     );
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let galley = painter.layout_no_wrap(label, font, p.accent_text);
-    let size = galley.size() + vec2(8.0, 4.0);
-    let bg = Rect::from_min_size(screen_rect.max - size - vec2(4.0, 4.0), size);
-    if bg.min.x.is_finite() && bg.min.y.is_finite() {
-        painter.rect_filled(bg, CornerRadius::same(3), p.raised);
-        painter.galley(bg.min + vec2(4.0, 2.0), galley, p.accent_text);
-    }
 }
 
 pub(super) fn draw_draw_preview(editor: &Editor, painter: &Painter, t: &SlideTransform, ui: &Ui) {

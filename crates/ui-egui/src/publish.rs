@@ -380,6 +380,12 @@ pub struct PublishState {
     pub lrs_activity_id_base: String,
     /// Whether the external LRS secret is shown in plain text.
     pub lrs_show_secret: bool,
+    /// Buffered course title while editing in the Publish dialog.
+    pub title_buf: String,
+    /// Course revision the title buffer was last synced from.
+    pub title_synced_rev: Option<u64>,
+    /// Inline error shown under the title field, e.g. for an empty title.
+    pub title_error: Option<String>,
     /// Course revision the LRS text buffers were last synced from.
     pub lrs_synced_rev: Option<u64>,
     /// External LRS settings value the text buffers were last synced from.
@@ -416,6 +422,8 @@ impl Editor {
             self.ui.publish.lrs_synced_rev = None;
             self.ui.publish.lrs_synced_value = None;
             self.ui.publish.lrs_show_secret = false;
+            self.ui.publish.title_synced_rev = None;
+            self.ui.publish.title_error = None;
         }
         self.refresh_validation();
     }
@@ -612,12 +620,51 @@ pub fn show_publish_dialog(
                                 true,
                             );
                             ui.set_max_width(right_width.min(540.0));
-                            ui.label(
-                                small(editor.session.course.title.clone())
-                                    .size(SIZE_BODY)
-                                    .color(p.text_secondary),
-                            );
-                            ui.add_space(4.0);
+                            sync_title_buffer(editor);
+                            let mut title_escape = false;
+                            let mut title_focus_id = None;
+                            let mut title_commit = false;
+                            ui.horizontal(|ui| {
+                                ui.label(small(tl!("Title")).color(p.text_secondary));
+                                let resp = ui
+                                    .add_enabled_ui(!busy, |ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(
+                                                &mut editor.ui.publish.title_buf,
+                                            )
+                                            .id(egui::Id::unique(("publish_course_title", 0)))
+                                            .desired_width(f32::INFINITY),
+                                        )
+                                    })
+                                    .inner
+                                    .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+                                title_focus_id = Some(resp.id);
+                                if resp.has_focus()
+                                    && ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                {
+                                    ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                                    });
+                                    title_escape = true;
+                                } else if resp.lost_focus()
+                                    || (resp.has_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                {
+                                    title_commit = true;
+                                }
+                            });
+                            if title_escape {
+                                editor.ui.publish.title_buf = editor.session.course.title.clone();
+                                editor.ui.publish.title_error = None;
+                                if let Some(id) = title_focus_id {
+                                    ui.ctx().memory_mut(|m| m.surrender_focus(id));
+                                }
+                            } else if title_commit {
+                                commit_publish_title_if_changed(editor);
+                            }
+                            if let Some(ref err) = editor.ui.publish.title_error {
+                                ui.label(small(err.clone()).color(p.danger));
+                            }
                             show_properties_card(editor, ui, busy);
                             ui.add_space(4.0);
 
@@ -1194,7 +1241,9 @@ fn show_idle_footer(
                     };
                     ui.add_enabled(false, egui::Button::new("Publish"))
                         .on_disabled_hover_text(reason);
-                } else if publish_button(ui, "Publish").clicked() {
+                } else if publish_button(ui, "Publish").clicked()
+                    && commit_publish_title_if_changed(editor)
+                {
                     let enabled = editor
                         .session
                         .course
@@ -1237,6 +1286,7 @@ fn show_idle_footer(
                     tl!("Available in the desktop app"),
                 )
                 .clicked()
+                    && commit_publish_title_if_changed(editor)
                 {
                     requests.push(EditorRequest::ExportMp4 {
                         width: editor.ui.export_width,
@@ -1259,6 +1309,7 @@ fn show_idle_footer(
                     tl!("Available in the desktop app"),
                 )
                 .clicked()
+                    && commit_publish_title_if_changed(editor)
                 {
                     requests.push(EditorRequest::ExportReview {
                         format,
@@ -1453,6 +1504,34 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
         ui.add_space(SPACE_SM);
     }
     ui.add_space(SPACE_SM);
+}
+
+fn sync_title_buffer(editor: &mut Editor) {
+    if editor.ui.publish.title_synced_rev != Some(editor.session.revision) {
+        editor.ui.publish.title_buf = editor.session.course.title.clone();
+        editor.ui.publish.title_synced_rev = Some(editor.session.revision);
+        editor.ui.publish.title_error = None;
+    }
+}
+
+fn commit_publish_title_if_changed(editor: &mut Editor) -> bool {
+    let trimmed = editor.ui.publish.title_buf.trim().to_owned();
+    if trimmed.is_empty() {
+        editor.ui.publish.title_error = Some(tl!("Course title cannot be empty.").to_owned());
+        return false;
+    }
+    editor.ui.publish.title_error = None;
+    if trimmed != editor.session.course.title {
+        if editor
+            .run("course.update", serde_json::json!({ "title": trimmed }))
+            .is_none()
+        {
+            return false;
+        }
+        editor.ui.publish.title_buf = editor.session.course.title.clone();
+        editor.ui.publish.title_synced_rev = Some(editor.session.revision);
+    }
+    true
 }
 
 fn sync_lrs_buffers(editor: &mut Editor) {
