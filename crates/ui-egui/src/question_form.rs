@@ -57,8 +57,14 @@ pub struct QuestionFormState {
     pub media_alt_rects: Vec<egui::Rect>,
     /// The Media buttons of the feedback rows, rebuilt each frame (test hook).
     pub feedback_media_menu_rects: Vec<egui::Rect>,
+    /// The alt text fields of the feedback layers' pictures, rebuilt each frame (test hook).
+    pub feedback_media_alt_rects: Vec<egui::Rect>,
     /// The Remove buttons of the feedback media, rebuilt each frame (test hook).
     pub feedback_media_remove_rects: Vec<egui::Rect>,
+    /// Bounding rect of the choices grid, rebuilt each frame (test hook).
+    pub choices_grid_rect: Option<egui::Rect>,
+    /// Bounding rect of the feedback grid, rebuilt each frame (test hook).
+    pub feedback_grid_rect: Option<egui::Rect>,
 }
 
 /// Whether the form view replaces the canvas now: asked for, and the selected slide is a
@@ -379,6 +385,9 @@ fn letter(index: usize) -> String {
     }
 }
 
+/// Fixed width for compact attached-media cells inside the choices and feedback grids.
+const COMPACT_MEDIA_W: f32 = 140.0;
+
 /// Keep button and menu labels on one line even inside narrow grid columns.
 fn no_wrap_scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let prev = ui.style().wrap_mode;
@@ -386,6 +395,16 @@ fn no_wrap_scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let out = add(ui);
     ui.style_mut().wrap_mode = prev;
     out
+}
+
+/// A [`egui::ComboBox`] with a caller-chosen width (allowing narrow grid columns
+/// at 1280×720) and the tall popup height used by [`crate::widgets::styled_combo`].
+fn form_combo<'a>(ui: &Ui, id_salt: impl egui::AsIdSalt, width: f32) -> egui::ComboBox<'a> {
+    let popup_height =
+        (ui.ctx().content_rect().height() * 0.8).max(crate::widgets::COMBO_MIN_POPUP_HEIGHT);
+    egui::ComboBox::from_id_salt(id_salt)
+        .width(width)
+        .height(popup_height)
 }
 
 /// Approximate rendered width of a button with `text`, including padding.
@@ -397,6 +416,17 @@ fn button_width(ui: &Ui, text: &str) -> f32 {
         .size()
         .x;
     text_w + ui.spacing().button_padding.x * 2.0 + 4.0
+}
+
+/// Approximate rendered width of a grid header or row label.
+fn label_width(ui: &Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    text_w + 8.0
 }
 
 /// The form view in place of the canvas.
@@ -423,7 +453,10 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
     form.media_remove_rects.clear();
     form.media_alt_rects.clear();
     form.feedback_media_menu_rects.clear();
+    form.feedback_media_alt_rects.clear();
     form.feedback_media_remove_rects.clear();
+    form.choices_grid_rect = None;
+    form.feedback_grid_rect = None;
 
     let mut committed = false;
     let mut structural: Vec<(&'static str, Json)> = Vec::new();
@@ -629,10 +662,10 @@ fn choices_grid(
         + usize::from(by_choice)
         + usize::from(with_points)
         + usize::from(list_edit);
-    let layer_combo_w = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let layer_combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
     let letter_w = 22.0_f32;
     let correct_w = if marks {
-        button_width(ui, crate::tl!("Correct")).max(48.0)
+        label_width(ui, crate::tl!("Correct")).max(48.0)
     } else {
         0.0
     };
@@ -646,14 +679,26 @@ fn choices_grid(
     } else {
         add_pic_w.max(96.0)
     };
-    let layer_w = if by_choice { layer_combo_w } else { 0.0 };
-    let points_w = if with_points { 74.0_f32 } else { 0.0 };
-    let actions_w = if list_edit { 84.0_f32 } else { 0.0 };
+    let layer_w = if by_choice {
+        layer_combo_w.max(label_width(ui, crate::tl!("Feedback layer")))
+    } else {
+        0.0
+    };
+    let points_w = if with_points {
+        label_width(ui, crate::tl!("Points")).max(74.0)
+    } else {
+        0.0
+    };
+    let actions_w = if list_edit {
+        coursecraft_render::CONTROL_COMPACT * 3.0 + ui.spacing().item_spacing.x * 2.0 + 4.0
+    } else {
+        0.0
+    };
     let gaps_w = gap * col_count.saturating_sub(1) as f32;
     let other_w = letter_w + correct_w + picture_w + layer_w + points_w + actions_w + gaps_w + 16.0;
     let choice_text_w = (avail_w - other_w).max(180.0);
 
-    egui::Grid::new("question_form_choices")
+    let grid = egui::Grid::new("question_form_choices")
         .num_columns(col_count)
         .min_col_width(0.0)
         .spacing([gap, 6.0])
@@ -763,30 +808,26 @@ fn choices_grid(
                 }
                 picture_cell(editor, ui, slide, saved, idx, &cid, structural);
                 if by_choice && let Some(c) = editor.ui.question.choices.get_mut(idx) {
-                    crate::widgets::styled_combo(
-                        ui,
-                        ("question_form_choice_layer", &cid),
-                        layer_combo_w,
-                    )
-                    .truncate()
-                    .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
-                    .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(c.feedback_layer.is_none(), crate::tl!("(None)"))
-                            .clicked()
-                            && c.feedback_layer.is_some()
-                        {
-                            c.feedback_layer = None;
-                            *committed = true;
-                        }
-                        for l in &slide.layers {
-                            let on = c.feedback_layer.as_deref() == Some(&l.id);
-                            if ui.selectable_label(on, &l.name).clicked() && !on {
-                                c.feedback_layer = Some(l.id.clone());
+                    form_combo(ui, ("question_form_choice_layer", &cid), layer_combo_w)
+                        .truncate()
+                        .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(c.feedback_layer.is_none(), crate::tl!("(None)"))
+                                .clicked()
+                                && c.feedback_layer.is_some()
+                            {
+                                c.feedback_layer = None;
                                 *committed = true;
                             }
-                        }
-                    });
+                            for l in &slide.layers {
+                                let on = c.feedback_layer.as_deref() == Some(&l.id);
+                                if ui.selectable_label(on, &l.name).clicked() && !on {
+                                    c.feedback_layer = Some(l.id.clone());
+                                    *committed = true;
+                                }
+                            }
+                        });
                 }
                 let mut points_rect = None;
                 if with_points && let Some(c) = editor.ui.question.choices.get_mut(idx) {
@@ -849,6 +890,7 @@ fn choices_grid(
                 ui.end_row();
             }
         });
+    editor.ui.question_form.choices_grid_rect = Some(grid.response.rect);
 
     if list_edit
         && (marks || count < 11)
@@ -984,26 +1026,32 @@ fn feedback_grid(
     }
     let avail_w = ui.available_width();
     let gap = 10.0_f32;
-    let combo_w = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
     let add_btn_w = button_width(ui, &format!("{} ▾", crate::tl!("Add")));
     let any_media = rows.iter().any(|row| {
         row.layer
             .as_deref()
             .is_some_and(|id| !question_media::listed_media(slide, Some(id)).is_empty())
     });
-    let for_w = button_width(ui, crate::tl!("Feedback for"))
-        .max(button_width(ui, crate::tl!("Try again")))
+    let for_w = rows
+        .iter()
+        .map(|row| label_width(ui, &row.label))
+        .fold(label_width(ui, crate::tl!("Feedback for")), f32::max)
         .max(64.0);
+    let layer_w = combo_w.max(label_width(ui, crate::tl!("Layer")));
+    let goto_w = combo_w.max(label_width(ui, crate::tl!("Go to")));
     let media_w = if any_media {
         152.0_f32.max(add_btn_w)
     } else {
-        add_btn_w.max(48.0)
+        add_btn_w
+            .max(label_width(ui, crate::tl!("Media")))
+            .max(48.0)
     };
-    let points_w = 56.0_f32;
-    let other_w = for_w + combo_w + media_w + combo_w + points_w + gap * 5.0 + 16.0;
+    let points_w = button_width(ui, crate::tl!("Points")).max(64.0);
+    let other_w = for_w + layer_w + media_w + goto_w + points_w + gap * 5.0 + 16.0;
     let feedback_text_w = (avail_w - other_w).max(160.0);
 
-    egui::Grid::new("question_form_feedback")
+    let grid = egui::Grid::new("question_form_feedback")
         .num_columns(6)
         .min_col_width(0.0)
         .spacing([gap, 6.0])
@@ -1048,6 +1096,7 @@ fn feedback_grid(
                 ui.end_row();
             }
         });
+    editor.ui.question_form.feedback_grid_rect = Some(grid.response.rect);
 }
 
 fn layer_cell(
@@ -1070,7 +1119,7 @@ fn layer_cell(
         1 => &mut q.incorrect_layer,
         _ => &mut q.try_again_layer,
     };
-    crate::widgets::styled_combo(ui, ("question_form_layer", n), combo_w)
+    form_combo(ui, ("question_form_layer", n), combo_w)
         .truncate()
         .selected_text(question::layer_label(slide, current.as_deref()))
         .show_ui(ui, |ui| {
@@ -1170,7 +1219,7 @@ fn goto_cell(
         |(_, _, target)| target_label(editor, target),
     );
     let mut choice: Option<Option<SlideTarget>> = None;
-    crate::widgets::styled_combo(ui, ("question_form_goto", n), combo_w)
+    form_combo(ui, ("question_form_goto", n), combo_w)
         .truncate()
         .selected_text(shown)
         .show_ui(ui, |ui| {
@@ -1420,10 +1469,32 @@ fn media_list(
         };
         if feedback {
             ui.vertical(|ui| {
+                ui.set_width(COMPACT_MEDIA_W);
                 ui.horizontal(|ui| {
-                    ui.label(kind);
-                    ui.label(RichText::new(file_name(&item.src)).color(p.text_secondary))
-                        .on_hover_text(&item.src);
+                    let label_max_w = (COMPACT_MEDIA_W
+                        - coursecraft_render::CONTROL_COMPACT
+                        - ui.spacing().item_spacing.x)
+                        .max(40.0);
+                    let mut job = egui::text::LayoutJob::default();
+                    let body_font = egui::TextStyle::Body.resolve(ui.style());
+                    job.append(
+                        kind,
+                        0.0,
+                        egui::TextFormat::simple(body_font.clone(), p.text),
+                    );
+                    job.append(
+                        &format!(" {}", file_name(&item.src)),
+                        0.0,
+                        egui::TextFormat::simple(body_font, p.text_secondary),
+                    );
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(label_max_w, coursecraft_render::CONTROL_COMPACT),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(egui::Label::new(job).truncate())
+                                .on_hover_text(&item.src);
+                        },
+                    );
                     let remove = crate::widgets::icon_button_danger_reason(
                         ui,
                         Icon::Trash,
@@ -1452,11 +1523,11 @@ fn media_list(
                         .or_default();
                     let r = ui
                         .vertical(|ui| {
-                            ui.set_width(140.0);
+                            ui.set_width(COMPACT_MEDIA_W);
                             ui.add(
                                 TextEdit::singleline(buf)
                                     .hint_text(crate::tl!("Alt text"))
-                                    .desired_width(140.0)
+                                    .desired_width(COMPACT_MEDIA_W)
                                     .id_salt(match row_index {
                                         Some(n) => ("question_form_media_alt", n, item.id.clone()),
                                         None => {
@@ -1467,6 +1538,11 @@ fn media_list(
                         })
                         .inner;
                     let text = buf.clone();
+                    editor
+                        .ui
+                        .question_form
+                        .feedback_media_alt_rects
+                        .push(r.rect);
                     if question::singleline_done(ui, &r)
                         && item.alt.as_deref() != Some(text.as_str())
                         && let Some(kind) = kind_with_alt(slide, &item.id, &text)
@@ -1562,11 +1638,9 @@ fn feedback_media_cell(
         ui.label("—");
         return;
     };
-    no_wrap_scope(ui, |ui| {
-        ui.vertical(|ui| {
-            media_list(editor, ui, slide, Some(layer), Some(n), later);
-            insert_menus(editor, ui, slide, Some(layer), true);
-        });
+    ui.vertical(|ui| {
+        media_list(editor, ui, slide, Some(layer), Some(n), later);
+        insert_menus(editor, ui, slide, Some(layer), true);
     });
 }
 
@@ -1617,9 +1691,25 @@ fn picture_cell(
         return;
     };
     ui.vertical(|ui| {
+        ui.set_width(COMPACT_MEDIA_W);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(file_name(&picture.src)).color(p.text_secondary))
-                .on_hover_text(&picture.src);
+            let label_max_w = (COMPACT_MEDIA_W
+                - coursecraft_render::CONTROL_COMPACT
+                - ui.spacing().item_spacing.x)
+                .max(40.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_max_w, coursecraft_render::CONTROL_COMPACT),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(file_name(&picture.src)).color(p.text_secondary),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(&picture.src);
+                },
+            );
             let remove = crate::widgets::icon_button_danger_reason(
                 ui,
                 Icon::Trash,
@@ -1647,11 +1737,11 @@ fn picture_cell(
             .or_default();
         let r = ui
             .vertical(|ui| {
-                ui.set_width(140.0);
+                ui.set_width(COMPACT_MEDIA_W);
                 ui.add(
                     TextEdit::singleline(buf)
                         .hint_text(crate::tl!("Alt text"))
-                        .desired_width(140.0)
+                        .desired_width(COMPACT_MEDIA_W)
                         .id_salt(("question_form_choice_alt", cid)),
                 )
             })

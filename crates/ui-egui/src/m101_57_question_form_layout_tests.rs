@@ -22,62 +22,95 @@ fn form_harness(kind: &str, size: (f32, f32)) -> TestHarness {
     h
 }
 
-fn choice_width_and_right(kind: &str, size: (f32, f32)) -> (f32, f32, f32) {
+fn form_metrics(kind: &str, size: (f32, f32)) -> (f32, f32, f32, f32, f32) {
     let h = form_harness(kind, size);
-    let prompt = h
-        .editor
-        .ui
-        .question_form
-        .prompt_rect
-        .expect("prompt_rect drawn");
-    let rects = &h.editor.ui.question_form.choice_text_rects;
-    assert!(!rects.is_empty(), "choice text rects should be populated");
-    let min_w = rects
+    let form = &h.editor.ui.question_form;
+    let prompt = form.prompt_rect.expect("prompt_rect drawn");
+    let choice_rects = &form.choice_text_rects;
+    assert!(
+        !choice_rects.is_empty(),
+        "choice text rects should be populated"
+    );
+    let feedback_rects = &form.feedback_text_rects;
+    assert!(
+        !feedback_rects.is_empty(),
+        "feedback text rects should be populated"
+    );
+    let choice_min_w = choice_rects
         .iter()
         .map(|r| r.width())
         .fold(f32::INFINITY, f32::min);
-    let max_right = rects
+    let feedback_min_w = feedback_rects
         .iter()
-        .map(|r| r.max.x)
-        .fold(f32::NEG_INFINITY, f32::max);
-    (min_w, max_right, prompt.max.x)
+        .map(|r| r.width())
+        .fold(f32::INFINITY, f32::min);
+    let choices_right = form.choices_grid_rect.expect("choices_grid_rect").max.x;
+    let feedback_right = form.feedback_grid_rect.expect("feedback_grid_rect").max.x;
+    (
+        choice_min_w,
+        feedback_min_w,
+        choices_right,
+        feedback_right,
+        prompt.max.x,
+    )
 }
 
 #[test]
 fn m101_57_choice_fields_take_available_width_across_resolutions() {
-    let (w_1280, right_1280, edge_1280) =
-        choice_width_and_right("multiple_choice", (1280.0, 720.0));
-    let (w_1366, right_1366, edge_1366) =
-        choice_width_and_right("multiple_choice", (1366.0, 768.0));
-    let (w_1536, right_1536, edge_1536) =
-        choice_width_and_right("multiple_choice", (1536.0, 864.0));
+    let (cw_1280, fw_1280, cr_1280, fr_1280, edge_1280) =
+        form_metrics("multiple_choice", (1280.0, 720.0));
+    let (cw_1366, fw_1366, cr_1366, fr_1366, edge_1366) =
+        form_metrics("multiple_choice", (1366.0, 768.0));
+    let (cw_1536, fw_1536, cr_1536, fr_1536, edge_1536) =
+        form_metrics("multiple_choice", (1536.0, 864.0));
 
     assert!(
-        w_1280 >= 260.0,
-        "choice text width at 1280x720 should be >= 260.0, got {w_1280:.1}"
+        cw_1280 >= 260.0,
+        "choice text width at 1280x720 should be >= 260.0, got {cw_1280:.1}"
     );
     assert!(
-        w_1366 > w_1280,
-        "choice text width should grow from 1280x720 ({w_1280:.1}) to 1366x768 ({w_1366:.1})"
+        cw_1366 > cw_1280,
+        "choice text width should grow from 1280x720 ({cw_1280:.1}) to 1366x768 ({cw_1366:.1})"
     );
     assert!(
-        w_1536 > w_1366,
-        "choice text width should grow from 1366x768 ({w_1366:.1}) to 1536x864 ({w_1536:.1})"
-    );
-    assert!(
-        right_1280 <= edge_1280 + 2.0,
-        "choice field clips right edge at 1280x720: {right_1280:.1} > {edge_1280:.1}"
-    );
-    assert!(
-        right_1366 <= edge_1366 + 2.0,
-        "choice field clips right edge at 1366x768: {right_1366:.1} > {edge_1366:.1}"
-    );
-    assert!(
-        right_1536 <= edge_1536 + 2.0,
-        "choice field clips right edge at 1536x864: {right_1536:.1} > {edge_1536:.1}"
+        cw_1536 > cw_1366,
+        "choice text width should grow from 1366x768 ({cw_1366:.1}) to 1536x864 ({cw_1536:.1})"
     );
 
-    // ByChoice feedback + PerAnswer points at 1280x720 keeps choice fields >= 180 px without clipping.
+    assert!(
+        fw_1280 >= 160.0,
+        "feedback text width at 1280x720 should be >= 160.0, got {fw_1280:.1}"
+    );
+    assert!(
+        fw_1366 > fw_1280,
+        "feedback text width should grow from 1280x720 ({fw_1280:.1}) to 1366x768 ({fw_1366:.1})"
+    );
+    assert!(
+        fw_1536 > fw_1366,
+        "feedback text width should grow from 1366x768 ({fw_1366:.1}) to 1536x864 ({fw_1536:.1})"
+    );
+    assert!(
+        fw_1536 > 320.0,
+        "feedback text width at 1536x864 should exceed old 320 px cap, got {fw_1536:.1}"
+    );
+
+    for (tag, cr, fr, edge) in [
+        ("1280x720", cr_1280, fr_1280, edge_1280),
+        ("1366x768", cr_1366, fr_1366, edge_1366),
+        ("1536x864", cr_1536, fr_1536, edge_1536),
+    ] {
+        assert!(
+            cr <= edge + 2.0,
+            "{tag}: choices grid clips right edge: {cr:.1} > {edge:.1}"
+        );
+        assert!(
+            fr <= edge + 2.0,
+            "{tag}: feedback grid clips right edge: {fr:.1} > {edge:.1}"
+        );
+    }
+
+    // ByChoice feedback + PerAnswer points + long attached choice picture at 1280x720
+    // keeps choice fields >= 180 px without clipping the rightmost column.
     let mut s = Session::blank("FormLayoutAllCols");
     s.execute(
         "question.insert",
@@ -91,8 +124,19 @@ fn m101_57_choice_fields_take_available_width_across_resolutions() {
     .expect("set_feedback_mode");
     let mut q = s.course.slide("slide1").unwrap().question.clone().unwrap();
     q.set_scoring(coursecraft_course::Scoring::PerAnswer);
+    let choice_id = q.choices[0].id.clone();
     s.execute("question.set", &json!({ "slide": "slide1", "question": q }))
         .expect("question.set");
+    s.execute(
+        "question.set_choice_picture",
+        &json!({
+            "slide": "slide1",
+            "choice": choice_id,
+            "src": "assets/very-long-choice-diagram-filename-2026.png",
+            "alt": "Diagram"
+        }),
+    )
+    .expect("set_choice_picture");
 
     let mut h = TestHarness::new_with_size(s.course.clone(), (1280.0, 720.0));
     h.editor.ui.ribbon.visible = true;
@@ -111,13 +155,52 @@ fn m101_57_choice_fields_take_available_width_across_resolutions() {
             r.width()
         );
     }
-    for (i, r) in form.choice_points_rects.iter().enumerate() {
+    let choices_grid_right = form.choices_grid_rect.expect("choices_grid_rect").max.x;
+    assert!(
+        choices_grid_right <= edge + 2.0,
+        "choices grid with all columns + attached picture clips right edge at 1280x720: {choices_grid_right:.1} > {edge:.1}"
+    );
+    let feedback_grid = form.feedback_grid_rect.expect("feedback_grid_rect");
+    let feedback_grid_right = feedback_grid.max.x;
+    assert!(
+        feedback_grid_right <= edge + 2.0,
+        "feedback grid (ByChoice) clips right edge at 1280x720: {feedback_grid_right:.1} > {edge:.1}"
+    );
+    let prompt = form.prompt_rect.expect("prompt_rect");
+    let remove_choice_nodes: Vec<_> = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            w.label.as_deref() == Some("Remove choice")
+                && w.bounds.min.x >= prompt.min.x - 2.0
+                && w.bounds.min.y > prompt.max.y
+                && w.bounds.max.y < feedback_grid.min.y
+        })
+        .collect();
+    assert!(
+        !remove_choice_nodes.is_empty(),
+        "expected Remove choice buttons in Form View"
+    );
+    for (i, w) in remove_choice_nodes.iter().enumerate() {
         assert!(
-            r.max.x <= edge + 2.0,
-            "points {i} clips right edge at 1280x720: {:.1} > {edge:.1}",
-            r.max.x
+            w.bounds.max.x <= edge + 2.0,
+            "Remove choice button {i} clips right edge at 1280x720: {:.1} > {edge:.1}",
+            w.bounds.max.x
         );
     }
+    assert_eq!(form.choice_picture_alt_rects.len(), 1);
+    assert!(
+        form.choice_picture_alt_rects[0].width() >= 120.0,
+        "choice picture alt text too narrow: {:.1}",
+        form.choice_picture_alt_rects[0].width()
+    );
+    assert_eq!(form.choice_picture_remove_rects.len(), 1);
+    assert!(
+        form.choice_picture_remove_rects[0].max.x <= form.choice_picture_alt_rects[0].max.x + 8.0,
+        "attached choice picture header row overflowed alt text width: {:.1} > {:.1}",
+        form.choice_picture_remove_rects[0].max.x,
+        form.choice_picture_alt_rects[0].max.x
+    );
 }
 
 #[test]
@@ -197,12 +280,24 @@ fn m101_57_buttons_never_wrap_at_all_resolutions_and_long_translations() {
                 r.max.x
             );
         }
+
+        let choices_right = form.choices_grid_rect.expect("choices_grid_rect").max.x;
+        assert!(
+            choices_right <= edge + 2.0,
+            "{tag}: choices grid clipped right edge: {choices_right:.1} > {edge:.1}"
+        );
+        let feedback_right = form.feedback_grid_rect.expect("feedback_grid_rect").max.x;
+        assert!(
+            feedback_right <= edge + 2.0,
+            "{tag}: feedback grid clipped right edge: {feedback_right:.1} > {edge:.1}"
+        );
     }
 }
 
 #[test]
 fn m101_57_attached_media_alt_and_other_question_kinds_use_available_width() {
-    // 1. Attached choice picture and feedback picture alt text fields stay >= 120 px.
+    // 1. Attached choice picture and feedback picture with long filenames keep alt text
+    //    >= 120 px and never overflow the rightmost column at 1280x720.
     let mut s = Session::blank("AttachedMedia");
     s.execute(
         "question.insert",
@@ -234,7 +329,7 @@ fn m101_57_attached_media_alt_and_other_question_kinds_use_available_width() {
         &json!({
             "slide": "slide1",
             "choice": choice_id,
-            "src": "assets/sample-choice-photo.png",
+            "src": "assets/very-long-choice-diagram-filename-2026.png",
             "alt": "Choice photo"
         }),
     )
@@ -244,11 +339,28 @@ fn m101_57_attached_media_alt_and_other_question_kinds_use_available_width() {
         &json!({
             "slide": "slide1",
             "layer": correct_layer,
-            "kind": { "type": "image", "src": "assets/feedback-badge.png", "alt": "Badge" },
+            "kind": {
+                "type": "image",
+                "src": "assets/very-long-feedback-badge-filename-2026.png",
+                "alt": "Badge"
+            },
             "frame": { "x": 20.0, "y": 20.0, "w": 120.0, "h": 90.0 }
         }),
     )
     .expect("add feedback image");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1",
+            "kind": {
+                "type": "image",
+                "src": "assets/question-hero.png",
+                "alt": "Hero"
+            },
+            "frame": { "x": 20.0, "y": 20.0, "w": 120.0, "h": 90.0 }
+        }),
+    )
+    .expect("add base image");
 
     let mut h = TestHarness::new_with_size(s.course.clone(), (1280.0, 720.0));
     h.editor.ui.ribbon.visible = true;
@@ -258,20 +370,82 @@ fn m101_57_attached_media_alt_and_other_question_kinds_use_available_width() {
     h.idle_frame();
 
     let form = &h.editor.ui.question_form;
-    assert_eq!(form.choice_picture_alt_rects.len(), 1);
-    let alt_w = form.choice_picture_alt_rects[0].width();
-    assert!(
-        alt_w >= 120.0,
-        "attached choice picture alt text collapsed: {alt_w:.1}"
-    );
     let edge = form.prompt_rect.expect("prompt_rect").max.x;
+    assert_eq!(form.choice_picture_alt_rects.len(), 1);
+    let choice_alt = form.choice_picture_alt_rects[0];
     assert!(
-        form.choice_picture_alt_rects[0].max.x <= edge + 2.0,
+        choice_alt.width() >= 120.0,
+        "attached choice picture alt text collapsed: {:.1}",
+        choice_alt.width()
+    );
+    assert!(
+        choice_alt.max.x <= edge + 2.0,
         "choice picture alt text clipped past right edge: {:.1} > {edge:.1}",
-        form.choice_picture_alt_rects[0].max.x
+        choice_alt.max.x
     );
 
-    // 2. Fill-in, Sequence, Matching, Word Bank exceed the old 320/360 px cap at 1536x864.
+    assert_eq!(form.choice_picture_remove_rects.len(), 1);
+    assert!(
+        form.choice_picture_remove_rects[0].max.x <= choice_alt.max.x + 8.0,
+        "choice picture filename row overflowed compact width: {:.1} > {:.1}",
+        form.choice_picture_remove_rects[0].max.x,
+        choice_alt.max.x
+    );
+
+    assert_eq!(form.feedback_media_alt_rects.len(), 1);
+    let fb_alt = form.feedback_media_alt_rects[0];
+    assert!(
+        fb_alt.width() >= 120.0,
+        "attached feedback picture alt text collapsed: {:.1}",
+        fb_alt.width()
+    );
+    assert!(
+        fb_alt.max.x <= edge + 2.0,
+        "feedback picture alt text clipped past right edge: {:.1} > {edge:.1}",
+        fb_alt.max.x
+    );
+    assert_eq!(form.feedback_media_remove_rects.len(), 1);
+    assert!(
+        form.feedback_media_remove_rects[0].max.x <= fb_alt.max.x + 8.0,
+        "feedback picture filename row overflowed compact width: {:.1} > {:.1}",
+        form.feedback_media_remove_rects[0].max.x,
+        fb_alt.max.x
+    );
+
+    let choices_right = form.choices_grid_rect.expect("choices_grid_rect").max.x;
+    assert!(
+        choices_right <= edge + 2.0,
+        "choices grid with long picture filename clipped right edge at 1280x720: {choices_right:.1} > {edge:.1}"
+    );
+    let feedback_right = form.feedback_grid_rect.expect("feedback_grid_rect").max.x;
+    assert!(
+        feedback_right <= edge + 2.0,
+        "feedback grid with long picture filename clipped right edge at 1280x720: {feedback_right:.1} > {edge:.1}"
+    );
+
+    // Base-layer media alt text uses responsive width (> old 220 px fixed cap) at 1536x864.
+    let mut h_wide = TestHarness::new_with_size(s.course.clone(), (1536.0, 864.0));
+    h_wide.editor.ui.ribbon.visible = true;
+    h_wide.editor.selection.slide = "slide1".into();
+    h_wide.editor.ui.question_form_view = true;
+    h_wide.idle_frame();
+    h_wide.idle_frame();
+    let wide_form = &h_wide.editor.ui.question_form;
+    let wide_edge = wide_form.prompt_rect.expect("prompt_rect").max.x;
+    assert_eq!(wide_form.media_alt_rects.len(), 1);
+    assert!(
+        wide_form.media_alt_rects[0].width() > 220.0,
+        "base media alt text should exceed 220 px at 1536x864, got {:.1}",
+        wide_form.media_alt_rects[0].width()
+    );
+    assert!(
+        wide_form.media_alt_rects[0].max.x <= wide_edge + 2.0,
+        "base media alt text clipped right edge at 1536x864: {:.1} > {wide_edge:.1}",
+        wide_form.media_alt_rects[0].max.x
+    );
+
+    // 2. Fill-in, Sequence, Matching, Word Bank exceed the old 320/360 px cap in Form View
+    //    at 1536x864 while still fitting inside the 320 px inspector without overflow.
     for (kind, min_expected_w, setup_cmd) in [
         ("fill_in", 380.0_f32, None),
         ("sequence", 340.0_f32, None),
@@ -285,118 +459,152 @@ fn m101_57_attached_media_alt_and_other_question_kinds_use_available_width() {
             )),
         ),
     ] {
-        let mut s = Session::blank(kind);
-        s.execute(
-            "question.insert",
-            &json!({ "slide": "slide1", "kind": kind }),
-        )
-        .expect("question.insert");
-        if let Some((cmd, params)) = setup_cmd {
-            s.execute(cmd, &params).expect(cmd);
-        }
-        let mut editor = crate::Editor::new(s.course.clone());
-        editor.selection.slide = "slide1".into();
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        coursecraft_render::apply_style(&ctx, coursecraft_render::ThemeMode::Dark);
-        let mut wide_max_w = 0.0_f32;
-        let mut narrow_max_right = 0.0_f32;
-
-        for width in [1100.0_f32, 320.0_f32] {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(width, 600.0),
-                )),
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    let Some(slide) = crate::question::sync_question_slide(&mut editor) else {
-                        return;
-                    };
-                    let mut committed = false;
-                    let mut structural = Vec::new();
-                    match kind {
-                        "fill_in" => {
-                            crate::question::show_fill_in(
-                                &mut editor,
-                                ui,
-                                &slide,
-                                &mut committed,
-                                &mut structural,
-                                None,
-                            );
-                        }
-                        "sequence" => {
-                            crate::question::show_sequence(
-                                &mut editor,
-                                ui,
-                                &slide,
-                                &mut committed,
-                                &mut structural,
-                                None,
-                            );
-                        }
-                        "matching" => {
-                            crate::question::show_pairs(
-                                &mut editor,
-                                ui,
-                                &slide,
-                                &mut committed,
-                                &mut structural,
-                                None,
-                            );
-                        }
-                        "word_bank" => {
-                            crate::question::show_word_bank(
-                                &mut editor,
-                                ui,
-                                &slide,
-                                &mut committed,
-                                &mut structural,
-                                None,
-                            );
-                        }
-                        _ => {}
-                    }
-                });
-            });
-            let mut max_w = 0.0_f32;
-            let mut max_right = 0.0_f32;
-            for node in output
-                .platform_output
-                .accesskit_update
-                .iter()
-                .flat_map(|u| u.nodes.iter())
-            {
-                if node.1.role() == egui::accesskit::Role::TextInput
-                    && let Some(bounds) = node.1.bounds()
-                {
-                    let w = (bounds.x1 - bounds.x0) as f32;
-                    let right = bounds.x1 as f32;
-                    if w > max_w {
-                        max_w = w;
-                    }
-                    if right > max_right {
-                        max_right = right;
-                    }
-                }
-            }
-            output.textures_delta.clear();
-            if width > 500.0 {
-                wide_max_w = max_w;
-            } else {
-                narrow_max_right = max_right;
-            }
-        }
-        assert!(
-            wide_max_w > min_expected_w,
-            "{kind}: answer field at wide width should exceed {min_expected_w:.1}, got {wide_max_w:.1}"
-        );
-        assert!(
-            narrow_max_right <= 322.0,
-            "{kind}: answer field overflows 320px inspector: {narrow_max_right:.1}"
-        );
+        assert_other_question_kind_widths(kind, min_expected_w, setup_cmd);
     }
+}
+
+fn assert_other_question_kind_widths(
+    kind: &str,
+    min_expected_w: f32,
+    setup_cmd: Option<(&str, serde_json::Value)>,
+) {
+    let mut s = Session::blank(kind);
+    s.execute(
+        "question.insert",
+        &json!({ "slide": "slide1", "kind": kind }),
+    )
+    .expect("question.insert");
+    if let Some((cmd, params)) = setup_cmd {
+        s.execute(cmd, &params).expect(cmd);
+    }
+
+    // Wide check in real Form View at 1536x864.
+    let mut h = TestHarness::new_with_size(s.course.clone(), (1536.0, 864.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection.slide = "slide1".into();
+    h.editor.ui.question_form_view = true;
+    h.idle_frame();
+    h.idle_frame();
+
+    let prompt = h.editor.ui.question_form.prompt_rect.expect("prompt_rect");
+    let fb_top = h
+        .editor
+        .ui
+        .question_form
+        .feedback_grid_rect
+        .expect("feedback_grid_rect")
+        .min
+        .y;
+    let mut wide_max_w = 0.0_f32;
+    let mut wide_max_right = 0.0_f32;
+    for w in &h.last_widgets {
+        if w.role == egui::accesskit::Role::TextInput
+            && w.bounds.min.x >= prompt.min.x - 2.0
+            && w.bounds.min.x < prompt.max.x
+            && w.bounds.min.y > prompt.max.y
+            && w.bounds.max.y < fb_top
+        {
+            wide_max_w = wide_max_w.max(w.bounds.width());
+            wide_max_right = wide_max_right.max(w.bounds.max.x);
+        }
+    }
+    assert!(
+        wide_max_w > min_expected_w,
+        "{kind}: Form View answer field at 1536x864 should exceed {min_expected_w:.1}, got {wide_max_w:.1}"
+    );
+    assert!(
+        wide_max_right <= prompt.max.x + 2.0,
+        "{kind}: Form View answer field at 1536x864 clipped right edge: {wide_max_right:.1} > {:.1}",
+        prompt.max.x
+    );
+
+    // Narrow check in a 320 px inspector panel (includes both single-line and multiline inputs).
+    let mut editor = crate::Editor::new(s.course.clone());
+    editor.selection.slide = "slide1".into();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    coursecraft_render::apply_style(&ctx, coursecraft_render::ThemeMode::Dark);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(320.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            let Some(slide) = crate::question::sync_question_slide(&mut editor) else {
+                return;
+            };
+            let mut committed = false;
+            let mut structural = Vec::new();
+            match kind {
+                "fill_in" => {
+                    crate::question::show_fill_in(
+                        &mut editor,
+                        ui,
+                        &slide,
+                        &mut committed,
+                        &mut structural,
+                        None,
+                    );
+                }
+                "sequence" => {
+                    crate::question::show_sequence(
+                        &mut editor,
+                        ui,
+                        &slide,
+                        &mut committed,
+                        &mut structural,
+                        None,
+                    );
+                }
+                "matching" => {
+                    crate::question::show_pairs(
+                        &mut editor,
+                        ui,
+                        &slide,
+                        &mut committed,
+                        &mut structural,
+                        None,
+                    );
+                }
+                "word_bank" => {
+                    crate::question::show_word_bank(
+                        &mut editor,
+                        ui,
+                        &slide,
+                        &mut committed,
+                        &mut structural,
+                        None,
+                    );
+                }
+                _ => {}
+            }
+        });
+    });
+    let mut narrow_max_right = 0.0_f32;
+    for node in output
+        .platform_output
+        .accesskit_update
+        .iter()
+        .flat_map(|u| u.nodes.iter())
+    {
+        if matches!(
+            node.1.role(),
+            egui::accesskit::Role::TextInput | egui::accesskit::Role::MultilineTextInput
+        ) && let Some(bounds) = node.1.bounds()
+        {
+            narrow_max_right = narrow_max_right.max(bounds.x1 as f32);
+        }
+    }
+    output.textures_delta.clear();
+    assert!(
+        narrow_max_right > 0.0,
+        "{kind}: expected at least one text input in 320px inspector"
+    );
+    assert!(
+        narrow_max_right <= 322.0,
+        "{kind}: answer field overflows 320px inspector: {narrow_max_right:.1}"
+    );
 }
