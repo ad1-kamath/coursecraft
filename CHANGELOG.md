@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.17.0
 
 ### Added
 - Word-timed narration, offline on desktop: download a transcription model once (Whisper Tiny through Large v3 Turbo, Parakeet TDT 0.6B v2, Cohere Transcribe 2 and Nano, plus the wav2vec2 word-timing helper) and transcribe a clip to a word-timed transcript saved beside it. The Timeline shows a word strip under transcribed clips with snapping; right-clicking a word starts or ends objects, bullets and cues there; Sync to narration matches slide text to the spoken words; and Captions from transcript fills the Captions Editor. Kokoro narration now keeps its own exact word times, attaching them automatically when the audio is added to a slide.
