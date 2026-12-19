@@ -727,6 +727,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
             obj.insert(field.into(), animation(cx, scx, a));
         }
     }
+    play_by_paragraph(&mut obj, el, by_paragraph);
     // Emphasis effects wait on the object for an Emphasize trigger to play them.
     if let (Some(shape), Some(list)) = (
         guid(el, "g"),
@@ -1867,6 +1868,22 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// By paragraph: each paragraph keeps its own start, relative to the object's (which
+/// is the first paragraph's). Paragraphs never moved apart all share one start and play
+/// one after another over the entrance, as even spacing does.
+fn play_by_paragraph(obj: &mut Map<String, Value>, el: &Item, by_paragraph: bool) {
+    let Some(Value::Object(entrance)) = obj.get_mut("entrance").filter(|_| by_paragraph) else {
+        return;
+    };
+    entrance.insert("sequence".into(), json!("by_paragraph"));
+    let starts = crate::import::timeline::paragraph_starts(el);
+    let moved_apart = starts.windows(2).any(|w| w[0] != w[1]);
+    if moved_apart && let Some(&first) = starts.iter().min() {
+        let offsets: Vec<u32> = starts.iter().map(|s| s.saturating_sub(first)).collect();
+        entrance.insert("paragraph_starts_ms".into(), json!(offsets));
+    }
 }
 
 #[cfg(test)]

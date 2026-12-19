@@ -84,6 +84,29 @@ pub(crate) fn paragraph_start(el: &Item) -> Option<u32> {
         .min()
 }
 
+/// Each paragraph's start (`paraTmCtx@start`, ms on the slide's timeline), in reading
+/// order (`p@start` is the paragraph's first character). Paragraphs without a time
+/// are left out.
+pub(crate) fn paragraph_starts(el: &Item) -> Vec<u32> {
+    let Some(list) = el.child("parLst") else {
+        return Vec::new();
+    };
+    let mut ps: Vec<(u64, u32)> = list
+        .children("p")
+        .take(2_000)
+        .filter_map(|p| {
+            let at = p
+                .attr("start")
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0);
+            let start = p.child("tmCtxLst").and_then(first_child)?;
+            Some((at, ms(start, "start")?))
+        })
+        .collect();
+    ps.sort_by_key(|(at, _)| *at);
+    ps.into_iter().map(|(_, start)| start).collect()
+}
+
 /// When the object shows on its timeline: `start`, and an end unless it stays to the end.
 pub(crate) fn timing(el: &Item) -> Option<Value> {
     let ctx = el.child("tmCtxLst").and_then(first_child)?;

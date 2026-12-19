@@ -189,7 +189,10 @@ effect: `fade`, `fly`, `float`, `growShrink`, `wipe`, `split`, `wheel`, `zoom`, 
 An entrance played by paragraph (`lvl="txt1"`) starts instead when each paragraph does:
 `parLst › p › tmCtxLst › paraTmCtx@start`, in ms on the slide's timeline, can be earlier or later
 than the object's own start, and the published player shows the object with its first paragraph ✅
-(the importer starts the object at the earliest paragraph; later paragraphs keep that start).
+(the importer starts the object at the earliest paragraph and plays the entrance `by_paragraph`; when
+the paragraphs have different starts it keeps each one, in reading order by `p@start`, as
+`paragraph_starts_ms` from the object's start, so the Timeline lists them as paragraph rows; when they
+all share one start, they play one after another over the entrance, as even spacing does 🟡).
 A wipe usually carries `dir="none"` with its side in `wd` ✅. `shpMask` is the shape reveal: `mask`
 (`box`, `circle`, …) and `maskDir` (`out`, `in`) ✅; its `dir` adds a short travel from that side
 (the published player moves the button in from the slide edge) 🟡, not imported.

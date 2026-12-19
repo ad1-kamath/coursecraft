@@ -2932,3 +2932,21 @@ fn a_member_left_behind_by_a_group_resize_draws_at_its_state_copy_size() {
     let outside = by_name("Card c3");
     assert_eq!(size(outside), (374.4, 360.0));
 }
+
+#[test]
+fn a_by_paragraph_entrance_keeps_each_paragraphs_start() {
+    let c = import_story(&styled_package(), "T").unwrap().course;
+    let paras = c.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find(|o| o.name == "Paras")
+        .unwrap();
+    assert_eq!(paras.timing.start_ms, 1500, "the first paragraph's start");
+    let entrance = paras.entrance.as_ref().unwrap();
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+    assert_eq!(
+        entrance.paragraph_starts_ms.as_deref(),
+        Some([0, 1000].as_slice()),
+        "in reading order, from the object's start"
+    );
+}
