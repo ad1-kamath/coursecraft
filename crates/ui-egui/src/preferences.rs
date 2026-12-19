@@ -23,10 +23,22 @@ pub const MAX_AUTOSAVE_MINUTES: u32 = 60;
 /// Most file versions a project can keep. 0 turns versions off.
 pub const MAX_VERSIONS_TO_KEEP: u32 = 100;
 
+/// Which page of the Preferences window is showing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PrefsTab {
+    /// The saved editor settings.
+    #[default]
+    General,
+    /// Offline transcription models (desktop only).
+    Transcription,
+}
+
 /// What the window shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrefsState {
     pub open: bool,
+    /// The page showing; `General` until the author picks Transcription.
+    pub tab: PrefsTab,
     pub autosave_minutes: u32,
     /// How many earlier saves of a project to keep. 0 keeps none.
     pub versions_to_keep: u32,
@@ -52,6 +64,7 @@ impl Default for PrefsState {
     fn default() -> Self {
         Self {
             open: false,
+            tab: PrefsTab::default(),
             autosave_minutes: 1,
             versions_to_keep: 10,
             default_slide: DEFAULT_SLIDE_SIZE,
@@ -99,6 +112,17 @@ impl Editor {
     pub fn open_preferences(&mut self) {
         self.ui.prefs.open = true;
     }
+
+    /// Open Preferences › Transcription (offline model manager).
+    pub fn open_transcription_preferences(&mut self) {
+        self.ui.prefs.open = true;
+        self.ui.prefs.tab = PrefsTab::Transcription;
+        if self.transcription_available && !self.transcription.checked {
+            self.transcription.checked = true;
+            self.pending_requests
+                .push(EditorRequest::TranscribeCheckModels);
+        }
+    }
 }
 
 /// Show the window when open.
@@ -121,15 +145,53 @@ pub fn show_preferences_window(
     let mut renderer = editor.ui.prefs.renderer;
     let can_pick_renderer = editor.automation_available && !cfg!(target_arch = "wasm32");
     let mut language = editor.language.clone();
+    let transcription_available = editor.transcription_available && !cfg!(target_arch = "wasm32");
+    let mut prefs_tab = editor.ui.prefs.tab;
+    let mut transcription_requests: Vec<EditorRequest> = Vec::new();
     let autosave = tl!("Autosave every");
     let versions = tl!("Versions to keep");
     // Keyed by the English title, so the window keeps its place when the language changes.
     Dialog::new(tl!("Preferences"))
         .id(egui::Id::unique(("coursecraft_dialog", "Preferences")))
         .open(&mut open)
-        .width(440.0)
+        .width(if transcription_available && prefs_tab == PrefsTab::Transcription {
+            560.0
+        } else {
+            440.0
+        })
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
+                if transcription_available {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .selectable_label(
+                                prefs_tab == PrefsTab::General,
+                                tl!("General"),
+                            )
+                            .clicked()
+                        {
+                            prefs_tab = PrefsTab::General;
+                        }
+                        if ui
+                            .selectable_label(
+                                prefs_tab == PrefsTab::Transcription,
+                                tl!("Transcription"),
+                            )
+                            .clicked()
+                        {
+                            prefs_tab = PrefsTab::Transcription;
+                        }
+                    });
+                    ui.separator();
+                    if prefs_tab == PrefsTab::Transcription {
+                        crate::transcription::show_transcription_settings(
+                            editor,
+                            ui,
+                            &mut transcription_requests,
+                        );
+                        return;
+                    }
+                }
                 let ui_state = &mut editor.ui;
                 let prefs = &mut ui_state.prefs;
                 let form = crate::dialog::Form::new(ui, &[autosave, versions]);
@@ -303,6 +365,8 @@ pub fn show_preferences_window(
                 });
             });
         });
+    requests.extend(transcription_requests);
+    editor.ui.prefs.tab = prefs_tab;
     if language != editor.language {
         editor.set_language(&language);
         requests.push(EditorRequest::SetLanguage(editor.language.clone()));
@@ -311,7 +375,9 @@ pub fn show_preferences_window(
         editor.theme_pref = theme;
         requests.push(EditorRequest::SetTheme(theme));
     }
-    if editor.ui.prefs != before {
+    let mut before_cmp = before.clone();
+    before_cmp.tab = editor.ui.prefs.tab;
+    if editor.ui.prefs != before_cmp {
         if editor.ui.prefs.performance_mode != editor.performance_mode {
             editor.performance_mode = editor.ui.prefs.performance_mode;
             editor.sync_perf_profile(Some(ctx));

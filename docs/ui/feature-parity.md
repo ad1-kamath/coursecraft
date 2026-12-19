@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 23 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
-| Media | 17 | 0 | 1 | 1 |
+| Media | 17 | 1 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **242** | **7** | **4** | **12** |
+| **Total** | **242** | **8** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -159,6 +159,7 @@ Counted from the tables below; recount when a row changes.
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
+| Offline transcription / word-timed narration | `transcription.rs`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, transcript saved as `<src>.transcript.json` beside the clip; desktop downloads and inference follow in the desktop runtime | 🟡 model manager and Transcribe UI built; offline downloads/inference pending | M101 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |

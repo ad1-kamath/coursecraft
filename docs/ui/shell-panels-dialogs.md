@@ -145,6 +145,8 @@ Cut, Copy, Paste, Paste Special… ✅ · Rename ✅ · Show in Media Library…
 Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on
+the web editor or when the clip file is missing; opens the Transcribe dialog, `transcription.rs`) ·
 Accessibility… ✅.
 
 | Menu entry | Availability |
@@ -163,6 +165,8 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Dialog | Opened from | CourseCraft | Status |
 |---|---|---|---|
 | Slide Size | Design › Slide Size | `slide_size_dialog.rs` | ✅ Lock aspect ratio, Current Default Size (Use as default for new courses), and Scale existing content (Scale to fit, Fill, Keep) are built; the preview shows layer objects |
+| Preferences › Transcription | Preferences (desktop only) | `preferences.rs`, `transcription.rs` | ✅ model manager: every offline model grouped (Whisper, Parakeet, Cohere, Word-timing helper) with size, licence, CC-BY-4.0 credit where required, model-page link, speed note, Download/Resume/Cancel/Remove and a Default model radio; the download confirmation shows the combined Whisper + helper size or the optional helper offer |
+| Transcribe… | Timeline clip right-click menu, Media › Audio/Video Transcript row | `transcription.rs` | ✅ dialog: installed-model picker (or a jump to Preferences › Transcription when none is installed), optional script alignment (Audio only / Align to slide text / Align to slide notes), progress (`Part {done} of {total}`) and Cancel while running |
 | Theme colours | Design › Theme Options › Colours | `theme_dialog.rs` | ✅ Text, Background, Secondary text, Secondary background, Accent 1–6, Link, and Visited link. Each offers a swatch, hex field, and eyedropper. Optional slots can reset to automatic. The recolour toggle shows matching course uses. |
 | Theme | Design › Themes ↘, Design › Theme Options ↘, status bar pill | `theme_dialog.rs` (`Panel::Theme`) | ✅ scrollable Theme dialog and dockable panel with the grouped slots above the free palette, player chrome presets, shared font picker, Theme fonts…, and **Reset to defaults** (asks first). The dialog’s **Go to palette** button scrolls to the palette. |
 | Version History | File › Version History… | `version_history.rs` | ✅ Open as copy; **Delete** asks first, because a deleted version cannot be restored |

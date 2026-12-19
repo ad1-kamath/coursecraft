@@ -178,6 +178,7 @@ pub mod timeline_playback;
 pub mod timeline_timing;
 pub mod toolbar;
 pub mod tracking_ui;
+pub mod transcription;
 pub mod translate_ai;
 pub mod translation;
 pub mod triggers;
@@ -327,6 +328,8 @@ mod m100_s15a_tests;
 mod m101_56_inline_selection_tests;
 #[cfg(test)]
 mod m101_57_question_form_layout_tests;
+#[cfg(test)]
+mod m101_t6a_transcription_ui_tests;
 #[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
@@ -810,6 +813,15 @@ pub struct Editor {
     pub system_font_provider: Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>>,
     /// Where copied media waits for a paste in another window (desktop only).
     pub clipboard_stash: Option<std::sync::Arc<dyn clipboard_media::ClipboardMediaStash>>,
+    /// True when the host can transcribe offline (desktop app; false on wasm).
+    pub transcription_available: bool,
+    /// Offline transcription models and jobs, as the desktop host reports them.
+    pub transcription: transcription::TranscriptionUiState,
+    /// Parsed word-timed transcripts, keyed by media `src` (`None` = no sidecar).
+    pub transcript_cache:
+        std::collections::HashMap<String, Option<std::sync::Arc<coursecraft_course::Transcript>>>,
+    /// Bumped whenever [`Self::transcript_cache`] changes.
+    pub transcript_cache_gen: u64,
     /// Recently executed Command Search action ids (most recent first).
     recent_commands: Vec<String>,
     /// Active background Course Autopilot job (non-Clone so `PublishState` stays `Clone + PartialEq`).
@@ -973,6 +985,10 @@ impl Editor {
             spell_version: 0,
             system_font_provider: None,
             clipboard_stash: None,
+            transcription_available: false,
+            transcription: transcription::TranscriptionUiState::default(),
+            transcript_cache: std::collections::HashMap::new(),
+            transcript_cache_gen: 0,
             recent_commands: Vec::new(),
             autopilot_job: None,
             course_epoch: 0,
@@ -1683,6 +1699,8 @@ impl Editor {
         if !self.media.replace(src, bytes.into()) {
             return false;
         }
+        // The new file under this name no longer matches any old word timings.
+        self.discard_transcript_sidecar(src);
         self.media_cache = coursecraft_render::MediaCache::new();
         self.audio_waveforms.remove(src);
         self.audio_durations.remove(src);
@@ -5415,6 +5433,8 @@ impl Editor {
             translate_ai::show_translate_window(self, ui.ctx(), &mut requests);
             layers::show_layer_settings_window(self, ui.ctx());
             preferences::show_preferences_window(self, ui.ctx(), &mut requests);
+            transcription::show_download_dialog(self, ui.ctx(), &mut requests);
+            transcription::show_transcribe_dialog(self, ui.ctx(), &mut requests);
 
             self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             eyedropper::paint_overlay(ui.ctx());
@@ -5753,6 +5773,8 @@ impl Editor {
         text_styles_ui::show_manage_styles_window(self, ui.ctx());
         slide_size_dialog::show_slide_size_dialog(self, ui.ctx(), &mut requests);
         preferences::show_preferences_window(self, ui.ctx(), &mut requests);
+        transcription::show_download_dialog(self, ui.ctx(), &mut requests);
+        transcription::show_transcribe_dialog(self, ui.ctx(), &mut requests);
         version_history::show_version_history_window(self, ui.ctx(), &mut requests);
         report::show_report_windows(self, ui.ctx(), &mut requests);
 

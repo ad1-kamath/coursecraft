@@ -179,6 +179,33 @@ pub(crate) fn show_object_timing_menu(
         timing::set_mode(editor, EndMode::Always);
         ui.close();
     }
+    if let Some((object_id, media_src)) = object
+        .map(|o| o.id.clone())
+        .or_else(|| editor.selection.object.clone())
+        .and_then(|oid| {
+            crate::transcription::media_src_for_object(editor, &editor.selection.slide, &oid)
+                .map(|src| (oid, src))
+        })
+    {
+        let slide_id = editor.selection.slide.clone();
+        let has_transcript = editor.transcript_for(&media_src).is_some();
+        let label = if has_transcript {
+            tl!("Re-transcribe…")
+        } else {
+            tl!("Transcribe…")
+        };
+        let enabled = editor.transcription_available && editor.media_contains(&media_src);
+        let response = ui.add_enabled(enabled, egui::Button::new(label));
+        if response.clicked() {
+            crate::transcription::open_transcribe_dialog(editor, &slide_id, &object_id, &media_src);
+            ui.close();
+        }
+        if !editor.transcription_available {
+            response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
+        } else if !enabled {
+            response.on_disabled_hover_text(tl!("Media file not found in the media library"));
+        }
+    }
     ui.separator();
     crate::menu::show_object_row_menu(editor, ui);
 }
