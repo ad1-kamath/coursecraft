@@ -12531,7 +12531,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 261, "unexpected registry command count");
+    assert_eq!(cmds.len(), 264, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14055,7 +14055,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 261);
+    assert_eq!(reg.len(), 264);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14594,6 +14594,19 @@ fn r5_01_registry_golden_lock() {
         ),
         ("course.find", false, UndoScope::FullCourse, false),
         ("course.replace", true, UndoScope::FullCourse, false),
+        (
+            "slide.plan_transcript_sync",
+            false,
+            UndoScope::FullCourse,
+            false,
+        ),
+        (
+            "slide.sync_to_transcript",
+            true,
+            UndoScope::SingleSlide,
+            true,
+        ),
+        ("transcript.to_webvtt", false, UndoScope::FullCourse, false),
     ];
 
     let actual: Vec<(&str, bool, UndoScope, bool)> = reg
@@ -14624,10 +14637,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 38_754, "registry golden table byte length");
+    assert_eq!(table.len(), 39_313, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        4_031_342_490_086_456_637,
+        4_436_493_011_811_898_877,
         "registry golden table FNV-1a hash"
     );
 }
@@ -22508,4 +22521,100 @@ fn m100_s13a_set_and_reset_default_shape_undo_and_leaves_existing_unchanged() {
     let rev_after_reset = s.revision;
     ok(&mut s, "course.set_default_shape", json!({}));
     assert_eq!(s.revision, rev_after_reset);
+}
+
+#[test]
+fn m101_t1a_engine_transcript_commands_and_single_undo() {
+    let mut s = Session::blank("T1a");
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "t1",
+            "kind": { "type": "text", "text": "Welcome to the course\nSecond point here" },
+            "frame": { "x": 10, "y": 10, "w": 400, "h": 120 }
+        }),
+    );
+    let transcript = json!({
+        "schema_version": 1, "model": "m", "language": "en",
+        "words": [
+            { "text": "Welcome", "start_ms": 1000, "end_ms": 1400 },
+            { "text": "to", "start_ms": 1400, "end_ms": 1600 },
+            { "text": "the", "start_ms": 1600, "end_ms": 1800 },
+            { "text": "course", "start_ms": 1800, "end_ms": 2200 },
+            { "text": "Second", "start_ms": 4000, "end_ms": 4400 },
+            { "text": "point", "start_ms": 4400, "end_ms": 4800 },
+            { "text": "here", "start_ms": 4800, "end_ms": 5200 }
+        ]
+    });
+
+    // Plan (query, no undo step).
+    let undo_len_before = s.undo_len();
+    let plan = ok(
+        &mut s,
+        "slide.plan_transcript_sync",
+        json!({ "slide": "slide1", "transcript": transcript, "objects": ["t1"] }),
+    );
+    assert_eq!(s.undo_len(), undo_len_before, "plan must not mutate");
+    let proposals = plan["proposals"].as_array().expect("proposals");
+    assert_eq!(proposals.len(), 2, "{plan:?}");
+    assert_eq!(proposals[0]["start_ms"], json!(1000));
+    assert_eq!(proposals[0]["part"], json!(0));
+    assert_eq!(proposals[1]["start_ms"], json!(4000));
+    assert_eq!(plan["flagged_count"], json!(0));
+
+    // WebVTT (query).
+    let vtt_out = ok(
+        &mut s,
+        "transcript.to_webvtt",
+        json!({ "transcript": transcript }),
+    );
+    assert!(
+        vtt_out["vtt"].as_str().expect("vtt").starts_with("WEBVTT"),
+        "{vtt_out:?}"
+    );
+    assert!(!vtt_out["cues"].as_array().expect("cues").is_empty());
+
+    // Invalid sync entry: nothing changes.
+    let before = s.course.clone();
+    let err = s
+        .execute(
+            "slide.sync_to_transcript",
+            &json!({
+                "slide": "slide1",
+                "entries": [{ "object": "nope", "start_ms": 1 }]
+            }),
+        )
+        .expect_err("unknown object must fail");
+    assert!(err.to_string().contains("nope"), "{err}");
+    assert_eq!(s.course, before);
+
+    // Sync: object timing + bullet starts + slide growth in one undo step.
+    let before_sync = s.course.clone();
+    ok(
+        &mut s,
+        "slide.sync_to_transcript",
+        json!({
+            "slide": "slide1",
+            "entries": [{
+                "object": "t1", "start_ms": 1000, "end_ms": 9000,
+                "paragraph_starts_ms": [0, 3000], "enable_by_paragraph": true
+            }]
+        }),
+    );
+    {
+        let slide = s.course.slide("slide1").expect("slide1");
+        let (obj, _) = slide.object("t1").expect("t1");
+        assert_eq!(obj.timing.start_ms, 1000);
+        assert_eq!(obj.timing.end_ms, Some(9000));
+        let anim = obj.entrance.as_ref().expect("entrance installed");
+        assert_eq!(anim.effect.id, "fade");
+        assert_eq!(anim.sequence, coursecraft_course::Sequence::ByParagraph);
+        assert_eq!(anim.paragraph_starts_ms.as_deref(), Some(&[0, 3000][..]));
+        assert_eq!(slide.duration_ms, 9000, "slide grew to fit");
+    }
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_sync, "one undo reverts the whole sync");
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.course.slide("slide1").expect("slide1").duration_ms, 9000);
 }

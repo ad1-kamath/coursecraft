@@ -44,6 +44,8 @@ mod symbol_table;
 pub mod symbols;
 pub mod table_style;
 pub mod text;
+pub mod transcript;
+pub mod transcript_sync;
 mod uid;
 mod validate;
 mod variable_refs;
@@ -78,8 +80,8 @@ pub use feedback_layouts::{FEEDBACK_LAYOUTS_ID, FeedbackKind};
 pub use fonts_used::used_font_weights;
 pub use media::{
     MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, font_licence_keys, media_url,
-    percent_encode_url_path, referenced_media_keys, visit_course_media, visit_object_media,
-    visit_slide_media,
+    percent_encode_url_path, referenced_media_keys, transcript_sidecar_keys, visit_course_media,
+    visit_object_media, visit_slide_media,
 };
 pub use media_edit::{
     MAX_GAIN, MAX_MEDIA_EDIT_DURATION_MS, MAX_MEDIA_EDITS, MAX_SILENCE_MS, MediaEdit,
@@ -90,6 +92,13 @@ pub use named_styles::{
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
 };
 pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
+pub use transcript::{
+    MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS, SentenceSpan,
+    TRANSCRIPT_SCHEMA_VERSION, TRANSCRIPT_SIDECAR_SUFFIX, Transcript, TranscriptError,
+    TranscriptWord, parse_transcript, sentence_spans, to_transcript_json, transcript_sidecar_src,
+    words_to_webvtt_cues,
+};
+pub use transcript_sync::{SyncProposal, SyncTarget, plan_sync};
 
 pub use audit::{
     AuditFinding, AuditReport, AuditSeverity, BUTTON_DARK_INK, ContrastCheck, ContrastStatus,
@@ -1579,6 +1588,8 @@ mod icon_tests;
 mod m100_52_tests;
 #[cfg(test)]
 mod m100_s14b_tests;
+#[cfg(test)]
+mod m101_t1a_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

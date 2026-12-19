@@ -6488,3 +6488,50 @@ fn m100_s17c_publish_auto_embeds_svg_fonts_respects_licence_and_warns_missing() 
         res.warnings
     );
 }
+
+#[test]
+fn m101_t1a_sidecar_preserved_in_format_and_excluded_from_publish() {
+    // Publish half: a transcript sidecar in the media store is never packaged,
+    // even when the media callback would happily hand it out.
+    let mut course = minimal_course("Sidecar publish");
+    let audio: Object = serde_json::from_value(serde_json::json!({
+        "id": "aud1", "name": "Narration",
+        "kind": { "type": "audio", "src": "n.wav" },
+        "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
+    }))
+    .expect("audio object");
+    course.scenes[0].slides[0].objects.push(audio);
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        match src {
+            "n.wav" => Some(Arc::from(b"WAV".as_slice())),
+            "n.wav.transcript.json" => Some(Arc::from(b"{}".as_slice())),
+            _ => None,
+        }
+    };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    for files in [
+        build_package(&input).expect("SCORM package builds"),
+        build_package_standard(&input, PackageStandard::Web).expect("Web package builds"),
+    ] {
+        assert!(
+            files.iter().any(|f| f.path.contains("n.wav")),
+            "audio itself is packaged: {:?}",
+            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>()
+        );
+        assert!(
+            files.iter().all(|f| !f.path.contains(".transcript.json")),
+            "sidecar must not ship: {:?}",
+            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>()
+        );
+    }
+}

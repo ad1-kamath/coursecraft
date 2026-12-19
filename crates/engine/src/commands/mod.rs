@@ -44,6 +44,7 @@ use slide::{
 mod styles;
 mod table;
 mod text;
+mod transcript;
 mod trigger;
 mod video_cues;
 
@@ -2927,6 +2928,39 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::FullCourse,
         slide_validation: false,
         run: course::course_replace,
+    },
+    Command {
+        id: "slide.plan_transcript_sync",
+        label: "Plan narration sync",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "layer"?: id, "transcript": Transcript, "objects"?: id[], "clip_start_ms"?: u32}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: transcript::slide_plan_transcript_sync,
+    },
+    Command {
+        id: "slide.sync_to_transcript",
+        label: "Sync to narration",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "layer"?: id, "entries": [{"object": id, "start_ms"?: u32, "end_ms"?: u32, "paragraph_starts_ms"?: u32[], "enable_by_paragraph"?: bool}], "extend_owner"?: bool}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: transcript::slide_sync_to_transcript,
+    },
+    Command {
+        id: "transcript.to_webvtt",
+        label: "Narration captions",
+        menu: "",
+        shortcut: None,
+        params: r#"{"transcript": Transcript, "max_chars"?: usize, "max_duration_ms"?: u64}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: transcript::transcript_to_webvtt,
     },
 ];
 

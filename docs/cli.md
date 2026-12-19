@@ -505,6 +505,9 @@ question.set_drop_targets -                        -          {"slide": id, "tar
 question.set_drag_options -                        -          {"slide": id, "snap_to_center"?: bool, "return_if_wrong"?: bool, "one_per_target"?: bool, "drop_states_on_submit"?: bool}
 course.find          Edit/Find and replace…   Ctrl+F     {"query": string, "case"?: bool, "whole_word"?: bool}
 course.replace       -                        -          {"query": string, "replacement": string, "case"?: bool, "whole_word"?: bool, "only"?: [{"slide"?: id, "object"?: id, "layer"?: id, "field": string}]}
+slide.plan_transcript_sync -                  -          {"slide": id, "layer"?: id, "transcript": Transcript, "objects"?: id[], "clip_start_ms"?: u32}  (query; returns {proposals, flagged_count}; transcript is a word-timed sidecar object, see docs/spec/course-model.md)
+slide.sync_to_transcript -                    -          {"slide": id, "layer"?: id, "entries": [{"object": id, "start_ms"?: u32, "end_ms"?: u32, "paragraph_starts_ms"?: u32[], "enable_by_paragraph"?: bool}], "extend_owner"?: bool}  (one undo step; paragraph_starts_ms are relative to the object's start; enable_by_paragraph installs a default fade by-paragraph entrance when the object has none)
+transcript.to_webvtt -                        -          {"transcript": Transcript, "max_chars"?: usize, "max_duration_ms"?: u64}  (query; returns {vtt, cues})
 ```
 
 `course.set_theme` accepts `font_weight` and `heading_font_weight` as numbers from 100 to 900. It rounds them to the nearest step of 100. Pass `null` to clear a weight or omit the key to keep it. Both weights and families can be set in one undo step. It also accepts the nine colour slot keys (`text_2`, `background_2`, `accent_2`–`accent_6`, `link`, `visited_link`): a colour string sets the slot and `null` clears it.

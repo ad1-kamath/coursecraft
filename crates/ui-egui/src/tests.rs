@@ -23755,6 +23755,65 @@ fn used_media_keeps_the_licence_beside_an_open_font() {
 }
 
 #[test]
+fn m101_t1a_sidecar_preserved_in_format_and_excluded_from_publish() {
+    // Editor half (format/publish halves live in their own crates, same name):
+    // used_media and slide_media keep an audio sidecar, and a missing sidecar
+    // is never missing media.
+    let course = Course::from_json(
+        r#"{"schema_version":1,"id":"c1","title":"T","slide_size":{"w":1280,"h":720},
+        "scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"S1","objects":[
+            {"id":"a1","kind":{"type":"audio","src":"n.wav"},"frame":{"x":0,"y":0,"w":10,"h":10}}
+        ]}]}]}"#,
+    )
+    .expect("course");
+    let slide = course.scenes[0].slides[0].clone();
+    let course_clone = course.clone();
+    let mut editor = Editor::new(course);
+    editor.set_media(vec![
+        ("n.wav".to_owned(), std::sync::Arc::from(&b"W"[..])),
+        (
+            "n.wav.transcript.json".to_owned(),
+            std::sync::Arc::from(&b"{}"[..]),
+        ),
+        (
+            "other.wav.transcript.json".to_owned(),
+            std::sync::Arc::from(&b"{}"[..]),
+        ),
+    ]);
+    let kept: Vec<String> = editor.used_media().into_iter().map(|(k, _)| k).collect();
+    assert!(
+        kept.contains(&"n.wav.transcript.json".to_owned()),
+        "{kept:?}"
+    );
+    assert!(
+        !kept.contains(&"other.wav.transcript.json".to_owned()),
+        "{kept:?}"
+    );
+    let slide_kept: Vec<String> = editor
+        .slide_media(&slide)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
+    assert!(
+        slide_kept.contains(&"n.wav.transcript.json".to_owned()),
+        "{slide_kept:?}"
+    );
+    assert!(
+        editor.missing_media().is_empty(),
+        "{:?}",
+        editor.missing_media()
+    );
+
+    let mut editor2 = Editor::new(course_clone);
+    editor2.set_media(vec![("n.wav".to_owned(), std::sync::Arc::from(&b"W"[..]))]);
+    assert!(
+        editor2.missing_media().is_empty(),
+        "missing sidecar is optional: {:?}",
+        editor2.missing_media()
+    );
+}
+
+#[test]
 fn m92b_t2_trigger_editor_move_to_start_round_trip_and_summary() {
     use crate::triggers::{
         ActionTag, RowHighlight, TriggerFormState, describe_action, row_highlight,

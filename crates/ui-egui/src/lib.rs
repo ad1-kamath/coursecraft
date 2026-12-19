@@ -1708,11 +1708,13 @@ impl Editor {
         let referenced = referenced_media_srcs(&self.session.course);
         let folders = web_folder_prefixes(&self.session.course);
         let licences = coursecraft_course::font_licence_keys(&self.session.course);
+        let sidecars = coursecraft_course::transcript_sidecar_keys(&self.session.course);
         self.media
             .iter()
             .filter(|(src, _)| {
                 referenced.contains(src)
                     || licences.contains(src)
+                    || sidecars.contains(src)
                     || folders.iter().any(|prefix| src.starts_with(prefix))
             })
             .map(|(src, bytes)| (src.clone(), std::sync::Arc::clone(bytes)))
@@ -1730,6 +1732,13 @@ impl Editor {
                 web_prefixes.insert(format!("{}/", r.src));
             } else if !r.src.is_empty() {
                 referenced.insert(r.src.to_owned());
+                if matches!(
+                    r.role,
+                    coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
+                ) && let Some(sidecar) = coursecraft_course::transcript_sidecar_src(r.src)
+                {
+                    referenced.insert(sidecar);
+                }
             }
         });
         self.media
