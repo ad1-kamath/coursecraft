@@ -88,16 +88,28 @@ fn power_frames(samples: &[f32], n_fft: usize, win_length: usize, hop: usize) ->
     } else {
         samples.len().div_ceil(hop).max(1)
     };
+    centered_power_frames(samples, n_fft, &window, hop, frames)
+}
+
+fn centered_power_frames(
+    samples: &[f32],
+    n_fft: usize,
+    window: &[f32],
+    hop: usize,
+    frames: usize,
+) -> Vec<Vec<f64>> {
     let bins = n_fft / 2 + 1;
     let mut out = Vec::with_capacity(frames);
     for f in 0..frames {
         let centre = f * hop;
-        let start = centre as i64 - (win_length.min(n_fft) as i64) / 2;
         let mut frame = vec![(0.0f64, 0.0f64); n_fft];
         for (i, w) in window.iter().enumerate() {
-            let idx = start + i as i64;
-            if idx >= 0 && (idx as usize) < samples.len() {
-                frame[i].0 = f64::from(sanitize(samples[idx as usize]) * *w);
+            if let Some(&sample) = centre
+                .checked_add(i)
+                .and_then(|idx| idx.checked_sub(window.len() / 2))
+                .and_then(|idx| samples.get(idx))
+            {
+                frame[i].0 = f64::from(sanitize(sample) * *w);
             }
         }
         let spectrum = fft_radix2(&frame);
@@ -307,6 +319,169 @@ pub fn log_mel_nemo(samples: &[f32], n_mels: usize) -> Vec<Vec<f32>> {
         }
     }
     logged
+}
+
+/// Centered STFT, including the frame centered on the last sample boundary
+/// when the audio length is an exact multiple of the hop.
+pub(crate) fn parakeet_mel_frames(samples: usize) -> usize {
+    samples / 160 + 1
+}
+
+/// Parakeet MLX conversion's deterministic inference frontend: symmetric
+/// Hann window, Slaney mel bank and per-feature sample variance. The encoder
+/// checks the frame budget before calling this function.
+pub(crate) fn log_mel_parakeet(samples: &[f32], n_mels: usize) -> Vec<Vec<f32>> {
+    let frames = parakeet_mel_frames(samples.len());
+    if frames == 1 {
+        // Single-frame normalization produces exactly zero.
+        return vec![vec![0.0]; n_mels];
+    }
+    let mut prev = 0.0;
+    let emphasized: Vec<f32> = samples
+        .iter()
+        .map(|&sample| {
+            let sample = sanitize(sample).clamp(-1.0, 1.0);
+            let value = sample - 0.97 * prev;
+            prev = sample;
+            value
+        })
+        .collect();
+    // A symmetric 400-point Hann is the periodic 399-point Hann plus
+    // its closing zero.
+    let mut window = hann(399);
+    window.push(0.0);
+    let powers = centered_power_frames(&emphasized, 512, &window, 160, frames);
+    let filters = filterbank(n_mels, 257, SAMPLE_RATE, 512, 8000.0, true);
+    let mel = apply_filterbank(&powers, &filters, n_mels);
+    mel.into_iter()
+        .map(|mut row| {
+            for value in &mut row {
+                *value = (*value + 1.0 / 16_777_216.0).ln();
+            }
+            let mean = row.iter().sum::<f64>() / frames as f64;
+            let variance =
+                row.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (frames - 1) as f64;
+            let denom = variance.sqrt() + 1e-5;
+            row.into_iter()
+                .map(|v| ((v - mean) / denom) as f32)
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t4a_parakeet_features_match_reference() {
+    use std::f64::consts::PI;
+
+    // Include quiet samples near the additive log guard, asymmetric edges,
+    // and a changing spectrum across the centered windows.
+    let samples: Vec<f32> = (0..1281)
+        .map(|i| {
+            let t = i as f64 / 16000.0;
+            let amplitude = if (300..850).contains(&i) { 0.25 } else { 1e-5 };
+            (amplitude * ((2.0 * PI * 420.0 * t).sin() + 0.3 * (2.0 * PI * 1930.0 * t).cos()))
+                as f32
+        })
+        .collect();
+    let actual = log_mel_parakeet(&samples, 128);
+    assert_eq!(actual.len(), 128);
+    assert!(actual.iter().all(|row| row.len() == 9));
+
+    // Independent scalar DFT and Slaney triangles (no production FFT,
+    // window, bank, or normalization helper).
+    let spectra: Vec<Vec<f64>> = (0..9)
+        .map(|frame| {
+            let windowed: Vec<f64> = (0..400)
+                .map(|i| {
+                    let index = frame * 160 + i - 200;
+                    let at = |j: i32| {
+                        usize::try_from(j)
+                            .ok()
+                            .and_then(|j| samples.get(j))
+                            .map_or(0.0, |&v| f64::from(v))
+                    };
+                    if index < 0 || index as usize >= samples.len() {
+                        0.0
+                    } else {
+                        (at(index) - 0.97 * at(index - 1)) * (PI * i as f64 / 399.0).sin().powi(2)
+                    }
+                })
+                .collect();
+            (0..257)
+                .map(|bin| {
+                    let (mut real, mut imag) = (0.0, 0.0);
+                    for (i, &sample) in windowed.iter().enumerate() {
+                        let phase = 2.0 * PI * bin as f64 * i as f64 / 512.0;
+                        real += sample * phase.cos();
+                        imag -= sample * phase.sin();
+                    }
+                    real * real + imag * imag
+                })
+                .collect()
+        })
+        .collect();
+    let hz = |index: usize| {
+        let mel = (15.0 + 27.0 * 8f64.ln() / 6.4f64.ln()) * index as f64 / 129.0;
+        if mel < 15.0 {
+            mel * 200.0 / 3.0
+        } else {
+            1000.0 * 6.4f64.powf((mel - 15.0) / 27.0)
+        }
+    };
+    for band in [0, 3, 15, 31, 63, 100, 127] {
+        let (left, center, right) = (hz(band), hz(band + 1), hz(band + 2));
+        let logs: Vec<f64> = spectra
+            .iter()
+            .map(|spectrum| {
+                let sum: f64 = spectrum
+                    .iter()
+                    .enumerate()
+                    .map(|(bin, power)| {
+                        let frequency = bin as f64 * 31.25;
+                        let triangle = ((frequency - left) / (center - left))
+                            .min((right - frequency) / (right - center))
+                            .max(0.0);
+                        power * triangle * 2.0 / (right - left)
+                    })
+                    .sum();
+                (sum + 2f64.powi(-24)).ln()
+            })
+            .collect();
+        let mean = logs.iter().sum::<f64>() / 9.0;
+        let std = (logs.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / 8.0).sqrt();
+        for (frame, &value) in actual[band].iter().enumerate() {
+            let expected = (logs[frame] - mean) / (std + 1e-5);
+            assert!(
+                (f64::from(value) - expected).abs() < 2e-4,
+                "band {band}, frame {frame}: {value} vs {expected}"
+            );
+        }
+    }
+    assert_eq!(log_mel_parakeet(&samples[..1280], 128)[0].len(), 9);
+    for (len, frames) in [(0, 1), (1, 1), (159, 1), (160, 2), (1280, 9), (1281, 9)] {
+        let quiet = log_mel_parakeet(&vec![0.0; len], 128);
+        assert_eq!(quiet.len(), 128);
+        assert!(
+            quiet
+                .iter()
+                .all(|row| row.len() == frames && row.iter().all(|v| v.abs() < 1e-7))
+        );
+    }
+    let hostile = [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::MAX,
+        -f32::MAX,
+    ]
+    .repeat(100);
+    let features = log_mel_parakeet(&hostile, 128);
+    assert!(features.iter().flatten().all(|v| v.is_finite()));
+    assert_eq!(
+        features,
+        log_mel_parakeet(&crate::audio::sanitize_samples(&hostile), 128)
+    );
 }
 
 /// Cohere's centered, zero-padded STFT with its checkpoint window and mel

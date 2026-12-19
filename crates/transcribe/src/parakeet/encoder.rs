@@ -37,10 +37,6 @@ use super::config::{MAX_CONFIG_BYTES, ParakeetConfig};
 const LAYER_NORM_EPS: f64 = 1e-5;
 /// Batch-norm epsilon of the conformer convolution module.
 const BATCH_NORM_EPS: f64 = 1e-5;
-/// Shortest mel input (frames) run through subsampling; shorter inputs
-/// are zero-padded so every stride-2 stage sees at least one frame.
-const MIN_MEL_FRAMES: usize = 8;
-
 fn model_err(msg: String) -> TranscribeError {
     TranscribeError::Model(msg)
 }
@@ -149,7 +145,7 @@ fn rel_shift(x: &Tensor) -> Result<Tensor, TranscribeError> {
 
 /// Relative multi-head self-attention (Transformer-XL style, untied
 /// `pos_bias_u` / `pos_bias_v`): scores are
-/// `(q / scale + u) . k^T + rel_shift((q / scale + v) . p^T)`.
+/// `((q + u) . k^T + rel_shift((q + v) . p^T)) / sqrt(head_dim)`.
 #[derive(Debug)]
 struct RelAttention {
     linear_q: Linear,
@@ -168,11 +164,6 @@ impl RelAttention {
     fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
         let d = config.d_model;
         let attn = vb.pp("self_attn");
-        let scale_base = if config.xscaling {
-            config.d_model
-        } else {
-            config.head_dim()
-        };
         Ok(Self {
             linear_q: linear_from(&attn.pp("linear_q"), d, d)?,
             linear_k: linear_from(&attn.pp("linear_k"), d, d)?,
@@ -187,7 +178,7 @@ impl RelAttention {
                 .map_err(weight_err)?,
             heads: config.n_heads,
             head_dim: config.head_dim(),
-            scale: (scale_base as f64).sqrt().max(1.0),
+            scale: (config.head_dim() as f64).sqrt(),
         })
     }
 
@@ -210,12 +201,11 @@ impl RelAttention {
             .map_err(run_err)?
             .transpose(1, 2)
             .map_err(run_err)?;
-        let scaled = (q / self.scale).map_err(run_err)?;
         let bias_shape = (1, self.heads, 1, self.head_dim);
         let bias_u = self.pos_bias_u.reshape(bias_shape).map_err(run_err)?;
         let bias_v = self.pos_bias_v.reshape(bias_shape).map_err(run_err)?;
-        let with_u = scaled.broadcast_add(&bias_u).map_err(run_err)?;
-        let with_v = scaled.broadcast_add(&bias_v).map_err(run_err)?;
+        let with_u = q.broadcast_add(&bias_u).map_err(run_err)?;
+        let with_v = q.broadcast_add(&bias_v).map_err(run_err)?;
         let content = with_u
             .broadcast_matmul(&k.transpose(2, 3).map_err(run_err)?)
             .map_err(run_err)?;
@@ -223,7 +213,8 @@ impl RelAttention {
             .broadcast_matmul(&pos.transpose(2, 3).map_err(run_err)?)
             .map_err(run_err)?;
         let positional = rel_shift(&positional)?;
-        let scores = content.broadcast_add(&positional).map_err(run_err)?;
+        let scores =
+            (content.broadcast_add(&positional).map_err(run_err)? / self.scale).map_err(run_err)?;
         let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
         let context = weights.broadcast_matmul(&v).map_err(run_err)?;
         let merged = context
@@ -603,12 +594,12 @@ impl FastConformerEncoder {
         &self.device
     }
 
-    /// Encodes `[batch, n_mels, T_mel]` mel frames to
-    /// `[batch, T_enc, d_model]` encoder states, where `T_enc` is
+    /// Encodes `[1, n_mels, T_mel]` mel frames to
+    /// `[1, T_enc, d_model]` encoder states, where `T_enc` is
     /// `T_mel` after three `ceil(len / 2)` subsampling stages (80 ms
-    /// frames for the published model). Inputs shorter than 8 mel
-    /// frames are zero-padded so subsampling always has a frame to
-    /// carry. `cancel` is checked on entry and before every
+    /// frames for the published model). Empty input receives one zero
+    /// frame. Each padded convolution can process a single valid frame.
+    /// `cancel` is checked on entry and before every
     /// FastConformer block.
     ///
     /// # Errors
@@ -616,36 +607,25 @@ impl FastConformerEncoder {
     /// [`TranscribeError::Run`] when the mel shape is wrong, the chunk
     /// is too long for one pass, or the encode itself fails.
     pub fn forward(&self, mel: &Tensor, cancel: &AtomicBool) -> Result<Tensor, TranscribeError> {
+        self.forward_with_layer_hook(mel, cancel, |_, _| {})
+    }
+
+    fn forward_with_layer_hook(
+        &self,
+        mel: &Tensor,
+        cancel: &AtomicBool,
+        mut after_layer: impl FnMut(usize, &Tensor),
+    ) -> Result<Tensor, TranscribeError> {
         check_cancel(cancel)?;
         let dims = mel.dims();
-        if dims.len() != 3 || dims[0] == 0 || dims[1] != self.config.n_mels {
+        if dims.len() != 3 || dims[0] != 1 || dims[1] != self.config.n_mels {
             return Err(TranscribeError::Run(
-                "The Parakeet encoder needs mel frames shaped [batch, n_mels, frames].".to_owned(),
+                "The Parakeet encoder needs mel frames shaped [1, n_mels, frames].".to_owned(),
             ));
         }
-        let (batch, frames_in) = (dims[0], dims[2]);
-        self.check_mel_size(frames_in)?;
-        let mel = if mel.dtype() == DType::F32 && mel.device().same_device(&self.device) {
-            mel.clone()
-        } else {
-            mel.to_dtype(DType::F32)
-                .map_err(run_err)?
-                .to_device(&self.device)
-                .map_err(run_err)?
-        };
-        let mel = if frames_in < MIN_MEL_FRAMES {
-            let pad = Tensor::zeros(
-                (batch, self.config.n_mels, MIN_MEL_FRAMES - frames_in),
-                DType::F32,
-                &self.device,
-            )
-            .map_err(run_err)?;
-            Tensor::cat(&[&mel, &pad], 2).map_err(run_err)?
-        } else {
-            mel
-        };
+        check_mel_size(&self.config, dims[2])?;
+        let mut x = self.pre_encode_mel(mel, cancel)?;
         check_cancel(cancel)?;
-        let mut x = self.pre_encode.forward(&mel)?;
         let frames_enc = x.dims().get(1).copied().unwrap_or(0);
         if frames_enc == 0 {
             return Err(TranscribeError::Run(
@@ -653,19 +633,40 @@ impl FastConformerEncoder {
             ));
         }
         let pos_emb = rel_pos_emb(frames_enc, self.config.d_model, &self.device)?;
-        for layer in &self.layers {
+        for (index, layer) in self.layers.iter().enumerate() {
             check_cancel(cancel)?;
             x = layer.forward(&x, &pos_emb)?;
+            after_layer(index, &x);
         }
         check_cancel(cancel)?;
-        sanitize_output(x, batch, frames_enc, self.config.d_model)
+        sanitize_output(x, 1, frames_enc, self.config.d_model)
+    }
+
+    /// Prepare the already shape- and size-checked mel tensor for the stack.
+    fn pre_encode_mel(&self, mel: &Tensor, cancel: &AtomicBool) -> Result<Tensor, TranscribeError> {
+        let mel = if mel.dims()[2] == 0 {
+            Tensor::zeros((1, self.config.n_mels, 1), DType::F32, &self.device).map_err(run_err)?
+        } else if mel.dtype() == DType::F32 && mel.device().same_device(&self.device) {
+            mel.clone()
+        } else {
+            mel.to_dtype(DType::F32)
+                .map_err(run_err)?
+                .to_device(&self.device)
+                .map_err(run_err)?
+        };
+        check_cancel(cancel)?;
+        let x = self.pre_encode.forward(&mel)?;
+        if self.config.xscaling {
+            (x * (self.config.d_model as f64).sqrt()).map_err(run_err)
+        } else {
+            Ok(x)
+        }
     }
 
     /// Encodes 16 kHz mono samples: builds the NeMo-style 128-mel
-    /// spectrogram with [`crate::mel::log_mel_nemo`] (10 ms frames),
+    /// spectrogram with [`crate::mel::log_mel_parakeet`] (10 ms frames),
     /// then runs [`Self::forward`]. The pipeline chunks audio before
-    /// encoding; oversized inputs are rejected by the size check in
-    /// `forward` instead of allocating without bound.
+    /// encoding; oversized inputs are rejected before feature extraction.
     ///
     /// # Errors
     /// Same as [`Self::forward`].
@@ -675,55 +676,67 @@ impl FastConformerEncoder {
         cancel: &AtomicBool,
     ) -> Result<Tensor, TranscribeError> {
         check_cancel(cancel)?;
-        let mel = crate::mel::log_mel_nemo(samples_16k, self.config.n_mels);
-        if mel.len() != self.config.n_mels || mel.iter().any(|row| row.is_empty()) {
+        let frames = check_audio_size(&self.config, samples_16k.len())?;
+        let mel = crate::mel::log_mel_parakeet(samples_16k, self.config.n_mels);
+        check_cancel(cancel)?;
+        if mel.len() != self.config.n_mels || mel.iter().any(|row| row.len() != frames) {
             return Err(TranscribeError::Run(
                 "Couldn't build the Parakeet audio features.".to_owned(),
             ));
         }
-        let frames = mel.first().map_or(0, Vec::len);
-        let mut flat: Vec<f32> = Vec::with_capacity(self.config.n_mels.saturating_mul(frames));
-        for row in &mel {
-            flat.extend(row.iter().take(frames).copied());
-        }
+        let flat: Vec<f32> = mel.into_iter().flatten().collect();
         let mel_tensor = Tensor::from_vec(flat, (1, self.config.n_mels, frames), &self.device)
             .map_err(run_err)?;
         self.forward(&mel_tensor, cancel)
     }
+}
 
-    /// Bounds the encoder workspaces for `frames` mel frames before
-    /// running, so hostile tensor sizes cannot allocate without bound.
-    fn check_mel_size(&self, frames: usize) -> Result<(), TranscribeError> {
-        let too_long = || {
-            TranscribeError::Run("The audio chunk is too long to encode in one pass.".to_owned())
-        };
-        let mut enc_frames = frames.max(MIN_MEL_FRAMES);
-        let mut freq = self.config.n_mels;
-        for _ in 0..3 {
-            freq = freq.div_ceil(2);
-            enc_frames = enc_frames.div_ceil(2);
-            // Bound both the stage output and the unfolded 3x3 convolution
-            // input. Later pointwise convolutions have the output's size.
-            if frames.saturating_mul(self.config.n_mels).saturating_mul(9) > 96_000_000
-                || enc_frames
-                    .saturating_mul(self.config.subsampling_conv_channels)
-                    .saturating_mul(freq)
-                    > 64_000_000
-            {
-                return Err(too_long());
-            }
-        }
-        if enc_frames
-            .saturating_mul(enc_frames)
-            .saturating_mul(self.config.n_heads)
-            > 120_000_000
-            || enc_frames.saturating_mul(self.config.d_model) > 32_000_000
-            || enc_frames.saturating_mul(self.config.ff_dim()) > 64_000_000
-        {
-            return Err(too_long());
-        }
-        Ok(())
+fn check_elements(dims: &[usize], limit: usize) -> Result<(), TranscribeError> {
+    if dims
+        .iter()
+        .try_fold(1usize, |n, &dim| n.checked_mul(dim))
+        .is_none_or(|n| n > limit)
+    {
+        return Err(TranscribeError::Run(
+            "The audio chunk is too long to encode in one pass.".to_owned(),
+        ));
     }
+    Ok(())
+}
+
+/// Bound frontend allocations and encoder work before touching the samples.
+fn check_audio_size(config: &ParakeetConfig, samples: usize) -> Result<usize, TranscribeError> {
+    let frames = crate::mel::parakeet_mel_frames(samples);
+    check_elements(&[frames, config.n_fft], 8_000_000)?;
+    check_mel_size(config, frames)?;
+    Ok(frames)
+}
+
+/// Bounds workspaces for the validated single-batch encoder, including the
+/// minimum frame, grouped convolution intermediates and full relative scores.
+fn check_mel_size(config: &ParakeetConfig, frames: usize) -> Result<(), TranscribeError> {
+    let mut enc_frames = frames.max(1);
+    let mut freq = config.n_mels;
+    check_elements(&[enc_frames, freq], 8_000_000)?;
+    let mut channels = 1;
+    for _ in 0..3 {
+        freq = freq.div_ceil(2);
+        enc_frames = enc_frames.div_ceil(2);
+        check_elements(&[enc_frames, freq, channels, 9], 96_000_000)?;
+        check_elements(
+            &[enc_frames, freq, config.subsampling_conv_channels],
+            64_000_000,
+        )?;
+        channels = config.subsampling_conv_channels;
+    }
+    // The padded relative shift has 2*T columns for each of T queries.
+    check_elements(&[2, enc_frames, enc_frames, config.n_heads], 120_000_000)?;
+    check_elements(&[2, enc_frames, config.d_model], 32_000_000)?;
+    check_elements(
+        &[enc_frames, config.d_model, config.conv_kernel_size],
+        64_000_000,
+    )?;
+    check_elements(&[enc_frames, config.ff_dim()], 64_000_000)
 }
 
 /// Replaces any non-finite output value with 0 so hostile audio can
@@ -776,12 +789,16 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder,
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    use candle_core::{Device, Tensor};
+    use candle_core::{DType, Device, Tensor};
+    use candle_nn::{Conv2d, Conv2dConfig, Linear, VarBuilder};
     use safetensors::tensor::{Dtype, TensorView};
 
-    use super::{FastConformerEncoder, rel_shift};
+    use super::{
+        DwStridingSubsampling, FastConformerEncoder, RelAttention, check_audio_size,
+        check_mel_size, rel_shift,
+    };
     use crate::TranscribeError;
     use crate::parakeet::config::ParakeetConfig;
 
@@ -803,7 +820,7 @@ mod tests {
                 .0
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695000888963407);
-            let unit = ((self.0 >> 33) as u32) as f32 / u32::MAX as f32;
+            let unit = ((self.0 >> 32) as u32) as f32 / u32::MAX as f32;
             (unit * 2.0 - 1.0) * scale
         }
 
@@ -815,24 +832,25 @@ mod tests {
     fn tiny_config_json() -> serde_json::Value {
         serde_json::json!({
             "sample_rate": 16000,
-            "n_mels": N_MELS,
-            "n_fft": 512,
-            "win_length": 400,
-            "hop_length": 160,
-            "preemph": 0.97,
-            "d_model": D,
-            "n_layers": LAYERS,
-            "n_heads": HEADS,
-            "ff_expansion_factor": 4,
-            "conv_kernel_size": KERNEL,
-            "subsampling_factor": 8,
-            "subsampling_conv_channels": SUB,
-            "xscaling": false,
-            "pred_hidden": 32,
-            "pred_layers": 2,
-            "joint_hidden": 32,
-            "vocab_size": 64,
-            "durations": [0, 1, 2, 3, 4],
+            "preprocessor": {
+                "sample_rate": 16000, "features": N_MELS, "n_fft": 512,
+                "window_size": 0.025, "window_stride": 0.01,
+            },
+            "encoder": {
+                "feat_in": N_MELS, "d_model": D, "n_layers": LAYERS, "n_heads": HEADS,
+                "ff_expansion_factor": 4, "conv_kernel_size": KERNEL,
+                "subsampling_factor": 8, "subsampling_conv_channels": SUB, "xscaling": false,
+            },
+            "decoder": {"prednet": {"pred_hidden": 32, "pred_rnn_layers": 2}, "vocab_size": 64},
+            "joint": {
+                "jointnet": {"joint_hidden": 32, "encoder_hidden": D, "pred_hidden": 32},
+                "num_classes": 64, "num_extra_outputs": 5,
+            },
+            "model_defaults": {
+                "enc_hidden": D, "pred_hidden": 32, "joint_hidden": 32,
+                "tdt_durations": [0, 1, 2, 3, 4], "num_tdt_durations": 5,
+            },
+            "decoding": {"durations": [0, 1, 2, 3, 4]},
         })
     }
 
@@ -1121,6 +1139,77 @@ mod tests {
             vec![2.0, 3.0, 4.0, 11.0, 12.0, 13.0, 20.0, 21.0, 22.0]
         );
 
+        // Two heads, zero queries and nonzero relative biases. Compute
+        // both dot products, distance indexing and softmax independently.
+        let x_values = [[1.0f32, -1.0, 0.5, 2.0], [-0.5, 2.0, 1.0, -1.0]];
+        let pos_values = [
+            [0.8f32, 0.1, -0.2, 0.6],
+            [0.1, 1.0, 0.2, -0.3],
+            [-0.7, 0.1, 0.5, 0.9],
+        ];
+        let u = [[0.75f32, -0.25], [0.5, 1.0]];
+        let v = [[-0.6f32, 1.2], [0.3, -0.4]];
+        let device = &Device::Cpu;
+        let x = Tensor::new(&x_values, device)
+            .expect("x")
+            .unsqueeze(0)
+            .expect("batch");
+        let pos = Tensor::new(&pos_values, device)
+            .expect("positions")
+            .unsqueeze(0)
+            .expect("batch");
+        let identity = Tensor::eye(4, DType::F32, device).expect("identity");
+        let zero = Tensor::zeros((4, 4), DType::F32, device).expect("zero Q");
+        for xscaling in [false, true] {
+            let config = ParakeetConfig {
+                d_model: 4,
+                n_heads: 2,
+                xscaling,
+                ..ParakeetConfig::standard()
+            };
+            let tensors = [
+                ("self_attn.linear_q.weight", zero.clone()),
+                ("self_attn.linear_k.weight", identity.clone()),
+                ("self_attn.linear_v.weight", identity.clone()),
+                ("self_attn.linear_pos.weight", identity.clone()),
+                ("self_attn.linear_out.weight", identity.clone()),
+                ("self_attn.pos_bias_u", Tensor::new(&u, device).expect("u")),
+                ("self_attn.pos_bias_v", Tensor::new(&v, device).expect("v")),
+            ]
+            .into_iter()
+            .map(|(name, tensor)| (name.to_owned(), tensor))
+            .collect();
+            let builder = VarBuilder::from_tensors(tensors, DType::F32, device);
+            let attention = RelAttention::load(&builder, &config).expect("attention");
+            let actual = attention
+                .forward(&x, &pos)
+                .expect("context")
+                .to_vec3::<f32>()
+                .expect("values");
+            for (query, row) in actual[0].iter().enumerate() {
+                for head in 0..2 {
+                    let scores = [0, 1].map(|key| {
+                        let relative = 1 + key - query;
+                        let dot: f32 = (0..2)
+                            .map(|dim| {
+                                let channel = head * 2 + dim;
+                                u[head][dim] * x_values[key][channel]
+                                    + v[head][dim] * pos_values[relative][channel]
+                            })
+                            .sum();
+                        (dot / 2f32.sqrt()).exp()
+                    });
+                    for dim in 0..2 {
+                        let channel = head * 2 + dim;
+                        let expected = (scores[0] * x_values[0][channel]
+                            + scores[1] * x_values[1][channel])
+                            / (scores[0] + scores[1]);
+                        assert!((row[channel] - expected).abs() < 1e-5);
+                    }
+                }
+            }
+        }
+
         let (dir, encoder) = load_tiny("relshift-cancel");
         let mel = mel_tensor(40, false);
         let first = encoder
@@ -1139,6 +1228,161 @@ mod tests {
         let cancelled = encoder.forward(&mel, &AtomicBool::new(true));
         assert!(matches!(cancelled, Err(TranscribeError::Cancelled)));
 
+        // Cancel deterministically after block one. Removing the loop's
+        // cancellation check would let block two run before the final check.
+        let cancel = AtomicBool::new(false);
+        let mut completed = Vec::new();
+        let cancelled = encoder.forward_with_layer_hook(&mel, &cancel, |index, states| {
+            completed.push(index);
+            assert!(
+                states
+                    .to_vec3::<f32>()
+                    .expect("raw states")
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .all(|v| v.is_finite())
+            );
+            cancel.store(true, Ordering::Relaxed);
+        });
+        assert!(matches!(cancelled, Err(TranscribeError::Cancelled)));
+        assert_eq!(completed, vec![0]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t4a_parakeet_short_input_projection_and_scaling() {
+        let (dir, mut encoder) = load_tiny("short-projection");
+        let no_cancel = AtomicBool::new(false);
+        // A single-channel subsampler with unit weights and positive
+        // biases exposes extra activations if time is padded to eight.
+        let device = &Device::Cpu;
+        let conv = |kernel: usize, stride| {
+            Conv2d::new(
+                Tensor::ones((1, 1, kernel, kernel), DType::F32, device).expect("weight"),
+                Some(Tensor::ones(1, DType::F32, device).expect("bias")),
+                Conv2dConfig {
+                    padding: kernel / 2,
+                    stride,
+                    ..Default::default()
+                },
+            )
+        };
+        let weights: Vec<f32> = (0..D).flat_map(|i| [i as f32 + 1.0, 1.0]).collect();
+        encoder.pre_encode = DwStridingSubsampling {
+            conv0: conv(3, 2),
+            conv2: conv(3, 2),
+            conv3: conv(1, 1),
+            conv5: conv(3, 2),
+            conv6: conv(1, 1),
+            out: Linear::new(
+                Tensor::from_vec(weights, (D, 2), device).expect("projection"),
+                Some(Tensor::ones(D, DType::F32, device).expect("projection bias")),
+            ),
+            subsampling_channels: 1,
+            freq_out: 2,
+        };
+        // With just one zero frame, the first stage produces eight ones.
+        // Across frequency the next pair yields [4,5,5,5]; the final pair
+        // gives [11,17]. Time neighbors are outside the valid input.
+        let expected: Vec<f32> = (0..D).map(|i| 11.0 * (i as f32 + 1.0) + 18.0).collect();
+        for frames in [0, 1] {
+            let mel = mel_tensor(frames, true);
+            for xscaling in [false, true] {
+                encoder.config.xscaling = xscaling;
+                let states = encoder
+                    .pre_encode_mel(&mel, &no_cancel)
+                    .expect("one-frame projection");
+                let scale = if xscaling { (D as f32).sqrt() } else { 1.0 };
+                let scaled: Vec<f32> = expected.iter().map(|v| v * scale).collect();
+                assert_eq!(states.to_vec3::<f32>().expect("values"), vec![vec![scaled]]);
+                let out = encoder.forward(&mel, &no_cancel).expect("short encode");
+                assert_eq!(out.dims(), [1, 1, D]);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t4a_parakeet_workspace_limits() {
+        let tiny = ParakeetConfig::parse(&tiny_config_json().to_string()).expect("config");
+        let config = &tiny;
+        let standard = ParakeetConfig::standard();
+        assert_eq!(
+            check_audio_size(&standard, 30 * 16_000).expect("normal chunk"),
+            3001
+        );
+        assert_eq!(
+            check_audio_size(&standard, 40 * 16_000).expect("40 seconds"),
+            4001
+        );
+        assert_eq!(check_audio_size(config, 1280).expect("exact hop"), 9);
+        assert_eq!(check_audio_size(config, 1281).expect("partial hop"), 9);
+        for samples in [2 * 3600 * 16_000, usize::MAX] {
+            assert!(matches!(
+                check_audio_size(config, samples),
+                Err(TranscribeError::Run(_))
+            ));
+        }
+        assert!(matches!(
+            check_mel_size(&standard, 6001),
+            Err(TranscribeError::Run(_))
+        ));
+        assert!(matches!(
+            check_mel_size(config, usize::MAX),
+            Err(TranscribeError::Run(_))
+        ));
+        // With two heads the full padded relative scores are 4*T*T.
+        // Test both sides of the 120M-element boundary without allocating.
+        assert!(check_mel_size(config, 5477 * 8).is_ok());
+        assert!(matches!(
+            check_mel_size(config, 5477 * 8 + 1),
+            Err(TranscribeError::Run(_))
+        ));
+    }
+
+    #[test]
+    fn m101_t4a_parakeet_batch_shape_and_audio_lengths() {
+        let (dir, encoder) = load_tiny("workspace");
+        let no_cancel = AtomicBool::new(false);
+        let device = &Device::Cpu;
+        let empty_batch =
+            Tensor::zeros((1_000_000, N_MELS, 0), DType::F32, device).expect("empty batch");
+        let multiple = mel_tensor(1, true)
+            .broadcast_as((2, N_MELS, 1))
+            .expect("broadcast batch");
+        for mel in [empty_batch, multiple] {
+            assert!(matches!(
+                encoder.forward(&mel, &no_cancel),
+                Err(TranscribeError::Run(_))
+            ));
+        }
+        let empty = encoder
+            .forward(&mel_tensor(0, true), &no_cancel)
+            .expect("empty input");
+        let single = encoder
+            .forward(&mel_tensor(1, true), &no_cancel)
+            .expect("one frame");
+        assert_eq!(empty.dims(), [1, 1, D]);
+        assert_eq!(
+            empty.to_vec3::<f32>().expect("empty values"),
+            single.to_vec3::<f32>().expect("single values")
+        );
+        assert!(matches!(
+            encoder.forward(&mel_tensor(0, true), &AtomicBool::new(true)),
+            Err(TranscribeError::Cancelled)
+        ));
+        assert!(matches!(
+            encoder.encode(&[], &AtomicBool::new(true)),
+            Err(TranscribeError::Cancelled)
+        ));
+        for (samples, frames) in [(0, 1), (1, 1), (159, 1), (160, 1), (1280, 2), (1281, 2)] {
+            let encoded = encoder
+                .encode(&vec![0.0; samples], &no_cancel)
+                .expect("encoded silence");
+            assert_eq!(encoded.dims(), [1, frames, D]);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
