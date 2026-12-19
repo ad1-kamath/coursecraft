@@ -2901,6 +2901,11 @@ fn transcribe_is_project(p: &Path) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("ccraft-folder"))
 }
 
+fn upsert_archive_media(media_vec: &mut Vec<(String, Vec<u8>)>, key: String, bytes: Vec<u8>) {
+    media_vec.retain(|(name, _)| name != &key);
+    media_vec.push((key, bytes));
+}
+
 fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     use coursecraft_transcribe::registry;
     let models_dir = default_transcribe_models_dir(args.models_dir.clone());
@@ -2911,28 +2916,6 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     let Some(input) = args.input.clone() else {
         return Err("transcribe needs an input file (or --list-models)".to_owned());
     };
-    let slug = args
-        .model
-        .clone()
-        .unwrap_or_else(|| "whisper-small-en".to_owned());
-    let Some(id) = registry::ModelId::from_slug(&slug) else {
-        let known: Vec<&str> = registry::MODELS.iter().map(|s| s.id.as_str()).collect();
-        return Err(format!(
-            "unknown model {slug:?}; known models: {}",
-            known.join(", ")
-        ));
-    };
-    let Some(spec) = registry::model_spec(id) else {
-        return Err(format!("unknown model {slug:?}"));
-    };
-    if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
-        return Err(format!(
-            "The {} model ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
-            spec.display_name,
-            id.as_str(),
-            models_dir.display()
-        ));
-    }
     let script_hint = match &args.script {
         Some(path) => {
             let text = read(path)?;
@@ -2940,6 +2923,53 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
             (!text.is_empty()).then_some(text)
         }
         None => None,
+    };
+
+    let aligner_spec = registry::model_spec(registry::ModelId::Wav2vec2Base960h);
+    let chosen_transcriber = if script_hint.is_some() {
+        let Some(spec) = aligner_spec else {
+            return Err("Word-timing helper model is missing from the registry.".to_owned());
+        };
+        if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
+            return Err(format!(
+                "The {} ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
+                spec.display_name,
+                spec.id.as_str(),
+                models_dir.display()
+            ));
+        }
+        None
+    } else {
+        let slug = args
+            .model
+            .clone()
+            .unwrap_or_else(|| "whisper-small-en".to_owned());
+        let Some(id) = registry::ModelId::from_slug(&slug) else {
+            let known: Vec<&str> = registry::MODELS.iter().map(|s| s.id.as_str()).collect();
+            return Err(format!(
+                "unknown model {slug:?}; known models: {}",
+                known.join(", ")
+            ));
+        };
+        let Some(spec) = registry::model_spec(id) else {
+            return Err(format!("unknown model {slug:?}"));
+        };
+        if spec.role != registry::ModelRole::Transcriber {
+            return Err(format!(
+                "{} ({}) is a word-timing helper, not a transcription model. Pass --script <file> to align a script, or choose a transcription model.",
+                spec.display_name,
+                id.as_str()
+            ));
+        }
+        if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
+            return Err(format!(
+                "The {} model ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
+                spec.display_name,
+                id.as_str(),
+                models_dir.display()
+            ));
+        }
+        Some((id, spec))
     };
 
     // Resolve the media bytes and where the transcript goes.
@@ -2999,18 +3029,33 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         (media_bytes, ext, transcribe_sidecar_path(&input))
     };
 
-    let model_dir =
-        coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
-    let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
-        .map_err(|e| e.to_string())?;
-    let aligner_spec = registry::model_spec(registry::ModelId::Wav2vec2Base960h);
-    let aligner = aligner_spec
-        .filter(|s| coursecraft_transcribe::download::is_installed(&models_dir, s))
-        .and_then(|s| {
-            let dir =
-                coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, s).install;
-            coursecraft_transcribe::load_aligner(&dir, false).ok()
-        });
+    let (transcriber, aligner) = if let Some((id, spec)) = chosen_transcriber {
+        let model_dir =
+            coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
+        let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
+            .map_err(|e| e.to_string())?;
+        let aligner = if id.is_whisper() {
+            aligner_spec
+                .filter(|s| coursecraft_transcribe::download::is_installed(&models_dir, s))
+                .and_then(|s| {
+                    let dir =
+                        coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, s)
+                            .install;
+                    coursecraft_transcribe::load_aligner(&dir, false).ok()
+                })
+        } else {
+            None
+        };
+        (Some(transcriber), aligner)
+    } else {
+        let Some(spec) = aligner_spec else {
+            return Err("Word-timing helper model is missing from the registry.".to_owned());
+        };
+        let dir = coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
+        let aligner =
+            coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?;
+        (None, Some(aligner))
+    };
     let options = coursecraft_transcribe::TranscribeOptions {
         language: Some("en".to_owned()),
         script_hint,
@@ -3028,7 +3073,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     let transcript = coursecraft_transcribe::transcribe_audio_bytes(
         &bytes,
         ext_hint.as_deref(),
-        Some(transcriber.as_ref()),
+        transcriber.as_deref(),
         aligner.as_deref(),
         &options,
         &cancel,
@@ -3042,10 +3087,11 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         && args.out.is_none()
     {
         // Inside an archive the transcript rides beside its media entry.
-        media_vec.push((
+        upsert_archive_media(
+            &mut media_vec,
             format!("{src_key}{}", coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX),
             json_bytes.clone(),
-        ));
+        );
         write_ccraft_archive(&input, &course, &media_vec)?;
         format!("{src_key} (inside {})", input.display())
     } else {

@@ -37,8 +37,7 @@ pub fn load_safetensors_files(
         let shard = candle_core::safetensors::load_buffer(&bytes, device).map_err(|e| {
             TranscribeError::Model(format!("Couldn't read {}: {e}", path.display()))
         })?;
-        // `bytes` is dropped at the end of this iteration, before the next
-        // shard is read.
+        drop(bytes);
         for (name, tensor) in shard {
             let tensor = if tensor.dtype() == dtype {
                 tensor

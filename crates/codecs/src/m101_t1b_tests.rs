@@ -45,4 +45,24 @@ fn m101_t1b_decode_mono_resampled_handles_stereo_48k_and_hostile_bytes() {
 
     // A zero target rate is refused.
     assert!(decode_mono_resampled(&wav, Some("wav"), 0, 7200).is_err());
+
+    // Extreme upsampling (> MAX_RATE_RATIO, e.g. 400 Hz -> 16 kHz = 40x) steps cleanly.
+    let low_frames = 400usize;
+    let low_samples: Vec<f32> = (0..low_frames)
+        .map(|i| 0.5 * (2.0 * std::f32::consts::PI * 100.0 * i as f32 / 400.0).sin())
+        .collect();
+    let low_wav = encode_pcm_wav(&Pcm {
+        sample_rate: 400,
+        channels: 1,
+        samples: low_samples,
+    })
+    .expect("encode 400 Hz wav");
+    let upsampled = decode_mono_resampled(&low_wav, Some("wav"), 16_000, 7200)
+        .expect("stepwise upsample 400 Hz -> 16 kHz");
+    assert!(
+        (15_900..=16_100).contains(&upsampled.len()),
+        "expected about 16000 upsampled samples, got {}",
+        upsampled.len()
+    );
+    assert!(upsampled.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
 }

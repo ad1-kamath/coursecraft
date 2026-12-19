@@ -63,12 +63,14 @@ fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
         assert!(pair[1].start_sample > pair[0].start_sample);
     }
 
-    // Overlapping chunks repeat "world"; merging keeps the first copy only.
+    // Overlapping chunks repeat "world"; merging keeps the first copy only,
+    // while repeated identical words within chunk 0 are both kept.
     let chunks_words: Vec<(u64, Vec<TranscriptWord>)> = vec![
         (
             0,
             vec![
-                word("Hello", 0, 400),
+                word("no", 100, 300),
+                word("no", 100, 300),
                 word("wide", 400, 800),
                 word("world", 800, 1200),
             ],
@@ -84,8 +86,8 @@ fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
     ];
     let merged = merge_chunk_words(&chunks_words, 1000);
     let texts: Vec<&str> = merged.iter().map(|w| w.text.as_str()).collect();
-    assert_eq!(texts, vec!["Hello", "wide", "world", "again", "now"]);
-    assert_eq!(merged[2].start_ms, 800);
+    assert_eq!(texts, vec!["no", "no", "wide", "world", "again", "now"]);
+    assert_eq!(merged[3].start_ms, 800);
     assert!(merged.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
 }
 
@@ -270,11 +272,36 @@ fn m101_t1b_transcribe_pipeline_silence_cancel_and_aligner_rule() {
 
 #[test]
 fn m101_t1b_mel_spectrogram_shapes_and_finiteness() {
+    fn peak_mel_bin(mel: &[Vec<f32>], frame_start: usize, frame_end: usize) -> usize {
+        mel.iter()
+            .enumerate()
+            .map(|(bin, row)| {
+                let slice = &row[frame_start..frame_end.min(row.len())];
+                let mean = slice.iter().copied().sum::<f32>() / slice.len().max(1) as f32;
+                (bin, mean)
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(bin, _)| bin)
+    }
+
     let sine = tone(1.0, 440.0);
     let whisper80 = log_mel_whisper(&sine, 80);
     assert_eq!(whisper80.len(), 80);
     assert!(whisper80.iter().all(|row| row.len() == 100));
     assert!(whisper80.iter().flatten().all(|v| v.is_finite()));
+    let peak_440 = peak_mel_bin(&whisper80, 20, 80);
+    assert!(
+        (8..=15).contains(&peak_440),
+        "440 Hz peak in 80-mel Whisper should be in 8..=15, got {peak_440}"
+    );
+
+    let sine_2k = tone(1.0, 2000.0);
+    let whisper80_2k = log_mel_whisper(&sine_2k, 80);
+    let peak_2k = peak_mel_bin(&whisper80_2k, 20, 80);
+    assert!(
+        (38..=46).contains(&peak_2k),
+        "2000 Hz peak in 80-mel Whisper should be in 38..=46, got {peak_2k}"
+    );
 
     let whisper128 = log_mel_whisper(&sine, 128);
     assert_eq!(whisper128.len(), 128);
@@ -285,6 +312,11 @@ fn m101_t1b_mel_spectrogram_shapes_and_finiteness() {
     assert_eq!(nemo.len(), 128);
     assert!(nemo.iter().all(|row| row.len() == 100));
     assert!(nemo.iter().flatten().all(|v| v.is_finite()));
+    let peak_nemo_440 = peak_mel_bin(&nemo, 20, 80);
+    assert!(
+        (20..=29).contains(&peak_nemo_440),
+        "440 Hz peak in 128-mel NeMo should be in 20..=29, got {peak_nemo_440}"
+    );
 
     let silence = vec![0.0f32; 16_000];
     let quiet = log_mel_whisper(&silence, 80);
@@ -312,6 +344,11 @@ fn check_one_manifest(spec: &ModelSpec) {
     assert!(!spec.credit.is_empty());
     assert!(!spec.speed_note.is_empty());
     assert!(!spec.accuracy_note.is_empty());
+    assert!(
+        !spec.accuracy_note.contains("t0") && !spec.speed_note.contains("t0"),
+        "{} leaks internal milestone jargon",
+        spec.display_name
+    );
     assert!(spec.repo.contains('/'), "{}", spec.repo);
     assert!(!spec.files.is_empty());
     let mut seen: Vec<&str> = Vec::new();

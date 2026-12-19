@@ -3683,7 +3683,7 @@ fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
     let wav_path = dir.join("narration.wav");
     std::fs::write(&wav_path, b"RIFF....WAVEfmt ").expect("write dummy wav");
     let result = run_transcribe(TranscribeArgs {
-        input: Some(wav_path),
+        input: Some(wav_path.clone()),
         list_models: false,
         media: None,
         model: Some("whisper-tiny-en".to_owned()),
@@ -3698,5 +3698,89 @@ fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
         message.contains("not downloaded"),
         "expected a clean not-downloaded error, got: {message}"
     );
+
+    // Passing --script against an empty models_dir reports wav2vec2-base-960h missing,
+    // not the default whisper-small-en transcriber.
+    let script_path = dir.join("script.txt");
+    std::fs::write(&script_path, "Hello world").expect("write script");
+    let script_err = run_transcribe(TranscribeArgs {
+        input: Some(wav_path.clone()),
+        list_models: false,
+        media: None,
+        model: None,
+        models_dir: Some(models_dir.clone()),
+        script: Some(script_path),
+        out: None,
+        vtt: None,
+        json: false,
+    })
+    .expect_err("missing aligner for --script must fail");
+    assert!(
+        script_err.contains("wav2vec2-base-960h"),
+        "expected --script error to name wav2vec2-base-960h, got: {script_err}"
+    );
+    assert!(
+        !script_err.contains("whisper-small-en"),
+        "--script error should not ask for whisper-small-en: {script_err}"
+    );
+
+    // Passing --model wav2vec2-base-960h without --script is rejected cleanly.
+    let aligner_only_err = run_transcribe(TranscribeArgs {
+        input: Some(wav_path),
+        list_models: false,
+        media: None,
+        model: Some("wav2vec2-base-960h".to_owned()),
+        models_dir: Some(models_dir),
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    })
+    .expect_err("aligner model without --script must fail");
+    assert!(
+        aligner_only_err.contains("--script") && aligner_only_err.contains("word-timing helper"),
+        "expected clear aligner-only rejection, got: {aligner_only_err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t1b_cli_transcribe_ccraft_sidecar_replaces_existing() {
+    use crate::{upsert_archive_media, write_ccraft_archive};
+
+    let dir = scratch_dir("m101-t1b-ccraft-sidecar");
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let ccraft_path = dir.join("course.ccraft");
+    let course = Course::from_json(HELLO_JSON).expect("parse hello");
+    let sidecar_key = format!(
+        "narration.wav{}",
+        coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX
+    );
+    let initial_media = vec![
+        ("narration.wav".to_owned(), b"RIFF....WAVEfmt ".to_vec()),
+        (sidecar_key.clone(), br#"{"old":true}"#.to_vec()),
+    ];
+    write_ccraft_archive(&ccraft_path, &course, &initial_media).expect("write initial ccraft");
+
+    let mut reopened = open_project(&std::fs::read(&ccraft_path).expect("read ccraft"))
+        .expect("open initial ccraft");
+    let updated_json = br#"{"updated":true}"#.to_vec();
+    upsert_archive_media(
+        &mut reopened.media,
+        sidecar_key.clone(),
+        updated_json.clone(),
+    );
+    write_ccraft_archive(&ccraft_path, &reopened.course, &reopened.media)
+        .expect("re-write ccraft without DuplicateEntry");
+
+    let final_proj = open_project(&std::fs::read(&ccraft_path).expect("read updated ccraft"))
+        .expect("open updated ccraft");
+    let sidecars: Vec<&[u8]> = final_proj
+        .media
+        .iter()
+        .filter(|(name, _)| name == &sidecar_key)
+        .map(|(_, bytes)| bytes.as_slice())
+        .collect();
+    assert_eq!(sidecars, vec![updated_json.as_slice()]);
     let _ = std::fs::remove_dir_all(&dir);
 }

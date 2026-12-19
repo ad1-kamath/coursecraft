@@ -47,19 +47,19 @@ pub const MAX_SAMPLES: usize = (MAX_AUDIO_SECS * 16_000) as usize;
 #[derive(Debug, thiserror::Error)]
 pub enum TranscribeError {
     /// The model files could not be read or used.
-    #[error("model error: {0}")]
+    #[error("Model error: {0}")]
     Model(String),
     /// The audio could not be decoded.
-    #[error("audio error: {0}")]
+    #[error("Audio error: {0}")]
     Audio(String),
     /// The caller cancelled.
     #[error("Transcription cancelled.")]
     Cancelled,
     /// The model run itself failed.
-    #[error("transcription failed: {0}")]
+    #[error("Transcription failed: {0}")]
     Run(String),
     /// The model or path is not available yet.
-    #[error("not supported: {0}")]
+    #[error("Not supported: {0}")]
     Unsupported(String),
 }
 
@@ -218,9 +218,11 @@ pub fn transcribe_samples(
         ));
     };
     let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
-    let chunks = chunk::split_chunks(samples, options.chunk_secs, options.overlap_secs);
+    let (chunk_secs, overlap_secs) =
+        chunk::clamp_chunk_params(options.chunk_secs, options.overlap_secs);
+    let chunks = chunk::split_chunks(samples, chunk_secs, overlap_secs);
     let total = chunks.len().max(1);
-    let overlap_ms = u64::from(options.overlap_secs) * 1000;
+    let overlap_ms = u64::from(overlap_secs).saturating_mul(1000);
     let mut collected: Vec<(u64, Vec<TranscriptWord>)> = Vec::with_capacity(chunks.len());
     let mut used_aligner = false;
     progress(0, total);

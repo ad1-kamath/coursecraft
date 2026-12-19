@@ -382,7 +382,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Fastest Whisper; rough word times that the helper then sharpens.",
-        accuracy_note: "Least accurate Whisper on the t0 samples; about 150 ms median word-onset error before sharpening.",
+        accuracy_note: "Least accurate Whisper on test narrations; about 150 ms median word-onset error before sharpening.",
         files: WHISPER_TINY_FILES,
     },
     ModelSpec {
@@ -395,7 +395,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Small download; rough word times that the helper then sharpens.",
-        accuracy_note: "Sharpened word times land near 45 ms median error on the t0 samples.",
+        accuracy_note: "Sharpened word times land near 45 ms median error on test narrations.",
         files: WHISPER_BASE_FILES,
     },
     ModelSpec {
@@ -408,7 +408,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "A balanced Whisper size; rough word times that the helper then sharpens.",
-        accuracy_note: "Good text accuracy; sharpened word times land near 45 ms median error on the t0 samples.",
+        accuracy_note: "Good text accuracy; sharpened word times land near 45 ms median error on test narrations.",
         files: WHISPER_SMALL_FILES,
     },
     ModelSpec {
@@ -447,7 +447,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "CC-BY-4.0",
         credit: PARAKEET_CREDIT,
         speed_note: "Very fast native timing; a large download.",
-        accuracy_note: "Native word times near 35-75 ms median error on the t0 samples.",
+        accuracy_note: "Native word times near 35-75 ms median error on test narrations.",
         files: PARAKEET_FILES,
     },
     ModelSpec {
@@ -460,7 +460,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "Apache-2.0",
         credit: COHERE_CREDIT,
         speed_note: "Fast native timing at a moderate download size.",
-        accuracy_note: "Most accurate native word times measured: about 12-15 ms median error on the t0 samples.",
+        accuracy_note: "Most accurate native word times measured: about 12-15 ms median error on test narrations.",
         files: COHERE_NANO_FILES,
     },
     ModelSpec {
@@ -473,7 +473,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "Apache-2.0",
         credit: COHERE_CREDIT,
         speed_note: "Largest download and heaviest memory use; needs at least 8 GB of RAM.",
-        accuracy_note: "Native word times near 16-19 ms median error on the t0 samples, like Nano.",
+        accuracy_note: "Native word times near 16-19 ms median error on test narrations, like Nano.",
         files: COHERE_FILES,
     },
     ModelSpec {
@@ -486,7 +486,7 @@ pub static MODELS: &[ModelSpec] = &[
         licence: "Apache-2.0",
         credit: ALIGNER_CREDIT,
         speed_note: "Aligns known words to the audio; downloaded automatically with a Whisper model.",
-        accuracy_note: "Aligning an exact script gives about 27-41 ms median word-onset error on the t0 samples.",
+        accuracy_note: "Aligning an exact script gives about 27-41 ms median word-onset error on test narrations.",
         files: WAV2VEC2_FILES,
     },
 ];

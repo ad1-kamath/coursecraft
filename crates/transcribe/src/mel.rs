@@ -115,7 +115,7 @@ fn hz_to_mel_slaney(hz: f64) -> f64 {
     const F_SP: f64 = 200.0 / 3.0;
     const MIN_LOG_HZ: f64 = 1000.0;
     const MIN_LOG_MEL: f64 = MIN_LOG_HZ / F_SP;
-    let logstep = 1.071_170_263_516_084_3_f64.ln() / F_SP;
+    let logstep = 6.4_f64.ln() / 27.0;
     if hz < MIN_LOG_HZ {
         hz / F_SP
     } else {
@@ -127,7 +127,7 @@ fn mel_to_hz_slaney(mel: f64) -> f64 {
     const F_SP: f64 = 200.0 / 3.0;
     const MIN_LOG_HZ: f64 = 1000.0;
     const MIN_LOG_MEL: f64 = MIN_LOG_HZ / F_SP;
-    let logstep = 1.071_170_263_516_084_3_f64.ln() / F_SP;
+    let logstep = 6.4_f64.ln() / 27.0;
     if mel < MIN_LOG_MEL {
         mel * F_SP
     } else {

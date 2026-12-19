@@ -161,9 +161,8 @@ pub fn decode_mono_resampled(
         )));
     }
     let secs = max_secs.min(MAX_MONO_RESAMPLE_SECS);
-    let info = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?
-        .info()
-        .clone();
+    let decoder = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?;
+    let info = decoder.info().clone();
     if !(1..=MAX_SAMPLE_RATE).contains(&info.sample_rate) {
         return Err(CodecError::Unsupported(format!(
             "sample rate {} Hz",
@@ -184,12 +183,12 @@ pub fn decode_mono_resampled(
     // Refuse a header-declared over-long file before decoding anything.
     // (`length_known` is about the frame count; some containers know the
     // duration but not the frame count, so also check a declared duration.)
-    let decoder = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?;
     if decoder.length_known() && info.frames > max_frames {
         return Err(CodecError::Unsupported(format!(
             "audio is longer than {secs} seconds"
         )));
     }
+    drop(decoder);
     let limit = max_frames.saturating_mul(channels);
     let (_, buf) = craft_audio::decode_with(
         bytes,
@@ -241,7 +240,7 @@ fn resample_stepwise(buf: &AudioBuffer, target: u32) -> Result<AudioBuffer, Code
         let next = if from > to {
             u32::try_from(from / 2).unwrap_or(target)
         } else {
-            u32::try_from(to / 2).unwrap_or(target)
+            u32::try_from(from.saturating_mul(2).min(to)).unwrap_or(target)
         };
         let next = next.clamp(1, MAX_SAMPLE_RATE);
         if next == current.sample_rate || next == 0 {

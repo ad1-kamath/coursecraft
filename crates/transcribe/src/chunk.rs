@@ -25,6 +25,20 @@ impl AudioChunk {
     }
 }
 
+/// Clamps chunk and overlap durations into safe bounds: a zero chunk length
+/// means 30 s, chunk length is capped at 1 hour, and overlap stays strictly
+/// below the chunk length.
+#[must_use]
+pub(crate) fn clamp_chunk_params(chunk_secs: u32, overlap_secs: u32) -> (u32, u32) {
+    let chunk_secs = if chunk_secs == 0 {
+        30
+    } else {
+        chunk_secs.min(3600)
+    };
+    let overlap_secs = overlap_secs.min(chunk_secs.saturating_sub(1));
+    (chunk_secs, overlap_secs)
+}
+
 /// Splits `samples` into chunks of about `chunk_secs`, advancing by
 /// `chunk_secs - overlap_secs` each time. Each interior boundary is moved to
 /// the lowest-energy 100 ms window within two seconds of the nominal cut, so
@@ -33,12 +47,7 @@ impl AudioChunk {
 #[must_use]
 pub fn split_chunks(samples: &[f32], chunk_secs: u32, overlap_secs: u32) -> Vec<AudioChunk> {
     let rate = SAMPLE_RATE as usize;
-    let chunk_secs = if chunk_secs == 0 {
-        30
-    } else {
-        chunk_secs.min(3600)
-    };
-    let overlap_secs = overlap_secs.min(chunk_secs.saturating_sub(1));
+    let (chunk_secs, overlap_secs) = clamp_chunk_params(chunk_secs, overlap_secs);
     let chunk_len = chunk_secs as usize * rate;
     let overlap_len = overlap_secs as usize * rate;
     if samples.is_empty() || chunk_len == 0 {
@@ -133,6 +142,7 @@ pub fn merge_chunk_words(
 ) -> Vec<TranscriptWord> {
     let mut out: Vec<TranscriptWord> = Vec::new();
     'chunks: for &(offset_ms, ref words) in chunks_words {
+        let prev_len = out.len();
         for word in words {
             if out.len() >= MAX_TRANSCRIPT_WORDS {
                 break 'chunks;
@@ -145,7 +155,7 @@ pub fn merge_chunk_words(
             let text_norm = normalized(&word.text);
             let in_overlap = start_ms < offset_ms.saturating_add(overlap_ms.max(1));
             let duplicate = in_overlap
-                && out.iter().rev().take(64).any(|kept| {
+                && out[..prev_len].iter().rev().take(64).any(|kept| {
                     normalized(&kept.text) == text_norm
                         && ((start_ms < kept.end_ms && kept.start_ms < end_ms)
                             || (start_ms == kept.start_ms && end_ms == kept.end_ms))
