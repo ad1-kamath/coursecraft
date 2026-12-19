@@ -80,10 +80,10 @@ impl WhisperConfig {
         if self.vocab_size == 0 || self.vocab_size > 300_000 {
             return Err(model_err("vocab_size is out of range"));
         }
-        if self.max_source_positions == 0 || self.max_source_positions > 4096 {
+        if self.max_source_positions < 1500 || self.max_source_positions > 4096 {
             return Err(model_err("max_source_positions is out of range"));
         }
-        if self.max_target_positions == 0 || self.max_target_positions > 448 {
+        if self.max_target_positions < 4 || self.max_target_positions > 448 {
             return Err(model_err("max_target_positions is out of range"));
         }
         if self.suppress_tokens.len() > 4096 {

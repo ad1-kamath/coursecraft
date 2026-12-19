@@ -20,8 +20,12 @@ use crate::registry::{
     MODELS, ManifestFile, ModelFamily, ModelId, ModelSpec, combined_download_bytes, model_by_slug,
     model_spec,
 };
-use crate::whisper::decode::{SpecialTokens, prompt_tokens, repetition_truncation};
-use crate::whisper::timestamps::{DecodedToken, extract_words};
+use crate::whisper::decode::{
+    DecodeParams, GrammarState, SpecialTokens, apply_grammar, decode_chunk, prompt_tokens,
+    repetition_truncation,
+};
+use crate::whisper::model::{WHISPER_MEL_FRAMES, build_whisper_mel_window};
+use crate::whisper::timestamps::{DecodedToken, extract_words, extract_words_with_decoder};
 use crate::{
     ForcedAligner, TranscribeError, TranscribeOptions, Transcriber, load_transcriber,
     transcribe_samples,
@@ -653,21 +657,29 @@ impl Lcg {
 
 /// Synthetic Whisper vocab (64 ids): specials, a few word pieces, then
 /// timestamp tokens every 0.5 s from id 16.
-fn synthetic_vocab() -> Vec<(String, u32)> {
+fn synthetic_vocab(include_nospeech: bool, extra_specials: bool) -> Vec<(String, u32)> {
     let mut vocab: Vec<(String, u32)> = [
         "<|endoftext|>",
         "<|startoftranscript|>",
         "<|transcribe|>",
         "<|en|>",
-        "<|nospeech|>",
+        if include_nospeech {
+            "<|nospeech|>"
+        } else {
+            "<|unused_nospeech|>"
+        },
         "<|nocaptions|>",
         "<|notimestamps|>",
         "<|translate|>",
         "<unk>",
         "ĠHello",
         "Ġworld",
-        "Ġbrave",
-        "Ġnew",
+        if extra_specials {
+            "<|startofprev|>"
+        } else {
+            "Ġbrave"
+        },
+        if extra_specials { "<|de|>" } else { "Ġnew" },
         "Ġword",
         "Ġthe",
         "ing",
@@ -686,8 +698,10 @@ fn synthetic_vocab() -> Vec<(String, u32)> {
     vocab
 }
 
-fn write_synthetic_tokenizer(dir: &std::path::Path) {
-    let vocab: HashMap<String, u32> = synthetic_vocab().into_iter().collect();
+fn write_synthetic_tokenizer(dir: &std::path::Path, include_nospeech: bool, extra_specials: bool) {
+    let vocab: HashMap<String, u32> = synthetic_vocab(include_nospeech, extra_specials)
+        .into_iter()
+        .collect();
     let added: Vec<serde_json::Value> = vocab
         .iter()
         .filter(|(name, _)| {
@@ -727,12 +741,77 @@ fn write_synthetic_tokenizer(dir: &std::path::Path) {
     .expect("write tokenizer");
 }
 
-fn write_synthetic_whisper(
-    dir: &std::path::Path,
+/// Encodes an `f32` as little-endian IEEE 754 binary16 (`F16`) bytes for
+/// testing `F16 -> F32` safetensors loading without extra crates.
+fn f32_to_f16_le(v: f32) -> [u8; 2] {
+    let bits = v.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let frac = bits & 0x007f_ffff;
+    let h = if exp == 0 {
+        sign
+    } else if exp == 0xff {
+        sign | 0x7c00 | if frac != 0 { 0x0200 } else { 0 }
+    } else {
+        let new_exp = exp - 127 + 15;
+        if new_exp >= 31 {
+            sign | 0x7c00
+        } else if new_exp <= 0 {
+            if new_exp < -10 {
+                sign
+            } else {
+                let mant = (frac | 0x0080_0000) >> (1 - new_exp + 13);
+                sign | (mant as u16)
+            }
+        } else {
+            sign | ((new_exp as u16) << 10) | ((frac >> 13) as u16)
+        }
+    };
+    h.to_le_bytes()
+}
+
+#[derive(Clone)]
+enum SyntheticBias {
+    Random,
+    /// Forces `decoder.layer_norm` output to `[1, 0, ...]` so every position
+    /// gets `logits[id] = weight_col0[id]`.
+    ConstantLogits(Vec<(u32, f32)>),
+    /// Zeroes decoder blocks so `h[pos] = LayerNorm(embed_tokens[tok] +
+    /// embed_positions[pos])`, giving orthogonal position-0 (`SOT`) and
+    /// position-2+ (`TRANSCRIBE` / generated) winners.
+    PositionalLogits {
+        pos0_winner: Option<u32>,
+        pos2_winner: u32,
+        open_ts: u32,
+    },
+}
+
+#[derive(Clone)]
+struct SyntheticWhisperOpts {
     num_mel_bins: usize,
     encoder_layers: usize,
     decoder_layers: usize,
-) {
+    use_f16: bool,
+    include_nospeech: bool,
+    extra_specials: bool,
+    bias: SyntheticBias,
+}
+
+impl SyntheticWhisperOpts {
+    fn random(num_mel_bins: usize, encoder_layers: usize, decoder_layers: usize) -> Self {
+        Self {
+            num_mel_bins,
+            encoder_layers,
+            decoder_layers,
+            use_f16: false,
+            include_nospeech: true,
+            extra_specials: false,
+            bias: SyntheticBias::Random,
+        }
+    }
+}
+
+fn write_synthetic_whisper_with_opts(dir: &std::path::Path, opts: &SyntheticWhisperOpts) {
     std::fs::create_dir_all(dir).expect("dir");
     let d_model = 16usize;
     let heads = 2usize;
@@ -740,12 +819,12 @@ fn write_synthetic_whisper(
     let vocab_size = 64usize;
     let max_target = 64usize;
     let config = serde_json::json!({
-        "num_mel_bins": num_mel_bins,
+        "num_mel_bins": opts.num_mel_bins,
         "d_model": d_model,
-        "encoder_layers": encoder_layers,
+        "encoder_layers": opts.encoder_layers,
         "encoder_attention_heads": heads,
         "encoder_ffn_dim": ffn,
-        "decoder_layers": decoder_layers,
+        "decoder_layers": opts.decoder_layers,
         "decoder_attention_heads": heads,
         "decoder_ffn_dim": ffn,
         "vocab_size": vocab_size,
@@ -758,57 +837,80 @@ fn write_synthetic_whisper(
         serde_json::to_string(&config).expect("config json"),
     )
     .expect("write config");
-    write_synthetic_tokenizer(dir);
+    write_synthetic_tokenizer(dir, opts.include_nospeech, opts.extra_specials);
 
     let mut rng = Lcg(0x1234_5678_9abc_def0);
     let mut tensors: Vec<(String, Vec<usize>, Vec<u8>)> = Vec::new();
-    fn put_tensor(
-        tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
-        name: &str,
-        shape: Vec<usize>,
-        data: Vec<f32>,
-    ) {
-        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let use_f16 = opts.use_f16;
+    let put_tensor = |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
+                      name: &str,
+                      shape: Vec<usize>,
+                      data: Vec<f32>| {
+        let bytes: Vec<u8> = if use_f16 {
+            data.iter().flat_map(|&v| f32_to_f16_le(v)).collect()
+        } else {
+            data.iter().flat_map(|v| v.to_le_bytes()).collect()
+        };
         tensors.push((name.to_owned(), shape, bytes));
-    }
+    };
     let rand = |rng: &mut Lcg, shape: Vec<usize>| {
         let n: usize = shape.iter().product();
         let values = rng.vec(n, 0.05);
         (shape, values)
     };
-    let ln = |rng: &mut Lcg, tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, prefix: &str| {
-        let _ = rng;
-        for (suffix, values) in [
-            ("weight", vec![1.0f32; d_model]),
-            ("bias", vec![0.0; d_model]),
-        ] {
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-            tensors.push((format!("{prefix}.{suffix}"), vec![d_model], bytes));
-        }
+    let zero_block = matches!(opts.bias, SyntheticBias::PositionalLogits { .. });
+    let maybe_rand = |rng: &mut Lcg, shape: Vec<usize>, zero: bool| {
+        let n: usize = shape.iter().product();
+        let values = if zero {
+            vec![0.0f32; n]
+        } else {
+            rng.vec(n, 0.05)
+        };
+        (shape, values)
+    };
+    let ln = |tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>, prefix: &str| {
+        put_tensor(
+            tensors,
+            &format!("{prefix}.weight"),
+            vec![d_model],
+            vec![1.0f32; d_model],
+        );
+        put_tensor(
+            tensors,
+            &format!("{prefix}.bias"),
+            vec![d_model],
+            vec![0.0f32; d_model],
+        );
     };
     let attn_block = |rng: &mut Lcg,
                       tensors: &mut Vec<(String, Vec<usize>, Vec<u8>)>,
                       prefix: &str,
-                      cross: bool| {
+                      cross: bool,
+                      zero: bool| {
         for part in ["q_proj", "v_proj", "out_proj"] {
-            let (shape, values) = rand(rng, vec![d_model, d_model]);
+            let (shape, values) = maybe_rand(rng, vec![d_model, d_model], zero);
             put_tensor(tensors, &format!("{prefix}.{part}.weight"), shape, values);
+            let bias = if zero {
+                vec![0.0f32; d_model]
+            } else {
+                rng.vec(d_model, 0.01)
+            };
             put_tensor(
                 tensors,
                 &format!("{prefix}.{part}.bias"),
                 vec![d_model],
-                rng.vec(d_model, 0.01),
+                bias,
             );
         }
-        let (shape, values) = rand(rng, vec![d_model, d_model]);
+        let (shape, values) = maybe_rand(rng, vec![d_model, d_model], zero);
         put_tensor(tensors, &format!("{prefix}.k_proj.weight"), shape, values);
         if cross {
-            ln(rng, tensors, &format!("{prefix}_layer_norm"));
+            ln(tensors, &format!("{prefix}_layer_norm"));
         }
     };
 
     // Encoder.
-    let (s, v) = rand(&mut rng, vec![d_model, num_mel_bins, 3]);
+    let (s, v) = rand(&mut rng, vec![d_model, opts.num_mel_bins, 3]);
     put_tensor(&mut tensors, "model.encoder.conv1.weight", s, v);
     put_tensor(
         &mut tensors,
@@ -824,14 +926,16 @@ fn write_synthetic_whisper(
         vec![d_model],
         rng.vec(d_model, 0.01),
     );
-    for i in 0..encoder_layers {
+    for i in 0..opts.encoder_layers {
         let base = format!("model.encoder.layers.{i}");
-        attn_block(&mut rng, &mut tensors, &format!("{base}.self_attn"), false);
-        ln(
+        attn_block(
             &mut rng,
             &mut tensors,
-            &format!("{base}.self_attn_layer_norm"),
+            &format!("{base}.self_attn"),
+            false,
+            false,
         );
+        ln(&mut tensors, &format!("{base}.self_attn_layer_norm"));
         let (s, v) = rand(&mut rng, vec![ffn, d_model]);
         put_tensor(&mut tensors, &format!("{base}.fc1.weight"), s, v);
         put_tensor(
@@ -848,61 +952,162 @@ fn write_synthetic_whisper(
             vec![d_model],
             rng.vec(d_model, 0.01),
         );
-        ln(&mut rng, &mut tensors, &format!("{base}.final_layer_norm"));
+        ln(&mut tensors, &format!("{base}.final_layer_norm"));
     }
-    ln(&mut rng, &mut tensors, "model.encoder.layer_norm");
+    ln(&mut tensors, "model.encoder.layer_norm");
 
-    // Decoder.
-    let (s, v) = rand(&mut rng, vec![vocab_size, d_model]);
-    put_tensor(&mut tensors, "model.decoder.embed_tokens.weight", s, v);
-    let (s, v) = rand(&mut rng, vec![max_target, d_model]);
-    put_tensor(&mut tensors, "model.decoder.embed_positions.weight", s, v);
-    for i in 0..decoder_layers {
+    // Decoder embeddings + final layer norm.
+    let (embed_tokens, embed_positions, dec_ln_w, dec_ln_b) = match &opts.bias {
+        SyntheticBias::Random => (
+            rng.vec(vocab_size * d_model, 0.05),
+            rng.vec(max_target * d_model, 0.05),
+            vec![1.0f32; d_model],
+            vec![0.0f32; d_model],
+        ),
+        SyntheticBias::ConstantLogits(entries) => {
+            let mut emb = vec![0.0f32; vocab_size * d_model];
+            for &(id, score) in entries {
+                emb[id as usize * d_model] = score;
+            }
+            let mut b = vec![0.0f32; d_model];
+            b[0] = 1.0;
+            (
+                emb,
+                vec![0.0f32; max_target * d_model],
+                vec![0.0f32; d_model],
+                b,
+            )
+        }
+        SyntheticBias::PositionalLogits {
+            pos0_winner,
+            pos2_winner,
+            open_ts,
+        } => {
+            let half_a = [
+                5.0, 5.0, 5.0, 5.0, -5.0, -5.0, -5.0, -5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            ];
+            let half_b = [
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 5.0, 5.0, 5.0, -5.0, -5.0, -5.0, -5.0,
+            ];
+            let half_b_ts = [
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 3.0, 3.0, 3.0, -3.0, -3.0, -3.0, -3.0,
+            ];
+            let mut emb = vec![0.0f32; vocab_size * d_model];
+            if let Some(id) = pos0_winner {
+                emb[*id as usize * d_model..(*id as usize + 1) * d_model].copy_from_slice(&half_a);
+            }
+            emb[*pos2_winner as usize * d_model..(*pos2_winner as usize + 1) * d_model]
+                .copy_from_slice(&half_b);
+            emb[*open_ts as usize * d_model..(*open_ts as usize + 1) * d_model]
+                .copy_from_slice(&half_b_ts);
+
+            let mut pos = vec![0.0f32; max_target * d_model];
+            if pos0_winner.is_some() {
+                pos[0..d_model].copy_from_slice(&half_a);
+            }
+            for p in 2..max_target {
+                pos[p * d_model..(p + 1) * d_model].copy_from_slice(&half_b);
+            }
+            (emb, pos, vec![1.0f32; d_model], vec![0.0f32; d_model])
+        }
+    };
+    put_tensor(
+        &mut tensors,
+        "model.decoder.embed_tokens.weight",
+        vec![vocab_size, d_model],
+        embed_tokens,
+    );
+    put_tensor(
+        &mut tensors,
+        "model.decoder.embed_positions.weight",
+        vec![max_target, d_model],
+        embed_positions,
+    );
+    for i in 0..opts.decoder_layers {
         let base = format!("model.decoder.layers.{i}");
-        attn_block(&mut rng, &mut tensors, &format!("{base}.self_attn"), false);
-        ln(
+        attn_block(
             &mut rng,
             &mut tensors,
-            &format!("{base}.self_attn_layer_norm"),
+            &format!("{base}.self_attn"),
+            false,
+            zero_block,
         );
+        ln(&mut tensors, &format!("{base}.self_attn_layer_norm"));
         attn_block(
             &mut rng,
             &mut tensors,
             &format!("{base}.encoder_attn"),
             true,
+            zero_block,
         );
-        let (s, v) = rand(&mut rng, vec![ffn, d_model]);
+        let (s, v) = maybe_rand(&mut rng, vec![ffn, d_model], zero_block);
         put_tensor(&mut tensors, &format!("{base}.fc1.weight"), s, v);
         put_tensor(
             &mut tensors,
             &format!("{base}.fc1.bias"),
             vec![ffn],
-            rng.vec(ffn, 0.01),
+            if zero_block {
+                vec![0.0f32; ffn]
+            } else {
+                rng.vec(ffn, 0.01)
+            },
         );
-        let (s, v) = rand(&mut rng, vec![d_model, ffn]);
+        let (s, v) = maybe_rand(&mut rng, vec![d_model, ffn], zero_block);
         put_tensor(&mut tensors, &format!("{base}.fc2.weight"), s, v);
         put_tensor(
             &mut tensors,
             &format!("{base}.fc2.bias"),
             vec![d_model],
-            rng.vec(d_model, 0.01),
+            if zero_block {
+                vec![0.0f32; d_model]
+            } else {
+                rng.vec(d_model, 0.01)
+            },
         );
-        ln(&mut rng, &mut tensors, &format!("{base}.final_layer_norm"));
+        ln(&mut tensors, &format!("{base}.final_layer_norm"));
     }
-    ln(&mut rng, &mut tensors, "model.decoder.layer_norm");
+    put_tensor(
+        &mut tensors,
+        "model.decoder.layer_norm.weight",
+        vec![d_model],
+        dec_ln_w,
+    );
+    put_tensor(
+        &mut tensors,
+        "model.decoder.layer_norm.bias",
+        vec![d_model],
+        dec_ln_b,
+    );
 
+    let dtype = if use_f16 {
+        safetensors::Dtype::F16
+    } else {
+        safetensors::Dtype::F32
+    };
     let views: Vec<(String, safetensors::tensor::TensorView<'_>)> = tensors
         .iter()
         .map(|(name, shape, bytes)| {
             (
                 name.clone(),
-                safetensors::tensor::TensorView::new(safetensors::Dtype::F32, shape.clone(), bytes)
+                safetensors::tensor::TensorView::new(dtype, shape.clone(), bytes)
                     .expect("tensor view"),
             )
         })
         .collect();
     let encoded = safetensors::serialize(views, None).expect("serialize safetensors");
     std::fs::write(dir.join("model.safetensors"), encoded).expect("write weights");
+}
+
+fn write_synthetic_whisper(
+    dir: &std::path::Path,
+    num_mel_bins: usize,
+    encoder_layers: usize,
+    decoder_layers: usize,
+) {
+    write_synthetic_whisper_with_opts(
+        dir,
+        &SyntheticWhisperOpts::random(num_mel_bins, encoder_layers, decoder_layers),
+    );
 }
 
 fn whisper_temp_dir(name: &str) -> PathBuf {
@@ -913,34 +1118,93 @@ fn whisper_temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
+fn m101_t2_whisper_mel_window_pads_silence_floor_and_crops_long_audio() {
+    let (flat, dur_ms) = build_whisper_mel_window(&tone(1.0, 440.0), 80).expect("mel window");
+    assert_eq!(dur_ms, 1000);
+    assert_eq!(flat.len(), 80 * WHISPER_MEL_FRAMES);
+    let global_min = flat.iter().copied().fold(f32::INFINITY, f32::min);
+    assert!(
+        global_min < -0.25,
+        "Whisper silence floor should be well below 0.0, got {global_min}"
+    );
+    for bin in 0..80 {
+        let row = &flat[bin * WHISPER_MEL_FRAMES..(bin + 1) * WHISPER_MEL_FRAMES];
+        for (frame, &val) in row.iter().enumerate().skip(150) {
+            assert!(
+                (val - global_min).abs() < 1e-5 && val < -0.25,
+                "bin {bin} frame {frame} should sit at silence floor {global_min}, got {val}"
+            );
+        }
+    }
+
+    // Inputs longer than 30 s are cropped to 30_000 ms before FFT.
+    let (flat_long, dur_long) =
+        build_whisper_mel_window(&tone(35.0, 440.0), 80).expect("long mel window");
+    assert_eq!(dur_long, 30_000);
+    assert_eq!(flat_long.len(), 80 * WHISPER_MEL_FRAMES);
+}
+
+#[test]
 fn m101_t2_whisper_loads_and_runs_synthetic_80_and_128_mel_models() {
-    for (id, mels, enc, dec, label) in [
-        (ModelId::WhisperTinyEn, 80usize, 1usize, 1usize, "tiny80"),
+    // Deterministic biased models verify non-vacuous word/time/confidence
+    // output across both 80-mel F32 (`.en`) and 128-mel F16 (`large-v3-turbo`).
+    let hello_bias = SyntheticBias::ConstantLogits(vec![(16, 5.0), (9, 10.0)]);
+    for (id, opts, label, expect_hello) in [
+        (
+            ModelId::WhisperTinyEn,
+            SyntheticWhisperOpts {
+                use_f16: false,
+                include_nospeech: false,
+                bias: hello_bias.clone(),
+                ..SyntheticWhisperOpts::random(80, 1, 1)
+            },
+            "tiny80",
+            true,
+        ),
         (
             ModelId::WhisperLargeV3Turbo,
-            128usize,
-            2usize,
-            1usize,
-            "turbo128",
+            SyntheticWhisperOpts {
+                use_f16: true,
+                bias: hello_bias,
+                ..SyntheticWhisperOpts::random(128, 2, 1)
+            },
+            "turbo128f16",
+            true,
         ),
-        (ModelId::WhisperBaseEn, 80usize, 1usize, 1usize, "base80"),
-        (ModelId::WhisperSmallEn, 80usize, 1usize, 1usize, "small80"),
+        (
+            ModelId::WhisperBaseEn,
+            SyntheticWhisperOpts::random(80, 1, 1),
+            "base80",
+            false,
+        ),
+        (
+            ModelId::WhisperSmallEn,
+            SyntheticWhisperOpts::random(80, 1, 1),
+            "small80",
+            false,
+        ),
         (
             ModelId::WhisperMediumEn,
-            80usize,
-            1usize,
-            1usize,
+            SyntheticWhisperOpts::random(80, 1, 1),
             "medium80",
+            false,
         ),
     ] {
         let dir = whisper_temp_dir(label);
-        write_synthetic_whisper(&dir, mels, enc, dec);
+        write_synthetic_whisper_with_opts(&dir, &opts);
         let transcriber = load_transcriber(id, &dir, false)
             .unwrap_or_else(|e| panic!("{label} should load: {e}"));
         assert_eq!(transcriber.model_id(), id);
         let words = transcriber
             .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
             .unwrap_or_else(|e| panic!("{label} should run: {e}"));
+        if expect_hello {
+            assert!(
+                !words.is_empty(),
+                "{label} deterministic model should produce words"
+            );
+            assert_eq!(words[0].text, "Hello", "{label} words: {words:?}");
+        }
         for w in &words {
             assert!(w.start_ms <= w.end_ms, "{label} word {:?}", w.text);
             assert!(w.end_ms <= 1000, "{label} word end {:?}", w.end_ms);
@@ -957,11 +1221,197 @@ fn m101_t2_whisper_loads_and_runs_synthetic_80_and_128_mel_models() {
 }
 
 #[test]
+fn m101_t2_whisper_no_speech_skip_en_nocaptions_and_multilingual_sot_position() {
+    // (a) English-only `.en` tokenizer with `<|nocaptions|>` and no `<|nospeech|>`:
+    // dominating `<|nocaptions|>` (id 5) at SOT skips the chunk cleanly.
+    let dir_en = whisper_temp_dir("en-nocaptions");
+    write_synthetic_whisper_with_opts(
+        &dir_en,
+        &SyntheticWhisperOpts {
+            include_nospeech: false,
+            bias: SyntheticBias::ConstantLogits(vec![(5, 12.0), (16, 5.0), (9, 8.0)]),
+            ..SyntheticWhisperOpts::random(80, 1, 1)
+        },
+    );
+    let en = load_transcriber(ModelId::WhisperTinyEn, &dir_en, false).expect("load .en");
+    let words_en = en
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("run .en");
+    assert!(
+        words_en.is_empty(),
+        "expected <|nocaptions|> skip on .en model, got {words_en:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir_en);
+
+    // (b) Multilingual `large-v3-turbo`: `<|nospeech|>` (id 4) dominates at
+    // prompt position 0 (after `<|startoftranscript|>`) while `"ĠHello"` (id 9)
+    // dominates at prompt position 2 (after `<|transcribe|>`).
+    let dir_multi_skip = whisper_temp_dir("multi-nospeech-pos0");
+    write_synthetic_whisper_with_opts(
+        &dir_multi_skip,
+        &SyntheticWhisperOpts {
+            bias: SyntheticBias::PositionalLogits {
+                pos0_winner: Some(4),
+                pos2_winner: 9,
+                open_ts: 16,
+            },
+            ..SyntheticWhisperOpts::random(128, 1, 1)
+        },
+    );
+    let multi_skip =
+        load_transcriber(ModelId::WhisperLargeV3Turbo, &dir_multi_skip, false).expect("load");
+    let skipped = multi_skip
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("run skip");
+    assert!(
+        skipped.is_empty(),
+        "expected <|nospeech|> at position 0 to skip chunk, got {skipped:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir_multi_skip);
+
+    // Control: turning off the position-0 `<|nospeech|>` winner leaves
+    // position 2 intact and produces `"Hello"`.
+    let dir_multi_keep = whisper_temp_dir("multi-speech-pos0");
+    write_synthetic_whisper_with_opts(
+        &dir_multi_keep,
+        &SyntheticWhisperOpts {
+            bias: SyntheticBias::PositionalLogits {
+                pos0_winner: None,
+                pos2_winner: 9,
+                open_ts: 16,
+            },
+            ..SyntheticWhisperOpts::random(128, 1, 1)
+        },
+    );
+    let multi_keep =
+        load_transcriber(ModelId::WhisperLargeV3Turbo, &dir_multi_keep, false).expect("load");
+    let kept = multi_keep
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("run keep");
+    assert_eq!(
+        kept.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(),
+        vec!["Hello"]
+    );
+    let _ = std::fs::remove_dir_all(&dir_multi_keep);
+}
+
+#[test]
+fn m101_t2_whisper_grammar_monotonic_non_empty_and_suppresses_all_specials() {
+    let specials = SpecialTokens {
+        sot: 1,
+        eot: 0,
+        transcribe: 2,
+        translate: Some(7),
+        no_timestamps: Some(6),
+        en: Some(3),
+        nospeech: Some(4),
+        nocaptions: Some(5),
+    };
+    let mut ts = HashMap::new();
+    ts.insert(16u32, 0u64); // <|0.00|>
+    ts.insert(17u32, 2500u64); // <|2.50|>
+    ts.insert(18u32, 5000u64); // <|5.00|>
+    ts.insert(19u32, 7500u64); // <|7.50|>
+
+    // After opening <|0.00|> with no text yet, ALL timestamps are masked
+    // (forbidding empty `<|t|><|t|>` segments), while word 9 and EOT stay open.
+    let mut logits = vec![1.0f32; 24];
+    apply_grammar(
+        &mut logits,
+        &GrammarState {
+            has_timestamps: true,
+            open_segment: Some(0),
+            last_timestamp_ms: Some(0),
+            segment_has_text: false,
+        },
+        &ts,
+        &specials,
+        &[11, 12],
+    );
+    assert!(logits[16].is_infinite() && logits[16].is_sign_negative());
+    assert!(logits[18].is_infinite() && logits[18].is_sign_negative());
+    assert!(logits[9].is_finite());
+    assert!(logits[0].is_finite());
+    assert!(logits[11].is_infinite() && logits[12].is_infinite());
+
+    // After emitting text inside segment [5000, ...), timestamps < 5000 are
+    // masked and timestamps >= 5000 are allowed.
+    let mut logits = vec![1.0f32; 24];
+    apply_grammar(
+        &mut logits,
+        &GrammarState {
+            has_timestamps: true,
+            open_segment: Some(5000),
+            last_timestamp_ms: Some(5000),
+            segment_has_text: true,
+        },
+        &ts,
+        &specials,
+        &[],
+    );
+    assert!(logits[16].is_infinite());
+    assert!(logits[17].is_infinite());
+    assert!(logits[18].is_finite());
+    assert!(logits[19].is_finite());
+    assert!(logits[9].is_finite());
+
+    // After segment 1 closes at 5000, no segment is open: words and timestamps
+    // < 5000 are masked, while EOT and timestamps >= 5000 remain allowed.
+    let mut logits = vec![1.0f32; 24];
+    apply_grammar(
+        &mut logits,
+        &GrammarState {
+            has_timestamps: true,
+            open_segment: None,
+            last_timestamp_ms: Some(5000),
+            segment_has_text: false,
+        },
+        &ts,
+        &specials,
+        &[],
+    );
+    assert!(logits[9].is_infinite());
+    assert!(logits[16].is_infinite());
+    assert!(logits[17].is_infinite());
+    assert!(logits[18].is_finite());
+    assert!(logits[19].is_finite());
+    assert!(logits[0].is_finite());
+
+    // Loaded model suppresses extra special added tokens (`<|startofprev|>` id 11,
+    // `<|de|>` id 12) even when `config.json` has `suppress_tokens: []`.
+    let dir = whisper_temp_dir("suppress-specials");
+    write_synthetic_whisper_with_opts(
+        &dir,
+        &SyntheticWhisperOpts {
+            extra_specials: true,
+            bias: SyntheticBias::ConstantLogits(vec![
+                (11, 20.0), // <|startofprev|>
+                (12, 18.0), // <|de|>
+                (16, 5.0),  // <|0.00|>
+                (9, 10.0),  // ĠHello
+            ]),
+            ..SyntheticWhisperOpts::random(128, 1, 1)
+        },
+    );
+    let transcriber =
+        load_transcriber(ModelId::WhisperLargeV3Turbo, &dir, false).expect("load turbo");
+    let words = transcriber
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("run turbo");
+    assert_eq!(
+        words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(),
+        vec!["Hello"]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn m101_t2_whisper_timestamp_tokens_and_word_grouping() {
     let mut stamps: HashMap<u32, u64> = HashMap::new();
     stamps.insert(100, 0);
     stamps.insert(101, 1000);
     stamps.insert(102, 2000);
+    stamps.insert(103, 5000);
     let tok = |id: u32, text: &str, prob: f32| DecodedToken {
         id,
         text: text.to_owned(),
@@ -1000,6 +1450,79 @@ fn m101_t2_whisper_timestamp_tokens_and_word_grouping() {
         .map(|w| (w.start_ms, w.end_ms))
         .collect();
     assert_eq!(times, vec![(0, 615), (615, 1000), (1000, 2000)]);
+
+    // Bare space / newline / tab separator tokens preserve word breaks.
+    let sep_tokens = vec![
+        tok(100, "<|0.00|>", 0.9),
+        tok(1, "Ġfoo", 0.9),
+        tok(2, "Ġ", 0.9),
+        tok(3, "bar", 0.9),
+        tok(4, "Ċ", 0.9),
+        tok(5, "baz", 0.9),
+        tok(6, "ĉ", 0.9),
+        tok(7, "qux", 0.9),
+        tok(101, "<|1.00|>", 0.9),
+    ];
+    let sep_words = extract_words(&sep_tokens, &stamps, 1000, None);
+    let sep_texts: Vec<&str> = sep_words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(sep_texts, vec!["foo", "bar", "baz", "qux"]);
+
+    // Pre-timestamp tokens before `<|1.00|>` flush into `[0, 1000]` instead of
+    // merging into `[1000, 2000]`, and timestamps past `chunk_duration_ms`
+    // clamp before interpolation.
+    let pre_tokens = vec![
+        tok(1, "Ġintro", 0.9),
+        tok(101, "<|1.00|>", 0.9),
+        tok(2, "Ġbody", 0.8),
+        tok(103, "<|5.00|>", 0.9),
+    ];
+    let pre_words = extract_words(&pre_tokens, &stamps, 2000, None);
+    assert_eq!(pre_words.len(), 2, "{pre_words:?}");
+    assert_eq!(pre_words[0].text, "intro");
+    assert_eq!((pre_words[0].start_ms, pre_words[0].end_ms), (0, 1000));
+    assert_eq!(pre_words[1].text, "body");
+    assert_eq!((pre_words[1].start_ms, pre_words[1].end_ms), (1000, 2000));
+
+    // Real GPT-2 ByteLevel BPE multi-byte UTF-8 sequences decode without mojibake.
+    let byte_level_json = serde_json::json!({
+        "version": "1.0",
+        "truncation": null,
+        "padding": null,
+        "added_tokens": [],
+        "normalizer": null,
+        "pre_tokenizer": {"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": true, "use_regex": true},
+        "post_processor": null,
+        "decoder": {"type": "ByteLevel", "add_prefix_space": true, "trim_offsets": true, "use_regex": true},
+        "model": {
+            "type": "BPE",
+            "vocab": {
+                "Ġcaf": 1,
+                "Ã©": 2,
+                "Ġdon": 3,
+                "âĢĻ": 4,
+                "t": 5,
+                "ĠâĢĶ": 6
+            },
+            "merges": []
+        }
+    });
+    let byte_tok = tokenizers::Tokenizer::from_bytes(byte_level_json.to_string().as_bytes())
+        .expect("byte-level tokenizer");
+    let decode_ids = |ids: &[u32]| byte_tok.decode(ids, true).ok();
+    let utf8_tokens = vec![
+        tok(100, "<|0.00|>", 0.9),
+        tok(1, "Ġcaf", 0.9),
+        tok(2, "Ã©", 0.8),
+        tok(3, "Ġdon", 0.9),
+        tok(4, "âĢĻ", 0.9),
+        tok(5, "t", 0.9),
+        tok(6, "ĠâĢĶ", 0.9),
+        tok(101, "<|1.00|>", 0.9),
+    ];
+    let utf8_words =
+        extract_words_with_decoder(&utf8_tokens, &stamps, 1000, None, Some(&decode_ids));
+    let utf8_texts: Vec<&str> = utf8_words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(utf8_texts, vec!["café", "don\u{2019}t", "\u{2014}"]);
 }
 
 #[test]
@@ -1019,17 +1542,117 @@ fn m101_t2_whisper_repetition_guard_and_cancel() {
         nospeech: Some(4),
         nocaptions: Some(5),
     };
-    assert_eq!(prompt_tokens(&specials, false), vec![1, 2]);
+    assert_eq!(prompt_tokens(&specials, false), vec![1]);
     assert_eq!(prompt_tokens(&specials, true), vec![1, 3, 2]);
 
-    let dir = whisper_temp_dir("cancel");
-    write_synthetic_whisper(&dir, 80, 1, 1);
+    // Biased model emits `<|0.00|>` then `"ĠHello"` forever; repetition guard
+    // stops the decode loop early and keeps a single `"Hello"` word.
+    let dir = whisper_temp_dir("repeat-and-cancel");
+    write_synthetic_whisper_with_opts(
+        &dir,
+        &SyntheticWhisperOpts {
+            include_nospeech: false,
+            bias: SyntheticBias::ConstantLogits(vec![(16, 5.0), (9, 10.0)]),
+            ..SyntheticWhisperOpts::random(80, 1, 1)
+        },
+    );
     let transcriber = load_transcriber(ModelId::WhisperTinyEn, &dir, false).expect("load");
+    let words = transcriber
+        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .expect("repeating model should terminate cleanly");
+    assert_eq!(
+        words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(),
+        vec!["Hello"],
+        "repetition guard should truncate repeating output to one word"
+    );
+
+    // Entry cancellation at `transcribe_chunk`.
     let cancelled = transcriber.transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(true));
     assert!(
         matches!(cancelled, Err(TranscribeError::Cancelled)),
         "{cancelled:?}"
     );
+
+    // Direct `decode_chunk` tests: repetition truncation inside the decode loop,
+    // empty-prompt rejection, and cancellation inside the decode loop.
+    let cfg = crate::whisper::WhisperConfig::parse(
+        &std::fs::read_to_string(dir.join("config.json")).expect("cfg"),
+    )
+    .expect("parse cfg");
+    let device = candle_core::Device::Cpu;
+    let vb = crate::safetensors_safe::load_safetensors_files(
+        &[dir.join("model.safetensors")],
+        candle_core::DType::F32,
+        &device,
+    )
+    .expect("vb");
+    let mut model =
+        candle_transformers::models::whisper::model::Whisper::load(&vb, cfg.to_candle_config())
+            .expect("whisper");
+    let encoder_out =
+        candle_core::Tensor::zeros((1, 1500, cfg.d_model), candle_core::DType::F32, &device)
+            .expect("enc");
+    let mut ts = HashMap::new();
+    ts.insert(16u32, 0u64);
+    let resolve = |id: u32| {
+        if id == 9 {
+            "ĠHello".to_owned()
+        } else {
+            String::new()
+        }
+    };
+
+    // Empty prompt returns Run error instead of panicking.
+    let empty_err = decode_chunk(
+        &mut model,
+        &DecodeParams {
+            encoder_out: &encoder_out,
+            prompt: &[],
+            timestamp_ms: &ts,
+            specials: &specials,
+            suppress: &[],
+            device: &device,
+            cancel: &AtomicBool::new(false),
+            resolve_text: &resolve,
+        },
+    );
+    assert!(matches!(empty_err, Err(TranscribeError::Run(_))));
+
+    // Running `decode_chunk` directly hits the repetition guard at 2 kept tokens.
+    model.reset_kv_cache();
+    let decoded = decode_chunk(
+        &mut model,
+        &DecodeParams {
+            encoder_out: &encoder_out,
+            prompt: &[1],
+            timestamp_ms: &ts,
+            specials: &specials,
+            suppress: &[],
+            device: &device,
+            cancel: &AtomicBool::new(false),
+            resolve_text: &resolve,
+        },
+    )
+    .expect("decode_chunk");
+    let ids: Vec<u32> = decoded.iter().map(|t| t.id).collect();
+    assert_eq!(ids, vec![16, 9]);
+
+    // Cancellation checked directly inside `decode_chunk`'s loop.
+    model.reset_kv_cache();
+    let loop_cancelled = decode_chunk(
+        &mut model,
+        &DecodeParams {
+            encoder_out: &encoder_out,
+            prompt: &[1],
+            timestamp_ms: &ts,
+            specials: &specials,
+            suppress: &[],
+            device: &device,
+            cancel: &AtomicBool::new(true),
+            resolve_text: &resolve,
+        },
+    );
+    assert!(matches!(loop_cancelled, Err(TranscribeError::Cancelled)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1059,6 +1682,36 @@ fn m101_t2_whisper_damaged_files_return_model_error() {
     std::fs::write(dir.join("config.json"), cfg.to_string()).expect("cfg0");
     let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
     assert!(matches!(&r, Err(TranscribeError::Model(_))), "d_model 0");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Hostile max_target_positions < 4.
+    let dir = whisper_temp_dir("smalltarget");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("cfg"))
+            .expect("cfg json");
+    cfg["max_target_positions"] = serde_json::json!(2);
+    std::fs::write(dir.join("config.json"), cfg.to_string()).expect("cfg target");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(
+        matches!(&r, Err(TranscribeError::Model(_))),
+        "max_target_positions = 2"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Hostile max_source_positions < 1500.
+    let dir = whisper_temp_dir("smallsource");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("cfg"))
+            .expect("cfg json");
+    cfg["max_source_positions"] = serde_json::json!(100);
+    std::fs::write(dir.join("config.json"), cfg.to_string()).expect("cfg source");
+    let r = load_transcriber(ModelId::WhisperTinyEn, &dir, false);
+    assert!(
+        matches!(&r, Err(TranscribeError::Model(_))),
+        "max_source_positions = 100"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 
     // Truncated weights.

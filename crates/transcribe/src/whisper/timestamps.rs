@@ -31,36 +31,84 @@ fn clamp_prob(p: f32) -> f32 {
     }
 }
 
+const WORD_SEPARATORS: [char; 7] = ['Ġ', ' ', 'Ċ', 'ĉ', '\n', '\r', '\t'];
+
 /// Whether `text` starts a new word: BPE pieces for a word beginning carry a
-/// `Ġ` (or a plain space) prefix.
+/// `Ġ`, plain space, or GPT-2 newline/tab prefix.
 fn starts_word(text: &str) -> bool {
-    text.starts_with('Ġ') || text.starts_with(' ')
+    text.starts_with(WORD_SEPARATORS)
+}
+
+/// Whether `text` ends with a word separator so the following piece begins a
+/// new word.
+fn ends_word(text: &str) -> bool {
+    text.ends_with(WORD_SEPARATORS)
 }
 
 fn clean_piece(text: &str) -> &str {
-    text.trim_start_matches(['Ġ', ' '])
+    text.trim_matches(WORD_SEPARATORS)
 }
 
-/// Groups the BPE pieces of one segment into words. A piece with a space
-/// prefix starts a new word; any other piece continues the current word (or
-/// starts one when the segment opens mid-word, as Whisper sometimes does).
-fn group_words(pieces: &[DecodedToken]) -> Vec<(String, Vec<f32>)> {
-    let mut words: Vec<(String, Vec<f32>)> = Vec::new();
+fn trim_word(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || WORD_SEPARATORS.contains(&c))
+}
+
+/// Optional callback that decodes a grouped word's token ids through the
+/// tokenizer (handling GPT-2 `ByteLevel` UTF-8 byte sequences cleanly).
+pub type WordIdDecoder<'a> = &'a dyn Fn(&[u32]) -> Option<String>;
+
+/// Groups the BPE pieces of one segment into words. A piece with a space or
+/// newline prefix (or arriving after a purely-separator token) starts a new
+/// word; any other piece continues the current word (or starts one when the
+/// segment opens mid-word, as Whisper sometimes does).
+fn group_words(
+    pieces: &[DecodedToken],
+    decode_ids: Option<WordIdDecoder<'_>>,
+) -> Vec<(String, Vec<f32>)> {
+    struct RawGroup {
+        ids: Vec<u32>,
+        fallback: String,
+        probs: Vec<f32>,
+    }
+
+    let mut groups: Vec<RawGroup> = Vec::new();
+    let mut pending_break = false;
     for piece in pieces {
+        if piece.text.is_empty() {
+            continue;
+        }
         let cleaned = clean_piece(&piece.text);
         if cleaned.is_empty() {
+            // Purely-separator piece (e.g. bare `"Ġ"`, `" "`, `"Ċ"`, `"ĉ"`):
+            // remember the break so the next non-empty piece starts a new word.
+            pending_break = true;
             continue;
         }
         let prob = clamp_prob(piece.prob);
-        if starts_word(&piece.text) || words.is_empty() {
-            words.push((cleaned.to_owned(), vec![prob]));
-        } else if let Some(last) = words.last_mut() {
-            last.0.push_str(cleaned);
-            last.1.push(prob);
+        if pending_break || starts_word(&piece.text) || groups.is_empty() {
+            groups.push(RawGroup {
+                ids: vec![piece.id],
+                fallback: cleaned.to_owned(),
+                probs: vec![prob],
+            });
+        } else if let Some(last) = groups.last_mut() {
+            last.ids.push(piece.id);
+            last.fallback.push_str(cleaned);
+            last.probs.push(prob);
+        }
+        pending_break = ends_word(&piece.text);
+    }
+
+    let mut words = Vec::with_capacity(groups.len());
+    for group in groups {
+        let text = match decode_ids.and_then(|f| f(&group.ids)) {
+            Some(decoded) => trim_word(&decoded).to_owned(),
+            None => trim_word(&group.fallback).to_owned(),
+        };
+        if !text.is_empty() {
+            words.push((text, group.probs));
         }
     }
-    // Drop words that are nothing but whitespace/punctuation-free debris.
-    words.retain(|(text, _)| !text.trim().is_empty());
     words
 }
 
@@ -143,12 +191,14 @@ fn segment_words(
     pieces: &[DecodedToken],
     attention_mass: Option<&[f64]>,
     chunk_duration_ms: u64,
+    decode_ids: Option<WordIdDecoder<'_>>,
 ) -> Vec<TranscriptWord> {
-    let grouped = group_words(pieces);
+    let grouped = group_words(pieces, decode_ids);
     if grouped.is_empty() {
         return Vec::new();
     }
-    let end = end_ms.min(chunk_duration_ms.max(start_ms.min(chunk_duration_ms)));
+    let start = start_ms.min(chunk_duration_ms);
+    let end = end_ms.min(chunk_duration_ms).max(start);
     let weights: Vec<f64> = grouped
         .iter()
         .map(|(text, _)| text.chars().count().max(1) as f64)
@@ -158,11 +208,11 @@ fn segment_words(
         Some(mass) if !mass.is_empty() => {
             let word_mass = word_attention_mass(pieces, mass, grouped.len());
             match word_mass {
-                Some(wm) => attention_boundaries(&wm, &weights, start_ms, end),
-                None => proportional_boundaries(&weights, start_ms, end),
+                Some(wm) => attention_boundaries(&wm, &weights, start, end),
+                None => proportional_boundaries(&weights, start, end),
             }
         }
-        _ => proportional_boundaries(&weights, start_ms, end),
+        _ => proportional_boundaries(&weights, start, end),
     };
     let mut out = Vec::with_capacity(grouped.len());
     for ((text, probs), &(s, e)) in grouped.into_iter().zip(bounds.iter()) {
@@ -183,7 +233,7 @@ fn segment_words(
 }
 
 /// Collapses per-piece attention mass to per-word mass using the same
-/// space-prefix grouping as the words themselves.
+/// separator grouping as the words themselves.
 fn word_attention_mass(
     pieces: &[DecodedToken],
     mass: &[f64],
@@ -193,16 +243,22 @@ fn word_attention_mass(
         return None;
     }
     let mut out: Vec<f64> = Vec::with_capacity(word_count);
+    let mut pending_break = false;
     for (piece, &m) in pieces.iter().zip(mass.iter()) {
-        let v = if m.is_finite() && m > 0.0 { m } else { 0.0 };
-        if clean_piece(&piece.text).is_empty() {
+        if piece.text.is_empty() {
             continue;
         }
-        if starts_word(&piece.text) || out.is_empty() {
+        if clean_piece(&piece.text).is_empty() {
+            pending_break = true;
+            continue;
+        }
+        let v = if m.is_finite() && m > 0.0 { m } else { 0.0 };
+        if pending_break || starts_word(&piece.text) || out.is_empty() {
             out.push(v);
         } else if let Some(last) = out.last_mut() {
             *last += v;
         }
+        pending_break = ends_word(&piece.text);
     }
     if out.len() == word_count {
         Some(out)
@@ -223,6 +279,19 @@ pub fn extract_words(
     chunk_duration_ms: u64,
     attention: Option<&[f64]>,
 ) -> Vec<TranscriptWord> {
+    extract_words_with_decoder(tokens, timestamp_ms, chunk_duration_ms, attention, None)
+}
+
+/// Same as [`extract_words`], with an optional `decode_ids` callback that
+/// turns each grouped word's token ids into decoded UTF-8 text (preventing
+/// GPT-2 `ByteLevel` BPE mojibake on multi-byte characters).
+pub fn extract_words_with_decoder(
+    tokens: &[DecodedToken],
+    timestamp_ms: &HashMap<u32, u64>,
+    chunk_duration_ms: u64,
+    attention: Option<&[f64]>,
+    decode_ids: Option<WordIdDecoder<'_>>,
+) -> Vec<TranscriptWord> {
     let mut words: Vec<TranscriptWord> = Vec::new();
     let mut open: Option<u64> = None;
     let mut buffer: Vec<DecodedToken> = Vec::new();
@@ -236,27 +305,36 @@ pub fn extract_words(
                  buffer_start: usize| {
         let mass = attention
             .and_then(|all| all.get(buffer_start..buffer_start.saturating_add(buffer.len())));
-        words.extend(segment_words(start, end, buffer, mass, chunk_duration_ms));
+        words.extend(segment_words(
+            start,
+            end,
+            buffer,
+            mass,
+            chunk_duration_ms,
+            decode_ids,
+        ));
     };
 
     for (index, token) in tokens.iter().enumerate() {
         let Some(&ts) = timestamp_ms.get(&token.id) else {
             // Ordinary piece: belongs to the open segment. Pieces seen
-            // before any opening timestamp are kept too (the final flush
-            // spans them from 0), which keeps untimestamped output usable.
+            // before any opening timestamp are flushed into `[0, ts]` when
+            // the first timestamp arrives (or `[0, chunk_duration_ms]` at EOF).
             if buffer.is_empty() {
                 buffer_start = index;
             }
             buffer.push(token.clone());
             continue;
         };
-        let ts = ts.min(chunk_duration_ms.max(ts));
+        let ts = ts.min(chunk_duration_ms);
         match open {
             None => {
-                open = Some(ts);
-                if buffer.is_empty() {
-                    buffer_start = index + 1;
+                if !buffer.is_empty() {
+                    flush(&mut words, 0, ts, &buffer, buffer_start);
+                    buffer.clear();
                 }
+                open = Some(ts);
+                buffer_start = index + 1;
             }
             Some(start) => {
                 let end = ts.max(start);

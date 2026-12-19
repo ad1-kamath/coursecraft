@@ -3,7 +3,7 @@
 //! candle-transformers Whisper. All file/panic failures become
 //! [`TranscribeError::Model`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -17,7 +17,12 @@ use crate::{TranscribeError, Transcriber};
 
 use super::config::{MAX_CONFIG_BYTES, WhisperConfig, alignment_heads_from_generation};
 use super::decode::{DecodeParams, SpecialTokens, decode_chunk, prompt_tokens};
-use super::timestamps::extract_words;
+use super::timestamps::extract_words_with_decoder;
+
+/// Fixed 30-second window at 16 kHz that Whisper encodes per chunk.
+pub(crate) const WHISPER_CHUNK_SAMPLES: usize = 30 * crate::SAMPLE_RATE as usize;
+/// Fixed mel frame count for a 30-second Whisper window (10 ms hop).
+pub(crate) const WHISPER_MEL_FRAMES: usize = 3000;
 
 fn model_err(msg: String) -> TranscribeError {
     TranscribeError::Model(msg)
@@ -92,6 +97,74 @@ fn timestamp_map(tokenizer: &Tokenizer) -> HashMap<u32, u64> {
     map
 }
 
+/// Collects every non-timestamp special token id that must never be emitted as
+/// transcript text: all `special` added tokens from `tokenizer.json` plus the
+/// explicit [`SpecialTokens`] fields (excluding `eot` and timestamps).
+fn collect_special_ids(
+    tokenizer: &Tokenizer,
+    specials: &SpecialTokens,
+    timestamps: &HashMap<u32, u64>,
+) -> HashSet<u32> {
+    let mut ids = HashSet::new();
+    for (id, tok) in tokenizer.get_added_tokens_decoder() {
+        if tok.special && id != specials.eot && !timestamps.contains_key(&id) {
+            ids.insert(id);
+        }
+    }
+    for id in [
+        Some(specials.sot),
+        Some(specials.transcribe),
+        specials.translate,
+        specials.no_timestamps,
+        specials.en,
+        specials.nospeech,
+        specials.nocaptions,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if id != specials.eot && !timestamps.contains_key(&id) {
+            ids.insert(id);
+        }
+    }
+    ids
+}
+
+/// Crops `samples_16k` to Whisper's 30 s window, records the cropped pre-pad
+/// duration, zero-pads the PCM buffer to 30 s so trailing silence receives
+/// Whisper's exact `(global_max - 8.0) / 4.0 + 1.0` floor, and returns the
+/// flattened `(num_mel_bins * 3000)` feature buffer.
+pub(crate) fn build_whisper_mel_window(
+    samples_16k: &[f32],
+    num_mel_bins: usize,
+) -> Result<(Vec<f32>, u64), TranscribeError> {
+    let cropped = &samples_16k[..samples_16k.len().min(WHISPER_CHUNK_SAMPLES)];
+    let mut padded = crate::audio::sanitize_samples(cropped);
+    let chunk_duration_ms = crate::duration_ms(&padded);
+    padded.resize(WHISPER_CHUNK_SAMPLES, 0.0);
+    let mel = crate::mel::log_mel_whisper(&padded, num_mel_bins);
+    if mel.len() != num_mel_bins || mel.iter().any(|r| r.is_empty()) {
+        return Err(TranscribeError::Run(
+            "Couldn't build the Whisper audio features.".to_owned(),
+        ));
+    }
+    let frames = WHISPER_MEL_FRAMES;
+    let mut flat: Vec<f32> = Vec::with_capacity(num_mel_bins * frames);
+    for row in &mel {
+        flat.extend(row.iter().take(frames).copied());
+        if row.len() < frames {
+            let min_val = row
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite())
+                .fold(f32::INFINITY, f32::min);
+            let pad = if min_val.is_finite() { min_val } else { -1.5 };
+            flat.resize(flat.len() + (frames - row.len()), pad);
+        }
+    }
+    Ok((flat, chunk_duration_ms))
+}
+
 /// A loaded Whisper model. The inner candle model is behind a mutex because
 /// its forward passes mutate KV caches while [`Transcriber`] takes `&self`.
 pub struct WhisperTranscriber {
@@ -101,6 +174,8 @@ pub struct WhisperTranscriber {
     tokenizer: Tokenizer,
     device: Device,
     specials: SpecialTokens,
+    special_ids: HashSet<u32>,
+    suppress_tokens: Vec<u32>,
     timestamps: HashMap<u32, u64>,
     multilingual: bool,
 }
@@ -156,6 +231,11 @@ fn load_inner(
         .map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))?;
     let specials = special_tokens(&tokenizer, multilingual)?;
     let timestamps = timestamp_map(&tokenizer);
+    let special_ids = collect_special_ids(&tokenizer, &specials, &timestamps);
+    let mut suppress_tokens = config.suppress_tokens.clone();
+    suppress_tokens.extend(special_ids.iter().copied());
+    suppress_tokens.sort_unstable();
+    suppress_tokens.dedup();
     let device = select_device(use_metal);
     let weights: Vec<PathBuf> = vec![dir.join("model.safetensors")];
     let vb = load_safetensors_files(&weights, DType::F32, &device)?;
@@ -168,6 +248,8 @@ fn load_inner(
         tokenizer,
         device,
         specials,
+        special_ids,
+        suppress_tokens,
         timestamps,
         multilingual,
     })
@@ -187,30 +269,18 @@ impl Transcriber for WhisperTranscriber {
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
         }
-        if samples_16k.is_empty() || crate::audio::is_silence(samples_16k) {
+        let cropped = &samples_16k[..samples_16k.len().min(WHISPER_CHUNK_SAMPLES)];
+        if cropped.is_empty() || crate::audio::is_silence(cropped) {
             return Ok(Vec::new());
         }
-        let sanitized = crate::audio::sanitize_samples(samples_16k);
-        let chunk_duration_ms = crate::duration_ms(&sanitized);
-        // 30-second mel window: pad short chunks, crop long ones to 3000
-        // frames (10 ms hop).
-        let mel = crate::mel::log_mel_whisper(&sanitized, self.config.num_mel_bins);
-        if mel.len() != self.config.num_mel_bins || mel.iter().any(|r| r.is_empty()) {
-            return Err(TranscribeError::Run(
-                "Couldn't build the Whisper audio features.".to_owned(),
-            ));
-        }
-        let frames = 3000usize;
-        let mut flat: Vec<f32> = Vec::with_capacity(self.config.num_mel_bins * frames);
-        for row in &mel {
-            flat.extend(row.iter().take(frames).copied());
-            if row.len() < frames {
-                flat.resize(flat.len() + (frames - row.len()), 0.0);
-            }
-        }
-        let mel_tensor =
-            Tensor::from_vec(flat, (1, self.config.num_mel_bins, frames), &self.device)
-                .map_err(|e| TranscribeError::Run(format!("Whisper feature build failed: {e}")))?;
+        let (flat, chunk_duration_ms) =
+            build_whisper_mel_window(cropped, self.config.num_mel_bins)?;
+        let mel_tensor = Tensor::from_vec(
+            flat,
+            (1, self.config.num_mel_bins, WHISPER_MEL_FRAMES),
+            &self.device,
+        )
+        .map_err(|e| TranscribeError::Run(format!("Whisper feature build failed: {e}")))?;
 
         let mut guard = self.model.lock().map_err(|_| {
             TranscribeError::Run("The Whisper model is busy or stopped.".to_owned())
@@ -223,9 +293,8 @@ impl Transcriber for WhisperTranscriber {
         let prompt = prompt_tokens(&self.specials, self.multilingual);
         let tokenizer = &self.tokenizer;
         let resolve = |id: u32| -> String {
-            // Special/timestamp ids never reach the word grouper as text.
-            if id == self.specials.eot || id == self.specials.sot || id == self.specials.transcribe
-            {
+            // Special/non-text ids never reach the word grouper as text.
+            if id == self.specials.eot || self.special_ids.contains(&id) {
                 return String::new();
             }
             tokenizer.id_to_token(id).unwrap_or_default()
@@ -237,20 +306,22 @@ impl Transcriber for WhisperTranscriber {
                 prompt: &prompt,
                 timestamp_ms: &self.timestamps,
                 specials: &self.specials,
-                suppress: &self.config.suppress_tokens,
+                suppress: &self.suppress_tokens,
                 device: &self.device,
                 cancel,
                 resolve_text: &resolve,
             },
         )?;
+        let decode_ids = |ids: &[u32]| tokenizer.decode(ids, true).ok();
         // candle's Whisper exposes no cross-attention weights, so word
         // boundaries inside each timestamped segment are proportional (the
         // word-timing helper sharpens them later when installed).
-        Ok(extract_words(
+        Ok(extract_words_with_decoder(
             &decoded,
             &self.timestamps,
             chunk_duration_ms.max(1),
             None,
+            Some(&decode_ids),
         ))
     }
 }

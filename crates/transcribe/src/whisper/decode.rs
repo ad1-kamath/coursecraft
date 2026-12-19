@@ -34,15 +34,22 @@ pub struct SpecialTokens {
     pub nocaptions: Option<u32>,
 }
 
-/// Builds the prompt token ids for one chunk.
+/// Builds the prompt token ids for one chunk:
+/// - English-only `.en` models: `[SOT]` (`<|transcribe|>` is suppressed and
+///   untrained on `.en` models).
+/// - Multilingual models (`large-v3-turbo`): `[SOT, EN, TRANSCRIBE]`.
 #[must_use]
 pub fn prompt_tokens(specials: &SpecialTokens, multilingual: bool) -> Vec<u32> {
-    let mut prompt = vec![specials.sot];
-    if multilingual && let Some(en) = specials.en {
-        prompt.push(en);
+    if multilingual {
+        let mut prompt = vec![specials.sot];
+        if let Some(en) = specials.en {
+            prompt.push(en);
+        }
+        prompt.push(specials.transcribe);
+        prompt
+    } else {
+        vec![specials.sot]
     }
-    prompt.push(specials.transcribe);
-    prompt
 }
 
 /// If the tail of `tokens` is an n-gram (`1..=MAX_REPEAT_NGRAM`) repeated at
@@ -92,16 +99,19 @@ fn softmax(logits: &[f32]) -> Vec<f32> {
 
 /// Grammar state for timestamp pairing.
 #[derive(Debug, Clone, Copy)]
-struct GrammarState {
-    has_timestamps: bool,
-    open_segment: Option<u64>,
+pub(crate) struct GrammarState {
+    pub(crate) has_timestamps: bool,
+    pub(crate) open_segment: Option<u64>,
+    pub(crate) last_timestamp_ms: Option<u64>,
+    pub(crate) segment_has_text: bool,
 }
 
 /// Masks `logits` in place so the next token keeps the timestamp grammar:
-/// a segment opens with a timestamp, closes with a timestamp at or after
-/// the opening time, and ordinary tokens live inside a pair. Prompt/special
+/// a segment opens with a monotonic timestamp, must contain at least one
+/// non-timestamp token before closing with a timestamp at or after its
+/// opening time, and never steps backwards across segments. Prompt/special
 /// tokens are never generated.
-fn apply_grammar(
+pub(crate) fn apply_grammar(
     logits: &mut [f32],
     state: &GrammarState,
     timestamp_ms: &HashMap<u32, u64>,
@@ -136,16 +146,29 @@ fn apply_grammar(
         return;
     }
     match state.open_segment {
-        // No segment open: the next token must open one (or end the chunk).
+        // No segment open: the next token must open one at or after the
+        // previous timestamp, or end the chunk.
         None => {
+            let min_ms = state.last_timestamp_ms.unwrap_or(0);
             for (i, slot) in logits.iter_mut().enumerate() {
                 let id = u32::try_from(i).unwrap_or(u32::MAX);
-                if id != specials.eot && !timestamp_ms.contains_key(&id) {
+                let allowed_ts = timestamp_ms.get(&id).is_some_and(|&ms| ms >= min_ms);
+                if id != specials.eot && !allowed_ts {
                     *slot = neg;
                 }
             }
         }
-        // Segment open: words, or a closing timestamp not before the opening.
+        // Segment just opened with no text yet: forbid empty `<|t|><|t|>`
+        // segments by masking every timestamp until a text token appears.
+        Some(_) if !state.segment_has_text => {
+            for &id in timestamp_ms.keys() {
+                if let Some(slot) = logits.get_mut(id as usize) {
+                    *slot = neg;
+                }
+            }
+        }
+        // Segment open with text: more words, or a closing timestamp not
+        // before the opening.
         Some(open_ms) => {
             for (id, &ms) in timestamp_ms.iter() {
                 if ms < open_ms
@@ -199,17 +222,26 @@ pub fn decode_chunk(
         cancel,
         resolve_text,
     } = params;
+    if prompt.is_empty() {
+        return Err(TranscribeError::Run(
+            "Whisper decoding failed: empty prompt.".to_owned(),
+        ));
+    }
     let run_err =
         |e: candle_core::Error| TranscribeError::Run(format!("Whisper decoding failed: {e}"));
-    let max_target = model.config.max_target_positions.max(prompt.len() + 1);
-    let budget = MAX_DECODE_TOKENS
-        .min(max_target.saturating_sub(prompt.len()))
-        .max(1);
+    let budget = MAX_DECODE_TOKENS.min(
+        model
+            .config
+            .max_target_positions
+            .saturating_sub(prompt.len()),
+    );
     let mut tokens: Vec<u32> = prompt.to_vec();
     let mut generated: Vec<(u32, f32)> = Vec::new();
     let mut state = GrammarState {
         has_timestamps: !timestamp_ms.is_empty(),
         open_segment: None,
+        last_timestamp_ms: None,
+        segment_has_text: false,
     };
 
     for step in 0..budget {
@@ -229,6 +261,30 @@ pub fn decode_chunk(
             Ok(l) => l,
             Err(e) => return Err(run_err(e)),
         };
+        // no_speech skip: judged on the raw distribution right after
+        // `<|startoftranscript|>` (position 0) for both `.en` (`<|nocaptions|>`)
+        // and multilingual (`<|nospeech|>`) models.
+        if step == 0
+            && let Some(id) = specials.nospeech.or(specials.nocaptions)
+        {
+            let sot_logits = match logits.narrow(1, 0, 1) {
+                Ok(t) => t,
+                Err(e) => return Err(run_err(e)),
+            };
+            let sot_row: Vec<f32> = match sot_logits
+                .squeeze(0)
+                .and_then(|t| t.squeeze(0))
+                .and_then(|t| t.to_vec1())
+            {
+                Ok(v) => v,
+                Err(e) => return Err(run_err(e)),
+            };
+            let probs = softmax(&sot_row);
+            let p = probs.get(id as usize).copied().unwrap_or(0.0);
+            if f64::from(p) > NO_SPEECH_THRESHOLD {
+                return Ok(Vec::new());
+            }
+        }
         let seq = tokens.len();
         let last = match logits.narrow(1, seq - 1, 1) {
             Ok(t) => t,
@@ -245,16 +301,6 @@ pub fn decode_chunk(
         if row.is_empty() {
             break;
         }
-        // no_speech skip: judged on the raw first-step distribution.
-        if step == 0
-            && let Some(id) = specials.nospeech
-        {
-            let probs = softmax(&row);
-            let p = probs.get(id as usize).copied().unwrap_or(0.0);
-            if f64::from(p) > NO_SPEECH_THRESHOLD {
-                return Ok(Vec::new());
-            }
-        }
         apply_grammar(&mut row, &state, timestamp_ms, specials, suppress);
         let probs = softmax(&row);
         let Some(next) = argmax(&row) else {
@@ -268,10 +314,14 @@ pub fn decode_chunk(
         tokens.push(next_id);
         generated.push((next_id, prob));
         if let Some(&ms) = timestamp_ms.get(&next_id) {
+            state.last_timestamp_ms = Some(ms);
+            state.segment_has_text = false;
             state.open_segment = match state.open_segment {
                 None => Some(ms),
                 Some(_) => None,
             };
+        } else {
+            state.segment_has_text = true;
         }
         // Repetition-loop guard: cut the loop off, keeping one copy of the
         // pattern, so silence/noise can never hang or flood the transcript.
