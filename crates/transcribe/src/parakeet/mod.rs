@@ -105,6 +105,7 @@ impl ParakeetTranscriber {
                 config.vocab_size
             )));
         }
+        vocab.validate_pieces()?;
         Ok(Self {
             encoder: FastConformerEncoder::new(vb, config, device)?,
             pred_net: PredictionNet::load(vb, config)?,
@@ -433,14 +434,16 @@ mod tests {
             rng.vec(JOINT, 0.01),
         );
         let out_dim = VOCAB + 1 + DURATIONS;
-        let (s, v) = rand(&mut rng, vec![out_dim, JOINT]);
-        put(&mut tensors, "joint.joint_net.2.weight", s, v);
         put(
             &mut tensors,
-            "joint.joint_net.2.bias",
-            vec![out_dim],
-            rng.vec(out_dim, 0.01),
+            "joint.joint_net.2.weight",
+            vec![out_dim, JOINT],
+            vec![0.0; out_dim * JOINT],
         );
+        let mut bias = vec![0.0; out_dim];
+        bias[7] = 4.0; // ▁test
+        bias[VOCAB + 1 + 4] = 4.0; // four frames
+        put(&mut tensors, "joint.joint_net.2.bias", vec![out_dim], bias);
 
         let views: Vec<(String, TensorView<'_>)> = tensors
             .iter()
@@ -461,6 +464,34 @@ mod tests {
     }
 
     #[test]
+    fn m101_t4b_published_vocabulary_pair_loads_through_registry() {
+        let dir = parakeet_temp_dir("published");
+        write_synthetic_parakeet(&dir, None, false);
+        std::fs::write(dir.join("vocab.txt"), "t\nth\na\n##in\nthe\n##s\ntest\n").expect("plain");
+        std::fs::write(
+            dir.join("tokenizer.vocab"),
+            "<unk>\t0\n▁t\t-0\n▁th\t-1\n▁a\t-2\nin\t-3\n▁the\t-4\ns\t-5\n▁test\t-6\n",
+        )
+        .expect("scored");
+        load_transcriber(ModelId::ParakeetTdt06bV2, &dir, false).expect("registry load");
+        let vocab = super::ParakeetVocab::load(&dir, VOCAB).expect("vocab");
+        assert_eq!(vocab.piece(0), Some("<unk>"));
+        assert_eq!(vocab.piece(1), Some("▁t"));
+        assert_eq!(vocab.piece(4), Some("in"));
+        let tokens = [0, 1, 4, 3].map(|id| super::decoder::EmittedToken {
+            id,
+            start_frame: 0,
+            dur_frames: 1,
+            confidence: 1.0,
+        });
+        let words = super::tokens_to_words(&tokens, &vocab, 80, 1000);
+        assert_eq!(words.len(), 2);
+        assert_eq!(words[0].text, "tin");
+        assert_eq!(words[1].text, "a");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn m101_t4b_parakeet_full_synthetic_load_run_and_cancel() {
         let dir = parakeet_temp_dir("full");
         write_synthetic_parakeet(&dir, None, true);
@@ -473,16 +504,13 @@ mod tests {
         let words = transcriber
             .transcribe_chunk(&sine_samples(1.0), &no_cancel)
             .expect("synthetic audio runs end to end");
-        for word in &words {
-            assert!(!word.text.is_empty(), "{word:?}");
-            assert!(word.start_ms <= word.end_ms, "{word:?}");
-            assert!(word.end_ms <= 1000, "word past the chunk: {word:?}");
-            if let Some(confidence) = word.confidence {
-                assert!(
-                    confidence.is_finite() && (0.0..=1.0).contains(&confidence),
-                    "{word:?}"
-                );
-            }
+        assert_eq!(words.len(), 4, "{words:?}");
+        let expected = 4.0_f32.exp() / (4.0_f32.exp() + VOCAB as f32);
+        for (word, start) in words.iter().zip([0, 320, 640, 960]) {
+            assert_eq!(word.text, "test");
+            assert_eq!(word.start_ms, start);
+            assert_eq!(word.end_ms, (start + 320).min(1000));
+            assert!((word.confidence.expect("confidence") - expected).abs() < 1e-6);
         }
 
         // Silence short-circuits to no words.
@@ -512,6 +540,7 @@ mod tests {
         let repeat_words = transcriber
             .transcribe_chunk(&sine_samples(0.5), &no_cancel)
             .expect("repeat run");
+        assert_eq!(typed_words.len(), 2);
         assert_eq!(typed_words, repeat_words);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -561,20 +590,25 @@ mod tests {
     #[test]
     #[ignore = "needs downloaded Parakeet TDT 0.6B v2 in COURSECRAFT_PARAKEET_DIR"]
     fn m101_t4b_parakeet_real_model_transcribes() {
-        let Ok(dir) = std::env::var("COURSECRAFT_PARAKEET_DIR") else {
-            return;
-        };
+        let dir = PathBuf::from(std::env::var_os("COURSECRAFT_PARAKEET_DIR").expect("model dir"));
+        let sample = std::env::var_os("COURSECRAFT_PARAKEET_WAV")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| dir.join("../../samples/A/spliced.wav"));
+        let bytes = std::fs::read(sample).expect("set COURSECRAFT_PARAKEET_WAV to t0 sample A");
+        let audio = crate::audio::decode_to_16k_mono(&bytes, Some("wav")).expect("speech");
         let transcriber =
-            load_transcriber(ModelId::ParakeetTdt06bV2, std::path::Path::new(&dir), false)
-                .expect("real model loads");
+            load_transcriber(ModelId::ParakeetTdt06bV2, &dir, false).expect("real model loads");
         let words = transcriber
-            .transcribe_chunk(&sine_samples(1.0), &AtomicBool::new(false))
+            .transcribe_chunk(&audio, &AtomicBool::new(false))
             .expect("real model runs");
+        assert!(
+            words.iter().any(|w| w.text.eq_ignore_ascii_case("welcome")),
+            "{words:?}"
+        );
         for word in &words {
             assert!(word.start_ms <= word.end_ms, "{word:?}");
-            if let Some(confidence) = word.confidence {
-                assert!(confidence.is_finite() && (0.0..=1.0).contains(&confidence));
-            }
+            assert!(word.end_ms <= crate::duration_ms(&audio), "{word:?}");
+            assert!((0.0..=1.0).contains(&word.confidence.expect("confidence")));
         }
     }
 }

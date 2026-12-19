@@ -1,9 +1,9 @@
 //! The Parakeet SentencePiece vocabulary and the conversion of
 //! emitted TDT tokens into whole, word-timed transcript words.
 //!
-//! The published model ships `vocab.txt` (one piece per line, line
-//! order is the token id order), `tokenizer.vocab` (piece and score
-//! per line) and a SentencePiece `tokenizer.model`; a fast-tokenizer
+//! The published `vocab.txt` lacks the unknown token and uses ##
+//! continuations. Use `tokenizer.vocab` for SentencePiece ids and
+//! boundaries. The model also ships `tokenizer.model`; a fast-tokenizer
 //! `tokenizer.json` is also accepted when present. Every source is
 //! size-capped and validated against the configured vocabulary size
 //! before use, and every failure is a plain
@@ -25,6 +25,23 @@ pub const MAX_VOCAB_BYTES: u64 = 16 * 1024 * 1024;
 /// SentencePiece word-start marker (`▁`).
 const WORD_START: char = '\u{2581}';
 
+// Match the configuration limit and bound text copied per emission.
+const MAX_PIECE_BYTES: usize = 256;
+
+fn check_limits(bytes: usize, size: usize) -> Result<(), TranscribeError> {
+    if bytes > MAX_VOCAB_BYTES as usize || !(1..=1_000_000).contains(&size) {
+        return Err(model_err("Invalid Parakeet vocabulary size.".to_owned()));
+    }
+    Ok(())
+}
+
+fn check_piece(piece: &str) -> Result<(), TranscribeError> {
+    if piece.len() > MAX_PIECE_BYTES || piece.trim().is_empty() {
+        return Err(model_err("Invalid Parakeet vocabulary piece.".to_owned()));
+    }
+    Ok(())
+}
+
 fn model_err(msg: String) -> TranscribeError {
     TranscribeError::Model(msg)
 }
@@ -41,6 +58,10 @@ impl ParakeetVocab {
     #[must_use]
     pub fn new(pieces: Vec<String>) -> Self {
         Self { pieces }
+    }
+
+    pub(super) fn validate_pieces(&self) -> Result<(), TranscribeError> {
+        self.pieces.iter().try_for_each(|piece| check_piece(piece))
     }
 
     /// The piece for `id`, when the vocabulary covers it.
@@ -61,16 +82,15 @@ impl ParakeetVocab {
         self.pieces.is_empty()
     }
 
-    /// Loads the vocabulary from `model_dir`: `vocab.txt` first, then
-    /// `tokenizer.vocab`, then `tokenizer.json` (via the `tokenizers`
-    /// crate). The piece count must equal `vocab_size`.
+    /// Prefer the published SentencePiece vocabulary, then a fast
+    /// tokenizer or a plain SentencePiece list.
     ///
     /// # Errors
     /// [`TranscribeError::Model`] when no vocabulary file exists, a
     /// file is oversized or damaged, or the piece count does not
     /// match `vocab_size`.
     pub fn load(model_dir: &Path, vocab_size: usize) -> Result<Self, TranscribeError> {
-        for name in ["vocab.txt", "tokenizer.vocab", "tokenizer.json"] {
+        for name in ["tokenizer.vocab", "tokenizer.json", "vocab.txt"] {
             if model_dir.join(name).symlink_metadata().is_err() {
                 continue;
             }
@@ -100,11 +120,7 @@ impl ParakeetVocab {
     /// [`TranscribeError::Model`] when the piece count differs from
     /// `vocab_size`.
     pub fn from_vocab_text(text: &str, vocab_size: usize) -> Result<Self, TranscribeError> {
-        let pieces: Vec<String> = text
-            .lines()
-            .map(|line| line.trim_end_matches('\r').to_owned())
-            .collect();
-        Self::validated(pieces, vocab_size)
+        Self::from_lines(text, vocab_size, false)
     }
 
     /// Parses `tokenizer.vocab` contents: `piece<TAB>score` per line,
@@ -114,17 +130,28 @@ impl ParakeetVocab {
     /// [`TranscribeError::Model`] when the piece count differs from
     /// `vocab_size`.
     pub fn from_scored_vocab_text(text: &str, vocab_size: usize) -> Result<Self, TranscribeError> {
-        let pieces: Vec<String> = text
-            .lines()
-            .map(|line| {
-                line.trim_end_matches('\r')
-                    .split('\t')
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned()
-            })
-            .collect();
-        Self::validated(pieces, vocab_size)
+        Self::from_lines(text, vocab_size, true)
+    }
+
+    fn from_lines(text: &str, size: usize, scored: bool) -> Result<Self, TranscribeError> {
+        check_limits(text.len(), size)?;
+        let mut pieces = Vec::new();
+        for line in text.lines() {
+            if pieces.len() == size {
+                return Err(model_err("Too many Parakeet vocabulary rows.".to_owned()));
+            }
+            let piece = if scored {
+                line.split_once('\t').map_or(line, |(piece, _)| piece)
+            } else {
+                line
+            };
+            check_piece(piece)?;
+            pieces.push(piece.to_owned());
+        }
+        if pieces.len() != size {
+            return Err(model_err("Incomplete Parakeet vocabulary.".to_owned()));
+        }
+        Ok(Self { pieces })
     }
 
     /// Parses a fast-tokenizer `tokenizer.json` through the
@@ -134,36 +161,20 @@ impl ParakeetVocab {
     /// [`TranscribeError::Model`] when the JSON cannot be read or
     /// does not cover exactly `vocab_size` token ids.
     pub fn from_tokenizer_json(bytes: &[u8], vocab_size: usize) -> Result<Self, TranscribeError> {
+        check_limits(bytes.len(), vocab_size)?;
         let tokenizer = Tokenizer::from_bytes(bytes)
             .map_err(|e| model_err(format!("Couldn't read the Parakeet tokenizer: {e}")))?;
         let mut pieces = vec![String::new(); vocab_size];
-        let mut covered = vec![false; vocab_size];
         for (piece, id) in tokenizer.get_vocab(true) {
-            let Ok(index) = usize::try_from(id) else {
-                continue;
-            };
-            if index >= vocab_size {
-                return Err(model_err(
-                    "The Parakeet tokenizer vocabulary exceeds the model vocabulary.".to_owned(),
-                ));
-            }
-            pieces[index] = piece;
-            covered[index] = true;
+            check_piece(&piece)?;
+            let slot = pieces
+                .get_mut(id as usize)
+                .filter(|slot| slot.is_empty())
+                .ok_or_else(|| model_err("Invalid Parakeet token id.".to_owned()))?;
+            *slot = piece;
         }
-        if covered.iter().any(|seen| !seen) {
-            return Err(model_err(
-                "The Parakeet tokenizer vocabulary is incomplete.".to_owned(),
-            ));
-        }
-        Ok(Self { pieces })
-    }
-
-    fn validated(pieces: Vec<String>, vocab_size: usize) -> Result<Self, TranscribeError> {
-        if pieces.len() != vocab_size {
-            return Err(model_err(format!(
-                "The Parakeet tokenizer vocabulary has {} pieces, expected {vocab_size}.",
-                pieces.len()
-            )));
+        if pieces.iter().any(String::is_empty) {
+            return Err(model_err("Incomplete Parakeet vocabulary.".to_owned()));
         }
         Ok(Self { pieces })
     }
@@ -234,7 +245,7 @@ pub fn tokens_to_words(
         let Some(piece) = vocab.piece(token.id) else {
             continue;
         };
-        if is_special_piece(piece) {
+        if piece.len() > MAX_PIECE_BYTES || is_special_piece(piece) {
             continue;
         }
         let starts_word = piece.starts_with(WORD_START);
@@ -286,6 +297,33 @@ mod tests {
             start_frame: start,
             dur_frames: dur,
             confidence,
+        }
+    }
+
+    #[test]
+    fn m101_t4b_rejects_invalid_vocabulary_allocations() {
+        let huge = "x".repeat(super::MAX_PIECE_BYTES + 1);
+        assert!(matches!(
+            ParakeetVocab::new(vec![huge.clone()]).validate_pieces(),
+            Err(TranscribeError::Model(_))
+        ));
+        for parse in [
+            ParakeetVocab::from_vocab_text,
+            ParakeetVocab::from_scored_vocab_text,
+        ] {
+            for text in ["\n\n", "a\nb\nc\n", &format!("{huge}\n{huge}")] {
+                assert!(matches!(parse(text, 2), Err(TranscribeError::Model(_))));
+            }
+        }
+        for (piece, size) in [("ok", usize::MAX), ("", 1), (huge.as_str(), 1)] {
+            let json = serde_json::json!({
+                "model": {"type": "WordLevel", "unk_token": "<unk>", "vocab": {(piece): 0}},
+            });
+            let bytes = serde_json::to_vec(&json).expect("json");
+            assert!(matches!(
+                ParakeetVocab::from_tokenizer_json(&bytes, size),
+                Err(TranscribeError::Model(_))
+            ));
         }
     }
 
