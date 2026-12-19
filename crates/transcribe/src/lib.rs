@@ -169,8 +169,7 @@ pub fn transcribe_samples(
     if is_cancelled(cancel) {
         return Err(TranscribeError::Cancelled);
     }
-    let mut owned = audio::sanitize_samples(samples_16k);
-    owned.truncate(MAX_SAMPLES);
+    let owned = audio::sanitize_samples(&samples_16k[..samples_16k.len().min(MAX_SAMPLES)]);
     let samples: &[f32] = &owned;
 
     let script = options
@@ -200,6 +199,17 @@ pub fn transcribe_samples(
                     .to_owned(),
             ));
         };
+        use coursecraft_course::{MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS};
+        if script_text.len() > MAX_TRANSCRIPT_BYTES
+            || script_text
+                .split_whitespace()
+                .enumerate()
+                .any(|(i, word)| i >= MAX_TRANSCRIPT_WORDS || word.chars().count() > MAX_WORD_CHARS)
+        {
+            return Err(TranscribeError::Run(
+                "The script exceeds the transcript limits.".to_owned(),
+            ));
+        }
         let words: Vec<String> = script_text.split_whitespace().map(str::to_owned).collect();
         if words.is_empty() {
             return Ok(empty_transcript(&model_name, options, samples));

@@ -1830,6 +1830,58 @@ fn m101_t3_ctc_viterbi_recovers_exact_word_spans_and_confidence() {
 }
 
 #[test]
+fn m101_t3_checkpointed_path_above_120_million_cells() {
+    let vocab = synthetic_ctc_vocab();
+    let words = vec!["AB".repeat(60); 65];
+    let mut hot = vec![0; 17];
+    for (i, word) in words.iter().enumerate() {
+        if i != 0 {
+            hot.push(vocab.delimiter_id().unwrap());
+        }
+        hot.extend(normalize_word_to_tokens(word, &vocab));
+    }
+    assert!(hot.len() * (2 * (hot.len() - 17) + 1) > 120_000_000);
+    let aligned = align_emissions(&emissions_for_tokens(&hot, 32), &words, &vocab, 320, 0);
+    assert_eq!(aligned.len(), words.len());
+    for (i, word) in aligned.iter().enumerate() {
+        let start = 340 + i as u64 * 2420;
+        assert_eq!((word.start_ms, word.end_ms), (start, start + 2400));
+        assert!(word.confidence.unwrap() > 0.9);
+    }
+}
+
+#[test]
+fn m101_t3_punctuation_only_words_do_not_add_delimiters() {
+    let vocab = synthetic_ctc_vocab();
+    let words = ["🙂", "A", "—", "🙂", "B", "—"].map(String::from);
+    let hot = ["A", "|", "B"].map(|s| vocab.token_to_id(s).unwrap());
+    let aligned = align_emissions(&emissions_for_tokens(&hot, 32), &words, &vocab, 320, 60);
+    assert_eq!(
+        aligned
+            .iter()
+            .map(|w| (w.start_ms, w.end_ms))
+            .collect::<Vec<_>>(),
+        [(0, 0), (0, 20), (20, 20), (20, 20), (40, 60), (60, 60)]
+    );
+    assert!(aligned[1].confidence.unwrap() > 0.9 && aligned[4].confidence.unwrap() > 0.9);
+}
+
+#[test]
+fn m101_t3_proportional_extreme_weights_and_duration() {
+    for counts in [[usize::MAX, 1], [1, 1], [usize::MAX; 2]] {
+        let aligned =
+            crate::aligner::ctc::proportional_align(&["A".into(), "B".into()], &counts, u64::MAX);
+        assert_eq!(aligned[0].start_ms, 0);
+        assert_eq!(aligned[0].end_ms, aligned[1].start_ms);
+        assert!(aligned[1].start_ms < aligned[1].end_ms);
+        assert_eq!(aligned[1].end_ms, u64::MAX);
+        if counts[0] == counts[1] {
+            assert_eq!(aligned[0].end_ms, u64::MAX / 2);
+        }
+    }
+}
+
+#[test]
 fn m101_t3_ctc_handles_short_audio_and_unpronounceable_tokens() {
     let vocab = synthetic_ctc_vocab();
     let id = |s: &str| vocab.token_to_id(s).expect("token id");
@@ -2083,14 +2135,16 @@ fn m101_t3_wav2vec2_synthetic_model_loads_runs_and_cancels() {
             assert!(w.start_ms <= w.end_ms, "{label} {:?}", w.text);
             assert!(w.end_ms <= 1000, "{label} {:?}", w.text);
             let c = w.confidence.expect("confidence");
-            assert!(
-                c.is_finite() && (0.0..=1.0).contains(&c),
-                "{label} conf {c}"
-            );
+            assert!(c > 0.0 && c <= 1.0, "{label} conf {c}");
         }
-        assert!(aligned[1].start_ms >= aligned[0].start_ms);
-        // Cancellation is honoured.
-        let cancelled = aligner.align(&tone(1.0, 440.0), &words, &AtomicBool::new(true));
+        assert!(aligned[1].start_ms >= aligned[0].end_ms);
+        use crate::aligner::model::{CANCEL_BEFORE_ENCODER, ENTERED_ENCODER};
+        ENTERED_ENCODER.set(false);
+        CANCEL_BEFORE_ENCODER.set(true);
+        let flag = AtomicBool::new(false);
+        let cancelled = aligner.align(&tone(1.0, 440.0), &words, &flag);
+        assert!(flag.load(Ordering::Relaxed));
+        assert!(!ENTERED_ENCODER.get());
         assert!(
             matches!(cancelled, Err(TranscribeError::Cancelled)),
             "{label} cancel: {cancelled:?}"
@@ -2139,12 +2193,39 @@ fn m101_t3_wav2vec2_damaged_files_return_model_error() {
     assert!(matches!(&r, Err(TranscribeError::Model(_))), "no vocab");
     let _ = std::fs::remove_dir_all(&dir);
 
-    // Vocab with duplicate ids.
     let dir = wav2_temp_dir("dupvocab");
     write_synthetic_wav2vec2(&dir, false);
-    std::fs::write(dir.join("vocab.json"), r#"{"<pad>":0,"A":0}"#).expect("dup vocab");
-    let r = load_aligner(&dir, false);
-    assert!(matches!(&r, Err(TranscribeError::Model(_))), "dup vocab");
+    let path = dir.join("vocab.json");
+    let original: HashMap<String, usize> =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    for missing in [None, Some("|"), Some("A"), Some("'")] {
+        let mut vocab = original.clone();
+        if let Some(key) = missing {
+            let id = vocab.remove(key).unwrap();
+            vocab.insert("junk".into(), id);
+        } else {
+            vocab.insert("A".into(), 0);
+        }
+        assert_eq!(vocab.len(), 32);
+        std::fs::write(&path, serde_json::to_vec(&vocab).unwrap()).unwrap();
+        assert!(matches!(
+            load_aligner(&dir, false),
+            Err(TranscribeError::Model(_))
+        ));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = wav2_temp_dir("unsafe-stride");
+    write_synthetic_wav2vec2(&dir, false);
+    let mut cfg = crate::aligner::Wav2Vec2Config::parse(
+        &std::fs::read_to_string(dir.join("config.json")).unwrap(),
+    )
+    .unwrap();
+    cfg.conv_stride = vec![1, 1];
+    assert!(matches!(
+        cfg.check_window(960_000),
+        Err(TranscribeError::Model(_))
+    ));
     let _ = std::fs::remove_dir_all(&dir);
 
     // Corrupt weights.
@@ -2194,18 +2275,18 @@ fn m101_t3_pipeline_sharpens_whisper_and_aligns_script_hint() {
     assert_eq!(sharpened.aligner.as_deref(), Some("wav2vec2-base-960h"));
     let texts: Vec<&str> = sharpened.words.iter().map(|w| w.text.as_str()).collect();
     assert_eq!(texts, vec!["Hello,", "world!"]);
-    assert!(
-        sharpened.words.iter().all(|w| w.confidence.is_some()),
-        "aligner confidence should replace the mock's missing confidence: {:?}",
-        sharpened.words
-    );
-    assert!(
-        sharpened
-            .words
-            .windows(2)
-            .all(|p| p[1].start_ms >= p[0].start_ms)
-    );
-    assert!(sharpened.words.iter().all(|w| w.end_ms <= 1000));
+    let direct = |text: &str| {
+        let words: Vec<_> = text.split_whitespace().map(String::from).collect();
+        let aligned = aligner
+            .align(&tone(1.0, 440.0), &words, &AtomicBool::new(false))
+            .unwrap();
+        assert!(aligned.iter().all(|w| w.confidence.unwrap() > 0.0));
+        aligned
+    };
+    assert_eq!(sharpened.words, direct("Hello, world!"));
+    for (word, rough) in sharpened.words.iter().zip([(0, 450), (450, 900)]) {
+        assert_ne!((word.start_ms, word.end_ms), rough);
+    }
 
     // A script hint aligns the exact script text; the transcriber never runs.
     let whisper2 = MockTranscriber::new(ModelId::WhisperSmallEn, vec![word("Ignored", 0, 400)]);
@@ -2226,24 +2307,48 @@ fn m101_t3_pipeline_sharpens_whisper_and_aligns_script_hint() {
     assert_eq!(texts, vec!["Hello,", "brave", "world!"]);
     assert_eq!(scripted.model, "wav2vec2-base-960h");
     assert_eq!(whisper2.calls.load(Ordering::Relaxed), 0);
-    assert!(scripted.words.iter().all(|w| w.confidence.is_some()));
+    assert_eq!(scripted.words, direct("Hello, brave world!"));
+    for script in [
+        "X ".repeat(coursecraft_course::MAX_TRANSCRIPT_WORDS + 1),
+        "X".repeat(coursecraft_course::MAX_WORD_CHARS + 1),
+    ] {
+        let options = TranscribeOptions {
+            script_hint: Some(script),
+            ..Default::default()
+        };
+        assert!(matches!(
+            transcribe_samples(
+                &tone(0.1, 440.0),
+                None,
+                Some(aligner.as_ref()),
+                &options,
+                &AtomicBool::new(false),
+                noop
+            ),
+            Err(TranscribeError::Run(_))
+        ));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-#[ignore = "needs downloaded wav2vec2-base-960h in COURSECRAFT_ALIGNER_DIR"]
+#[ignore = "needs downloaded wav2vec2-base-960h in COURSECRAFT_ALIGNER_DIR and spoken COURSECRAFT_ALIGNER_WAV"]
 fn m101_t3_real_aligner_accuracy() {
-    let Ok(dir) = std::env::var("COURSECRAFT_ALIGNER_DIR") else {
-        return;
-    };
+    let dir = std::env::var("COURSECRAFT_ALIGNER_DIR")
+        .expect("Set COURSECRAFT_ALIGNER_DIR to the downloaded model directory");
     let aligner = load_aligner(std::path::Path::new(&dir), false).expect("real aligner loads");
+    let path = std::env::var("COURSECRAFT_ALIGNER_WAV")
+        .expect("Provide a spoken WAV with hello at 0.5–1.0 s and world at 1.5–2.0 s");
+    let samples =
+        crate::audio::decode_to_16k_mono(&std::fs::read(path).unwrap(), Some("wav")).unwrap();
     let words = vec!["Hello".to_owned(), "world".to_owned()];
     let aligned = aligner
-        .align(&tone(1.0, 440.0), &words, &AtomicBool::new(false))
+        .align(&samples, &words, &AtomicBool::new(false))
         .expect("real aligner runs");
     assert_eq!(aligned.len(), 2);
-    for w in &aligned {
-        assert!(w.start_ms <= w.end_ms);
+    for (word, onset) in aligned.iter().zip([500, 1500]) {
+        assert!(word.confidence.unwrap() > 0.0);
+        assert!(word.start_ms.abs_diff(onset) <= 200, "{word:?}");
+        assert!(word.end_ms.abs_diff(onset + 500) <= 200, "{word:?}");
     }
-    assert!(aligned[1].start_ms >= aligned[0].start_ms);
 }

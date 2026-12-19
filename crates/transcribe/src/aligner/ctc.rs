@@ -10,9 +10,11 @@ use coursecraft_course::TranscriptWord;
 
 use super::config::CtcVocab;
 
-/// Hard cap on Viterbi cells (`T * S`) for one alignment. Above this the
-/// proportional fallback is used so a multi-hour hostile input stays bounded.
-const MAX_VITERBI_CELLS: usize = 120_000_000;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// 15 minutes at 50 Hz, with headroom for nonstandard strides.
+const MAX_FRAMES: usize = 50_000;
+const BLOCK: usize = 448;
 
 /// English names used to speak simple integers with a letter-only vocabulary.
 fn number_words(mut n: u32) -> Vec<&'static str> {
@@ -180,26 +182,34 @@ pub fn proportional_align(
     if n == 0 {
         return Vec::new();
     }
-    let weights: Vec<u64> = (0..n)
-        .map(|i| u64::try_from(token_counts.get(i).copied().unwrap_or(0)).unwrap_or(0))
-        .collect();
-    let total_weight: u64 = weights.iter().sum();
-    let boundary = |cumulative: u64, index: u64| -> u64 {
-        audio_duration_ms
-            .saturating_mul(cumulative)
-            .checked_div(total_weight)
-            .unwrap_or_else(|| {
-                audio_duration_ms
-                    .saturating_mul(index)
-                    .checked_div(n as u64)
-                    .unwrap_or(0)
-            })
+    // A slice's length and each weight fit usize, so their sum fits u128.
+    let weight = |i| token_counts.get(i).copied().unwrap_or(0) as u128;
+    let total: u128 = (0..n).map(weight).sum();
+    let boundary = |part: u128, index: u64| -> u64 {
+        let (part, whole) = if total == 0 {
+            (u128::from(index), n as u128)
+        } else {
+            (part, total)
+        };
+        if let Some(product) = part.checked_mul(u128::from(audio_duration_ms)) {
+            return (product / whole) as u64;
+        }
+        // Divide the product one duration bit at a time. The remainder
+        // stays below whole, itself bounded by the length of a String slice
+        // times usize::MAX, so doubling and adding part fits u128.
+        let (mut quotient, mut rem) = (0u128, 0u128);
+        for bit in (0..64).rev() {
+            rem = rem * 2 + part * u128::from((audio_duration_ms >> bit) & 1);
+            quotient = quotient * 2 + rem / whole;
+            rem %= whole;
+        }
+        quotient as u64
     };
     let mut out: Vec<TranscriptWord> = Vec::with_capacity(n);
-    let mut cumulative: u64 = 0;
+    let mut cumulative = 0u128;
     for (i, text) in words.iter().enumerate() {
         let start_ms = boundary(cumulative, i as u64);
-        cumulative = cumulative.saturating_add(weights[i]);
+        cumulative += weight(i);
         let end_ms = boundary(cumulative, (i as u64) + 1);
         out.push(TranscriptWord {
             text: text.clone(),
@@ -221,65 +231,93 @@ fn logp_at(log_probs: &[Vec<f32>], frame: usize, token: usize) -> f32 {
         .min(0.0)
 }
 
-/// Builds the extended CTC sequence `[blank, c0, blank, c1, ..., blank]`
-/// with `"|"` between words, recording which word (if any) owns each state.
-fn build_extended_sequence(
-    word_tokens: &[Vec<usize>],
+// Count first, including mandatory blanks between repeated letters. Never
+// retain expanded digits for an infeasible transcript.
+fn plan(
+    words: &[String],
     vocab: &CtcVocab,
-) -> (Vec<usize>, Vec<Option<usize>>) {
+    frames: usize,
+    cancel: &AtomicBool,
+) -> (Vec<usize>, bool) {
+    let mut counts = Vec::with_capacity(words.len());
+    let mut required = 0usize;
+    let mut previous = None;
+    for word in words {
+        if cancel.load(Ordering::Relaxed) {
+            return (counts, false);
+        }
+        let tokens = normalize_word_to_tokens(word, vocab);
+        counts.push(tokens.len());
+        if tokens.is_empty() {
+            continue;
+        }
+        if previous.is_some() && vocab.delimiter_id().is_some() {
+            required = required.saturating_add(1);
+            previous = None;
+        }
+        for token in tokens {
+            required = required.saturating_add(1 + usize::from(previous == Some(token)));
+            previous = Some(token);
+        }
+    }
+    (
+        counts,
+        required > 0 && required <= frames && frames <= MAX_FRAMES,
+    )
+}
+
+fn build_extended_sequence(words: &[String], vocab: &CtcVocab) -> (Vec<usize>, Vec<Option<usize>>) {
     let blank = vocab.blank_id();
-    let mut seq: Vec<usize> = vec![blank];
-    let mut owner: Vec<Option<usize>> = vec![None];
-    for (wi, tokens) in word_tokens.iter().enumerate() {
-        if wi > 0
+    let mut seq = vec![blank];
+    let mut owner = vec![None];
+    for (wi, word) in words.iter().enumerate() {
+        let tokens = normalize_word_to_tokens(word, vocab);
+        if tokens.is_empty() {
+            continue;
+        }
+        if seq.len() > 1
             && let Some(delim) = vocab.delimiter_id()
         {
-            seq.push(delim);
-            owner.push(None);
-            seq.push(blank);
-            owner.push(None);
+            seq.extend([delim, blank]);
+            owner.extend([None, None]);
         }
-        for &tok in tokens {
-            seq.push(tok);
-            owner.push(Some(wi));
-            seq.push(blank);
-            owner.push(None);
+        for token in tokens {
+            seq.extend([token, blank]);
+            owner.extend([Some(wi), None]);
         }
     }
     (seq, owner)
 }
 
-/// Log-space Viterbi forward pass plus backtrack. Returns the winning state
-/// per frame, or `None` when every path scores `-inf`.
+/// Save only score rows at block boundaries. Replay each block once in
+/// reverse block order to reconstruct its local backpointers.
 fn viterbi_path(
     seq: &[usize],
     blank: usize,
     log_probs: &[Vec<f32>],
-    cells: usize,
+    cancel: &AtomicBool,
 ) -> Option<Vec<usize>> {
-    let s_len = seq.len();
-    let t_len = log_probs.len();
-    if s_len == 0 || t_len == 0 {
-        return None;
-    }
-    let neg_inf = f32::NEG_INFINITY;
-    let mut backptr: Vec<u8> = vec![0u8; cells];
-    let mut prev: Vec<f32> = vec![neg_inf; s_len];
-    let mut curr: Vec<f32> = vec![neg_inf; s_len];
-    prev[0] = logp_at(log_probs, 0, seq[0]);
-    if s_len > 1 {
-        prev[1] = logp_at(log_probs, 0, seq[1]);
-    }
-    for t in 1..t_len {
-        curr.fill(neg_inf);
-        for s in 0..s_len {
+    let n = seq.len();
+    let frames = log_probs.len();
+    let mut prev = vec![f32::NEG_INFINITY; n];
+    prev[0] = 0.0;
+    let mut curr = prev.clone();
+    let mut back = vec![0u8; n.checked_mul(BLOCK.min(frames))?];
+    let mut advance = |t: usize, prev: &mut Vec<f32>, back: &mut [u8]| {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        // At most two states per frame in either direction.
+        let lo = n.saturating_sub(2 * (frames - t));
+        let hi = n.min(2 * (t + 1));
+        curr.fill(f32::NEG_INFINITY);
+        for s in lo..hi {
             let emit = logp_at(log_probs, t, seq[s]);
-            if emit == neg_inf {
+            if !emit.is_finite() {
                 continue;
             }
-            // Candidates: stay (s), move (s-1), skip (s-2) when legal.
             let mut best = prev[s];
-            let mut choice: u8 = 0;
+            let mut choice = 0;
             if s >= 1 && prev[s - 1] > best {
                 best = prev[s - 1];
                 choice = 1;
@@ -288,41 +326,40 @@ fn viterbi_path(
                 best = prev[s - 2];
                 choice = 2;
             }
-            if best == neg_inf {
-                continue;
-            }
             curr[s] = best + emit;
-            if let Some(slot) = backptr.get_mut(t * s_len + s) {
-                *slot = choice;
+            if !back.is_empty() {
+                back[(t % BLOCK) * n + s] = choice;
             }
         }
-        std::mem::swap(&mut prev, &mut curr);
+        std::mem::swap(prev, &mut curr);
+        Some(())
+    };
+    let mut checkpoints = Vec::new();
+    for t in 0..frames {
+        if t % BLOCK == 0 {
+            checkpoints.push(prev.clone());
+        }
+        advance(t, &mut prev, &mut [])?;
     }
-
-    // End states are the trailing blank (S-1) and the last token (S-2).
-    let mut end_state = s_len - 1;
-    let mut end_score = prev[s_len - 1];
-    if s_len >= 2 && prev[s_len - 2] > end_score {
-        end_state = s_len - 2;
-        end_score = prev[s_len - 2];
-    }
-    if !end_score.is_finite() {
+    let mut state = if prev[n - 2] > prev[n - 1] {
+        n - 2
+    } else {
+        n - 1
+    };
+    if !prev[state].is_finite() {
         return None;
     }
-
-    let mut path: Vec<usize> = vec![0; t_len];
-    let mut state = end_state;
-    for t in (0..t_len).rev() {
-        path[t] = state;
-        if t == 0 {
-            break;
+    let mut path = vec![0; frames];
+    for (block, mut scores) in checkpoints.into_iter().enumerate().rev() {
+        let start = block * BLOCK;
+        let end = frames.min(start + BLOCK);
+        for t in start..end {
+            advance(t, &mut scores, &mut back)?;
         }
-        let choice = backptr.get(t * s_len + state).copied().unwrap_or(0);
-        state = match choice {
-            1 if state >= 1 => state - 1,
-            2 if state >= 2 => state - 2,
-            _ => state,
-        };
+        for t in (start..end).rev() {
+            path[t] = state;
+            state = state.checked_sub(usize::from(back[(t % BLOCK) * n + state]))?;
+        }
     }
     Some(path)
 }
@@ -342,6 +379,24 @@ pub fn align_emissions(
     stride: u32,
     audio_duration_ms: u64,
 ) -> Vec<TranscriptWord> {
+    align_checked(
+        log_probs,
+        words,
+        vocab,
+        stride,
+        audio_duration_ms,
+        &AtomicBool::new(false),
+    )
+}
+
+pub(super) fn align_checked(
+    log_probs: &[Vec<f32>],
+    words: &[String],
+    vocab: &CtcVocab,
+    stride: u32,
+    audio_duration_ms: u64,
+    cancel: &AtomicBool,
+) -> Vec<TranscriptWord> {
     if words.is_empty() || log_probs.is_empty() {
         return Vec::new();
     }
@@ -357,28 +412,20 @@ pub fn align_emissions(
         }
     };
 
-    let word_tokens: Vec<Vec<usize>> = words
-        .iter()
-        .map(|w| normalize_word_to_tokens(w, vocab))
-        .collect();
-    let token_counts: Vec<usize> = word_tokens.iter().map(Vec::len).collect();
-    let speakable: usize = token_counts.iter().sum();
-
-    let (seq, owner) = build_extended_sequence(&word_tokens, vocab);
-    let s_len = seq.len();
-    let t_len = log_probs.len();
-
-    // Hostile/short-audio fallbacks.
-    if speakable == 0 || t_len < speakable || s_len == 0 {
-        return proportional_align(words, &token_counts, duration_ms);
+    let (counts, feasible) = plan(words, vocab, log_probs.len(), cancel);
+    let fallback = || {
+        if cancel.load(Ordering::Relaxed) {
+            Vec::new()
+        } else {
+            proportional_align(words, &counts, duration_ms)
+        }
+    };
+    if !feasible {
+        return fallback();
     }
-    let cells = t_len.saturating_mul(s_len);
-    if cells > MAX_VITERBI_CELLS {
-        return proportional_align(words, &token_counts, duration_ms);
-    }
-
-    let Some(path) = viterbi_path(&seq, vocab.blank_id(), log_probs, cells) else {
-        return proportional_align(words, &token_counts, duration_ms);
+    let (seq, owner) = build_extended_sequence(words, vocab);
+    let Some(path) = viterbi_path(&seq, vocab.blank_id(), log_probs, cancel) else {
+        return fallback();
     };
 
     // Per-word spans and geometric-mean confidence ----------------------------------
@@ -428,26 +475,30 @@ pub fn align_emissions(
 
     // Zero-token words (and any word the path never visited) inherit the
     // neighbouring boundary without dropping or scrambling order.
-    let missing: Vec<bool> = spans.iter().map(|s| s.is_none()).collect();
-    for wi in 0..words.len() {
-        if !missing[wi] {
-            continue;
-        }
-        let prev_end = (0..wi)
-            .rev()
-            .find(|&j| !missing[j])
-            .map_or(0, |j| out[j].end_ms);
-        let next_start = ((wi + 1)..words.len())
-            .find(|&j| !missing[j])
-            .map_or(duration_ms, |j| out[j].start_ms);
-        let boundary = if (0..wi).any(|j| !missing[j]) {
-            prev_end
+    let mut boundary = spans
+        .iter()
+        .position(Option::is_some)
+        .map_or(0, |i| out[i].start_ms);
+    for (word, span) in out.iter_mut().zip(spans) {
+        if span.is_none() {
+            word.start_ms = boundary;
+            word.end_ms = boundary;
         } else {
-            next_start
-        };
-        out[wi].start_ms = boundary;
-        out[wi].end_ms = boundary;
-        out[wi].confidence = Some(0.0);
+            boundary = word.end_ms;
+        }
     }
     out
+}
+
+#[test]
+fn m101_t3_infeasible_digit_script_skips_state_table() {
+    let vocab = CtcVocab::from_tokens(["<pad>", "<unk>", "|"].map(String::from).into()).unwrap();
+    let (counts, feasible) = plan(
+        &vec!["9".repeat(128); 2000],
+        &vocab,
+        3,
+        &AtomicBool::new(false),
+    );
+    assert!(!feasible);
+    assert_eq!(counts, vec![256; 2000]);
 }

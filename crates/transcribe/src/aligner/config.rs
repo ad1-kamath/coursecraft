@@ -120,8 +120,8 @@ impl Wav2Vec2Config {
                 "num_conv_pos_embedding_groups does not divide hidden_size",
             ));
         }
-        if self.vocab_size < 2 || self.vocab_size > 100_000 {
-            return Err(model_err("vocab_size is out of range"));
+        if self.vocab_size != 32 {
+            return Err(model_err("vocab_size must be 32"));
         }
         match self.feat_extract_norm.to_ascii_lowercase().as_str() {
             "group" | "layer" | "none" => {}
@@ -136,6 +136,44 @@ impl Wav2Vec2Config {
             return Err(model_err("layer_norm_eps is out of range"));
         }
         Ok(())
+    }
+
+    /// Bound individual F32 activations and convolution workspaces before
+    /// running a window. The base model needs 108M attention scores at 60 s.
+    pub(crate) fn check_window(&self, samples: usize) -> Result<(), TranscribeError> {
+        let check = |dims: &[usize], limit| {
+            if dims
+                .iter()
+                .try_fold(1usize, |n, &d| n.checked_mul(d))
+                .is_none_or(|n| n > limit)
+            {
+                return Err(model_err("the inference window requires too much memory"));
+            }
+            Ok(())
+        };
+        let mut frames = samples;
+        let mut channels = 1;
+        for i in 0..self.conv_dim.len() {
+            let kernel = self.conv_kernel[i];
+            if frames < kernel {
+                return Ok(());
+            }
+            frames = (frames - kernel) / self.conv_stride[i] + 1;
+            check(&[frames, channels, kernel], 160_000_000)?;
+            channels = self.conv_dim[i];
+            check(&[frames, channels], 100_000_000)?;
+        }
+        check(&[frames, frames, self.num_attention_heads], 110_000_000)?;
+        check(&[frames, self.hidden_size], 16_000_000)?;
+        check(&[frames, self.intermediate_size], 32_000_000)?;
+        check(
+            &[
+                frames,
+                self.hidden_size / self.num_conv_pos_embedding_groups,
+                self.num_conv_pos_embeddings,
+            ],
+            100_000_000,
+        )
     }
 
     /// Parses `text` (the contents of `config.json`) and validates it.

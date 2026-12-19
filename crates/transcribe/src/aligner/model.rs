@@ -32,6 +32,12 @@ const STEP_SECS: usize = WINDOW_SECS - OVERLAP_SECS;
 /// global CTC pass, keeping memory bounded on multi-hour clips.
 const WINDOWED_AFTER_SECS: usize = 15 * 60;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CANCEL_BEFORE_ENCODER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static ENTERED_ENCODER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn model_err(msg: String) -> TranscribeError {
     TranscribeError::Model(msg)
 }
@@ -311,6 +317,7 @@ impl Wav2Vec2Net {
         cancel: &AtomicBool,
     ) -> Result<Vec<Vec<f32>>, TranscribeError> {
         check_cancel(cancel)?;
+        self.config.check_window(samples.len())?;
         if conv_frames(samples.len(), &self.config) == 0 {
             return Ok(Vec::new());
         }
@@ -360,8 +367,14 @@ impl Wav2Vec2Net {
         }
         let heads = self.config.num_attention_heads;
         let head_dim = self.config.hidden_size / heads;
+        #[cfg(test)]
+        if CANCEL_BEFORE_ENCODER.replace(false) {
+            cancel.store(true, Ordering::Relaxed);
+        }
         for layer in &self.layers {
             check_cancel(cancel)?;
+            #[cfg(test)]
+            ENTERED_ENCODER.set(true);
             x = self.encoder_layer(layer, &x, heads, head_dim, stable, cancel)?;
         }
         if stable {
@@ -581,6 +594,15 @@ fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, Transcribe
     let config = Wav2Vec2Config::parse(&config_text)?;
     let vocab_text = read_capped(&dir.join("vocab.json"))?;
     let vocab = CtcVocab::parse(&vocab_text, Some(config.vocab_size))?;
+    if ["|", "'", "<unk>"]
+        .iter()
+        .any(|s| vocab.token_to_id(s).is_none())
+        || ('A'..='Z').any(|c| vocab.token_to_id(&c.to_string()).is_none())
+    {
+        return Err(model_err(
+            "The word-timing vocabulary is missing English symbols.".to_owned(),
+        ));
+    }
     let device = select_device(use_metal);
     let weights: Vec<PathBuf> = vec![dir.join("model.safetensors")];
     let vb = load_safetensors_files(&weights, DType::F32, &device)?;
@@ -618,163 +640,161 @@ impl Wav2Vec2Aligner {
         if words.is_empty() || samples_16k.is_empty() {
             return Ok(Vec::new());
         }
-        let mut owned = crate::audio::sanitize_samples(samples_16k);
-        owned.truncate(crate::MAX_SAMPLES);
-        let stride = u32::try_from(self.net.config.total_stride()).unwrap_or(u32::MAX);
-        let duration_ms = crate::duration_ms(&owned);
-        let word_tokens: Vec<Vec<usize>> = words
-            .iter()
-            .map(|w| ctc::normalize_word_to_tokens(w, &self.vocab))
-            .collect();
-        let token_counts: Vec<usize> = word_tokens.iter().map(Vec::len).collect();
-
-        if owned.len() <= DIRECT_MAX_SECS * crate::SAMPLE_RATE as usize {
-            let emissions = self.net.emissions(&owned, cancel)?;
-            if emissions.is_empty() {
-                return Ok(ctc::proportional_align(words, &token_counts, duration_ms));
+        let samples = &samples_16k[..samples_16k.len().min(crate::MAX_SAMPLES)];
+        let config = &self.net.config;
+        let stride = config.total_stride();
+        let duration = crate::duration_ms(samples);
+        let windowed = samples.len() > WINDOWED_AFTER_SECS * crate::SAMPLE_RATE as usize;
+        let mut counts = Vec::new();
+        let no_frames = conv_frames(samples.len(), config) == 0;
+        if windowed || no_frames {
+            for word in words {
+                check_cancel(cancel)?;
+                counts.push(ctc::normalize_word_to_tokens(word, &self.vocab).len());
             }
-            return Ok(ctc::align_emissions(
-                &emissions,
-                words,
-                &self.vocab,
-                stride,
-                duration_ms,
+            if no_frames || counts.iter().all(|&n| n == 0) {
+                return Ok(ctc::proportional_align(words, &counts, duration));
+            }
+        }
+        let total: u128 = counts.iter().map(|&n| n as u128).sum();
+        let mut used = 0u128;
+        let mut first = 0;
+        let mut out = Vec::new();
+        let mut all = Vec::new();
+        visit_windows(
+            samples.len(),
+            config,
+            |range| {
+                check_cancel(cancel)?;
+                self.net
+                    .emissions(&crate::audio::sanitize_samples(&samples[range]), cancel)
+            },
+            |start, end, rows| {
+                if !windowed {
+                    all.extend(rows);
+                    return Ok(());
+                }
+                // Allocate words by token budget at the retained frame boundary.
+                let budget = total * end as u128 / samples.len() as u128;
+                let mut last = first;
+                while last < words.len() && used + counts[last] as u128 <= budget {
+                    used += counts[last] as u128;
+                    last += 1;
+                }
+                let offset = crate::duration_ms(&samples[..start]);
+                let limit = crate::duration_ms(&samples[..end]);
+                let mut aligned = ctc::align_checked(
+                    &rows,
+                    &words[first..last],
+                    &self.vocab,
+                    stride as u32,
+                    limit.saturating_sub(offset),
+                    cancel,
+                );
+                check_cancel(cancel)?;
+                for word in &mut aligned {
+                    word.start_ms = offset.saturating_add(word.start_ms).min(limit);
+                    word.end_ms = offset.saturating_add(word.end_ms).min(limit);
+                }
+                out.extend(aligned);
+                first = last;
+                Ok(())
+            },
+        )?;
+        if !windowed {
+            out = ctc::align_checked(&all, words, &self.vocab, stride as u32, duration, cancel);
+        }
+        check_cancel(cancel)?;
+        Ok(out)
+    }
+}
+
+/// Keep windows on the global CNN grid. Split the actual shared rows in
+/// half, preserving context on both sides of each join. Offsets are samples.
+fn visit_windows(
+    samples: usize,
+    config: &Wav2Vec2Config,
+    mut infer: impl FnMut(std::ops::Range<usize>) -> Result<Vec<Vec<f32>>, TranscribeError>,
+    mut consume: impl FnMut(usize, usize, Vec<Vec<f32>>) -> Result<(), TranscribeError>,
+) -> Result<(), TranscribeError> {
+    let rate = crate::SAMPLE_RATE as usize;
+    let stride = config.total_stride();
+    let direct = samples <= DIRECT_MAX_SECS * rate;
+    let window = if direct { samples } else { WINDOW_SECS * rate };
+    let step = STEP_SECS * rate / stride;
+    let mut base = 0;
+    let mut next = 0;
+    loop {
+        let start = base * stride;
+        let end = samples.min(start + window);
+        let last = end == samples;
+        let frames = conv_frames(end - start, config);
+        if !last && (step == 0 || frames <= step) {
+            return Err(model_err(
+                "The convolution settings prevent overlapping windows.".to_owned(),
             ));
         }
-
-        if owned.len() > WINDOWED_AFTER_SECS * crate::SAMPLE_RATE as usize {
-            return self.align_windowed(&owned, words, &token_counts, stride, duration_ms, cancel);
-        }
-
-        // 60 s < audio <= 15 min: overlapping 30 s windows, trimmed
-        // emissions concatenated, then one global CTC alignment.
-        let window = WINDOW_SECS * crate::SAMPLE_RATE as usize;
-        let step = STEP_SECS * crate::SAMPLE_RATE as usize;
-        let overlap_frames =
-            (OVERLAP_SECS * crate::SAMPLE_RATE as usize) / self.net.config.total_stride().max(1);
-        let mut all: Vec<Vec<f32>> = Vec::new();
-        let mut start = 0usize;
-        let mut first = true;
-        loop {
-            check_cancel(cancel)?;
-            let end = (start + window).min(owned.len());
-            let emissions = self.net.emissions(&owned[start..end], cancel)?;
-            if first {
-                all.extend(emissions);
-                first = false;
-            } else if emissions.len() > overlap_frames {
-                all.extend(emissions.into_iter().skip(overlap_frames));
-            }
-            if end >= owned.len() {
-                break;
-            }
-            start += step;
-        }
-        if all.is_empty() {
-            return Ok(ctc::proportional_align(words, &token_counts, duration_ms));
-        }
-        Ok(ctc::align_emissions(
-            &all,
-            words,
-            &self.vocab,
-            stride,
-            duration_ms,
-        ))
-    }
-
-    /// Windowed alignment for very long clips: each 30 s window aligns the
-    /// slice of words whose proportional token budget falls inside it, with
-    /// times offset by the window start. Peak memory stays bounded.
-    fn align_windowed(
-        &self,
-        samples: &[f32],
-        words: &[String],
-        token_counts: &[usize],
-        stride: u32,
-        duration_ms: u64,
-        cancel: &AtomicBool,
-    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
-        let window = WINDOW_SECS * crate::SAMPLE_RATE as usize;
-        let total_weight: u64 = token_counts.iter().map(|&c| c as u64).sum();
-        let total_samples = samples.len() as u64;
-        let mut out: Vec<TranscriptWord> = Vec::with_capacity(words.len());
-        let mut word_start = 0usize;
-        let mut cumulative: u64 = 0;
-        let mut start = 0usize;
-        loop {
-            check_cancel(cancel)?;
-            let end = (start + window).min(samples.len());
-            let is_last = end >= samples.len();
-            // Words whose token budget ends at or before this window's end.
-            let target_end = if is_last || total_weight == 0 {
-                words.len()
+        let until = base
+            + if last {
+                frames
             } else {
-                let budget = total_weight.saturating_mul(end as u64) / total_samples.max(1);
-                let mut idx = word_start;
-                let mut acc = cumulative;
-                while idx < words.len() && acc + token_counts[idx] as u64 <= budget {
-                    acc += token_counts[idx] as u64;
-                    idx += 1;
-                }
-                idx
+                step + (frames - step) / 2
             };
-            let window_duration_ms = crate::duration_ms(&samples[start..end]);
-            let window_words: Vec<String> = words[word_start..target_end].to_vec();
-            if !window_words.is_empty() {
-                let emissions = self.net.emissions(&samples[start..end], cancel)?;
-                let offset = crate::duration_ms(&samples[..start]);
-                let aligned = if emissions.is_empty() {
-                    ctc::proportional_align(
-                        &window_words,
-                        &token_counts[word_start..target_end],
-                        window_duration_ms,
-                    )
-                } else {
-                    ctc::align_emissions(
-                        &emissions,
-                        &window_words,
-                        &self.vocab,
-                        stride,
-                        window_duration_ms,
-                    )
-                };
-                for mut w in aligned {
-                    w.start_ms = w
-                        .start_ms
-                        .saturating_add(offset)
-                        .min(duration_ms.max(offset));
-                    w.end_ms = w
-                        .end_ms
-                        .saturating_add(offset)
-                        .min(duration_ms.max(w.start_ms));
-                    if w.end_ms < w.start_ms {
-                        w.end_ms = w.start_ms;
-                    }
-                    out.push(w);
+        let mut rows = infer(start..end)?;
+        if rows.len() != frames || until < next {
+            return Err(model_err("Unexpected word-timing frame count.".to_owned()));
+        }
+        rows.truncate(until - base);
+        rows.drain(..next - base);
+        consume(
+            next * stride,
+            if last { samples } else { until * stride },
+            rows,
+        )?;
+        if last {
+            return Ok(());
+        }
+        next = until;
+        base += step;
+    }
+}
+
+#[test]
+fn m101_t3_window_joins_preserve_absolute_frames() {
+    let config = Wav2Vec2Config::parse(
+        r#"{
+        "conv_dim":[512,512,512,512,512,512,512], "conv_kernel":[10,3,3,3,3,2,2],
+        "conv_stride":[5,2,2,2,2,2,2], "hidden_size":768, "num_hidden_layers":12,
+        "num_attention_heads":12, "intermediate_size":3072, "num_conv_pos_embeddings":128,
+        "vocab_size":32
+    }"#,
+    )
+    .unwrap();
+    config.check_window(960_000).unwrap();
+    for samples in [80 * 16000, 80 * 16000 + 401, 901 * 16000] {
+        let mut index = 0;
+        visit_windows(
+            samples,
+            &config,
+            |range| {
+                let base = range.start / 320;
+                Ok((0..conv_frames(range.len(), &config))
+                    .map(|i| vec![(base + i) as f32])
+                    .collect())
+            },
+            |start, end, rows| {
+                assert_eq!(start / 16, index * 20);
+                if start == 0 {
+                    assert_eq!(end / 16, 1374 * 20);
                 }
-                cumulative += token_counts[word_start..target_end]
-                    .iter()
-                    .map(|&c| c as u64)
-                    .sum::<u64>();
-                word_start = target_end;
-            }
-            if is_last {
-                break;
-            }
-            start += window;
-        }
-        // Any words the budget never assigned (zero-weight tail) inherit the
-        // final boundary cleanly.
-        while out.len() < words.len() {
-            let idx = out.len();
-            let boundary = out.last().map_or(duration_ms, |w| w.end_ms);
-            out.push(TranscriptWord {
-                text: words[idx].clone(),
-                start_ms: boundary,
-                end_ms: boundary,
-                confidence: Some(0.0),
-            });
-        }
-        Ok(out)
+                for row in rows {
+                    assert_eq!(row[0] as usize, index);
+                    index += 1;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(index, (samples - 400) / 320 + 1);
     }
 }
