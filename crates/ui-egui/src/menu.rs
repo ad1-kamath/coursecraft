@@ -1337,6 +1337,29 @@ pub(crate) fn show_preview_menu_items(
         ui.close();
     }
 
+    let can_preview_scene = can_preview_current
+        && editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .any(|scene| scene.slides.iter().any(|slide| slide.id == slide_id));
+    if menu_button(
+        ui,
+        "Preview this scene",
+        None,
+        can_preview_scene,
+        Some(current_disabled_reason),
+    )
+    .clicked()
+    {
+        editor.flush_pending_edits();
+        if let Some(first) = editor.open_preview_scene(&slide_id) {
+            requests.push(EditorRequest::Preview { slide: first });
+        }
+        ui.close();
+    }
+
     if menu_button(
         ui,
         "Preview from here",

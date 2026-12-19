@@ -272,7 +272,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Navigation modes (free, restricted, locked) | `course.set_player` (Course settings › Menu access) | ✅ | — |
 | Caption look: author defaults (font, size as a share of the slide height, text and box colour, box opacity, top or bottom) and a learner menu (Aa button: Small to Extra large, box Course default, Solid or None; kept per course in the browser, or in the desktop player's prefs file; while the menu is open Left, Right and M are held back and a screen reader hears the highlighted row) | `course.set_player {caption_style}` (Course settings › Player › Captions); player `Aa` button and menu in `player_frame/caption_menu.rs` | ✅ | M88 |
 | Slides that override a course player setting, named under it, with Use on all slides | Course settings; `course.clear_slide_player_overrides` | ✅ | — |
-| Preview slide, scene, selected slides, course | preview popup | ✅ | — |
+| Preview slide, scene, selected slides, course | `menu.rs` (`show_preview_menu_items`): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course | ✅ | M102 |
 | Publish web | `publish.rs` | ✅ | — |
 | Publish LMS: SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI | `publish.rs` | ✅ | — |
 | Tracking by slides viewed / quiz | `course.set_tracking` (Course settings & Publish dialog); SCORM 1.2 Report status as offers Automatic (quiz result wins) and Automatic (completion stays) | ✅ | — |

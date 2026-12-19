@@ -339,6 +339,8 @@ mod m101_t8_word_context_menu_tests;
 #[cfg(test)]
 mod m102_s1_picture_multiselect_tests;
 #[cfg(test)]
+mod m102_s2_map_and_preview_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
@@ -4297,6 +4299,22 @@ impl Editor {
     pub fn open_preview_selected(&mut self) {
         let ids = self.selection.slide_ids();
         self.open_preview_subset(&ids);
+    }
+
+    /// Open the in-editor preview restricted to the scene containing `slide_id`.
+    /// Returns the first slide ID of that scene, or `None` if not a scene slide.
+    pub fn open_preview_scene(&mut self, slide_id: &str) -> Option<String> {
+        let scene_slides: Vec<String> = self
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
+            .map(|scene| scene.slides.iter().map(|slide| slide.id.clone()).collect())
+            .unwrap_or_default();
+        let first = scene_slides.first().cloned()?;
+        self.open_preview_subset(&scene_slides);
+        Some(first)
     }
 
     /// Show a neutral status message in the status bar.

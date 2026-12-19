@@ -45,6 +45,7 @@ pub struct CourseMapState {
     pub rename: Option<SceneRename>,
     pub slide_rename: Option<SceneRename>,
     pub thumb_rects: Vec<(String, Rect)>,
+    pub title_rects: Vec<(String, Rect)>,
     pub scene_header_rects: Vec<(String, Rect)>,
     pub rename_edit_rect: Option<Rect>,
     pub slide_rename_edit_rect: Option<Rect>,
@@ -234,6 +235,7 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
             let p = coursecraft_render::palette(ui.ctx());
             if map.scenes.is_empty() {
                 editor.ui.course_map.thumb_rects.clear();
+                editor.ui.course_map.title_rects.clear();
                 editor.ui.course_map.scene_header_rects.clear();
                 editor.ui.course_map.view.card_rects.clear();
                 editor.ui.course_map.view.arrow_rects.clear();
@@ -245,6 +247,7 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
                 });
                 return;
             }
+            editor.ui.course_map.title_rects.clear();
             let origin = ui.available_rect_before_wrap();
             let clip = ui.clip_rect();
             // The right-click menu sits under the cards, so a card keeps its own clicks.
@@ -898,12 +901,12 @@ fn show_map_thumbnail(
         pos2(thumb_rect.min.x, thumb_rect.max.y + 4.0 * z),
         vec2(MAP_THUMB_W * z, MAP_TITLE_H),
     );
-    let hit_rect = if show_title && !renaming_before {
+    let combined_rect = if show_title && !renaming_before {
         Rect::from_min_max(thumb_rect.min, title_rect.max)
     } else {
         thumb_rect
     };
-    if !hit_rect.expand(4.0).intersects(ui.clip_rect()) {
+    if !combined_rect.expand(4.0).intersects(ui.clip_rect()) {
         return;
     }
 
@@ -950,7 +953,7 @@ fn show_map_thumbnail(
 
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), thumb_rect);
     let resp = ui.interact(
-        hit_rect,
+        thumb_rect,
         ui.scope_id().with("map_thumb").with(slide_id),
         Sense::click(),
     );
@@ -1089,7 +1092,48 @@ fn show_map_thumbnail(
         );
         show_map_slide_rename_editor(editor, ui, edit_rect);
     } else if show_title {
-        let title_color = if is_selected || resp.hovered() || pressed {
+        // The painted title is 18pt tall, but as a button it needs the 24pt
+        // minimum hit target, so the interact rect grows into the gaps above
+        // and below it without moving any thumbnail.
+        let title_hit_rect = Rect::from_center_size(
+            title_rect.center(),
+            vec2(title_rect.width(), MAP_TITLE_H.max(24.0)),
+        );
+        let title_resp = ui.interact(
+            title_hit_rect,
+            ui.scope_id().with("map_thumb_title").with(slide_id),
+            Sense::click(),
+        );
+        let title_label = craft_i18n::fmt(crate::tl!("Slide {title}"), &[("title", &slide_title)]);
+        title_resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, is_selected, title_label.clone())
+        });
+        let title_resp =
+            crate::widgets::with_pointer(title_resp, true).on_hover_text(slide_title.clone());
+        title_resp.context_menu(|ui| {
+            crate::slides::show_slide_context_menu_for_id(editor, ui, slide_id, true);
+        });
+        if !covered && title_resp.clicked() {
+            editor.ui.last_active_area = crate::ActiveArea::Navigator;
+            select_single_slide(editor, slide_id);
+        }
+        if !covered && title_resp.double_clicked() {
+            select_single_slide(editor, slide_id);
+            start_map_slide_rename(editor, slide_id);
+        }
+        editor
+            .ui
+            .course_map
+            .title_rects
+            .push((slide_id.to_owned(), title_hit_rect));
+        if title_resp.hovered() {
+            ui.painter().rect_filled(
+                title_hit_rect,
+                CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+                p.hover,
+            );
+        }
+        let title_color = if is_selected || resp.hovered() || title_resp.hovered() || pressed {
             p.text
         } else {
             p.text_secondary
@@ -1104,8 +1148,12 @@ fn show_map_thumbnail(
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let title_pos = pos2(
+            title_rect.min.x,
+            title_rect.center().y - galley.size().y * 0.5,
+        );
         ui.painter_at(title_rect)
-            .galley(title_rect.left_top(), galley, title_color);
+            .galley(title_pos, galley, title_color);
     }
 }
 
@@ -1512,6 +1560,33 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
     if editor.ui.course_map.keyboard_was_focused {
         editor.ui.course_map.keyboard_was_focused = false;
         return;
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+        && !editor.selection.slide.is_empty()
+    {
+        let slide_id = editor.selection.slide.clone();
+        let scene_info = editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
+            .map(|scene| {
+                (
+                    scene.id.clone(),
+                    scene
+                        .slides
+                        .first()
+                        .is_some_and(|first| first.id == slide_id),
+                )
+            });
+        if let Some((scene_id, is_first)) = scene_info {
+            if !is_first {
+                editor.ui.course_map.view.collapsed.remove(&scene_id);
+            }
+            start_map_slide_rename(editor, &slide_id);
+            return;
+        }
     }
     let next = ui.input_mut(|i| {
         i.consume_key(Modifiers::NONE, Key::ArrowRight)

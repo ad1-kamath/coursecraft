@@ -51,7 +51,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
-zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click a scene title to rename it ✅, double-click a slide's title to rename it inline in the map ✅ (the same inline rename starts with `F2` while a slide is selected), double-click a slide's thumbnail opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses **Slide Properties** in the right panel (`InspectorTab::Slide`):
 
 | Field | Values | Action | Status |
@@ -80,7 +80,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
 | Timed word strip under transcribed audio/video clips | ✅ (`timeline_transcript.rs`: a **Transcript** row directly below each clip with a transcript sidecar; three zoom levels — single words at ≥80 px/s, whole sentences at 25–80 px/s, and the first 2–3 words of each sentence below 25 px/s; clicking a word seeks the playhead there without changing the selection; dragging an object start/end, a bullet start, or a slide/layer or video cue within snap distance lands exactly on a word start, and holding Shift disables word snapping; right-clicking a word — or `Shift+F10` on a focused word — opens the word menu below without changing the selection or the focused bullet) |
 | Header: Play/Pause and duration | ✅ |
-| Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
+| Stop button, zoom control | 🟡 (Stop button built in `timeline.rs`; zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
 
 Notes tab: per-slide text, background follows the player colours, optional learner-facing tab

@@ -85,9 +85,11 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | |
 | Publish | Preview | LS | | ✅ | |
 
-Built-in button states (checked in M88): a button has Normal as its own look and the States tab
-adds Hover, Down, Selected, Visited and Disabled on request (`+ Hover` and so on; a new button has
-none yet, so it draws and behaves like a plain button until one is added). Each draws its own fill,
+Built-in button states (checked in M88, M93 & M96): a button has Normal as its own look, and a
+newly inserted button starts with theme-derived Hover, Down, Visited and Disabled states
+(`coursecraft_course::default_button_states`); the Submit and Finish buttons the editor adds for
+questions and results start without states. The States tab adds any further state on request
+(`+ Hover` and so on). Each state draws its own fill,
 border, text and opacity, switches as `docs/spec/triggers.md` says (Selected toggles, Visited sticks,
 Disabled swallows clicks, Hidden does not draw) and returns to the initial state on a slide reset.
 
