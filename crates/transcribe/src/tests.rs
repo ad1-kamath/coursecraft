@@ -2424,7 +2424,7 @@ fn cohere_config_value(opts: &SyntheticCohereOpts) -> serde_json::Value {
             "vocab_size": opts.vocab,
             "max_position_embeddings": 4096,
         },
-        "decoder_start_token_id": 200,
+        "decoder_start_token_id": 5,
         "bos_token_id": 4,
         "eos_token_id": 3,
         "pad_token_id": 2,
@@ -2706,10 +2706,14 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
     let dec_head_dim = dec / opts.dec_heads;
     let dec_kv_dim = opts.dec_kv_heads * dec_head_dim;
     let dec_root = "transf_decoder._decoder";
-    rand_put(
+    let mut embedding = vec![0.0; opts.vocab * dec];
+    embedding[10 * dec] = 1.0;
+    embedding[13 * dec] = 2.0;
+    put(
         &mut tensors,
         &format!("{dec_root}.embedding.token_embedding.weight"),
         vec![opts.vocab, dec],
+        embedding,
     );
     put(
         &mut tensors,
@@ -2719,11 +2723,7 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
     );
     for layer_idx in 0..opts.dec_layers {
         let base = format!("{dec_root}.layers.{layer_idx}");
-        for norm in [
-            "self_attn_layer_norm",
-            "cross_attn_layer_norm",
-            "ffn_layer_norm",
-        ] {
+        for norm in ["self_norm", "cross_norm", "ffn_norm"] {
             put(
                 &mut tensors,
                 &format!("{base}.{norm}.weight"),
@@ -2731,26 +2731,30 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
                 vec![1.0f32; dec],
             );
         }
-        for (attn, kv_dim) in [("self_attn", dec_kv_dim), ("cross_attn", dec)] {
-            rand_put(
+        for (attn, kv_dim) in [("self_attention", dec_kv_dim), ("cross_attention", dec)] {
+            put(
                 &mut tensors,
                 &format!("{base}.{attn}.q_proj.weight"),
                 vec![dec, dec],
+                vec![0.0; dec * dec],
             );
-            rand_put(
+            put(
                 &mut tensors,
                 &format!("{base}.{attn}.k_proj.weight"),
                 vec![kv_dim, dec],
+                vec![0.0; kv_dim * dec],
             );
-            rand_put(
+            put(
                 &mut tensors,
                 &format!("{base}.{attn}.v_proj.weight"),
                 vec![kv_dim, dec],
+                vec![0.0; kv_dim * dec],
             );
-            rand_put(
+            put(
                 &mut tensors,
                 &format!("{base}.{attn}.o_proj.weight"),
                 vec![dec, dec],
+                vec![0.0; dec * dec],
             );
             put(
                 &mut tensors,
@@ -2765,66 +2769,92 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
                 vec![1.0f32; dec_head_dim],
             );
         }
-        rand_put(
+        put(
             &mut tensors,
             &format!("{base}.ffn.gate_proj.weight"),
             vec![opts.dec_inter, dec],
+            vec![0.0; opts.dec_inter * dec],
         );
-        rand_put(
+        put(
             &mut tensors,
             &format!("{base}.ffn.up_proj.weight"),
             vec![opts.dec_inter, dec],
+            vec![0.0; opts.dec_inter * dec],
         );
-        rand_put(
+        put(
             &mut tensors,
             &format!("{base}.ffn.down_proj.weight"),
             vec![dec, opts.dec_inter],
+            vec![0.0; opts.dec_inter * dec],
         );
     }
 
     // Native alignment heads (t5b): CTC head at the configured timestamp
     // layer plus the dilated-conv boundary head (hidden 256, kernel 5).
     let ts_layer = (opts.enc_layers / 2).min(opts.enc_layers - 1);
-    rand_put(
+    put(
         &mut tensors,
         &format!("aux_ctc.heads.{ts_layer}.net.1.weight"),
         vec![14965, enc, 1],
+        vec![0.0; 14965 * enc],
     );
-    rand_put(
+    let mut ctc_bias = vec![-100.0; 14965];
+    ctc_bias[2] = -20.0;
+    ctc_bias[14964] = 0.0;
+    put(
         &mut tensors,
         &format!("aux_ctc.heads.{ts_layer}.net.1.bias"),
         vec![14965],
+        ctc_bias,
     );
     let boundary = "aux_ctc.boundary_head";
-    rand_put(
+    put(
         &mut tensors,
         &format!("{boundary}.enc_proj.weight"),
         vec![256, enc],
+        vec![0.0; 256 * enc],
     );
-    rand_put(
+    put(
         &mut tensors,
         &format!("{boundary}.enc_proj.bias"),
         vec![256],
+        vec![0.0; 256],
     );
-    rand_put(
+    put(
         &mut tensors,
         &format!("{boundary}.mel_proj.weight"),
         vec![256, opts.n_mels, 5],
+        vec![0.0; 256 * opts.n_mels * 5],
     );
-    rand_put(
+    put(
         &mut tensors,
         &format!("{boundary}.mel_proj.bias"),
         vec![256],
+        vec![0.0; 256],
     );
-    rand_put(&mut tensors, &format!("{boundary}.sub"), vec![8, 256]);
+    let mut phases = vec![0.0; 8 * 256];
+    phases[2 * 256] = 40.0;
+    phases[257] = 40.0;
+    put(
+        &mut tensors,
+        &format!("{boundary}.sub"),
+        vec![8, 256],
+        phases,
+    );
     for block_idx in 0..4 {
         let block = format!("{boundary}.blocks.{block_idx}");
-        rand_put(
+        put(
             &mut tensors,
             &format!("{block}.conv.weight"),
             vec![256, 256, 5],
+            vec![0.0; 256 * 256 * 5],
         );
-        rand_put(&mut tensors, &format!("{block}.conv.bias"), vec![256]);
+        put(
+            &mut tensors,
+            &format!("{block}.conv.bias"),
+            vec![256],
+            vec![0.0; 256],
+        );
         put(
             &mut tensors,
             &format!("{block}.norm.weight"),
@@ -2837,19 +2867,34 @@ fn write_synthetic_cohere(dir: &std::path::Path, opts: &SyntheticCohereOpts) {
             vec![256],
             vec![0.0f32; 256],
         );
-        rand_put(
+        put(
             &mut tensors,
             &format!("{block}.pw.weight"),
             vec![256, 256, 1],
+            vec![0.0; 256 * 256],
         );
-        rand_put(&mut tensors, &format!("{block}.pw.bias"), vec![256]);
+        put(
+            &mut tensors,
+            &format!("{block}.pw.bias"),
+            vec![256],
+            vec![0.0; 256],
+        );
     }
-    rand_put(
+    let mut classifier = vec![0.0; 2 * 256];
+    classifier[0] = 1.0;
+    classifier[257] = 1.0;
+    put(
         &mut tensors,
         &format!("{boundary}.out.weight"),
         vec![2, 256, 1],
+        classifier,
     );
-    rand_put(&mut tensors, &format!("{boundary}.out.bias"), vec![2]);
+    put(
+        &mut tensors,
+        &format!("{boundary}.out.bias"),
+        vec![2],
+        vec![-20.0; 2],
+    );
 
     if !opts.sharded {
         std::fs::write(
@@ -3433,19 +3478,18 @@ fn m101_t5a_cohere_encoder_cancel_and_hostile_config() {
 // ---------------------------------------------------------------- cohere (t5b)
 
 /// Minimal Cohere tokenizer covering every synthetic vocab id (256): the
-/// prompt/special tokens at low ids and one word piece per remaining id,
-/// so random-weight decoding still yields groupable word text.
+/// prompt/special tokens at low ids and one word piece per remaining id.
 fn write_synthetic_cohere_tokenizer(dir: &std::path::Path) {
     let mut vocab: HashMap<String, u32> = HashMap::new();
     vocab.insert("<unused0>".to_owned(), 0);
-    vocab.insert("<unused1>".to_owned(), 1);
+    vocab.insert("<|nospeech|>".to_owned(), 1);
     for (id, name) in [
-        (2u32, "<|pad|>"),
+        (2u32, "<pad>"),
         (3, "<|endoftext|>"),
-        (4, "<|bos|>"),
+        (4, "<|startoftranscript|>"),
         (5, "▁"),
         (6, "<|startofcontext|>"),
-        (7, "<|startoftranscript|>"),
+        (7, "<unused7>"),
         (8, "<|pnc|>"),
         (9, "<|verbatim|>"),
         (10, "<|en|>"),
@@ -3459,7 +3503,7 @@ fn write_synthetic_cohere_tokenizer(dir: &std::path::Path) {
     }
     let added: Vec<serde_json::Value> = vocab
         .iter()
-        .filter(|(name, _)| name.starts_with("<|"))
+        .filter(|(name, _)| name.starts_with("<|") || *name == "<pad>")
         .map(|(name, id)| {
             serde_json::json!({
                 "id": id,
@@ -3480,7 +3524,10 @@ fn write_synthetic_cohere_tokenizer(dir: &std::path::Path) {
         "normalizer": null,
         "pre_tokenizer": {"type": "Whitespace"},
         "post_processor": null,
-        "decoder": null,
+        "decoder": {"type":"Sequence","decoders":[
+            {"type":"Replace","pattern":{"String":"▁"},"content":" "},
+            {"type":"ByteFallback"},{"type":"Fuse"},{"type":"Strip","content":" ","start":1,"stop":0}
+        ]},
         "model": {
             "type": "WordLevel",
             "unk_token": "<unk>",
@@ -3494,25 +3541,19 @@ fn write_synthetic_cohere_tokenizer(dir: &std::path::Path) {
     .expect("write tokenizer");
 }
 
-/// Minimal alignment tokenizer: `<pad>` is blank id 0 and every synthetic
+/// Minimal alignment tokenizer: `▁` is the last head column and every synthetic
 /// word piece (`w13`..`w255`) is a single token.
 fn write_synthetic_cohere_alignment_tokenizer(dir: &std::path::Path) {
     let mut vocab: HashMap<String, u32> = HashMap::new();
-    vocab.insert("<pad>".to_owned(), 0);
-    vocab.insert("<unk>".to_owned(), 1);
+    vocab.insert("▁".to_owned(), 14964);
+    vocab.insert("<unk>".to_owned(), 0);
     for id in 13..256u32 {
         vocab.insert(format!("w{id}"), id - 11);
     }
-    let added = vec![
-        serde_json::json!({
-            "id": 0, "content": "<pad>", "single_word": false, "lstrip": false,
-            "rstrip": false, "normalized": false, "special": true,
-        }),
-        serde_json::json!({
-            "id": 1, "content": "<unk>", "single_word": false, "lstrip": false,
-            "rstrip": false, "normalized": false, "special": true,
-        }),
-    ];
+    let added = vec![serde_json::json!({
+        "id": 0, "content": "<unk>", "single_word": false, "lstrip": false,
+        "rstrip": false, "normalized": false, "special": true,
+    })];
     let tokenizer = serde_json::json!({
         "version": "1.0",
         "truncation": null,
@@ -3537,7 +3578,7 @@ fn write_synthetic_cohere_alignment_tokenizer(dir: &std::path::Path) {
     .expect("write alignment tokenizer");
 }
 
-/// Caps the synthetic decoder's position budget so random-weight greedy
+/// Caps the synthetic decoder's position budget so greedy
 /// decoding terminates quickly in tests.
 fn cap_cohere_decode_budget(dir: &std::path::Path) {
     let path = dir.join("config.json");
@@ -3576,12 +3617,25 @@ fn m101_t5b_cohere_full_synthetic_nano_and_full_load_and_decode() {
         let words = transcriber
             .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
             .unwrap_or_else(|e| panic!("{label} should decode: {e}"));
-        assert!(!words.is_empty(), "{label} should produce words: {words:?}");
+        assert_eq!(words.len(), 1, "{label}: {words:?}");
+        assert_eq!(words[0].text, "w13");
+        assert_eq!(
+            (words[0].start_ms, words[0].end_ms),
+            (20, 90),
+            "{label}: {words:?}"
+        );
+        // The tied embedding emits the word with this probability; the
+        // CTC label has log probability -20. Both contribute to confidence.
+        let root = (opts.dec_hidden as f32).sqrt();
+        let decoder_prob = 1.0 / (1.0 + (-root).exp() + 254.0 * (-2.0 * root).exp());
+        let expected_confidence = (decoder_prob + (-20.0f32).exp()) / 2.0;
+        assert!((words[0].confidence.unwrap() - expected_confidence).abs() < 1e-5);
         for w in &words {
             assert!(w.start_ms <= w.end_ms, "{label} word {w:?}");
             assert!(w.end_ms <= 1000, "{label} word {w:?}");
             assert!(!w.text.trim().is_empty(), "{label} word {w:?}");
-            if let Some(c) = w.confidence {
+            {
+                let c = w.confidence.expect("native word confidence");
                 assert!(
                     c.is_finite() && (0.0..=1.0).contains(&c),
                     "{label} confidence {c}"
@@ -3618,6 +3672,84 @@ fn m101_t5b_cohere_damaged_files_return_model_error() {
     );
     write_synthetic_cohere_tokenizer(&dir);
 
+    let reject = || {
+        assert!(matches!(
+            load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false),
+            Err(TranscribeError::Model(_))
+        ));
+    };
+    let alignment_path = dir.join("alignment_tokenizer/tokenizer.json");
+    std::fs::remove_file(&alignment_path).unwrap();
+    reject();
+    std::fs::write(&alignment_path, "broken tokenizer").unwrap();
+    reject();
+    write_synthetic_cohere_alignment_tokenizer(&dir);
+    let tokenizer_path = dir.join("tokenizer.json");
+    let main = std::fs::read_to_string(&tokenizer_path).unwrap();
+    std::fs::write(&tokenizer_path, main.replace("<|en|>", "<|other|>")).unwrap();
+    reject();
+    std::fs::write(&tokenizer_path, &main).unwrap();
+    let alignment = std::fs::read_to_string(&alignment_path).unwrap();
+    std::fs::write(&alignment_path, alignment.replace("14964", "14965")).unwrap();
+    reject();
+    std::fs::write(&alignment_path, &alignment).unwrap();
+    // Both tokenizer paths must be contained regular files of bounded size.
+    for (path, contents) in [(&tokenizer_path, &main), (&alignment_path, &alignment)] {
+        std::fs::remove_file(path).unwrap();
+        std::fs::create_dir(path).unwrap();
+        reject();
+        std::fs::remove_dir(path).unwrap();
+        std::fs::File::create(path)
+            .unwrap()
+            .set_len(16 * 1024 * 1024 + 1)
+            .unwrap();
+        reject();
+        std::fs::remove_file(path).unwrap();
+        #[cfg(unix)]
+        {
+            let outside = cohere_temp_dir("outside-tokenizer");
+            let file = outside.join("tokenizer.json");
+            std::fs::write(&file, contents).unwrap();
+            std::os::unix::fs::symlink(&file, path).unwrap();
+            reject();
+            std::fs::remove_file(path).unwrap();
+            std::fs::remove_dir_all(outside).unwrap();
+        }
+        std::fs::write(path, contents).unwrap();
+    }
+    let weights_path = dir.join("model.safetensors");
+    let original = std::fs::read(&weights_path).unwrap();
+    let weights = safetensors::SafeTensors::deserialize(&original).unwrap();
+    for (name, misshape) in [
+        (
+            "transf_decoder._decoder.layers.0.self_attention.q_norm.weight",
+            false,
+        ),
+        (
+            "transf_decoder._decoder.layers.0.cross_attention.k_norm.weight",
+            true,
+        ),
+        ("aux_ctc.heads.1.net.1.weight", false),
+        ("aux_ctc.boundary_head.blocks.0.norm.weight", true),
+    ] {
+        let mut tensors: Vec<_> = weights
+            .tensors()
+            .into_iter()
+            .map(|(name, view)| (name, view.shape().to_vec(), view.data().to_vec()))
+            .collect();
+        let index = tensors.iter().position(|(key, _, _)| key == name).unwrap();
+        if misshape {
+            tensors[index].1 = vec![1];
+            tensors[index].2.truncate(2);
+        } else {
+            tensors.remove(index);
+        }
+        std::fs::write(&weights_path, serialize_cohere_tensors(&tensors)).unwrap();
+        reject();
+    }
+    std::fs::write(&weights_path, original).unwrap();
+    assert!(load_transcriber(ModelId::CohereTranscribe2Nano, &dir, false).is_ok());
+
     // Corrupt weights.
     std::fs::write(
         dir.join("model.safetensors"),
@@ -3649,25 +3781,47 @@ fn m101_t5b_cohere_damaged_files_return_model_error() {
 }
 
 #[test]
-#[ignore = "needs downloaded Cohere Transcribe 2 model in COURSECRAFT_COHERE_DIR"]
+#[ignore = "needs downloaded Cohere model in COURSECRAFT_COHERE_DIR and spoken sample A in COURSECRAFT_COHERE_WAV"]
 fn m101_t5b_cohere_real_model_transcribes() {
-    let Ok(dir) = std::env::var("COURSECRAFT_COHERE_DIR") else {
-        return;
-    };
-    let transcriber = load_transcriber(
-        ModelId::CohereTranscribe2Nano,
-        std::path::Path::new(&dir),
-        false,
+    let dir = std::env::var("COURSECRAFT_COHERE_DIR").expect("set COURSECRAFT_COHERE_DIR");
+    let wav = std::env::var("COURSECRAFT_COHERE_WAV")
+        .expect("set COURSECRAFT_COHERE_WAV to sample A spoken WAV");
+    let config = crate::CohereTranscribeConfig::parse(
+        &std::fs::read_to_string(std::path::Path::new(&dir).join("config.json")).expect("config"),
     )
-    .expect("real Cohere model should load");
+    .expect("real config");
+    let id = match config.encoder_layers {
+        24 => ModelId::CohereTranscribe2Nano,
+        48 => ModelId::CohereTranscribe2,
+        depth => panic!("unexpected Cohere encoder depth {depth}"),
+    };
+    let transcriber = load_transcriber(id, std::path::Path::new(&dir), false)
+        .expect("real Cohere model should load");
+    let samples =
+        crate::audio::decode_to_16k_mono(&std::fs::read(wav).expect("spoken WAV"), Some("wav"))
+            .expect("spoken samples");
     let words = transcriber
-        .transcribe_chunk(&tone(1.0, 440.0), &AtomicBool::new(false))
+        .transcribe_chunk(&samples, &AtomicBool::new(false))
         .expect("real Cohere model should decode");
+    let text = words
+        .iter()
+        .map(|w| w.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        words.len() >= 7
+            && text.contains("welcome")
+            && text.contains("slide")
+            && text.contains("narration"),
+        "{text}"
+    );
     for w in &words {
         assert!(w.start_ms <= w.end_ms, "{w:?}");
-        if let Some(c) = w.confidence {
+        assert!(w.end_ms <= crate::duration_ms(&samples));
+        {
+            let c = w.confidence.expect("word confidence");
             assert!(c.is_finite() && (0.0..=1.0).contains(&c), "{w:?}");
         }
     }
-    assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
+    assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].end_ms));
 }

@@ -17,18 +17,17 @@
 //! Word times come from Cohere's native alignment heads over the encoder
 //! states (`aux_ctc.heads.<layer>` CTC logits plus the dilated-conv
 //! `aux_ctc.boundary_head` at 10 ms resolution), forced-aligned to the
-//! decoded words. When those heads or the alignment tokenizer are missing
-//! or unusable, words fall back to monotonic proportional spans over the
+//! decoded words. When the runtime alignment is unusable, words fall back
+//! to monotonic proportional spans over the
 //! chunk, so hostile audio can never hang or produce backwards times.
 
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::{DType, Device, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, Linear, Module, VarBuilder};
+use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, Linear, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
-use tokenizers::Tokenizer;
+use tokenizers::{NormalizedString, Tokenizer};
 
 use crate::TranscribeError;
 use crate::device::select_device;
@@ -158,15 +157,15 @@ pub struct CohereDecodedToken {
     pub prob: f32,
 }
 
-/// One attention block (self or cross) with optional q/k RMSNorm.
+/// One attention block (self or cross) with per-head q/k RMSNorm.
 #[derive(Debug)]
 struct DecoderAttention {
     q_proj: Linear,
     k_proj: Linear,
     v_proj: Linear,
     o_proj: Linear,
-    q_norm: Option<Tensor>,
-    k_norm: Option<Tensor>,
+    q_norm: Tensor,
+    k_norm: Tensor,
     q_heads: usize,
     kv_heads: usize,
     head_dim: usize,
@@ -182,20 +181,19 @@ impl DecoderAttention {
         let dec = config.decoder_hidden_size;
         let head_dim = config.decoder_head_dim();
         let kv_dim = kv_heads.saturating_mul(head_dim);
-        let opt_norm = |prefix: &str| -> Option<Tensor> {
-            if vb.pp(prefix).contains_tensor("weight") {
-                vb.pp(prefix).get(head_dim, "weight").ok()
-            } else {
-                None
-            }
-        };
         Ok(Self {
             q_proj: bias_free_linear(&vb.pp("q_proj"), dec, dec)?,
             k_proj: bias_free_linear(&vb.pp("k_proj"), dec, kv_dim)?,
             v_proj: bias_free_linear(&vb.pp("v_proj"), dec, kv_dim)?,
             o_proj: bias_free_linear(&vb.pp("o_proj"), dec, dec)?,
-            q_norm: opt_norm("q_norm"),
-            k_norm: opt_norm("k_norm"),
+            q_norm: vb
+                .pp("q_norm")
+                .get(head_dim, "weight")
+                .map_err(weight_err)?,
+            k_norm: vb
+                .pp("k_norm")
+                .get(head_dim, "weight")
+                .map_err(weight_err)?,
             q_heads,
             kv_heads,
             head_dim,
@@ -291,6 +289,7 @@ impl DecoderLayerNet {
             self_norm: required_rms(
                 vb,
                 &[
+                    "self_norm",
                     "self_attn_layer_norm",
                     "norm_self_attn",
                     "self_attention_layer_norm",
@@ -308,6 +307,7 @@ impl DecoderLayerNet {
             cross_norm: required_rms(
                 vb,
                 &[
+                    "cross_norm",
                     "cross_attn_layer_norm",
                     "norm_cross_attn",
                     "encoder_attn_layer_norm",
@@ -326,6 +326,7 @@ impl DecoderLayerNet {
             ffn_norm: required_rms(
                 vb,
                 &[
+                    "ffn_norm",
                     "ffn_layer_norm",
                     "norm_ffn",
                     "feed_forward_layer_norm",
@@ -425,7 +426,7 @@ fn run_err_msg(msg: &str) -> TranscribeError {
 }
 
 /// Incremental decoding state for one chunk.
-pub struct CohereDecodeState {
+struct CohereDecodeState {
     self_k: Vec<Option<Tensor>>,
     self_v: Vec<Option<Tensor>>,
     cross_k: Vec<Tensor>,
@@ -578,7 +579,13 @@ impl CohereDecoder {
 
     /// Starts decoding over `encoder_out` (`[1, T_enc, decoder_hidden]`),
     /// precomputing every layer's cross-attention K/V once.
-    pub fn new_state(&self, encoder_out: &Tensor) -> Result<CohereDecodeState, TranscribeError> {
+    fn new_state(
+        &self,
+        encoder_out: &Tensor,
+        cancel: &AtomicBool,
+        positions: usize,
+    ) -> Result<CohereDecodeState, TranscribeError> {
+        check_cancel(cancel)?;
         let dims = encoder_out.dims();
         if dims.len() != 3
             || dims[0] != 1
@@ -590,20 +597,28 @@ impl CohereDecoder {
             ));
         }
         let frames = dims[1];
+        // Bound both cross caches and the maximum incremental self cache.
+        let cache_cells = frames
+            .checked_add(positions)
+            .and_then(|n| n.checked_mul(self.config.decoder_hidden_size))
+            .and_then(|n| n.checked_mul(self.layers.len()))
+            .and_then(|n| n.checked_mul(2));
+        if frames > 4096 || cache_cells.is_none_or(|n| n > 64_000_000) {
+            return Err(run_err_msg("the decoder cache would be too large"));
+        }
         let head_dim = self.config.decoder_head_dim();
         let mut cross_k: Vec<Tensor> = Vec::with_capacity(self.layers.len());
         let mut cross_v: Vec<Tensor> = Vec::with_capacity(self.layers.len());
         for layer in &self.layers {
+            check_cancel(cancel)?;
             let attn = &layer.cross_attn;
             let k = attn.k_proj.forward(encoder_out).map_err(run_err)?;
-            let mut k = k
+            let k = k
                 .reshape((1, frames, attn.kv_heads, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?;
-            if let Some(norm) = &attn.k_norm {
-                k = rms_norm(&k, norm, self.config.rms_norm_eps, 3)?;
-            }
+            let k = rms_norm(&k, &attn.k_norm, self.config.rms_norm_eps, 3)?;
             let v = attn.v_proj.forward(encoder_out).map_err(run_err)?;
             let v = v
                 .reshape((1, frames, attn.kv_heads, head_dim))
@@ -624,7 +639,7 @@ impl CohereDecoder {
 
     /// Feeds one token at the current position and returns its next-token
     /// logits row (`[vocab]`, finite-clamped by the caller via masking).
-    pub fn step(
+    fn step(
         &self,
         state: &mut CohereDecodeState,
         token_id: u32,
@@ -634,6 +649,9 @@ impl CohereDecoder {
             return Err(run_err_msg("a generated token is outside the vocabulary"));
         }
         let position = state.position;
+        if position >= self.config.max_position_embeddings {
+            return Err(run_err_msg("the decoder position limit was reached"));
+        }
         let eps = self.config.rms_norm_eps;
         let mut h = self
             .embed
@@ -647,7 +665,7 @@ impl CohereDecoder {
             let self_heads = layer.self_attn.q_heads;
             let self_kv = layer.self_attn.kv_heads;
             let head_dim = layer.self_attn.head_dim;
-            let mut q = layer
+            let q = layer
                 .self_attn
                 .q_proj
                 .forward(&normed)
@@ -656,10 +674,8 @@ impl CohereDecoder {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?;
-            if let Some(norm) = &layer.self_attn.q_norm {
-                q = rms_norm(&q, norm, eps, 3)?;
-            }
-            let mut k_new = layer
+            let q = rms_norm(&q, &layer.self_attn.q_norm, eps, 3)?;
+            let k_new = layer
                 .self_attn
                 .k_proj
                 .forward(&normed)
@@ -668,9 +684,7 @@ impl CohereDecoder {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?;
-            if let Some(norm) = &layer.self_attn.k_norm {
-                k_new = rms_norm(&k_new, norm, eps, 3)?;
-            }
+            let k_new = rms_norm(&k_new, &layer.self_attn.k_norm, eps, 3)?;
             let (q, k_new) =
                 apply_rope_single(&q, &k_new, position, self.config.rope_theta, &self.device)?;
             let v_new = layer
@@ -723,7 +737,7 @@ impl CohereDecoder {
             // Cross-attention over the cached encoder K/V.
             let normed = rms_norm(&h, &layer.cross_norm, eps, 2)?;
             let cross_heads = layer.cross_attn.q_heads;
-            let mut q = layer
+            let q = layer
                 .cross_attn
                 .q_proj
                 .forward(&normed)
@@ -732,9 +746,7 @@ impl CohereDecoder {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?;
-            if let Some(norm) = &layer.cross_attn.q_norm {
-                q = rms_norm(&q, norm, eps, 3)?;
-            }
+            let q = rms_norm(&q, &layer.cross_attn.q_norm, eps, 3)?;
             let context = attention_step(&q, &state.cross_k[index], &state.cross_v[index])?;
             let attended = layer.cross_attn.o_proj.forward(&context).map_err(run_err)?;
             h = h.broadcast_add(&attended).map_err(run_err)?;
@@ -761,6 +773,7 @@ pub struct CohereDecodeParams<'a> {
     pub encoder_out: &'a Tensor,
     pub prompt: &'a [u32],
     pub eos_token_id: u32,
+    pub no_speech_token_id: Option<u32>,
     pub suppress: &'a [u32],
     pub cancel: &'a AtomicBool,
     /// Maps a token id to its text piece (empty for special ids).
@@ -782,12 +795,14 @@ pub fn decode_chunk(
         encoder_out,
         prompt,
         eos_token_id,
+        no_speech_token_id,
         suppress,
         cancel,
         resolve_text,
     } = params;
-    if prompt.is_empty() {
-        return Err(run_err_msg("empty decoder prompt"));
+    check_cancel(cancel)?;
+    if prompt.is_empty() || prompt.len() > decoder.config.max_position_embeddings {
+        return Err(run_err_msg("invalid decoder prompt length"));
     }
     let budget = MAX_DECODE_TOKENS.min(
         decoder
@@ -795,7 +810,7 @@ pub fn decode_chunk(
             .max_position_embeddings
             .saturating_sub(prompt.len()),
     );
-    let mut state = decoder.new_state(encoder_out)?;
+    let mut state = decoder.new_state(encoder_out, cancel, prompt.len() + budget)?;
     let mut last_logits: Vec<f32> = Vec::new();
     for &token in *prompt {
         if cancel.load(Ordering::Relaxed) {
@@ -803,7 +818,7 @@ pub fn decode_chunk(
         }
         last_logits = decoder.step(&mut state, token)?;
     }
-    let mut generated: Vec<(u32, f32)> = Vec::new();
+    let mut generated: Vec<CohereDecodedToken> = Vec::new();
     for _ in 0..budget {
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
@@ -825,9 +840,17 @@ pub fn decode_chunk(
         if next_id == *eos_token_id {
             break;
         }
+        if Some(next_id) == *no_speech_token_id {
+            generated.clear();
+            break;
+        }
         let prob = probs.get(next).copied().unwrap_or(0.0);
-        generated.push((next_id, clamp_prob(prob)));
-        let ids: Vec<u32> = generated.iter().map(|(id, _)| *id).collect();
+        generated.push(CohereDecodedToken {
+            id: next_id,
+            text: resolve_text(next_id),
+            prob: clamp_prob(prob),
+        });
+        let ids: Vec<u32> = generated.iter().map(|token| token.id).collect();
         if let Some(keep) = repetition_truncation(&ids) {
             generated.truncate(keep);
             break;
@@ -840,15 +863,16 @@ pub fn decode_chunk(
         }
         last_logits = decoder.step(&mut state, next_id)?;
     }
-    let mut out = Vec::with_capacity(generated.len());
-    for (id, prob) in generated {
-        out.push(CohereDecodedToken {
-            id,
-            text: resolve_text(id),
-            prob,
-        });
+    check_cancel(cancel)?;
+    Ok(generated)
+}
+
+fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
+    if cancel.load(Ordering::Relaxed) {
+        Err(TranscribeError::Cancelled)
+    } else {
+        Ok(())
     }
-    Ok(out)
 }
 
 /// One word span produced by the native alignment heads (or any other
@@ -878,6 +902,7 @@ fn ends_word(text: &str) -> bool {
 struct CohereWordGroup {
     text: String,
     probs: Vec<f32>,
+    ids: Vec<u32>,
 }
 
 /// Groups decoded pieces into words: a piece carrying a word separator
@@ -901,10 +926,12 @@ fn group_cohere_words(tokens: &[CohereDecodedToken]) -> Vec<CohereWordGroup> {
             groups.push(CohereWordGroup {
                 text: cleaned.to_owned(),
                 probs: vec![prob],
+                ids: vec![piece.id],
             });
         } else if let Some(last) = groups.last_mut() {
             last.text.push_str(cleaned);
             last.probs.push(prob);
+            last.ids.push(piece.id);
         }
         pending_break = ends_word(&piece.text);
     }
@@ -912,6 +939,21 @@ fn group_cohere_words(tokens: &[CohereDecodedToken]) -> Vec<CohereWordGroup> {
         .into_iter()
         .filter(|g| !g.text.trim().is_empty())
         .collect()
+}
+
+fn decoded_word_groups(
+    tokenizer: &Tokenizer,
+    tokens: &[CohereDecodedToken],
+) -> Vec<CohereWordGroup> {
+    let mut groups = group_cohere_words(tokens);
+    for group in &mut groups {
+        group.text = tokenizer
+            .decode(&group.ids, true)
+            .map(|text| text.trim().to_owned())
+            .unwrap_or_default();
+    }
+    groups.retain(|group| !group.text.is_empty());
+    groups
 }
 
 fn group_confidence(group: &CohereWordGroup) -> f32 {
@@ -939,21 +981,20 @@ fn proportional_boundaries(weights: &[f64], start_ms: u64, end_ms: u64) -> Vec<(
     out
 }
 
-/// Turns decoded tokens plus native aligned spans into monotonic words.
+/// Turns decoded word groups plus native aligned spans into monotonic words.
 ///
 /// When `spans` holds exactly one span per grouped word, those spans are
-/// used (clamped into the chunk, forced monotonic, confidences clamped to
-/// `0.0..=1.0` with non-finite values falling back to the mean token
-/// probability). Otherwise — empty, mismatched or hostile spans — words
+/// used (clamped into the chunk and made nonoverlapping). Confidence
+/// averages the clamped CTC confidence and mean decoder token probability,
+/// or uses decoder confidence alone for nonfinite alignment confidence.
+/// Otherwise, for empty or mismatched spans, words
 /// are spread proportionally over the chunk by character count. Empty or
 /// separator-only token streams yield no words. This never panics.
-#[must_use]
-pub fn parse_cohere_word_timestamps(
-    tokens: &[CohereDecodedToken],
+fn parse_cohere_word_timestamps(
+    groups: Vec<CohereWordGroup>,
     spans: &[CohereWordSpan],
     chunk_duration_ms: u64,
 ) -> Vec<TranscriptWord> {
-    let groups = group_cohere_words(tokens);
     if groups.is_empty() {
         return Vec::new();
     }
@@ -982,7 +1023,7 @@ pub fn parse_cohere_word_timestamps(
             f32::NAN
         };
         let confidence = if span_confidence.is_finite() {
-            clamp_prob(span_confidence)
+            (clamp_prob(span_confidence) + group_confidence(&group)) * 0.5
         } else {
             group_confidence(&group)
         };
@@ -999,11 +1040,11 @@ pub fn parse_cohere_word_timestamps(
     }
     // Final monotonic pass: starts never go backwards, ends never precede
     // starts, everything stays inside the chunk, confidences stay finite.
-    let mut prev_start = 0u64;
+    let mut prev_end = 0u64;
     for w in &mut words {
-        w.start_ms = w.start_ms.min(chunk_duration_ms).max(prev_start);
+        w.start_ms = w.start_ms.min(chunk_duration_ms).max(prev_end);
         w.end_ms = w.end_ms.min(chunk_duration_ms).max(w.start_ms);
-        prev_start = w.start_ms;
+        prev_end = w.end_ms;
         if let Some(c) = w.confidence {
             w.confidence = Some(clamp_prob(c));
         }
@@ -1020,12 +1061,12 @@ const BOUNDARY_HIDDEN: usize = 256;
 /// Dilations of the published boundary-head convolution blocks.
 const BOUNDARY_DILATIONS: [usize; 4] = [1, 2, 4, 8];
 /// Boundary search window in 10 ms frames (processor config default).
-const BOUNDARY_WINDOW_FRAMES: i64 = 48;
+const BOUNDARY_WINDOW_FRAMES: usize = 48;
 /// Per-frame distance penalty when snapping to a boundary (processor
 /// config default, applied against boundary probabilities).
 const BOUNDARY_PENALTY: f64 = 0.05;
 /// Minimum word duration in 10 ms frames (processor config default).
-const BOUNDARY_MIN_FRAMES: u64 = 6;
+const BOUNDARY_MIN_FRAMES: usize = 6;
 /// Caps for hostile alignment workspaces.
 const MAX_ALIGNMENT_CELLS: usize = 16_000_000;
 const MAX_VITERBI_CELLS: usize = 4_000_000;
@@ -1033,9 +1074,16 @@ const MAX_VITERBI_CELLS: usize = 4_000_000;
 #[derive(Debug)]
 struct BoundaryBlock {
     conv: Conv1d,
-    norm_weight: Tensor,
-    norm_bias: Tensor,
+    norm: GroupNorm,
     pw: Conv1d,
+}
+
+impl BoundaryBlock {
+    fn forward(&self, h: &Tensor) -> candle_core::Result<Tensor> {
+        let normed = self.norm.forward(h)?;
+        let convolved = self.conv.forward(&normed)?.gelu_erf()?;
+        h.broadcast_add(&self.pw.forward(&convolved)?)
+    }
 }
 
 #[derive(Debug)]
@@ -1047,15 +1095,15 @@ struct BoundaryHead {
     out: Conv1d,
 }
 
-fn conv1d_opt(
+fn alignment_conv(
     vb: &VarBuilder,
     shape: (usize, usize, usize),
     kernel: usize,
     dilation: usize,
-) -> Option<Conv1d> {
-    let weight = vb.get(shape, "weight").ok()?;
-    let bias = vb.get(shape.0, "bias").ok()?;
-    Some(Conv1d::new(
+) -> Result<Conv1d, TranscribeError> {
+    let weight = vb.get(shape, "weight").map_err(weight_err)?;
+    let bias = vb.get(shape.0, "bias").map_err(weight_err)?;
+    Ok(Conv1d::new(
         weight,
         Some(bias),
         Conv1dConfig {
@@ -1069,19 +1117,15 @@ fn conv1d_opt(
 }
 
 impl BoundaryHead {
-    /// Loads the dilated-conv boundary head when every published tensor is
-    /// present with the expected shape; otherwise `None` (the caller then
-    /// keeps the CTC-only times).
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Option<Self> {
+    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
         let head = vb.pp("aux_ctc.boundary_head");
         let enc_proj = linear_with_optional_bias(
             &head.pp("enc_proj"),
             config.encoder_hidden_size,
             BOUNDARY_HIDDEN,
             true,
-        )
-        .ok()?;
-        let mel_proj = conv1d_opt(
+        )?;
+        let mel_proj = alignment_conv(
             &head.pp("mel_proj"),
             (BOUNDARY_HIDDEN, config.n_mels, 5),
             5,
@@ -1090,24 +1134,22 @@ impl BoundaryHead {
         // The checkpoint stores the phase table as one bare tensor.
         let sub = vb
             .get((8, BOUNDARY_HIDDEN), "aux_ctc.boundary_head.sub")
-            .ok()?;
-        let sub = match sub.to_vec2::<f32>() {
-            Ok(rows) if rows.len() == 8 && rows.iter().all(|r| r.len() == BOUNDARY_HIDDEN) => rows,
-            _ => return None,
-        };
+            .map_err(weight_err)?
+            .to_vec2::<f32>()
+            .map_err(weight_err)?;
         let mut blocks: Vec<BoundaryBlock> = Vec::with_capacity(BOUNDARY_DILATIONS.len());
         for (i, &dilation) in BOUNDARY_DILATIONS.iter().enumerate() {
             let block_vb = head.pp(format!("blocks.{i}"));
             blocks.push(BoundaryBlock {
-                conv: conv1d_opt(
+                conv: alignment_conv(
                     &block_vb.pp("conv"),
                     (BOUNDARY_HIDDEN, BOUNDARY_HIDDEN, 5),
                     5,
                     dilation,
                 )?,
-                norm_weight: block_vb.pp("norm").get(BOUNDARY_HIDDEN, "weight").ok()?,
-                norm_bias: block_vb.pp("norm").get(BOUNDARY_HIDDEN, "bias").ok()?,
-                pw: conv1d_opt(
+                norm: candle_nn::group_norm(1, BOUNDARY_HIDDEN, 1e-5, block_vb.pp("norm"))
+                    .map_err(weight_err)?,
+                pw: alignment_conv(
                     &block_vb.pp("pw"),
                     (BOUNDARY_HIDDEN, BOUNDARY_HIDDEN, 1),
                     1,
@@ -1115,8 +1157,8 @@ impl BoundaryHead {
                 )?,
             });
         }
-        let out = conv1d_opt(&head.pp("out"), (2, BOUNDARY_HIDDEN, 1), 1, 1)?;
-        Some(Self {
+        let out = alignment_conv(&head.pp("out"), (2, BOUNDARY_HIDDEN, 1), 1, 1)?;
+        Ok(Self {
             enc_proj,
             mel_proj,
             sub,
@@ -1125,20 +1167,26 @@ impl BoundaryHead {
         })
     }
 
-    /// Boundary probability per 10 ms mel frame, or `None` when the shapes
+    /// Independent start and end log probabilities per 10 ms mel frame, or `None` when the shapes
     /// do not line up (the caller then keeps the CTC-only times).
-    fn forward(&self, boundary_state: &Tensor, mel: &Tensor) -> Option<Vec<f32>> {
+    fn forward(
+        &self,
+        boundary_state: &Tensor,
+        mel: &Tensor,
+        cancel: &AtomicBool,
+    ) -> Option<[Vec<f32>; 2]> {
         let state_dims = boundary_state.dims();
         let mel_dims = mel.dims();
         if state_dims.len() != 3 || mel_dims.len() != 3 || state_dims[0] != 1 || mel_dims[0] != 1 {
             return None;
         }
         let (enc_frames, mel_frames) = (state_dims[1], mel_dims[2]);
-        if enc_frames == 0 || mel_frames == 0 || mel_frames > 100_000 {
-            return None;
-        }
-        let factor = mel_frames / enc_frames;
-        if factor == 0 || factor > 64 {
+        if enc_frames == 0
+            || mel_frames == 0
+            || mel_frames > 3500
+            || enc_frames != mel_frames.div_ceil(8)
+            || cancel.load(Ordering::Relaxed)
+        {
             return None;
         }
         let enc = self.enc_proj.forward(boundary_state).ok()?;
@@ -1147,137 +1195,110 @@ impl BoundaryHead {
         if enc_row.len() != enc_frames {
             return None;
         }
-        // Upsample encoder frames to mel frames (nearest, clamped) and add
-        // the per-phase sub-frame embedding, all in channel-last space.
-        let mut upsampled: Vec<f32> = Vec::with_capacity(mel_frames * BOUNDARY_HIDDEN);
-        for frame in 0..mel_frames {
-            let source = enc_row.get((frame / factor).min(enc_frames - 1))?;
-            let phase = frame % factor.max(1);
-            let phase_row = self.sub.get(phase).or_else(|| self.sub.first())?;
-            for (value, phase_value) in source.iter().zip(phase_row.iter()) {
-                let v = value + phase_value;
-                upsampled.push(if v.is_finite() { v } else { 0.0 });
-            }
-        }
+        let upsampled = upsample_boundary(enc_row, &self.sub, mel_frames)?;
         let device = mel.device();
         let up = Tensor::from_vec(upsampled, (mel_frames, BOUNDARY_HIDDEN), device)
             .ok()?
             .unsqueeze(0)
             .ok()?;
         let up_channels = up.transpose(1, 2).ok()?; // [1, hidden, T_mel]
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let mel_channels = self.mel_proj.forward(mel).ok()?;
         if mel_channels.dims() != up_channels.dims() {
             return None;
         }
         let mut h = up_channels.broadcast_add(&mel_channels).ok()?;
         for block in &self.blocks {
-            let convolved = block.conv.forward(&h).ok()?;
-            let normed = layer_norm_last(
-                &convolved.transpose(1, 2).ok()?,
-                &block.norm_weight,
-                &block.norm_bias,
-            )?;
-            let projected = block.pw.forward(&normed.transpose(1, 2).ok()?).ok()?;
-            h = h.broadcast_add(&projected).ok()?;
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            h = block.forward(&h).ok()?;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return None;
         }
         let logits = self.out.forward(&h).ok()?;
         let values = logits.to_vec3::<f32>().ok()?;
         let channels = values.first()?;
-        let negative = channels.first()?;
-        let boundary = channels.get(1)?;
-        if boundary.len() != mel_frames || negative.len() != mel_frames {
-            return None;
-        }
-        let mut probs: Vec<f32> = Vec::with_capacity(mel_frames);
-        for (&l0, &l1) in negative.iter().zip(boundary.iter()) {
-            if !l0.is_finite() || !l1.is_finite() {
-                probs.push(0.0);
-                continue;
+        let scores = |channel: &[f32]| -> Option<Vec<f32>> {
+            if channel.len() != mel_frames || channel.iter().any(|x| !x.is_finite()) {
+                return None;
             }
-            let top = l0.max(l1);
-            let e0 = (l0 - top).exp();
-            let e1 = (l1 - top).exp();
-            let total = e0 + e1;
-            probs.push(if total > 0.0 { e1 / total } else { 0.0 });
-        }
-        Some(probs)
+            // The last frame's score also covers the endpoint immediately
+            // after the final mel frame.
+            Some(
+                channel
+                    .iter()
+                    .chain(channel.last())
+                    .map(|&x| x.min(0.0) - (-x.abs()).exp().ln_1p())
+                    .collect(),
+            )
+        };
+        Some([scores(channels.first()?)?, scores(channels.get(1)?)?])
     }
 }
 
-fn layer_norm_last(x: &Tensor, weight: &Tensor, bias: &Tensor) -> Option<Tensor> {
-    let dim = x.dims().last().copied()?;
-    let mean = x.mean_keepdim(dim).ok()?;
-    let centered = x.broadcast_sub(&mean).ok()?;
-    let var = centered.sqr().ok()?.mean_keepdim(dim).ok()?;
-    let denom = (var + 1e-5).ok()?.sqrt().ok()?;
-    centered
-        .broadcast_div(&denom)
-        .ok()?
-        .broadcast_mul(weight)
-        .ok()?
-        .broadcast_add(bias)
-        .ok()
+fn upsample_boundary(enc: &[Vec<f32>], sub: &[Vec<f32>], mel_frames: usize) -> Option<Vec<f32>> {
+    let mut upsampled = Vec::with_capacity(mel_frames.checked_mul(BOUNDARY_HIDDEN)?);
+    for frame in 0..mel_frames {
+        let source = enc.get(frame / 8)?;
+        let phase = sub.get(frame % 8)?;
+        upsampled.extend(
+            source
+                .iter()
+                .zip(phase)
+                .map(|(value, offset)| value + offset),
+        );
+    }
+    Some(upsampled)
 }
 
 /// The `aux_ctc` alignment heads: the CTC word-timestamp head at layer 8
-/// and the dilated-conv boundary head. Loaded best-effort: missing or
-/// malformed heads simply disable native alignment (proportional spans
-/// are used instead).
+/// and the dilated-conv boundary head.
 #[derive(Debug)]
 pub struct CohereAlignmentHead {
     ctc: Conv1d,
-    boundary: Option<BoundaryHead>,
+    boundary: BoundaryHead,
 }
 
 impl CohereAlignmentHead {
-    /// Loads the heads from `vb`, or returns `None` when the CTC head is
-    /// absent/misshapen.
-    pub fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Option<Self> {
+    /// Loads the required native alignment heads.
+    pub fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
         let layer = config.word_timestamp_layer;
-        let mut ctc: Option<Conv1d> = None;
-        for prefix in [
-            format!("aux_ctc.heads.{layer}.net.1"),
-            format!("aux_ctc.heads.{layer}.net"),
-            "aux_ctc.head.net.1".to_owned(),
-            "aux_ctc.net.1".to_owned(),
-        ] {
-            if vb.pp(&prefix).contains_tensor("weight") {
-                ctc = conv1d_opt(
-                    &vb.pp(&prefix),
-                    (config.alignment_vocab_size, config.encoder_hidden_size, 1),
-                    1,
-                    1,
-                );
-                if ctc.is_some() {
-                    break;
-                }
-            }
-        }
-        let ctc = ctc?;
-        Some(Self {
-            ctc,
-            boundary: BoundaryHead::load(vb, config),
+        Ok(Self {
+            ctc: alignment_conv(
+                &vb.pp(format!("aux_ctc.heads.{layer}.net.1")),
+                (config.alignment_vocab_size, config.encoder_hidden_size, 1),
+                1,
+                1,
+            )?,
+            boundary: BoundaryHead::load(vb, config)?,
         })
     }
 
     /// Frame-major CTC log-probabilities `[T_enc][align_vocab]` for encoder
     /// states at the timestamp layer, sanitized (non-finite becomes
     /// `-inf`). Returns `None` on shape mismatch or oversized workspaces.
-    fn ctc_log_probs(&self, state: &Tensor) -> Option<Vec<Vec<f32>>> {
+    fn ctc_log_probs(&self, state: &Tensor, cancel: &AtomicBool) -> Option<Vec<Vec<f32>>> {
         let dims = state.dims();
         if dims.len() != 3 || dims[0] != 1 || dims[1] == 0 {
             return None;
         }
         let frames = dims[1];
+        let vocab = self.ctc.weight().dims()[0];
+        if !alignment_cells_ok(frames, vocab) || cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let transposed = state.transpose(1, 2).ok()?; // [1, enc, T]
         let logits = self.ctc.forward(&transposed).ok()?;
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let log_probs = candle_nn::ops::log_softmax(&logits, 1).ok()?;
         let frame_major = log_probs.transpose(1, 2).ok()?; // [1, T, vocab]
-        let vocab = frame_major.dims().get(2).copied()?;
-        if frames
-            .checked_mul(vocab)
-            .is_none_or(|n| n > MAX_ALIGNMENT_CELLS)
-        {
+        if cancel.load(Ordering::Relaxed) {
             return None;
         }
         let flat = frame_major
@@ -1301,69 +1322,6 @@ impl CohereAlignmentHead {
         }
     }
 
-    /// Refines word starts by snapping each to the strongest nearby 10 ms
-    /// boundary probability (processor-config window/penalty), keeping
-    /// monotonicity and a minimum word duration.
-    fn refine_with_boundary(
-        &self,
-        spans: &mut [CohereWordSpan],
-        probs: &[f32],
-        chunk_duration_ms: u64,
-    ) {
-        if probs.is_empty() || spans.is_empty() {
-            return;
-        }
-        let last_frame = i64::try_from(probs.len().saturating_sub(1)).unwrap_or(0);
-        let to_frame = |ms: u64| i64::try_from(ms / 10).unwrap_or(i64::MAX).min(last_frame);
-        let mut prev_start_frame: i64 = 0;
-        for (index, span) in spans.iter_mut().enumerate() {
-            let target = to_frame(span.start_ms);
-            let end_frame = to_frame(span.end_ms);
-            let low = (target - BOUNDARY_WINDOW_FRAMES)
-                .max(if index > 0 {
-                    prev_start_frame + i64::try_from(BOUNDARY_MIN_FRAMES).unwrap_or(6)
-                } else {
-                    0
-                })
-                .max(0);
-            let high = (target + BOUNDARY_WINDOW_FRAMES).min(end_frame);
-            if high < low {
-                prev_start_frame = target;
-                continue;
-            }
-            let mut best_frame = target;
-            let mut best_score = f64::NEG_INFINITY;
-            let mut best_prob = 0.0f32;
-            for frame in low..=high {
-                let Ok(frame_usize) = usize::try_from(frame) else {
-                    continue;
-                };
-                let Some(&prob) = probs.get(frame_usize) else {
-                    continue;
-                };
-                if !prob.is_finite() {
-                    continue;
-                }
-                let distance = (frame - target).abs() as f64;
-                let score = f64::from(prob) - BOUNDARY_PENALTY * distance;
-                if score > best_score {
-                    best_score = score;
-                    best_frame = frame;
-                    best_prob = prob;
-                }
-            }
-            if best_prob >= 0.5 {
-                let start_ms = (best_frame.max(0) as u64).saturating_mul(10);
-                if start_ms <= span.end_ms && start_ms <= chunk_duration_ms {
-                    span.start_ms = start_ms;
-                    prev_start_frame = best_frame;
-                    continue;
-                }
-            }
-            prev_start_frame = target;
-        }
-    }
-
     /// Forced-aligns `word_tokens` (alignment-tokenizer ids per word)
     /// against encoder `state`, returning one span per word — or `None`
     /// when alignment is impossible (the caller falls back).
@@ -1373,10 +1331,142 @@ impl CohereAlignmentHead {
         word_tokens: &[Vec<u32>],
         blank: u32,
         frame_ms: f64,
+        cancel: &AtomicBool,
     ) -> Option<Vec<CohereWordSpan>> {
-        let log_probs = self.ctc_log_probs(state)?;
-        align_ctc_words(&log_probs, word_tokens, blank, frame_ms)
+        let log_probs = self.ctc_log_probs(state, cancel)?;
+        align_ctc_words(&log_probs, word_tokens, blank, frame_ms, || {
+            cancel.load(Ordering::Relaxed)
+        })
     }
+}
+
+fn alignment_cells_ok(frames: usize, vocab: usize) -> bool {
+    frames
+        .checked_mul(vocab)
+        .is_some_and(|n| n > 0 && n <= MAX_ALIGNMENT_CELLS)
+}
+
+/// Jointly place ordered start/end boundaries. Each DP row contains only
+/// the candidates within one endpoint's movement window.
+fn refine_with_boundary(
+    spans: &mut [CohereWordSpan],
+    scores: &[Vec<f32>; 2],
+    chunk_duration_ms: u64,
+    cancel: &AtomicBool,
+) -> Option<()> {
+    let last = scores[0]
+        .len()
+        .checked_sub(1)?
+        .min(usize::try_from(chunk_duration_ms / 10).ok()?);
+    if scores[0].len() != scores[1].len() || spans.len().checked_mul(BOUNDARY_MIN_FRAMES)? > last {
+        return None;
+    }
+    // (frame, cumulative score, predecessor index)
+    let mut rows: Vec<Vec<(usize, f64, usize)>> = Vec::new();
+    for span in spans.iter() {
+        for (channel, ms) in [span.start_ms, span.end_ms].into_iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let target = usize::try_from(ms / 10).ok()?;
+            let low = target.saturating_sub(BOUNDARY_WINDOW_FRAMES);
+            let high = target.saturating_add(BOUNDARY_WINDOW_FRAMES).min(last);
+            let mut row = Vec::new();
+            let mut best = None;
+            let mut next = 0;
+            let separation = if channel == 1 { BOUNDARY_MIN_FRAMES } else { 0 };
+            for (frame, &boundary_score) in
+                scores[channel].iter().enumerate().take(high + 1).skip(low)
+            {
+                let mut previous_score = 0.0;
+                let mut predecessor = 0;
+                if let Some(previous) = rows.last() {
+                    while let Some(&(prior_frame, prior_score, _)) = previous.get(next) {
+                        if prior_frame.saturating_add(separation) > frame {
+                            break;
+                        }
+                        if best.is_none_or(|(_, score)| prior_score >= score) {
+                            best = Some((next, prior_score));
+                        }
+                        next += 1;
+                    }
+                    let Some((index, score)) = best else { continue };
+                    predecessor = index;
+                    previous_score = score;
+                }
+                let score = f64::from(boundary_score)
+                    - BOUNDARY_PENALTY * frame.abs_diff(target) as f64
+                    + previous_score;
+                if score.is_finite() {
+                    row.push((frame, score, predecessor));
+                }
+            }
+            if row.is_empty() {
+                return None;
+            }
+            rows.push(row);
+        }
+    }
+    let (mut index, _) = rows
+        .last()?
+        .iter()
+        .enumerate()
+        .max_by(|(i, a), (j, b)| a.1.total_cmp(&b.1).then_with(|| j.cmp(i)))?;
+    // Only commit the refined spans after finding a complete feasible path.
+    for (endpoint, row) in rows.iter().enumerate().rev() {
+        let &(frame, _, predecessor) = row.get(index)?;
+        let ms = frame as u64 * 10;
+        if endpoint % 2 == 0 {
+            spans[endpoint / 2].start_ms = ms;
+        } else {
+            spans[endpoint / 2].end_ms = ms;
+        }
+        index = predecessor;
+    }
+    Some(())
+}
+
+/// Checks the state table size and minimum feasible frame count before
+/// allocating the extended CTC sequence.
+fn alignment_sequence(
+    word_tokens: &[Vec<u32>],
+    blank: u32,
+    frames: usize,
+    vocab: usize,
+) -> Option<Vec<u32>> {
+    if word_tokens
+        .iter()
+        .any(|t| t.is_empty() || t.iter().any(|&id| id == blank || id as usize >= vocab))
+    {
+        return None;
+    }
+    // Extended target sequence: blank, tok, blank, tok, ..., blank.
+    let total_tokens = word_tokens
+        .iter()
+        .try_fold(0usize, |n, t| n.checked_add(t.len()))?;
+    let states = total_tokens.checked_mul(2)?.checked_add(1)?;
+    let cells = frames.checked_mul(states)?;
+    if total_tokens > frames || cells > MAX_VITERBI_CELLS {
+        return None;
+    }
+    let repeats = word_tokens
+        .iter()
+        .flatten()
+        .zip(word_tokens.iter().flatten().skip(1))
+        .filter(|(a, b)| a == b)
+        .count();
+    if total_tokens.checked_add(repeats)? > frames {
+        return None;
+    }
+    let mut sequence: Vec<u32> = Vec::with_capacity(states);
+    sequence.push(blank);
+    for tokens in word_tokens {
+        for &token in tokens {
+            sequence.push(token);
+            sequence.push(blank);
+        }
+    }
+    Some(sequence)
 }
 
 /// Log-space CTC Viterbi forced alignment of known word token ids against
@@ -1388,37 +1478,21 @@ fn align_ctc_words(
     word_tokens: &[Vec<u32>],
     blank: u32,
     frame_ms: f64,
+    cancelled: impl Fn() -> bool,
 ) -> Option<Vec<CohereWordSpan>> {
     let frames = log_probs.len();
     let vocab = log_probs.first().map_or(0, Vec::len);
     if frames == 0
-        || vocab == 0
         || word_tokens.is_empty()
         || !frame_ms.is_finite()
         || frame_ms <= 0.0
+        || blank as usize >= vocab
+        || cancelled()
     {
         return None;
     }
-    if word_tokens
-        .iter()
-        .any(|t| t.is_empty() || t.iter().any(|&id| id as usize >= vocab))
-    {
-        return None;
-    }
-    // Extended target sequence: blank, tok, blank, tok, ..., blank.
-    let total_tokens: usize = word_tokens.iter().map(Vec::len).sum();
-    let mut sequence: Vec<u32> = Vec::with_capacity(total_tokens * 2 + 1);
-    sequence.push(blank);
-    for tokens in word_tokens {
-        for &token in tokens {
-            sequence.push(token);
-            sequence.push(blank);
-        }
-    }
+    let sequence = alignment_sequence(word_tokens, blank, frames, vocab)?;
     let states = sequence.len();
-    if frames.saturating_mul(states) > MAX_VITERBI_CELLS {
-        return None;
-    }
     let neg_inf = f32::NEG_INFINITY;
     let lp = |token: u32, frame: usize| -> f32 {
         log_probs
@@ -1429,7 +1503,7 @@ fn align_ctc_words(
             .unwrap_or(neg_inf)
     };
     let mut prev: Vec<f32> = vec![neg_inf; states];
-    let mut back: Vec<i32> = vec![-1; frames.saturating_mul(states)];
+    let mut back: Vec<i32> = vec![-1; frames.checked_mul(states)?];
     if let Some(first) = prev.first_mut() {
         *first = lp(blank, 0);
     }
@@ -1439,6 +1513,9 @@ fn align_ctc_words(
         *second = lp(sequence[1], 0);
     }
     for frame in 1..frames {
+        if cancelled() {
+            return None;
+        }
         let mut cur: Vec<f32> = vec![neg_inf; states];
         for state in 0..states {
             let emit = lp(sequence[state], frame);
@@ -1498,10 +1575,7 @@ fn align_ctc_words(
         let slot = frame.saturating_mul(states).saturating_add(state);
         let from = back.get(slot).copied().unwrap_or(-1);
         if from < 0 {
-            // Frame 1 state 1 may legitimately trace to state 1 of frame 0
-            // without a recorded predecessor only when unreachable; treat
-            // a missing link as staying in the same state.
-            continue;
+            return None;
         }
         state = usize::try_from(from).unwrap_or(0);
     }
@@ -1516,6 +1590,9 @@ fn align_ctc_words(
     let mut spans: Vec<CohereWordSpan> = Vec::with_capacity(word_tokens.len());
     let mut token_offset = 0usize;
     for tokens in word_tokens {
+        if cancelled() {
+            return None;
+        }
         let first_state = 1 + token_offset * 2;
         let last_state = first_state + (tokens.len() - 1) * 2;
         let onset = (0..frames).find(|&frame| path[frame] == first_state);
@@ -1563,129 +1640,167 @@ fn align_ctc_words(
 
 struct CohereSpecials {
     prompt: Vec<u32>,
-    suppress: Vec<u32>,
+    no_speech: u32,
 }
 
-/// Resolves the prompt template tokens (`[decoder_start, "▁",
-/// <|startofcontext|>, <|startoftranscript|>, <|pnc|>, <|verbatim|>,
-/// <|en|>]`, per the t0 processor config) and the never-generate set.
+/// Resolves the published English prompt from the tokenizer vocabulary.
 fn cohere_specials(
     tokenizer: &Tokenizer,
     config: &CohereTranscribeConfig,
 ) -> Result<CohereSpecials, TranscribeError> {
+    validate_tokenizer_vocab(tokenizer, config.vocab_size)?;
+    if tokenizer.get_decoder().is_none()
+        || (0..config.vocab_size).any(|id| tokenizer.id_to_token(id as u32).is_none())
+    {
+        return Err(model_err(
+            "The Cohere decoder vocabulary is incomplete.".to_owned(),
+        ));
+    }
     let need = |name: &str| -> Result<u32, TranscribeError> {
         tokenizer
             .token_to_id(name)
+            .filter(|&id| {
+                (id as usize) < config.vocab_size
+                    && tokenizer.id_to_token(id).as_deref() == Some(name)
+            })
             .ok_or_else(|| model_err(format!("The tokenizer is missing the {name} token.")))
     };
-    let start_of_transcript = need("<|startoftranscript|>")?;
-    let mode = tokenizer
-        .token_to_id("<|verbatim|>")
-        .or_else(|| tokenizer.token_to_id("<|clean|>"))
-        .ok_or_else(|| {
-            model_err("The tokenizer is missing the <|verbatim|> or <|clean|> token.".to_owned())
-        })?;
-    let mut prompt: Vec<u32> = Vec::new();
-    let push_unique = |prompt: &mut Vec<u32>, id: u32| {
-        if !prompt.contains(&id) {
-            prompt.push(id);
-        }
-    };
-    push_unique(
-        &mut prompt,
-        u32::try_from(config.decoder_start_token_id).unwrap_or(0),
-    );
-    for name in ["▁", "<|startofcontext|>"] {
-        if let Some(id) = tokenizer.token_to_id(name) {
-            push_unique(&mut prompt, id);
-        }
-    }
-    push_unique(&mut prompt, start_of_transcript);
-    if let Some(id) = tokenizer.token_to_id("<|pnc|>") {
-        push_unique(&mut prompt, id);
-    }
-    push_unique(&mut prompt, mode);
-    // English first (the milestone scope); other languages are omitted
-    // rather than guessed.
-    if let Some(id) = tokenizer.token_to_id("<|en|>") {
-        push_unique(&mut prompt, id);
-    }
-    let eos = u32::try_from(config.eos_token_id).unwrap_or(u32::MAX);
-    let mut suppress: HashSet<u32> = HashSet::new();
-    for (id, tok) in tokenizer.get_added_tokens_decoder() {
-        if tok.special && id != eos {
-            suppress.insert(id);
-        }
-    }
-    for id in [
-        u32::try_from(config.pad_token_id).unwrap_or(u32::MAX),
-        u32::try_from(config.bos_token_id).unwrap_or(u32::MAX),
-        u32::try_from(config.decoder_start_token_id).unwrap_or(u32::MAX),
-    ] {
-        if id != eos {
-            suppress.insert(id);
-        }
-    }
-    for &id in &prompt {
-        if id != eos {
-            suppress.insert(id);
-        }
-    }
-    let mut suppress: Vec<u32> = suppress.into_iter().collect();
-    suppress.sort_unstable();
-    suppress.dedup();
-    Ok(CohereSpecials { prompt, suppress })
-}
-
-fn load_main_tokenizer(model_dir: &Path) -> Result<Tokenizer, TranscribeError> {
-    let path = model_dir.join("tokenizer.json");
-    let meta = std::fs::metadata(&path)
-        .map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))?;
-    if meta.len() > MAX_TOKENIZER_BYTES {
+    let prompt = vec![
+        need("▁")?,
+        need("<|startofcontext|>")?,
+        need("<|startoftranscript|>")?,
+        need("<|pnc|>")?,
+        need("<|verbatim|>")?,
+        need("<|en|>")?,
+    ];
+    let no_speech = need("<|nospeech|>")?;
+    let eos = need("<|endoftext|>")?;
+    let pad = need("<pad>")?;
+    let added = tokenizer.get_added_tokens_decoder();
+    let is_special = |id| added.get(&id).is_some_and(|token| token.special);
+    if prompt[0] as usize != config.decoder_start_token_id
+        || prompt[2] as usize != config.bos_token_id
+        || eos as usize != config.eos_token_id
+        || pad as usize != config.pad_token_id
+        || is_special(prompt[0])
+        || prompt[1..]
+            .iter()
+            .copied()
+            .chain([eos, pad, no_speech])
+            .any(|id| !is_special(id))
+    {
         return Err(model_err(
-            "The Cohere tokenizer is unexpectedly large.".to_owned(),
+            "The Cohere tokenizer does not match the decoder token ids.".to_owned(),
         ));
     }
-    Tokenizer::from_file(&path).map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))
+    Ok(CohereSpecials { prompt, no_speech })
 }
 
-fn load_alignment_tokenizer(model_dir: &Path) -> Option<Tokenizer> {
-    let path = model_dir.join("alignment_tokenizer").join("tokenizer.json");
-    let meta = std::fs::metadata(&path).ok()?;
-    if meta.len() > MAX_TOKENIZER_BYTES {
-        return None;
+fn validate_tokenizer_vocab(
+    tokenizer: &Tokenizer,
+    vocab_size: usize,
+) -> Result<(), TranscribeError> {
+    let vocab = tokenizer.get_vocab(true);
+    if vocab.values().any(|&id| id as usize >= vocab_size)
+        || vocab.values().copied().max().map(|id| id as usize + 1) != Some(vocab_size)
+    {
+        return Err(model_err(
+            "The Cohere tokenizer vocabulary does not match the model.".to_owned(),
+        ));
     }
-    let loaded =
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Tokenizer::from_file(&path)));
-    match loaded {
-        Ok(Ok(tokenizer)) => Some(tokenizer),
-        _ => None,
-    }
+    Ok(())
 }
 
-/// Encodes one word with the alignment tokenizer, dropping blank/unknown
-/// ids. `None` when nothing usable remains (the caller then falls back to
-/// proportional times).
+fn load_tokenizer(model_dir: &Path, name: &str) -> Result<Tokenizer, TranscribeError> {
+    let bytes = read_model_json(model_dir, name, MAX_TOKENIZER_BYTES)?;
+    Tokenizer::from_bytes(bytes).map_err(|e| model_err(format!("Couldn't read the tokenizer: {e}")))
+}
+
+fn alignment_blank(tokenizer: &Tokenizer, vocab_size: usize) -> Result<u32, TranscribeError> {
+    validate_tokenizer_vocab(tokenizer, vocab_size)?;
+    if tokenizer.token_to_id("<unk>") != Some(0) {
+        return Err(model_err(
+            "The Cohere alignment tokenizer has an invalid unknown token.".to_owned(),
+        ));
+    }
+    tokenizer
+        .token_to_id("▁")
+        .filter(|&id| {
+            Some(id as usize) == vocab_size.checked_sub(1)
+                && tokenizer.id_to_token(id).as_deref() == Some("▁")
+        })
+        .ok_or_else(|| {
+            model_err("The Cohere alignment tokenizer has an invalid blank token.".to_owned())
+        })
+}
+
+/// Encodes one word with the alignment tokenizer, removing blank and
+/// rejecting unknown labels. Unalignable words get interpolated times.
 fn encode_alignment_word(
     tokenizer: &Tokenizer,
     word: &str,
     blank: u32,
     unk: Option<u32>,
+    vocab_size: usize,
 ) -> Option<Vec<u32>> {
-    if word.is_empty() || word.chars().count() > 128 {
+    if !word.chars().any(char::is_alphanumeric) || word.chars().count() > 128 {
         return None;
     }
-    let encoding = tokenizer.encode(word, false).ok()?;
+    let mut normalized = NormalizedString::from(word);
+    normalized.nfkc();
+    // Full case folding after NFKC. Uppercase expansion followed by
+    // per-character lowercase handles ligatures and sigma without
+    // contextual final-sigma rules. Dotless i, capital sharp s and the
+    // Cherokee scripts have distinct default case-fold mappings.
+    let mut folded = String::new();
+    for c in normalized.get().chars() {
+        match c {
+            'ı' => folded.push(c),
+            'ẞ' => folded.push_str("ss"),
+            '\u{13a0}'..='\u{13fd}' | '\u{ab70}'..='\u{abbf}' => folded.extend(c.to_uppercase()),
+            _ => folded.extend(c.to_uppercase().flat_map(char::to_lowercase)),
+        }
+    }
+    let encoding = tokenizer.encode(folded, false).ok()?;
+    if encoding
+        .get_ids()
+        .iter()
+        .any(|&id| id as usize >= vocab_size || Some(id) == unk)
+    {
+        return None;
+    }
     let ids: Vec<u32> = encoding
         .get_ids()
         .iter()
         .copied()
-        .filter(|&id| id != blank && Some(id) != unk)
+        .filter(|&id| id != blank)
         .collect();
     if ids.is_empty() || ids.len() > 128 {
         return None;
     }
     Some(ids)
+}
+
+fn alignment_targets(
+    groups: &[CohereWordGroup],
+    tokenizer: &Tokenizer,
+    blank: u32,
+    vocab_size: usize,
+    cancel: &AtomicBool,
+) -> Option<(Vec<usize>, Vec<Vec<u32>>)> {
+    let unk = tokenizer.token_to_id("<unk>");
+    let mut word_tokens = Vec::new();
+    let mut indices = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        if let Some(ids) = encode_alignment_word(tokenizer, &group.text, blank, unk, vocab_size) {
+            word_tokens.push(ids);
+            indices.push(index);
+        }
+    }
+    Some((indices, word_tokens))
 }
 
 /// A loaded Cohere Transcribe 2 model (Nano or Full): audio encoder,
@@ -1694,15 +1809,16 @@ pub struct CohereTranscriber {
     id: crate::ModelId,
     encoder: CohereAudioEncoder,
     decoder: CohereDecoder,
-    alignment: Option<CohereAlignmentHead>,
+    alignment: CohereAlignmentHead,
     tokenizer: Tokenizer,
-    alignment_tokenizer: Option<Tokenizer>,
+    alignment_tokenizer: Tokenizer,
+    alignment_blank: u32,
     specials: CohereSpecials,
 }
 
 impl CohereTranscriber {
     /// Loads `id` from `model_dir` (`config.json`, `model.safetensors` or
-    /// a sharded set, `tokenizer.json`, and optionally
+    /// a sharded set, `tokenizer.json`, and
     /// `alignment_tokenizer/tokenizer.json`) with safe loading.
     ///
     /// # Errors
@@ -1736,30 +1852,78 @@ impl CohereTranscriber {
         groups: &[CohereWordGroup],
         encoding: &super::encoder::CohereEncoding,
         chunk_duration_ms: u64,
+        cancel: &AtomicBool,
     ) -> Option<Vec<CohereWordSpan>> {
-        let head = self.alignment.as_ref()?;
-        let tokenizer = self.alignment_tokenizer.as_ref()?;
+        let head = &self.alignment;
+        let tokenizer = &self.alignment_tokenizer;
         let state = encoding.timestamp_state.as_ref()?;
-        let blank = tokenizer
-            .token_to_id("<pad>")
-            .or_else(|| tokenizer.token_to_id("<blank>"))
-            .or_else(|| tokenizer.token_to_id("<ctc_blank>"))
-            .unwrap_or(0);
-        let unk = tokenizer.token_to_id("<unk>");
-        let mut word_tokens: Vec<Vec<u32>> = Vec::with_capacity(groups.len());
-        for group in groups {
-            word_tokens.push(encode_alignment_word(tokenizer, &group.text, blank, unk)?);
+        let blank = self.alignment_blank;
+        let (indices, word_tokens) = alignment_targets(
+            groups,
+            tokenizer,
+            blank,
+            self.config().alignment_vocab_size,
+            cancel,
+        )?;
+        if word_tokens.is_empty() {
+            return None;
         }
         let frame_ms = self.encoder.config().encoder_frame_ms();
-        let mut spans = head.align_words(state, &word_tokens, blank, frame_ms)?;
-        if let (Some(boundary_state), Some(boundary_head)) =
-            (encoding.boundary_state.as_ref(), head.boundary.as_ref())
-            && let Some(probs) = boundary_head.forward(boundary_state, &encoding.mel)
+        let mut spans = head.align_words(state, &word_tokens, blank, frame_ms, cancel)?;
+        if let Some(boundary_state) = encoding.boundary_state.as_ref()
+            && let Some(scores) = head.boundary.forward(boundary_state, &encoding.mel, cancel)
         {
-            head.refine_with_boundary(&mut spans, &probs, chunk_duration_ms);
+            refine_with_boundary(&mut spans, &scores, chunk_duration_ms, cancel);
         }
-        Some(spans)
+        Some(fill_unaligned_spans(
+            groups,
+            &indices,
+            &spans,
+            chunk_duration_ms,
+        ))
     }
+}
+
+fn fill_unaligned_spans(
+    groups: &[CohereWordGroup],
+    indices: &[usize],
+    spans: &[CohereWordSpan],
+    duration: u64,
+) -> Vec<CohereWordSpan> {
+    let mut result = Vec::with_capacity(groups.len());
+    let mut previous_end = 0;
+    for (index, span) in indices
+        .iter()
+        .copied()
+        .zip(spans.iter().copied())
+        .chain(std::iter::once((
+            groups.len(),
+            CohereWordSpan {
+                start_ms: duration,
+                end_ms: duration,
+                confidence: f32::NAN,
+            },
+        )))
+    {
+        let weights: Vec<f64> = groups[result.len()..index]
+            .iter()
+            .map(|g| g.text.chars().count().max(1) as f64)
+            .collect();
+        for (start_ms, end_ms) in
+            proportional_boundaries(&weights, previous_end.min(span.start_ms), span.start_ms)
+        {
+            result.push(CohereWordSpan {
+                start_ms,
+                end_ms,
+                confidence: f32::NAN,
+            });
+        }
+        if index < groups.len() {
+            result.push(span);
+        }
+        previous_end = span.end_ms;
+    }
+    result
 }
 
 fn load_inner(
@@ -1771,16 +1935,17 @@ fn load_inner(
         String::from_utf8(read_model_json(model_dir, "config.json", MAX_CONFIG_BYTES)?)
             .map_err(weight_err)?;
     let config = CohereTranscribeConfig::parse(&config_text)?;
-    let tokenizer = load_main_tokenizer(model_dir)?;
+    let tokenizer = load_tokenizer(model_dir, "tokenizer.json")?;
     let specials = cohere_specials(&tokenizer, &config)?;
+    let alignment_tokenizer = load_tokenizer(model_dir, "alignment_tokenizer/tokenizer.json")?;
+    let alignment_blank = alignment_blank(&alignment_tokenizer, config.alignment_vocab_size)?;
     let device = select_device(use_metal);
     // One streamed load shared by encoder, decoder and alignment heads
     // (the 4 GB Full checkpoint is never read twice).
     let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
     let encoder = CohereAudioEncoder::new(&vb, &config, device.clone())?;
     let decoder = CohereDecoder::new(&vb, &config, device)?;
-    let alignment = CohereAlignmentHead::load(&vb, &config);
-    let alignment_tokenizer = load_alignment_tokenizer(model_dir);
+    let alignment = CohereAlignmentHead::load(&vb, &config)?;
     Ok(CohereTranscriber {
         id,
         encoder,
@@ -1788,6 +1953,7 @@ fn load_inner(
         alignment,
         tokenizer,
         alignment_tokenizer,
+        alignment_blank,
         specials,
     })
 }
@@ -1805,7 +1971,9 @@ impl crate::Transcriber for CohereTranscriber {
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
         }
+        self.config().check_window(samples_16k.len())?;
         if samples_16k.is_empty() || crate::audio::is_silence(samples_16k) {
+            check_cancel(cancel)?;
             return Ok(Vec::new());
         }
         let chunk_duration_ms = crate::duration_ms(samples_16k).max(1);
@@ -1815,8 +1983,9 @@ impl crate::Transcriber for CohereTranscriber {
         }
         let tokenizer = &self.tokenizer;
         let eos = u32::try_from(self.encoder.config().eos_token_id).unwrap_or(u32::MAX);
+        let added = tokenizer.get_added_tokens_decoder();
         let resolve = |id: u32| -> String {
-            if id == eos {
+            if id == eos || added.get(&id).is_some_and(|tok| tok.special) {
                 return String::new();
             }
             tokenizer.id_to_token(id).unwrap_or_default()
@@ -1827,7 +1996,8 @@ impl crate::Transcriber for CohereTranscriber {
                 encoder_out: &encoding.projected,
                 prompt: &self.specials.prompt,
                 eos_token_id: eos,
-                suppress: &self.specials.suppress,
+                no_speech_token_id: Some(self.specials.no_speech),
+                suppress: &[],
                 cancel,
                 resolve_text: &resolve,
             },
@@ -1835,21 +2005,23 @@ impl crate::Transcriber for CohereTranscriber {
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
         }
-        let groups = group_cohere_words(&tokens);
+        let groups = decoded_word_groups(tokenizer, &tokens);
         let spans = self
-            .aligned_spans(&groups, &encoding, chunk_duration_ms)
+            .aligned_spans(&groups, &encoding, chunk_duration_ms, cancel)
             .unwrap_or_default();
-        Ok(parse_cohere_word_timestamps(
-            &tokens,
-            &spans,
-            chunk_duration_ms,
-        ))
+        check_cancel(cancel)?;
+        let words = parse_cohere_word_timestamps(groups, &spans, chunk_duration_ms);
+        check_cancel(cancel)?;
+        Ok(words)
     }
 }
 
 #[cfg(test)]
 #[test]
 fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
+    let parse = |tokens: &[CohereDecodedToken], spans: &[CohereWordSpan], duration| {
+        parse_cohere_word_timestamps(group_cohere_words(tokens), spans, duration)
+    };
     let tok = |id: u32, text: &str, prob: f32| CohereDecodedToken {
         id,
         text: text.to_owned(),
@@ -1872,11 +2044,11 @@ fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
             confidence: 1.4,
         },
     ];
-    let words = parse_cohere_word_timestamps(&tokens, &spans, 1000);
+    let words = parse(&tokens, &spans, 1000);
     assert_eq!(words.len(), 2, "{words:?}");
     assert_eq!(words[0].text, "Helloing");
     assert_eq!((words[0].start_ms, words[0].end_ms), (100, 500));
-    assert_eq!(words[0].confidence, Some(0.9));
+    assert!((words[0].confidence.unwrap() - 0.8).abs() < 1e-6);
     assert_eq!(words[1].text, "world");
     assert_eq!(words[1].confidence, Some(1.0), "confidence clamps to 1");
 
@@ -1894,7 +2066,7 @@ fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
             confidence: f32::INFINITY,
         },
     ];
-    let fixed = parse_cohere_word_timestamps(&tokens, &hostile, 1000);
+    let fixed = parse(&tokens, &hostile, 1000);
     assert_eq!(fixed.len(), 2, "{fixed:?}");
     for w in &fixed {
         assert!(w.start_ms <= w.end_ms && w.end_ms <= 1000, "{w:?}");
@@ -1919,19 +2091,17 @@ fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
             confidence: 0.25,
         },
     ];
-    let clamped = parse_cohere_word_timestamps(&tokens, &past_end, 1000);
+    let clamped = parse(&tokens, &past_end, 1000);
     assert!(clamped.iter().all(|w| w.end_ms <= 1000), "{clamped:?}");
-    assert_eq!(clamped[0].confidence, Some(0.0));
+    assert!((clamped[0].confidence.unwrap() - 0.35).abs() < 1e-6);
 
     // Empty and separator-only outputs produce no words.
-    assert!(parse_cohere_word_timestamps(&[], &spans, 1000).is_empty());
-    assert!(
-        parse_cohere_word_timestamps(&[tok(1, "▁", 0.9), tok(2, " ", 0.9)], &[], 1000).is_empty()
-    );
+    assert!(parse(&[], &spans, 1000).is_empty());
+    assert!(parse(&[tok(1, "▁", 0.9), tok(2, " ", 0.9)], &[], 1000).is_empty());
 
     // Missing/mismatched spans fall back to monotonic proportional times
     // covering the whole chunk.
-    let proportional = parse_cohere_word_timestamps(&tokens, &[], 1000);
+    let proportional = parse(&tokens, &[], 1000);
     assert_eq!(proportional.len(), 2, "{proportional:?}");
     assert_eq!(proportional.first().map(|w| w.start_ms), Some(0));
     assert_eq!(proportional.last().map(|w| w.end_ms), Some(1000));
@@ -1940,7 +2110,7 @@ fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
             .windows(2)
             .all(|p| p[1].start_ms >= p[0].start_ms)
     );
-    let mismatched = parse_cohere_word_timestamps(&tokens, &spans[..1], 1000);
+    let mismatched = parse(&tokens, &spans[..1], 1000);
     assert_eq!(
         mismatched
             .iter()
@@ -1952,7 +2122,7 @@ fn m101_t5b_cohere_timestamp_parser_monotonic_and_hostile_safe() {
             .collect::<Vec<_>>()
     );
     // A zero-duration chunk never divides by zero or goes backwards.
-    let zero = parse_cohere_word_timestamps(&tokens, &spans, 0);
+    let zero = parse(&tokens, &spans, 0);
     assert!(
         zero.iter().all(|w| w.start_ms == 0 && w.end_ms == 0),
         "{zero:?}"
@@ -1996,15 +2166,11 @@ fn m101_t5b_cohere_repetition_guard_and_cancel() {
     );
     tensors.insert(format!("{root}.final_norm.weight"), ones(8));
     let layer = format!("{root}.layers.0");
-    for norm in [
-        "self_attn_layer_norm",
-        "cross_attn_layer_norm",
-        "ffn_layer_norm",
-    ] {
+    for norm in ["self_norm", "cross_norm", "ffn_norm"] {
         tensors.insert(format!("{layer}.{norm}.weight"), ones(8));
     }
-    for attn in ["self_attn", "cross_attn"] {
-        let kv_dim = if attn == "self_attn" { 4 } else { 8 };
+    for attn in ["self_attention", "cross_attention"] {
+        let kv_dim = if attn == "self_attention" { 4 } else { 8 };
         for (part, shape) in [
             ("q_proj.weight", vec![8, 8]),
             ("k_proj.weight", vec![kv_dim, 8]),
@@ -2041,6 +2207,7 @@ fn m101_t5b_cohere_repetition_guard_and_cancel() {
             encoder_out: &encoder_out,
             prompt: &[5],
             eos_token_id: 3,
+            no_speech_token_id: None,
             suppress: &[5],
             cancel: &AtomicBool::new(false),
             resolve_text: &resolve,
@@ -2058,6 +2225,7 @@ fn m101_t5b_cohere_repetition_guard_and_cancel() {
             encoder_out: &encoder_out,
             prompt: &[5],
             eos_token_id: 3,
+            no_speech_token_id: None,
             suppress: &[5],
             cancel: &AtomicBool::new(true),
             resolve_text: &resolve,
@@ -2066,5 +2234,488 @@ fn m101_t5b_cohere_repetition_guard_and_cancel() {
     assert!(
         matches!(cancelled, Err(TranscribeError::Cancelled)),
         "{cancelled:?}"
+    );
+    let cancel = AtomicBool::new(false);
+    let cancelling_resolver = |id| {
+        cancel.store(true, Ordering::Relaxed);
+        resolve(id)
+    };
+    let mut params = CohereDecodeParams {
+        encoder_out: &encoder_out,
+        prompt: &[5],
+        eos_token_id: 3,
+        no_speech_token_id: None,
+        suppress: &[5],
+        cancel: &cancel,
+        resolve_text: &cancelling_resolver,
+    };
+    assert!(matches!(
+        decode_chunk(&decoder, &params),
+        Err(TranscribeError::Cancelled)
+    ));
+    cancel.store(false, Ordering::Relaxed);
+    params.resolve_text = &resolve;
+    params.no_speech_token_id = Some(6);
+    assert!(decode_chunk(&decoder, &params).unwrap().is_empty());
+    params.no_speech_token_id = None;
+    params.eos_token_id = 6;
+    assert!(decode_chunk(&decoder, &params).unwrap().is_empty());
+    let long_prompt = vec![5; config.max_position_embeddings + 1];
+    params.prompt = &long_prompt;
+    assert!(matches!(
+        decode_chunk(&decoder, &params),
+        Err(TranscribeError::Run(_))
+    ));
+    let too_many_frames = Tensor::zeros((1, 4097, 8), DType::F32, &device).unwrap();
+    assert!(decoder.new_state(&too_many_frames, &cancel, 64).is_err());
+    let mut state = decoder.new_state(&encoder_out, &cancel, 64).unwrap();
+    state.position = config.max_position_embeddings;
+    assert!(matches!(
+        decoder.step(&mut state, 5),
+        Err(TranscribeError::Run(_))
+    ));
+}
+
+#[cfg(test)]
+fn m101_t5b_test_tokenizer(vocab: serde_json::Value, decoder: serde_json::Value) -> Tokenizer {
+    let added: Vec<_> = vocab
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name.starts_with("<|") || *name == "<pad>" || *name == "<unk>")
+        .map(|(name, id)| {
+            serde_json::json!({
+                "id": id, "content": name, "single_word": false, "lstrip": false,
+                "rstrip": false, "normalized": false, "special": true,
+            })
+        })
+        .collect();
+    Tokenizer::from_bytes(
+        serde_json::to_vec(&serde_json::json!({
+            "version": "1.0", "truncation": null, "padding": null, "added_tokens": added,
+            "normalizer": null, "pre_tokenizer": {"type": "Whitespace"},
+            "post_processor": null, "decoder": decoder,
+            "model": {"type": "WordLevel", "unk_token": "<unk>", "vocab": vocab}
+        }))
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5b_ctc_labels_and_partial_native_alignment() {
+    let mut tokenizer = m101_t5b_test_tokenizer(
+        serde_json::json!({"<unk>":0,"hello":1,"world":2,"strasse":3,"▁":4}),
+        serde_json::Value::Null,
+    );
+    tokenizer
+        .with_normalizer(Some(tokenizers::normalizers::Prepend::new("▁".to_owned())))
+        .unwrap();
+    assert_eq!(tokenizer.encode("hello", false).unwrap().get_ids(), &[4, 1]);
+    let blank = alignment_blank(&tokenizer, 5).unwrap();
+    assert_eq!(blank, 4);
+    let encode = |word| encode_alignment_word(&tokenizer, word, blank, Some(0), 5);
+    assert_eq!(encode("Hello"), Some(vec![1]));
+    assert_eq!(encode("ＨＥＬＬＯ"), encode("hello"));
+    assert_eq!(encode("WORLD"), Some(vec![2]));
+    assert_eq!(encode("Straẞe"), Some(vec![3]));
+    assert_eq!(encode("!"), None);
+    let tokens = vec![encode("Hello").unwrap(), encode("WORLD").unwrap()];
+    // Leading silence, two labels separated by blank, then trailing silence.
+    let log_probs: Vec<Vec<f32>> = [4, 4, 1, 4, 2, 2, 4]
+        .iter()
+        .map(|&id| {
+            let mut row = vec![-80.0; 5];
+            row[id] = -0.1;
+            row
+        })
+        .collect();
+    let cancel = AtomicBool::new(false);
+    let cancelled = || cancel.load(Ordering::Relaxed);
+    let spans = align_ctc_words(&log_probs, &tokens, blank, 80.0, cancelled).unwrap();
+    assert_eq!((spans[0].start_ms, spans[0].end_ms), (160, 240));
+    assert_eq!((spans[1].start_ms, spans[1].end_ms), (320, 480));
+    let groups = group_cohere_words(&[
+        CohereDecodedToken {
+            id: 1,
+            text: "▁Hello".to_owned(),
+            prob: 0.3,
+        },
+        CohereDecodedToken {
+            id: 2,
+            text: "▁!".to_owned(),
+            prob: 0.4,
+        },
+        CohereDecodedToken {
+            id: 3,
+            text: "▁WORLD".to_owned(),
+            prob: 0.5,
+        },
+    ]);
+    let (indices, targets) = alignment_targets(&groups, &tokenizer, blank, 5, &cancel).unwrap();
+    assert_eq!(indices, [0, 2]);
+    assert_eq!(targets, tokens);
+    let spans = fill_unaligned_spans(&groups, &indices, &spans, 560);
+    let words = parse_cohere_word_timestamps(groups, &spans, 560);
+    assert_eq!(
+        words
+            .iter()
+            .map(|w| (w.text.as_str(), w.start_ms, w.end_ms))
+            .collect::<Vec<_>>(),
+        vec![("Hello", 160, 240), ("!", 240, 320), ("WORLD", 320, 480)]
+    );
+    assert!((words[0].confidence.unwrap() - (0.3 + (-0.1f32).exp()) / 2.0).abs() < 1e-6);
+    assert_eq!(words[1].confidence, Some(0.4));
+    assert!(align_ctc_words(&log_probs, &tokens, 5, 80.0, cancelled).is_none());
+    assert!(align_ctc_words(&log_probs, &[vec![blank]], blank, 80.0, cancelled).is_none());
+    assert!(align_ctc_words(&log_probs, &[vec![1; 8]], blank, 80.0, cancelled).is_none());
+    assert!(!alignment_cells_ok(438, 1_000_000));
+    assert!(alignment_cells_ok(438, 14965));
+    let checks = std::cell::Cell::new(0);
+    assert!(
+        align_ctc_words(&log_probs, &tokens, blank, 80.0, || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 3 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            cancelled()
+        })
+        .is_none()
+    );
+    assert_eq!(checks.get(), 3, "alignment stops during Viterbi");
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5b_prompt_and_tokenizer_byte_fallback() {
+    let tokenizer = m101_t5b_test_tokenizer(
+        serde_json::json!({
+            "<unk>":0,"<|nospeech|>":1,"<pad>":2,"<|endoftext|>":3,
+            "<|startoftranscript|>":4,"▁":5,"<|startofcontext|>":6,
+            "<|pnc|>":7,"<|verbatim|>":8,"<|en|>":9,"▁A":10,
+            "<0xC9>":11,"<0xB8>":12,"▁word":13
+        }),
+        serde_json::json!({"type":"Sequence","decoders":[
+            {"type":"Replace","pattern":{"String":"▁"},"content":" "},
+            {"type":"ByteFallback"},{"type":"Fuse"},{"type":"Strip","content":" ","start":1,"stop":0}
+        ]}),
+    );
+    let mut config = crate::nano_config();
+    config.vocab_size = 14;
+    config.decoder_start_token_id = 5;
+    let specials = cohere_specials(&tokenizer, &config).unwrap();
+    assert_eq!(specials.prompt, [5, 6, 4, 7, 8, 9]);
+    assert_eq!(specials.no_speech, 1);
+    let tokens: Vec<_> = [10, 5, 11, 12, 13]
+        .into_iter()
+        .map(|id| CohereDecodedToken {
+            id,
+            text: tokenizer.id_to_token(id).unwrap(),
+            prob: 0.8,
+        })
+        .collect();
+    let groups = decoded_word_groups(&tokenizer, &tokens);
+    assert_eq!(
+        groups.iter().map(|g| g.text.as_str()).collect::<Vec<_>>(),
+        ["A", "ɸ", "word"]
+    );
+    assert_eq!(groups[1].probs, [0.8, 0.8]);
+    config.decoder_start_token_id = 6;
+    assert!(cohere_specials(&tokenizer, &config).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5b_boundary_equations_and_ordered_refinement() {
+    let enc = vec![vec![10.0; BOUNDARY_HIDDEN], vec![20.0; BOUNDARY_HIDDEN]];
+    let phases: Vec<_> = (0..8).map(|i| vec![i as f32; BOUNDARY_HIDDEN]).collect();
+    let up = upsample_boundary(&enc, &phases, 9).unwrap();
+    assert_eq!(up[7 * BOUNDARY_HIDDEN], 17.0);
+    assert_eq!(up[8 * BOUNDARY_HIDDEN], 20.0);
+    let device = Device::Cpu;
+    let tensor =
+        |values: &[f32], shape: Vec<usize>| Tensor::from_slice(values, shape, &device).unwrap();
+    let norm = GroupNorm::new(
+        tensor(&[1., 1.], vec![2]),
+        tensor(&[0., 0.], vec![2]),
+        2,
+        1,
+        1e-5,
+    )
+    .unwrap();
+    // Different channel means, and a nonidentity convolution. Mean=3,
+    // variance=5 over the four input samples.
+    let block = BoundaryBlock {
+        norm,
+        conv: Conv1d::new(
+            tensor(&[2., 0., 0., -1.], vec![2, 2, 1]),
+            None,
+            Conv1dConfig::default(),
+        ),
+        pw: Conv1d::new(
+            tensor(&[1., 0., 0., 1.], vec![2, 2, 1]),
+            None,
+            Conv1dConfig::default(),
+        ),
+    };
+    let h = tensor(&[0., 2., 4., 6.], vec![1, 2, 2]);
+    let output = block
+        .forward(&h)
+        .unwrap()
+        .flatten_all()
+        .unwrap()
+        .to_vec1::<f32>()
+        .unwrap();
+    // Hand-evaluated GELU on [-6,-2,-1,-3]/sqrt(5+eps), plus the residual.
+    let expected = [-0.0098, 1.834, 3.8536, 5.8793];
+    for (actual, expected) in output.iter().zip(expected) {
+        assert!((actual - expected).abs() < 0.003, "{output:?}");
+    }
+    let mut spans = [
+        CohereWordSpan {
+            start_ms: 160,
+            end_ms: 240,
+            confidence: 0.8,
+        },
+        CohereWordSpan {
+            start_ms: 320,
+            end_ms: 480,
+            confidence: 0.9,
+        },
+    ];
+    let mut scores = [vec![-30.0; 61], vec![-30.0; 61]];
+    for i in [12, 34] {
+        scores[0][i] = 0.0;
+    }
+    for i in [23, 45] {
+        scores[1][i] = 0.0;
+    }
+    let cancel = AtomicBool::new(false);
+    refine_with_boundary(&mut spans, &scores, 600, &cancel).unwrap();
+    assert_eq!((spans[0].start_ms, spans[0].end_ms), (120, 230));
+    assert_eq!((spans[1].start_ms, spans[1].end_ms), (340, 450));
+    let original = spans;
+    assert!(refine_with_boundary(&mut spans, &scores, 100, &cancel).is_none());
+    assert_eq!(spans, original);
+    cancel.store(true, Ordering::Relaxed);
+    assert!(refine_with_boundary(&mut spans, &scores, 600, &cancel).is_none());
+    assert_eq!(spans, original);
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5b_incremental_grouped_attention_logits() {
+    let device = Device::Cpu;
+    let linear = |values: &[f32], out: usize, input: usize| {
+        Linear::new(
+            Tensor::from_slice(values, (out, input), &device).unwrap(),
+            None,
+        )
+    };
+    let norm = |dim| Tensor::ones(dim, DType::F32, &device).unwrap();
+    let identity = [
+        1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+    ];
+    let attention = |kv_heads| {
+        let kv_dim = kv_heads * 2;
+        DecoderAttention {
+            q_proj: linear(&identity, 4, 4),
+            k_proj: linear(&identity[..kv_dim * 4], kv_dim, 4),
+            v_proj: linear(&identity[..kv_dim * 4], kv_dim, 4),
+            o_proj: linear(&identity, 4, 4),
+            q_norm: norm(2),
+            k_norm: norm(2),
+            q_heads: 2,
+            kv_heads,
+            head_dim: 2,
+        }
+    };
+    let embeddings = [
+        [1., 0., 0., 1.],
+        [0., 1., 1., 0.],
+        [1., 0., 0., 0.],
+        [0., 1., 0., 0.],
+        [0., 0., 1., 0.],
+        [0., 0., 0., 1.],
+    ];
+    let embed = Tensor::from_vec(embeddings.concat(), (6, 4), &device).unwrap();
+    let mut config = crate::nano_config();
+    config.decoder_hidden_size = 4;
+    config.decoder_attention_heads = 2;
+    config.decoder_key_value_heads = 1;
+    config.decoder_layers = 1;
+    config.vocab_size = 6;
+    let decoder = CohereDecoder {
+        config,
+        embed_t: embed.transpose(0, 1).unwrap(),
+        embed,
+        final_norm: norm(4),
+        device: device.clone(),
+        layers: vec![DecoderLayerNet {
+            self_norm: norm(4),
+            self_attn: attention(1),
+            cross_norm: norm(4),
+            cross_attn: attention(2),
+            ffn_norm: norm(4),
+            ffn: DecoderFfn {
+                gate: linear(&[0.; 16], 4, 4),
+                up: linear(&[0.; 16], 4, 4),
+                down: linear(&[0.; 16], 4, 4),
+            },
+        }],
+    };
+    let encoder = [[1., 2., 3., 4.], [2., -1., 0.5, 1.]];
+    let encoder_tensor = Tensor::from_vec(encoder.concat(), (1, 2, 4), &device).unwrap();
+    let mut state = decoder
+        .new_state(&encoder_tensor, &AtomicBool::new(false), 2)
+        .unwrap();
+
+    // Scalar reference to causal attention with two Q heads sharing one
+    // self KV head. Cross K/V remain separate for both heads.
+    let rms = |x: &[f32]| -> Vec<f32> {
+        let d = (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32
+            + decoder.config.rms_norm_eps as f32)
+            .sqrt();
+        x.iter().map(|v| v / d).collect()
+    };
+    let rotate = |x: &[f32], pos: usize| -> [f32; 2] {
+        let (s, c) = (pos as f32).sin_cos();
+        [x[0] * c - x[1] * s, x[0] * s + x[1] * c]
+    };
+    let context = |q: &[f32], keys: &[[f32; 2]], values: &[[f32; 2]]| -> [f32; 2] {
+        let mass: Vec<_> = keys
+            .iter()
+            .map(|k| ((q[0] * k[0] + q[1] * k[1]) / 2.0f32.sqrt()).exp())
+            .collect();
+        let total = mass.iter().sum::<f32>();
+        let mut output = [0.; 2];
+        for (m, v) in mass.iter().zip(values) {
+            output[0] += m * v[0] / total;
+            output[1] += m * v[1] / total;
+        }
+        output
+    };
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    for pos in 0..2 {
+        let mut h = embeddings[pos];
+        let n = rms(&h);
+        keys.push(rotate(&rms(&n[..2]), pos));
+        values.push([n[0], n[1]]);
+        for head in 0..2 {
+            let offset = head * 2;
+            let q = rotate(&rms(&n[offset..offset + 2]), pos);
+            let c = context(&q, &keys, &values);
+            h[offset] += c[0];
+            h[offset + 1] += c[1];
+        }
+        let n = rms(&h);
+        for head in 0..2 {
+            let offset = head * 2;
+            let cross_keys: Vec<_> = encoder
+                .iter()
+                .map(|row| {
+                    let k = rms(&row[offset..offset + 2]);
+                    [k[0], k[1]]
+                })
+                .collect();
+            let cross_values: Vec<_> = encoder
+                .iter()
+                .map(|row| [row[offset], row[offset + 1]])
+                .collect();
+            let c = context(&rms(&n[offset..offset + 2]), &cross_keys, &cross_values);
+            h[offset] += c[0];
+            h[offset + 1] += c[1];
+        }
+        let n = rms(&h);
+        let expected: Vec<f32> = embeddings
+            .iter()
+            .map(|e| e.iter().zip(&n).map(|(a, b)| a * b).sum())
+            .collect();
+        let logits = decoder.step(&mut state, pos as u32).unwrap();
+        for (actual, expected) in logits.iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() < 1e-5,
+                "position {pos}: {logits:?}, expected {expected}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
+    let device = Device::Cpu;
+    let dim = 12;
+    let zero = |out, input| {
+        Linear::new(
+            Tensor::zeros((out, input), DType::F32, &device).unwrap(),
+            None,
+        )
+    };
+    let norm = |dim| Tensor::ones(dim, DType::F32, &device).unwrap();
+    let embed = Tensor::eye(dim, DType::F32, &device).unwrap();
+    let attention = || DecoderAttention {
+        q_proj: zero(dim, dim),
+        k_proj: zero(dim, dim),
+        v_proj: zero(dim, dim),
+        o_proj: zero(dim, dim),
+        q_norm: norm(6),
+        k_norm: norm(6),
+        q_heads: 2,
+        kv_heads: 2,
+        head_dim: 6,
+    };
+    // A nine-token cycle has no consecutive repeats of spans 1..=8.
+    let mut next = vec![0.0f32; dim * dim];
+    for id in 0..9 {
+        next[((id + 1) % 9) * dim + id] = 4.0;
+    }
+    let mut config = crate::nano_config();
+    config.decoder_hidden_size = dim;
+    config.decoder_attention_heads = 2;
+    config.decoder_key_value_heads = 2;
+    config.decoder_layers = 1;
+    config.vocab_size = dim;
+    let mut decoder = CohereDecoder {
+        config,
+        embed_t: embed.clone(),
+        embed: embed.clone(),
+        final_norm: norm(dim),
+        device: device.clone(),
+        layers: vec![DecoderLayerNet {
+            self_norm: norm(dim),
+            self_attn: attention(),
+            cross_norm: norm(dim),
+            cross_attn: attention(),
+            ffn_norm: norm(dim),
+            ffn: DecoderFfn {
+                gate: Linear::new(embed.clone(), None),
+                up: Linear::new(embed, None),
+                down: Linear::new(Tensor::from_vec(next, (dim, dim), &device).unwrap(), None),
+            },
+        }],
+    };
+    let encoder_out = Tensor::zeros((1, 1, dim), DType::F32, &device).unwrap();
+    let params = CohereDecodeParams {
+        encoder_out: &encoder_out,
+        prompt: &[0],
+        eos_token_id: 11,
+        no_speech_token_id: None,
+        suppress: &[],
+        cancel: &AtomicBool::new(false),
+        resolve_text: &|id| id.to_string(),
+    };
+    decoder.config.max_position_embeddings = 16;
+    let short = decode_chunk(&decoder, &params).unwrap();
+    assert_eq!(short.len(), 15);
+    decoder.config.max_position_embeddings = 4096;
+    let full = decode_chunk(&decoder, &params).unwrap();
+    assert_eq!(full.len(), MAX_DECODE_TOKENS);
+    assert!(
+        full.iter()
+            .enumerate()
+            .all(|(i, t)| t.id as usize == (i + 1) % 9)
     );
 }
