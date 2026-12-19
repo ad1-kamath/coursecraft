@@ -326,6 +326,8 @@ mod m100_s15a_tests;
 #[cfg(test)]
 mod m101_56_inline_selection_tests;
 #[cfg(test)]
+mod m101_57_question_form_layout_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;

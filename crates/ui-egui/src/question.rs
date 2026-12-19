@@ -1584,7 +1584,7 @@ pub(crate) fn show_fill_in(
             let text_w = if stack {
                 f32::INFINITY
             } else {
-                (ui.available_width() - 48.0).clamp(100.0, 360.0)
+                (ui.available_width() - 48.0).max(100.0)
             };
             let text_committed = {
                 let Some(slot) = editor.ui.question.accepted.get_mut(idx) else {
@@ -1888,7 +1888,7 @@ pub(crate) fn show_word_bank(
             let text_w = if stack {
                 f32::INFINITY
             } else {
-                (ui.available_width() - 48.0).clamp(100.0, 360.0)
+                (ui.available_width() - 48.0).max(100.0)
             };
             let text_committed = {
                 let Some(slot) = editor.ui.question.word_bank_distractors.get_mut(idx) else {
@@ -2044,7 +2044,7 @@ pub(crate) fn show_sequence(
             let text_w = if stack {
                 f32::INFINITY
             } else {
-                (ui.available_width() - 130.0).clamp(100.0, 320.0)
+                (ui.available_width() - 130.0).max(100.0)
             };
             let text_committed = {
                 let Some(choice) = editor.ui.question.choices.get_mut(idx) else {
@@ -2229,7 +2229,7 @@ pub(crate) fn show_pairs(
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{}.", idx + 1)).strong());
-            let text_w = ((ui.available_width() - 150.0) * 0.5).clamp(60.0, 360.0);
+            let text_w = ((ui.available_width() - 150.0) * 0.5).max(80.0);
             let left_res = {
                 let Some(pair) = editor.ui.question.pairs.get_mut(idx) else {
                     return;

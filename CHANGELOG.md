@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 - Keep inline text selections active when opening ribbon popups or using Format and Text panel controls, and apply font, weight, colour, highlight, case, spacing, and bullet/numbering edits only to the selected text or paragraphs in one undo step (#56). Thanks to nexariusol.
+- Widen Question Form View choice, feedback, alt-text, and answer fields to use available width across screen sizes, and keep `Add ▾` and other form buttons on one line including long translations (#57). Thanks to nexariusol.
 
 ## 0.16.0
 

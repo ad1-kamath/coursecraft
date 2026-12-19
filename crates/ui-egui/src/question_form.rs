@@ -379,6 +379,26 @@ fn letter(index: usize) -> String {
     }
 }
 
+/// Keep button and menu labels on one line even inside narrow grid columns.
+fn no_wrap_scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let prev = ui.style().wrap_mode;
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    let out = add(ui);
+    ui.style_mut().wrap_mode = prev;
+    out
+}
+
+/// Approximate rendered width of a button with `text`, including padding.
+fn button_width(ui: &Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    text_w + ui.spacing().button_padding.x * 2.0 + 4.0
+}
+
 /// The form view in place of the canvas.
 pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
     let Some(slide) = question::sync_question_slide(editor) else {
@@ -459,7 +479,7 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
                 ui.add_space(12.0);
                 ui.label(RichText::new(crate::tl!("Feedback and branching")).strong());
                 feedback_grid(editor, ui, &slide, &saved, &mut committed, &mut later);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     question::add_feedback_button(editor, ui, &slide, &mut structural);
                     question::add_try_again_button(editor, ui, &slide, &mut structural);
                 });
@@ -602,16 +622,46 @@ fn choices_grid(
     let mut swap: Option<(usize, usize)> = None;
     let mut remove: Option<usize> = None;
 
+    let avail_w = ui.available_width();
+    let gap = 10.0_f32;
+    let col_count = 3
+        + usize::from(marks)
+        + usize::from(by_choice)
+        + usize::from(with_points)
+        + usize::from(list_edit);
+    let layer_combo_w = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let letter_w = 22.0_f32;
+    let correct_w = if marks {
+        button_width(ui, crate::tl!("Correct")).max(48.0)
+    } else {
+        0.0
+    };
+    let any_picture = saved.choices.iter().any(|c| c.picture.is_some());
+    let any_by_object = saved.choices.iter().any(|c| c.object.is_some());
+    let add_pic_w = button_width(ui, crate::tl!("Add picture…"));
+    let picture_w = if any_picture {
+        152.0_f32.max(add_pic_w)
+    } else if any_by_object {
+        126.0_f32.max(add_pic_w)
+    } else {
+        add_pic_w.max(96.0)
+    };
+    let layer_w = if by_choice { layer_combo_w } else { 0.0 };
+    let points_w = if with_points { 74.0_f32 } else { 0.0 };
+    let actions_w = if list_edit { 84.0_f32 } else { 0.0 };
+    let gaps_w = gap * col_count.saturating_sub(1) as f32;
+    let other_w = letter_w + correct_w + picture_w + layer_w + points_w + actions_w + gaps_w + 16.0;
+    let choice_text_w = (avail_w - other_w).max(180.0);
+
     egui::Grid::new("question_form_choices")
-        .num_columns(7)
-        .spacing([10.0, 6.0])
+        .num_columns(col_count)
+        .min_col_width(0.0)
+        .spacing([gap, 6.0])
         .striped(true)
         .show(ui, |ui| {
             ui.label("");
             if marks {
                 ui.label(RichText::new(crate::tl!("Correct")).strong());
-            } else {
-                ui.label("");
             }
             ui.label(RichText::new(crate::tl!("Choice text")).strong());
             ui.label(RichText::new(crate::tl!("Picture")).strong());
@@ -681,8 +731,6 @@ fn choices_grid(
                         .question_form
                         .choice_correct_rects
                         .push(response.rect);
-                } else {
-                    ui.label("");
                 }
                 let mut text_rect = None;
                 if let Some(c) = editor.ui.question.choices.get_mut(idx) {
@@ -691,12 +739,17 @@ fn choices_grid(
                         Some(&editor.session.course.theme),
                         14.0,
                     );
-                    let r = ui.add(
-                        TextEdit::singleline(&mut c.text)
-                            .font(body_font)
-                            .desired_width(360.0)
-                            .id_salt(("question_form_choice_text", &cid)),
-                    );
+                    let r = ui
+                        .vertical(|ui| {
+                            ui.set_width(choice_text_w);
+                            ui.add(
+                                TextEdit::singleline(&mut c.text)
+                                    .font(body_font)
+                                    .desired_width(choice_text_w)
+                                    .id_salt(("question_form_choice_text", &cid)),
+                            )
+                        })
+                        .inner;
                     text_rect = Some(r.rect);
                     let current = c.text.clone();
                     if question::singleline_done(ui, &r)
@@ -710,26 +763,30 @@ fn choices_grid(
                 }
                 picture_cell(editor, ui, slide, saved, idx, &cid, structural);
                 if by_choice && let Some(c) = editor.ui.question.choices.get_mut(idx) {
-                    crate::widgets::styled_combo(ui, ("question_form_choice_layer", &cid), 120.0)
-                        .truncate()
-                        .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
-                        .show_ui(ui, |ui| {
-                            if ui
-                                .selectable_label(c.feedback_layer.is_none(), crate::tl!("(None)"))
-                                .clicked()
-                                && c.feedback_layer.is_some()
-                            {
-                                c.feedback_layer = None;
+                    crate::widgets::styled_combo(
+                        ui,
+                        ("question_form_choice_layer", &cid),
+                        layer_combo_w,
+                    )
+                    .truncate()
+                    .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(c.feedback_layer.is_none(), crate::tl!("(None)"))
+                            .clicked()
+                            && c.feedback_layer.is_some()
+                        {
+                            c.feedback_layer = None;
+                            *committed = true;
+                        }
+                        for l in &slide.layers {
+                            let on = c.feedback_layer.as_deref() == Some(&l.id);
+                            if ui.selectable_label(on, &l.name).clicked() && !on {
+                                c.feedback_layer = Some(l.id.clone());
                                 *committed = true;
                             }
-                            for l in &slide.layers {
-                                let on = c.feedback_layer.as_deref() == Some(&l.id);
-                                if ui.selectable_label(on, &l.name).clicked() && !on {
-                                    c.feedback_layer = Some(l.id.clone());
-                                    *committed = true;
-                                }
-                            }
-                        });
+                        }
+                    });
                 }
                 let mut points_rect = None;
                 if with_points && let Some(c) = editor.ui.question.choices.get_mut(idx) {
@@ -925,9 +982,31 @@ fn feedback_grid(
         );
         return;
     }
+    let avail_w = ui.available_width();
+    let gap = 10.0_f32;
+    let combo_w = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let add_btn_w = button_width(ui, &format!("{} ▾", crate::tl!("Add")));
+    let any_media = rows.iter().any(|row| {
+        row.layer
+            .as_deref()
+            .is_some_and(|id| !question_media::listed_media(slide, Some(id)).is_empty())
+    });
+    let for_w = button_width(ui, crate::tl!("Feedback for"))
+        .max(button_width(ui, crate::tl!("Try again")))
+        .max(64.0);
+    let media_w = if any_media {
+        152.0_f32.max(add_btn_w)
+    } else {
+        add_btn_w.max(48.0)
+    };
+    let points_w = 56.0_f32;
+    let other_w = for_w + combo_w + media_w + combo_w + points_w + gap * 5.0 + 16.0;
+    let feedback_text_w = (avail_w - other_w).max(160.0);
+
     egui::Grid::new("question_form_feedback")
         .num_columns(6)
-        .spacing([10.0, 6.0])
+        .min_col_width(0.0)
+        .spacing([gap, 6.0])
         .striped(true)
         .show(ui, |ui| {
             for head in [
@@ -943,10 +1022,10 @@ fn feedback_grid(
             ui.end_row();
             for (n, row) in rows.iter().enumerate() {
                 ui.label(&row.label);
-                layer_cell(editor, ui, slide, row, n, committed);
-                text_cell(editor, ui, row, n, later);
+                layer_cell(editor, ui, slide, row, n, combo_w, committed);
+                text_cell(editor, ui, row, n, feedback_text_w, later);
                 feedback_media_cell(editor, ui, slide, row, n, later);
-                goto_cell(editor, ui, slide, row, n, later);
+                goto_cell(editor, ui, slide, row, n, combo_w, later);
                 match &row.points {
                     PointsCell::Question => {
                         let r = ui.add(
@@ -977,6 +1056,7 @@ fn layer_cell(
     slide: &Slide,
     row: &FeedbackRow,
     n: usize,
+    combo_w: f32,
     committed: &mut bool,
 ) {
     let Some(slot) = row.slot else {
@@ -990,7 +1070,7 @@ fn layer_cell(
         1 => &mut q.incorrect_layer,
         _ => &mut q.try_again_layer,
     };
-    crate::widgets::styled_combo(ui, ("question_form_layer", n), 120.0)
+    crate::widgets::styled_combo(ui, ("question_form_layer", n), combo_w)
         .truncate()
         .selected_text(question::layer_label(slide, current.as_deref()))
         .show_ui(ui, |ui| {
@@ -1017,6 +1097,7 @@ fn text_cell(
     ui: &mut Ui,
     row: &FeedbackRow,
     n: usize,
+    width: f32,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let slide_id = editor.ui.question.last_synced_slide.clone();
@@ -1029,9 +1110,8 @@ fn text_cell(
             .on_hover_text(crate::tl!("This layer has no text box"));
         return;
     };
-    // A Grid initially sizes this column to its short header. Reserve room
-    // for a message so the default bodies don't push other choices off screen.
-    let width = (ui.clip_rect().width() * 0.28).clamp(160.0, 320.0);
+    // A Grid initially sizes this column to its short header. Reserve the
+    // computed width so feedback text uses the available room.
     let r = ui
         .vertical(|ui| {
             ui.set_width(width);
@@ -1073,6 +1153,7 @@ fn goto_cell(
     slide: &Slide,
     row: &FeedbackRow,
     n: usize,
+    combo_w: f32,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let Some(layer) = row
@@ -1089,7 +1170,7 @@ fn goto_cell(
         |(_, _, target)| target_label(editor, target),
     );
     let mut choice: Option<Option<SlideTarget>> = None;
-    crate::widgets::styled_combo(ui, ("question_form_goto", n), 140.0)
+    crate::widgets::styled_combo(ui, ("question_form_goto", n), combo_w)
         .truncate()
         .selected_text(shown)
         .show_ui(ui, |ui| {
@@ -1174,6 +1255,7 @@ fn settings(
         ui.label(crate::tl!("Feedback"));
         let now = saved.feedback_mode();
         crate::widgets::styled_combo(ui, "question_form_feedback_mode", 120.0)
+            .truncate()
             .selected_text(crate::tl!(feedback_mode_label(now)))
             .show_ui(ui, |ui| {
                 let mut modes = vec![FeedbackMode::ByQuestion];
@@ -1219,6 +1301,7 @@ fn score_combo(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     ui.label(crate::tl!("Score"));
     let current = editor.ui.question.scoring;
     crate::widgets::styled_combo(ui, "question_form_score", 120.0)
+        .truncate()
         .selected_text(crate::tl!(score_mode_label(current)))
         .show_ui(ui, |ui| {
             for &scoring in options {
@@ -1261,55 +1344,57 @@ fn insert_menus(
 ) {
     let slide_id = slide.id.clone();
     let mut pick: Option<PickKind> = None;
-    if feedback {
-        let r = ui
-            .menu_button(format!("{} ▾", crate::tl!("Add")), |ui| {
-                if ui.button(crate::tl!("Picture…")).clicked() {
-                    pick = Some(PickKind::Picture);
-                    ui.close();
-                }
-                if ui.button(crate::tl!("Audio clip…")).clicked() {
-                    pick = Some(PickKind::Audio);
-                    ui.close();
-                }
-            })
-            .response
-            .on_hover_text(crate::tl!(
-                "Add a picture or an audio clip to this feedback layer"
-            ));
-        editor
-            .ui
-            .question_form
-            .feedback_media_menu_rects
-            .push(r.rect);
-    } else {
-        let media = ui
-            .menu_button(format!("{} ▾", crate::tl!("Media")), |ui| {
-                if ui.button(crate::tl!("Picture…")).clicked() {
-                    pick = Some(PickKind::Picture);
-                    ui.close();
-                }
-                if ui.button(crate::tl!("Video…")).clicked() {
-                    pick = Some(PickKind::Video);
-                    ui.close();
-                }
-            })
-            .response
-            .on_hover_text(crate::tl!("Add a picture or a video to the question slide"));
-        editor.ui.question_form.media_menu_rect = Some(media.rect);
-        let audio = ui
-            .menu_button(format!("{} ▾", crate::tl!("Audio")), |ui| {
-                if ui.button(crate::tl!("Audio clip…")).clicked() {
-                    pick = Some(PickKind::Audio);
-                    ui.close();
-                }
-            })
-            .response
-            .on_hover_text(crate::tl!(
-                "Add an audio clip that plays when the question slide shows"
-            ));
-        editor.ui.question_form.audio_menu_rect = Some(audio.rect);
-    }
+    no_wrap_scope(ui, |ui| {
+        if feedback {
+            let r = ui
+                .menu_button(format!("{} ▾", crate::tl!("Add")), |ui| {
+                    if ui.button(crate::tl!("Picture…")).clicked() {
+                        pick = Some(PickKind::Picture);
+                        ui.close();
+                    }
+                    if ui.button(crate::tl!("Audio clip…")).clicked() {
+                        pick = Some(PickKind::Audio);
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text(crate::tl!(
+                    "Add a picture or an audio clip to this feedback layer"
+                ));
+            editor
+                .ui
+                .question_form
+                .feedback_media_menu_rects
+                .push(r.rect);
+        } else {
+            let media = ui
+                .menu_button(format!("{} ▾", crate::tl!("Media")), |ui| {
+                    if ui.button(crate::tl!("Picture…")).clicked() {
+                        pick = Some(PickKind::Picture);
+                        ui.close();
+                    }
+                    if ui.button(crate::tl!("Video…")).clicked() {
+                        pick = Some(PickKind::Video);
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text(crate::tl!("Add a picture or a video to the question slide"));
+            editor.ui.question_form.media_menu_rect = Some(media.rect);
+            let audio = ui
+                .menu_button(format!("{} ▾", crate::tl!("Audio")), |ui| {
+                    if ui.button(crate::tl!("Audio clip…")).clicked() {
+                        pick = Some(PickKind::Audio);
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text(crate::tl!(
+                    "Add an audio clip that plays when the question slide shows"
+                ));
+            editor.ui.question_form.audio_menu_rect = Some(audio.rect);
+        }
+    });
     if let Some(kind) = pick {
         question_media::pick_media(editor, &slide_id, layer, kind);
     }
@@ -1328,68 +1413,121 @@ fn media_list(
     let p = coursecraft_render::palette(ui.ctx());
     let feedback = layer.is_some();
     for item in question_media::listed_media(slide, layer) {
-        ui.horizontal(|ui| {
-            let kind = match item.kind {
-                ListedKind::Picture => crate::tl!("Picture"),
-                ListedKind::Video => crate::tl!("Video"),
-                ListedKind::Audio => crate::tl!("Audio"),
-            };
-            ui.label(kind);
-            ui.label(RichText::new(file_name(&item.src)).color(p.text_secondary))
-                .on_hover_text(&item.src);
-            if item.alt.is_some() {
-                let buf = editor
-                    .ui
-                    .question_form
-                    .media_alt_bufs
-                    .entry(item.id.clone())
-                    .or_default();
-                let r = ui.add(
-                    TextEdit::singleline(buf)
-                        .hint_text(crate::tl!("Alt text"))
-                        .desired_width(if feedback { 110.0 } else { 220.0 })
-                        .id_salt(match row_index {
-                            Some(n) => ("question_form_media_alt", n, item.id.clone()),
-                            None => ("question_form_media_alt", usize::MAX, item.id.clone()),
-                        }),
-                );
-                let text = buf.clone();
-                if !feedback {
-                    editor.ui.question_form.media_alt_rects.push(r.rect);
+        let kind = match item.kind {
+            ListedKind::Picture => crate::tl!("Picture"),
+            ListedKind::Video => crate::tl!("Video"),
+            ListedKind::Audio => crate::tl!("Audio"),
+        };
+        if feedback {
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label(kind);
+                    ui.label(RichText::new(file_name(&item.src)).color(p.text_secondary))
+                        .on_hover_text(&item.src);
+                    let remove = crate::widgets::icon_button_danger_reason(
+                        ui,
+                        Icon::Trash,
+                        true,
+                        crate::tl!("Remove"),
+                        "",
+                    );
+                    editor
+                        .ui
+                        .question_form
+                        .feedback_media_remove_rects
+                        .push(remove.rect);
+                    if remove.clicked() {
+                        later.push((
+                            "object.delete",
+                            json!({ "slide": slide.id, "object": item.id }),
+                        ));
+                    }
+                });
+                if item.alt.is_some() {
+                    let buf = editor
+                        .ui
+                        .question_form
+                        .media_alt_bufs
+                        .entry(item.id.clone())
+                        .or_default();
+                    let r = ui
+                        .vertical(|ui| {
+                            ui.set_width(140.0);
+                            ui.add(
+                                TextEdit::singleline(buf)
+                                    .hint_text(crate::tl!("Alt text"))
+                                    .desired_width(140.0)
+                                    .id_salt(match row_index {
+                                        Some(n) => ("question_form_media_alt", n, item.id.clone()),
+                                        None => {
+                                            ("question_form_media_alt", usize::MAX, item.id.clone())
+                                        }
+                                    }),
+                            )
+                        })
+                        .inner;
+                    let text = buf.clone();
+                    if question::singleline_done(ui, &r)
+                        && item.alt.as_deref() != Some(text.as_str())
+                        && let Some(kind) = kind_with_alt(slide, &item.id, &text)
+                    {
+                        later.push((
+                            "object.update",
+                            json!({ "slide": slide.id, "object": item.id, "kind": kind }),
+                        ));
+                    }
                 }
-                if question::singleline_done(ui, &r)
-                    && item.alt.as_deref() != Some(text.as_str())
-                    && let Some(kind) = kind_with_alt(slide, &item.id, &text)
-                {
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.label(kind);
+                ui.label(RichText::new(file_name(&item.src)).color(p.text_secondary))
+                    .on_hover_text(&item.src);
+                if item.alt.is_some() {
+                    let alt_w = (ui.available_width() - 40.0).max(180.0);
+                    let buf = editor
+                        .ui
+                        .question_form
+                        .media_alt_bufs
+                        .entry(item.id.clone())
+                        .or_default();
+                    let r = ui.add(
+                        TextEdit::singleline(buf)
+                            .hint_text(crate::tl!("Alt text"))
+                            .desired_width(alt_w)
+                            .id_salt(match row_index {
+                                Some(n) => ("question_form_media_alt", n, item.id.clone()),
+                                None => ("question_form_media_alt", usize::MAX, item.id.clone()),
+                            }),
+                    );
+                    let text = buf.clone();
+                    editor.ui.question_form.media_alt_rects.push(r.rect);
+                    if question::singleline_done(ui, &r)
+                        && item.alt.as_deref() != Some(text.as_str())
+                        && let Some(kind) = kind_with_alt(slide, &item.id, &text)
+                    {
+                        later.push((
+                            "object.update",
+                            json!({ "slide": slide.id, "object": item.id, "kind": kind }),
+                        ));
+                    }
+                }
+                let remove = crate::widgets::icon_button_danger_reason(
+                    ui,
+                    Icon::Trash,
+                    true,
+                    crate::tl!("Remove"),
+                    "",
+                );
+                editor.ui.question_form.media_remove_rects.push(remove.rect);
+                if remove.clicked() {
                     later.push((
-                        "object.update",
-                        json!({ "slide": slide.id, "object": item.id, "kind": kind }),
+                        "object.delete",
+                        json!({ "slide": slide.id, "object": item.id }),
                     ));
                 }
-            }
-            let remove = crate::widgets::icon_button_danger_reason(
-                ui,
-                Icon::Trash,
-                true,
-                crate::tl!("Remove"),
-                "",
-            );
-            if feedback {
-                editor
-                    .ui
-                    .question_form
-                    .feedback_media_remove_rects
-                    .push(remove.rect);
-            } else {
-                editor.ui.question_form.media_remove_rects.push(remove.rect);
-            }
-            if remove.clicked() {
-                later.push((
-                    "object.delete",
-                    json!({ "slide": slide.id, "object": item.id }),
-                ));
-            }
-        });
+            });
+        }
     }
 }
 
@@ -1424,9 +1562,11 @@ fn feedback_media_cell(
         ui.label("—");
         return;
     };
-    ui.vertical(|ui| {
-        media_list(editor, ui, slide, Some(layer), Some(n), later);
-        insert_menus(editor, ui, slide, Some(layer), true);
+    no_wrap_scope(ui, |ui| {
+        ui.vertical(|ui| {
+            media_list(editor, ui, slide, Some(layer), Some(n), later);
+            insert_menus(editor, ui, slide, Some(layer), true);
+        });
     });
 }
 
@@ -1452,8 +1592,8 @@ fn picture_cell(
             ObjectKind::Text { .. } => "Drawn by a text box",
             _ => "Drawn by an object",
         });
-    ui.horizontal(|ui| {
-        let Some(picture) = picture else {
+    let Some(picture) = picture else {
+        no_wrap_scope(ui, |ui| {
             if by_object {
                 ui.label(coursecraft_render::caption(crate::tl!(drawn_label)).color(p.text_secondary))
                 .on_hover_text(crate::tl!(
@@ -1463,52 +1603,69 @@ fn picture_cell(
                 let r = ui
                     .button(crate::tl!("Add picture…"))
                     .on_hover_text(crate::tl!("Show a picture with this answer"));
-                editor.ui.question_form.choice_picture_add_rects.push(r.rect);
+                editor
+                    .ui
+                    .question_form
+                    .choice_picture_add_rects
+                    .push(r.rect);
                 if r.clicked() {
                     question::flush_pending_edits(editor);
                     question_media::pick_choice_picture(editor, &slide.id, cid);
                 }
             }
-            return;
-        };
-        ui.label(RichText::new(file_name(&picture.src)).color(p.text_secondary))
-            .on_hover_text(&picture.src);
+        });
+        return;
+    };
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(file_name(&picture.src)).color(p.text_secondary))
+                .on_hover_text(&picture.src);
+            let remove = crate::widgets::icon_button_danger_reason(
+                ui,
+                Icon::Trash,
+                true,
+                crate::tl!("Remove picture"),
+                "",
+            );
+            editor
+                .ui
+                .question_form
+                .choice_picture_remove_rects
+                .push(remove.rect);
+            if remove.clicked() {
+                structural.push((
+                    "question.set_choice_picture",
+                    json!({ "slide": slide.id, "choice": cid, "src": null }),
+                ));
+            }
+        });
         let buf = editor
             .ui
             .question_form
             .choice_alt_bufs
             .entry(cid.to_owned())
             .or_default();
-        let r = ui.add(
-            TextEdit::singleline(buf)
-                .hint_text(crate::tl!("Alt text"))
-                .desired_width(120.0)
-                .id_salt(("question_form_choice_alt", cid)),
-        );
+        let r = ui
+            .vertical(|ui| {
+                ui.set_width(140.0);
+                ui.add(
+                    TextEdit::singleline(buf)
+                        .hint_text(crate::tl!("Alt text"))
+                        .desired_width(140.0)
+                        .id_salt(("question_form_choice_alt", cid)),
+                )
+            })
+            .inner;
         let alt = buf.clone();
-        editor.ui.question_form.choice_picture_alt_rects.push(r.rect);
+        editor
+            .ui
+            .question_form
+            .choice_picture_alt_rects
+            .push(r.rect);
         if question::singleline_done(ui, &r) && alt != picture.alt {
             structural.push((
                 "question.set_choice_picture",
                 json!({ "slide": slide.id, "choice": cid, "src": picture.src, "alt": alt }),
-            ));
-        }
-        let remove = crate::widgets::icon_button_danger_reason(
-            ui,
-            Icon::Trash,
-            true,
-            crate::tl!("Remove picture"),
-            "",
-        );
-        editor
-            .ui
-            .question_form
-            .choice_picture_remove_rects
-            .push(remove.rect);
-        if remove.clicked() {
-            structural.push((
-                "question.set_choice_picture",
-                json!({ "slide": slide.id, "choice": cid, "src": null }),
             ));
         }
         if by_object {
