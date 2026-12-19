@@ -1100,7 +1100,10 @@ fn paragraphs_match(a: &[Paragraph], b: &[Paragraph]) -> bool {
 /// Whether the inline edit's live runs/paragraphs differ from what is stored
 /// for its object, even though the plain text may be back to the original
 /// (pending-caret formatting typed over a deletion, BH-B2's shape).
-fn inline_live_differs_from_stored(editor: &Editor, edit: &crate::canvas::InlineEdit) -> bool {
+pub(crate) fn inline_live_differs_from_stored(
+    editor: &Editor,
+    edit: &crate::canvas::InlineEdit,
+) -> bool {
     if edit.is_button || edit.extra_id.is_some() {
         return false;
     }

@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+- Keep inline text selections active when opening ribbon popups or using Format and Text panel controls, and apply font, weight, colour, highlight, case, spacing, and bullet/numbering edits only to the selected text or paragraphs in one undo step (#56). Thanks to nexariusol.
+
 ## 0.16.0
 
 ### Features

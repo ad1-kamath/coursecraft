@@ -1721,23 +1721,150 @@ fn update_inline_edit_panel_yield(
     rect: Rect,
     panel_right: f32,
 ) -> bool {
-    let (clicked_in_panel, clicked_in_edit) = ui.input(|i| {
-        let pressed = i.pointer.primary_pressed();
-        let pos = i.pointer.interact_pos();
-        (
-            pressed
-                && pos.is_some_and(|p| {
-                    p.x >= panel_right || editor.ui.insert_text.window_contains(p)
-                }),
-            pressed && pos.is_some_and(|p| rect.contains(p)),
-        )
+    let press_pos = ui.input(|i| {
+        i.pointer
+            .primary_pressed()
+            .then(|| i.pointer.interact_pos())
+            .flatten()
     });
-    if clicked_in_panel {
-        editor.ui.inline_edit_yielded_to_panel = true;
-    } else if clicked_in_edit {
-        editor.ui.inline_edit_yielded_to_panel = false;
+    let in_popup = press_pos.is_some_and(|p| {
+        ui.ctx().layer_id_at(p).is_some_and(|layer| {
+            matches!(layer.order, egui::Order::Foreground | egui::Order::Tooltip)
+        })
+    });
+    if !in_popup {
+        if press_pos.is_some_and(|p| p.x >= panel_right || editor.ui.insert_text.window_contains(p))
+        {
+            editor.ui.inline_edit_yielded_to_panel = true;
+        } else if press_pos.is_some_and(|p| rect.contains(p)) {
+            editor.ui.inline_edit_yielded_to_panel = false;
+        }
     }
     editor.ui.inline_edit_yielded_to_panel
+}
+
+/// Looks up the active inline selection range for `(slide, object)` clamped
+/// to `char_count`, returning `Some((start, end))` only when non-empty.
+fn clamped_inline_selection(
+    editor: &Editor,
+    slide: &str,
+    object: &str,
+    char_count: usize,
+) -> Option<(usize, usize)> {
+    let (_, _, Some((start, end)), _) = editor
+        .ui
+        .inline_edit_selection
+        .as_ref()
+        .filter(|(s, o, _, _)| s == slide && o == object)?
+    else {
+        return None;
+    };
+    let start = (*start).min(char_count);
+    let end = (*end).min(char_count);
+    (start < end).then_some((start, end))
+}
+
+fn restore_inline_edit_selection(
+    editor: &Editor,
+    ctx: &egui::Context,
+    edit_id: Id,
+    edit: &InlineEdit,
+    buffer: &str,
+    output: &mut egui::text_edit::TextEditOutput,
+) {
+    if let Some((start, end)) =
+        clamped_inline_selection(editor, &edit.slide, &edit.object, buffer.chars().count())
+    {
+        output
+            .state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(start),
+                egui::text::CCursor::new(end),
+            )));
+        output.state.clone().store(ctx, edit_id);
+    }
+}
+
+fn record_inline_edit_selection(
+    editor: &mut Editor,
+    edit: &InlineEdit,
+    cursor_range: Option<egui::text::CCursorRange>,
+    allow_overwrite: bool,
+) {
+    if allow_overwrite && let Some(cr) = cursor_range {
+        let (sel_range, cpos) = if !cr.is_empty() {
+            let sorted = cr.as_sorted_char_range();
+            (Some((sorted.start.0, sorted.end.0)), sorted.start.0)
+        } else {
+            (None, cr.primary.index.0)
+        };
+        editor.ui.inline_edit_selection =
+            Some((edit.slide.clone(), edit.object.clone(), sel_range, cpos));
+    }
+}
+
+fn maybe_paint_inactive_selection(
+    editor: &Editor,
+    ui: &Ui,
+    painter: &egui::Painter,
+    edit: &InlineEdit,
+    buffer: &str,
+    output: &egui::text_edit::TextEditOutput,
+    had_focus_before: bool,
+) {
+    if !had_focus_before
+        && !output.response.has_focus()
+        && let Some((sel_start, sel_end)) =
+            clamped_inline_selection(editor, &edit.slide, &edit.object, buffer.chars().count())
+    {
+        paint_inactive_selection(
+            painter,
+            &output.galley,
+            output.galley_pos,
+            sel_start,
+            sel_end,
+            ui.visuals().selection.bg_fill.gamma_multiply(0.55),
+        );
+    }
+}
+
+/// Paints a soft selection tint over `[sel_start, sel_end)` when the inline editor
+/// does not hold keyboard focus (e.g. while a ribbon popup or inspector control is open).
+fn paint_inactive_selection(
+    painter: &egui::Painter,
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    sel_start: usize,
+    sel_end: usize,
+    fill: Color32,
+) {
+    let mut row_start = 0usize;
+    for placed in &galley.rows {
+        let char_count = placed.row.char_count_excluding_newline().0;
+        let row_end = row_start.saturating_add(char_count);
+        let s = sel_start.max(row_start);
+        let e = sel_end.min(row_end);
+        if s < e {
+            let x0 = placed.row.x_offset(egui::text::CharIndex(s - row_start));
+            let x1 = placed.row.x_offset(egui::text::CharIndex(e - row_start));
+            let rect = Rect::from_min_max(
+                pos2(
+                    galley_pos.x + placed.pos.x + x0,
+                    galley_pos.y + placed.pos.y,
+                ),
+                pos2(
+                    galley_pos.x + placed.pos.x + x1,
+                    galley_pos.y + placed.pos.y + placed.row.size.y,
+                ),
+            );
+            painter.rect_filled(rect, 0.0, fill);
+        }
+        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
+        if row_start >= sel_end {
+            break;
+        }
+    }
 }
 
 struct InlineEditTextProps {
@@ -2472,9 +2599,12 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         }
         galley
     };
+    let popup_open = egui::Popup::is_any_open(ui.ctx());
+    let window_open = editor.ui.insert_text.any_window_open();
     let button_enter = edit.is_button
         && !editor.ui.inline_edit_yielded_to_panel
-        && !editor.ui.insert_text.any_window_open()
+        && !window_open
+        && !popup_open
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let edit_builder = if edit.is_button && !style.wrap {
         egui::TextEdit::singleline(&mut buffer)
@@ -2503,7 +2633,17 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     if live_resize || valign != egui::Align::TOP {
         edit_builder = edit_builder.min_size(text_rect.size());
     }
+    let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
     let mut output = edit_builder.show(&mut child);
+    maybe_paint_inactive_selection(
+        editor,
+        ui,
+        child.painter(),
+        &edit,
+        &buffer,
+        &output,
+        had_focus_before,
+    );
     paint_inline_markers(
         &child,
         &output,
@@ -2584,12 +2724,11 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
 
     let cmd_enter = ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter));
     // Escape closes the Symbol or Reference window first, not the edit.
-    let escaped =
-        ui.input(|i| i.key_pressed(egui::Key::Escape)) && !editor.ui.insert_text.any_window_open();
+    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape)) && !window_open && !popup_open;
     let toggle_bold = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::B));
     let toggle_italic = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::I));
     let toggle_underline = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::U));
-    let panel_right = ui.max_rect().max.x;
+    let panel_right = ui.clip_rect().max.x;
     // Read the press first: `layer_id_at` takes the context lock `input` holds.
     let press = ui.input(|i| {
         (i.pointer.primary_pressed() && !menu_open_at_start)
@@ -2613,10 +2752,22 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     let pointer_active = ui.input(|i| {
         i.pointer.primary_down() || i.pointer.primary_pressed() || i.pointer.primary_released()
     });
-    if edit.just_entered
-        || (!output.response.has_focus() && !clicked_outside && !escaped && !yielded_to_panel)
-    {
+    let another_focused = ui
+        .ctx()
+        .memory(|m| m.focused().filter(|id| *id != edit_id))
+        .is_some_and(|id| egui::TextEdit::load_state(ui.ctx(), id).is_some());
+    let should_reclaim = !output.response.has_focus()
+        && !clicked_outside
+        && !escaped
+        && !yielded_to_panel
+        && !popup_open
+        && !another_focused
+        && !window_open;
+    if edit.just_entered || should_reclaim {
         output.response.request_focus();
+    }
+    if !had_focus_before && should_reclaim && !edit.just_entered {
+        restore_inline_edit_selection(editor, ui.ctx(), edit_id, &edit, &buffer, &mut output);
     }
     let cursor_range = output.state.cursor.char_range();
     let buffer_changed = buffer != edit.buffer;
@@ -2648,18 +2799,12 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             grow_text,
         );
     }
-    if output.response.has_focus()
-        && let Some(cr) = cursor_range
-    {
-        let (sel_range, cpos) = if !cr.is_empty() {
-            let sorted = cr.as_sorted_char_range();
-            (Some((sorted.start.0, sorted.end.0)), sorted.start.0)
-        } else {
-            (None, cr.primary.index.0)
-        };
-        editor.ui.inline_edit_selection =
-            Some((edit.slide.clone(), edit.object.clone(), sel_range, cpos));
-    }
+    record_inline_edit_selection(
+        editor,
+        &edit,
+        cursor_range,
+        edit.just_entered || had_focus_before || (output.response.has_focus() && !should_reclaim),
+    );
     if (toggle_bold || toggle_italic || toggle_underline) && !escaped {
         dispatch_inline_edit_format_shortcuts(
             editor,

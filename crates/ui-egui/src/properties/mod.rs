@@ -3865,6 +3865,40 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
 /// Format inspector has, through the same controls, and the ones only this
 /// panel has (space before and after a paragraph). A setting not built yet is
 /// drawn disabled with its reason.
+/// Builds a `("text.set", params)` step for an active, dirty inline edit on a
+/// base object or table cell (including matching live runs/paragraphs).
+fn dirty_inline_flush(editor: &Editor) -> Option<(String, String, String, Json)> {
+    let e = editor.ui.inline_edit.as_ref().filter(|e| {
+        e.state_name.is_none()
+            && e.extra_id.is_none()
+            && (e.buffer != e.original
+                || crate::text_format::inline_live_differs_from_stored(editor, e))
+    })?;
+    let mut params = serde_json::json!({
+        "slide": e.slide,
+        "object": e.object,
+        "text": e.buffer,
+    });
+    if let Some((row, column)) = e.cell {
+        params["row"] = serde_json::json!(row);
+        params["column"] = serde_json::json!(column);
+    }
+    if !e.is_button {
+        let live_plain: String = e.live_runs.iter().map(|r| r.text.as_str()).collect();
+        if !e.live_runs.is_empty() && live_plain == e.buffer {
+            params["runs"] = serde_json::to_value(&e.live_runs).unwrap_or(Json::Null);
+            params["paragraphs"] = serde_json::to_value(&e.live_paragraphs).unwrap_or(Json::Null);
+        }
+    }
+    Some((e.slide.clone(), e.object.clone(), e.buffer.clone(), params))
+}
+
+fn targets_inline_object(cmd: &str, params: &Json, slide: &str, object: &str) -> bool {
+    cmd != "text.set"
+        && params.get("slide").and_then(Json::as_str) == Some(slide)
+        && params.get("object").and_then(Json::as_str) == Some(object)
+}
+
 /// Run what the inspector or a settings panel asked for this frame.
 pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str, Json)>) {
     let spell_add = std::mem::take(&mut editor.ui.properties.spell_add);
@@ -3882,8 +3916,53 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
             .push(crate::EditorRequest::PickFonts);
     }
 
+    if std::mem::take(&mut editor.ui.properties.open_bullets) {
+        crate::bullets_dialog::open(editor);
+    }
+
     if let Some((slide, object)) = editor.ui.properties.alt_suggest_request.take() {
         crate::alt_text::suggest_for_object(editor, &slide, &object);
+    }
+
+    let mut synced_inline_text = None;
+    if let Some((slide, object, buffer, flush_params)) = dirty_inline_flush(editor) {
+        if actions_to_run
+            .iter()
+            .any(|(cmd, params)| targets_inline_object(cmd, params, &slide, &object))
+        {
+            actions_to_run.insert(0, ("text.set", flush_params.clone()));
+            synced_inline_text = Some(buffer);
+        }
+        for request in &mut editor.pending_requests {
+            match request {
+                crate::EditorRequest::AddWeightedSystemFont { steps, .. }
+                    if steps.iter().any(|(cmd, params)| {
+                        targets_inline_object(cmd, params, &slide, &object)
+                    }) && !steps.iter().any(|(cmd, _)| cmd == "text.set") =>
+                {
+                    steps.insert(0, ("text.set".to_owned(), flush_params.clone()));
+                }
+                crate::EditorRequest::AddSystemFont {
+                    family,
+                    apply: Some((cmd, params)),
+                } if targets_inline_object(cmd, params, &slide, &object) => {
+                    let weight = params
+                        .get("weight")
+                        .and_then(Json::as_f64)
+                        .and_then(coursecraft_course::normalize_weight)
+                        .unwrap_or(400);
+                    *request = crate::EditorRequest::AddWeightedSystemFont {
+                        family: std::mem::take(family),
+                        weight,
+                        steps: vec![
+                            ("text.set".to_owned(), flush_params.clone()),
+                            (std::mem::take(cmd), std::mem::take(params)),
+                        ],
+                    };
+                }
+                _ => {}
+            }
+        }
     }
 
     let panel_text_edit = actions_to_run.iter().find_map(|(cmd, params)| {
@@ -3927,6 +4006,11 @@ pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str,
     finish_marker_width_edit(editor, rev_before, width_edit);
 
     if ran
+        && let Some(buf) = synced_inline_text
+        && let Some(edit) = editor.ui.inline_edit.as_mut()
+    {
+        edit.original = buf;
+    } else if ran
         && let Some((sid, oid, new_text)) = panel_text_edit
         && let Some(edit) = editor.ui.inline_edit.as_mut()
         && edit.slide == sid
@@ -5729,13 +5813,37 @@ fn show_object_properties(
             {
                 eff_style.color = c.clone();
             }
-            let eff_runs = match state_ctx_ref {
-                Some(ctx) => crate::states::effective_state_runs(ctx.state, runs),
-                None => std::borrow::Cow::Borrowed(runs.as_slice()),
+            let inline_live = if state_ctx_ref.is_none() {
+                editor.ui.inline_edit.as_ref().filter(|e| {
+                    e.slide == slide.id
+                        && e.object == obj.id
+                        && e.state_name.is_none()
+                        && e.extra_id.is_none()
+                        && e.cell.is_none()
+                })
+            } else {
+                None
+            };
+            let eff_runs = match (state_ctx_ref, inline_live) {
+                (Some(ctx), _) => crate::states::effective_state_runs(ctx.state, runs),
+                (None, Some(e))
+                    if !e.live_runs.is_empty()
+                        && e.live_runs
+                            .iter()
+                            .map(|r| r.text.as_str())
+                            .collect::<String>()
+                            == e.buffer =>
+                {
+                    std::borrow::Cow::Borrowed(e.live_runs.as_slice())
+                }
+                _ => std::borrow::Cow::Borrowed(runs.as_slice()),
             };
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-            let eff_text = state_text.as_deref().unwrap_or(text.as_str());
+            let eff_text = inline_live
+                .map(|e| e.buffer.as_str())
+                .or(state_text.as_deref())
+                .unwrap_or(text.as_str());
             let eff_autofit = state_ctx_ref
                 .and_then(|ctx| ctx.state.autofit)
                 .unwrap_or(*autofit);
@@ -6217,13 +6325,37 @@ fn show_object_properties(
                 let eff_style = state_ctx_ref
                     .and_then(|ctx| ctx.state.text_style.as_ref())
                     .unwrap_or(base_style);
-                let eff_runs = match state_ctx_ref {
-                    Some(ctx) => crate::states::effective_state_runs(ctx.state, base_runs),
-                    None => std::borrow::Cow::Borrowed(base_runs),
+                let inline_live = if state_ctx_ref.is_none() {
+                    editor.ui.inline_edit.as_ref().filter(|e| {
+                        e.slide == slide.id
+                            && e.object == obj.id
+                            && e.state_name.is_none()
+                            && e.extra_id.is_none()
+                            && e.cell.is_none()
+                    })
+                } else {
+                    None
+                };
+                let eff_runs = match (state_ctx_ref, inline_live) {
+                    (Some(ctx), _) => crate::states::effective_state_runs(ctx.state, base_runs),
+                    (None, Some(e))
+                        if !e.live_runs.is_empty()
+                            && e.live_runs
+                                .iter()
+                                .map(|r| r.text.as_str())
+                                .collect::<String>()
+                                == e.buffer =>
+                    {
+                        std::borrow::Cow::Borrowed(e.live_runs.as_slice())
+                    }
+                    _ => std::borrow::Cow::Borrowed(base_runs),
                 };
                 let state_text =
                     state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-                let eff_text = state_text.as_deref().unwrap_or(base_text);
+                let eff_text = inline_live
+                    .map(|e| e.buffer.as_str())
+                    .or(state_text.as_deref())
+                    .unwrap_or(base_text);
                 let eff_autofit = state_ctx_ref
                     .and_then(|ctx| ctx.state.autofit)
                     .or(base_autofit);
@@ -7780,16 +7912,42 @@ fn show_object_properties(
             paragraphs,
             ..
         } => {
-            let eff_runs = match state_ctx_ref {
-                Some(ctx) => crate::states::effective_state_runs(ctx.state, runs),
-                None => std::borrow::Cow::Borrowed(runs.as_slice()),
+            let inline_live = if state_ctx_ref.is_none() {
+                editor.ui.inline_edit.as_ref().filter(|e| {
+                    e.slide == slide.id
+                        && e.object == obj.id
+                        && e.state_name.is_none()
+                        && e.extra_id.is_none()
+                        && e.cell.is_none()
+                })
+            } else {
+                None
             };
-            let eff_paras = state_ctx_ref
-                .and_then(|ctx| ctx.state.paragraphs.as_deref())
-                .unwrap_or(paragraphs);
+            let eff_runs = match (state_ctx_ref, inline_live) {
+                (Some(ctx), _) => crate::states::effective_state_runs(ctx.state, runs),
+                (None, Some(e))
+                    if !e.live_runs.is_empty()
+                        && e.live_runs
+                            .iter()
+                            .map(|r| r.text.as_str())
+                            .collect::<String>()
+                            == e.buffer =>
+                {
+                    std::borrow::Cow::Borrowed(e.live_runs.as_slice())
+                }
+                _ => std::borrow::Cow::Borrowed(runs.as_slice()),
+            };
+            let eff_paras = match (state_ctx_ref, inline_live) {
+                (Some(ctx), _) => ctx.state.paragraphs.as_deref().unwrap_or(paragraphs),
+                (None, Some(e)) => e.live_paragraphs.as_slice(),
+                _ => paragraphs,
+            };
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-            let eff_text = state_text.as_deref().unwrap_or(text.as_str());
+            let eff_text = inline_live
+                .map(|e| e.buffer.as_str())
+                .or(state_text.as_deref())
+                .unwrap_or(text.as_str());
             let mut preview = None;
             if let Some(action) = show_paragraph_controls(
                 ui,
@@ -7829,16 +7987,42 @@ fn show_object_properties(
             text: Some(text),
             ..
         } if coursecraft_course::shape_allows_text(*shape) => {
-            let eff_runs = match state_ctx_ref {
-                Some(ctx) => crate::states::effective_state_runs(ctx.state, &text.runs),
-                None => std::borrow::Cow::Borrowed(text.runs.as_slice()),
+            let inline_live = if state_ctx_ref.is_none() {
+                editor.ui.inline_edit.as_ref().filter(|e| {
+                    e.slide == slide.id
+                        && e.object == obj.id
+                        && e.state_name.is_none()
+                        && e.extra_id.is_none()
+                        && e.cell.is_none()
+                })
+            } else {
+                None
             };
-            let eff_paras = state_ctx_ref
-                .and_then(|ctx| ctx.state.paragraphs.as_deref())
-                .unwrap_or(&text.paragraphs);
+            let eff_runs = match (state_ctx_ref, inline_live) {
+                (Some(ctx), _) => crate::states::effective_state_runs(ctx.state, &text.runs),
+                (None, Some(e))
+                    if !e.live_runs.is_empty()
+                        && e.live_runs
+                            .iter()
+                            .map(|r| r.text.as_str())
+                            .collect::<String>()
+                            == e.buffer =>
+                {
+                    std::borrow::Cow::Borrowed(e.live_runs.as_slice())
+                }
+                _ => std::borrow::Cow::Borrowed(text.runs.as_slice()),
+            };
+            let eff_paras = match (state_ctx_ref, inline_live) {
+                (Some(ctx), _) => ctx.state.paragraphs.as_deref().unwrap_or(&text.paragraphs),
+                (None, Some(e)) => e.live_paragraphs.as_slice(),
+                _ => &text.paragraphs,
+            };
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-            let eff_text = state_text.as_deref().unwrap_or(text.text.as_str());
+            let eff_text = inline_live
+                .map(|e| e.buffer.as_str())
+                .or(state_text.as_deref())
+                .unwrap_or(text.text.as_str());
             let mut preview = None;
             if let Some(action) = show_paragraph_controls(
                 ui,

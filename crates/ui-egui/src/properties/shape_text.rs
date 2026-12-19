@@ -477,34 +477,7 @@ pub fn show_text_panel(editor: &mut Editor, ui: &mut Ui) {
                 });
             ui.add_space(coursecraft_render::PANEL_MARGIN);
         });
-    let mut synced_inline_text = None;
-    if !actions_to_run.is_empty()
-        && let Some(edit) =
-            editor.ui.inline_edit.as_ref().filter(|e| {
-                e.state_name.is_none() && e.extra_id.is_none() && e.buffer != e.original
-            })
-        && actions_to_run.iter().any(|(cmd, params)| {
-            *cmd != "text.set"
-                && params.get("slide").and_then(Json::as_str) == Some(edit.slide.as_str())
-                && params.get("object").and_then(Json::as_str) == Some(edit.object.as_str())
-        })
-    {
-        let mut params = serde_json::json!({
-            "slide": edit.slide,
-            "object": edit.object,
-            "text": edit.buffer,
-        });
-        if let Some((row, column)) = edit.cell {
-            params["row"] = serde_json::json!(row);
-            params["column"] = serde_json::json!(column);
-        }
-        actions_to_run.insert(0, ("text.set", params));
-        synced_inline_text = Some(edit.buffer.clone());
-    }
     finish(editor, actions_to_run);
-    if let (Some(buf), Some(edit)) = (synced_inline_text, editor.ui.inline_edit.as_mut()) {
-        edit.original = buf;
-    }
 }
 
 /// The text the Text panel edits, with any state being edited applied.
@@ -697,18 +670,42 @@ fn text_panel_sections(
             {
                 eff.color = c.clone();
             }
+            let inline_live = if state.is_none() {
+                editor.ui.inline_edit.as_ref().filter(|e| {
+                    e.slide == editor.selection.slide
+                        && e.object == obj.id
+                        && e.state_name.is_none()
+                        && e.extra_id.is_none()
+                        && e.cell.is_none()
+                })
+            } else {
+                None
+            };
             Some(TextTarget {
                 style: Cow::Owned(eff),
-                runs: match state {
-                    Some(s) => crate::states::effective_state_runs(s, runs),
-                    None => Cow::Borrowed(runs),
+                runs: match (state, inline_live) {
+                    (Some(s), _) => crate::states::effective_state_runs(s, runs),
+                    (None, Some(e))
+                        if !e.live_runs.is_empty()
+                            && e.live_runs
+                                .iter()
+                                .map(|r| r.text.as_str())
+                                .collect::<String>()
+                                == e.buffer =>
+                    {
+                        Cow::Borrowed(e.live_runs.as_slice())
+                    }
+                    _ => Cow::Borrowed(runs),
                 },
-                paragraphs: state
-                    .and_then(|s| s.paragraphs.as_deref())
-                    .unwrap_or(paragraphs),
-                text: match state.and_then(crate::states::state_plain_text) {
-                    Some(t) => Cow::Owned(t),
-                    None => Cow::Borrowed(text),
+                paragraphs: match (state, inline_live) {
+                    (Some(s), _) => s.paragraphs.as_deref().unwrap_or(paragraphs),
+                    (None, Some(e)) => e.live_paragraphs.as_slice(),
+                    _ => paragraphs,
+                },
+                text: match (state.and_then(crate::states::state_plain_text), inline_live) {
+                    (Some(t), _) => Cow::Owned(t),
+                    (None, Some(e)) => Cow::Borrowed(e.buffer.as_str()),
+                    _ => Cow::Borrowed(text),
                 },
                 autofit: Some(state.and_then(|s| s.autofit).unwrap_or(*autofit)),
                 point_text: *point_text,
@@ -737,21 +734,45 @@ fn text_panel_sections(
                         (Cow::Owned(style), &[][..], &[][..], "", None)
                     }
                 };
+            let inline_live = if state.is_none() {
+                editor.ui.inline_edit.as_ref().filter(|e| {
+                    e.slide == editor.selection.slide
+                        && e.object == obj.id
+                        && e.state_name.is_none()
+                        && e.extra_id.is_none()
+                        && e.cell.is_none()
+                })
+            } else {
+                None
+            };
             Some(TextTarget {
                 style: match state.and_then(|s| s.text_style.as_ref()) {
                     Some(style) => Cow::Borrowed(style),
                     None => base.clone(),
                 },
-                runs: match state {
-                    Some(s) => crate::states::effective_state_runs(s, runs),
-                    None => Cow::Borrowed(runs),
+                runs: match (state, inline_live) {
+                    (Some(s), _) => crate::states::effective_state_runs(s, runs),
+                    (None, Some(e))
+                        if !e.live_runs.is_empty()
+                            && e.live_runs
+                                .iter()
+                                .map(|r| r.text.as_str())
+                                .collect::<String>()
+                                == e.buffer =>
+                    {
+                        Cow::Borrowed(e.live_runs.as_slice())
+                    }
+                    _ => Cow::Borrowed(runs),
                 },
-                paragraphs: state
-                    .and_then(|s| s.paragraphs.as_deref())
-                    .unwrap_or(paragraphs),
-                text: match state.and_then(crate::states::state_plain_text) {
-                    Some(t) => Cow::Owned(t),
-                    None => Cow::Borrowed(body),
+                paragraphs: match (state, inline_live) {
+                    (Some(s), _) => s.paragraphs.as_deref().unwrap_or(paragraphs),
+                    (None, Some(e)) => e.live_paragraphs.as_slice(),
+                    _ => paragraphs,
+                },
+                text: match (state.and_then(crate::states::state_plain_text), inline_live) {
+                    (Some(t), _) => Cow::Owned(t),
+                    (None, Some(e)) => Cow::Borrowed(e.buffer.as_str()),
+                    _ => Cow::Borrowed(body),
                 },
                 autofit: state.and_then(|s| s.autofit).or(autofit),
                 point_text: false,
@@ -2299,9 +2320,17 @@ fn show_tab_stops_rows(
     let text_edit_id = egui::Id::unique(("prop_text_body", id_prefix));
     let cursor_range =
         egui::TextEdit::load_state(ui.ctx(), text_edit_id).and_then(|s| s.cursor.char_range());
+    let matching_inline = props
+        .inline_selection
+        .as_ref()
+        .filter(|(s, o, _, _)| s == slide_id && o == obj_id);
+    let has_selection = cursor_range.is_some() || matching_inline.is_some();
     let (para_start, para_end) = if let Some(cr) = cursor_range {
         let sorted = cr.as_sorted_char_range();
         coursecraft_course::text::paragraph_range_at(current_text, sorted.start.0, sorted.end.0)
+    } else if let Some((_, _, inline_range, inline_cursor)) = matching_inline {
+        let (s, e) = inline_range.unwrap_or((*inline_cursor, *inline_cursor));
+        coursecraft_course::text::paragraph_range_at(current_text, s, e)
     } else {
         (0, coursecraft_course::text::paragraph_count(current_text))
     };
@@ -2337,7 +2366,7 @@ fn show_tab_stops_rows(
                     "object": obj_id,
                     "default_tab_stop": clamped,
                 });
-                if cursor_range.is_some() {
+                if has_selection {
                     params["start"] = serde_json::json!(para_start);
                     params["end"] = serde_json::json!(para_end.max(para_start + 1));
                 }
@@ -2475,7 +2504,7 @@ fn show_tab_stops_rows(
             "object": obj_id,
             "tab_stops": stops,
         });
-        if cursor_range.is_some() {
+        if has_selection {
             params["start"] = serde_json::json!(para_start);
             params["end"] = serde_json::json!(para_end.max(para_start + 1));
         }
@@ -2676,6 +2705,152 @@ fn shadow_and_highlight(
     (tri_shadow, run_highlight)
 }
 
+fn set_pending_caret_patch(
+    props: &mut PropertiesState,
+    slide_id: &str,
+    obj_id: &str,
+    cell: Option<(usize, usize)>,
+    pos: usize,
+    apply: impl FnOnce(&mut coursecraft_course::TextRunPatch),
+) {
+    let entry = props
+        .pending_caret_style
+        .get_or_insert_with(|| PendingCaretStyle {
+            slide: slide_id.to_owned(),
+            object: obj_id.to_owned(),
+            cell,
+            cursor: pos,
+            patch: coursecraft_course::TextRunPatch::default(),
+        });
+    entry.slide = slide_id.to_owned();
+    entry.object = obj_id.to_owned();
+    entry.cell = cell;
+    entry.cursor = pos;
+    apply(&mut entry.patch);
+}
+
+/// Handles a font-picker choice when the inline cursor is a caret (no selection),
+/// storing it in `pending_caret_style` so typing inherits it instead of restyling the whole box.
+fn apply_caret_font_pick(
+    picked: crate::font_picker::FontPickerAction,
+    slide_id: &str,
+    obj_id: &str,
+    cell: Option<(usize, usize)>,
+    pos: usize,
+    props: &mut PropertiesState,
+    font_requests: &mut Vec<crate::EditorRequest>,
+) {
+    use crate::font_picker::FontPickerAction;
+    match picked {
+        FontPickerAction::PickCourseOrRecent {
+            family,
+            weight: Some(weight),
+        } => {
+            set_pending_caret_patch(props, slide_id, obj_id, cell, pos, |patch| {
+                patch.font = Some(family);
+                patch.weight = Some(Some(weight));
+                patch.bold = Some(weight >= 600);
+            });
+        }
+        FontPickerAction::PickSystem {
+            family,
+            weight: Some(weight),
+        } => {
+            set_pending_caret_patch(props, slide_id, obj_id, cell, pos, |patch| {
+                patch.font = Some(family.clone());
+                patch.weight = Some(Some(weight));
+                patch.bold = Some(weight >= 600);
+            });
+            font_requests.push(crate::EditorRequest::AddWeightedSystemFont {
+                family,
+                weight,
+                steps: Vec::new(),
+            });
+        }
+        FontPickerAction::PickCourseOrRecent {
+            family,
+            weight: None,
+        } => {
+            set_pending_caret_patch(props, slide_id, obj_id, cell, pos, |patch| {
+                patch.font = Some(family);
+            });
+        }
+        FontPickerAction::PickSystem {
+            family,
+            weight: None,
+        } => {
+            set_pending_caret_patch(props, slide_id, obj_id, cell, pos, |patch| {
+                patch.font = Some(family.clone());
+            });
+            font_requests.push(crate::EditorRequest::AddSystemFont {
+                family,
+                apply: None,
+            });
+        }
+        FontPickerAction::AddFont => {
+            props.add_font_requested = true;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_run_color_row(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide_id: &str,
+    obj_id: &str,
+    cell: Option<(usize, usize)>,
+    target: TextStyleTarget,
+    char_range: (usize, usize),
+    eff_color: &str,
+) -> Option<(&'static str, Json)> {
+    let scope = egui::Id::unique((
+        slide_id,
+        obj_id,
+        &props.last_synced_editing_state,
+        cell,
+        target,
+    ));
+    let outcome = super::show_color_draft(ui, "Colour", eff_color, "prop_run_color", scope);
+    props.color_rect = Some(outcome.response.rect);
+    if !matches!(target, TextStyleTarget::Caret(_)) {
+        super::sync_pending_color_draft(props, ui, "prop_run_color", &outcome, eff_color, |hex| {
+            let mut params = serde_json::json!({
+                "slide": slide_id,
+                "object": obj_id,
+                "start": char_range.0,
+                "end": char_range.1,
+                "color": hex,
+            });
+            if let Some((row, column)) = cell
+                && let Some(map) = params.as_object_mut()
+            {
+                map.insert("row".to_owned(), serde_json::json!(row));
+                map.insert("column".to_owned(), serde_json::json!(column));
+            }
+            ("text.style_range", params)
+        });
+    }
+    let hex = outcome.committed?;
+    if let TextStyleTarget::Caret(pos) = target {
+        set_pending_caret_patch(props, slide_id, obj_id, cell, pos, |patch| {
+            patch.color = Some(Color(hex));
+        });
+        None
+    } else {
+        Some((
+            "text.style_range",
+            serde_json::json!({
+                "slide": slide_id,
+                "object": obj_id,
+                "start": char_range.0,
+                "end": char_range.1,
+                "color": hex,
+            }),
+        ))
+    }
+}
+
 /// Turns a font-picker choice in the text controls into the command to run (or a request).
 #[allow(clippy::too_many_arguments)]
 fn font_pick_action(
@@ -2705,9 +2880,24 @@ fn font_pick_action(
             (shown_font != family || weight.is_some())
                 .then(|| ("text.style_range", params(&family, weight)))
         }
-        crate::font_picker::FontPickerAction::PickSystem { family, weight } => {
+        crate::font_picker::FontPickerAction::PickSystem {
+            family,
+            weight: Some(weight),
+        } => {
+            let step = params(&family, Some(weight));
+            font_requests.push(crate::EditorRequest::AddWeightedSystemFont {
+                family,
+                weight,
+                steps: vec![("text.style_range".to_owned(), step)],
+            });
+            None
+        }
+        crate::font_picker::FontPickerAction::PickSystem {
+            family,
+            weight: None,
+        } => {
             font_requests.push(crate::EditorRequest::AddSystemFont {
-                apply: Some(("text.style_range".to_owned(), params(&family, weight))),
+                apply: Some(("text.style_range".to_owned(), params(&family, None))),
                 family,
             });
             None
@@ -2859,33 +3049,8 @@ pub(super) fn show_text_controls(
             &mut props.system_font_search,
             font_requests,
         ) {
-            use crate::font_picker::FontPickerAction;
-            let weighted = match &picked {
-                FontPickerAction::PickCourseOrRecent {
-                    family,
-                    weight: Some(w),
-                } => Some((family, *w, false)),
-                FontPickerAction::PickSystem {
-                    family,
-                    weight: Some(w),
-                } => Some((family, *w, true)),
-                _ => None,
-            };
-            if let (TextStyleTarget::Caret(pos), Some((family, weight, system))) =
-                (target, weighted)
-            {
-                set_pending(props, pos, &|patch| {
-                    patch.font = Some(family.clone());
-                    patch.weight = Some(Some(weight));
-                    patch.bold = Some(weight >= 600);
-                });
-                if system {
-                    font_requests.push(crate::EditorRequest::AddWeightedSystemFont {
-                        family: family.clone(),
-                        weight,
-                        steps: Vec::new(),
-                    });
-                }
+            if let TextStyleTarget::Caret(pos) = target {
+                apply_caret_font_pick(picked, slide_id, obj_id, cell, pos, props, font_requests);
             } else if let Some(action) = font_pick_action(
                 picked,
                 &shown_font,
@@ -3006,14 +3171,21 @@ pub(super) fn show_text_controls(
         };
         match phase {
             crate::drag_preview::DragPhase::Preview => {
-                if valid {
+                if valid && !matches!(target, TextStyleTarget::Caret(_)) {
                     *preview_out = Some((r_size.id, build_cmd(props.text_size)));
                 } else {
                     crate::drag_preview::clear_preview_for(ui.ctx(), r_size.id);
                 }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
-                action_to_run = Some(build_cmd(props.text_size));
+                if let TextStyleTarget::Caret(pos) = target {
+                    let size = props.text_size;
+                    set_pending(props, pos, &|patch| {
+                        patch.size = Some(size);
+                    });
+                } else {
+                    action_to_run = Some(build_cmd(props.text_size));
+                }
             }
             _ => {}
         }
@@ -3056,14 +3228,21 @@ pub(super) fn show_text_controls(
         };
         match phase {
             crate::drag_preview::DragPhase::Preview => {
-                if valid {
+                if valid && !matches!(target, TextStyleTarget::Caret(_)) {
                     *preview_out = Some((r.id, build_cmd(props.text_letter_spacing)));
                 } else {
                     crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
                 }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
-                action_to_run = Some(build_cmd(props.text_letter_spacing));
+                if let TextStyleTarget::Caret(pos) = target {
+                    let letter_spacing = props.text_letter_spacing;
+                    set_pending(props, pos, &|patch| {
+                        patch.letter_spacing = Some(letter_spacing);
+                    });
+                } else {
+                    action_to_run = Some(build_cmd(props.text_letter_spacing));
+                }
             }
             _ => {}
         }
@@ -3111,42 +3290,10 @@ pub(super) fn show_text_controls(
         }
     }
 
-    let scope = egui::Id::unique((
-        slide_id,
-        obj_id,
-        &props.last_synced_editing_state,
-        cell,
-        target,
-    ));
-    let outcome = super::show_color_draft(ui, "Colour", &eff_color, "prop_run_color", scope);
-    props.color_rect = Some(outcome.response.rect);
-    super::sync_pending_color_draft(props, ui, "prop_run_color", &outcome, &eff_color, |hex| {
-        let mut params = serde_json::json!({
-            "slide": slide_id,
-            "object": obj_id,
-            "start": char_range.0,
-            "end": char_range.1,
-            "color": hex,
-        });
-        if let Some((row, column)) = cell
-            && let Some(map) = params.as_object_mut()
-        {
-            map.insert("row".to_owned(), serde_json::json!(row));
-            map.insert("column".to_owned(), serde_json::json!(column));
-        }
-        ("text.style_range", params)
-    });
-    if let Some(hex) = outcome.committed {
-        action_to_run = Some((
-            "text.style_range",
-            serde_json::json!({
-                "slide": slide_id,
-                "object": obj_id,
-                "start": char_range.0,
-                "end": char_range.1,
-                "color": hex,
-            }),
-        ));
+    if let Some(action) = show_run_color_row(
+        ui, props, slide_id, obj_id, cell, target, char_range, &eff_color,
+    ) {
+        action_to_run = Some(action);
     }
 
     // Paragraph alignment
@@ -3603,23 +3750,27 @@ pub(super) fn show_paragraph_controls(
     let text_edit_id = egui::Id::unique(("prop_text_body", id_prefix));
     let text_edit_state = egui::TextEdit::load_state(ui.ctx(), text_edit_id);
     let cursor_range = text_edit_state.as_ref().and_then(|s| s.cursor.char_range());
+    let matching_inline = props
+        .inline_selection
+        .as_ref()
+        .filter(|(s, o, _, _)| s == slide_id && o == obj_id);
+    let has_selection = cursor_range.is_some() || matching_inline.is_some();
     let (char_range, cursor_pos): ((usize, usize), usize) = if let Some(cr) = cursor_range
         && !cr.is_empty()
     {
         let sorted = cr.as_sorted_char_range();
         ((sorted.start.0, sorted.end.0), sorted.start.0)
-    } else if let Some((_, _, inline_range, inline_cursor)) = props
-        .inline_selection
-        .as_ref()
-        .filter(|(s, o, _, _)| s == slide_id && o == obj_id)
-    {
-        (inline_range.unwrap_or((0, 0)), *inline_cursor)
+    } else if let Some((_, _, inline_range, inline_cursor)) = matching_inline {
+        (
+            inline_range.unwrap_or((*inline_cursor, *inline_cursor)),
+            *inline_cursor,
+        )
     } else if let Some(cr) = cursor_range {
         ((0, 0), cr.primary.index.0)
     } else {
         ((0, 0), 0)
     };
-    let (para_start, para_end) = if cursor_range.is_some() {
+    let (para_start, para_end) = if has_selection {
         coursecraft_course::text::paragraph_range_at(current_text, char_range.0, char_range.1)
     } else {
         (0, coursecraft_course::text::paragraph_count(current_text))
@@ -3629,7 +3780,7 @@ pub(super) fn show_paragraph_controls(
         .get(para_start)
         .cloned()
         .unwrap_or_default();
-    let link_range = if cursor_range.is_some() {
+    let link_range = if has_selection {
         (char_range.0, char_range.1)
     } else {
         (0, 0)

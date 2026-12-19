@@ -3216,6 +3216,20 @@ fn submit_ribbon_paragraphs_preview(
                 "slide": slide_id,
                 "object": obj_id,
             });
+            if let (Some(edit), Some((sel_slide, sel_obj, sel_range, sel_cursor))) = (
+                editor.ui.inline_edit.as_ref(),
+                editor.ui.inline_edit_selection.as_ref(),
+            ) && edit.slide == *slide_id
+                && edit.object == *obj_id
+                && sel_slide == slide_id
+                && sel_obj == obj_id
+            {
+                let (s, e) = sel_range.unwrap_or((*sel_cursor, *sel_cursor));
+                let (para_start, para_end) =
+                    coursecraft_course::text::paragraph_range_at(&edit.buffer, s, e);
+                params["start"] = serde_json::json!(para_start);
+                params["end"] = serde_json::json!(para_end);
+            }
             if let Some(dst) = params.as_object_mut() {
                 for (k, v) in obj_map {
                     dst.insert(k.clone(), v.clone());
