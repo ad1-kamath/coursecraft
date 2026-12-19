@@ -261,8 +261,7 @@ fn render_word_chip(
     });
     let hovered = response.hovered();
     let clicked = response.clicked();
-    let chip_id = response.id;
-    response.on_hover_text(format!("{full_text} ({time_text})"));
+    let response = response.on_hover_text(format!("{full_text} ({time_text})"));
 
     let at_playhead =
         ctx.playhead_ms >= start_ms && ctx.playhead_ms < end_ms.max(start_ms.saturating_add(1));
@@ -294,12 +293,10 @@ fn render_word_chip(
         let pos = pos2(chip.min.x + 2.0, chip.center().y - galley.size().y * 0.5);
         ctx.bar_painter.galley(pos, galley, ctx.palette.text);
     }
+    crate::widgets::paint_focus_ring(ctx.ui, chip.shrink(1.0), CornerRadius::same(3), &response);
     if clicked {
-        // Seek without touching the selection. Taking keyboard focus here is what
-        // lets Shift+F10 open this chip's menu afterwards.
-        ctx.ui
-            .ctx()
-            .memory_mut(|memory| memory.request_focus(chip_id));
+        // Seek without touching the selection or trapping egui keyboard focus
+        // (which would block Space playback, C cue creation, and editor shortcuts).
         let target_ms = start_ms.min(ctx.duration_ms);
         editor.ui.timeline.playhead_ms = target_ms;
         let now_mono = editor.timeline_mono_ms;

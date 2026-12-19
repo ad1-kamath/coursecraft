@@ -230,11 +230,31 @@ fn m101_t8_right_click_word_keeps_selection_and_starts_object_in_one_undo() {
         "one undo restores the start"
     );
 
-    // The same menu opens from the keyboard with Shift+F10 on the focused chip.
+    // The same menu opens from the keyboard with Shift+F10 after tabbing to the chip.
     let mut h = harness(base_course(), None);
     h.editor.selection.set_many(["txt1"]);
-    h.click_at(safety_chip(&h).center());
-    h.idle_frame();
+    let safety_node_id = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.label
+                .as_deref()
+                .is_some_and(|label| label.starts_with("safety ("))
+        })
+        .expect("safety word widget")
+        .id;
+    let mut reached_safety = false;
+    for _ in 0..300 {
+        h.press(egui::Key::Tab, egui::Modifiers::NONE);
+        if h.ctx.memory(|m| {
+            m.focused()
+                .is_some_and(|id| id.accesskit_id() == safety_node_id)
+        }) {
+            reached_safety = true;
+            break;
+        }
+    }
+    assert!(reached_safety, "Tab should focus the safety word chip");
     h.press(egui::Key::F10, egui::Modifiers::SHIFT);
     h.idle_frame();
     assert!(
@@ -413,5 +433,83 @@ fn m101_t8_word_menu_add_cue_here_adds_cue_at_word_start_in_one_undo() {
     assert!(
         layer.cue_points.iter().all(|c| c.at_ms != SAFETY_START_MS),
         "one undo removes the layer cue"
+    );
+}
+
+#[test]
+fn m101_t8_clicking_word_preserves_space_play_and_c_cue_shortcuts() {
+    let mut h = harness(base_course(), None);
+    h.editor
+        .set_timeline_playback(crate::timeline_playback::TimelinePlayback::with_backend(
+            Box::new(Box::new(coursecraft_playback::NullBackend::new())
+                as Box<dyn coursecraft_playback::MediaBackend>),
+        ));
+    h.editor.ui.timeline.focused = true;
+    h.editor.ui.timeline.focused_bullet = Some(("bullets".to_owned(), 1));
+
+    // Left-clicking a word chip seeks the playhead without trapping egui focus.
+    h.click_at(safety_chip(&h).center());
+    h.idle_frame();
+    assert_eq!(h.editor.ui.timeline.playhead_ms, SAFETY_START_MS);
+    assert!(
+        h.ctx.memory(|m| m.focused().is_none()),
+        "clicking a word chip must not trap egui focus"
+    );
+
+    // C still adds a cue point at the playhead.
+    h.press(egui::Key::C, egui::Modifiers::NONE);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    assert!(
+        slide.cue_points.iter().any(|c| c.at_ms == SAFETY_START_MS),
+        "C must add a cue at the word playhead after clicking a word: {:?}",
+        slide.cue_points
+    );
+
+    // Space still toggles timeline playback on and off.
+    h.press(egui::Key::Space, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(
+        h.editor.timeline_playback.is_playing(),
+        "Space must start playback after clicking a word"
+    );
+    h.press(egui::Key::Space, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(
+        !h.editor.timeline_playback.is_playing(),
+        "Space must pause playback on second press"
+    );
+
+    // Focused bullet arrow nudging still works after clicking a word chip.
+    let before_starts = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("bullets"))
+        .and_then(|(o, _)| o.entrance.as_ref())
+        .and_then(|e| e.custom_paragraph_starts())
+        .map(<[u32]>::to_vec);
+    h.press(egui::Key::ArrowRight, egui::Modifiers::NONE);
+    h.idle_frame();
+    let after_starts = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("bullets"))
+        .and_then(|(o, _)| o.entrance.as_ref())
+        .and_then(|e| e.custom_paragraph_starts())
+        .map(<[u32]>::to_vec);
+    assert_ne!(
+        after_starts, before_starts,
+        "ArrowRight must still nudge the focused bullet after clicking a word"
+    );
+    assert!(
+        after_starts
+            .as_ref()
+            .and_then(|starts| starts.get(1))
+            .is_some_and(|&ms| ms > 1000),
+        "bullet 2 should nudge forward from its 1000 ms even offset: {after_starts:?}"
     );
 }
