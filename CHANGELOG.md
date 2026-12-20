@@ -32,6 +32,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The up and down arrow shapes had their text areas swapped: text now sits on each arrow's shaft instead of in its head, and the quad, bent, U-turn, circular and curved arrow shapes likewise place text on the shaft instead of across gaps and edges.
 - Text in the thought bubble, speech bubble and cloud callout shapes now sits inside the bubble or cloud body instead of sitting low over its bottom edge.
 - Text in the 4-point star, first explosion, person, arc and hexagon shapes now sits inside the filled body instead of crossing a narrow waist, a notch, the neck gap or a cut corner.
+- Text areas are wide enough for whole words again: the arc, curved, bent, U-turn and circular arrow, lightning bolt, 4-point star, trophy, lock, medal, location pin, collate and sort shapes, and the up and down arrows no longer break words mid-word or spill text out of the frame, and every shape's text area is now at least 40% of its frame wide and a quarter of it tall.
 
 ## 0.17.1
 
