@@ -245,13 +245,24 @@ pub(super) fn draw_caption_menu(
         Id::unique("coursecraft-caption-menu"),
     ));
     painter.rect_filled(popup, CornerRadius::same(10), bar);
+    let rtl = crate::chrome::player_is_rtl(player);
     for (second, key) in [(false, "captionSize"), (true, "captionBackground")] {
-        painter.text(
-            header_rect(popup, second).left_center(),
-            Align2::LEFT_CENTER,
+        let header = header_rect(popup, second);
+        let (pos, align) = if rtl {
+            (header.right_center(), Align2::RIGHT_CENTER)
+        } else {
+            (header.left_center(), Align2::LEFT_CENTER)
+        };
+        super::paint_truncated_text(
+            &painter,
+            pos,
+            align,
+            rtl,
             course.chrome_string(key),
             FontId::new(SIZE_SMALL, FontFamily::Name("inter-bold".into())),
             text.gamma_multiply(0.75),
+            header.width(),
+            None,
         );
     }
     let mut chosen = None;
@@ -280,9 +291,11 @@ pub(super) fn draw_caption_menu(
             );
         }
         let key = choice_label_key(choice);
-        painter.text(
+        super::paint_truncated_text(
+            &painter,
             row.center(),
             Align2::CENTER_CENTER,
+            rtl,
             course.chrome_string(key),
             FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
             if selected {
@@ -290,6 +303,8 @@ pub(super) fn draw_caption_menu(
             } else {
                 text
             },
+            row.width(),
+            Some(&resp),
         );
         if resp.clicked() {
             chosen = Some(choice);
@@ -328,7 +343,13 @@ pub(super) fn draw_caption(
     let color = Color32::from_rgb(look.text[0], look.text[1], look.text[2]);
     let max_width = (slide_rect.width() * 0.8).max(1.0);
     let painter = ui.painter().with_clip_rect(slide_rect);
-    let galley = painter.layout(text.to_owned(), font, color, max_width);
+    let galley = crate::text_layout::layout_with_text_language(
+        &painter,
+        text.to_owned(),
+        font,
+        color,
+        max_width,
+    );
     let padding = look.padding_px;
     let size = galley.size();
     let box_size = vec2(size.x + padding * 2.0, size.y + padding * 2.0);

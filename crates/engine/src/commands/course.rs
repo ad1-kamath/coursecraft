@@ -981,6 +981,7 @@ pub(super) fn course_add_font(s: &mut Session, p: &Json) -> Result<Json> {
         family: family.clone(),
         style,
         src: src.clone(),
+        fallback: false,
     };
     if s.course.fonts.iter().any(|face| {
         face.family.trim().eq_ignore_ascii_case(&family)

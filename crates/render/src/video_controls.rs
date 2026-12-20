@@ -50,6 +50,9 @@ pub struct VideoBarLayout {
     pub seek_rect: Option<Rect>,
     pub time_rect: Option<Rect>,
     pub mute_rect: Option<Rect>,
+    /// True when the course language is right to left: the controls are
+    /// mirrored (Play at the right, the seek bar filling from the right).
+    pub rtl: bool,
 }
 
 /// Snapshot of one visible per-video control bar for painting, focus, and access.
@@ -113,6 +116,18 @@ pub fn video_bar_visible(
 /// controls as the bar narrows so small videos never overlap or panic.
 #[must_use]
 pub fn video_controls_layout(video_rect: Rect, scale: f32) -> Option<VideoBarLayout> {
+    video_controls_layout_rtl(video_rect, scale, false)
+}
+
+/// Like [`video_controls_layout`], mirrored for a right-to-left course:
+/// Play sits at the right edge, mute and time at the left, and the seek
+/// track fills from right to left.
+#[must_use]
+pub fn video_controls_layout_rtl(
+    video_rect: Rect,
+    scale: f32,
+    rtl: bool,
+) -> Option<VideoBarLayout> {
     if !video_rect.is_finite()
         || !scale.is_finite()
         || scale <= 0.0
@@ -185,12 +200,24 @@ pub fn video_controls_layout(video_rect: Rect, scale: f32) -> Option<VideoBarLay
         None
     };
 
-    Some(VideoBarLayout {
+    let layout = VideoBarLayout {
         bar_rect,
         play_rect,
         seek_rect,
         time_rect,
         mute_rect,
+        rtl,
+    };
+    if !rtl {
+        return Some(layout);
+    }
+    let mirror = |rect: Rect| crate::chrome::mirror_rect_x(rect, bar_rect);
+    Some(VideoBarLayout {
+        play_rect: mirror(layout.play_rect),
+        seek_rect: layout.seek_rect.map(mirror),
+        time_rect: layout.time_rect.map(mirror),
+        mute_rect: layout.mute_rect.map(mirror),
+        ..layout
     })
 }
 
@@ -215,11 +242,28 @@ pub fn format_time_label(elapsed_ms: u64, duration_ms: Option<u64>) -> String {
 /// Map a pointer X coordinate inside `seek_rect` to a file-time seek position in ms.
 #[must_use]
 pub fn seek_ms_from_pos(pos: Pos2, seek_rect: Rect, trim_start_ms: u64, duration_ms: u64) -> u64 {
+    seek_ms_from_pos_rtl(pos, seek_rect, trim_start_ms, duration_ms, false)
+}
+
+/// Like [`seek_ms_from_pos`], mirrored for a right-to-left course: the right
+/// edge of the track is the start, so a click there seeks to the beginning.
+#[must_use]
+pub fn seek_ms_from_pos_rtl(
+    pos: Pos2,
+    seek_rect: Rect,
+    trim_start_ms: u64,
+    duration_ms: u64,
+    rtl: bool,
+) -> u64 {
     if !pos.x.is_finite() || !seek_rect.is_finite() {
         return trim_start_ms;
     }
     let w = seek_rect.width().max(1.0);
-    let raw = (pos.x - seek_rect.left()) / w;
+    let raw = if rtl {
+        (seek_rect.right() - pos.x) / w
+    } else {
+        (pos.x - seek_rect.left()) / w
+    };
     let frac = if raw.is_nan() {
         0.0
     } else {
@@ -263,7 +307,15 @@ pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
     if let Some(seek_rect) = layout.seek_rect
         && seek_rect.is_finite()
     {
-        paint_seek_track(painter, seek_rect, view.progress(), text, accent, scale);
+        paint_seek_track(
+            painter,
+            seek_rect,
+            view.progress(),
+            text,
+            accent,
+            scale,
+            layout.rtl,
+        );
     }
 
     if let Some(time_rect) = layout.time_rect
@@ -307,7 +359,23 @@ pub fn paint_video_bar_preview(
     text_color: Color32,
     accent: Color32,
 ) {
-    let Some(layout) = video_controls_layout(video_rect, scale) else {
+    paint_video_bar_preview_rtl(
+        painter, video_rect, scale, bar_color, text_color, accent, false,
+    );
+}
+
+/// Like [`paint_video_bar_preview`], mirrored for a right-to-left course.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_video_bar_preview_rtl(
+    painter: &Painter,
+    video_rect: Rect,
+    scale: f32,
+    bar_color: Color32,
+    text_color: Color32,
+    accent: Color32,
+    rtl: bool,
+) {
+    let Some(layout) = video_controls_layout_rtl(video_rect, scale, rtl) else {
         return;
     };
     let faint = |c: Color32| c.linear_multiply(0.55);
@@ -340,6 +408,7 @@ fn paint_seek_track(
     text: Color32,
     accent: Color32,
     scale: f32,
+    rtl: bool,
 ) {
     let pad = (4.0 * scale).min(seek_rect.width().max(0.0) * 0.1);
     let track_left = seek_rect.left() + pad;
@@ -358,13 +427,13 @@ fn paint_seek_track(
     } else {
         0.0
     };
-    let fill_x = track_left + (track_right - track_left) * clamped_progress;
-    if fill_x > track_left {
-        let fill_rect = Rect::from_min_max(track_rect.min, pos2(fill_x, track_rect.max.y));
+    let handle_x = crate::chrome::slider_handle_x(track_rect, clamped_progress, rtl);
+    let fill_rect = crate::chrome::slider_fill_rect(track_rect, clamped_progress, rtl);
+    if fill_rect.width() > 0.0 {
         painter.rect_filled(fill_rect, radius, accent);
     }
 
     let thumb_r = (5.0 * scale).clamp(2.5, (7.0 * scale).max(2.5));
-    painter.circle_filled(pos2(fill_x, cy), thumb_r, text);
-    painter.circle_stroke(pos2(fill_x, cy), thumb_r, Stroke::new(1.0, accent));
+    painter.circle_filled(pos2(handle_x, cy), thumb_r, text);
+    painter.circle_stroke(pos2(handle_x, cy), thumb_r, Stroke::new(1.0, accent));
 }

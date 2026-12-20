@@ -629,6 +629,14 @@ struct GroupTextureKey {
 
 type GroupFadeCache = std::collections::HashMap<GroupTextureKey, (u64, egui::TextureHandle)>;
 
+#[cfg(test)]
+pub(crate) fn cached_group_texture(ctx: &egui::Context) -> Option<egui::TextureId> {
+    ctx.data(|d| d.get_temp::<GroupFadeCache>(egui::Id::unique(GROUP_FADE_CACHE_ID)))?
+        .into_values()
+        .max_by_key(|(pass, _)| *pass)
+        .map(|(_, tex)| tex.id())
+}
+
 fn evict_stale_group_textures(ctx: &egui::Context, used_fade_cache: bool) {
     let flag_id = egui::Id::unique(GROUP_FADE_FLAG_ID);
     let was_active = ctx.data(|d| d.get_temp::<bool>(flag_id).unwrap_or(false));
@@ -664,6 +672,7 @@ impl std::fmt::Write for FnvWriter {
 
 #[allow(clippy::too_many_arguments)]
 fn group_run_fingerprint(
+    language: Option<String>,
     ga: &crate::compose::GroupAnim,
     run: &[DrawItem],
     bounds: Rect,
@@ -677,6 +686,10 @@ fn group_run_fingerprint(
     use std::fmt::Write as _;
 
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    if let Some(tag) = language {
+        h = fnv1a_u64(h, tag.as_bytes());
+        h = fnv1a_u64(h, &[0]);
+    }
     h = fnv1a_u64(h, ga.id.as_bytes());
     h = fnv1a_u64(h, &(run.len() as u64).to_le_bytes());
     h = fnv1a_u64(h, &scale.to_bits().to_le_bytes());
@@ -1193,6 +1206,7 @@ fn paint_group_run(
     let media_source = media.as_ref().map(|(_, src)| *src);
     let volatile_media = run_has_volatile_media(run, media_source);
     let fingerprint = group_run_fingerprint(
+        crate::text_layout::text_language(painter.ctx()),
         ga,
         run,
         bounds,
@@ -1793,12 +1807,14 @@ fn paint_single_item(
                     label_rgba.a,
                 );
                 let text_color = apply_dim(label_color, item.dimmed, op);
+                crate::font::ensure_family_coverage(item_painter.ctx(), &font_id.family, label);
                 let mut job = egui::text::LayoutJob::simple(
                     label.clone(),
                     font_id,
                     text_color,
                     label_rect.width().max(0.0),
                 );
+                job.language = crate::text_layout::text_language(item_painter.ctx());
                 job.halign = egui::Align::Center;
                 let galley = item_painter.layout_job(job);
                 let text_pos = pos2(
@@ -2552,8 +2568,13 @@ fn paint_single_item(
                 let font_size = (14.0 * scale).max(1.0);
                 let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);
                 let text_color = apply_dim(Color32::from_rgb(0xAA, 0xAA, 0xAA), item.dimmed, op);
-                let galley =
-                    item_painter.layout(label, font_id, text_color, screen_rect.width().max(0.0));
+                let galley = crate::text_layout::layout_with_text_language(
+                    &item_painter,
+                    label,
+                    font_id,
+                    text_color,
+                    screen_rect.width().max(0.0),
+                );
                 let text_pos = pos2(
                     center.x - galley.size().x * 0.5,
                     center.y + play_radius + 4.0 * scale - icon_offset_y,
@@ -2562,13 +2583,17 @@ fn paint_single_item(
             }
 
             if *show_placeholder && *controls == coursecraft_course::VideoControls::Always {
-                crate::video_controls::paint_video_bar_preview(
+                let rtl = crate::text_layout::text_language(item_painter.ctx())
+                    .as_deref()
+                    .is_some_and(coursecraft_course::language_is_right_to_left);
+                crate::video_controls::paint_video_bar_preview_rtl(
                     &item_painter,
                     screen_rect,
                     scale,
                     crate::chrome::DEFAULT_BAR_COLOR,
                     crate::chrome::DEFAULT_BAR_TEXT_COLOR,
                     Color32::from_rgb(0x2F, 0x6F, 0xEB),
+                    rtl,
                 );
             }
         }
@@ -2729,12 +2754,14 @@ fn paint_single_item(
                 bounds.max.x = (bounds.max.x - sanitize(i.right) * safe_scale).max(bounds.min.x);
                 bounds.max.y = (bounds.max.y - sanitize(i.bottom) * safe_scale).max(bounds.min.y);
             }
+            crate::font::ensure_family_coverage(item_painter.ctx(), &font_id.family, text);
             let mut job = egui::text::LayoutJob::simple(
                 text.clone(),
                 font_id,
                 text_color,
                 bounds.width().max(0.0),
             );
+            job.language = crate::text_layout::text_language(item_painter.ctx());
             let mut pos = bounds.min;
             if let Some(s) = style {
                 match s.align {
@@ -2864,7 +2891,13 @@ fn paint_single_item(
                 false,
                 scale,
             );
-            let galley = item_painter.layout(text.clone(), font_id, text_color, available_text_w);
+            let galley = crate::text_layout::layout_with_text_language(
+                &item_painter,
+                text.clone(),
+                font_id,
+                text_color,
+                available_text_w,
+            );
             let text_pos = pos2(text_start_x, screen_rect.center().y - galley.size().y * 0.5);
             item_painter.galley(text_pos, galley, text_color);
             paint_review_outline(&item_painter, screen_rect, scale, *mark, item.dimmed, op);

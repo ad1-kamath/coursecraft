@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{
-    Action, Course, Event, Group, Object, ObjectKind, QuestionKind, Slide, StateExtraKind,
-};
+use crate::{Action, Course, Event, Group, Object, ObjectKind, QuestionKind, Slide};
 
 use super::objects::{check_anim_windows, check_animations, check_fill_style_at, check_object};
 use super::questions::check_question;
@@ -236,11 +234,6 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
                 "Slide \u{201C}{}\u{201D} changes object states from its timeline or media, but revisiting keeps old states while the timeline restarts. Set When revisiting to Reset to start fresh.",
                 slide.title
             ),
-        );
-    }
-    if slide_has_unsupported_script(slide) {
-        cx.warn(
-            "text uses characters the bundled Inter font has no glyphs for; right-to-left and complex shaping are not supported",
         );
     }
     check_decorative_triggers(cx, slide);
@@ -888,98 +881,6 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
             }
         }
     }
-    if !cx.skip_warnings && !cx.should_stop() && slide_has_unsupported_script(master) {
-        let label = master_label(master);
-        cx.warn(format!(
-            "{label}: text uses characters the bundled Inter font has no glyphs for; right-to-left and complex shaping are not supported"
-        ));
-    }
-}
-
-/// True when any learner-visible string on `slide` uses a script the bundled
-/// font cannot draw.
-pub(super) fn slide_has_unsupported_script(slide: &Slide) -> bool {
-    let bad = |s: &str| s.chars().any(crate::script_unsupported);
-    if bad(&slide.title) || bad(&slide.notes) {
-        return true;
-    }
-    let object_bad = |o: &Object| {
-        if let Some(description) = &o.description
-            && bad(description)
-        {
-            return true;
-        }
-        (match &o.kind {
-            ObjectKind::Text { text, runs, .. } => {
-                bad(text) || runs.iter().any(|run| bad(&run.text))
-            }
-            ObjectKind::Button { label, .. } => bad(label),
-            ObjectKind::Image { alt, .. } => bad(alt),
-            ObjectKind::Shape { text, .. } => text
-                .as_ref()
-                .is_some_and(|text| bad(&text.text) || text.runs.iter().any(|run| bad(&run.text))),
-            ObjectKind::Table { rows, .. } => rows.iter().any(|row| {
-                row.cells
-                    .iter()
-                    .any(|cell| bad(&cell.text) || cell.runs.iter().any(|run| bad(&run.text)))
-            }),
-            ObjectKind::TextEntry { placeholder, .. } => bad(placeholder),
-            ObjectKind::Checkbox { label, .. } => bad(label),
-            ObjectKind::RadioGroup { options, .. } => {
-                options.iter().any(|option| bad(&option.label))
-            }
-            ObjectKind::Marker {
-                title, body, runs, ..
-            } => bad(title) || bad(body) || runs.iter().any(|run| bad(&run.text)),
-            ObjectKind::Audio { .. }
-            | ObjectKind::Video { .. }
-            | ObjectKind::Lottie { .. }
-            | ObjectKind::Web { .. }
-            | ObjectKind::Slider { .. }
-            | ObjectKind::Dial { .. }
-            | ObjectKind::ScrollPanel { .. }
-            | ObjectKind::Timer { .. }
-            | ObjectKind::ProgressMeter { .. }
-            | ObjectKind::Path { .. }
-            | ObjectKind::Icon { .. }
-            | ObjectKind::Spotlight { .. }
-            | ObjectKind::Hotspot { .. } => false,
-        }) || o.states.iter().any(|state| {
-            state.text.as_deref().is_some_and(bad)
-                || state
-                    .runs
-                    .as_deref()
-                    .is_some_and(|runs| runs.iter().any(|run| bad(&run.text)))
-                || state.extras.iter().any(|extra| match &extra.kind {
-                    StateExtraKind::Text { text, runs, .. } => {
-                        bad(text) || runs.iter().any(|run| bad(&run.text))
-                    }
-                    StateExtraKind::Shape { text: Some(t), .. } => {
-                        bad(&t.text) || t.runs.iter().any(|run| bad(&run.text))
-                    }
-                    StateExtraKind::Image { alt, .. } => bad(alt),
-                    StateExtraKind::Shape { text: None, .. } | StateExtraKind::Path { .. } => false,
-                })
-        })
-    };
-    if slide.objects.iter().any(object_bad)
-        || slide
-            .layers
-            .iter()
-            .flat_map(|layer| layer.objects.iter())
-            .any(object_bad)
-    {
-        return true;
-    }
-    slide.question.as_ref().is_some_and(|question| {
-        bad(&question.prompt)
-            || question.choices.iter().any(|choice| bad(&choice.text))
-            || question.accepted.iter().any(|answer| bad(answer))
-            || question
-                .pairs
-                .iter()
-                .any(|pair| bad(&pair.left) || bad(&pair.right))
-    })
 }
 
 /// Validate explicit [`Group`] records on a slide base layer or slide layer.

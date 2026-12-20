@@ -2,7 +2,7 @@
 
 use super::hit_test::{state_extra_world_geometry, table_cell_slide_rect, table_next_cell};
 use super::overlays::draw_dashed_rect;
-use crate::{Editor, tl};
+use crate::Editor;
 use coursecraft_course::ObjectKind;
 use coursecraft_render::{DrawItem, Hit, SlideTransform, Visual};
 use egui::{Color32, CornerRadius, FontId, Id, Rect, Stroke, Ui, pos2, vec2};
@@ -647,10 +647,13 @@ fn commit_inline_edit_inner(editor: &mut Editor) {
     // commands reject). Refuse here instead, keep the editor open with the
     // typed text intact, and say so in the status bar (BH-B3).
     if edit.buffer.len() > MAX_INLINE_TEXT_BYTES {
-        let message = tl!(
-            "Text is too long (4096 bytes maximum). Shorten the text, then click away to save it."
-        )
-        .to_owned();
+        // Count characters, not bytes, in what the author reads: a text of
+        // 4-byte characters hits the byte limit at a quarter of the count.
+        let char_count = edit.buffer.chars().count().to_string();
+        let message = crate::i18n::translate_with(
+            "Text is too long ({count} characters, 4096 bytes maximum). Shorten the text, then click away to save it.",
+            &[("count", &char_count)],
+        );
         editor.ui.last_error = Some((message.clone(), editor.ui.current_time));
         editor.ui.error_history.push(message);
         restore_failed_inline_edit(editor, edit, measured_raw);
@@ -1898,31 +1901,11 @@ fn paint_inactive_selection(
     sel_end: usize,
     fill: Color32,
 ) {
-    let mut row_start = 0usize;
-    for placed in &galley.rows {
-        let char_count = placed.row.char_count_excluding_newline().0;
-        let row_end = row_start.saturating_add(char_count);
-        let s = sel_start.max(row_start);
-        let e = sel_end.min(row_end);
-        if s < e {
-            let x0 = placed.row.x_offset(egui::text::CharIndex(s - row_start));
-            let x1 = placed.row.x_offset(egui::text::CharIndex(e - row_start));
-            let rect = Rect::from_min_max(
-                pos2(
-                    galley_pos.x + placed.pos.x + x0,
-                    galley_pos.y + placed.pos.y,
-                ),
-                pos2(
-                    galley_pos.x + placed.pos.x + x1,
-                    galley_pos.y + placed.pos.y + placed.row.size.y,
-                ),
-            );
-            painter.rect_filled(rect, 0.0, fill);
-        }
-        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
-        if row_start >= sel_end {
-            break;
-        }
+    // One rect per run of selected glyphs, from the galley's visual order:
+    // in mixed-direction text a single logical x-range would cover (or miss)
+    // the wrong glyphs (M104 s6).
+    for rect in coursecraft_render::selection_rects(galley, galley_pos, sel_start, sel_end) {
+        painter.rect_filled(rect, 0.0, fill);
     }
 }
 
@@ -2454,6 +2437,147 @@ fn inline_edit_id(edit: &InlineEdit) -> Id {
     }
 }
 
+fn byte_offset_of_char(text: &str, char_index: usize) -> usize {
+    text.char_indices()
+        .nth(char_index)
+        .map_or(text.len(), |(byte, _)| byte)
+}
+
+fn char_index_of_byte(text: &str, byte_offset: usize) -> usize {
+    let byte_offset = byte_offset.min(text.len());
+    let slice = text.get(..byte_offset).unwrap_or_default();
+    slice.chars().count()
+}
+
+/// Whether the galley row holding char `char_index` is a right-to-left
+/// paragraph row (egui sets this from the bidi order of the row).
+fn row_is_rtl_at_char(galley: &egui::Galley, char_index: usize) -> bool {
+    let mut row_start = 0usize;
+    for placed in &galley.rows {
+        let row_end = row_start.saturating_add(placed.row.char_count_excluding_newline().0);
+        if char_index <= row_end {
+            return placed.row.rtl_paragraph;
+        }
+        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
+    }
+    galley
+        .rows
+        .last()
+        .is_some_and(|placed| placed.row.rtl_paragraph)
+}
+
+fn dictionary_arrow(event: &egui::Event) -> Option<(bool, bool)> {
+    match event {
+        egui::Event::Key {
+            key: key @ (egui::Key::ArrowLeft | egui::Key::ArrowRight),
+            pressed: true,
+            modifiers,
+            ..
+        } if modifiers.alt || modifiers.ctrl => {
+            Some((*key == egui::Key::ArrowRight, modifiers.shift))
+        }
+        _ => None,
+    }
+}
+
+/// Give TextEdit each stretch of ordinary events before moving its cursor.
+/// Only the final stretch paints, with all prior edits and moves in place.
+fn show_dictionary_edit(
+    ui: &mut Ui,
+    edit_id: Id,
+    buffer: &mut String,
+    mut show: impl FnMut(&mut Ui, &mut String) -> egui::text_edit::TextEditOutput,
+) -> egui::text_edit::TextEditOutput {
+    let events = ui.input_mut(|i| std::mem::take(&mut i.events));
+    let language = coursecraft_render::text_language(ui.ctx());
+    let language = language.as_deref();
+    let mut start = 0;
+    for (index, event) in events.iter().enumerate() {
+        let Some((rightward, extend)) = dictionary_arrow(event) else {
+            continue;
+        };
+        if !ui.memory(|m| m.has_focus(edit_id)) {
+            break;
+        }
+        ui.input_mut(|i| i.events = events[start..index].to_vec());
+        let mut pass = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+        pass.set_clip_rect(Rect::NOTHING);
+        let mut output = show(&mut pass, buffer);
+        start = index;
+        let Some(pre) = output.state.cursor.char_range() else {
+            break;
+        };
+        if !ui.memory(|m| m.has_focus(edit_id))
+            || !coursecraft_render::text_needs_dictionary_word_breaks(buffer)
+        {
+            break;
+        }
+        start += 1;
+        let galley = &output.galley;
+        let from_char = pre.primary.index.0.min(buffer.chars().count());
+        let from_byte = byte_offset_of_char(buffer, from_char);
+        // Visual right is logical forward in an LTR row, backward in an RTL row.
+        let logical_forward = rightward != row_is_rtl_at_char(galley, from_char);
+        let target_byte = if logical_forward {
+            coursecraft_render::next_word_boundary(buffer, language, from_byte)
+        } else {
+            coursecraft_render::previous_word_boundary(buffer, language, from_byte)
+        };
+        let target = egui::text::CCursor::new(char_index_of_byte(buffer, target_byte));
+        let range = if extend {
+            egui::text_selection::CCursorRange {
+                primary: target,
+                secondary: pre.secondary,
+                h_pos: None,
+            }
+        } else {
+            egui::text_selection::CCursorRange::one(target)
+        };
+        output.state.cursor.set_char_range(Some(range));
+        output.state.clone().store(ui.ctx(), edit_id);
+    }
+    ui.input_mut(|i| i.events = events[start..].to_vec());
+    let output = show(ui, buffer);
+    ui.input_mut(|i| i.events = events);
+    output
+}
+
+fn select_dictionary_word(
+    ui: &Ui,
+    edit_id: Id,
+    buffer: &str,
+    output: &mut egui::text_edit::TextEditOutput,
+) {
+    if output.response.double_clicked()
+        && !ui.input(|i| i.modifiers.shift)
+        && coursecraft_render::text_needs_dictionary_word_breaks(buffer)
+    {
+        let language = coursecraft_render::text_language(ui.ctx());
+        let language = language.as_deref();
+        let galley = &output.galley;
+        let galley_pos = output.galley_pos;
+        let pointer_pos = output.response.interact_pointer_pos();
+        let Some(pos) = pointer_pos else {
+            return;
+        };
+        let local = egui::vec2(
+            pos.x - galley_pos.x + galley.rect.left(),
+            pos.y - galley_pos.y,
+        );
+        let anchor = galley.cursor_from_pos(local);
+        let anchor_byte = byte_offset_of_char(buffer, anchor.index.0);
+        let (start, end) = coursecraft_render::word_range_at(buffer, language, anchor_byte);
+        if start < end {
+            let range = egui::text_selection::CCursorRange::two(
+                egui::text::CCursor::new(char_index_of_byte(buffer, start)),
+                egui::text::CCursor::new(char_index_of_byte(buffer, end)),
+            );
+            output.state.cursor.set_char_range(Some(range));
+            output.state.clone().store(ui.ctx(), edit_id);
+        }
+    }
+}
+
 pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransform) {
     let Some(edit) = editor.ui.inline_edit.clone() else {
         return;
@@ -2641,8 +2765,21 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             is_multiline,
             wrap,
         );
-        let mut galley = egui_ui.fonts_mut(|fonts| fonts.layout_job(job));
-        if course_align == coursecraft_course::Align::Justify && is_multiline && wrap {
+        let mut galley = coursecraft_render::inline_edit_galley(
+            egui_ui.ctx(),
+            job,
+            &paras_for_s,
+            course_align,
+            wrap_width,
+            scale * shrink,
+        );
+        if course_align == coursecraft_course::Align::Justify
+            && is_multiline
+            && wrap
+            && paras_for_s
+                .iter()
+                .all(|p| p.direction == coursecraft_course::ParagraphDirection::Auto)
+        {
             let ppp = egui_ui.ctx().pixels_per_point();
             let origin_x = text_rect.left()
                 + if insets.is_some() {
@@ -2671,35 +2808,49 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         && !popup_open
         && !popup_was_open
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    let edit_builder = if edit.is_button && !style.wrap {
-        egui::TextEdit::singleline(&mut buffer)
-    } else {
-        let builder = egui::TextEdit::multiline(&mut buffer).desired_rows(1);
-        if edit.cell.is_none() && !edit.is_button {
-            builder.lock_focus(true)
+    let mut show = |child: &mut Ui, buffer: &mut String| {
+        let edit_builder = if edit.is_button && !style.wrap {
+            egui::TextEdit::singleline(buffer)
         } else {
-            builder
+            let builder = egui::TextEdit::multiline(buffer).desired_rows(1);
+            if edit.cell.is_none() && !edit.is_button {
+                builder.lock_focus(true)
+            } else {
+                builder
+            }
+        };
+        let mut edit_builder = edit_builder
+            .id(edit_id)
+            .font(FontId::proportional(font_size))
+            .text_color(text_color)
+            .align(egui::Align2::new(align, valign))
+            .desired_width(text_rect.width())
+            .frame(if live_resize || insets.is_some() {
+                egui::Frame::NONE
+            } else {
+                frame
+            })
+            .layouter(&mut layouter);
+        // Fill the text area so Middle and Bottom place the text where the slide draws it;
+        // a one-row editor sits at the top and only aligns inside its own row (GitHub #32).
+        if live_resize || valign != egui::Align::TOP {
+            edit_builder = edit_builder.min_size(text_rect.size());
         }
+        edit_builder.show(child)
     };
-    let mut edit_builder = edit_builder
-        .id(edit_id)
-        .font(FontId::proportional(font_size))
-        .text_color(text_color)
-        .align(egui::Align2::new(align, valign))
-        .desired_width(text_rect.width())
-        .frame(if live_resize || insets.is_some() {
-            egui::Frame::NONE
-        } else {
-            frame
-        })
-        .layouter(&mut layouter);
-    // Fill the text area so Middle and Bottom place the text where the slide draws it;
-    // a one-row editor sits at the top and only aligns inside its own row (GitHub #32).
-    if live_resize || valign != egui::Align::TOP {
-        edit_builder = edit_builder.min_size(text_rect.size());
-    }
     let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
-    let mut output = edit_builder.show(&mut child);
+    let mut output = if had_focus_before
+        && !editor.ui.inline_edit_yielded_to_panel
+        && ui.input(|i| i.events.iter().any(|e| dictionary_arrow(e).is_some()))
+        && coursecraft_render::text_needs_dictionary_word_breaks(&buffer)
+    {
+        show_dictionary_edit(&mut child, edit_id, &mut buffer, show)
+    } else {
+        show(&mut child, &mut buffer)
+    };
+    if output.response.has_focus() && !editor.ui.inline_edit_yielded_to_panel {
+        select_dictionary_word(ui, edit_id, &buffer, &mut output);
+    }
     maybe_paint_inactive_selection(
         editor,
         ui,

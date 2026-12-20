@@ -694,6 +694,7 @@ type VideoFrameKey = (String, Option<VideoFrameRef>);
 
 #[derive(PartialEq)]
 struct FrameCacheKey {
+    language: Option<String>,
     width: u32,
     height: u32,
     slide_size: (u32, u32),
@@ -805,6 +806,10 @@ impl OffscreenRenderer {
         }
 
         let key = FrameCacheKey {
+            language: course
+                .language
+                .as_deref()
+                .and_then(coursecraft_course::normalize_language_tag),
             width,
             height,
             slide_size: (course.slide_size.w, course.slide_size.h),
@@ -853,6 +858,7 @@ impl OffscreenRenderer {
             install_course_fonts(&self.ctx, course, source);
             self.course_fonts_installed = true;
         }
+        crate::text_layout::set_text_language(&self.ctx, course.language.as_deref());
         self.media_cache.begin_frame();
 
         let mut raw_input = egui::RawInput {
@@ -945,6 +951,22 @@ pub fn render_slide_rgba(
     opts: &RenderOptions,
     media: &dyn MediaSource,
 ) -> Result<RgbaImage, RenderError> {
+    render_slide_rgba_with_provider(course, slide_id, opts, media, None)
+}
+
+/// Like [`render_slide_rgba`], with an installed-font provider (desktop
+/// only) so text no bundled or course font draws still shows in the render,
+/// as it does on the author's machine. `None` keeps the bundled-only look.
+///
+/// # Errors
+/// As [`render_slide_rgba`].
+pub fn render_slide_rgba_with_provider(
+    course: &Course,
+    slide_id: &str,
+    opts: &RenderOptions,
+    media: &dyn MediaSource,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+) -> Result<RgbaImage, RenderError> {
     let slide = course
         .slide(slide_id)
         .ok_or_else(|| RenderError::SlideNotFound(slide_id.to_string()))?;
@@ -985,7 +1007,7 @@ pub fn render_slide_rgba(
         }
 
         let forced = (!opts.layers.is_empty()).then_some(opts.layers.as_slice());
-        return render_player_rgba_with(&player, opts.width, &[], forced, media, None);
+        return render_player_rgba_with(&player, opts.width, &[], forced, media, None, provider);
     }
 
     let mut items = compose_authoring(course, slide, None);
@@ -1001,7 +1023,7 @@ pub fn render_slide_rgba(
             }
         }
     }
-    render_items_rgba(course, slide, opts.width, items, media, None)
+    render_items_rgba_with_provider(course, slide, opts.width, items, media, None, provider)
 }
 
 /// Render a live player's current slide to an in-memory RGBA pixel buffer.
@@ -1024,7 +1046,7 @@ pub fn render_player_rgba(
     media: &dyn MediaSource,
     time: Option<f64>,
 ) -> Result<RgbaImage, RenderError> {
-    render_player_rgba_with(player, width, exclude, None, media, time)
+    render_player_rgba_with(player, width, exclude, None, media, time, None)
 }
 
 fn render_player_rgba_with(
@@ -1034,6 +1056,7 @@ fn render_player_rgba_with(
     forced_layers: Option<&[String]>,
     media: &dyn MediaSource,
     time: Option<f64>,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
 ) -> Result<RgbaImage, RenderError> {
     let course = player.course();
     let slide = player.current_slide().ok_or_else(|| {
@@ -1049,17 +1072,33 @@ fn render_player_rgba_with(
             _ => true,
         });
     }
-    render_items_rgba(course, slide, width, items, media, time)
+    render_items_rgba_with_provider(course, slide, width, items, media, time, provider)
 }
 
 /// Apply the still-frame marker and timer fixes, then rasterise `items`.
+/// Kept for tests; production paths go through the provider-aware form.
+#[allow(dead_code)]
 pub(crate) fn render_items_rgba(
+    course: &Course,
+    slide: &Slide,
+    width: u32,
+    items: Vec<crate::compose::DrawItem>,
+    media: &dyn MediaSource,
+    time: Option<f64>,
+) -> Result<RgbaImage, RenderError> {
+    render_items_rgba_with_provider(course, slide, width, items, media, time, None)
+}
+
+/// [`render_items_rgba`] with an installed-font provider registered on the
+/// render context before the course fonts install.
+fn render_items_rgba_with_provider(
     course: &Course,
     slide: &Slide,
     width: u32,
     mut items: Vec<crate::compose::DrawItem>,
     media: &dyn MediaSource,
     time: Option<f64>,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
 ) -> Result<RgbaImage, RenderError> {
     let slide_w = course.slide_size.w as f32;
     let slide_h = course.slide_size.h as f32;
@@ -1085,7 +1124,13 @@ pub(crate) fn render_items_rgba(
         height,
         1.0,
         time,
-        |ctx| install_course_fonts(ctx, course, media),
+        |ctx| {
+            if provider.is_some() {
+                crate::font::set_system_font_provider(ctx, provider.clone());
+            }
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
+            install_course_fonts(ctx, course, media);
+        },
         |ctx| {
             let mut adjusted;
             let paint_items = if slide.question.is_some() {
@@ -1144,6 +1189,7 @@ pub(crate) fn render_group_to_rgba(
     );
     let off_t = SlideTransform::from_parts(t.scale() * zoom, off_slide_rect, t.slide_size());
     let font_defs = crate::font::active_font_defs(outer_ctx);
+    let outer_language = crate::text_layout::text_language(outer_ctx);
     let local_items: Vec<crate::compose::DrawItem> = items
         .iter()
         .map(|it| {
@@ -1169,6 +1215,8 @@ pub(crate) fn render_group_to_rgba(
                     egui::Color32::TRANSPARENT,
                 );
             });
+            crate::text_layout::set_text_language(ctx, outer_language.as_deref());
+            crate::font::install_line_breaker(ctx);
             if let Some(defs) = &font_defs {
                 crate::font::set_fonts_and_track(ctx, (**defs).clone(), "inter_regular");
             } else {
@@ -1342,7 +1390,10 @@ pub fn render_slide_picture_png(
         SAVE_PICTURE_MAX_SIDE,
         1.0,
         None,
-        |ctx| install_course_fonts(ctx, course, media),
+        |ctx| {
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
+            install_course_fonts(ctx, course, media);
+        },
         |ctx| {
             let mut adjusted;
             let paint_items = if slide.question.is_some() {
@@ -1467,6 +1518,7 @@ pub fn render_objects_picture_png(
                     egui::Color32::TRANSPARENT,
                 );
             });
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
             install_course_fonts(ctx, course, media);
         },
         |ctx| {
@@ -2019,6 +2071,31 @@ mod tests {
             v1_persistent.pixels, v2_persistent.pixels,
             "changing video frame must invalidate frame cache"
         );
+    }
+
+    #[test]
+    fn m104_s1_language_invalidates_frame() {
+        let mut course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+        let mut renderer = OffscreenRenderer::new();
+        for tag in ["en", "he-IL"] {
+            course.language = Some(tag.into());
+            let mut player = Player::new(&course).unwrap();
+            player.handle(&Input::Start);
+            let rendered = renderer
+                .render_player(&player, 320, &[], &TestNoMedia, None)
+                .unwrap()
+                .clone();
+            assert_eq!(
+                crate::text_layout::text_language(&renderer.ctx).as_deref(),
+                Some(tag.trim())
+            );
+            let mut fresh = OffscreenRenderer::new();
+            let expected = fresh
+                .render_player(&player, 320, &[], &TestNoMedia, None)
+                .unwrap();
+            assert_eq!(rendered.pixels, expected.pixels);
+        }
     }
 
     #[test]

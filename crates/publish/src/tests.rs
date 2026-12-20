@@ -695,6 +695,7 @@ fn course_fonts_ship_as_media() {
         family: "Lato".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let font_bytes: Arc<[u8]> = Arc::from(b"font-bytes".as_slice());
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -4102,6 +4103,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
             family: "Lato".into(),
             style: FontStyle::Regular,
             src: String::new(),
+            fallback: false,
         });
         run_expect_unsafe(&c, "font");
     }
@@ -4132,6 +4134,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
         family: "Lato".into(),
         style: FontStyle::Regular,
         src: "fonts/missing.ttf".into(),
+        fallback: false,
     });
     {
         let mut c = base_empty.clone();
@@ -4824,6 +4827,7 @@ fn m39_publish_ships_the_heading_font_face() {
         family: "Lora".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lora.ttf".into(),
+        fallback: false,
     });
     course.theme.heading_font = Some("Lora".into());
     let bytes: Arc<[u8]> = Arc::from(b"lora".as_slice());
@@ -5345,6 +5349,7 @@ fn m66_publish_collects_button_only_font_face() {
         family: "ButtonOnlyFont".into(),
         style: coursecraft_course::FontStyle::Italic,
         src: "fonts/btn.ttf".into(),
+        fallback: false,
     });
     course.scenes[0].slides[0]
         .objects
@@ -5612,12 +5617,14 @@ fn published_package_carries_the_ofl_text_beside_open_fonts() {
         family: "Calibri".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/calibri/regular.ttf".into(),
+        fallback: false,
     });
     course.fonts.push(coursecraft_course::FontFace {
         weight: None,
         family: "Calibri".into(),
         style: coursecraft_course::FontStyle::Bold,
         src: "fonts/calibri/bold.ttf".into(),
+        fallback: false,
     });
     // A font straight under fonts/ has no folder licence to carry.
     course.fonts.push(coursecraft_course::FontFace {
@@ -5625,6 +5632,7 @@ fn published_package_carries_the_ofl_text_beside_open_fonts() {
         family: "Lato".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let font_bytes: Arc<[u8]> = Arc::from(b"font-bytes".as_slice());
     let licence: Arc<[u8]> = Arc::from(b"SIL OPEN FONT LICENSE Version 1.1".as_slice());
@@ -6047,6 +6055,74 @@ fn m90_t2_published_index_keeps_course_json_preload() {
         text.contains("<meta name=\"coursecraft-standard\" content=\"scorm2004\">"),
         "missing standard meta tag: {text}"
     );
+}
+
+#[test]
+fn m104_s1_published_page_lang_and_dir_follow_course_language() {
+    let template =
+        b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>";
+    for (language, lang_attr, dir_attr) in [
+        ("ar", "ar", "rtl"),
+        ("he-IL", "he-IL", "rtl"),
+        ("fa", "fa", "rtl"),
+        ("ur", "ur", "rtl"),
+        ("en", "en", "ltr"),
+        ("ja", "ja", "ltr"),
+        ("hi", "hi", "ltr"),
+    ] {
+        let out = inject_language_dir(template, Some(language)).expect("html tag present");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(
+            text.contains(&format!("<html lang=\"{lang_attr}\" dir=\"{dir_attr}\">")),
+            "{language}: {text}"
+        );
+    }
+    // No language, a bare tag and a hostile tag all fall back to en/ltr.
+    for (page, language) in [
+        (template.as_slice(), None),
+        (b"<html><head></head></html>".as_slice(), Some("ar")),
+        (template.as_slice(), Some("../../x")),
+        (template.as_slice(), Some("")),
+    ] {
+        let out = inject_language_dir(page, language).expect("html tag present");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(text.contains("dir=\""), "{language:?}: {text}");
+        if language == Some("ar") {
+            assert!(text.contains("<html lang=\"ar\" dir=\"rtl\">"), "{text}");
+        } else {
+            assert!(text.contains("<html lang=\"en\" dir=\"ltr\">"), "{text}");
+        }
+    }
+    // A page without an `<html>` tag, or not UTF-8, is left alone.
+    assert!(inject_language_dir(b"<body>x</body>", Some("ar")).is_none());
+    assert!(inject_language_dir(&[0xff, 0xfe], Some("ar")).is_none());
+    // Upper-case markup keeps working byte-for-byte outside the values.
+    let out = inject_language_dir(b"<HTML LANG=\"en\"><HEAD></HEAD></HTML>", Some("fa"))
+        .expect("html tag present");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(text.contains("LANG=\"fa\""), "{text}");
+    assert!(text.contains("dir=\"rtl\""), "{text}");
+}
+
+#[test]
+fn m104_s1_launch_page_carries_language_dir_and_standard_meta() {
+    let file = PackageFile {
+        path: "index.html".to_owned(),
+        bytes: Arc::from(
+            b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>"
+                .as_slice(),
+        ),
+    };
+    let bytes = launch_page_bytes(&file, PackageStandard::Web, Some("ar"));
+    let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(text.contains("<html lang=\"ar\" dir=\"rtl\">"), "{text}");
+    assert!(
+        text.contains("<meta name=\"coursecraft-standard\" content=\"web\">"),
+        "{text}"
+    );
+    let bytes = launch_page_bytes(&file, PackageStandard::Web, None);
+    let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(text.contains("<html lang=\"en\" dir=\"ltr\">"), "{text}");
 }
 
 #[test]
@@ -6534,4 +6610,482 @@ fn m101_t1a_sidecar_preserved_in_format_and_excluded_from_publish() {
             files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>()
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// M104 s5: publish embeds fallback fonts, subset to the glyphs used.
+// The fake covering provider returns a real font file from this repo (Lato
+// in coursecraft-open-fonts), never a font installed on the test machine.
+
+fn m104_s5_lato_bytes() -> Vec<u8> {
+    std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../open-fonts/fonts/lato/regular.ttf"),
+    )
+    .unwrap()
+}
+
+fn m104_s5_course_with_text(text: &str) -> Course {
+    let mut course = minimal_course("M104 s5");
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "t1",
+            "kind": {"type": "text", "text": text},
+            "frame": {"x": 0.0, "y": 0.0, "w": 600.0, "h": 80.0}
+        }))
+        .unwrap(),
+    );
+    course
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum M104S5CoveringMode {
+    Found,
+    Restricted,
+    Garbage,
+}
+
+struct M104S5CoveringProvider {
+    mode: M104S5CoveringMode,
+    family: String,
+}
+
+impl PublishFontProvider for M104S5CoveringProvider {
+    fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+        PublishFontLookup::Missing
+    }
+
+    fn lookup_covering(&self, _ch: char, _prefer: Option<&str>) -> PublishCoveringLookup {
+        match self.mode {
+            M104S5CoveringMode::Found => PublishCoveringLookup::Found(PublishCoveringFont {
+                family: self.family.clone(),
+                style: FontStyle::Regular,
+                weight: None,
+                bytes: Arc::from(m104_s5_lato_bytes()),
+                extension: "ttf",
+                face_index: 0,
+            }),
+            M104S5CoveringMode::Restricted => PublishCoveringLookup::Restricted {
+                family: self.family.clone(),
+            },
+            M104S5CoveringMode::Garbage => PublishCoveringLookup::Found(PublishCoveringFont {
+                family: self.family.clone(),
+                style: FontStyle::Regular,
+                weight: None,
+                bytes: Arc::from(&b"not a font at all"[..]),
+                extension: "ttf",
+                face_index: 0,
+            }),
+        }
+    }
+}
+
+fn m104_s5_provider(mode: M104S5CoveringMode, family: &str) -> M104S5CoveringProvider {
+    M104S5CoveringProvider {
+        mode,
+        family: family.to_owned(),
+    }
+}
+
+#[test]
+fn m104_s5_subset_face_contains_exactly_the_requested_glyphs() {
+    use skrifa::MetadataProvider as _;
+    use skrifa::raw::TableProvider as _;
+    let bytes = m104_s5_lato_bytes();
+    let subset = subset_face(&bytes, 0, &['a', 'b', 'z']).expect("subset succeeds");
+    assert!(
+        subset.len() < bytes.len(),
+        "subset is smaller than the face"
+    );
+    let font = skrifa::FontRef::new(&subset).expect("subset parses");
+    let charmap = font.charmap();
+    let mapped: Vec<char> = charmap
+        .mappings()
+        .filter_map(|(cp, _)| char::from_u32(cp))
+        .collect();
+    assert_eq!(mapped, ['a', 'b', 'z'], "cmap holds exactly the used chars");
+    // Glyph 0 (.notdef) is always kept: maxp counts it plus the three glyphs.
+    let maxp = font.maxp().expect("subset has a maxp table");
+    assert_eq!(maxp.num_glyphs(), 4);
+}
+
+#[test]
+fn m104_s5_existing_lato_reaches_inter_without_a_second_file() {
+    let mut course = m104_s5_course_with_text("ƀ");
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "lato.ttf".into(),
+        fallback: false,
+    });
+    let bytes = m104_s5_lato_bytes();
+    let result = auto_embed_fonts_with_media(
+        &course,
+        &[("lato.ttf".into(), Arc::from(bytes.clone()))],
+        Some(&m104_s5_provider(M104S5CoveringMode::Found, "Lato")),
+    );
+    assert!(result.fallback_files.is_empty());
+    assert_inter_draws(&result.course, &bytes, "ƀ");
+}
+
+fn assert_inter_draws(course: &Course, bytes: &[u8], text: &str) {
+    struct Media(Arc<[u8]>);
+    impl coursecraft_render::MediaSource for Media {
+        fn get(&self, _: &str) -> coursecraft_render::MediaFetch {
+            coursecraft_render::MediaFetch::Ready(self.0.clone())
+        }
+    }
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    coursecraft_render::install_course_fonts(&ctx, course, &Media(Arc::from(bytes)));
+    let id = egui::FontId::new(18.0, egui::FontFamily::Name("inter".into()));
+    ctx.run_ui(Default::default(), |_| {
+        coursecraft_render::ensure_family_coverage(&ctx, &id.family, text);
+    })
+    .drop_without_applying_deltas();
+    ctx.run_ui(Default::default(), |_| {})
+        .drop_without_applying_deltas();
+    ctx.fonts_mut(|fonts| {
+        for ch in text.chars() {
+            assert!(fonts.has_glyph(&id, ch), "{ch}");
+        }
+    });
+}
+
+#[test]
+fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
+    // U+0180/U+0183 are in Lato but no bundled font draws them.
+    let course = m104_s5_course_with_text("ƀƃ test");
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert_eq!(result.fallback_files.len(), 1, "one fallback face embedded");
+    let (face, bytes) = &result.fallback_files[0];
+    assert!(face.fallback, "registered as a fallback face");
+    assert_inter_draws(&result.course, bytes, "ƀƃ");
+    assert!(
+        bytes.len() < m104_s5_lato_bytes().len(),
+        "subset, not whole"
+    );
+    let font = skrifa::FontRef::new(bytes).expect("subset parses");
+    let mapped: Vec<char> = {
+        use skrifa::MetadataProvider as _;
+        font.charmap()
+            .mappings()
+            .filter_map(|(cp, _)| char::from_u32(cp))
+            .collect()
+    };
+    assert_eq!(mapped, ['ƀ', 'ƃ']);
+
+    let json = result.course.to_json().unwrap();
+    assert!(
+        json.contains("\"fallback\": true"),
+        "published JSON: {json}"
+    );
+    assert!(json.contains(&face.src), "published JSON names the file");
+
+    let media = |src: &str| {
+        result
+            .fallback_files
+            .iter()
+            .find(|(entry, _)| entry.src == src)
+            .map(|(_, bytes)| Arc::<[u8]>::from(bytes.as_slice()))
+    };
+    let package = build_package(&PackageInput {
+        course: &result.course,
+        course_json: &json,
+        player_files: &fake_player(),
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    })
+    .unwrap();
+    assert!(
+        package
+            .iter()
+            .any(|file| file.path == format!("media/{}", face.src)),
+        "subset ships in the package"
+    );
+}
+
+#[test]
+fn m104_s5_shaping_guard_preserves_bytes_only() {
+    // This fake exercises the decision only. Lato has no Arabic or Indic glyphs.
+    let course = m104_s5_course_with_text("مرحبا بالعالم नमस्ते दुनिया");
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert_eq!(result.fallback_files.len(), 1);
+    let (face, bytes) = &result.fallback_files[0];
+    assert!(face.fallback);
+    assert_eq!(face.family, "Lato");
+    assert_eq!(
+        result.warning_details[0],
+        FontWarning::Shaping("Lato".into())
+    );
+    assert_eq!(
+        bytes.as_slice(),
+        m104_s5_lato_bytes().as_slice(),
+        "shaping scripts embed the whole face (the fake's bytes)"
+    );
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|w| w.contains("Lato") && w.contains("embedded whole")),
+        "whole-face warning reported: {:?}",
+        result.warnings
+    );
+    let json = result.course.to_json().unwrap();
+    assert!(json.contains("\"fallback\": true"));
+}
+
+#[test]
+fn m104_s10_aat_shaping_tables_keep_the_whole_face() {
+    // A synthetic table directory holding only `morx` (Apple AAT shaping,
+    // as in Geeza Pro) counts as shaping even with no GSUB/GPOS.
+    let mut synthetic: Vec<u8> = Vec::new();
+    synthetic.extend_from_slice(&[0u8, 1, 0, 0]); // scaler type
+    synthetic.extend_from_slice(&1u16.to_be_bytes()); // one table record
+    synthetic.extend_from_slice(&[0u8; 6]); // search/range fields
+    synthetic.extend_from_slice(b"morx");
+    synthetic.extend_from_slice(&[0u8; 12]);
+    assert!(font_has_table(&synthetic, 0, b"morx"));
+    assert!(!font_has_table(&synthetic, 0, b"GSUB"));
+    assert!(font_has_shaping_table(&synthetic, 0));
+    for tag in [b"mort", b"kerx", b"GDEF"] {
+        let mut bytes = synthetic.clone();
+        bytes[12..16].copy_from_slice(tag);
+        assert!(
+            font_has_shaping_table(&bytes, 0),
+            "{} counts as shaping",
+            String::from_utf8_lossy(tag)
+        );
+    }
+    let mut plain = synthetic.clone();
+    plain[12..16].copy_from_slice(b"XXXX");
+    assert!(!font_has_shaping_table(&plain, 0));
+
+    // End to end: rename Lato's GSUB to morx and its GPOS away, and Arabic
+    // text still embeds the (renamed) face whole with a Shaping warning.
+    let mut bytes = m104_s5_lato_bytes();
+    let mut renamed = 0usize;
+    for record in bytes[12..].as_chunks_mut::<16>().0.iter_mut() {
+        if &record[..4] == b"GSUB" {
+            record[..4].copy_from_slice(b"morx");
+            renamed += 1;
+        } else if &record[..4] == b"GPOS" {
+            record[..4].copy_from_slice(b"zzzz");
+            renamed += 1;
+        }
+    }
+    assert_eq!(renamed, 2, "GSUB and GPOS records renamed");
+    let course = m104_s5_course_with_text("مرحبا بالعالم");
+    let mut state = EmbedState::new(&course);
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Geeza Pro".into(),
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: Arc::from(bytes.clone()),
+            extension: "ttf",
+            face_index: 0,
+        },
+        &['\u{0645}', '\u{0631}'],
+    );
+    assert_eq!(state.fallback_files.len(), 1);
+    assert_eq!(
+        state.fallback_files[0].1, bytes,
+        "embedded whole, not subset"
+    );
+    assert_eq!(
+        state.fallback_warnings,
+        [FontWarning::Shaping("Geeza Pro".into())]
+    );
+}
+
+#[test]
+fn m104_s10_one_covering_face_for_the_whole_run_embeds_once() {
+    // The s5 fake provider returns the same face for every character, so
+    // the s10 batch lookup groups the whole Arabic run into one embed.
+    let course = m104_s5_course_with_text("مرحبا بالعالم");
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let result = auto_embed_fonts(&course, Some(&provider));
+    assert_eq!(result.fallback_files.len(), 1, "one fallback face");
+    assert!(result.fallback_files[0].0.fallback);
+}
+
+#[test]
+fn m104_s5_embedding_flags_and_failed_subset() {
+    let mut bytes = m104_s5_lato_bytes();
+    let record = bytes[12..]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .find(|r| &r[..4] == b"OS/2")
+        .unwrap();
+    let at = be_u32(record, 8).unwrap() as usize + 8;
+    for (flags, ch, reason) in [
+        (0x100u16, 'ƀ', FontWarning::NoSubsetting("Lato".into())),
+        (0, '界', FontWarning::SubsetFailed("Lato".into())),
+        (2, 'ƀ', FontWarning::Missing("Lato".into())),
+    ] {
+        bytes[at..at + 2].copy_from_slice(&flags.to_be_bytes());
+        let mut state = EmbedState::new(&minimal_course("T"));
+        state.embed_fallback_group(
+            PublishCoveringFont {
+                family: "Lato".into(),
+                style: FontStyle::Regular,
+                weight: None,
+                bytes: Arc::from(bytes.clone()),
+                extension: "ttf",
+                face_index: 0,
+            },
+            &[ch],
+        );
+        if flags == 2 {
+            assert!(state.fallback_files.is_empty());
+            assert_eq!(state.unembedded_families, ["Lato"]);
+        } else {
+            assert_eq!(state.fallback_files[0].1, bytes);
+            assert_eq!(state.fallback_warnings, [reason]);
+        }
+    }
+}
+
+#[test]
+fn m104_s5_marker_and_variable_glyphs_ship() {
+    use coursecraft_course::{Action, Event, Trigger, Value, ValueSource, VariableDef};
+    let mut course = m104_s5_course_with_text("%word%");
+    course.variables.push(VariableDef {
+        name: "word".into(),
+        value: Value::Text("ƃ".into()),
+    });
+    let slide = &mut course.scenes[0].slides[0];
+    if let ObjectKind::Text { paragraphs, .. } = &mut slide.objects[0].kind {
+        paragraphs.push(coursecraft_course::Paragraph {
+            list: coursecraft_course::ListKind::Bullet,
+            bullet: Some("ƀ".into()),
+            ..Default::default()
+        });
+    }
+    slide.triggers.push(Trigger {
+        action: Action::SetVariable {
+            variable: "word".into(),
+            op: Default::default(),
+            value: Some(ValueSource::Constant(Value::Text("ƈ".into()))),
+        },
+        when: Event::TimelineStarts { layer: None },
+        condition: None,
+        disabled: false,
+    });
+    let result = auto_embed_fonts(
+        &course,
+        Some(&m104_s5_provider(M104S5CoveringMode::Found, "Lato")),
+    );
+    assert_eq!(
+        coursecraft_media::font_covers_chars(&result.fallback_files[0].1, 0, &['ƀ', 'ƃ', 'ƈ']),
+        [true; 3]
+    );
+}
+
+#[test]
+fn m104_s5_restricted_covering_font_is_reported_not_embedded() {
+    let course = m104_s5_course_with_text("مرحبا بالعالم");
+    let provider = m104_s5_provider(M104S5CoveringMode::Restricted, "Geeza Pro");
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert!(result.fallback_files.is_empty());
+    assert!(
+        result.course.fonts.is_empty(),
+        "no fallback face registered: {:?}",
+        result.course.fonts
+    );
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|w| w == "Learners without Geeza Pro will see Inter."),
+        "restricted font reported: {:?}",
+        result.warnings
+    );
+}
+
+#[test]
+fn m104_s5_corrupt_covering_font_falls_back_without_failing() {
+    let course = m104_s5_course_with_text("ƀ test");
+    let provider = m104_s5_provider(M104S5CoveringMode::Garbage, "Broken");
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert!(
+        result.fallback_files.is_empty(),
+        "garbage is never embedded"
+    );
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|w| w == "Learners without Broken will see Inter."),
+        "corrupt font reported: {:?}",
+        result.warnings
+    );
+}
+
+#[test]
+fn m104_s5_latin_only_course_publishes_byte_identical() {
+    let course = m104_s5_course_with_text("Hello world, plain Latin text.");
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let before = course.to_json_compact().unwrap();
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert!(result.embedded_files.is_empty());
+    assert!(result.fallback_files.is_empty());
+    assert!(
+        result.warnings.is_empty(),
+        "no warnings: {:?}",
+        result.warnings
+    );
+    assert_eq!(result.course.to_json_compact().unwrap(), before);
+
+    let no_media = |_: &str| -> Option<Arc<[u8]>> { None };
+    let build = |course: &Course, json: &str| {
+        build_package(&PackageInput {
+            course,
+            course_json: json,
+            player_files: &fake_player(),
+            media: &no_media,
+            transcoder: None,
+            progress: None,
+            cancel: None,
+        })
+        .unwrap()
+    };
+    let after = result.course.to_json_compact().unwrap();
+    assert_eq!(build(&result.course, &after), build(&course, &before));
+}
+
+#[test]
+fn m104_s5_fontface_fallback_round_trips_and_stays_omitted_by_default() {
+    let plain = m104_s5_course_with_text("Plain");
+    let plain_json = plain.to_json().unwrap();
+    assert!(
+        !plain_json.contains("fallback"),
+        "default omitted: {plain_json}"
+    );
+
+    let mut fallback_course = m104_s5_course_with_text("ƀ");
+    fallback_course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "fonts/lato-fallback.ttf".into(),
+        fallback: true,
+    });
+    let json = fallback_course.to_json().unwrap();
+    assert!(json.contains("\"fallback\": true"), "{json}");
+    let loaded = Course::from_json(&json).unwrap();
+    assert_eq!(loaded.fonts.len(), 1);
+    assert!(loaded.fonts[0].fallback);
 }

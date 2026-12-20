@@ -73,6 +73,10 @@ craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e34
 craft-sniff = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 craft-html = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
+# Line breaking for every script (UAX #14, kinsoku, Thai/Lao/Khmer/Burmese words with ICU4X LSTM models, small for the web player). M104.
+craft-text = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0", default-features = false, features = ["segment", "bidi", "thai", "lao", "khmer", "burmese", "lstm"] }
+# Font subsetting at publish: only the glyphs a course uses are embedded (typst, MIT OR Apache-2.0). M104.
+subsetter = { version = "0.2.6", default-features = false }
 sha2 = "0.10"
 # The Craft suite's update check, prompt and self-update, as DeckCraft uses it.
 craft-update = { git = "https://github.com/storytold/craft-libs", rev = "63196e66f3033a6623eb629af95a104d26986725", version = "=0.1.0", features = ["egui"] }

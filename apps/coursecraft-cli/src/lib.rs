@@ -30,6 +30,8 @@ mod batch;
 #[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
+mod m104_s9_tests;
+#[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
 mod tests;
@@ -997,9 +999,14 @@ fn run_render(
         at_ms,
     };
 
-    let img =
-        coursecraft_render::render_slide_rgba(&course_model, &slide, &opts, media_source.as_ref())
-            .map_err(|e| format!("render error: {e}"))?;
+    let img = coursecraft_render::render_slide_rgba_with_provider(
+        &course_model,
+        &slide,
+        &opts,
+        media_source.as_ref(),
+        desktop_font_provider(),
+    )
+    .map_err(|e| format!("render error: {e}"))?;
 
     let png_bytes =
         coursecraft_render::encode_png(&img).map_err(|e| format!("encode png error: {e}"))?;
@@ -1220,13 +1227,14 @@ fn run_snapshot_editor(
         window,
     };
 
-    let img = coursecraft_ui_egui::snapshot_editor(
+    let img = coursecraft_ui_egui::snapshot_editor_with_provider(
         course_model,
         media,
         theme_mode,
         (width, height),
         scale,
         select,
+        desktop_font_provider(),
     )
     .map_err(|e| format!("snapshot error: {e}"))?;
 
@@ -1298,13 +1306,14 @@ fn run_snapshot_player(
         (model, Box::new(DiskCliMedia(parent.join("media"))))
     };
 
-    let img = coursecraft_render::snapshot_player(
+    let img = coursecraft_render::snapshot_player_with_provider(
         course_model,
         slide.as_deref(),
         media.as_ref(),
         (width, height),
         scale,
         select,
+        desktop_font_provider(),
     )
     .map_err(|e| format!("snapshot error: {e}"))?;
 
@@ -1529,6 +1538,7 @@ fn run_publish(
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     standard: PackageStandard,
+    index: Option<&coursecraft_media::system_fonts::SystemFontIndex>,
 ) -> Res<ExitCode> {
     if out.is_none() && out_dir.is_none() {
         return Err("at least one of -o/--out or --out-dir is required".to_string());
@@ -1574,28 +1584,36 @@ fn run_publish(
         course_dir
     };
     let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
+    // Font files ride along so publish knows which characters the course's
+    // own embedded fonts already draw before adding fallback subsets.
+    let mut publish_media = svg_media;
+    for face in &c.fonts {
+        if publish_media.iter().any(|(name, _)| name == &face.src) {
+            continue;
+        }
+        let bytes = match &archive_media {
+            Some(map) => map.get(&face.src).cloned(),
+            None => read_media_file(&course_dir.join("media"), &face.src).map(std::sync::Arc::from),
+        };
+        if let Some(bytes) = bytes {
+            publish_media.push((face.src.clone(), bytes));
+        }
+    }
 
     let (published_course, embedded_files, embedded_families, font_warnings) =
-        if needs_system_font_scan_with_media(&c, &svg_media) {
+        if needs_system_font_scan_with_media(&c, &publish_media) {
             let font_index =
-                coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default(
-                );
+                index.unwrap_or_else(|| &coursecraft_render::IndexFontProvider::desktop().0);
             let auto = coursecraft_publish::auto_embed_fonts_with_media(
                 &c,
-                &svg_media,
-                Some(&CliFontProvider(&font_index)),
+                &publish_media,
+                Some(&CliFontProvider(font_index)),
             );
-            let published = if auto.embedded_files.is_empty() {
-                c
-            } else {
-                auto.course
-            };
-            (
-                published,
-                auto.embedded_files,
-                auto.embedded_families,
-                auto.warnings,
-            )
+            let has_embeds = !auto.embedded_files.is_empty() || !auto.fallback_files.is_empty();
+            let published = if has_embeds { auto.course } else { c };
+            let mut files = auto.embedded_files;
+            files.extend(auto.fallback_files);
+            (published, files, auto.embedded_families, auto.warnings)
         } else {
             (c, Vec::new(), Vec::new(), Vec::new())
         };
@@ -2229,7 +2247,7 @@ fn run_player_import(course: PathBuf, file: PathBuf, out: PathBuf) -> Res<ExitCo
     Ok(ExitCode::SUCCESS)
 }
 
-/// Collect publishable `.svg`/`.svgz` media bytes referenced by `course`.
+/// Collect publishable SVGs and caption tracks before deciding whether to scan fonts.
 pub(crate) fn collect_svg_media(
     course: &Course,
     archive_media: Option<&std::collections::HashMap<String, std::sync::Arc<[u8]>>>,
@@ -2250,7 +2268,8 @@ pub(crate) fn collect_svg_media(
                     .as_bytes()
                     .get(src.len().saturating_sub(5)..)
                     .is_some_and(|t| t.eq_ignore_ascii_case(b".svgz"));
-            if !is_svg || !seen.insert(src.to_owned()) {
+            let caption = matches!(r.role, coursecraft_course::MediaRole::Caption);
+            if !(is_svg || caption) || !seen.insert(src.to_owned()) {
                 return;
             }
             let bytes = match archive_media {
@@ -2280,6 +2299,7 @@ pub(crate) fn needs_system_font_scan_with_media(
                     && f.style.is_italic() == italic
             })
         })
+        || coursecraft_publish::course_needs_fallback_fonts(course, media)
 }
 
 #[cfg(test)]
@@ -2322,6 +2342,87 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
         };
         found_face(self.0, face)
     }
+
+    fn lookup_covering(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        let Some((family, face)) = self.0.covering_face(ch, prefer) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+
+    fn lookup_covering_all(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        // One face for the whole run when there is one (M104 s10), ranked
+        // by the shared coverage rules: well-known script font, regular
+        // weight, ahead of UI-only and ultra-thin faces.
+        let Some((family, face)) = self.0.face_covering_chars(chars, prefer, 400) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+}
+
+/// The publish covering lookup result for one installed face.
+fn found_covering_face(
+    index: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex,
+    family: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontFamily,
+    face: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontFace,
+) -> coursecraft_publish::PublishCoveringLookup {
+    use coursecraft_course::FontStyle;
+    use coursecraft_ui_egui::coursecraft_media::FontFileStyle;
+    if face.embedding_restricted {
+        return coursecraft_publish::PublishCoveringLookup::Restricted {
+            family: family.name.clone(),
+        };
+    }
+    let Some(bytes) = index.load_face_bytes(face) else {
+        return coursecraft_publish::PublishCoveringLookup::Unreadable {
+            family: family.name.clone(),
+        };
+    };
+    let style = match face.style {
+        FontFileStyle::Regular => FontStyle::Regular,
+        FontFileStyle::Bold => FontStyle::Bold,
+        FontFileStyle::Italic => FontStyle::Italic,
+        FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+    };
+    let extension = if bytes.starts_with(b"OTTO") {
+        "otf"
+    } else if bytes.starts_with(b"ttcf") {
+        "ttc"
+    } else {
+        "ttf"
+    };
+    coursecraft_publish::PublishCoveringLookup::Found(coursecraft_publish::PublishCoveringFont {
+        family: family.name.clone(),
+        style,
+        weight: Some(face.weight),
+        bytes,
+        extension,
+        face_index: face.face_index,
+    })
+}
+
+/// The desktop installed-font provider the publish command already uses,
+/// for the picture commands (`render`, `snapshot-player`, `snapshot-editor`)
+/// so agents see the text the author sees (M104 s10). Absent on wasm.
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_font_provider() -> Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>> {
+    Some(std::sync::Arc::new(
+        coursecraft_render::IndexFontProvider::desktop().clone(),
+    ))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn desktop_font_provider() -> Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>> {
+    None
 }
 
 /// The publish lookup result for one installed face.
@@ -2697,6 +2798,59 @@ fn run_report(
     })
 }
 
+#[test]
+#[allow(clippy::unwrap_used)]
+fn m104_s4_validation_uses_installed_faces() {
+    struct Fake;
+    impl coursecraft_render::SystemFontProvider for Fake {
+        fn load_face(
+            &self,
+            _: &str,
+            _: coursecraft_course::FontStyle,
+        ) -> Option<(
+            coursecraft_course::FontStyle,
+            coursecraft_render::SystemFontData,
+        )> {
+            None
+        }
+
+        fn covers_char(&self, ch: char, _: Option<&str>) -> bool {
+            ch == 'ƀ'
+        }
+    }
+    let mut course =
+        Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+    course.title = "ƀƃ".into();
+    let mut out = Vec::new();
+    assert_eq!(write_glyph_warnings(&course, Some(&Fake), &mut out), 1);
+    let output = String::from_utf8(out).unwrap();
+    assert!(
+        output.contains("U+0183") && !output.contains("U+0180"),
+        "{output}"
+    );
+}
+
+fn write_glyph_warnings(
+    course: &Course,
+    provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+    out: &mut impl std::io::Write,
+) -> usize {
+    let glyph_warnings = coursecraft_render::undrawable_chars_with_provider(course, provider);
+    for u in &glyph_warnings {
+        let place = match (&u.slide, &u.object) {
+            (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
+            (Some(s), None) => format!("/slides/{s}"),
+            _ => "/title".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "warning: {place} — no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
+            u.ch as u32, u.ch
+        );
+    }
+    glyph_warnings.len()
+}
+
 fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     let course_path = course_file(course);
     let (c, archive_media): (Course, Option<MediaMap>) = if is_ccraft_path(&course_path) {
@@ -2743,13 +2897,14 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         course_dir
     };
     let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
-    let font_warnings: Vec<String> = if needs_system_font_scan_with_media(&c, &svg_media) {
-        let font_index =
-            coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
+    let provider = needs_system_font_scan_with_media(&c, &svg_media)
+        .then(coursecraft_render::IndexFontProvider::desktop);
+    let font_warnings: Vec<String> = if let Some(index) = provider {
+        let font_index = &index.0;
         coursecraft_publish::auto_embed_fonts_with_media(
             &c,
             &svg_media,
-            Some(&CliFontProvider(&font_index)),
+            Some(&CliFontProvider(font_index)),
         )
         .warnings
         .into_iter()
@@ -2761,19 +2916,11 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     for w in &font_warnings {
         let _ = writeln!(out, "warning: /fonts — {w}");
     }
-    let glyph_warnings = coursecraft_render::undrawable_chars(&c);
-    for u in &glyph_warnings {
-        let place = match (&u.slide, &u.object) {
-            (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
-            (Some(s), None) => format!("/slides/{s}"),
-            _ => "/title".to_owned(),
-        };
-        let _ = writeln!(
-            out,
-            "warning: {place} — no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
-            u.ch as u32, u.ch
-        );
-    }
+    let glyph_warnings = write_glyph_warnings(
+        &c,
+        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
+        out,
+    );
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
@@ -2783,7 +2930,7 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         .filter(|i| i.severity == Severity::Warning)
         .count()
         + font_warnings.len()
-        + glyph_warnings.len();
+        + glyph_warnings;
     let _ = writeln!(out, "{errors} error(s), {warnings} warning(s)");
     Ok(if errors == 0 {
         ExitCode::SUCCESS
@@ -3433,7 +3580,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             out_dir,
             standard,
-        } => run_publish(course, player, out, out_dir, standard.into()),
+        } => run_publish(course, player, out, out_dir, standard.into(), None),
         Cmd::ImportPptx { deck, out } => run_import_pptx(deck, out),
         Cmd::ImportStory { project, out } => run_import_story(project, out),
         Cmd::ImportScorm { package, out } => run_import_scorm(package, out),

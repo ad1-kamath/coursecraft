@@ -1286,11 +1286,9 @@ fn paste_plain_text(editor: &mut Editor, text: &str) {
 /// paragraphs; plain OS text keeps the one fixed size.
 fn insert_text_box(editor: &mut Editor, text: &str, themed: bool) {
     const MAX_TEXT_BYTES: usize = 4096;
-    let mut end = text.len().min(MAX_TEXT_BYTES);
-    while end > 0 && !text.is_char_boundary(end) {
-        end = end.saturating_sub(1);
-    }
-    let text = text.get(..end).unwrap_or_default();
+    // Cut on a grapheme boundary, not just a char boundary, so a pasted
+    // emoji sequence or Indic conjunct at the limit is never split (M104 s6).
+    let text = coursecraft_render::prefix_within_byte_limit(text, MAX_TEXT_BYTES);
     let size = editor.session.course.slide_size;
     let w = 300.0f32.min(size.w as f32);
     let lines = text.lines().count().max(1) as f32;

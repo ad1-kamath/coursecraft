@@ -226,6 +226,7 @@ pub fn attach(
                 style,
                 weight: None,
                 src: src.clone(),
+                fallback: false,
             });
             media.push((src, bytes.to_vec()));
         }

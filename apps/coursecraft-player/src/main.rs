@@ -17,6 +17,51 @@ mod a11y_dialog;
 #[cfg(any(target_arch = "wasm32", test))]
 mod a11y_radio;
 mod app;
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn page_language(tag: Option<&str>) -> (String, &'static str) {
+    let lang = tag
+        .and_then(coursecraft_course::normalize_language_tag)
+        .unwrap_or_else(|| "en".into());
+    let dir = if coursecraft_course::language_is_right_to_left(&lang) {
+        "rtl"
+    } else {
+        "ltr"
+    };
+    (lang, dir)
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn initial_page_language(
+    lang: Option<&str>,
+    dir: Option<&str>,
+) -> (Option<String>, Option<&'static str>) {
+    let (default_lang, default_dir) = page_language(lang);
+    (
+        lang.is_none().then_some(default_lang),
+        dir.is_none().then_some(default_dir),
+    )
+}
+
+#[test]
+fn m104_s1_page_language() {
+    assert_eq!(
+        initial_page_language(Some("he-IL"), Some("rtl")),
+        (None, None)
+    );
+    assert_eq!(
+        initial_page_language(Some("he-IL"), None),
+        (None, Some("rtl"))
+    );
+    assert_eq!(
+        initial_page_language(None, None),
+        (Some("en".into()), Some("ltr"))
+    );
+    for tag in ["he-IL", "  he-IL "] {
+        assert_eq!(page_language(Some(tag)), ("he-IL".into(), "rtl"));
+    }
+    assert_eq!(page_language(Some("ar/invalid")), ("en".into(), "ltr"));
+}
 #[cfg(any(target_arch = "wasm32", test))]
 mod caption_menu_dom;
 mod caption_prefs;

@@ -3,9 +3,9 @@
 use coursecraft_course::{
     Align, Autofit, Baseline, CaseChange, Color, DEFAULT_COLUMN_GAP, DEFAULT_TAB_INTERVAL, Link,
     ListKind, MAX_COLUMN_GAP, MAX_TAB_INTERVAL, MAX_TAB_POS, MAX_TAB_STOPS, MAX_TEXT_COLUMNS,
-    MIN_TAB_INTERVAL, ObjectKind, PARAGRAPH_MARGIN_MAX, Paragraph, Rect, ShapeText, TabStop,
-    TextCaps, TextDirection, TextRun, TextRunPatch, TextStyle, UnderlineStyle, VAlign,
-    align_paragraphs, apply_link_to_range, apply_style_to_range_with_base, apply_text_edit,
+    MIN_TAB_INTERVAL, ObjectKind, PARAGRAPH_MARGIN_MAX, Paragraph, ParagraphDirection, Rect,
+    ShapeText, TabStop, TextCaps, TextDirection, TextRun, TextRunPatch, TextStyle, UnderlineStyle,
+    VAlign, align_paragraphs, apply_link_to_range, apply_style_to_range_with_base, apply_text_edit,
     is_valid_link_url, paragraphs_for, parse_color, relative_luminance,
 };
 use coursecraft_media::text_metrics::{
@@ -1245,6 +1245,17 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     let start: Option<usize> = opt(C, p, "start")?;
     let end: Option<usize> = opt(C, p, "end")?;
     let list_str: Option<String> = opt(C, p, "list")?;
+    // The reading direction (`auto` | `ltr` | `rtl`); absent leaves it alone.
+    // (`direction` here is the paragraph's reading direction, unlike
+    // `text.set_paragraph` where it is the text's orientation on the slide.)
+    let direction_str: Option<String> = opt(C, p, "direction")?;
+    let reading_direction = match direction_str.as_deref() {
+        None => None,
+        Some(id) => Some(
+            ParagraphDirection::from_id(id)
+                .ok_or_else(|| bad(C, format!("unknown direction {id:?}")))?,
+        ),
+    };
     let level: Option<u8> = opt(C, p, "level")?;
     let line_spacing: Option<f32> = opt(C, p, "line_spacing")?;
     // An exact or minimum height (`null` goes back to the multiple). Absent leaves it alone.
@@ -1332,6 +1343,9 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     let last = end.unwrap_or(count).clamp(first, count);
     let mut paragraphs = paragraphs_for(parts.text, parts.paragraphs);
     for paragraph in paragraphs.iter_mut().skip(first).take(last - first) {
+        if let Some(dir) = reading_direction {
+            paragraph.direction = dir;
+        }
         if let Some(list) = list {
             paragraph.list = list;
         }

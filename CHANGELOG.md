@@ -4,49 +4,26 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+### New
+- Course text now lays out knowing the course language, so the editor, preview and published player handle Arabic, Hebrew, Hindi, Japanese, Chinese, Korean and Thai text with the right language rules, and a published course page declares its language and reading direction (right to left where it applies) from the first moment it loads.
+- Each paragraph can now read left to right or right to left (Home › Paragraph › Reading direction, or the Text inspector): Auto follows the paragraph's own script, and bullets, indents and alignment mirror on the right for right-to-left text such as Arabic and Hebrew.
+- Course text now wraps at the right places in every script: Thai breaks between words even where there are no spaces, Japanese and Chinese punctuation stays off the start of a line, Korean breaks at spaces, and a word too wide for its box breaks between whole characters. English and other left-to-right text wraps exactly as before.
+- In the desktop editor, text in a script the course font cannot draw (such as Arabic, Hindi, Chinese, Japanese, Korean or Thai) now automatically uses an installed font that has those characters, with the new glyphs sitting on the same baseline as the rest of the text, instead of showing empty boxes.
+- Publishing now carries those fallback fonts into the package too, subset to just the characters the course uses (embedded whole, with a warning in the publish report, when subsetting would break joined text such as Arabic or Hindi), so a published course in Arabic, Japanese or another script draws its text in the web player without relying on fonts installed on the learner's computer.
+- Editing text on the canvas now works in every script: in right-to-left and mixed-direction text the caret and selection follow what is on screen, word jumps and double-click select whole words in Thai, Lao, Khmer and Burmese, Japanese, Chinese and Korean input shows its candidate window by the caret, and pasting or typing past the text limit never splits a character, an emoji or a joined-up cluster (the too-long warning now counts characters).
+- Courses in Arabic, Hebrew, Hindi, Japanese, Chinese, Korean, Thai and other scripts no longer draw a validation warning just for using those scripts; translation files (XLIFF) carry those languages losslessly, and importing a PowerPoint deck keeps right-to-left paragraphs right to left and suggests the deck's language for the course.
+- In a right-to-left course (Arabic, Hebrew, Persian, Urdu and similar), the published player now mirrors itself for the learner: the menu opens from the right, Previous and Next swap sides with flipped arrows, the seek bar fills from the right, and drawer, transcript and notice text aligns to the right. Left-to-right courses look exactly as before, and the arrow keys keep their meaning either way.
+- Three new sample courses (`examples/languages-arabic`, `examples/languages-hindi` and `examples/languages-japanese`) show safety-training text in Arabic, Hindi (Devanagari) and Japanese, with right-to-left paragraphs and bullets, a numbered list, wrapped Japanese punctuation and text-entry and multiple-choice questions; each validates and plays through to a pass with its `pass.inputs.json`.
+- Published Arabic text now joins up properly when the only matching font on the author's computer keeps its joining in Apple's AAT tables, and a run of text in one script (such as Japanese) now uses one well-known installed font at a normal weight instead of mixing several fonts and weights; the `render`, `snapshot-player` and `snapshot-editor` commands show the same installed-font fallback as the desktop editor.
+
 ### Fixes
 - The cloud callout keeps its trailing circles round instead of cutting off the smallest one at the bottom, like the thought bubble fix in 0.17.0 (#61). Thanks to nexariusol.
-- The hexagon shape draws as a hexagon again instead of a square.
-- The left, right and paired brace shapes draw as one clean curly brace each, with their centre points intact and their ends no longer flattened against the frame.
-- The left, right and paired bracket shapes have flat, square arms instead of arms that slant inward.
-- The folded corner shape's folded flap is a proper triangle in the cut-off corner instead of a thin crossed sliver.
-- The teardrop shape keeps its round body and point at wide and tall aspect ratios instead of stretching into a fin or a spiked balloon.
-- The trapezoid shape no longer folds into a bowtie at its maximum slant.
-- The pie, chord, arc and block arc shapes stay visible and uncrossed at every angle setting, and the block arc's bottom is no longer flattened; pie text now sits inside the filled wedge.
-- The can shape's lid and body no longer cross at maximum adjustment, and the lid stays visible at the minimum.
-- The bevel shape's four edge bands now meet cleanly at the corners instead of leaving diagonal gaps, and its centre panel no longer collapses at maximum adjustment.
-- The right, down, left, up, left-right and quad arrow callout shapes each draw as one clean silhouette with the arrow fused to its box, instead of the arrow outline cutting through the box; their text now sits inside the box.
-- The line, bent line and double-bent line callout shapes draw their leader as a thin solid line to the tip instead of a stubby hollow band, and the leader no longer crosses itself or vanishes when its points are set equal.
-- The left-right and up-down arrow shapes no longer leave thin fins sticking out at the arrowhead bases when the shaft is set thick.
-- The striped right arrow's stripes now have wider gaps, so a thick outline no longer fuses them into a single dark block.
-- The ribbon up, ribbon down, curved ribbon up and curved ribbon down shapes each draw as one clean banner with a centre panel and folded, notched tails joining it, instead of floating strips and scraps.
-- The trophy shape's cup, stem and base now join into one trophy with open loop handles at the sides of the cup, instead of floating parts and rings over its corners.
-- The thumbs up shape now reads as a hand with a raised thumb and a cuff, instead of a rectangle with vent slots.
-- The medal shape's ribbon straps now meet the disc instead of floating above it.
-- The lock shape's shackle sits on top of its body without crossing it, and its keyhole is one clean hole instead of two overlapping pieces.
-- The lightbulb shape is centred in its frame at tall aspect ratios instead of sitting in the top half, and graduation cap's tassel hangs from the board's corner without crossing it.
-- The sound action button's waves no longer fuse with the speaker in narrow frames, and the movie action button's sprocket holes stay visible under a thick outline.
-- The direct access flowchart shape draws as a horizontal cylinder with a long straight side, the stored data shape's top edge no longer flattens against the frame, and the collate and sort shapes meet at their centre point or shared bar like the standard symbols.
-- The location pin's inner hole is round on a square frame.
-- Text in the right triangle, cube, lightning bolt, moon, half frame and corner shapes now sits inside the filled body instead of spilling over an edge or floating in empty space.
-- The up and down arrow shapes had their text areas swapped: text now sits on each arrow's shaft instead of in its head, and the quad, bent, U-turn, circular and curved arrow shapes likewise place text on the shaft instead of across gaps and edges.
-- Text in the thought bubble, speech bubble and cloud callout shapes now sits inside the bubble or cloud body instead of sitting low over its bottom edge.
-- Text in the 4-point star, first explosion, person, arc and hexagon shapes now sits inside the filled body instead of crossing a narrow waist, a notch, the neck gap or a cut corner.
-- Text areas are wide enough for whole words again: the arc, curved, bent, U-turn and circular arrow, lightning bolt, 4-point star, trophy, lock, medal, location pin, collate and sort shapes, and the up and down arrows no longer break words mid-word or spill text out of the frame, and every shape's text area is now at least 40% of its frame wide and a quarter of it tall.
-- The direct access flowchart shape now draws as a horizontal drum with straight top and bottom edges, a curved left end and a full elliptical face on the right, instead of a straight right edge with a floating rim crescent inside it.
-- The bevel shape's edge bands now meet in clean mitres at the corners with no gaps, and its centre panel keeps at least a tenth of the frame in each direction at the maximum setting instead of collapsing to a slit.
-- The can shape keeps visible straight walls at its maximum lid setting, instead of the lid swallowing almost the whole frame.
-- The folded corner shape's fold is now one small triangle sharing the page's crease, instead of a thin double sliver that smeared past the corner under a thick outline.
-- The line, bent line and double-bent line callout leaders are now thin lines starting clear under the box instead of a band jammed into its corner.
-- The left-right and up-down arrow shapes no longer leave notches or hairline spikes where the shaft meets the arrowheads at the maximum shaft setting.
-- The thumbs up shape now draws a simple fist with the thumb raised straight up and a cuff at the wrist, keeping its proportions in wide and tall frames.
-- The terminator, delay and display flowchart shapes no longer have a doubled seam point where their arcs join, which the geometry check flagged as a tiny self-crossing or flat run.
-- Thick outlines on sharp points (stars, explosions, triangles and the graduation cap) no longer throw long miter horns past the frame: the default miter limit is now 4 instead of 8, so extreme points are bevelled.
-- Text in the half frame and corner shapes sits on the top bar again instead of floating in the empty space below it, and moon text stays inside the crescent's thick middle.
-- Text in the lock and medal shapes sits fully below the keyhole and star cut-outs, inside the body and disc, instead of overlapping the cut-outs and hanging over the bottom edge.
-- Text in the collate and sort flowchart shapes sits in the top triangle, clear of the centre vertex and the middle bar they used to rest on.
-- Text in the quad arrow shape is centred on the square where the shafts cross instead of spilling across the shafts' outlines.
-- The up-down arrow shape no longer leaves notches or hairline spikes where the shaft meets the arrowheads at the maximum shaft setting.
+- Every shape in the gallery was checked by drawing all 189 at several sizes, adjustments and outline widths, and the 73 that drew wrongly are fixed:
+  - Basic shapes: the hexagon draws as a hexagon again instead of a square; braces and brackets draw cleanly with flat arms; the folded corner, teardrop, trapezoid, can and bevel keep their shape at every size and adjustment; the pie, chord, arc and block arc stay visible and uncrossed at every angle.
+  - Arrows and callouts: the six arrow callouts draw as one silhouette with the arrow joined to its box; line callouts have a thin leader line; double arrows no longer show fins or notches where the shaft meets the heads; the striped arrow's stripes stay apart under a thick outline.
+  - Banners and icons: the ribbons, trophy, thumbs up, medal, lock, lightbulb, graduation cap, sound and movie buttons, location pin and several flowchart symbols (direct access, stored data, collate, sort, terminator, delay, display) now draw as clean, recognisable shapes.
+  - Text in shapes: text sits on the solid part of each shape and is wide enough for whole words (arrows, bubbles, triangles, stars, icons, flowchart symbols).
+  - Thick outlines on sharp points (stars, explosions, triangles) no longer throw long spikes past the frame.
 
 ## 0.17.1
 

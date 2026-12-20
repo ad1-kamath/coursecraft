@@ -171,6 +171,27 @@ pub fn builtin_variable_kind(name: &str) -> Option<ValueKind> {
     Builtin::from_name(name).map(Builtin::kind)
 }
 
+/// Normalise a BCP 47 language tag for text layout and page metadata: trim
+/// surrounding whitespace, then accept at most 35 ASCII characters of
+/// `[A-Za-z0-9-_]`; anything else (empty, longer, or with other characters)
+/// gives `None`. Course files are untrusted input, so a hostile tag must
+/// never reach a layout job or an HTML attribute.
+#[must_use]
+pub fn normalize_language_tag(tag: &str) -> Option<String> {
+    let trimmed = tag.trim();
+    if trimmed.is_empty() || trimmed.len() > 35 {
+        return None;
+    }
+    if trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        Some(trimmed.to_owned())
+    } else {
+        None
+    }
+}
+
 /// Whether a BCP 47 language tag names a right-to-left script language.
 #[must_use]
 pub fn language_is_right_to_left(tag: &str) -> bool {
@@ -214,6 +235,38 @@ mod tests {
             assert!(b.name().starts_with(b.group().label()));
         }
         assert_eq!(Builtin::from_name("course.progress"), None);
+    }
+
+    #[test]
+    fn m104_s1_normalize_language_tag_rejects_hostile_input() {
+        assert_eq!(
+            normalize_language_tag("  he-IL\t").as_deref(),
+            Some("he-IL")
+        );
+        assert_eq!(normalize_language_tag("ar").as_deref(), Some("ar"));
+        assert_eq!(normalize_language_tag("../../x"), None);
+        assert_eq!(normalize_language_tag(&"a".repeat(500)), None);
+        assert_eq!(normalize_language_tag("en\u{1}US"), None);
+        assert_eq!(normalize_language_tag("en US"), None);
+        assert_eq!(normalize_language_tag("العربية"), None);
+        assert_eq!(normalize_language_tag(""), None);
+        assert_eq!(normalize_language_tag("   "), None);
+        let longest_ok = "a".repeat(35);
+        assert_eq!(
+            normalize_language_tag(&longest_ok).as_deref(),
+            Some(longest_ok.as_str())
+        );
+        assert_eq!(normalize_language_tag(&"a".repeat(36)), None);
+    }
+
+    #[test]
+    fn m104_s1_language_dir_is_rtl_only_for_rtl_languages() {
+        for tag in ["ar", "he-IL", "fa", "ur"] {
+            assert!(language_is_right_to_left(tag), "{tag} should be rtl");
+        }
+        for tag in ["en", "ja", "hi"] {
+            assert!(!language_is_right_to_left(tag), "{tag} should be ltr");
+        }
     }
 
     #[test]

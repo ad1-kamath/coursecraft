@@ -172,6 +172,8 @@ pub enum TextOp {
     Highlight,
     /// Text Direction ▾.
     Direction,
+    /// Reading Direction ▾: automatic, left to right, or right to left.
+    ReadingDirection,
     /// Character Spacing ▾.
     Spacing,
     /// Font Color ▾: the theme colours.
@@ -208,6 +210,7 @@ impl TextOp {
                 | TextOp::Case
                 | TextOp::Highlight
                 | TextOp::Direction
+                | TextOp::ReadingDirection
                 | TextOp::Numbering
                 | TextOp::Bullets
         )
@@ -1124,6 +1127,13 @@ const HOME_SLIDE: &[Group] = &[
                 Icon::ArrowsDownUp,
                 SmallSplit,
                 Text(TextOp::Direction),
+            ),
+            item(
+                "paragraph.reading_direction",
+                "Reading direction",
+                Icon::ArrowRight,
+                SmallSplit,
+                Text(TextOp::ReadingDirection),
             ),
             item(
                 "paragraph.align_text",

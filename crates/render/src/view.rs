@@ -3335,7 +3335,13 @@ fn handle_video_bar_pointer(
         && let Some(seek_rect) = bar.layout.seek_rect
         && let Some(dur) = bar.duration_ms
     {
-        let ms = crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
+        let ms = crate::video_controls::seek_ms_from_pos_rtl(
+            pos,
+            seek_rect,
+            bar.trim_start_ms,
+            dur,
+            bar.layout.rtl,
+        );
         let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
         inputs.push(Input::VideoSeek {
             object: bar.object.clone(),
@@ -3359,8 +3365,13 @@ fn handle_video_bar_pointer(
             && seek_rect.contains(pos)
             && let Some(dur) = bar.duration_ms
         {
-            let ms =
-                crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
+            let ms = crate::video_controls::seek_ms_from_pos_rtl(
+                pos,
+                seek_rect,
+                bar.trim_start_ms,
+                dur,
+                bar.layout.rtl,
+            );
             let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
             inputs.push(Input::VideoSeek {
                 object: bar.object.clone(),
@@ -3408,7 +3419,11 @@ fn build_video_bar_view(
     if !crate::video_controls::video_bar_visible(controls, playing, hovered, focused.is_some()) {
         return None;
     }
-    let layout = crate::video_controls::video_controls_layout(video_rect, scale)?;
+    let layout = crate::video_controls::video_controls_layout_rtl(
+        video_rect,
+        scale,
+        crate::chrome::player_is_rtl(player),
+    )?;
     let trim_start_ms = trim.map_or(0, |t| t.start_ms);
     let trim_end_ms = trim.and_then(|t| t.end_ms);
     let file_dur_ms = source.and_then(|s| s.media_duration_ms(object_id));

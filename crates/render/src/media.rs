@@ -2962,6 +2962,7 @@ mod tests {
             style: coursecraft_course::FontStyle::Regular,
             weight: None,
             src: "fonts/dm-serif.ttf".to_owned(),
+            fallback: false,
         });
         crate::font::install_course_fonts(&ctx, &course, &media);
 
@@ -3175,6 +3176,7 @@ mod tests {
             style: coursecraft_course::FontStyle::Regular,
             weight: None,
             src: "fonts/carlito.ttf".to_owned(),
+            fallback: false,
         }];
         crate::font::install_course_fonts(&ctx, &course, &source);
 

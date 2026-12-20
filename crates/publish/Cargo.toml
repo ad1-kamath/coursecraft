@@ -7,6 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+subsetter.workspace = true
+skrifa.workspace = true
 coursecraft-course.workspace = true
 coursecraft-format.workspace = true
 coursecraft-scorm.workspace = true
@@ -25,6 +27,8 @@ log.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+coursecraft-render.workspace = true
+egui.workspace = true
 coursecraft-strict-lms.workspace = true
 
 [lints]

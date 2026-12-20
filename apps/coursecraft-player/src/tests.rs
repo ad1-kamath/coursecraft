@@ -3975,6 +3975,7 @@ fn m92_t4_video_controls_dom_z_index_css_and_progress_clamping() {
             seek_rect: Some(Rect::from_min_size(pos2(46.0, 213.0), vec2(260.0, 28.0))),
             time_rect: Some(Rect::from_min_size(pos2(310.0, 213.0), vec2(60.0, 28.0))),
             mute_rect: Some(Rect::from_min_size(pos2(374.0, 213.0), vec2(28.0, 28.0))),
+            rtl: false,
         },
         colors: VideoBarColors {
             bar: egui::Color32::from_rgb(12, 34, 56),

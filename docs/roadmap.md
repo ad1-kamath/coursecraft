@@ -1214,3 +1214,11 @@ Rarely used in practice; revisit only once the core is complete and stable.
 - `.story` export (interop only; needs the legal check in `contributing.md`). Import is built (`coursecraft-story`, File › Open and `import-story`) and experimental since 0.8.0; what it covers: `docs/formats/story/knowledge-roadmap.md`; what it still needs: "`.story` import parity (M56–M65)" above.
 - Screen recording, characters, 360° images, review/comment workflow.
 - A free content library of templates, interactions and illustrations.
+
+## M104 Languages and scripts ✅ (done, pending release)
+
+Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to left), Hindi and the other Indic scripts, Chinese, Japanese, Korean and Thai in course text: the course language reaches text layout, paragraph direction with mirrored bullets and indents, line breaking for every script (craft-text), installed fonts found by character coverage, publish embeds those fonts subset to the glyphs used, editing details, translation and PowerPoint import, mirrored player controls, sample courses. The editor's own menus stay left to right. Built by Muse Ember 1.1 (high) in nine steps with batch reviews after steps 1–5 and 6–9.
+
+## M105 Review and comments (planned)
+
+Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server.

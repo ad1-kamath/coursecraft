@@ -351,6 +351,8 @@ mod m102_s4_timeline_cues_and_snap_guide_tests;
 #[cfg(test)]
 mod m102_s5_crop_readout_and_publish_title_tests;
 #[cfg(test)]
+mod m104_s6_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
@@ -698,7 +700,8 @@ pub use slides::{
     SLIDES_PANEL_WIDTH, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, show_slides_panel, slide_thumbnail_rect,
 };
 pub use snapshot::{
-    SnapshotSelect, WINDOWS, WindowSpec, open_window, snapshot_editor, window_names, window_spec,
+    SnapshotSelect, WINDOWS, WindowSpec, open_window, snapshot_editor,
+    snapshot_editor_with_provider, window_names, window_spec,
 };
 pub use spell_check::{
     SpelledWord, SpellingIssue, SpellingState, WordMenuOutcome, WordRects, spell_underlines,
@@ -5452,6 +5455,7 @@ impl Editor {
             &self.session.course,
             &MemoryMediaSource::from_store(&self.media),
         );
+        coursecraft_render::set_text_language(ui.ctx(), self.session.course.language.as_deref());
         self.update_timeline_playback(ui);
 
         let mut requests = Vec::new();

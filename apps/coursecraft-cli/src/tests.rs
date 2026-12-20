@@ -1000,7 +1000,7 @@ fn cli_export_xliff_writes_ids_and_leaves_the_input_untouched() {
 }
 
 #[test]
-fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
+fn cli_import_xliff_writes_a_copy_and_preserves_the_language() {
     let dir = scratch_dir("cli-import-xliff");
     let course = hello_path();
     let before = std::fs::read_to_string(&course).expect("read input");
@@ -1023,7 +1023,8 @@ fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
     );
     let translated = Course::from_json(&std::fs::read_to_string(&out).expect("read output"))
         .expect("valid translated course");
-    assert_eq!(translated.language.as_deref(), Some("fr"));
+    let original = Course::from_json(&before).expect("valid source course");
+    assert_eq!(translated.language, original.language);
     assert_eq!(translated.title, "Les bases de la sécurité au travail");
     assert_eq!(
         translated
@@ -3568,6 +3569,67 @@ fn m93_t4_cli_run_patch_state_frame_and_commands_lists_patch_state() {
             h: 90.0,
         })
     );
+}
+
+#[test]
+fn m104_s5_caption_only_subset_in_folder_and_archive() {
+    let dir = scratch_dir("m104-caption");
+    let player = dir.join("player");
+    std::fs::create_dir_all(&player).unwrap();
+    std::fs::write(player.join("index.html"), "<html></html>").unwrap();
+    let mut course = Course::from_json(HELLO_JSON).unwrap();
+    let slide = &mut course.scenes[0].slides[0];
+    let mut audio = slide.objects[0].clone();
+    audio.id = "voice".into();
+    audio.kind = serde_json::from_value(serde_json::json!({
+        "type":"audio", "src":"voice.wav", "captions":"voice.vtt"
+    }))
+    .unwrap();
+    slide.objects.push(audio);
+    let media = [
+        (
+            "voice.wav".to_owned(),
+            include_bytes!("../../../examples/showcase/media/chime.wav").to_vec(),
+        ),
+        (
+            "voice.vtt".to_owned(),
+            "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nƀ\n"
+                .as_bytes()
+                .to_vec(),
+        ),
+    ];
+    let loose = dir.join("course.json");
+    std::fs::write(&loose, course.to_json().unwrap()).unwrap();
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    for (name, bytes) in &media {
+        std::fs::write(dir.join("media").join(name), bytes).unwrap();
+    }
+    let archive = dir.join("course.ccraft");
+    std::fs::write(&archive, save_project(&course, &media).unwrap()).unwrap();
+    let index = coursecraft_media::system_fonts::SystemFontIndex::from_folders(&[PathBuf::from(
+        env!("CARGO_MANIFEST_DIR"),
+    )
+    .join("../../crates/open-fonts/fonts/lato")]);
+    for (i, path) in [loose, archive].into_iter().enumerate() {
+        let out = dir.join(format!("package-{i}"));
+        crate::run_publish(
+            path,
+            Some(player.clone()),
+            None,
+            Some(out.clone()),
+            StandardArg::Scorm12.into(),
+            Some(&index),
+        )
+        .unwrap();
+        let packaged =
+            Course::from_json(&std::fs::read_to_string(out.join("course.json")).unwrap()).unwrap();
+        let face = packaged.fonts.iter().find(|f| f.fallback).unwrap();
+        let bytes = std::fs::read(out.join("media").join(&face.src)).unwrap();
+        assert_eq!(
+            coursecraft_media::font_covers_chars(&bytes, 0, &['ƀ', 'ƃ']),
+            [true, false]
+        );
+    }
 }
 
 #[test]

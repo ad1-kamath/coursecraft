@@ -268,6 +268,7 @@ fn attach_skips_installed_inter_open_sans_and_course_families() {
         style: coursecraft_course::FontStyle::Regular,
         weight: None,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let fonts_before = course.fonts.clone();
     let mut media = vec![("fonts/lato.ttf".to_string(), b"x".to_vec())];
@@ -303,6 +304,7 @@ fn attach_stops_when_the_course_is_full() {
             style: coursecraft_course::FontStyle::Regular,
             weight: None,
             src: format!("fonts/filler/{i}.ttf"),
+            fallback: false,
         });
     }
     let mut media = Vec::new();
