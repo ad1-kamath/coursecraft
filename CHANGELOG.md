@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.17.1
+
+A fix release. Every bug from a deliberate attempt to break 0.17.0 (4 high, 20 medium, 4 low) is fixed, each with a regression test. Built in one milestone (M103).
 
 ### Fixes
 - A model download now refuses a symbolic link planted in its staging folder instead of writing through it to a file outside the models folder.
