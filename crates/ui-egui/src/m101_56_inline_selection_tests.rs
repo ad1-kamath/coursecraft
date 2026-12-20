@@ -966,3 +966,95 @@ fn m101_56_tab_stops_targets_inline_selection_over_stale_inspector_caret() {
         "paragraph 1 (active inline selection) must receive the new tab stop"
     );
 }
+
+#[test]
+fn hunt0170_c_paragraph_command_skips_trailing_empty_paragraph_in_selection() {
+    let mut h = harness();
+    let buffer = "Line 1\n\nLine 3";
+    h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
+        slide: "s-intro".into(),
+        object: "title".into(),
+        original: "Workplace Safety Basics".into(),
+        buffer: buffer.into(),
+        is_button: false,
+        is_shape: false,
+        cell: None,
+        just_entered: false,
+        live_runs: Vec::new(),
+        live_paragraphs: Vec::new(),
+        last_revision: h.editor.session.revision,
+        state_name: None,
+        extra_id: None,
+    });
+    // Select paragraphs 1 and the empty paragraph 2: chars 0..8 of "Line 1\n\nLine 3".
+    h.editor.ui.inline_edit_selection = Some(("s-intro".into(), "title".into(), Some((0, 8)), 8));
+    h.idle_frame();
+    assert!(
+        crate::text_format::apply(
+            &mut h.editor,
+            &crate::text_format::Change::List(ListKind::Bullet)
+        ),
+        "bullets should apply to the selected paragraphs"
+    );
+    let (text, _, _, paras) = title_parts(&h);
+    assert_eq!(text, buffer);
+    let p0 = paras.first().map(|p| p.list).unwrap_or(ListKind::None);
+    let p1 = paras.get(1).map(|p| p.list).unwrap_or(ListKind::None);
+    assert_eq!(p0, ListKind::Bullet, "paragraph 0 is selected");
+    assert_eq!(
+        p1,
+        ListKind::Bullet,
+        "the selected empty paragraph 2 was skipped: {paras:?}"
+    );
+}
+
+#[test]
+fn hunt0170_c_delete_object_and_switch_slide_while_font_popup_open() {
+    let mut h = harness_with_montserrat();
+    enter_two_line_edit_with_line2_selected(&mut h);
+    let ribbon_rect = h.editor.ui.ribbon.rect;
+    let font_pos = h
+        .find_text_in("Inter Bold", ribbon_rect)
+        .expect("ribbon font box");
+    h.click_at(font_pos);
+    h.idle_frame();
+    assert!(egui::Popup::is_any_open(&h.ctx), "font popup open");
+
+    // Delete the object being edited while the font list is open.
+    let res = h.editor.run(
+        "object.delete",
+        serde_json::json!({ "slide": "s-intro", "object": "title" }),
+    );
+    assert!(res.is_some(), "object.delete ran");
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.inline_edit.is_none()
+            || h.editor.ui.inline_edit.as_ref().map(|e| e.object.as_str()) != Some("title"),
+        "deleted object must not stay in inline edit"
+    );
+
+    // Re-open an inline edit, open the font list, then switch slides under it.
+    let mut h = harness_with_montserrat();
+    enter_two_line_edit_with_line2_selected(&mut h);
+    let font_pos = h
+        .find_text_in("Inter Bold", h.editor.ui.ribbon.rect)
+        .expect("ribbon font box");
+    h.click_at(font_pos);
+    h.idle_frame();
+    assert!(egui::Popup::is_any_open(&h.ctx), "font popup open");
+    h.editor.selection = crate::Selection::new("s-tabs");
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.inline_edit.is_none(),
+        "switching slides commits the inline edit"
+    );
+    // The remembered selection must not leak onto the other slide's object with the same id.
+    if let Some((slide, object, ..)) = h.editor.ui.inline_edit_selection.as_ref() {
+        assert!(
+            slide != "s-tabs" || object != "title",
+            "stale selection from s-intro leaked"
+        );
+    }
+}

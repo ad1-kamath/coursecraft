@@ -272,16 +272,15 @@ pub(crate) fn place(
     if let Some(id) = layer {
         params["layer"] = json!(id);
     }
-    // A base slide shorter than its sound or video grows to fit it, in the same undo step.
+    // A slide (or the layer the media goes on) shorter than its sound or
+    // video grows to fit it, in the same undo step.
     let media = match kind {
         FormMediaKind::Audio => Some(coursecraft_playback::MediaKind::Audio),
         FormMediaKind::Video => Some(coursecraft_playback::MediaKind::Video),
         FormMediaKind::Picture { .. } => None,
     };
-    if let Some(media_kind) = media
-        && layer.is_none()
-    {
-        let fit = editor.media_fit_step(slide_id, media_kind, src);
+    if let Some(media_kind) = media {
+        let fit = editor.media_fit_step(slide_id, layer, media_kind, src);
         let mut steps = vec![("object.add".to_owned(), params)];
         if let Some((step, _)) = &fit {
             steps.push(step.clone());
@@ -290,7 +289,7 @@ pub(crate) fn place(
             return false;
         }
         if let Some((_, duration_ms)) = fit {
-            editor.note_slide_fitted(media_kind, duration_ms);
+            editor.note_timeline_fitted(layer.is_some(), media_kind, duration_ms);
         }
         return true;
     }

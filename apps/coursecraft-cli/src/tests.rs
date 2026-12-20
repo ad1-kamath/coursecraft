@@ -3636,3 +3636,358 @@ fn m100_s17c_cli_validate_warns_for_missing_svg_font_in_folder_and_ccraft() {
         ".ccraft validate must warn for missing SVG font: {ccraft_text}"
     );
 }
+
+#[test]
+fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
+    use crate::{TranscribeArgs, transcribe_list_output};
+    let run_transcribe = |args| crate::run_transcribe(args, crate::transcribe_input);
+
+    let dir = scratch_dir("m101-t1b-transcribe");
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let models_dir = dir.join("models");
+
+    // Parsing the CLI shape works (the variant is wired into dispatch).
+    let cli = <Cli as clap::Parser>::try_parse_from([
+        "coursecraft-cli",
+        "transcribe",
+        "--list-models",
+        "--json",
+        "--models-dir",
+        models_dir.to_str().expect("utf8 path"),
+    ])
+    .expect("parse transcribe --list-models");
+    assert!(matches!(
+        cli.cmd,
+        Cmd::Transcribe {
+            list_models: true,
+            ..
+        }
+    ));
+
+    // JSON listing names every registry model, none installed in an empty dir.
+    let json_text = transcribe_list_output(&models_dir, true).expect("list json");
+    let rows: serde_json::Value = serde_json::from_str(&json_text).expect("json parses");
+    let rows = rows.as_array().expect("array");
+    assert_eq!(rows.len(), 9);
+    assert!(
+        rows.iter()
+            .all(|r| r["installed"] == serde_json::json!(false))
+    );
+    let ids: Vec<&str> = rows.iter().filter_map(|r| r["id"].as_str()).collect();
+    assert!(ids.contains(&"whisper-small-en"));
+    assert!(ids.contains(&"wav2vec2-base-960h"));
+    assert!(ids.contains(&"cohere-transcribe-2"));
+
+    // The plain table lists them too.
+    let table = transcribe_list_output(&models_dir, false).expect("list table");
+    assert!(table.contains("whisper-tiny-en"));
+    assert!(table.contains("not downloaded"));
+
+    // Transcribing with a model that is not downloaded is a clean error.
+    let wav_path = dir.join("narration.wav");
+    std::fs::write(&wav_path, b"RIFF....WAVEfmt ").expect("write dummy wav");
+    let result = run_transcribe(TranscribeArgs {
+        input: Some(wav_path.clone()),
+        list_models: false,
+        media: None,
+        model: Some("whisper-tiny-en".to_owned()),
+        models_dir: Some(models_dir.clone()),
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    });
+    let message = result.expect_err("missing model must fail");
+    assert!(
+        message.contains("not downloaded"),
+        "expected a clean not-downloaded error, got: {message}"
+    );
+
+    // Passing --script against an empty models_dir reports wav2vec2-base-960h missing,
+    // not the default whisper-small-en transcriber.
+    let script_path = dir.join("script.txt");
+    std::fs::write(&script_path, "Hello world").expect("write script");
+    let script_err = run_transcribe(TranscribeArgs {
+        input: Some(wav_path.clone()),
+        list_models: false,
+        media: None,
+        model: None,
+        models_dir: Some(models_dir.clone()),
+        script: Some(script_path),
+        out: None,
+        vtt: None,
+        json: false,
+    })
+    .expect_err("missing aligner for --script must fail");
+    assert!(
+        script_err.contains("wav2vec2-base-960h"),
+        "expected --script error to name wav2vec2-base-960h, got: {script_err}"
+    );
+    assert!(
+        !script_err.contains("whisper-small-en"),
+        "--script error should not ask for whisper-small-en: {script_err}"
+    );
+
+    // Passing --model wav2vec2-base-960h without --script is rejected cleanly.
+    let aligner_only_err = run_transcribe(TranscribeArgs {
+        input: Some(wav_path),
+        list_models: false,
+        media: None,
+        model: Some("wav2vec2-base-960h".to_owned()),
+        models_dir: Some(models_dir),
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    })
+    .expect_err("aligner model without --script must fail");
+    assert!(
+        aligner_only_err.contains("--script") && aligner_only_err.contains("word-timing helper"),
+        "expected clear aligner-only rejection, got: {aligner_only_err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_t1b_cli_transcribe_ccraft_sidecar_replaces_existing() {
+    use crate::{upsert_archive_media, write_ccraft_archive};
+
+    let dir = scratch_dir("m101-t1b-ccraft-sidecar");
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let ccraft_path = dir.join("course.ccraft");
+    let course = Course::from_json(HELLO_JSON).expect("parse hello");
+    let sidecar_key = format!(
+        "narration.wav{}",
+        coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX
+    );
+    let initial_media = vec![
+        ("narration.wav".to_owned(), b"RIFF....WAVEfmt ".to_vec()),
+        (sidecar_key.clone(), br#"{"old":true}"#.to_vec()),
+    ];
+    write_ccraft_archive(&ccraft_path, &course, &initial_media).expect("write initial ccraft");
+
+    let mut reopened = open_project(&std::fs::read(&ccraft_path).expect("read ccraft"))
+        .expect("open initial ccraft");
+    let updated_json = br#"{"updated":true}"#.to_vec();
+    upsert_archive_media(
+        &mut reopened.media,
+        sidecar_key.clone(),
+        updated_json.clone(),
+    );
+    write_ccraft_archive(&ccraft_path, &reopened.course, &reopened.media)
+        .expect("re-write ccraft without DuplicateEntry");
+
+    let final_proj = open_project(&std::fs::read(&ccraft_path).expect("read updated ccraft"))
+        .expect("open updated ccraft");
+    let sidecars: Vec<&[u8]> = final_proj
+        .media
+        .iter()
+        .filter(|(name, _)| name == &sidecar_key)
+        .map(|(_, bytes)| bytes.as_slice())
+        .collect();
+    assert_eq!(sidecars, vec![updated_json.as_slice()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m101_final_cli_models_follow_config_location() {
+    let root = scratch_dir("m101-final-config");
+    std::fs::create_dir_all(&root).unwrap();
+    let exe = root.join("coursecraft-cli");
+    let normal = root.join("normal");
+    let spec = coursecraft_transcribe::registry::model_spec(
+        coursecraft_transcribe::ModelId::WhisperTinyEn,
+    )
+    .unwrap();
+    for portable in [false, true] {
+        if portable {
+            std::fs::write(root.join(coursecraft_control::PORTABLE_MARKER), "").unwrap();
+        }
+        let config = coursecraft_control::resolve_config_location(Some(&exe), Some(normal.clone()));
+        let models = crate::transcribe_models_from_config(config);
+        let expected = if portable {
+            root.join(coursecraft_control::PORTABLE_DATA_DIR)
+                .join("models")
+        } else {
+            normal.join("models")
+        };
+        assert_eq!(models, expected);
+        let install = models.join(spec.id.as_str());
+        std::fs::create_dir_all(&install).unwrap();
+        for file in spec.files {
+            let f = std::fs::File::create(install.join(file.path)).unwrap();
+            f.set_len(file.size).unwrap();
+        }
+        std::fs::write(
+            install.join("installed.json"),
+            serde_json::json!({"revision":spec.revision}).to_string(),
+        )
+        .unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_str(&crate::transcribe_list_output(&models, true).unwrap()).unwrap();
+        let row = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == spec.id.as_str())
+            .unwrap();
+        assert_eq!(row["installed"], true);
+    }
+    assert_eq!(
+        crate::default_transcribe_models_dir(Some(root.clone())),
+        root
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn m101_final_cli_store_refuses_unreadable_transcripts_and_unsafe_implicit_paths() {
+    let root = scratch_dir("m101-final-sidecar");
+    let media_dir = root.join("media");
+    std::fs::create_dir_all(&media_dir).unwrap();
+    let folder_json = root.join("course.json");
+    let archive_path = root.join("test.ccraft");
+    let key = "audio.wav.transcript.json";
+    let mut t = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "test".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 200,
+        words: vec![coursecraft_course::TranscriptWord {
+            text: "<word> & literal".to_owned(),
+            start_ms: 1,
+            end_ms: 1,
+            confidence: None,
+        }],
+    };
+    let valid = coursecraft_course::to_transcript_json(&t).unwrap();
+    let vtt = crate::transcribe_vtt(&t).unwrap();
+    let cues = coursecraft_media::parse_webvtt(vtt.as_bytes()).unwrap();
+    assert_eq!(cues[0].text, "<word> & literal");
+    assert_eq!((cues[0].start_ms, cues[0].end_ms), (1, 2));
+    let sidecar = media_dir.join(key);
+    std::fs::write(&sidecar, &valid).unwrap();
+    let course = coursecraft_engine::Session::blank("Test").course;
+    let media = vec![(key.to_owned(), valid.clone())];
+    crate::write_ccraft_archive(&archive_path, &course, &media).unwrap();
+    let prior_archive = std::fs::read(&archive_path).unwrap();
+    let args = crate::TranscribeArgs {
+        input: None,
+        list_models: false,
+        media: Some("audio.wav".to_owned()),
+        model: None,
+        models_dir: None,
+        script: None,
+        out: None,
+        vtt: None,
+        json: false,
+    };
+    t.words = vec![
+        coursecraft_course::TranscriptWord {
+            text: "x".repeat(128),
+            start_ms: 0,
+            end_ms: 1,
+            confidence: None
+        };
+        30_000
+    ];
+    assert!(
+        crate::store_transcript(&args, &root, None, Some(&folder_json), sidecar.clone(), &t)
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&sidecar).unwrap(), valid);
+    assert!(
+        crate::store_transcript(
+            &args,
+            &archive_path,
+            Some((course, media, "audio.wav".to_owned())),
+            None,
+            archive_path.clone(),
+            &t
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read(&archive_path).unwrap(), prior_archive);
+    #[cfg(unix)]
+    {
+        let sentinel = root.join("sentinel");
+        std::fs::write(&sentinel, b"untouched").unwrap();
+        std::fs::remove_file(&sidecar).unwrap();
+        std::os::unix::fs::symlink(&sentinel, &sidecar).unwrap();
+        assert!(crate::write_project_transcript(&folder_json, "audio.wav", &valid).is_err());
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"untouched");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
+    // A word of 100 chars is accepted by the transcript reader/writer
+    // (MAX_WORD_CHARS is 128) and can come from a script, yet --vtt refuses
+    // the whole cue because it exceeds the 84-char grouping target.
+    let transcript = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "wav2vec2-base-960h".to_owned(),
+        aligner: Some("wav2vec2-base-960h".to_owned()),
+        language: "en".to_owned(),
+        duration_ms: 500,
+        words: vec![coursecraft_course::TranscriptWord {
+            text: "a".repeat(100),
+            start_ms: 0,
+            end_ms: 400,
+            confidence: None,
+        }],
+    };
+    let vtt = crate::transcribe_vtt(&transcript);
+    assert!(
+        vtt.is_ok(),
+        "valid transcript word should still produce WebVTT captions: {vtt:?}"
+    );
+    let mut long = transcript;
+    long.duration_ms = 8000;
+    long.words[0].end_ms = 8000;
+    let vtt = crate::transcribe_vtt(&long).unwrap();
+    let cues = coursecraft_media::parse_webvtt(vtt.as_bytes()).unwrap();
+    assert_eq!(cues.first().unwrap().start_ms, 0);
+    assert_eq!(cues.last().unwrap().end_ms, 8000);
+    assert!(
+        cues.iter()
+            .all(|c| c.end_ms - c.start_ms <= 6000 && c.text.len() <= 84)
+    );
+    assert_eq!(
+        cues.iter().map(|c| c.text.as_str()).collect::<String>(),
+        long.words[0].text
+    );
+
+    let dir = scratch_dir("vtt-error");
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("transcript.json");
+    let args = crate::TranscribeArgs {
+        input: None,
+        list_models: false,
+        media: None,
+        model: None,
+        models_dir: None,
+        script: None,
+        out: Some(out.clone()),
+        vtt: Some(dir.clone()),
+        json: false,
+    };
+    let error = crate::run_transcribe(args, |_, _| {
+        Ok(crate::Transcription {
+            input: dir.join("sample.wav"),
+            archive: None,
+            folder_course_json: None,
+            default_out: out.clone(),
+            transcript: long.clone(),
+        })
+    })
+    .unwrap_err();
+    assert!(error.contains(&dir.display().to_string()));
+    assert_eq!(
+        std::fs::read(out).unwrap(),
+        coursecraft_course::to_transcript_json(&long).unwrap()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

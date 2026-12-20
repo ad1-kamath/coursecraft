@@ -179,6 +179,72 @@ pub(crate) fn show_object_timing_menu(
         timing::set_mode(editor, EndMode::Always);
         ui.close();
     }
+    if let Some((object_id, media_src)) = object
+        .map(|o| o.id.clone())
+        .or_else(|| editor.selection.object.clone())
+        .and_then(|oid| {
+            crate::transcription::media_src_for_object(editor, &editor.selection.slide, &oid)
+                .map(|src| (oid, src))
+        })
+    {
+        let slide_id = editor.selection.slide.clone();
+        let has_transcript = editor.transcript_for(&media_src).is_some();
+        let label = if has_transcript {
+            tl!("Re-transcribe…")
+        } else {
+            tl!("Transcribe…")
+        };
+        let enabled = editor.transcription_available && editor.media_contains(&media_src);
+        let response = ui.add_enabled(enabled, egui::Button::new(label));
+        if response.clicked() {
+            crate::transcription::open_transcribe_dialog(editor, &slide_id, &object_id, &media_src);
+            ui.close();
+        }
+        if !editor.transcription_available {
+            response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
+        } else if !enabled {
+            response.on_disabled_hover_text(tl!("Media file not found in the media library"));
+        }
+        if has_transcript {
+            if ui.button(tl!("Sync to narration…")).clicked() {
+                editor.open_sync_to_narration(Some(&object_id));
+                ui.close();
+            }
+            if ui.button(tl!("Captions from transcript…")).clicked() {
+                editor.open_captions_editor_from_transcript(&slide_id, &object_id);
+                ui.close();
+            }
+        }
+    }
+    // Selected text/shape objects can sync when this slide/layer has a
+    // transcribed clip to match against.
+    let text_target = object
+        .and_then(|o| {
+            editor
+                .session
+                .course
+                .slide(&editor.selection.slide)
+                .and_then(|slide| slide.object(&o.id).map(|(obj, _)| obj.clone()))
+        })
+        .or_else(|| {
+            editor.selection.object.as_ref().and_then(|oid| {
+                editor
+                    .session
+                    .course
+                    .slide(&editor.selection.slide)
+                    .and_then(|slide| slide.object(oid).map(|(obj, _)| obj.clone()))
+            })
+        });
+    if text_target.as_ref().is_some_and(|obj| {
+        obj.kind
+            .paragraph_animation_text()
+            .is_some_and(|t| !t.trim().is_empty())
+    }) && crate::sync_narration::slide_has_transcribed_clip(editor)
+        && ui.button(tl!("Sync to narration…")).clicked()
+    {
+        editor.open_sync_to_narration(None);
+        ui.close();
+    }
     ui.separator();
     crate::menu::show_object_row_menu(editor, ui);
 }
@@ -269,16 +335,141 @@ pub fn show_track_menu(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
-/// `slide.add_cue` at the playhead on the timeline's owner.
-pub fn add_cue_at_playhead(editor: &mut Editor) {
+/// `slide.add_cue` at `at_ms` on the timeline's owner.
+pub(crate) fn add_cue_at(editor: &mut Editor, at_ms: u32) {
     let mut params = json!({
         "slide": editor.selection.slide,
-        "at_ms": editor.ui.timeline.playhead_ms,
+        "at_ms": at_ms,
     });
     if let Some(layer) = &editor.selection.layer {
         params["layer"] = json!(layer);
     }
     editor.run("slide.add_cue", params);
+}
+
+/// `slide.add_cue` at the playhead on the timeline's owner.
+pub fn add_cue_at_playhead(editor: &mut Editor) {
+    let at_ms = editor.ui.timeline.playhead_ms;
+    add_cue_at(editor, at_ms);
+}
+
+/// The menu of one word-strip chip: time the current selection (or the focused bullet)
+/// to this word, or add a cue point here. Each entry is one undo step, and opening the
+/// menu never changes the selection.
+pub(crate) fn show_word_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    item: &crate::timeline_transcript::WordStripItem,
+) {
+    let selected = timing::has_timeline_selection(editor) && !editor.is_editing_custom_state();
+    let timings = timing::selected_timings(editor);
+    let locked_reason =
+        tl!("Locked objects cannot be moved or resized. Unlock the object to change it.");
+    let selected_locked = timings.iter().any(|(id, _)| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(id))
+            .is_some_and(|(obj, _)| obj.locked)
+    });
+    let start_reason = if selected_locked {
+        locked_reason
+    } else {
+        tl!("Select an object first")
+    };
+    let start_label = if timings.len() == 1 {
+        let id = &timings[0].0;
+        let display_name = editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .map_or_else(
+                || id.clone(),
+                |slide| crate::triggers::object_name(slide, id),
+            );
+        craft_i18n::fmt(tl!("Start \"{name}\" here"), &[("name", &display_name)])
+    } else {
+        tl!("Start selected objects here").to_owned()
+    };
+    if ui
+        .add_enabled(selected && !selected_locked, egui::Button::new(start_label))
+        .on_disabled_hover_text(start_reason)
+        .clicked()
+    {
+        timing::align_selection(editor, item.start_ms);
+        ui.close();
+    }
+    let end_fits = !timings.is_empty()
+        && timings
+            .iter()
+            .all(|(_, t)| t.start_ms.saturating_add(timing::MIN_BAR_MS) <= item.end_ms);
+    let end_enabled = selected && !selected_locked && end_fits;
+    let end_reason = if selected_locked {
+        locked_reason
+    } else if selected {
+        tl!("Word ends before the selected object starts")
+    } else {
+        start_reason
+    };
+    if ui
+        .add_enabled(end_enabled, egui::Button::new(tl!("End here")))
+        .on_disabled_hover_text(end_reason)
+        .clicked()
+    {
+        timing::end_selection_at(editor, item.end_ms);
+        ui.close();
+    }
+    let focused = editor.ui.timeline.focused_bullet.clone();
+    let bullet_object = focused.and_then(|(id, part)| {
+        editor
+            .ui
+            .timeline
+            .cached_objects
+            .iter()
+            .find(|object| object.id == id && object.bullet_starts_ms.get(part).is_some())
+            .map(|object| (object.clone(), part))
+    });
+    let bullet_locked = bullet_object.as_ref().is_some_and(|(object, _)| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(&object.id))
+            .is_some_and(|(obj, _)| obj.locked)
+    });
+    let bullet_enabled = !bullet_locked
+        && bullet_object.as_ref().is_some_and(|(object, _)| {
+            object.by_paragraph_entrance && item.start_ms >= object.timing.start_ms
+        });
+    let bullet_reason = if bullet_locked {
+        locked_reason
+    } else {
+        match &bullet_object {
+            Some((object, _)) if object.by_paragraph_entrance => {
+                tl!("Word is before the object starts")
+            }
+            _ => tl!("Focus a bullet row first"),
+        }
+    };
+    if ui
+        .add_enabled(
+            bullet_enabled,
+            egui::Button::new(tl!("Start this bullet here")),
+        )
+        .on_disabled_hover_text(bullet_reason)
+        .clicked()
+    {
+        if let Some((object, part)) = &bullet_object {
+            let offset = item.start_ms.saturating_sub(object.timing.start_ms);
+            bullets::set_bullet(editor, object, *part, offset);
+        }
+        ui.close();
+    }
+    if ui.button(tl!("Add cue here")).clicked() {
+        add_cue_at(editor, item.start_ms);
+        ui.close();
+    }
 }
 
 /// Open the confirmation for Remove All Cue Points.

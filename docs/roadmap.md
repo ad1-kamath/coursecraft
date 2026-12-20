@@ -939,7 +939,20 @@ GitHub #48 (nexariusol): the renderer feathers the slanted outline of rotated pi
 
 Plan: `docs/testing/m100-plan.md`; report: `docs/testing/m100-report.md`. Built on branch `m100` (31 steps `s1`–`s17e`, all gates, web player builds and perf green; released in 0.16.0). Covers GitHub #49 to #55 (nexariusol: adding a cue keeps timeline playback running; each bullet of a by-paragraph entrance gets its own start time on the timeline; installed font weights are all found and listed in the font list and the theme fonts; more theme colour slots and session visited links; marker label width and side; slide titles synced from the title placeholder; and question theme fonts, layout fitting, per-slide placeholder removal, designed feedback cards and built-in answer row states), Discord feedback (Noe and yudark: smooth large curves, expanded context menus with Save as Picture, Replace with Picture, Insert Picture, Edit Text, Change Shape and Default Shape, and an off-slide canvas work area with reachable-object notes), owner and player-review fixes (player chrome and foreground slide content clipped above web videos and web objects, persistent playback speed across slides, and five media-playback bugs), and five documented limitations removed (motion-path wake scheduling without a seek bar, rotated/flipped published web objects and videos, SVG font resolution and publish embedding, Lottie exact masks/track mattes/embedded raster images, and sandboxed desktop `run_javascript` via `boa_engine`).
 
-## M101 Languages and scripts (owner, 2026-12-17: next after M100)
+## M101 Editor fixes and word-timed narration ✅
+
+CourseCraft fixes selection, Question Form View and font controls (#56–#59) and adds offline transcription, Timeline word controls, narration sync, captions and Kokoro word times. Released in 0.17.0. See the [M101 report](testing/m101-report.md).
+
+## M102 Beginner-tutorial fixes ✅
+
+Plan: `docs/testing/m102-plan.md`; report: `docs/testing/m102-report.md`. Five steps cover eight of the nine fixes found in beginner tutorials (the ninth, a Continue button on feedback, was already done in M100): picture styles on several pictures at once, Course Map rename in place and Preview this scene, layers that grow to fit their media, blank text boxes discarded, C adds cues while playing with numbered ruler cues and a snap guide, a live crop size pill, and an editable course title in Publish. Also the thought balloon fix (#60). Released in 0.17.0.
+
+## M103 Fixes for the 0.17.0 break-it hunt ✅
+
+Plan: `docs/testing/m103-plan.md`. Fixes all 28 bugs from `docs/bug-hunt/2026-12-20-break-it-0.17.0.md` (4 high, 20 medium, 4 low) in eight steps, built by Muse Ember 1.1 (high) with one batch review after steps 1–4 and one after steps 5–8. Report: `docs/testing/m103-report.md`. Released in 0.17.1.
+
+### Languages and scripts (owner, 2026-12-17, still planned)
+
 Hindi and other Indic scripts, Arabic, Hebrew, Chinese, Japanese, Korean and similar: shaping, right-to-left text and layout, fonts, editing, publishing, translation.
 Later, not M101 (owner: lower priority): screen readers reading formatted text in parts; autosave in the web editor. Dropped: loading large pictures in the background (measured: 0.16 to 0.23 s for 12 MP, once).
 

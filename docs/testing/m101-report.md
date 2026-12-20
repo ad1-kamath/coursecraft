@@ -1,95 +1,124 @@
-# M101 Report: Bug Fixes (#56, #57, #58, #59)
+# M101 Editor Fixes and Word-Timed Narration Report
 
-**Milestone:** M101 (`4` steps executed: `s1`–`s4`, covering GitHub `#56`–`#59` reported by nexariusol on `0.16.0`; `#55` was verified during planning as expected behaviour — see `answer-55.md`, no step `s5` needed)
-**Plan:** [`docs/testing/m101-plan.md`](m101-plan.md)
-**Branch / Worktree:** `m101` (`target/wt-m101`)
-**Implementer / Reviewer:** Plan, briefs, per-step reviews, and review fixes (`s1`–`s3`) by Gemini 4 Neon (`agy`); implementation by Gemini 4 Helium (`agy`, `medium` on `s1`–`s3`, `high` on `s4`).
-**Scope:** Four bug fixes from tester feedback on CourseCraft `0.16.0`:
-1. **`#56` (`s1`):** Keep inline text selections alive when opening focus-taking ribbon popups or using Format/Text inspector controls, and apply font, weight, colour, highlight, case, spacing, tab stops, and bullet/numbering edits to the selected text/paragraphs only in one undo step.
-2. **`#57` (`s2`):** Give Question Form View choice, feedback, alt-text, and answer text fields responsive width across screen sizes, and keep `Add ▾` and other form buttons on one line at `1280×720`, `1366×768`, and `1536×864` (including long translations).
-3. **`#58` (`s3`):** Index OpenType fonts with WWS names (`ID 21`/`22`) or distinct non-weight sub-families (such as `Aptos Display` and `Aptos Narrow`) under their own family name with all their weights across font pickers, Theme Fonts, and publishing, without clobbering their parent family or breaking weight-only grouping (such as `Montserrat ExtraBold`).
-4. **`#59` (`s4`):** Show `Family Weight` (plain `Family` for Regular) in closed font controls across the ribbon, Format/Text inspector, and Theme Fonts, keeping mixed states and truncating long names with `…` and a full-name hover tooltip without widening controls at `1280×720`.
+**Milestone:** M101 (built, reviewed and gated; not released)
 
-**UI contract & docs:** `docs/ui/ribbon.md`, `docs/ui/panels.md`, and `CHANGELOG.md` (`## Unreleased` › `### Fixes`) updated. (`docs/roadmap.md` was left unchanged; see Open Concerns.)
+**Scope:** 19 steps covering [editor fixes #56–#59](m101-plan.md) and [offline transcription and narration timing](m101-part2-plan.md). Authors can use a recording or Kokoro speech to time objects, bullets, cues and captions.
 
-## What Shipped Per Step (`s1`–`s4`)
+## What shipped and test coverage
 
-| Step | Issue | Summary | Review Verdict |
+The pre-final-review workspace gate ran 139 tests named `m101_*`. Of these, 134 passed and five need downloaded models. Counts below are passes. The five ignored tests are listed under owner verification. Steps follow the driver's execution order.
+
+| Step | Crate / area | What shipped | Passed | Coverage added |
+|---|---|---|---:|---|
+| S1 #56 | `coursecraft-ui-egui` | Ribbon popups and inspector controls keep the inline selection visible and apply formatting in one undo step. | 8 | Two-line selections, popup search and Escape, zoom, state fonts, dirty text, bullets and tab stops |
+| S2 #57 | Question Form View | Choice, answer, feedback and alt-text fields use the available width. Buttons stay on one line. | 3 | Three window sizes, long translations and filenames, attached media, other question types and narrow inspector |
+| S3 #58 | Media, UI, publish | Font lists separate Aptos Display and Narrow from Aptos while grouping weight variants. Canonical names take precedence over aliases. | 6 | Synthetic OpenType names with and without WWS records, alias collisions, Roman suffix, picker search and embedded face |
+| S4 #59 | Font picker and ribbon | Closed controls show non-Regular weights and elide long labels with a full-name tooltip. | 3 | Regular and weighted labels, mixed selections and fixed width at 1280×720 |
+| T0 | [Model study](m101-t0-transcription-findings.md) | Checked model files, licences, Candle support and word timing. The results put Cohere ahead of Parakeet in the build order. | — | Three sample narrations, manifest checks and synchronized CPU/Metal measurements |
+| T1a | Course, engine, format, UI, publish | Projects keep `.transcript.json` beside the media. Published courses omit it. Commands apply timings and captions. | 9 | Hostile input, contractions, fuzzy matches, WebVTT, layer boundaries, undo, save and publish |
+| T1b | Codecs, transcribe, CLI | Desktop transcription decodes 16 kHz mono audio, chunks long recordings and supports resumable model downloads and CLI `transcribe`. | 8 | Resampling, mel features, overlap, silence, cancellation, manifests, checksums, missing models and archive updates |
+| T2 | Whisper | Five Whisper models produce initial word times. | 7 | Synthetic 80/128-bin models, silence padding, timestamp order, token grouping, damaged files and loop limits |
+| T3 | wav2vec2 | CTC alignment refines Whisper times or follows a supplied script. | 10 | Known spans and confidence, window joins, long paths, punctuation, infeasible scripts and cancellation |
+| T5a | Cohere encoder | Nano and Full load single or sharded weights and encode audio. | 11 | Feature equations, tensor layout, required biases, shard containment, workspace caps and cancellation |
+| T5b | Cohere decoder | Both models decode speech and derive native word boundaries. | 9 | Synthetic end-to-end decoding, attention, tokenizer fallback, boundary refinement, repetition and hard limits |
+| T4a | Parakeet encoder | Parakeet TDT 0.6B v2 processes mel features through FastConformer. | 9 | Reference features, short inputs, batch lengths, attention, damaged weights and memory limits |
+| T4b | Parakeet decoder | TDT decoding groups tokens into timed words. | 7 | Vocabulary pair, duration skips, zero-duration loops, invalid files and synthetic speech output |
+| T6a | Preferences and clip controls | Authors can manage models, choose a default and start or cancel transcription from the inspector or clip menu. | 12 | Combined Whisper download size, helper availability, dialog fit, stale results, cache and replacement media |
+| T6b | Desktop app | Background jobs report progress, support cancellation and reuse recently loaded models. | 8 | Startup state, download overlap and resume, script alignment, stale jobs and idle eviction |
+| T7 | Timeline | The word strip changes detail with zoom. Clicking seeks and dragging snaps to word starts. | 7 | Trim offsets, scrolling, row order, large transcripts, Shift bypass and cue shortcut |
+| T8 | Word menu | Right-click sets an object start or end, starts a bullet or adds a cue in one undo step. | 5 | All four actions, invalid ends, selection and keyboard focus |
+| T9 | Sync and captions | Sync to narration proposes editable matches and flags unmatched text. Captions from transcript fills the caption editor. | 8 | Fuzzy matches, partial bullets, clip selection, trim and start offsets, typed times, dialog fit and undo |
+| T10 | Kokoro and editor | Generated narration carries word times straight to the Timeline. | 4 | Word and sentence boundaries, pauses, zero durations, sidecar creation and strip display |
+
+## Driver gates and perf
+
+Before the final review fixes, all five `cargo xtask ci` gates passed, including formatting, strict Clippy, workspace tests, layers, Story catalog and model checks, and wasm. The driver repeated G2 after the T3 review fixes. T6b completed the desktop request handling flagged at T6a.
+
+| Gate | Through | Passed | Failed | Ignored |
+|---|---|---:|---:|---:|
+| G1 | S4 | 8,826 | 0 | 30 |
+| G2 | T3 | 8,860 | 0 | 32 |
+| G3 | T4b | 8,896 | 0 | 34 |
+| G4 | T9 | 8,936 | 0 | 34 |
+| G5 | T10 | 8,940 | 0 | 35 |
+
+Both `cargo xtask build-player` runs passed, after G1 and G5. The final release editor run in `target/m101/perf.log` passed all 13 tests in **2.96 s** with zero failures or ignores.
+
+Neither M101 plan specifies a numeric editor baseline. The table uses the budgets printed by the test suite. Times are milliseconds. Single measurements appear in the first column of results. The 200-slide edit benchmark reports a worst case instead of a p95.
+
+| Operation | Median or single | p95 | Budget |
+|---|---:|---:|---:|
+| Open spelling check | 44.32 | — | 250 |
+| Ignore spelling issue (20 issues) | 0.56 | 0.75 | 33 |
+| Idle, 300 slides | 0.56 | 0.58 | 16 |
+| Select slide 150 | 0.87 | 1.06 | 33 |
+| Scroll slide list | 0.46 | 0.46 | 33 |
+| Type in a text field | 0.67 | 0.68 | 33 |
+| First frame | 11.12 | — | 500 |
+| Insert interaction and undo (8 kinds) | 1.78 | 2.42 | 100 |
+| Low-end lite mode, 300 slides | 15.15 | **45.33** | 33 |
+| Command search, 300 slides × 50 objects | 1.97 | 2.91 | 16 |
+| Hover preview, 300 slides | 0.67 | 0.82 | 16 |
+| Preview with panels closed | 0.09 | 0.10 | 16 |
+| Edit 200 slides | 1.14 | — | — |
+| Type on canvas with spell check | 0.87 | 0.90 | 33 |
+| Undo/redo move (30 cycles) | 3.53 | 3.85 | 33 |
+| Visit every slide | 0.55 | 0.93 | 33 |
+| Visit every slide with real pictures | 0.56 | 0.93 | 33 |
+
+The lite-mode test passed. Its median was below 33 ms, but its p95 exceeded that budget. The earlier part-one report recorded 15.07 ms median and 47.87 ms p95. The final run used 4.4 MiB of media and 0.0 KiB of undo storage in lite mode. The worst 200-slide edit took 1.59 ms. Visiting every slide took RSS from 298 to 299 MB, or 301 to 301 MB with real pictures (0.2 MiB of media, one decoded picture).
+
+The [T0 reference measurements](m101-t0-transcription-findings.md) give a separate baseline for speech. Across samples A–C, median word onset error ranged from 110–499 ms for raw Whisper, 27–44 ms after alignment, 27–41 ms for an exact script, 34–73 ms for Parakeet, 12–15 ms for Cohere Nano and 16–19 ms for Full. The editor perf suite did not measure the shipped models, so a like-for-like accuracy comparison remains open.
+
+## Skipped steps and open concerns
+
+No steps were skipped. All 19 have completion markers and the driver produced no `SKIPPED` file. Issue #55 was resolved during planning as expected behaviour. Built-in answer states appear during playback.
+
+`target/m101/REVIEW.md` records 18 requests for fixes, each followed by a fixed verdict. S4 passed first review. The following owner checks remain.
+
+### Final review repairs
+
+- Audio preparation now streams decoded PCM through continuous resampling filters with an independent output budget and cancellation checks. Chunking borrows the recording's samples and limits chunks to 30 seconds with at most half overlap. Whisper and wav2vec2 use the capped, contained tensor loader and bounded JSON/tokenizer reads.
+- The CLI resolves the model directory through the desktop configuration resolver, including portable mode. Transcript serialization enforces the reader's 4 MiB limit. Implicit project output refuses linked or special files and uses an atomic replacement. The CLI, engine and caption editor share checked WebVTT generation.
+- Template and clipboard insertion pair the recording with its transcript when renaming or deduplicating. Media Library protects referenced sidecars and invalidates its transcript cache when deleting files.
+- Sync preserves exact milliseconds and unchecked bullet times, rejects conflicting starts and validates the full entrance against the object's timing window. A zero-confidence proportional fallback keeps Whisper's original timings. Script-only alignment can run with the helper alone, reads authored rich text and reports an empty script.
+- Model switching releases mismatched warm weights before loading another model. The Cohere Full note recommends 16 GB RAM or more. Combined download cancellation is shared through checksum verification and the install commit. Model descriptions, helper labels and runtime messages use the editor's localization lookup. The existing attribution table is included in the final fix.
+
+### Final gate and real-recording check
+
+After the final review fixes, the full gate (G6) and the web player build passed outside the sandbox, including the 21 localhost-dependent tests the reviewer's sandbox could not run.
+
+Real-recording check with the release CLI on spliced samples A–C (median word-start error against the annotated onsets, CPU on this Mac):
+
+| Model | Words matched | Median error | Peak memory |
 |---|---|---|---|
-| **s1** | `#56` inline selection | Preserved inline text selections across focus-taking ribbon popups (`Font`, `Font Colour ▾`, `Numbering ▾`, `Line Spacing ▾`, `Bullets ▾`) and inspector/Text panel edits in `coursecraft-ui-egui` (`inline_edit.rs`, `properties/mod.rs`, `properties/shape_text.rs`, `ribbon/mod.rs`, `text_format.rs`): stopped `draw_inline_edit` from reclaiming focus over open popups or overwriting `inline_edit_selection` when unfocused; painted an inactive selection highlight while unfocused and restored the selection on reclaim; switched `panel_right` to `ui.clip_rect().max.x` (for zoomed-in clicks) and ignored `Foreground`/`Tooltip` popup presses in panel-yield checks; unified dirty `inline_edit.buffer` + `live_runs`/`live_paragraphs` flushing into a single undo batch in `finish()` (including `AddWeightedSystemFont`/`AddSystemFont` and `Bullet…` in `Panel::Text`); wired `inline_selection` into `show_paragraph_controls`, `show_tab_stops_rows`, and `submit_ribbon_paragraphs_preview`; routed caret-only inspector edits to `pending_caret_style`. Review fix routed `AddWeightedSystemFont` through `route_state_font_requests`, passed `weight: 0` for dirty family-only `AddSystemFont` (accepting non-400-only families), guarded `Escape`/`Enter` with `coursecraft_popup_open_prev_frame`, broadened `another_focused` and guarded redundant `just_entered` focus requests, fixed `show_tab_stops_rows` stale-caret priority and `submit_ribbon_paragraphs_preview` extra/cell guards, and rewrote/expanded `m101_56_inline_selection_tests.rs` to drive real Ribbon popups and Inspector controls (`+4` regression tests). | `FIXED` |
-| **s2** | `#57` Question Form View | Fixed `egui::Grid` field collapse and button wrapping in `coursecraft-ui-egui` (`question_form.rs`, `question.rs`): added `no_wrap_scope` (`TextWrapMode::Extend`) on `feedback_media_cell`, `insert_menus` (`Add ▾`, `Media ▾`, `Audio ▾`), and `picture_cell` (`Add picture…`); computed responsive `choice_text_w` (`.max(180.0)`, exact visible column count omitting the empty `Likert` marks column, explicit `ui.set_width` wrapper) and `feedback_text_w` (`.max(160.0)`, no `320` px ceiling); stacked attached media filename + Remove above a `140` px Alt text field (and responsive base-layer media Alt text); added `.truncate()` on `Feedback`/`Score` combos and `ui.horizontal_wrapped` on feedback-layer action buttons; removed the `320`/`360` px upper caps in `show_fill_in`, `show_word_bank`, `show_sequence`, and `show_pairs`. Review fix added `form_combo` so `104` px narrow grid combos are not clamped to `120` px at `1280×720`, measured translated grid headers/labels, removed `no_wrap_scope` around `media_list`, truncated attached filenames within `140` px with full path on hover, and expanded `m101_57_question_form_layout_tests.rs` with feedback text growth, feedback alt-text rects, full-grid right-edge non-clipping (`ByChoice` + `PerAnswer` + long filenames + `pseudo` locale), real `1536×864` Form View checks for other kinds, and non-vacuous `320` px inspector checks. | `FIXED` |
-| **s3** | `#58` Aptos Display font indexing | Updated OpenType family/subfamily and alias resolution in `coursecraft-media` (`font.rs`, `system_fonts.rs`): added `extract_font_info_with_aliases`, `is_weight_or_slope_only`, and `strip_trailing_weight_and_slope` implementing three-tier resolution — (1) Name ID `21`/`22` (`WWS_FAMILY_NAME`/`WWS_SUBFAMILY_NAME`) when present, (2) distinct non-weight sub-family from `ID 1` when `ID 16` + `ID 1` differ and `ID 17` carries a non-weight word (or `ID 17` is absent and `id1_base` extends `ID 16`), and (3) standard/weight-only fallback preserving M100 `#51` grouping (`Montserrat Thin`/`ExtraBold`); prevented `ID 16` from aliasing a distinct sub-family; added `ID 22` to weight fallback; rebuilt `SystemFontIndex::lookup` in two passes (canonical names first, aliases second). Review fix removed alias insertion from `SystemFontIndex::from_folders`'s scan loop (preventing scan-order shadowing), guarded the non-WWS branch with `!legacy.eq_ignore_ascii_case(typo_family)` so names like `"Times New Roman"` + `ID 17 = "MT"` are never truncated, cleared `search_query` on `just_opened` in `font_picker.rs::show_font_picker` (fixing stale Ribbon search state leaking into Theme Fonts / Inspector), de-vacuated the UI test, and added `2` regression tests in `coursecraft-media`. | `FIXED` |
-| **s4** | `#59` font weight in closed controls | Added `displayed_font_with_weight` in `coursecraft-ui-egui` (`font_picker.rs`, `properties/mod.rs`, `properties/shape_text.rs`, `ribbon/mod.rs`, `ribbon/widgets.rs`): closed font controls across Ribbon, Format Inspector, Text Panel, Table Cell, Multi-select Inspector, Create New Theme Fonts, and Theme Panel now display `Family Weight` for non-400 weights (plain `Family` for Regular/`None`) while keeping raw family passthrough for open-list highlighting and keeping the separate `Weight` combo intact; guarded multi-select `Mixed` family against `"Mixed SemiBold"` and added `font_for_range` for run-level uniformity; added single-line `'…'` elision (`combo_field_with_elide`) and hover tooltips showing the full name on both Ribbon (keeping `128.0` px width) and `combo_button`; updated `docs/ui/ribbon.md`, `docs/ui/panels.md`, `CHANGELOG.md`, and bold/weighted closed-label assertions in existing tests (`text_format_ribbon_tests.rs`, `tests.rs`, `font_picker_tests.rs`, `m101_56_inline_selection_tests.rs`). | `OK` |
+| Whisper Tiny + word-timing helper | 87/90 | 27–43 ms | 1.2–3.0 GB |
+| Cohere Transcribe 2 Nano | 86/90 | 12–16 ms | 2.1–2.5 GB |
+| Parakeet TDT 0.6B v2 | 85/90 | 46–69 ms | 2.6–3.1 GB |
 
-## Test Coverage (`20` `m101_*` Tests)
+These agree with the T0 measurements. Rust holds weights in 32-bit floats, so peak memory is higher than the T0 Python runs.
 
-All `20` new `#[test]` functions named `m101_*` across the workspace (plus updated closed-label assertions on bold/weighted fixtures in `s4` across `text_format_ribbon_tests.rs`, `tests.rs`, `font_picker_tests.rs`, and `m101_56_inline_selection_tests.rs`):
+### Who built and reviewed
 
-| Step / Issue | Crate / File | Tests | Names |
-|---|---|---:|---|
-| **s1 (`#56`)** | `coursecraft-ui-egui` (`m101_56_inline_selection_tests.rs`) | 8 | `m101_56_ribbon_font_dropdown_keeps_two_line_selection_and_applies_weight_in_one_undo`, `m101_56_ribbon_bullets_and_colour_keep_two_line_selection`, `m101_56_inspector_and_text_panel_apply_font_weight_and_bullets_to_selected_line_only`, `m101_56_ribbon_size_highlight_case_and_zoomed_panel_keep_selection`, `m101_56_escape_closes_ribbon_popup_without_exiting_inline_edit`, `m101_56_state_edit_weighted_system_font_routes_to_patch_state`, `m101_56_dirty_inline_family_only_non_400_system_font_embeds_in_one_undo`, `m101_56_tab_stops_targets_inline_selection_over_stale_inspector_caret` |
-| **s2 (`#57`)** | `coursecraft-ui-egui` (`m101_57_question_form_layout_tests.rs`) | 3 | `m101_57_choice_fields_take_available_width_across_resolutions`, `m101_57_buttons_never_wrap_at_all_resolutions_and_long_translations`, `m101_57_attached_media_alt_and_other_question_kinds_use_available_width` |
-| **s3 (`#58`)** | `coursecraft-media` (`tests.rs`) | 4 | `m101_58_aptos_display_with_wws_names_indexes_separately_from_aptos`, `m101_58_aptos_display_without_wws_names_and_narrow_index_separately`, `m101_58_alias_does_not_shadow_canonical_family_during_scan`, `m101_58_matching_id1_id16_ending_in_roman_not_truncated` |
-| **s3 (`#58`)** | `coursecraft-publish` (`tests.rs`) | 1 | `m101_58_publish_embeds_aptos_display_faces` |
-| **s3 (`#58`)** | `coursecraft-ui-egui` (`font_picker_tests.rs`) | 1 | `m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search` |
-| **s4 (`#59`)** | `coursecraft-ui-egui` (`font_picker_tests.rs`, `text_format_ribbon_tests.rs`) | 3 | `m101_59_closed_font_controls_show_family_and_weight`, `m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_at_1280x720`, `m101_59_mixed_selections_keep_mixed_state` |
+Muse Ember 1.1 (OpenCode Go) built every part 2 step (high effort; xhigh for T5a–T4b). Gemini 4 Neon reviewed and fixed T0–T2. Astra 6.3 (Codex, medium) reviewed and fixed T3 and T4b and reviewed T6a. Sol 6.2 (Codex, high) reviewed and fixed T5a, T5b and T4a, and did the final whole-milestone review and fixes. While the Codex five-hour window was full, Gemini 4 Neon made the T6a fixes and reviewed and fixed T6b–T10; those commits are labelled Astra 6.3 by mistake.
 
-## Driver Gates & Player Builds
+### Remaining owner checks
 
-- **Per-step checks (`4` implementation steps + `3` Neon review-fix rounds = `7` check runs):** Every implementation step and every Neon review-fix round passed `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and crate test suites on attempt 1 with zero retries (`s1-check1`: `2,820 passed`; `s1-neonfix-check`: `2,824 passed`; `s2-check1`: `2,827 passed`; `s2-neonfix-check`: `2,827 passed`; `s3-check1`: `4,255 passed`; `s3-neonfix-check`: `4,257 passed`; `s4-check1`: `2,831 passed`).
-- **Full gate (`g1`, `cargo xtask ci` — `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `layers: ok`, `story-catalog` / `story-model`, `wasm32-unknown-unknown` check across 22 crates):**
-  - Passed on attempt 1 (`110` test suites: `8,826 passed; 0 failed; 30 ignored`, `+20` vs. M100 `g15`; `layers: ok`; `story-catalog: ok (615 elements)`; `story-model: ok (615 elements in 12 modules)`; `wasm32-unknown-unknown` check clean in `1m 46s`).
-- **Web player build (`p1`, `cargo xtask build-player`):**
-  - Passed (`wasm-release` in `1m 50s`, `INFO ✅ success`), emitting `coursecraft-player-69644cca5d18fa8a_bg.wasm`: `11,522,089 B` raw (`10.99 MiB`), `4,324,462 B` gzip (`4.12 MiB`).
-- **Release editor perf suite (`/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/perf.log`):**
-  - Passed (`13 passed; 0 failed; 0 ignored; 2801 filtered out` in `2.99s`, compiled release in `4m 20s`; `neon_bughunt_tests`: `0 passed; 0 failed; 5 filtered out` in `0.00s`).
+- **Live models.** The final reviewer ran CPU smoke tests using sample A with Parakeet, Cohere Nano and Cohere Full (24.17 s for Full). After the fixes, the strengthened Rust CPU test passed on the supplied spliced sample A for Tiny (3.91 s), Base (6.80 s) and Small (21.51 s). The real wav2vec2 helper also passed on that sample (4.86 s), matching the exact script with positive confidence and word starts within 300 ms of the fixture's annotated onsets. Parakeet (7.11 s), Cohere Nano (5.95 s) and Cohere Full (24.56 s) passed fresh sample A CPU runs. These are checkpoint smoke-test wall times. The T0 Python/MLX accuracy and RTF measurements are separate. Full accuracy and CPU/Metal parity plus peak memory remain unverified. Whisper Medium and Turbo weights were absent from the supplied spike directories. The helper's dedicated hello/world fixture, installed Kokoro weights and manual UI acceptance remain outstanding.
+- **Licensing.** Decided 2026-12-19: Whisper is shown under its upstream MIT licence, not the Apache-2.0 tag on some Hugging Face model cards.
+- **Local test variability.** Earlier review recorded two debug font-picker timing spikes and two sandbox process-check failures. The original full gates passed. After the final review fixes, strict Clippy passed for all nine affected crates. The final focused run across those crates passed 152 M101 tests with six model-dependent tests ignored, and seven real-model CPU smoke tests passed separately. The full library and UI suites also passed (including 2,865 UI tests). The desktop and CLI full suites encountered 21 existing localhost-dependent test failures under the sandbox, including preview, control, recovery and LTI tests. The request for socket-access escalation could not proceed. The driver reran the full gate afterwards and it passed (G6).
 
-## Measured Performance vs. Baseline
+## Owner’s manual checklist
 
-[`docs/testing/m101-plan.md`](m101-plan.md) does not define a separate numeric M101 performance baseline; the table below compares the real measured M101 release run (`/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/perf.log`) against the prior recorded baselines ([`docs/testing/m100-report.md`](m100-report.md) and [`docs/testing/m97-report.md`](m97-report.md), plus the M90 plan baselines where tracked).
+Adapted from the [editor plan](m101-plan.md), [narration outline](m101-part2-outline.md), [implementation plan](m101-part2-plan.md) and review acceptance notes.
 
-| Stage | Budget | Prior Baseline (M100 `perf.log`) | M101 (`perf.log`) | Notes |
-|---|---:|---:|---:|---|
-| `check spelling, open` | 250 ms | `24.11 ms` *(M97: `41.26 ms`)* | `42.01 ms` | Well under budget |
-| `check spelling, ignore step` (20 issues) | 33 ms | `0.32 ms` / `0.45 ms` *(M97: `0.55 / 0.70 ms`)* | `0.56 ms` / `0.74 ms` | Well under budget |
-| `idle` (300 slides) | 16 ms | `0.32 ms` / `0.33 ms` *(M97: `0.54 / 0.56 ms`)* | `0.56 ms` / `0.58 ms` | Well under budget |
-| `select slide 150` | 33 ms | `0.50 ms` / `0.59 ms` *(M97: `0.82 / 1.02 ms`)* | `0.88 ms` / `1.05 ms` | Well under budget |
-| `scroll slide list` | 33 ms | `0.26 ms` / `0.29 ms` *(M97: `0.46 / 0.47 ms`)* | `0.46 ms` / `0.46 ms` | Well under budget |
-| `typing in a text field` | 33 ms | `0.38 ms` / `0.44 ms` *(M97: `0.66 / 0.67 ms`)* | `0.67 ms` / `0.74 ms` | Well under budget |
-| `first frame` | 500 ms | `6.19 ms` *(M97: `10.44 ms`)* | `12.75 ms` | Well under budget |
-| `insert interaction + undo` (8 kinds) | 100 ms | `1.02 ms` / `1.33 ms` *(M97: `1.70 / 2.41 ms`)* | `1.77 ms` / `2.39 ms` | Well under budget |
-| `low-end lite 300 slides` | 33 ms | `7.31 ms` / `22.65 ms` *(M97: `15.75 / 50.15 ms`)* | `15.07 ms` / `47.87 ms` | `media 4.4 MiB, undo 0.0 KiB` (median under 33 ms; p95 matches pre-existing M92b/M97 first-visit decode) |
-| `command search 300x50` | 16 ms | `1.02 ms` / `1.61 ms` *(M97: `1.95 / 2.92 ms`)* | `2.01 ms` / `2.95 ms` | Well under budget |
-| `hover preview 300 slides` | 16 ms | `0.35 ms` / `0.42 ms` *(M97: `0.66 / 0.81 ms`)* | `0.67 ms` / `0.83 ms` | Well under budget |
-| `preview_closed_panels` | 16 ms | `0.05 ms` / `0.05 ms` *(M97: `0.09 / 0.09 ms`; M90: `0.59 / 0.62 ms`)* | `0.09 ms` / `0.10 ms` | Holds M90 gain |
-| `m90-bench edit_200_slides` | — | `0.61 ms` median / `0.79 ms` worst *(M97: `1.14 / 1.48 ms`; M90: `1.68 / 2.82 ms`)* | `1.16 ms` median / `1.58 ms` worst | Holds M90 gain |
-| `type on canvas with spell check` | 33 ms | `0.45 ms` / `0.49 ms` *(M97: `0.86 / 0.88 ms`)* | `0.88 ms` / `0.89 ms` | Well under budget |
-| `undo / redo move` (30 cycles) | 33 ms | `1.87 ms` / `2.00 ms` *(M97: `3.38 / 3.69 ms`)* | `3.54 ms` / `3.85 ms` | Well under budget |
-| `visit every slide` | 33 ms | `0.29 ms` / `0.49 ms` (`rss 299 -> 299 MB`) | `0.56 ms` / `0.93 ms` (`rss 299 -> 300 MB`) | Matches M97 (`0.55 / 0.91 ms`) |
-| `visit every slide, real pictures` | 33 ms | `0.29 ms` / `0.49 ms` (`rss 301 -> 301 MB, media 0.2 MiB, 1 decoded pictures`) | `0.56 ms` / `0.94 ms` (`rss 302 -> 302 MB, media 0.2 MiB, 1 decoded pictures`) | Matches M97 (`0.56 / 0.91 ms`) |
-| Web player `.wasm` (`coursecraft-player*_bg.wasm`) | — | `11,519,461 B` raw (`10.99 MiB`) / `4,323,492 B` gz (`4.12 MiB`) *(M100 `p15`)* | `11,522,089 B` raw (`10.99 MiB`) / `4,324,462 B` gz (`4.12 MiB`) *(M101 `p1`)* | `+2,628 B` raw (`+0.02%`) / `+970 B` gz (`+0.02%`) |
-
-*(Host-load note: every stage in M101's `perf.log` finished in `2.99s` total, closely matching M97's `2.98s` run, whereas M100's `1.53s` run ran on a faster/less-loaded CPU clock. All 13 release perf tests passed.)*
-
-## Skipped Steps & Open Concerns
-
-- **Skipped steps:** None (`/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/SKIPPED` does not exist; all `4` planned steps `s1`–`s4` completed with `.ok` markers. Issue `#55` was investigated during planning and confirmed expected behaviour — see `/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/answer-55.md` — so no step `s5` was planned or skipped.)
-- **Review findings (`/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/REVIEW.md`):**
-  - `3` steps (`s1`, `s2`, `s3`) received a Neon `FIX` pass and every finding was fixed and re-verified `FIXED` (including a real shared-search stale-query bug in `show_font_picker` caught while strengthening the `s3` UI test).
-  - `1` step (`s4`) received `OK` on first review with no fixes needed.
-  - **Zero open `FIX` items remain in `REVIEW.md`.**
-- **Open concerns & notes for owner:**
-  1. **Roadmap M101 section collision (`docs/roadmap.md`):** `docs/roadmap.md` currently reserves `## M101 Languages and scripts (owner, 2026-12-17: next after M100)` for Hindi/Indic, Arabic, Hebrew, CJK, and RTL work — a completely different, unstarted milestone from this `#56`–`#59` bug-fix milestone. `docs/roadmap.md` was intentionally left untouched so "Languages and scripts" is not falsely marked done; reconcile the milestone numbering/entry in `docs/roadmap.md` when merging and releasing.
-  2. **Real OS `Aptos Display` font verification (`#58`):** Automated tests synthesize OpenType `sfnt` fixtures (both WWS `ID 21`/`22` and non-WWS `ID 1`/`2`/`16`/`17` layouts) via `crates/media/src/test_font.rs`; testing against real installed Microsoft `Aptos` / `Aptos Display` / `Aptos Narrow` files on Windows/macOS remains for the manual pass.
-  3. **Issue `#55` tester reply:** Built-in answer row states were verified to work in Preview and players as designed (not editable States panel cards); a ready reply for nexariusol is saved at `/Users/aditya/Documents/Claude Projects/ScormCraft/target/m101/answer-55.md`.
-  4. **Pre-existing debug-mode wall-clock font-picker timing tests (`s3`/`s4` review note):** Two pre-existing `< 2.0 s` debug-mode tests (`font_picker_1200_fonts_render_quickly` and `m100_51_font_picker_1000_families_fast_and_zero_disk_reads`) spiked to `~3.9 s` during individual debug runs under heavy host CPU load; both passed in the full `g1` `cargo xtask ci` run and are unrelated to M101 changes.
-
-## Owner's Manual Verification Checklist
-
-From [`docs/testing/m101-plan.md`](m101-plan.md) (`s1`–`s4`):
-
-- [ ] **Inline text selection survival (`#56`, `s1`):** Double-click a text box, type two lines (`Line 1` / `Line 2`), select `Line 2`, and open Ribbon **Font**, **Font Colour ▾**, **Bullets ▾**, **Numbering ▾**, **Line Spacing ▾**, **Font Size**, **Highlight ▾**, and **Change Case**. Verify `Line 2` stays visibly highlighted while each popup is open, typing in the Font search box filters fonts, `Escape` closes the popup without leaving inline edit, picking a font/weight/colour/bullet formats only `Line 2` in one Undo step and restores the selection, and clicking back inside the text box places a new caret without re-selecting `Line 2`. Repeat with Format Inspector / `Panel::Text` (`Weight`, `Bullets`, `Bullet…`, `Tab stops`, caret-only edits) and at `150%` canvas zoom when clicking the right panel.
-- [ ] **Question Form View widths & button wrapping (`#57`, `s2`):** Open Question Form View at `1280×720`, `1366×768`, and `1536×864` (and with a long translation / `pseudo` locale) on Multiple Choice (standard, and with **Feedback: By choice** + **Score: By choice** + attached choice and feedback pictures with long filenames), plus Fill-in, Sequence, Matching, and Word Bank. Confirm choice, feedback, alt-text, and answer fields grow with window width, `Add ▾`, `Media ▾`, `Audio ▾`, and `Add picture…` stay on one line, nothing clips past the right edge at `1280×720`, and the narrow `320` px right inspector does not overflow.
-- [ ] **`Aptos Display` font indexing & publishing (`#58`, `s3`):** On a machine with Microsoft `Aptos` and `Aptos Display` (and `Aptos Narrow` if available) plus static `Montserrat` installed, confirm `Aptos Display` appears under its own family name with its weights in Ribbon Font, Format Inspector, Theme Fonts, and font search (`"display"` / `"aptos display"`), `Aptos` Regular/Bold are not clobbered, `Montserrat` weights still group under `Montserrat`, and publishing embeds the real `Aptos Display` face rather than `Aptos` Regular.
-- [ ] **Closed font controls show weight (`#59`, `s4`):** Verify Regular (`400`) displays plain `Inter` while non-Regular weights display `Inter SemiBold`, `Montserrat ExtraBold`, etc., across Ribbon Font, Format Inspector, Text Panel, Create New Theme Fonts, and Theme Panel while keeping the separate `Weight` combo in Format/Text Inspector. Verify mixed family + uniform SemiBold shows blank (Ribbon) / `Mixed` (Inspector, never `Mixed SemiBold`) and uniform family + mixed weights shows `Inter` + `Mixed` Weight. At `1280×720`, verify a long `Family Weight` elides with `…` without widening the `128` px Ribbon box or panels, and hovering shows the full name.
-- [ ] **Housekeeping & `#55` reply:** Review the four M101 entries in `CHANGELOG.md` (`## Unreleased` › `### Fixes`), reconcile `docs/roadmap.md`'s `## M101 Languages and scripts` heading before merging/releasing, and post the `#55` clarification from `answer-55.md` if needed.
+- [ ] **#56** Select line two of a two-line text box. Search the font popup, press Escape, then try weight, colour, highlight, case, bullets, numbering, spacing and tabs from the ribbon and inspector. Check visible selection, one undo per change, caret-only edits and panel clicks at 150% zoom.
+- [ ] **#57** Try Form View at 1280×720, 1366×768 and 1536×864 with long translations, per-choice scoring and feedback, pictures and long filenames. Check field growth, single-line buttons and right edges, including the 320 px inspector. Repeat with Fill-in, Sequence, Matching and Word Bank.
+- [ ] **#58** With real Aptos, Display, Narrow and Montserrat fonts installed, check search, weights and Theme Fonts. Publish and verify the actual Display face is embedded.
+- [ ] **#59** Check Regular, non-Regular and mixed selections across the ribbon, inspector, Text and Theme panels and Theme Fonts dialog. Verify the separate weight control, selected row, 128 px ribbon width and full hover label at 1280×720.
+- [ ] **Models** Check size, source, licence, NVIDIA credit, RAM warning and default in Preferences. Cancel and resume a download, remove and reinstall a model. Check the bundled helper size for Whisper and optional script alignment for Cohere and Parakeet.
+- [ ] **Live accuracy** Run the ignored Whisper, aligner, Parakeet and Cohere tests with downloaded weights. For Whisper use `COURSECRAFT_WHISPER_DIR` and `COURSECRAFT_WHISPER_WAV` pointing to the spliced sample A. For the aligner use “hello” at 0.5–1 s and “world” at 1.5–2 s. Check both Cohere sizes with sample A. Compare A–C word starts with T0 and compare CPU and Metal where available.
+- [ ] **Recording and storage** Transcribe from both clip controls and the CLI. Try a supplied script, long audio, silence, noise, damaged files and Cancel. Save and reopen archive and folder projects. On a copy, try Delete unused. Check the transcript survives and stays out of published output.
+- [ ] **Timeline** Try all three zoom levels on a trimmed, offset clip. Seek, snap objects, bullets and cues, bypass with Shift, then try all four word-menu actions. Check selection, Space, C and single-step undo.
+- [ ] **Sync and captions** Match slightly different wording, inspect unmatched text, edit a proposed time and leave one bullet unchecked. Apply and undo once. Generate captions, edit, save and verify playback.
+- [ ] **Kokoro** Run `m101_t10_real_kokoro_produces_word_timings` with `COURSECRAFT_KOKORO_DIR`. Generate multi-sentence speech and check word positions across pauses without transcribing again.

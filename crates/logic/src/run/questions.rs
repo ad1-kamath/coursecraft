@@ -798,10 +798,14 @@ impl<'c> Player<'c> {
         if !self.course.banks.is_empty() {
             let new_seed = seed_for(&self.st.draw_seed.to_string(), self.st.quiz_attempts) as u32;
             self.st.draw_seed = new_seed;
-            let mut new_slides = crate::draw::play_order(self.course, new_seed);
-            if let Some(ref subset) = self.preview_subset {
-                new_slides.retain(|s| subset.iter().any(|id| id == &s.id));
-            }
+            let new_slides = if let Some(ref subset) = self.preview_subset {
+                crate::draw::filter_subset(self.course, new_seed, subset)
+                    .into_iter()
+                    .map(|(slide, _)| slide)
+                    .collect()
+            } else {
+                crate::draw::play_order(self.course, new_seed)
+            };
             if !new_slides.is_empty() {
                 self.slides = new_slides;
             }

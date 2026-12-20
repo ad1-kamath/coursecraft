@@ -29,6 +29,10 @@ struct MediaCallbacks {
     edit_captions: bool,
     pick_captions: bool,
     generate_captions: bool,
+    transcribe: bool,
+    cancel_transcribe: bool,
+    sync_to_narration: bool,
+    captions_from_transcript: bool,
     crop_action: CropAction,
 }
 
@@ -43,6 +47,10 @@ impl Default for MediaCallbacks {
             edit_captions: false,
             pick_captions: false,
             generate_captions: false,
+            transcribe: false,
+            cancel_transcribe: false,
+            sync_to_narration: false,
+            captions_from_transcript: false,
             crop_action: CropAction::None,
         }
     }
@@ -95,6 +103,31 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         .as_ref()
         .zip(editor.ui.crop_edit.as_ref())
         .is_some_and(|(obj, crop)| crop.object == obj.id);
+    let transcript_src: Option<String> = selected_obj.as_ref().and_then(|obj| match &obj.kind {
+        ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => Some(src.clone()),
+        _ => None,
+    });
+    let transcript_word_count: Option<usize> = transcript_src
+        .as_deref()
+        .and_then(|src| editor.transcript_for(src).map(|t| t.words.len()));
+    let transcript_media_present = transcript_src
+        .as_deref()
+        .is_some_and(|src| editor.media_contains(src));
+    let active_transcribe: Option<(usize, usize)> = editor
+        .transcription
+        .active_job
+        .as_ref()
+        .filter(|job| {
+            selected_obj
+                .as_ref()
+                .is_some_and(|obj| job.object_id == obj.id)
+                && job.slide_id == slide_id
+                && transcript_src
+                    .as_ref()
+                    .is_some_and(|src| &job.media_src == src)
+        })
+        .map(|job| (job.done_chunks, job.total_chunks));
+    let transcription_available = editor.transcription_available;
 
     egui::ScrollArea::vertical()
         .id_salt("media_panel_scroll")
@@ -132,6 +165,10 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                         desktop_video_edit,
                         video_source_ok,
                         caption_source_ok,
+                        transcript_word_count,
+                        active_transcribe,
+                        transcription_available,
+                        transcript_media_present,
                         &mut callbacks,
                         &mut actions,
                     );
@@ -145,6 +182,10 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                         &slide_id,
                         audio_source_ok,
                         caption_source_ok,
+                        transcript_word_count,
+                        active_transcribe,
+                        transcription_available,
+                        transcript_media_present,
                         &mut callbacks,
                         &mut actions,
                     );
@@ -171,6 +212,25 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         && let Some(object) = editor.selection.object.clone()
     {
         editor.open_captions_dialog(&slide_id, &object);
+    }
+    if callbacks.cancel_transcribe {
+        editor.cancel_transcribe_clip();
+    }
+    if callbacks.transcribe
+        && let Some(object) = editor.selection.object.clone()
+        && let Some(media_src) = transcript_src.clone()
+    {
+        crate::transcription::open_transcribe_dialog(editor, &slide_id, &object, &media_src);
+    }
+    if callbacks.sync_to_narration
+        && let Some(object) = editor.selection.object.clone()
+    {
+        editor.open_sync_to_narration(Some(&object));
+    }
+    if callbacks.captions_from_transcript
+        && let Some(object) = editor.selection.object.clone()
+    {
+        editor.open_captions_editor_from_transcript(&slide_id, &object);
     }
     if callbacks.edit_audio
         && let Some(object) = editor.selection.object.clone()
@@ -363,6 +423,10 @@ fn show_video_section(
     desktop_video_edit: bool,
     video_source_ok: bool,
     caption_source_ok: bool,
+    transcript_word_count: Option<usize>,
+    active_transcribe: Option<(usize, usize)>,
+    transcription_available: bool,
+    transcript_media_present: bool,
     callbacks: &mut MediaCallbacks,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
@@ -463,6 +527,18 @@ fn show_video_section(
         actions.push(act);
     }
 
+    crate::transcription::show_transcript_row(
+        ui,
+        transcript_word_count,
+        active_transcribe,
+        transcription_available,
+        transcript_media_present,
+        &mut callbacks.transcribe,
+        &mut callbacks.cancel_transcribe,
+        &mut callbacks.sync_to_narration,
+        &mut callbacks.captions_from_transcript,
+    );
+
     show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single_action);
     if let Some(act) = single_action {
         actions.push(act);
@@ -477,6 +553,10 @@ fn show_audio_section(
     slide_id: &str,
     audio_source_ok: bool,
     caption_source_ok: bool,
+    transcript_word_count: Option<usize>,
+    active_transcribe: Option<(usize, usize)>,
+    transcription_available: bool,
+    transcript_media_present: bool,
     callbacks: &mut MediaCallbacks,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
@@ -559,6 +639,18 @@ fn show_audio_section(
     if let Some(act) = single_action.take() {
         actions.push(act);
     }
+
+    crate::transcription::show_transcript_row(
+        ui,
+        transcript_word_count,
+        active_transcribe,
+        transcription_available,
+        transcript_media_present,
+        &mut callbacks.transcribe,
+        &mut callbacks.cancel_transcribe,
+        &mut callbacks.sync_to_narration,
+        &mut callbacks.captions_from_transcript,
+    );
 
     show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single_action);
     if let Some(act) = single_action {

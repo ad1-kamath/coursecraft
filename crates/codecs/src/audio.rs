@@ -37,6 +37,9 @@ pub enum CodecError {
     /// The input decoded to nothing usable.
     #[error("no audio: {0}")]
     Empty(&'static str),
+    /// Audio preparation was cancelled.
+    #[error("audio preparation cancelled")]
+    Cancelled,
     /// A sample rate, channel count or rate conversion outside the limits.
     #[error("unsupported audio: {0}")]
     Unsupported(String),
@@ -138,6 +141,178 @@ fn check_shape(buf: &AudioBuffer) -> Result<(), CodecError> {
         return Err(CodecError::Empty("no samples"));
     }
     Ok(())
+}
+
+/// The longest audio [`decode_mono_resampled`] decodes, in seconds (two hours).
+pub const MAX_MONO_RESAMPLE_SECS: u64 = 2 * 3600;
+
+/// Decodes `bytes` (any audio or video container the codec library reads) to mono `f32`
+/// samples at `target_rate` Hz. `max_secs` is clamped to two hours; a longer input is
+/// refused by [`CodecError::Unsupported`] before it is decoded when its header declares
+/// its length, and as soon as it decodes past the limit when it does not. The output is
+/// capped at `max_secs` seconds of `target_rate` samples and 128 Mi samples
+/// (512 MiB of PCM). Non-finite samples become 0 and every sample is clamped to -1..=1.
+pub fn decode_mono_resampled(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    target_rate: u32,
+    max_secs: u64,
+) -> Result<Vec<f32>, CodecError> {
+    decode_mono_resampled_cancellable(bytes, ext_hint, target_rate, max_secs, || false)
+}
+
+/// The same streaming decoder with cancellation between decoded blocks and
+/// resampling batches. The output budget is independent of the source format.
+pub fn decode_mono_resampled_cancellable(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    target_rate: u32,
+    max_secs: u64,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<f32>, CodecError> {
+    // At 16 kHz this permits two hours (about 440 MiB), including on wasm.
+    decode_mono_with_budget(
+        bytes,
+        ext_hint,
+        target_rate,
+        max_secs,
+        128 * 1024 * 1024,
+        cancelled,
+    )
+}
+
+fn decode_mono_with_budget(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    target_rate: u32,
+    max_secs: u64,
+    sample_budget: u64,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<f32>, CodecError> {
+    if cancelled() {
+        return Err(CodecError::Cancelled);
+    }
+    if !(1..=MAX_SAMPLE_RATE).contains(&target_rate) {
+        return Err(CodecError::Unsupported(format!(
+            "target sample rate {target_rate} Hz"
+        )));
+    }
+    let mut decoder = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?;
+    let info = decoder.info().clone();
+    let rate = info.sample_rate;
+    if !(1..=MAX_SAMPLE_RATE).contains(&rate)
+        || info.channels == 0
+        || usize::from(info.channels) > MAX_CHANNELS
+    {
+        return Err(CodecError::Unsupported("invalid audio shape".to_owned()));
+    }
+    let secs = max_secs.min(MAX_MONO_RESAMPLE_SECS);
+    let cap = (secs * u64::from(target_rate)).min(sample_budget);
+    let max_frames = (secs * u64::from(rate)).min(cap * u64::from(rate) / u64::from(target_rate));
+    let too_long = || CodecError::Unsupported("audio exceeds the preparation budget".to_owned());
+    if max_frames == 0 || (decoder.length_known() && info.frames > max_frames) {
+        return Err(too_long());
+    }
+    // Limit per-batch expansion as well as the size of the final output.
+    if u64::from(target_rate) > u64::from(rate) * 256 {
+        return Err(CodecError::Unsupported(
+            "sample rate conversion is too large".to_owned(),
+        ));
+    }
+    let mut stages = Vec::new();
+    let mut from = rate;
+    while from != target_rate {
+        let next = if u64::from(from) > u64::from(target_rate) * MAX_RATE_RATIO {
+            from / 2
+        } else if u64::from(target_rate) > u64::from(from) * MAX_RATE_RATIO {
+            from * 2
+        } else {
+            target_rate
+        };
+        stages.push(StreamingFilter::new(from, next)?);
+        from = next;
+    }
+    let mut frames = 0u64;
+    let mut out = Vec::new();
+    loop {
+        if cancelled() {
+            return Err(CodecError::Cancelled);
+        }
+        let Some(block) = decoder.next_block()? else {
+            break;
+        };
+        if block.frames() == 0 {
+            continue;
+        }
+        check_shape(&block)?;
+        if block.sample_rate != rate {
+            return Err(CodecError::Unsupported(
+                "sample rate changed while decoding".to_owned(),
+            ));
+        }
+        frames = frames
+            .checked_add(block.frames() as u64)
+            .filter(|n| *n <= max_frames)
+            .ok_or_else(too_long)?;
+        for start in (0..block.frames()).step_by(4096) {
+            if cancelled() {
+                return Err(CodecError::Cancelled);
+            }
+            let end = start.saturating_add(4096).min(block.frames());
+            let mut mono: Vec<f32> = (start..end)
+                .map(|i| {
+                    block
+                        .channels
+                        .iter()
+                        .map(|c| c.get(i).copied().unwrap_or(0.0))
+                        .sum::<f32>()
+                        / block.channels.len() as f32
+                })
+                .collect();
+            for stage in &mut stages {
+                mono = stage.push(&mono, false, &cancelled)?;
+            }
+            append_mono(&mut out, mono, cap)?;
+        }
+    }
+    let mut tail = Vec::new();
+    for stage in &mut stages {
+        tail = stage.push(&tail, true, &cancelled)?;
+    }
+    // Stepwise rounding can add one final sample beyond the duration cap.
+    tail.truncate(usize::try_from(cap.saturating_sub(out.len() as u64)).unwrap_or(0));
+    append_mono(&mut out, tail, cap)?;
+    if cancelled() {
+        return Err(CodecError::Cancelled);
+    }
+    if out.is_empty() {
+        return Err(CodecError::Empty("no samples"));
+    }
+    Ok(out)
+}
+
+fn append_mono(out: &mut Vec<f32>, samples: Vec<f32>, cap: u64) -> Result<(), CodecError> {
+    if (out.len() as u64).saturating_add(samples.len() as u64) > cap {
+        return Err(CodecError::Unsupported(
+            "audio exceeds the preparation budget".to_owned(),
+        ));
+    }
+    let needed = out.len().saturating_add(samples.len());
+    if needed > out.capacity() {
+        let capacity = (out.capacity().saturating_mul(2).max(needed) as u64).min(cap);
+        out.try_reserve_exact((capacity as usize).saturating_sub(out.len()))
+            .map_err(|_| CodecError::Unsupported("not enough memory for audio".to_owned()))?;
+    }
+    out.extend(samples.into_iter().map(sanitize_sample));
+    Ok(())
+}
+
+fn sanitize_sample(x: f32) -> f32 {
+    if x.is_finite() {
+        x.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Re-encodes a sound for publish. `None` means "ship the original": the settings keep it as it
@@ -415,27 +590,88 @@ impl Filter {
         })
     }
 
+    fn sample(&self, input: &[f32], base: u64, n: u64, up: u64, down: u64) -> f32 {
+        let pos = n.saturating_mul(down);
+        let center = (pos / up) as i64;
+        let taps = 2 * self.half;
+        let phase = (pos % up).saturating_mul(self.phases) / up;
+        let start = phase as usize * taps;
+        let row = self.table.get(start..start + taps).unwrap_or(&[]);
+        let first = center - self.half as i64 + 1;
+        let mut acc = 0.0f32;
+        for (j, c) in row.iter().enumerate() {
+            let k = first + j as i64 - base as i64;
+            if let Some(x) = usize::try_from(k).ok().and_then(|k| input.get(k)) {
+                acc += x * c;
+            }
+        }
+        acc
+    }
+
     fn run(&self, input: &[f32], up: u64, down: u64) -> Vec<f32> {
         let out_len = (input.len() as u64).saturating_mul(up).div_ceil(down);
-        let taps = 2 * self.half;
-        let mut out = Vec::with_capacity(usize::try_from(out_len).unwrap_or(0));
-        for n in 0..out_len {
-            let pos = n.saturating_mul(down);
-            let center = (pos / up) as i64;
-            let phase = (pos % up).saturating_mul(self.phases) / up;
-            let start = phase as usize * taps;
-            let row = self.table.get(start..start + taps).unwrap_or(&[]);
-            let first = center - self.half as i64 + 1;
-            let mut acc = 0.0f32;
-            for (j, c) in row.iter().enumerate() {
-                let k = first + j as i64;
-                if let Some(x) = usize::try_from(k).ok().and_then(|k| input.get(k)) {
-                    acc += x * c;
-                }
+        (0..out_len)
+            .map(|n| self.sample(input, 0, n, up, down))
+            .collect()
+    }
+}
+
+/// Carries the filter history, lookahead and exact phase across decoder blocks.
+struct StreamingFilter {
+    filter: Filter,
+    up: u64,
+    down: u64,
+    base: u64,
+    next: u64,
+    input: Vec<f32>,
+}
+
+impl StreamingFilter {
+    fn new(from: u32, to: u32) -> Result<Self, CodecError> {
+        let g = gcd(u64::from(from), u64::from(to));
+        let (up, down) = (u64::from(to) / g, u64::from(from) / g);
+        Ok(Self {
+            filter: Filter::new(up, down)?,
+            up,
+            down,
+            base: 0,
+            next: 0,
+            input: Vec::new(),
+        })
+    }
+
+    fn push(
+        &mut self,
+        input: &[f32],
+        finish: bool,
+        cancelled: &impl Fn() -> bool,
+    ) -> Result<Vec<f32>, CodecError> {
+        self.input.extend_from_slice(input);
+        let end = self.base + self.input.len() as u64;
+        let ready = if finish {
+            end
+        } else {
+            end.saturating_sub(self.filter.half as u64)
+        };
+        let count = ready.saturating_mul(self.up).div_ceil(self.down);
+        let mut out = Vec::new();
+        while self.next < count {
+            if self.next.is_multiple_of(4096) && cancelled() {
+                return Err(CodecError::Cancelled);
             }
-            out.push(acc);
+            out.push(
+                self.filter
+                    .sample(&self.input, self.base, self.next, self.up, self.down),
+            );
+            self.next += 1;
         }
-        out
+        let keep_from = (self.next * self.down / self.up).saturating_sub(self.filter.half as u64);
+        let discard = keep_from
+            .saturating_sub(self.base)
+            .min(self.input.len() as u64);
+        self.input.drain(..discard as usize);
+        self.base += discard;
+        Ok(out)
     }
 }
 
@@ -455,4 +691,68 @@ fn blackman(x: f64) -> f64 {
     }
     let t = std::f64::consts::PI * (x + 1.0);
     0.42 - 0.5 * t.cos() + 0.08 * (2.0 * t).cos()
+}
+
+#[cfg(test)]
+#[test]
+fn m101_final_streaming_filter_matches_whole_buffer_and_checks_budget() {
+    use std::cell::Cell;
+    for (rate, channels) in [(16_000, 1), (48_000, 2), (384_000, 8)] {
+        let frames = rate as usize / 5 + 17;
+        let pcm = Pcm {
+            sample_rate: rate,
+            channels,
+            samples: (0..frames)
+                .flat_map(|n| {
+                    let value = (n as f32 * 0.031).sin() * 0.5;
+                    (0..channels).map(move |ch| value / f32::from(ch + 1))
+                })
+                .collect(),
+        };
+        let wav = crate::encode_pcm_wav(&pcm).unwrap();
+        let (_, decoded) =
+            craft_audio::decode_with(&wav, Some("wav"), &DecodeOptions::default()).unwrap();
+        let mut expected = downmix(&decoded);
+        if rate == 384_000 {
+            expected = resample(&expected, 192_000).unwrap();
+        }
+        expected = resample(&expected, 16_000).unwrap();
+        let result =
+            decode_mono_with_budget(&wav, Some("wav"), 16_000, 5, 16_000, || false).unwrap();
+        let reference: Vec<_> = expected.channels[0]
+            .iter()
+            .copied()
+            .map(sanitize_sample)
+            .collect();
+        assert_eq!(result, reference, "filter continuity at {rate} Hz");
+        let calls = Cell::new(0);
+        let result = decode_mono_with_budget(&wav, Some("wav"), 16_000, 5, 1000, || {
+            calls.set(calls.get() + 1);
+            false
+        });
+        assert!(matches!(result, Err(CodecError::Unsupported(_))));
+        assert_eq!(calls.get(), 1, "oversized header rejected before decode");
+        let cancelled = decode_mono_with_budget(&wav, Some("wav"), 16_000, 5, 16_000, || {
+            calls.set(calls.get() + 1);
+            calls.get() > 3
+        });
+        assert!(matches!(cancelled, Err(CodecError::Cancelled)));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn m101_final_compressed_audio_budget_refuses_before_full_pcm() {
+    let buf = AudioBuffer {
+        sample_rate: 48_000,
+        channels: vec![vec![0.0; 48_000]; 2],
+    };
+    let opus = encode_ogg_opus(&buf, 24_000).unwrap();
+    assert!(opus.len() < 10_000);
+    assert!(matches!(
+        decode_mono_with_budget(&opus, Some("opus"), 16_000, 5, 100, || false),
+        Err(CodecError::Unsupported(_))
+    ));
+    let result = decode_mono_with_budget(&opus, Some("opus"), 16_000, 5, 16_001, || false).unwrap();
+    assert!(result.len().abs_diff(16_000) <= 1);
 }

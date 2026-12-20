@@ -21,7 +21,8 @@ pub mod estimate;
 pub mod settings;
 
 pub use audio::{
-    CodecError, Pcm, decode_pcm, decode_pcm_limited, header_duration_ms, reencode_audio,
+    CodecError, MAX_MONO_RESAMPLE_SECS, Pcm, decode_mono_resampled, decode_pcm, decode_pcm_limited,
+    header_duration_ms, reencode_audio,
 };
 pub use edit::{AudioEditOp, apply_audio_edits, edit_audio_bytes, encode_pcm_wav};
 pub use estimate::{EstimateItem, MediaKind, estimate, estimate_one};
@@ -31,6 +32,8 @@ pub use settings::{
     Preset, VideoCodec, VideoQuality, VideoSettings,
 };
 
+#[cfg(test)]
+mod m101_t1b_tests;
 #[cfg(test)]
 mod m85_edit_tests;
 #[cfg(test)]

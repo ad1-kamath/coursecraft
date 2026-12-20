@@ -191,6 +191,7 @@ pub(crate) fn control_waker(
 impl EditorApp {
     pub(crate) fn new_desktop(course: Course, config_dir: Option<PathBuf>) -> Self {
         let kokoro = crate::kokoro_runtime::Runtime::new(config_dir.as_deref());
+        let transcribe = crate::transcribe_runtime::TranscribeRuntime::new(config_dir.as_deref());
         let (prefs, prefs_notice) = config_dir.as_ref().map_or_else(
             || (prefs::Prefs::default(), None),
             |d| prefs::load_prefs_recovering(d),
@@ -264,6 +265,9 @@ impl EditorApp {
                 1.0
             },
         );
+        editor.set_transcription_available(true);
+        editor.set_default_transcribe_model(&prefs.default_transcribe_model);
+        editor.set_transcribe_models(transcribe.model_infos());
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -331,6 +335,7 @@ impl EditorApp {
             system_font_index: None,
             system_voices_rx: None,
             kokoro,
+            transcribe,
             published_path: None,
             exported_path: None,
             preview_server: None,
@@ -1765,6 +1770,42 @@ impl EditorApp {
                 self.prefs.kokoro_speed_percent = (speed * 100.0).round().clamp(0.0, 1000.0) as u32;
                 self.persist_prefs();
             }
+            EditorRequest::TranscribeCheckModels => {
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+            }
+            EditorRequest::TranscribeDownloadModel {
+                model_id,
+                include_aligner,
+            } => self.start_transcribe_download(model_id, include_aligner, ctx),
+            EditorRequest::TranscribeCancelDownload { model_id } => {
+                self.transcribe.cancel_download(&model_id);
+            }
+            EditorRequest::TranscribeRemoveModel { model_id } => {
+                self.remove_transcribe_model(model_id);
+            }
+            EditorRequest::SetDefaultTranscribeModel(model_id) => {
+                self.prefs.default_transcribe_model.clone_from(&model_id);
+                self.editor.set_default_transcribe_model(&model_id);
+                self.persist_prefs();
+            }
+            EditorRequest::TranscribeClip {
+                slide,
+                object,
+                media_src,
+                model_id,
+                script_hint,
+                bytes,
+            } => self.start_transcribe_clip(
+                slide,
+                object,
+                media_src,
+                model_id,
+                script_hint,
+                bytes,
+                ctx,
+            ),
+            EditorRequest::CancelTranscribeClip => self.transcribe.cancel_transcribe(),
             EditorRequest::AgentDetect => {
                 self.start_agent_detect(ctx);
             }
@@ -2454,6 +2495,80 @@ impl EditorApp {
         self.editor.set_kokoro_error(result.err());
     }
 
+    /// Start downloading an offline transcription model. Only ever called
+    /// from the author's click in the download dialog.
+    fn start_transcribe_download(
+        &mut self,
+        model_id: String,
+        include_aligner: bool,
+        ctx: &egui::Context,
+    ) {
+        let repaint_ctx = ctx.clone();
+        match self.transcribe.start_download(
+            &model_id,
+            include_aligner,
+            std::sync::Arc::new(move || repaint_ctx.request_repaint()),
+        ) {
+            Ok(()) => {
+                self.editor.set_transcribe_error(None);
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+            }
+            Err(message) => {
+                self.editor.set_transcribe_error(Some(message));
+            }
+        }
+    }
+
+    /// Delete a downloaded transcription model. Never while it downloads or
+    /// transcribes; the editor's list and the saved default follow suit.
+    fn remove_transcribe_model(&mut self, model_id: String) {
+        match self.transcribe.remove_model(&model_id) {
+            Ok(()) => {
+                if self.prefs.default_transcribe_model == model_id {
+                    self.prefs.default_transcribe_model.clear();
+                    self.editor.set_default_transcribe_model("");
+                    self.persist_prefs();
+                }
+                let models = self.transcribe.model_infos();
+                self.editor.set_transcribe_models(models);
+                self.editor.set_transcribe_error(None);
+            }
+            Err(message) => self.editor.set_transcribe_error(Some(message)),
+        }
+    }
+
+    /// Start transcribing one clip on the background worker. The dialog has
+    /// already recorded the editor's active job, so a synchronous refusal is
+    /// delivered through the same finish path as a worker error.
+    #[allow(clippy::too_many_arguments)]
+    fn start_transcribe_clip(
+        &mut self,
+        slide: String,
+        object: String,
+        media_src: String,
+        model_id: String,
+        script_hint: Option<String>,
+        bytes: std::sync::Arc<[u8]>,
+        ctx: &egui::Context,
+    ) {
+        let epoch = self.editor.course_epoch();
+        let repaint_ctx = ctx.clone();
+        if let Err(message) = self.transcribe.start_transcribe(
+            &slide,
+            &object,
+            &media_src,
+            &model_id,
+            script_hint,
+            bytes,
+            epoch,
+            std::sync::Arc::new(move || repaint_ctx.request_repaint()),
+        ) {
+            self.editor
+                .finish_transcribe_clip(&slide, &object, &media_src, epoch, Err(message));
+        }
+    }
+
     /// Make narration audio with the downloaded Kokoro voice.
     fn start_kokoro_speech(
         &mut self,
@@ -2499,6 +2614,13 @@ impl EditorApp {
         if !self.ai.is_pending()
             && let Some(remaining) = crate::kokoro_speech::evict_if_idle(std::time::Instant::now())
         {
+            ctx.request_repaint_after(remaining);
+        }
+    }
+
+    /// Once a frame: model downloads, clip transcription progress, and idle model eviction.
+    pub(crate) fn poll_transcribe(&mut self, ctx: &egui::Context) {
+        if let Some(remaining) = self.transcribe.poll(&mut self.editor) {
             ctx.request_repaint_after(remaining);
         }
     }
@@ -3452,5 +3574,71 @@ mod tests {
             "status was: {status}"
         );
         assert!(!status.contains("Skipped"), "status was: {status}");
+    }
+
+    fn install_fake_transcribe_model(
+        models_root: &Path,
+        spec: &coursecraft_transcribe::registry::ModelSpec,
+    ) {
+        let paths = coursecraft_transcribe::download::ModelPaths::for_spec(models_root, spec);
+        std::fs::create_dir_all(&paths.install).expect("create model install dir");
+        for file in spec.files {
+            let dest = paths.install.join(file.path);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).expect("create model file parent");
+            }
+            let handle = std::fs::File::create(&dest).expect("create model file");
+            handle.set_len(file.size).expect("set model file len");
+        }
+        std::fs::write(
+            paths.install.join(coursecraft_transcribe::download::MARKER),
+            serde_json::json!({ "revision": spec.revision }).to_string(),
+        )
+        .expect("write model install marker");
+    }
+
+    #[test]
+    fn m101_t6b_new_desktop_loads_installed_transcribe_models_on_startup() {
+        let config_dir = std::env::temp_dir().join(format!(
+            "coursecraft-m101-t6b-startup-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&config_dir);
+        let models_root = config_dir.join(crate::transcribe_runtime::MODELS_FOLDER);
+        let tiny = coursecraft_transcribe::registry::model_spec(
+            coursecraft_transcribe::registry::ModelId::WhisperTinyEn,
+        )
+        .expect("tiny spec");
+        let aligner = coursecraft_transcribe::registry::model_spec(
+            coursecraft_transcribe::registry::ModelId::Wav2vec2Base960h,
+        )
+        .expect("aligner spec");
+        install_fake_transcribe_model(&models_root, tiny);
+        install_fake_transcribe_model(&models_root, aligner);
+
+        let saved_prefs = prefs::Prefs {
+            default_transcribe_model: "whisper-tiny-en".to_string(),
+            ..prefs::Prefs::default()
+        };
+        prefs::save_prefs(&config_dir, &saved_prefs).expect("save prefs");
+
+        let app = EditorApp::new_desktop(crate::initial_course(true), Some(config_dir.clone()));
+        assert!(app.editor.transcription.checked);
+        let installed =
+            coursecraft_ui_egui::transcription::installed_transcribers(&app.editor.transcription);
+        assert!(installed.iter().any(|m| m.id == "whisper-tiny-en"));
+        assert_eq!(app.editor.transcription.default_model, "whisper-tiny-en");
+
+        // When no default is saved, startup picks the first runnable installed model.
+        prefs::save_prefs(&config_dir, &prefs::Prefs::default()).expect("save empty default prefs");
+        let app_default =
+            EditorApp::new_desktop(crate::initial_course(true), Some(config_dir.clone()));
+        assert!(app_default.editor.transcription.checked);
+        assert_eq!(
+            app_default.editor.transcription.default_model,
+            "whisper-tiny-en"
+        );
+
+        let _ = std::fs::remove_dir_all(&config_dir);
     }
 }

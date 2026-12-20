@@ -167,6 +167,7 @@ pub mod spell_check;
 pub mod state_text_route;
 pub mod states;
 pub mod status;
+pub mod sync_narration;
 pub mod text_format;
 pub mod text_styles_ui;
 pub mod text_units;
@@ -176,8 +177,10 @@ pub mod timeline_bars;
 pub mod timeline_menu;
 pub mod timeline_playback;
 pub mod timeline_timing;
+pub mod timeline_transcript;
 pub mod toolbar;
 pub mod tracking_ui;
+pub mod transcription;
 pub mod translate_ai;
 pub mod translation;
 pub mod triggers;
@@ -304,6 +307,10 @@ mod h7_video_revisit_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod hunt0170_d_tests;
+#[cfg(test)]
+mod hunt0170_e_tests;
+#[cfg(test)]
 mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;
@@ -327,6 +334,22 @@ mod m100_s15a_tests;
 mod m101_56_inline_selection_tests;
 #[cfg(test)]
 mod m101_57_question_form_layout_tests;
+#[cfg(test)]
+mod m101_t6a_transcription_ui_tests;
+#[cfg(test)]
+mod m101_t7_timeline_word_strip_tests;
+#[cfg(test)]
+mod m101_t8_word_context_menu_tests;
+#[cfg(test)]
+mod m102_s1_picture_multiselect_tests;
+#[cfg(test)]
+mod m102_s2_map_and_preview_tests;
+#[cfg(test)]
+mod m102_s3_layer_media_and_empty_textbox_tests;
+#[cfg(test)]
+mod m102_s4_timeline_cues_and_snap_guide_tests;
+#[cfg(test)]
+mod m102_s5_crop_readout_and_publish_title_tests;
 #[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
@@ -382,6 +405,8 @@ mod m89_t2_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
 
+#[cfg(test)]
+mod m101_t9_sync_and_captions_tests;
 #[cfg(test)]
 mod m42_anim_panels_tests;
 #[cfg(test)]
@@ -810,6 +835,15 @@ pub struct Editor {
     pub system_font_provider: Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>>,
     /// Where copied media waits for a paste in another window (desktop only).
     pub clipboard_stash: Option<std::sync::Arc<dyn clipboard_media::ClipboardMediaStash>>,
+    /// True when the host can transcribe offline (desktop app; false on wasm).
+    pub transcription_available: bool,
+    /// Offline transcription models and jobs, as the desktop host reports them.
+    pub transcription: transcription::TranscriptionUiState,
+    /// Parsed word-timed transcripts, keyed by media `src` (`None` = no sidecar).
+    pub transcript_cache:
+        std::collections::HashMap<String, Option<std::sync::Arc<coursecraft_course::Transcript>>>,
+    /// Bumped whenever [`Self::transcript_cache`] changes.
+    pub transcript_cache_gen: u64,
     /// Recently executed Command Search action ids (most recent first).
     recent_commands: Vec<String>,
     /// Active background Course Autopilot job (non-Clone so `PublishState` stays `Clone + PartialEq`).
@@ -973,6 +1007,10 @@ impl Editor {
             spell_version: 0,
             system_font_provider: None,
             clipboard_stash: None,
+            transcription_available: false,
+            transcription: transcription::TranscriptionUiState::default(),
+            transcript_cache: std::collections::HashMap::new(),
+            transcript_cache_gen: 0,
             recent_commands: Vec::new(),
             autopilot_job: None,
             course_epoch: 0,
@@ -1434,6 +1472,8 @@ impl Editor {
         self.timeline_mono_ms = 0;
 
         self.media.clear();
+        self.clear_transcript_cache();
+        self.transcription.reset_course_state();
         self.media_cache = coursecraft_render::MediaCache::new();
         self.sync_perf_profile(None);
         self.pending_image_pick = None;
@@ -1502,6 +1542,7 @@ impl Editor {
     /// Update the in-memory media list (e.g. after opening a project file).
     pub fn set_media(&mut self, media: Vec<(String, std::sync::Arc<[u8]>)>) {
         self.media.set_all(media);
+        self.clear_transcript_cache();
         self.media_cache = coursecraft_render::MediaCache::new();
         self.ui.applied_cache_profile = None;
         self.sync_perf_profile(None);
@@ -1509,7 +1550,13 @@ impl Editor {
 
     /// Append a raw media entry directly into the editor's media store.
     pub fn add_raw_media(&mut self, name: String, bytes: std::sync::Arc<[u8]>) {
+        let sidecar_owner = name
+            .strip_suffix(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX)
+            .map(str::to_owned);
         self.media.push(name, bytes);
+        if let Some(media_src) = sidecar_owner {
+            self.invalidate_transcript_cache(&media_src);
+        }
     }
 
     /// Open the Insert ▸ Web object dialog in the folder entry-picker view.
@@ -1683,6 +1730,8 @@ impl Editor {
         if !self.media.replace(src, bytes.into()) {
             return false;
         }
+        // The new file under this name no longer matches any old word timings.
+        self.discard_transcript_sidecar(src);
         self.media_cache = coursecraft_render::MediaCache::new();
         self.audio_waveforms.remove(src);
         self.audio_durations.remove(src);
@@ -1708,11 +1757,13 @@ impl Editor {
         let referenced = referenced_media_srcs(&self.session.course);
         let folders = web_folder_prefixes(&self.session.course);
         let licences = coursecraft_course::font_licence_keys(&self.session.course);
+        let sidecars = coursecraft_course::transcript_sidecar_keys(&self.session.course);
         self.media
             .iter()
             .filter(|(src, _)| {
                 referenced.contains(src)
                     || licences.contains(src)
+                    || sidecars.contains(src)
                     || folders.iter().any(|prefix| src.starts_with(prefix))
             })
             .map(|(src, bytes)| (src.clone(), std::sync::Arc::clone(bytes)))
@@ -1730,6 +1781,13 @@ impl Editor {
                 web_prefixes.insert(format!("{}/", r.src));
             } else if !r.src.is_empty() {
                 referenced.insert(r.src.to_owned());
+                if matches!(
+                    r.role,
+                    coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
+                ) && let Some(sidecar) = coursecraft_course::transcript_sidecar_src(r.src)
+                {
+                    referenced.insert(sidecar);
+                }
             }
         });
         self.media
@@ -1759,6 +1817,30 @@ impl Editor {
         let prev_media_len = self.media.len();
         let mut renames = std::collections::HashMap::new();
         let mut media_added = false;
+        let mut recordings = std::collections::BTreeSet::new();
+        coursecraft_course::visit_slide_media(&slide, &mut |r| {
+            if matches!(
+                r.role,
+                coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
+            ) {
+                recordings.insert(r.src.to_owned());
+            }
+        });
+        let mut media: std::collections::BTreeMap<_, _> = media.into_iter().collect();
+        for src in recordings {
+            let Some(key) = coursecraft_course::transcript_sidecar_src(&src) else {
+                continue;
+            };
+            let sidecar = media.remove(&key).map(std::sync::Arc::from);
+            let Some(bytes) = media.remove(&src) else {
+                continue;
+            };
+            let dest = clipboard_media::import_recording(self, &src, bytes.into(), sidecar);
+            if dest != src {
+                renames.insert(src, dest);
+            }
+        }
+        media_added |= self.media.len() != prev_media_len;
         for (src, bytes) in media {
             if let Some((existing_name, existing)) = self
                 .media
@@ -1783,6 +1865,7 @@ impl Editor {
         }
         let Ok(slide_json) = serde_json::to_value(&slide) else {
             self.media.truncate(prev_media_len);
+            self.clear_transcript_cache();
             return;
         };
         let mut params = serde_json::json!({ "slide": slide_json });
@@ -1798,6 +1881,7 @@ impl Editor {
             }
         } else {
             self.media.truncate(prev_media_len);
+            self.clear_transcript_cache();
         }
     }
 
@@ -3213,13 +3297,16 @@ impl Editor {
         Some(src)
     }
 
-    /// The `slide.update` step that lengthens base slide `slide_id` to fit
-    /// media `src` starting at 0, when the media is longer than the slide,
-    /// with the new duration. `None` when it already fits or the length
-    /// cannot be read (the web editor, an unreadable file).
+    /// The step that lengthens the timeline media `src` is placed on — the
+    /// base slide (`slide.update`) or, when `layer_id` names one, that layer
+    /// (`layer.update`) — to fit the media starting at 0, when the media is
+    /// longer than that timeline, with the new duration. `None` when it
+    /// already fits or the length cannot be read (the web editor, an
+    /// unreadable file).
     pub(crate) fn media_fit_step(
         &self,
         slide_id: &str,
+        layer_id: Option<&str>,
         kind: MediaKind,
         src: &str,
     ) -> Option<((String, Json), u32)> {
@@ -3249,6 +3336,19 @@ impl Editor {
             .saturating_mul(100)
             .min(24 * 60 * 60 * 1000);
         let needed = u32::try_from(needed).ok()?;
+        if let Some(lid) = layer_id {
+            let layer = slide.layers.iter().find(|l| l.id == lid)?;
+            if needed <= layer.duration_ms {
+                return None;
+            }
+            return Some((
+                (
+                    "layer.update".to_owned(),
+                    serde_json::json!({ "slide": slide_id, "layer": lid, "duration_ms": needed }),
+                ),
+                needed,
+            ));
+        }
         if needed <= slide.duration_ms {
             return None;
         }
@@ -3263,18 +3363,27 @@ impl Editor {
 
     /// Status line after a slide was lengthened to fit media.
     pub(crate) fn note_slide_fitted(&mut self, kind: MediaKind, duration_ms: u32) {
-        let what = match kind {
-            MediaKind::Audio => "sound",
-            MediaKind::Video => "video",
-        };
+        self.note_timeline_fitted(false, kind, duration_ms);
+    }
+
+    /// Status line after the base slide (`on_layer` false) or a slide layer
+    /// (`on_layer` true) was lengthened to fit media.
+    pub(crate) fn note_timeline_fitted(
+        &mut self,
+        on_layer: bool,
+        kind: MediaKind,
+        duration_ms: u32,
+    ) {
         let secs = duration_ms / 1000;
         let tenths = (duration_ms % 1000) / 100;
-        self.set_status(format!(
-            "Slide lengthened to {}:{:02}.{} to fit the {what}",
-            secs / 60,
-            secs % 60,
-            tenths
-        ));
+        let time = format!("{}:{:02}.{}", secs / 60, secs % 60, tenths);
+        let template = match (on_layer, kind) {
+            (true, MediaKind::Audio) => tl!("Layer lengthened to {time} to fit the sound"),
+            (true, MediaKind::Video) => tl!("Layer lengthened to {time} to fit the video"),
+            (false, MediaKind::Audio) => tl!("Slide lengthened to {time} to fit the sound"),
+            (false, MediaKind::Video) => tl!("Slide lengthened to {time} to fit the video"),
+        };
+        self.set_status(craft_i18n::fmt(template, &[("time", time.as_str())]));
     }
 
     /// Size-check, sanitise and store a media file, returning its `media/` name.
@@ -4204,6 +4313,13 @@ impl Editor {
     ///
     /// Bank slides are ignored; if no scene slides remain, opens the whole course.
     pub fn open_preview_subset(&mut self, slides: &[String]) {
+        self.open_preview_subset_from(slides, None);
+    }
+
+    /// Like [`Editor::open_preview_subset`], but the preview starts on
+    /// `start_slide` when it is among `slides` (a draw slide starts on its
+    /// first drawn question); otherwise it starts at the first slide.
+    pub fn open_preview_subset_from(&mut self, slides: &[String], start_slide: Option<&str>) {
         self.exit_edit_state();
         let filtered: Vec<String> = slides
             .iter()
@@ -4213,7 +4329,7 @@ impl Editor {
         let mut preview = if filtered.is_empty() {
             Preview::new(&self.session.course, None)
         } else {
-            Preview::new_subset(&self.session.course, Some(&filtered))
+            Preview::new_subset_from(&self.session.course, Some(&filtered), start_slide)
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
@@ -4225,6 +4341,43 @@ impl Editor {
     pub fn open_preview_selected(&mut self) {
         let ids = self.selection.slide_ids();
         self.open_preview_subset(&ids);
+    }
+
+    /// Open the in-editor preview restricted to the scene containing `slide_id`,
+    /// starting on the scene's start slide when one is set (else its first
+    /// slide). A draw-from-bank slide in the scene previews the questions it
+    /// draws. Returns the scene's start slide ID, or `None` if not a scene slide.
+    pub fn open_preview_scene(&mut self, slide_id: &str) -> Option<String> {
+        let (scene_slides, start_slide) = {
+            let scene = self
+                .session
+                .course
+                .scenes
+                .iter()
+                .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))?;
+            (
+                scene
+                    .slides
+                    .iter()
+                    .map(|slide| slide.id.clone())
+                    .collect::<Vec<_>>(),
+                scene
+                    .start_slide_id()
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_default(),
+            )
+        };
+        if scene_slides.is_empty() {
+            return None;
+        }
+        let first = scene_slides.first().cloned().unwrap_or_default();
+        let start = if start_slide.is_empty() {
+            first.clone()
+        } else {
+            start_slide
+        };
+        self.open_preview_subset_from(&scene_slides, Some(&start));
+        Some(start)
     }
 
     /// Show a neutral status message in the status bar.
@@ -4731,6 +4884,10 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// Nothing else in the crate calls `execute`.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
+        if self.ui.fresh_placeholder.is_some() {
+            let steps = vec![(id.to_owned(), params.clone())];
+            canvas::discard_blank_fresh_before_commands(self, &steps);
+        }
         self.ui.drag_preview.clear();
         #[cfg(test)]
         let before_for_log = std::env::var("CC_FAILED_LOG")
@@ -4778,6 +4935,9 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// On success, selects the last created item if any.
     pub fn run_batch(&mut self, steps: &[(String, Json)]) -> Option<Vec<Json>> {
+        if self.ui.fresh_placeholder.is_some() {
+            canvas::discard_blank_fresh_before_commands(self, steps);
+        }
         self.ui.drag_preview.clear();
         let rev_before = self.session.revision;
         let slide_before = self.selection.slide.clone();
@@ -5406,6 +5566,8 @@ impl Editor {
             translate_ai::show_translate_window(self, ui.ctx(), &mut requests);
             layers::show_layer_settings_window(self, ui.ctx());
             preferences::show_preferences_window(self, ui.ctx(), &mut requests);
+            transcription::show_download_dialog(self, ui.ctx(), &mut requests);
+            transcription::show_transcribe_dialog(self, ui.ctx(), &mut requests);
 
             self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             eyedropper::paint_overlay(ui.ctx());
@@ -5744,6 +5906,8 @@ impl Editor {
         text_styles_ui::show_manage_styles_window(self, ui.ctx());
         slide_size_dialog::show_slide_size_dialog(self, ui.ctx(), &mut requests);
         preferences::show_preferences_window(self, ui.ctx(), &mut requests);
+        transcription::show_download_dialog(self, ui.ctx(), &mut requests);
+        transcription::show_transcribe_dialog(self, ui.ctx(), &mut requests);
         version_history::show_version_history_window(self, ui.ctx(), &mut requests);
         report::show_report_windows(self, ui.ctx(), &mut requests);
 
@@ -5799,6 +5963,9 @@ impl Editor {
 
         // Closed Captions editor modal window
         captions_editor::show_captions_editor_window(self, ui.ctx());
+
+        // Sync to narration modal window
+        sync_narration::show_sync_narration_window(self, ui.ctx());
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);

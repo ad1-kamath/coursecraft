@@ -101,6 +101,24 @@ impl KModel {
         device: &Device,
         mode: SynthesisMode,
     ) -> Result<Tensor> {
+        self.forward_with_durations(input_ids, ref_s, speed, device, mode)
+            .map(|(audio, _)| audio)
+    }
+
+    /// Run inference and also return the predicted per-token durations.
+    ///
+    /// The returned vector has `input_ids.len() + 2` entries: index `0` is
+    /// BOS, `1..=input_ids.len()` are the input tokens in order, and the
+    /// last entry is EOS. Values are the normalized durations actually used
+    /// for the alignment (BOS capped, EOS suppressed), in acoustic frames.
+    pub fn forward_with_durations(
+        &self,
+        input_ids: &[i64],
+        ref_s: &Tensor,
+        speed: f32,
+        device: &Device,
+        mode: SynthesisMode,
+    ) -> Result<(Tensor, Vec<i64>)> {
         // Pad with BOS=0 and EOS=0
         let mut padded = Vec::with_capacity(input_ids.len() + 2);
         padded.push(0i64);
@@ -234,7 +252,7 @@ impl KModel {
             .forward_with_mode(&asr, &f0_pred, &n_pred, &s_acoustic, mode)?;
 
         // audio: [1, 1, samples] -> [samples]
-        audio.squeeze(0)?.squeeze(0)
+        Ok((audio.squeeze(0)?.squeeze(0)?, pred_dur_vec))
     }
 }
 

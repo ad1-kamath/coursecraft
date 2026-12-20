@@ -1,4 +1,7 @@
 //! Web (wasm32) entry point, browser guards, and web-only `EditorApp` methods.
+//! Offline transcription is desktop only: the transcribe requests are
+//! accepted and ignored by the web request match in `main.rs`, so this
+//! build never links the transcription crate.
 
 #[cfg(target_arch = "wasm32")]
 use coursecraft_course::Course;

@@ -48,6 +48,7 @@ pub struct CaptionsEditorState {
     pub play_started_at: f64,
     pub playhead_ms: u64,
     pub error: Option<String>,
+    pub note: Option<String>,
     pub player: Option<Box<dyn MediaBackend>>,
     play_start_ms: u64,
 }
@@ -66,6 +67,7 @@ impl Default for CaptionsEditorState {
             play_started_at: 0.0,
             playhead_ms: 0,
             error: None,
+            note: None,
             player: None,
             play_start_ms: 0,
         }
@@ -343,6 +345,68 @@ impl Editor {
 
         self.ui.captions_editor = state;
     }
+
+    /// Open the Captions Editor for `(slide_id, object_id)` pre-filled from
+    /// the clip's transcript word timings.
+    ///
+    /// The course is untouched until the author clicks Save in the editor,
+    /// which runs one `object.set_captions` undo step as usual. When the
+    /// clip has no transcript the editor opens with its existing captions.
+    pub fn open_captions_editor_from_transcript(&mut self, slide_id: &str, object_id: &str) {
+        self.open_captions_editor(slide_id, object_id);
+        if !self.ui.captions_editor.open {
+            return;
+        }
+        let media_src = self.ui.captions_editor.media_src.clone();
+        if let Some(transcript) = self.transcript_for(&media_src) {
+            fill_state_from_transcript(&mut self.ui.captions_editor, &transcript);
+        }
+    }
+}
+
+/// Replace `state.cues` with caption rows generated from transcript words
+/// (84 characters / 6 s maximum per cue), ready to edit and Save.
+pub(crate) fn fill_state_from_transcript(
+    state: &mut CaptionsEditorState,
+    transcript: &coursecraft_course::Transcript,
+) {
+    let groups = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000);
+    let cues = match coursecraft_media::transcript_cues(groups, 84, 6000) {
+        Ok(cues) => cues,
+        Err(error) => {
+            state.error = Some(tl!(&error).to_owned());
+            return;
+        }
+    };
+    // The editor only accepts times up to MAX_CUE_MS (100 hours); a hostile
+    // transcript can carry word times past it. Drop cues that start at or
+    // past the limit and clamp ends to it, so the filled rows always save.
+    let mut limited = false;
+    state.cues = cues
+        .into_iter()
+        .filter_map(|cue| {
+            if cue.start_ms >= MAX_CUE_MS {
+                limited = true;
+                return None;
+            }
+            let end_ms = cue.end_ms.min(MAX_CUE_MS);
+            limited |= end_ms != cue.end_ms;
+            if end_ms <= cue.start_ms {
+                limited = true;
+                return None;
+            }
+            Some(CaptionRow {
+                start: format_cue_time(cue.start_ms),
+                end: format_cue_time(end_ms),
+                text: cue.text,
+            })
+        })
+        .collect();
+    state.note = limited.then(|| {
+        tl!("Some transcript captions were shortened or left out at the 100-hour caption limit.")
+            .to_owned()
+    });
+    state.error = None;
 }
 
 /// Close the Captions Editor window, stop preview playback, and release state.
@@ -585,6 +649,8 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let now = ctx.input(|i| i.time);
     tick_playback(&mut editor.ui.captions_editor, now);
     let has_media = editor.media_contains(&editor.ui.captions_editor.media_src);
+    let media_src_for_transcript = editor.ui.captions_editor.media_src.clone();
+    let has_transcript = editor.transcript_for(&media_src_for_transcript).is_some();
 
     let mut open = true;
     let mut cancel = false;
@@ -592,6 +658,7 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut start_play = false;
     let mut stop_play = false;
     let mut add_cue = false;
+    let mut fill_from_transcript = false;
     let mut remove_idx = None;
 
     Dialog::new(tl!("Closed captions"))
@@ -627,6 +694,9 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                     {
                         add_cue = true;
                     }
+                    if has_transcript && ui.button(tl!("Fill from transcript")).clicked() {
+                        fill_from_transcript = true;
+                    }
                     ui.weak(crate::i18n::trn_count(
                         state.cues.len(),
                         "1 cue",
@@ -638,6 +708,11 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                 draw_cues_table(ui, state, &p, &mut remove_idx);
                 ui.add_space(coursecraft_render::SPACE_SM);
                 draw_live_preview(ui, state, &p);
+
+                if let Some(note) = state.note.as_deref() {
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                    ui.weak(note);
+                }
 
                 if let Some(error) = state.error.as_deref() {
                     ui.add_space(coursecraft_render::SPACE_SM);
@@ -657,6 +732,12 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
             });
         });
 
+    if fill_from_transcript {
+        let media_src = editor.ui.captions_editor.media_src.clone();
+        if let Some(transcript) = editor.transcript_for(&media_src) {
+            fill_state_from_transcript(&mut editor.ui.captions_editor, &transcript);
+        }
+    }
     if add_cue {
         editor.ui.captions_editor.add_cue();
     }

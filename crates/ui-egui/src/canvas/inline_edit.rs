@@ -613,6 +613,14 @@ fn restore_failed_inline_edit(
 }
 
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
+    commit_inline_edit_inner(editor);
+    editor.ui.inline_edit_ime_active = false;
+    editor.ui.inline_edit_ime_before.clear();
+    editor.ui.inline_edit_ime_target = None;
+    super::hit_test::settle_fresh_placeholder(editor);
+}
+
+fn commit_inline_edit_inner(editor: &mut Editor) {
     let Some(edit) = editor.ui.inline_edit.take() else {
         return;
     };
@@ -675,6 +683,18 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
             autofit,
             ..
         } => {
+            // A just-placed text box left blank (or only whitespace) is
+            // discarded by `settle_fresh_placeholder` with no undo step, so
+            // saving the whitespace would only leave a stray undo step.
+            if edit.buffer.trim().is_empty()
+                && editor
+                    .ui
+                    .fresh_placeholder
+                    .as_ref()
+                    .is_some_and(|(s, o, _)| s == &edit.slide && o == &edit.object)
+            {
+                return;
+            }
             let mut params = serde_json::json!({
                 "slide": edit.slide,
                 "object": edit.object,
@@ -854,6 +874,45 @@ fn cancel_inline_edit(editor: &mut Editor) {
     editor.ui.inline_edit = None;
     editor.ui.inline_edit_measured_size = None;
     editor.ui.inline_edit_live_rect = None;
+    editor.ui.inline_edit_ime_active = false;
+    editor.ui.inline_edit_ime_before.clear();
+    editor.ui.inline_edit_ime_target = None;
+}
+
+/// Track IME composition from this frame's events so Escape can cancel the
+/// composition instead of committing its unfinished pre-edit text. The
+/// buffer before the composition started is remembered for that cancel.
+fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) {
+    let target = (edit.slide.clone(), edit.object.clone());
+    if editor.ui.inline_edit_ime_target.as_ref() != Some(&target) {
+        editor.ui.inline_edit_ime_active = false;
+        editor.ui.inline_edit_ime_before.clear();
+        editor.ui.inline_edit_ime_target = Some(target);
+    }
+    let events: Vec<egui::ImeEvent> = ui.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::Ime(ime) => Some(ime.clone()),
+                _ => None,
+            })
+            .collect()
+    });
+    for event in events {
+        match event {
+            egui::ImeEvent::Preedit { text, .. } if !text.is_empty() => {
+                if !editor.ui.inline_edit_ime_active {
+                    editor.ui.inline_edit_ime_active = true;
+                    editor.ui.inline_edit_ime_before = edit.buffer.clone();
+                }
+            }
+            egui::ImeEvent::Preedit { .. } | egui::ImeEvent::Commit(_) => {
+                editor.ui.inline_edit_ime_active = false;
+                editor.ui.inline_edit_ime_before.clear();
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2403,6 +2462,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         commit_inline_edit(editor);
         return;
     }
+    update_inline_edit_ime(editor, ui, &edit);
     let Some(slide) = editor.session.course.slide(&edit.slide) else {
         cancel_inline_edit(editor);
         return;
@@ -2823,7 +2883,14 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             toggle_underline,
         );
     }
-    if escaped || cmd_enter || button_enter || clicked_outside {
+    if escaped && editor.ui.inline_edit_ime_active {
+        // Escape cancels the IME composition: restore the buffer from
+        // before it started and keep editing, instead of saving the
+        // unfinished pre-edit text.
+        let before = std::mem::take(&mut editor.ui.inline_edit_ime_before);
+        editor.ui.inline_edit_ime_active = false;
+        update_inline_edit_buffer(editor, &edit, &style, &before);
+    } else if escaped || cmd_enter || button_enter || clicked_outside {
         commit_inline_edit(editor);
     }
 }

@@ -44,6 +44,7 @@ pub mod voices;
 mod vendor;
 pub mod wav;
 
+pub use text::ChunkPlan;
 pub use voices::{VoiceInfo, VoicePack, OFFERED};
 pub use wav::encode_wav;
 
@@ -74,6 +75,105 @@ pub const VOICES_DIR: &str = "voices";
 
 /// Largest `config.json` read.
 const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+
+/// One display word with its exact place in the synthesized audio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordTiming {
+    /// The word as written, punctuation attached.
+    pub text: String,
+    /// Start in milliseconds from the start of the whole audio.
+    pub start_ms: u64,
+    /// End in milliseconds from the start of the whole audio.
+    pub end_ms: u64,
+}
+
+/// Synthesized speech with the word timings the model predicted.
+#[derive(Debug, Clone)]
+pub struct SynthesisOutput {
+    /// 24 kHz mono samples.
+    pub samples: Vec<f32>,
+    /// Word timings covering the whole audio, in speaking order.
+    pub words: Vec<WordTiming>,
+}
+
+/// Turn one chunk's predicted token durations into word timings.
+///
+/// `word_spans` are `(text, tok_start, tok_end)` with a half-open token
+/// range inside the chunk's `input_ids`. `pred_dur_with_bos_eos` is the
+/// normalized vector from `forward_with_durations` (BOS, then one entry per
+/// token, then EOS), so token `t` uses index `t + 1`. Frame counts are
+/// scaled proportionally onto the chunk's real sample duration
+/// (`chunk_samples_len` at `sample_rate`) and shifted by `chunk_offset_ms`;
+/// callers advance the offset by the chunk duration plus `PAUSE_MS`
+/// between chunks. Results are clamped so
+/// `start_ms <= end_ms <= chunk_offset_ms + chunk_dur_ms` and never move
+/// backwards. Negative, zero or huge durations, out-of-range spans and a
+/// zero sample rate are handled without panicking.
+#[must_use]
+pub fn token_durations_to_word_timings(
+    word_spans: &[(String, usize, usize)],
+    pred_dur_with_bos_eos: &[i64],
+    chunk_samples_len: usize,
+    sample_rate: u32,
+    chunk_offset_ms: u64,
+) -> Vec<WordTiming> {
+    let chunk_dur_ms =
+        (chunk_samples_len as u64).saturating_mul(1000) / u64::from(sample_rate.max(1));
+    let chunk_end_ms = chunk_offset_ms.saturating_add(chunk_dur_ms);
+    // Prefix sums: prefix[k] is the total frames of the first k entries.
+    let mut prefix: Vec<u64> = Vec::with_capacity(pred_dur_with_bos_eos.len() + 1);
+    let mut running: u64 = 0;
+    prefix.push(0);
+    for &d in pred_dur_with_bos_eos {
+        running = running.saturating_add(d.max(0) as u64);
+        prefix.push(running);
+    }
+    let total_frames = running;
+    let frames_before = |tok_start: usize| -> u64 {
+        // BOS plus every token before tok_start: entries 0..=tok_start.
+        let upto = tok_start
+            .saturating_add(1)
+            .min(prefix.len().saturating_sub(1));
+        prefix.get(upto).copied().unwrap_or(total_frames)
+    };
+    let frames_through = |tok_start: usize, tok_end: usize| -> u64 {
+        if tok_end <= tok_start {
+            return frames_before(tok_start);
+        }
+        // Through the last token of the word: entries 0..=tok_end.
+        let upto = tok_end
+            .saturating_add(1)
+            .min(prefix.len().saturating_sub(1));
+        prefix.get(upto).copied().unwrap_or(total_frames)
+    };
+    let scale = |frames: u64| -> u64 {
+        if total_frames == 0 || chunk_dur_ms == 0 {
+            return 0;
+        }
+        let scaled = u128::from(frames) * u128::from(chunk_dur_ms) / u128::from(total_frames);
+        scaled.min(u128::from(u64::MAX)) as u64
+    };
+    let mut out: Vec<WordTiming> = Vec::new();
+    let mut previous_end = chunk_offset_ms;
+    for (word_text, tok_start, tok_end) in word_spans {
+        if word_text.trim().is_empty() {
+            continue;
+        }
+        let end_tok = (*tok_end).max(*tok_start);
+        let mut start_ms = chunk_offset_ms.saturating_add(scale(frames_before(*tok_start)));
+        let mut end_ms = chunk_offset_ms.saturating_add(scale(frames_through(*tok_start, end_tok)));
+        start_ms = start_ms.max(previous_end).min(chunk_end_ms);
+        end_ms = end_ms.max(start_ms).min(chunk_end_ms);
+        start_ms = start_ms.min(end_ms);
+        previous_end = end_ms;
+        out.push(WordTiming {
+            text: word_text.clone(),
+            start_ms,
+            end_ms,
+        });
+    }
+    out
+}
 
 /// What can go wrong. Every message is a plain sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +285,24 @@ impl Kokoro {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<Vec<f32>, KokoroError> {
+        Ok(self
+            .synthesize_timed_with_progress(text, voice, speed, cancel, progress)?
+            .samples)
+    }
+
+    /// Like [`Kokoro::synthesize_with_progress`], also returning the exact
+    /// word timings the model predicted for this text.
+    ///
+    /// # Errors
+    /// See [`KokoroError`].
+    pub fn synthesize_timed_with_progress(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<SynthesisOutput, KokoroError> {
         let speed = check_speed(speed)?;
         let cleaned = prepare_text(text)?;
         let chunks = self.plan(&cleaned, voice)?;
@@ -193,14 +311,24 @@ impl Kokoro {
         progress(0, total);
         let pause = vec![0.0_f32; SAMPLE_RATE as usize * PAUSE_MS / 1000];
         let mut audio: Vec<f32> = Vec::new();
-        for (index, ids) in chunks.iter().enumerate() {
+        let mut words: Vec<WordTiming> = Vec::new();
+        for (index, chunk) in chunks.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Err(KokoroError::Cancelled);
             }
-            let samples = self.run_chunk(ids, &pack, speed)?;
             if index > 0 {
                 audio.extend_from_slice(&pause);
             }
+            let chunk_offset_ms =
+                (audio.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
+            let (samples, pred_dur) = self.run_chunk_timed(&chunk.tokens, &pack, speed)?;
+            words.extend(token_durations_to_word_timings(
+                &chunk.word_spans,
+                &pred_dur,
+                samples.len(),
+                SAMPLE_RATE,
+                chunk_offset_ms,
+            ));
             audio.extend_from_slice(&samples);
             if audio.len() > MAX_SAMPLES {
                 return Err(KokoroError::Text(
@@ -212,34 +340,41 @@ impl Kokoro {
         if cancel.load(Ordering::Relaxed) {
             return Err(KokoroError::Cancelled);
         }
-        Ok(audio)
+        Ok(SynthesisOutput {
+            samples: audio,
+            words,
+        })
     }
 
-    /// Text to token chunks for a voice.
-    fn plan(&self, cleaned: &str, voice: &str) -> Result<Vec<Vec<i64>>, KokoroError> {
+    /// Text to per-word token chunks for a voice.
+    fn plan(&self, cleaned: &str, voice: &str) -> Result<Vec<text::ChunkPlan>, KokoroError> {
         let british = match Dialect::for_kokoro_voice(voice) {
             Some(Dialect::British) => true,
             Some(Dialect::American) => false,
             None => {
                 return Err(KokoroError::Voice(
                     "This voice is not available.".to_string(),
-                ))
+                ));
             }
         };
         let g2p = self.g2p_for(british)?;
-        let mut runs: Vec<Vec<i64>> = Vec::new();
+        let mut sentences: Vec<Vec<(String, Vec<i64>)>> = Vec::new();
         for sentence in text::split_sentences(cleaned) {
-            let phonemes =
-                catch_unwind(AssertUnwindSafe(|| g2p.phonemize(&sentence))).map_err(|_| {
-                    KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string())
-                })?;
-            let ids: Vec<i64> = phonemes
-                .chars()
-                .filter_map(|c| self.config.vocab.get(&c.to_string()).copied())
-                .collect();
-            runs.push(ids);
+            let mut words: Vec<(String, Vec<i64>)> = Vec::new();
+            for word in sentence.split_whitespace() {
+                let phonemes =
+                    catch_unwind(AssertUnwindSafe(|| g2p.phonemize(word))).map_err(|_| {
+                        KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string())
+                    })?;
+                let ids: Vec<i64> = phonemes
+                    .chars()
+                    .filter_map(|c| self.config.vocab.get(&c.to_string()).copied())
+                    .collect();
+                words.push((word.to_string(), ids));
+            }
+            sentences.push(words);
         }
-        let chunks = text::pack_chunks(&runs, text::TARGET_CHUNK_TOKENS);
+        let chunks = text::pack_word_chunks(&sentences, text::TARGET_CHUNK_TOKENS);
         if chunks.is_empty() {
             return Err(KokoroError::Text(
                 "There is nothing readable in that text.".to_string(),
@@ -297,12 +432,12 @@ impl Kokoro {
         Ok(pack)
     }
 
-    fn run_chunk(
+    fn run_chunk_timed(
         &self,
         ids: &[i64],
         pack: &VoicePack,
         speed: f32,
-    ) -> Result<Vec<f32>, KokoroError> {
+    ) -> Result<(Vec<f32>, Vec<i64>), KokoroError> {
         let run_error = || {
             KokoroError::Run(
                 "The Kokoro voice couldn't make this audio. Try other text.".to_string(),
@@ -310,28 +445,33 @@ impl Kokoro {
         };
         let device = Device::Cpu;
         let style = pack.style_for(ids.len());
-        let result = catch_unwind(AssertUnwindSafe(|| -> candle_core::Result<Vec<f32>> {
-            let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), &device)?;
-            let audio = self.model.forward_with_mode(
-                ids,
-                &ref_s,
-                speed,
-                &device,
-                vendor::SynthesisMode::Stochastic,
-            )?;
-            audio.to_vec1::<f32>()
-        }));
+        let result = catch_unwind(AssertUnwindSafe(
+            || -> candle_core::Result<(Vec<f32>, Vec<i64>)> {
+                let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), &device)?;
+                let (audio, pred_dur) = self.model.forward_with_durations(
+                    ids,
+                    &ref_s,
+                    speed,
+                    &device,
+                    vendor::SynthesisMode::Stochastic,
+                )?;
+                Ok((audio.to_vec1::<f32>()?, pred_dur))
+            },
+        ));
         match result {
-            Ok(Ok(samples)) => Ok(samples
-                .into_iter()
-                .map(|s| {
-                    if s.is_finite() {
-                        s.clamp(-1.0, 1.0)
-                    } else {
-                        0.0
-                    }
-                })
-                .collect()),
+            Ok(Ok((samples, pred_dur))) => Ok((
+                samples
+                    .into_iter()
+                    .map(|s| {
+                        if s.is_finite() {
+                            s.clamp(-1.0, 1.0)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect(),
+                pred_dur,
+            )),
             _ => Err(run_error()),
         }
     }
@@ -436,9 +576,8 @@ mod tests {
     #[test]
     #[ignore = "needs the downloaded Kokoro files"]
     fn real_model_speaks() {
-        let Ok(dir) = std::env::var("COURSECRAFT_KOKORO_DIR") else {
-            return;
-        };
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
         let started = std::time::Instant::now();
         let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
         println!("load: {:?}", started.elapsed());
@@ -490,6 +629,158 @@ mod tests {
             kokoro.synthesize("Hello there.", "af_heart", 1.0, &cancelled),
             Err(KokoroError::Cancelled)
         );
+    }
+
+    fn assert_monotonic(words: &[WordTiming]) {
+        for word in words {
+            assert!(word.start_ms <= word.end_ms);
+        }
+        for window in words.windows(2) {
+            assert!(window[0].end_ms <= window[1].start_ms);
+        }
+    }
+
+    fn assert_all_at(words: &[WordTiming], ms: u64) {
+        assert_eq!(words.len(), 2);
+        for word in words {
+            assert_eq!((word.start_ms, word.end_ms), (ms, ms));
+        }
+    }
+
+    #[test]
+    fn m101_t10_kokoro_duration_math_multi_word_chunks_and_pauses() {
+        // Chunk 1: BOS=10, "Hello" tokens 0-1, space token 2, "world."
+        // tokens 3-4, EOS=40. Total frames = 140. 16800 samples at 24 kHz
+        // is 700 ms, so each frame scales to 5 ms.
+        let spans = vec![
+            ("Hello".to_string(), 0_usize, 2_usize),
+            ("world.".to_string(), 3_usize, 5_usize),
+        ];
+        let pred = vec![10_i64, 10, 20, 10, 20, 30, 40];
+        let words = token_durations_to_word_timings(&spans, &pred, 16_800, SAMPLE_RATE, 0);
+        assert_eq!(words.len(), 2);
+        // Hello starts after BOS (10 frames) and ends after its 2 tokens.
+        assert_eq!((words[0].start_ms, words[0].end_ms), (50, 200));
+        // world. starts after BOS + Hello + the space token, ends before EOS.
+        assert_eq!((words[1].start_ms, words[1].end_ms), (250, 500));
+        assert_eq!(words[1].text, "world.", "display punctuation is kept");
+
+        // Chunk 2 begins after chunk 1 plus the inter-chunk pause.
+        let offset2 = 700 + PAUSE_MS as u64;
+        let spans2 = vec![("Again".to_string(), 0_usize, 1_usize)];
+        let pred2 = vec![0_i64, 10, 0]; // BOS 0, one token 10 frames, EOS 0.
+        let words2 = token_durations_to_word_timings(&spans2, &pred2, 2_400, SAMPLE_RATE, offset2);
+        assert_eq!(words2.len(), 1);
+        assert_eq!(words2[0].start_ms, offset2);
+        assert_eq!(words2[0].end_ms, offset2 + 100);
+        assert!(words2[0].start_ms >= 700 + PAUSE_MS as u64);
+
+        // A zero-token punctuation word gets a single instant, monotonic
+        // with its neighbours.
+        let spans3 = vec![
+            ("Hello".to_string(), 0_usize, 1_usize),
+            ("\u{2014}".to_string(), 2_usize, 2_usize),
+            ("again".to_string(), 2_usize, 3_usize),
+        ];
+        let pred3 = vec![10_i64, 20, 10, 20, 10];
+        let words3 = token_durations_to_word_timings(&spans3, &pred3, 1_680, SAMPLE_RATE, 0);
+        assert_eq!(words3.len(), 3);
+        assert_monotonic(&words3);
+        assert_eq!(words3[1].start_ms, words3[1].end_ms);
+
+        // Zero frames, negative frames, a zero sample rate and an
+        // out-of-range span never panic or divide by zero.
+        let hostile = vec![i64::MIN, -5, 0, i64::MAX];
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &hostile, 0, 0, 123),
+            123,
+        );
+        // Exercise the total_frames == 0 path with non-zero chunk duration.
+        let all_zero = vec![0_i64; 7];
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &all_zero, 2_400, SAMPLE_RATE, 90),
+            90,
+        );
+        let all_negative = vec![i64::MIN, -5, -1];
+        assert_all_at(
+            &token_durations_to_word_timings(&spans, &all_negative, 2_400, SAMPLE_RATE, 77),
+            77,
+        );
+        let odd = vec![("far".to_string(), 10_000_usize, 20_000_usize)];
+        let words5 = token_durations_to_word_timings(&odd, &pred, 2_400, SAMPLE_RATE, 50);
+        assert_eq!(words5.len(), 1);
+        assert!(words5[0].start_ms <= words5[0].end_ms);
+        assert!(words5[0].end_ms <= 150);
+        assert!(token_durations_to_word_timings(&[], &[], 100, SAMPLE_RATE, 0).is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs downloaded Kokoro files in COURSECRAFT_KOKORO_DIR"]
+    fn m101_t10_real_kokoro_produces_word_timings() {
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
+        let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
+        let sample = "Welcome to this course. You will learn the safety checklist. ".repeat(8);
+        let sample = sample.trim();
+        let expected_words = sample.split_whitespace().count();
+        let cancel = AtomicBool::new(false);
+        let out = kokoro
+            .synthesize_timed_with_progress(sample, "af_heart", 1.0, &cancel, &mut |_, _| {})
+            .expect("speak timed");
+        assert_eq!(out.words.len(), expected_words, "one timing per word");
+        assert_eq!(
+            out.words
+                .iter()
+                .map(|w| w.text.as_str())
+                .collect::<Vec<_>>(),
+            sample.split_whitespace().collect::<Vec<_>>()
+        );
+        let chunks = kokoro
+            .plan(&prepare_text(sample).unwrap(), "af_heart")
+            .unwrap();
+        assert!(
+            chunks.len() >= 2,
+            "the sample must cross a synthesis chunk boundary"
+        );
+        let pack = kokoro.pack("af_heart").unwrap();
+        let mut offset_samples = 0usize;
+        let mut word_idx = 0usize;
+        for (index, chunk) in chunks.iter().enumerate() {
+            if index > 0 {
+                let pause = SAMPLE_RATE as usize * PAUSE_MS / 1000;
+                assert!(out.samples[offset_samples..offset_samples + pause]
+                    .iter()
+                    .all(|s| *s == 0.0));
+                offset_samples += pause;
+            }
+            let (samples, durations) = kokoro.run_chunk_timed(&chunk.tokens, &pack, 1.0).unwrap();
+            assert_eq!(durations.len(), chunk.tokens.len() + 2);
+            let frames: u64 = durations.iter().map(|d| (*d).max(0) as u64).sum();
+            assert!(frames > 0);
+            let chunk_ms = samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE);
+            let offset = offset_samples as u64 * 1000 / u64::from(SAMPLE_RATE);
+            for (text, start, end) in &chunk.word_spans {
+                let boundary = |token: usize| {
+                    let before: u64 = durations[..=token].iter().map(|d| (*d).max(0) as u64).sum();
+                    offset + before * chunk_ms / frames
+                };
+                let word = &out.words[word_idx];
+                assert_eq!(&word.text, text);
+                assert_eq!(word.start_ms, boundary(*start));
+                assert_eq!(word.end_ms, boundary(*end));
+                word_idx += 1;
+            }
+            offset_samples += samples.len();
+        }
+        assert_eq!(offset_samples, out.samples.len());
+        assert_eq!(word_idx, out.words.len());
+        let wav_ms = (out.samples.len() as u64 * 1000) / u64::from(SAMPLE_RATE);
+        let last_end = out.words.last().map_or(0, |w| w.end_ms);
+        assert!(
+            last_end.abs_diff(wav_ms) <= 250,
+            "final word ends at {last_end} ms, WAV is {wav_ms} ms"
+        );
+        assert_monotonic(&out.words);
     }
 
     #[test]

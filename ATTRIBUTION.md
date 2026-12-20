@@ -52,6 +52,26 @@ CourseCraft reuses open-source libraries, forks and widget code from the ArtCraf
 
 The `espeak-ng` program (GPL-3.0) is never linked: `loqui-g2p` is used without it.
 
+## Offline transcription models (desktop only, optional downloads)
+
+None of these models ships with CourseCraft. On the desktop app the author
+clicks Download in Preferences › Transcription; the files then download once
+from Hugging Face at the pinned revision below, are verified, and are kept on
+the author's computer. Transcription runs offline; no user data is sent.
+Ratings: `docs/testing/m101-t0-transcription-findings.md`. Whisper is credited under its upstream MIT licence (owner decision, 2026-12-19), although some Hugging Face model cards tag it Apache-2.0.
+
+| Model (pinned revision) | Author | Source | License and credit |
+|---|---|---|---|
+| Whisper Tiny (English), `whisper-tiny.en` at `87c7102498dcde7456f24cfd30239ca606ed9063` | OpenAI | https://huggingface.co/openai/whisper-tiny.en | MIT License, Copyright (c) 2022 OpenAI: “Whisper by OpenAI — MIT License (Copyright (c) 2022 OpenAI).” |
+| Whisper Base (English), `whisper-base.en` at `911407f4214e0e1d82085af863093ec0b66f9cd6` | OpenAI | https://huggingface.co/openai/whisper-base.en | MIT License, Copyright (c) 2022 OpenAI (same credit as above) |
+| Whisper Small (English), `whisper-small.en` at `e8727524f962ee844a7319d92be39ac1bd25655a` | OpenAI | https://huggingface.co/openai/whisper-small.en | MIT License, Copyright (c) 2022 OpenAI (same credit as above) |
+| Whisper Medium (English), `whisper-medium.en` at `2e98eb6279edf5095af0c8dedb36bdec0acd172b` | OpenAI | https://huggingface.co/openai/whisper-medium.en | MIT License, Copyright (c) 2022 OpenAI (same credit as above) |
+| Whisper Large v3 Turbo, `whisper-large-v3-turbo` at `41f01f3fe87f28c78e2fbf8b568835947dd65ed9` | OpenAI | https://huggingface.co/openai/whisper-large-v3-turbo | MIT License, Copyright (c) 2022 OpenAI (same credit as above) |
+| Word-timing helper, `wav2vec2-base-960h` at `22aad52d435eb6dbaf354bdad9b0da84ce7d6156` | Meta AI | https://huggingface.co/facebook/wav2vec2-base-960h | Apache License 2.0: “wav2vec2-base-960h by Meta — Apache License 2.0.” |
+| Parakeet TDT 0.6B v2 (safetensors conversion) at `8ae155301e23d820d82aa60d24817c900e69e487`; original model at `c00e38779b028d48624b08ab3d9909952db43901` | NVIDIA; safetensors conversion by mlx-community | https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2 (base model https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | Creative Commons Attribution 4.0 International (CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/): “Parakeet TDT 0.6B v2 by NVIDIA — Creative Commons Attribution 4.0 International (CC-BY-4.0). Safetensors conversion by mlx-community (mlx-community/parakeet-tdt-0.6b-v2, base model nvidia/parakeet-tdt-0.6b-v2, CC-BY-4.0).” This credit is also shown in the download dialog |
+| Cohere Transcribe 2 Nano at `d99838e261282b5198596c33d7a106ca66230ff0` | Cohere Labs | https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano | Apache License 2.0: “Cohere Transcribe 2 by Cohere Labs — Apache License 2.0.” |
+| Cohere Transcribe 2 at `e7a14c47621a0b2f905fe22e42f601ac0e218201` | Cohere Labs | https://huggingface.co/CohereLabs/cohere-transcribe-2.0 | Apache License 2.0 (same credit as above) |
+
 ## Ideas and format notes
 
 CourseCraft credits **Midline** (https://github.com/natestoker/midline, MPL-2.0) for **ideas and format facts, no code copied**:

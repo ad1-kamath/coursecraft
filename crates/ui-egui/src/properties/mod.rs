@@ -5612,6 +5612,10 @@ fn show_object_properties(
     let mut edit_video_requested = false;
     let mut replace_video_requested = false;
     let mut edit_captions_requested = false;
+    let mut transcribe_requested = false;
+    let mut cancel_transcribe_requested = false;
+    let mut sync_to_narration_requested = false;
+    let mut captions_from_transcript_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
     let mut reset_natural_size_src: Option<String> = None;
@@ -5620,6 +5624,16 @@ fn show_object_properties(
     let mut open_table_panel = false;
     let mut open_text_panel = false;
     let mut edit_points_requested = false;
+    // Resolve cached transcript word count before borrowing `slide` so
+    // repeated Properties frames reuse `editor.transcript_cache` instead of
+    // reparsing the sidecar JSON every frame.
+    let transcript_src: Option<String> = editor.selection.object.as_deref().and_then(|oid| {
+        crate::transcription::media_src_for_object(editor, &editor.selection.slide, oid)
+    });
+    let transcript_word_count: Option<usize> = transcript_src
+        .as_deref()
+        .and_then(|src| editor.transcript_for(src).map(|t| t.words.len()));
+
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         ui.label(tl!("No slide selected"));
         return;
@@ -5672,6 +5686,22 @@ fn show_object_properties(
         ObjectKind::Video { .. } => editor.timeline_playback.video_error_for(&obj.id),
         _ => None,
     };
+    let transcript_media_present = transcript_src
+        .as_deref()
+        .is_some_and(|src| editor.media_contains(src));
+    let active_transcribe: Option<(usize, usize)> = editor
+        .transcription
+        .active_job
+        .as_ref()
+        .filter(|job| {
+            transcript_src
+                .as_ref()
+                .is_some_and(|src| &job.media_src == src)
+                && job.slide_id == slide.id
+                && job.object_id == obj.id
+        })
+        .map(|job| (job.done_chunks, job.total_chunks));
+    let transcription_available = editor.transcription_available;
 
     let props = &mut editor.ui.properties;
     let lists = &editor.ui.properties_lists;
@@ -6921,6 +6951,18 @@ fn show_object_properties(
                 );
             });
 
+            crate::transcription::show_transcript_row(
+                ui,
+                transcript_word_count,
+                active_transcribe,
+                transcription_available,
+                transcript_media_present,
+                &mut transcribe_requested,
+                &mut cancel_transcribe_requested,
+                &mut sync_to_narration_requested,
+                &mut captions_from_transcript_requested,
+            );
+
             show_media_fade_rows(
                 ui,
                 *fade_in_ms,
@@ -7040,6 +7082,18 @@ fn show_object_properties(
                     &mut action_to_run,
                 );
             });
+
+            crate::transcription::show_transcript_row(
+                ui,
+                transcript_word_count,
+                active_transcribe,
+                transcription_available,
+                transcript_media_present,
+                &mut transcribe_requested,
+                &mut cancel_transcribe_requested,
+                &mut sync_to_narration_requested,
+                &mut captions_from_transcript_requested,
+            );
 
             ui.add_space(6.0);
             ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
@@ -8109,6 +8163,23 @@ fn show_object_properties(
     );
     if edit_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_editor(&editor.selection.slide.clone(), &object);
+    }
+    if cancel_transcribe_requested {
+        editor.cancel_transcribe_clip();
+    }
+    if transcribe_requested
+        && let Some(object) = editor.selection.object.clone()
+        && let Some(media_src) = transcript_src.clone()
+    {
+        let slide_id = editor.selection.slide.clone();
+        crate::transcription::open_transcribe_dialog(editor, &slide_id, &object, &media_src);
+    }
+    if sync_to_narration_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_sync_to_narration(Some(&object));
+    }
+    if captions_from_transcript_requested && let Some(object) = editor.selection.object.clone() {
+        let slide_id = editor.selection.slide.clone();
+        editor.open_captions_editor_from_transcript(&slide_id, &object);
     }
     if generate_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_dialog(&editor.selection.slide.clone(), &object);

@@ -1066,6 +1066,7 @@ fn paste_objects(
     clipboard_media::rename_in_objects(&mut objects, &imported.renames);
     let Ok(objects) = serde_json::to_value(&objects) else {
         editor.media.truncate(imported.media_len_before);
+        editor.clear_transcript_cache();
         editor.set_status("That clipboard payload can't be pasted");
         return;
     };
@@ -1093,6 +1094,7 @@ fn paste_objects(
     }
     let Some(result) = editor.run("object.paste", params) else {
         editor.media.truncate(imported.media_len_before);
+        editor.clear_transcript_cache();
         return;
     };
     if same_slide && centre.is_none() {
@@ -1150,6 +1152,7 @@ fn paste_slide(editor: &mut Editor, clipboard: &Clipboard) {
         missing_media_note(editor, &imported);
     } else {
         editor.media.truncate(imported.media_len_before);
+        editor.clear_transcript_cache();
     }
 }
 

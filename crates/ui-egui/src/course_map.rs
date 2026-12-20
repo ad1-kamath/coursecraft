@@ -45,9 +45,12 @@ pub struct CourseMapState {
     pub rename: Option<SceneRename>,
     pub slide_rename: Option<SceneRename>,
     pub thumb_rects: Vec<(String, Rect)>,
+    pub title_rects: Vec<(String, Rect)>,
     pub scene_header_rects: Vec<(String, Rect)>,
     pub rename_edit_rect: Option<Rect>,
     pub slide_rename_edit_rect: Option<Rect>,
+    /// Slide ID whose thumbnail and inline rename editor should be scrolled into view.
+    pub pending_scroll_to_slide: Option<String>,
     /// Cached graph (ids, titles, edges); recomputed only when the course
     /// revision changes, so the map is not rebuilt every frame.
     pub cached_map: Option<CourseMap>,
@@ -70,6 +73,10 @@ pub struct MapView {
     pub show_branches: bool,
     /// Size of the scroll area as last laid out, for Fit.
     pub view_size: egui::Vec2,
+    /// Last scroll offset of the Course Map scroll area.
+    pub scroll_offset: egui::Vec2,
+    /// Last visible viewport rect of the Course Map scroll area (test hook).
+    pub viewport_rect: Rect,
     /// Scene-to-scene lines, rebuilt with the cached map.
     pub branches: Vec<crate::course_map_view::SceneBranch>,
     /// Scene cards and collapse arrows from the last frame (test hooks).
@@ -86,6 +93,8 @@ impl Default for MapView {
             collapsed: std::collections::BTreeSet::new(),
             show_branches: true,
             view_size: egui::Vec2::ZERO,
+            scroll_offset: egui::Vec2::ZERO,
+            viewport_rect: Rect::NOTHING,
             branches: Vec::new(),
             card_rects: Vec::new(),
             arrow_rects: Vec::new(),
@@ -226,114 +235,183 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
     let z = view::clamp_zoom(editor.ui.course_map.view.zoom);
     editor.ui.course_map.view.zoom = z;
     let sc = |v: f32| v * z;
+    let collapsed_set = editor.ui.course_map.view.collapsed.clone();
+    let renaming_slide_id = editor
+        .ui
+        .course_map
+        .slide_rename
+        .as_ref()
+        .map(|rename| rename.scene.clone());
 
-    let out = ScrollArea::both()
+    let mut scroll_area = ScrollArea::both()
         .id_salt("course_map_scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let p = coursecraft_render::palette(ui.ctx());
-            if map.scenes.is_empty() {
-                editor.ui.course_map.thumb_rects.clear();
-                editor.ui.course_map.scene_header_rects.clear();
-                editor.ui.course_map.view.card_rects.clear();
-                editor.ui.course_map.view.arrow_rects.clear();
-                ui.centered_and_justified(|ui| {
-                    ui.label(
-                        coursecraft_render::body(crate::tl!("No scenes yet."))
-                            .color(p.text_secondary),
+        .auto_shrink([false, false]);
+    let mut fallback_scroll_slide: Option<String> = None;
+    if let Some(target_id) = editor.ui.course_map.pending_scroll_to_slide.take()
+        && renaming_slide_id.as_deref() == Some(target_id.as_str())
+    {
+        let view_size = editor.ui.course_map.view.view_size;
+        if view_size.x.is_finite()
+            && view_size.y.is_finite()
+            && view_size.x > 0.0
+            && view_size.y > 0.0
+            && let Some((target_rect, total_size)) = slide_content_target_rect(
+                &map,
+                &collapsed_set,
+                z,
+                renaming_slide_id.as_deref(),
+                &target_id,
+            )
+        {
+            let current_offset = editor.ui.course_map.view.scroll_offset;
+            let visible = Rect::from_min_size(current_offset.to_pos2(), view_size);
+            if !visible.contains_rect(target_rect) {
+                let max_x = (total_size.x - view_size.x).max(0.0);
+                let max_y = (total_size.y - view_size.y).max(0.0);
+                if max_x.is_finite() && max_y.is_finite() {
+                    let desired = vec2(
+                        (target_rect.center().x - view_size.x * 0.5).clamp(0.0, max_x),
+                        (target_rect.center().y - view_size.y * 0.5).clamp(0.0, max_y),
                     );
-                });
-                return;
+                    if desired.x.is_finite() && desired.y.is_finite() {
+                        scroll_area = scroll_area.scroll_offset(desired);
+                    }
+                }
             }
-            let origin = ui.available_rect_before_wrap();
-            let clip = ui.clip_rect();
-            // The right-click menu sits under the cards, so a card keeps its own clicks.
-            let background =
-                ui.interact(clip, ui.scope_id().with("map_background"), Sense::click());
-            background.context_menu(|ui| show_map_menu(editor, ui, &map));
-            let mut rects: HashMap<String, (usize, Rect)> = HashMap::new();
-            let mut rows: Vec<(String, String, usize, Rect)> = Vec::new();
-            let mut headers: Vec<(String, Rect)> = Vec::new();
-            let mut arrows: Vec<(String, Rect)> = Vec::new();
-            // Each column starts at the top; the scroll height is the
-            // tallest column, not the staircase of stacked columns.
-            let top = origin.min.y + sc(MAP_PAD);
-            let collapsed_set = editor.ui.course_map.view.collapsed.clone();
-            let cards: Vec<Rect> = map
-                .scenes
-                .iter()
-                .enumerate()
-                .map(|(scene_idx, scene)| {
-                    let col_x =
-                        origin.min.x + sc(MAP_PAD) + scene_idx as f32 * sc(MAP_COL_W + MAP_COL_GAP);
-                    let height =
-                        view::column_height(scene.slides.len(), collapsed_set.contains(&scene.id));
-                    Rect::from_min_size(
-                        pos2(col_x - sc(4.0), top - sc(4.0)),
-                        vec2(sc(MAP_COL_W + 8.0), sc(height - 6.0)),
-                    )
-                })
-                .collect();
-            editor.ui.course_map.view.card_rects = map
-                .scenes
-                .iter()
-                .zip(&cards)
-                .map(|(scene, rect)| (scene.id.clone(), *rect))
-                .collect();
+        }
+        fallback_scroll_slide = Some(target_id);
+    }
 
-            // Lines between scene cards, under the cards and their thumbnails.
-            let hovered_scene = ui
-                .input(|i| i.pointer.hover_pos())
-                .and_then(|pos| cards.iter().position(|card| card.contains(pos)));
-            draw_branches(editor, ui, &cards, hovered_scene, &clip);
-
-            let mut tallest = top;
-            for (scene_idx, scene) in map.scenes.iter().enumerate() {
-                let collapsed = collapsed_set.contains(&scene.id);
-                let card = cards.get(scene_idx).copied().unwrap_or(Rect::NOTHING);
-                let col_x = card.min.x + sc(4.0);
-                tallest = tallest.max(card.max.y + sc(10.0));
-                if clip.intersects(card.expand(2.0)) {
-                    paint_scene_card(ui, card, hovered_scene == Some(scene_idx));
-                }
-                let mut y = top;
-                let header_rect =
-                    Rect::from_min_size(pos2(col_x, y), vec2(sc(MAP_COL_W), sc(MAP_HEADER_H)));
-                let side = sc(24.0).max(24.0);
-                let arrow_rect = Rect::from_min_size(
-                    pos2(header_rect.min.x, header_rect.center().y - side * 0.5),
-                    vec2(side, side),
+    editor.ui.course_map.rename_edit_rect = None;
+    let out = scroll_area.show(ui, |ui| {
+        let p = coursecraft_render::palette(ui.ctx());
+        if map.scenes.is_empty() {
+            editor.ui.course_map.thumb_rects.clear();
+            editor.ui.course_map.title_rects.clear();
+            editor.ui.course_map.slide_rename_edit_rect = None;
+            editor.ui.course_map.scene_header_rects.clear();
+            editor.ui.course_map.view.card_rects.clear();
+            editor.ui.course_map.view.arrow_rects.clear();
+            ui.centered_and_justified(|ui| {
+                ui.label(
+                    coursecraft_render::body(crate::tl!("No scenes yet.")).color(p.text_secondary),
                 );
-                let title_rect =
-                    Rect::from_min_max(pos2(arrow_rect.max.x, header_rect.min.y), header_rect.max);
-                headers.push((scene.id.clone(), header_rect));
-                arrows.push((scene.id.clone(), arrow_rect));
-                if clip.intersects(header_rect.expand(2.0)) {
-                    show_scene_arrow(editor, ui, &scene.id, arrow_rect, collapsed);
-                    show_scene_header(editor, ui, &scene.id, &scene.title, title_rect);
-                }
-                y += sc(MAP_HEADER_H + 8.0);
-                if collapsed {
-                    // One thumbnail (the first slide) and the slide count.
-                    if let Some(first) = scene.slides.first() {
-                        let thumb_rect = Rect::from_min_size(
-                            pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
-                            vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
+            });
+            return;
+        }
+        editor.ui.course_map.title_rects.clear();
+        editor.ui.course_map.slide_rename_edit_rect = None;
+        let origin = ui.available_rect_before_wrap();
+        let clip = ui.clip_rect();
+        // The right-click menu sits under the cards, so a card keeps its own clicks.
+        let background = ui.interact(clip, ui.scope_id().with("map_background"), Sense::click());
+        background.context_menu(|ui| show_map_menu(editor, ui, &map));
+        let mut rects: HashMap<String, (usize, Rect)> = HashMap::new();
+        let mut rows: Vec<(String, String, usize, Rect)> = Vec::new();
+        let mut headers: Vec<(String, Rect)> = Vec::new();
+        let mut arrows: Vec<(String, Rect)> = Vec::new();
+        // Each column starts at the top; the scroll height is the
+        // tallest column, not the staircase of stacked columns.
+        let top = origin.min.y + sc(MAP_PAD);
+        let cards: Vec<Rect> = map
+            .scenes
+            .iter()
+            .enumerate()
+            .map(|(scene_idx, scene)| {
+                let col_x =
+                    origin.min.x + sc(MAP_PAD) + scene_idx as f32 * sc(MAP_COL_W + MAP_COL_GAP);
+                let height = scene_column_height_at_zoom(
+                    scene,
+                    collapsed_set.contains(&scene.id),
+                    z,
+                    renaming_slide_id.as_deref(),
+                );
+                Rect::from_min_size(
+                    pos2(col_x - sc(4.0), top - sc(4.0)),
+                    vec2(sc(MAP_COL_W + 8.0), height - sc(6.0)),
+                )
+            })
+            .collect();
+        editor.ui.course_map.view.card_rects = map
+            .scenes
+            .iter()
+            .zip(&cards)
+            .map(|(scene, rect)| (scene.id.clone(), *rect))
+            .collect();
+
+        // Lines between scene cards, under the cards and their thumbnails.
+        let hovered_scene = ui
+            .input(|i| i.pointer.hover_pos())
+            .and_then(|pos| cards.iter().position(|card| card.contains(pos)));
+        draw_branches(editor, ui, &cards, hovered_scene, &clip);
+
+        let mut tallest = top;
+        for (scene_idx, scene) in map.scenes.iter().enumerate() {
+            let collapsed = collapsed_set.contains(&scene.id);
+            let card = cards.get(scene_idx).copied().unwrap_or(Rect::NOTHING);
+            let col_x = card.min.x + sc(4.0);
+            tallest = tallest.max(card.max.y + sc(10.0));
+            if clip.intersects(card.expand(2.0)) {
+                paint_scene_card(ui, card, hovered_scene == Some(scene_idx));
+            }
+            let mut y = top;
+            let header_rect =
+                Rect::from_min_size(pos2(col_x, y), vec2(sc(MAP_COL_W), sc(MAP_HEADER_H)));
+            let side = sc(24.0).max(24.0);
+            let arrow_rect = Rect::from_min_size(
+                pos2(header_rect.min.x, header_rect.center().y - side * 0.5),
+                vec2(side, side),
+            );
+            let title_rect =
+                Rect::from_min_max(pos2(arrow_rect.max.x, header_rect.min.y), header_rect.max);
+            headers.push((scene.id.clone(), header_rect));
+            arrows.push((scene.id.clone(), arrow_rect));
+            if clip.intersects(header_rect.expand(2.0)) {
+                show_scene_arrow(editor, ui, &scene.id, arrow_rect, collapsed);
+                show_scene_header(editor, ui, &scene.id, &scene.title, title_rect);
+            }
+            y += sc(MAP_HEADER_H + 8.0);
+            if collapsed {
+                // One thumbnail (the first slide) and the slide count.
+                if let Some(first) = scene.slides.first() {
+                    let thumb_rect = Rect::from_min_size(
+                        pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                        vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
+                    );
+                    for slide in &scene.slides {
+                        rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
+                    }
+                    let renaming_first = editor
+                        .ui
+                        .course_map
+                        .slide_rename
+                        .as_ref()
+                        .is_some_and(|rename| rename.scene == first.id);
+                    let cull_rect = slide_cull_rect(thumb_rect, z, false, renaming_first);
+                    if fallback_scroll_slide.as_deref() == Some(first.id.as_str())
+                        && !clip.contains_rect(cull_rect)
+                    {
+                        ui.scroll_to_rect(cull_rect.expand(12.0), Some(egui::Align::Center));
+                        ui.ctx().request_repaint();
+                    }
+                    if clip.intersects(cull_rect.expand(2.0)) {
+                        show_map_thumbnail(
+                            editor,
+                            ui,
+                            &first.id,
+                            thumb_rect,
+                            &selected,
+                            first.unreachable,
+                            (z, false),
                         );
-                        for slide in &scene.slides {
-                            rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
-                        }
-                        if clip.intersects(thumb_rect.expand(2.0)) {
-                            show_map_thumbnail(
-                                editor,
-                                ui,
-                                &first.id,
-                                thumb_rect,
-                                &selected,
-                                first.unreachable,
-                                (z, false),
-                            );
-                        }
+                    }
+                    let renaming_first_after = editor
+                        .ui
+                        .course_map
+                        .slide_rename
+                        .as_ref()
+                        .is_some_and(|rename| rename.scene == first.id);
+                    if !renaming_first_after {
                         let note_rect = Rect::from_min_size(
                             pos2(col_x, thumb_rect.max.y + sc(2.0)),
                             vec2(sc(MAP_COL_W), sc(view::MAP_COLLAPSED_NOTE_H)),
@@ -347,67 +425,243 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
                                 p.text_secondary,
                             );
                         }
-                    } else {
-                        paint_empty_note(ui, &clip, col_x, y, z, &p);
                     }
-                    continue;
-                }
-                if scene.slides.is_empty() {
+                } else {
                     paint_empty_note(ui, &clip, col_x, y, z, &p);
                 }
-                for (slide_idx, slide) in scene.slides.iter().enumerate() {
-                    let thumb_rect = Rect::from_min_size(
-                        pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
-                        vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
-                    );
-                    rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
-                    rows.push((scene.id.clone(), slide.id.clone(), slide_idx, thumb_rect));
-                    if clip.intersects(thumb_rect.expand(2.0)) {
-                        show_map_thumbnail(
-                            editor,
-                            ui,
-                            &slide.id,
-                            thumb_rect,
-                            &selected,
-                            slide.unreachable,
-                            (z, z >= TITLE_MIN_ZOOM),
-                        );
-                    }
-                    y += sc(MAP_ROW_H);
-                }
+                continue;
             }
+            if scene.slides.is_empty() {
+                paint_empty_note(ui, &clip, col_x, y, z, &p);
+            }
+            let show_title = z >= TITLE_MIN_ZOOM;
+            for (slide_idx, slide) in scene.slides.iter().enumerate() {
+                let thumb_rect = Rect::from_min_size(
+                    pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                    vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
+                );
+                rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
+                rows.push((scene.id.clone(), slide.id.clone(), slide_idx, thumb_rect));
+                let renaming_slide = editor
+                    .ui
+                    .course_map
+                    .slide_rename
+                    .as_ref()
+                    .is_some_and(|rename| rename.scene == slide.id);
+                let cull_rect = slide_cull_rect(thumb_rect, z, show_title, renaming_slide);
+                if fallback_scroll_slide.as_deref() == Some(slide.id.as_str())
+                    && !clip.contains_rect(cull_rect)
+                {
+                    ui.scroll_to_rect(cull_rect.expand(12.0), Some(egui::Align::Center));
+                    ui.ctx().request_repaint();
+                }
+                if clip.intersects(cull_rect.expand(2.0)) {
+                    show_map_thumbnail(
+                        editor,
+                        ui,
+                        &slide.id,
+                        thumb_rect,
+                        &selected,
+                        slide.unreachable,
+                        (z, show_title),
+                    );
+                }
+                y += row_step_at_zoom(z, renaming_slide_id.as_deref() == Some(slide.id.as_str()));
+            }
+        }
 
-            let total = view::content_size(&map, &collapsed_set);
-            let total_w = total.x * z;
-            let total_h = (tallest - origin.min.y) + sc(MAP_PAD);
-            // Keep the laid-out rects for tests and for keyboard-free checks.
-            editor.ui.course_map.thumb_rects = rows
-                .iter()
-                .map(|(_, id, _, rect)| (id.clone(), *rect))
-                .collect();
-            editor.ui.course_map.scene_header_rects = headers.clone();
-            editor.ui.course_map.view.arrow_rects = arrows;
-            ui.allocate_space(vec2(total_w, total_h));
+        let total = view::content_size(&map, &collapsed_set);
+        let total_w = total.x * z;
+        let total_h = (tallest - origin.min.y) + sc(MAP_PAD);
+        // Keep the laid-out rects for tests and for keyboard-free checks.
+        editor.ui.course_map.thumb_rects = rows
+            .iter()
+            .map(|(_, id, _, rect)| (id.clone(), *rect))
+            .collect();
+        editor.ui.course_map.scene_header_rects = headers.clone();
+        editor.ui.course_map.view.arrow_rects = arrows;
+        ui.allocate_space(vec2(total_w, total_h));
 
-            // Arrows above the thumbnails, in the gaps between columns.
-            draw_arrows(ui, &map, &rects, &clip, &selected);
+        // Arrows above the thumbnails, in the gaps between columns.
+        draw_arrows(ui, &map, &rects, &clip, &selected);
 
-            // Insertion marker while dragging.
-            let collapsed_counts: HashMap<String, usize> = map
-                .scenes
-                .iter()
-                .filter(|scene| collapsed_set.contains(&scene.id))
-                .map(|scene| (scene.id.clone(), scene.slides.len()))
-                .collect();
-            handle_map_drag(editor, ui, &rows, &headers, &collapsed_counts, z);
-        });
+        // Insertion marker while dragging.
+        let collapsed_counts: HashMap<String, usize> = map
+            .scenes
+            .iter()
+            .filter(|scene| collapsed_set.contains(&scene.id))
+            .map(|scene| (scene.id.clone(), scene.slides.len()))
+            .collect();
+        handle_map_drag(editor, ui, &rows, &headers, &collapsed_counts, z);
+    });
     editor.ui.course_map.view.view_size = out.inner_rect.size();
+    editor.ui.course_map.view.viewport_rect = out.inner_rect;
+    let clamped_offset = out.state.clamped_offset();
+    if clamped_offset.x.is_finite() && clamped_offset.y.is_finite() {
+        editor.ui.course_map.view.scroll_offset = clamped_offset;
+    }
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), out.inner_rect);
+    if editor.ui.course_map.rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .rename
+            .as_ref()
+            .is_some_and(|r| !r.just_entered)
+    {
+        commit_map_scene_rename(editor);
+    }
+    // A rename whose editor was culled offscreen this frame ends here
+    // (committed like a click away), so it cannot keep the keyboard hostage.
+    if editor.ui.course_map.slide_rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .slide_rename
+            .as_ref()
+            .is_some_and(|rename| !rename.just_entered)
+    {
+        commit_map_slide_rename(editor);
+    }
     editor.ui.course_map.cached_map = Some(map);
 }
 
 /// Below this zoom the slide titles under the thumbnails are left out (they would overlap).
 const TITLE_MIN_ZOOM: f32 = 0.6;
+/// Minimum hit-target height for a slide title button or inline rename field.
+const MAP_TITLE_HIT_H: f32 = 24.0;
+/// Minimum vertical space below a thumbnail when titles or an inline rename editor are shown
+/// (2 pt top clearance + 24 pt hit target + 2 pt bottom clearance).
+const MAP_TITLE_SLOT_H: f32 = 28.0;
+/// Minimum zoom when starting inline slide rename so the editor fits cleanly inside its column.
+const RENAME_MIN_ZOOM: f32 = 0.75;
+
+struct SlideTitleGeometry {
+    hit_rect: Rect,
+    paint_rect: Rect,
+    edit_rect: Rect,
+}
+
+fn slide_title_geometry(thumb_rect: Rect, z: f32) -> SlideTitleGeometry {
+    let hit_top_offset = (4.0 * z - (MAP_TITLE_HIT_H - MAP_TITLE_H) * 0.5).max(2.0);
+    let hit_rect = Rect::from_min_size(
+        pos2(thumb_rect.min.x, thumb_rect.max.y + hit_top_offset),
+        vec2(thumb_rect.width(), MAP_TITLE_HIT_H),
+    );
+    let paint_rect =
+        Rect::from_center_size(hit_rect.center(), vec2(thumb_rect.width(), MAP_TITLE_H));
+    let edit_rect = Rect::from_min_size(
+        hit_rect.min,
+        vec2(thumb_rect.width().max(120.0), MAP_TITLE_HIT_H),
+    );
+    SlideTitleGeometry {
+        hit_rect,
+        paint_rect,
+        edit_rect,
+    }
+}
+
+fn slide_cull_rect(thumb_rect: Rect, z: f32, show_title: bool, renaming: bool) -> Rect {
+    let geom = slide_title_geometry(thumb_rect, z);
+    if renaming {
+        thumb_rect.union(geom.edit_rect)
+    } else if show_title {
+        thumb_rect.union(geom.hit_rect)
+    } else {
+        thumb_rect
+    }
+}
+
+fn row_gap_at_zoom(z: f32, force_title_slot: bool) -> f32 {
+    let scaled = (MAP_ROW_H - MAP_THUMB_H) * z;
+    if force_title_slot || z >= TITLE_MIN_ZOOM {
+        scaled.max(MAP_TITLE_SLOT_H)
+    } else {
+        scaled
+    }
+}
+
+fn row_step_at_zoom(z: f32, force_title_slot: bool) -> f32 {
+    MAP_THUMB_H * z + row_gap_at_zoom(z, force_title_slot)
+}
+
+fn scene_column_height_at_zoom(
+    scene: &coursecraft_course::MapScene,
+    collapsed: bool,
+    z: f32,
+    renaming_slide: Option<&str>,
+) -> f32 {
+    let body = if collapsed {
+        let renaming_first = scene
+            .slides
+            .first()
+            .is_some_and(|first| renaming_slide == Some(first.id.as_str()));
+        let note_h = if renaming_first {
+            (view::MAP_COLLAPSED_NOTE_H * z).max(MAP_TITLE_SLOT_H)
+        } else {
+            view::MAP_COLLAPSED_NOTE_H * z
+        };
+        MAP_THUMB_H * z + note_h
+    } else if scene.slides.is_empty() {
+        24.0 * z
+    } else {
+        scene
+            .slides
+            .iter()
+            .map(|slide| row_step_at_zoom(z, renaming_slide == Some(slide.id.as_str())))
+            .sum()
+    };
+    (MAP_HEADER_H + 8.0) * z + body + 16.0 * z
+}
+
+fn slide_content_target_rect(
+    map: &CourseMap,
+    collapsed: &std::collections::BTreeSet<String>,
+    z: f32,
+    renaming_slide: Option<&str>,
+    target_slide_id: &str,
+) -> Option<(Rect, egui::Vec2)> {
+    let sc = |v: f32| v * z;
+    let top = sc(MAP_PAD);
+    let mut found = None;
+    let mut tallest = top;
+    for (scene_idx, scene) in map.scenes.iter().enumerate() {
+        let is_collapsed = collapsed.contains(&scene.id);
+        let col_x = sc(MAP_PAD) + scene_idx as f32 * sc(MAP_COL_W + MAP_COL_GAP);
+        let col_h = scene_column_height_at_zoom(scene, is_collapsed, z, renaming_slide);
+        let card_bottom = (top - sc(4.0)) + (col_h - sc(6.0));
+        tallest = tallest.max(card_bottom + sc(10.0));
+        let mut y = top + sc(MAP_HEADER_H + 8.0);
+        if is_collapsed {
+            if let Some(first) = scene.slides.first()
+                && first.id == target_slide_id
+            {
+                let thumb_rect = Rect::from_min_size(
+                    pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                    vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
+                );
+                let geom = slide_title_geometry(thumb_rect, z);
+                found = Some(thumb_rect.union(geom.edit_rect));
+            }
+            continue;
+        }
+        for slide in &scene.slides {
+            let thumb_rect = Rect::from_min_size(
+                pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
+            );
+            let is_renaming = renaming_slide == Some(slide.id.as_str());
+            if slide.id == target_slide_id {
+                let geom = slide_title_geometry(thumb_rect, z);
+                found = Some(thumb_rect.union(geom.edit_rect));
+            }
+            y += row_step_at_zoom(z, is_renaming);
+        }
+    }
+    let total_w = view::content_size(map, collapsed).x * z;
+    let total_h = tallest + sc(MAP_PAD);
+    found.map(|rect| (rect, vec2(total_w, total_h)))
+}
 
 fn paint_empty_note(
     ui: &Ui,
@@ -687,6 +941,7 @@ fn show_scene_header(editor: &mut Editor, ui: &mut Ui, scene_id: &str, title: &s
     if resp.double_clicked() {
         editor.ui.course_map.slide_rename = None;
         editor.ui.course_map.slide_rename_edit_rect = None;
+        editor.ui.course_map.pending_scroll_to_slide = None;
         editor.ui.course_map.rename = Some(SceneRename {
             scene: scene_id.to_owned(),
             buffer: title.to_owned(),
@@ -741,7 +996,6 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let Some(rename) = editor.ui.course_map.rename.clone() else {
         return;
     };
-    editor.ui.course_map.rename_edit_rect = Some(rect);
     let mut buffer = rename.buffer.clone();
     let edit_id = Id::unique(("map_scene_rename", &rename.scene));
     let mut child = ui.new_child(
@@ -759,6 +1013,9 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
         .show(&mut child);
+    editor.ui.course_map.rename_edit_rect = ui
+        .is_rect_visible(output.response.rect)
+        .then_some(output.response.rect);
     if rename.just_entered {
         output.response.request_focus();
         let chars = buffer.chars().count();
@@ -784,15 +1041,21 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         editor.ui.course_map.rename = None;
         editor.ui.course_map.rename_edit_rect = None;
     } else if enter || lost {
-        let title = buffer.trim().to_owned();
-        if !title.is_empty() && title != rename.original {
-            editor.run(
-                "scene.update",
-                serde_json::json!({ "scene": rename.scene, "title": title }),
-            );
-        }
-        editor.ui.course_map.rename = None;
-        editor.ui.course_map.rename_edit_rect = None;
+        commit_map_scene_rename(editor);
+    }
+}
+
+fn commit_map_scene_rename(editor: &mut Editor) {
+    let Some(rename) = editor.ui.course_map.rename.take() else {
+        return;
+    };
+    editor.ui.course_map.rename_edit_rect = None;
+    let title = single_line_title(&rename.buffer);
+    if !title.is_empty() && title != rename.original {
+        editor.run(
+            "scene.update",
+            serde_json::json!({ "scene": rename.scene, "title": title }),
+        );
     }
 }
 
@@ -808,6 +1071,10 @@ pub(crate) fn start_map_slide_rename(editor: &mut Editor, slide_id: &str) {
     editor.ui.slide_rename = None;
     editor.ui.course_map.rename = None;
     editor.ui.course_map.rename_edit_rect = None;
+    if editor.ui.course_map.view.zoom < RENAME_MIN_ZOOM {
+        editor.ui.course_map.view.zoom = RENAME_MIN_ZOOM;
+    }
+    editor.ui.course_map.pending_scroll_to_slide = Some(slide_id.to_owned());
     editor.ui.course_map.slide_rename = Some(SceneRename {
         scene: slide_id.to_owned(),
         buffer: title.clone(),
@@ -816,11 +1083,35 @@ pub(crate) fn start_map_slide_rename(editor: &mut Editor, slide_id: &str) {
     });
 }
 
+/// A single-line title: pasted newlines become spaces, then trim.
+fn single_line_title(buffer: &str) -> String {
+    buffer
+        .replace("\r\n", " ")
+        .replace(['\n', '\r'], " ")
+        .trim()
+        .to_owned()
+}
+
+/// Commit the Course Map slide rename (Enter, click away, or scrolled off).
+fn commit_map_slide_rename(editor: &mut Editor) {
+    let Some(rename) = editor.ui.course_map.slide_rename.take() else {
+        return;
+    };
+    editor.ui.course_map.slide_rename_edit_rect = None;
+    editor.ui.course_map.pending_scroll_to_slide = None;
+    let title = single_line_title(&rename.buffer);
+    if !title.is_empty() && title != rename.original {
+        editor.run(
+            "slide.update",
+            serde_json::json!({ "slide": rename.scene, "title": title }),
+        );
+    }
+}
+
 fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let Some(rename) = editor.ui.course_map.slide_rename.clone() else {
         return;
     };
-    editor.ui.course_map.slide_rename_edit_rect = Some(rect);
     let mut buffer = rename.buffer.clone();
     let edit_id = Id::unique(("map_slide_rename", &rename.scene));
     let mut child = ui.new_child(
@@ -829,6 +1120,7 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
+    child.spacing_mut().interact_size.y = rect.height();
     let mut output = TextEdit::singleline(&mut buffer)
         .id(edit_id)
         .font(FontId::new(
@@ -836,8 +1128,12 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             egui::FontFamily::Name("inter".into()),
         ))
         .desired_width(rect.width())
+        .min_size(rect.size())
         .margin(egui::Margin::same(1))
         .show(&mut child);
+    editor.ui.course_map.slide_rename_edit_rect = ui
+        .is_rect_visible(output.response.rect)
+        .then_some(output.response.rect);
     if rename.just_entered {
         output.response.request_focus();
         let chars = buffer.chars().count();
@@ -863,16 +1159,9 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     if escaped {
         editor.ui.course_map.slide_rename = None;
         editor.ui.course_map.slide_rename_edit_rect = None;
+        editor.ui.course_map.pending_scroll_to_slide = None;
     } else if enter || lost {
-        let title = buffer.trim().to_owned();
-        if !title.is_empty() && title != rename.original {
-            editor.run(
-                "slide.update",
-                serde_json::json!({ "slide": rename.scene, "title": title }),
-            );
-        }
-        editor.ui.course_map.slide_rename = None;
-        editor.ui.course_map.slide_rename_edit_rect = None;
+        commit_map_slide_rename(editor);
     }
 }
 
@@ -894,16 +1183,9 @@ fn show_map_thumbnail(
         .slide_rename
         .as_ref()
         .is_some_and(|rename| rename.scene == slide_id);
-    let title_rect = Rect::from_min_size(
-        pos2(thumb_rect.min.x, thumb_rect.max.y + 4.0 * z),
-        vec2(MAP_THUMB_W * z, MAP_TITLE_H),
-    );
-    let hit_rect = if show_title && !renaming_before {
-        Rect::from_min_max(thumb_rect.min, title_rect.max)
-    } else {
-        thumb_rect
-    };
-    if !hit_rect.expand(4.0).intersects(ui.clip_rect()) {
+    let geom = slide_title_geometry(thumb_rect, z);
+    let combined_rect = slide_cull_rect(thumb_rect, z, show_title, renaming_before);
+    if !combined_rect.expand(4.0).intersects(ui.clip_rect()) {
         return;
     }
 
@@ -950,7 +1232,7 @@ fn show_map_thumbnail(
 
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), thumb_rect);
     let resp = ui.interact(
-        hit_rect,
+        thumb_rect,
         ui.scope_id().with("map_thumb").with(slide_id),
         Sense::click(),
     );
@@ -1083,13 +1365,45 @@ fn show_map_thumbnail(
         .as_ref()
         .is_some_and(|rename| rename.scene == slide_id);
     if renaming {
-        let edit_rect = Rect::from_min_size(
-            title_rect.min,
-            vec2(title_rect.width().max(120.0), MAP_TITLE_H),
-        );
-        show_map_slide_rename_editor(editor, ui, edit_rect);
+        show_map_slide_rename_editor(editor, ui, geom.edit_rect);
     } else if show_title {
-        let title_color = if is_selected || resp.hovered() || pressed {
+        let title_hit_rect = geom.hit_rect;
+        let title_rect = geom.paint_rect;
+        let title_resp = ui.interact(
+            title_hit_rect,
+            ui.scope_id().with("map_thumb_title").with(slide_id),
+            Sense::click(),
+        );
+        let title_label = craft_i18n::fmt(crate::tl!("Slide {title}"), &[("title", &slide_title)]);
+        title_resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, is_selected, title_label.clone())
+        });
+        let title_resp =
+            crate::widgets::with_pointer(title_resp, true).on_hover_text(slide_title.clone());
+        title_resp.context_menu(|ui| {
+            crate::slides::show_slide_context_menu_for_id(editor, ui, slide_id, true);
+        });
+        if !covered && title_resp.clicked() {
+            editor.ui.last_active_area = crate::ActiveArea::Navigator;
+            select_single_slide(editor, slide_id);
+        }
+        if !covered && title_resp.double_clicked() {
+            select_single_slide(editor, slide_id);
+            start_map_slide_rename(editor, slide_id);
+        }
+        editor
+            .ui
+            .course_map
+            .title_rects
+            .push((slide_id.to_owned(), title_hit_rect));
+        if title_resp.hovered() {
+            ui.painter().rect_filled(
+                title_hit_rect,
+                CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+                p.hover,
+            );
+        }
+        let title_color = if is_selected || resp.hovered() || title_resp.hovered() || pressed {
             p.text
         } else {
             p.text_secondary
@@ -1104,8 +1418,12 @@ fn show_map_thumbnail(
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let title_pos = pos2(
+            title_rect.min.x,
+            title_rect.center().y - galley.size().y * 0.5,
+        );
         ui.painter_at(title_rect)
-            .galley(title_rect.left_top(), galley, title_color);
+            .galley(title_pos, galley, title_color);
     }
 }
 
@@ -1494,6 +1812,18 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.story_view = false;
         return;
     }
+    // A slide rename scrolled out of view ends (committed) instead of
+    // blocking Escape, F2 and the arrow keys while it is offscreen.
+    if editor.ui.course_map.slide_rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .slide_rename
+            .as_ref()
+            .is_some_and(|rename| !rename.just_entered)
+    {
+        commit_map_slide_rename(editor);
+    }
     if editor.ui.course_map.rename.is_some()
         || editor.ui.course_map.slide_rename.is_some()
         || has_open_modal_or_preview(editor)
@@ -1512,6 +1842,33 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
     if editor.ui.course_map.keyboard_was_focused {
         editor.ui.course_map.keyboard_was_focused = false;
         return;
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+        && !editor.selection.slide.is_empty()
+    {
+        let slide_id = editor.selection.slide.clone();
+        let scene_info = editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
+            .map(|scene| {
+                (
+                    scene.id.clone(),
+                    scene
+                        .slides
+                        .first()
+                        .is_some_and(|first| first.id == slide_id),
+                )
+            });
+        if let Some((scene_id, is_first)) = scene_info {
+            if !is_first {
+                editor.ui.course_map.view.collapsed.remove(&scene_id);
+            }
+            start_map_slide_rename(editor, &slide_id);
+            return;
+        }
     }
     let next = ui.input_mut(|i| {
         i.consume_key(Modifiers::NONE, Key::ArrowRight)

@@ -162,6 +162,12 @@ pub struct CachedTimelineObject {
     pub(crate) entrance_duration_ms: u32,
     pub(crate) bullet_preview_labels: Vec<String>,
     pub(crate) video_cues: Vec<Cue>,
+    /// Media source for audio/video objects (`None` for other kinds).
+    pub media_src: Option<String>,
+    /// Trim window for audio/video objects.
+    pub media_trim: Option<coursecraft_course::Trim>,
+    /// Whether a transcript sidecar exists for `media_src` (refreshed per frame).
+    pub has_transcript: bool,
 }
 
 /// Active drag of a group's summary bar: every member's timing moves by the same amount.
@@ -190,6 +196,8 @@ pub(crate) enum TimelineRow {
         part_idx: usize,
         indented: bool,
     },
+    /// Word strip row under a transcribed clip.
+    Transcript { model_idx: usize, indented: bool },
 }
 
 /// Rows in display order. A group with two or more members on this timeline gets a
@@ -215,6 +223,12 @@ pub(crate) fn timeline_rows(
             indented,
         });
         let object = &objects[model_idx];
+        if object.has_transcript {
+            rows.push(TimelineRow::Transcript {
+                model_idx,
+                indented,
+            });
+        }
         if object.by_paragraph_entrance && expanded_bullets.contains(&object.id) {
             rows.extend(
                 (0..object.bullet_previews.len()).map(|part_idx| TimelineRow::Paragraph {
@@ -298,6 +312,14 @@ pub struct TimelineState {
     pub object_rename: Option<ObjectRename>,
     /// Slide/layer cue marker rects from the last frame, keyed by cue id.
     pub slide_cue_rects: HashMap<String, Rect>,
+    /// Word chip rects from the last frame: (object id, word index, rect).
+    pub word_chip_rects: Vec<(String, usize, Rect)>,
+    /// Word start snap targets computed for the current frame.
+    pub word_snap_ms: Vec<u32>,
+    /// Snap target engaged by the active drag this frame, if any.
+    pub active_snap_ms: Option<u32>,
+    #[cfg(test)]
+    pub snap_guide_x: Option<f32>,
 
     /// Height the user last chose for the bottom panel (kept for the session).
     pub panel_height: f32,
@@ -391,6 +413,11 @@ impl Default for TimelineState {
             pending_delete_cue: None,
             object_rename: None,
             slide_cue_rects: HashMap::new(),
+            word_chip_rects: Vec::new(),
+            word_snap_ms: Vec::new(),
+            active_snap_ms: None,
+            #[cfg(test)]
+            snap_guide_x: None,
             panel_height: TIMELINE_PANEL_HEIGHT,
             panel_rect: None,
             duration_edit_rect: None,
@@ -463,6 +490,38 @@ pub fn format_timeline_readout(playhead_ms: u32, duration_ms: u32) -> String {
     )
 }
 
+// Snap the moving cue centre, even when the badge was grabbed off-centre.
+fn dragged_cue_time(
+    original: f64,
+    travel: f32,
+    width: f32,
+    duration: u32,
+    words: &[u32],
+    shift: bool,
+) -> (f64, Option<u32>) {
+    let raw = original + f64::from(travel / width.max(1.0) * duration as f32);
+    let x = raw as f32 / duration.max(100) as f32 * width;
+    let word = if shift {
+        None
+    } else {
+        nearest_cue_ms(x, 0.0, width, duration, words)
+    };
+    let snapped = match word {
+        Some(ms) => f64::from(ms),
+        None if shift => raw,
+        None => (raw / 100.0).round() * 100.0,
+    };
+    (snapped.clamp(0.0, f64::from(duration)), word)
+}
+
+#[test]
+fn cue_word_snap_uses_travel_from_badge_edge() {
+    let travel = 343.0 - (200.0 - 7.0);
+    let drag = |word| dragged_cue_time(2000.0, travel, 1000.0, 10000, &[word], false);
+    assert_eq!(drag(3430), (3500.0, None));
+    assert_eq!(drag(3500), (3500.0, Some(3500)));
+}
+
 /// Nearest cue time in `cue_ms` within [`PLAYHEAD_SNAP_PX`] points of `pointer_x`.
 #[must_use]
 pub fn nearest_cue_ms(
@@ -527,6 +586,43 @@ pub fn snapped_playhead_ms(
         .clamp(0.0, duration_ms as f32) as u32
 }
 
+/// Refresh each cached object's `has_transcript` from the transcript cache,
+/// so a sidecar that arrives without a course revision change gains its row.
+fn refresh_transcript_flags(editor: &mut Editor) {
+    let srcs: Vec<(usize, String, bool)> = editor
+        .ui
+        .timeline
+        .cached_objects
+        .iter()
+        .enumerate()
+        .filter_map(|(index, object)| {
+            object
+                .media_src
+                .as_ref()
+                .map(|src| (index, src.clone(), object.has_transcript))
+        })
+        .collect();
+    if srcs.is_empty() {
+        return;
+    }
+    let mut changed: Vec<(usize, bool)> = Vec::new();
+    for (index, src, current) in srcs {
+        let has = editor.transcript_for(&src).is_some();
+        if has != current {
+            changed.push((index, has));
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+    let objects = std::sync::Arc::make_mut(&mut editor.ui.timeline.cached_objects);
+    for (index, has) in changed {
+        if let Some(object) = objects.get_mut(index) {
+            object.has_transcript = has;
+        }
+    }
+}
+
 impl TimelineState {
     pub(crate) fn clear_bullet_focus(&mut self, ctx: &egui::Context) {
         self.focused_bullet = None;
@@ -570,11 +666,13 @@ impl TimelineState {
                     (None, _) => slide.objects.as_slice(),
                 };
                 self.cached_objects = objs.iter().map(CachedTimelineObject::from).collect();
-                self.cached_slide_cues = match (&selection.layer, layer) {
-                    (Some(_), Some(l)) => l.cue_points.clone().into(),
-                    (Some(_), None) => std::sync::Arc::from([]),
-                    (None, _) => slide.cue_points.clone().into(),
+                let mut cues = match (&selection.layer, layer) {
+                    (Some(_), Some(l)) => l.cue_points.clone(),
+                    (Some(_), None) => Vec::new(),
+                    (None, _) => slide.cue_points.clone(),
                 };
+                cues.sort_by_key(|c| c.at_ms);
+                self.cached_slide_cues = cues.into();
                 self.cached_audio_srcs = objs
                     .iter()
                     .filter_map(|o| match &o.kind {
@@ -1055,6 +1153,7 @@ struct ActiveDragContext<'a> {
     track_x: f32,
     track_width: f32,
     cue_ms: &'a [u32],
+    word_snap_ms: &'a [u32],
     slide_id: &'a str,
 }
 
@@ -1069,8 +1168,12 @@ fn handle_active_drag(
         track_x,
         track_width,
         cue_ms,
+        word_snap_ms,
         slide_id,
     } = *ctx;
+    // Cue times and word starts are both snap targets (Shift bypasses both).
+    let mut snap_targets: Vec<u32> = cue_ms.to_vec();
+    snap_targets.extend_from_slice(word_snap_ms);
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         editor.ui.timeline.active_drag = None;
         return;
@@ -1109,13 +1212,17 @@ fn handle_active_drag(
                         track_x,
                         track_width,
                         duration_ms,
-                        cue_ms,
+                        &snap_targets,
                     )
                 };
                 let new_start = snapped_cue
                     .map(i64::from)
                     .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                 drag.current_start_ms = new_start.clamp(0, max_start as i64) as u32;
+                // The guide only claims a snap the clamped edge actually reached.
+                if snapped_cue == Some(drag.current_start_ms) {
+                    editor.ui.timeline.active_snap_ms = snapped_cue;
+                }
                 drag.current_end_ms = drag.orig_end_ms;
             }
             TimelineDragOp::ResizeEnd => {
@@ -1131,7 +1238,7 @@ fn handle_active_drag(
                         track_x,
                         track_width,
                         duration_ms,
-                        cue_ms,
+                        &snap_targets,
                     )
                 };
                 let raw_end = snapped_cue
@@ -1140,6 +1247,10 @@ fn handle_active_drag(
                 let new_end =
                     coursecraft_course::safe_clamp_ord(raw_end, min_end as i64, max_end as i64)
                         as u32;
+                // The guide only claims a snap the clamped edge actually reached.
+                if snapped_cue == Some(new_end) {
+                    editor.ui.timeline.active_snap_ms = snapped_cue;
+                }
                 drag.current_start_ms = drag.orig_start_ms;
                 drag.current_end_ms = Some(new_end);
             }
@@ -1150,7 +1261,7 @@ fn handle_active_drag(
                         .max(snap_step as u32);
                     let max_start = drag.orig_duration_ms.saturating_sub(len);
                     let raw_unrounded = drag.orig_start_ms as i64 + delta_ms_raw;
-                    let snapped_start = if is_shift {
+                    let snapped_start_cue = if is_shift {
                         None
                     } else {
                         nearest_cue_ms(
@@ -1158,29 +1269,38 @@ fn handle_active_drag(
                             track_x,
                             track_width,
                             duration_ms,
-                            cue_ms,
+                            &snap_targets,
                         )
-                        .or_else(|| {
-                            nearest_cue_ms(
-                                ms_to_x(raw_unrounded + i64::from(len)),
-                                track_x,
-                                track_width,
-                                duration_ms,
-                                cue_ms,
-                            )
-                            .map(|cue| cue.saturating_sub(len))
-                        })
                     };
-                    let raw_start = snapped_start
+                    let snapped_end_cue = if is_shift {
+                        None
+                    } else {
+                        nearest_cue_ms(
+                            ms_to_x(raw_unrounded + i64::from(len)),
+                            track_x,
+                            track_width,
+                            duration_ms,
+                            &snap_targets,
+                        )
+                    };
+                    let snapped_start = snapped_start_cue
                         .map(i64::from)
-                        .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
+                        .or_else(|| snapped_end_cue.map(|cue| i64::from(cue.saturating_sub(len))));
+                    let raw_start = snapped_start.unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
+                    // The guide only claims a snap an edge actually landed on:
+                    // clamping to the slide can put both edges off the cue.
+                    if snapped_start_cue == Some(new_start) {
+                        editor.ui.timeline.active_snap_ms = snapped_start_cue;
+                    } else if snapped_end_cue == Some(new_start + len) {
+                        editor.ui.timeline.active_snap_ms = snapped_end_cue;
+                    }
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = Some(new_start + len);
                 } else {
                     let max_start = drag.orig_duration_ms.saturating_sub(snap_step as u32);
                     let raw_unrounded = drag.orig_start_ms as i64 + delta_ms_raw;
-                    let snapped_start = if is_shift {
+                    let snapped_cue = if is_shift {
                         None
                     } else {
                         nearest_cue_ms(
@@ -1188,13 +1308,17 @@ fn handle_active_drag(
                             track_x,
                             track_width,
                             duration_ms,
-                            cue_ms,
+                            &snap_targets,
                         )
                     };
-                    let raw_start = snapped_start
+                    let raw_start = snapped_cue
                         .map(i64::from)
                         .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
+                    // The guide only claims a snap the clamped edge actually reached.
+                    if snapped_cue == Some(new_start) {
+                        editor.ui.timeline.active_snap_ms = snapped_cue;
+                    }
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = None;
                 }
@@ -1895,6 +2019,47 @@ fn draw_cue_marker(painter: &egui::Painter, center: egui::Pos2, selected: bool) 
     Rect::from_center_size(center, vec2(r * 2.4, r * 2.4))
 }
 
+/// Width of a numbered ruler cue badge holding `number`.
+fn numbered_cue_badge_width(number: usize) -> f32 {
+    if number < 10 {
+        16.0
+    } else if number < 100 {
+        20.0
+    } else {
+        24.0
+    }
+}
+
+/// Paint one numbered ruler cue badge. Returns its rect.
+fn draw_numbered_cue_marker(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    number: usize,
+    selected: bool,
+) -> Rect {
+    let p = coursecraft_render::palette(painter.ctx());
+    let width = numbered_cue_badge_width(number);
+    let rect = Rect::from_center_size(center, vec2(width, 16.0));
+    let fill = if selected { p.text } else { p.accent };
+    let ink = if selected { p.app } else { Color32::WHITE };
+    let stroke_color = if selected { p.accent_text } else { p.text };
+    painter.rect_filled(rect, CornerRadius::same(4), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(4),
+        Stroke::new(1.0, stroke_color),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        number.to_string(),
+        FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
+        ink,
+    );
+    rect
+}
+
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 fn render_object_rows(
     editor: &mut Editor,
@@ -1912,6 +2077,8 @@ fn render_object_rows(
 ) {
     let p = coursecraft_render::palette(ui.ctx());
     editor.ui.timeline.cue_marker_rects.clear();
+    editor.ui.timeline.word_chip_rects.clear();
+    let word_snap_ms = editor.ui.timeline.word_snap_ms.clone();
     // Rows of a collapsed group are not laid out, so drop last frame's rects.
     let tl = &mut editor.ui.timeline;
     tl.object_row_rects.clear();
@@ -2033,6 +2200,29 @@ fn render_object_rows(
                 model_idx,
                 indented,
             } => (*model_idx, *indented),
+            TimelineRow::Transcript {
+                model_idx,
+                indented,
+            } => {
+                if let Some(object) = objects.get(*model_idx) {
+                    let object = object.clone();
+                    crate::timeline_transcript::render_word_strip_row(
+                        editor,
+                        ui,
+                        painter,
+                        &bar_painter,
+                        &object,
+                        *indented,
+                        row_y,
+                        total_area,
+                        track_rect,
+                        visible_track,
+                        duration_ms,
+                        track_width,
+                    );
+                }
+                continue;
+            }
             TimelineRow::Paragraph {
                 model_idx,
                 part_idx,
@@ -2701,12 +2891,18 @@ fn render_object_rows(
                 }
             });
             if response.drag_started() {
+                // Travel is measured from where the pointer actually pressed,
+                // not the marker centre, so grabbing near an edge does not jump.
+                let start_pointer_x = ui
+                    .input(|i| i.pointer.press_origin())
+                    .or_else(|| response.interact_pointer_pos())
+                    .map_or(rect.center().x, |pos| pos.x);
                 editor.ui.timeline.cue_drag = Some(CueDrag {
                     object_id: oid.clone(),
                     cue_id: cue.id.clone(),
                     orig_at_ms: cue.at_ms,
                     current_at_ms: cue.at_ms,
-                    start_pointer_x: rect.center().x,
+                    start_pointer_x,
                     duration_ms,
                 });
             }
@@ -2716,15 +2912,21 @@ fn render_object_rows(
                 && drag.object_id == *oid
                 && drag.cue_id == cue.id
             {
-                let delta_x = pos.x - drag.start_pointer_x;
-                let raw = drag.orig_at_ms
-                    + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-                let snapped = if ui.input(|i| i.modifiers.shift) {
-                    raw
-                } else {
-                    (raw / 100.0).round() * 100.0
-                };
-                drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms));
+                let (snapped, word_snap) = dragged_cue_time(
+                    drag.orig_at_ms,
+                    pos.x - drag.start_pointer_x,
+                    track_width,
+                    duration_ms,
+                    &word_snap_ms,
+                    ui.input(|i| i.modifiers.shift),
+                );
+                drag.current_at_ms = snapped;
+                // The guide only claims a snap the clamped drag actually reached.
+                if word_snap
+                    .is_some_and(|word_ms| (drag.current_at_ms - f64::from(word_ms)).abs() < 0.5)
+                {
+                    editor.ui.timeline.active_snap_ms = word_snap;
+                }
             }
             if response.drag_stopped()
                 && let Some(drag) = editor.ui.timeline.cue_drag.take()
@@ -2759,7 +2961,13 @@ fn render_object_rows(
                     members.as_slice()
                 }
                 TimelineRow::Object { model_idx, .. } => {
-                    if matches!(rows.get(index + 1), Some(TimelineRow::Paragraph { .. })) {
+                    if matches!(
+                        rows.get(index + count),
+                        Some(TimelineRow::Transcript { .. })
+                    ) {
+                        count += 1;
+                    }
+                    if matches!(rows.get(index + count), Some(TimelineRow::Paragraph { .. })) {
                         count += objects[*model_idx].bullet_previews.len();
                     }
                     std::slice::from_ref(model_idx)
@@ -3111,7 +3319,7 @@ fn render_base_objects_section(
 }
 
 /// How far a group's members' names are indented under its folder row.
-const GROUP_INDENT: f32 = 18.0;
+pub(crate) const GROUP_INDENT: f32 = 18.0;
 
 /// Shared layout and pointer facts for one frame of timeline rows.
 struct RowGeometry {
@@ -3960,28 +4168,26 @@ fn show_object_rename_editor(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
+    if rename.just_entered {
+        ui.memory_mut(|m| m.request_focus(edit_id));
+        let mut state = egui::text_edit::TextEditState::default();
+        state
+            .cursor
+            .set_char_range(Some(egui::text_selection::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(buffer.chars().count()),
+            )));
+        state.store(ui.ctx(), edit_id);
+        if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
+            state.just_entered = false;
+        }
+    }
+    let output = TextEdit::singleline(&mut buffer)
         .id(edit_id)
         .font(FontId::proportional(13.0))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
         .show(&mut child);
-
-    if rename.just_entered {
-        output.response.request_focus();
-        let chars = buffer.chars().count();
-        output
-            .state
-            .cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::two(
-                egui::text::CCursor::new(0),
-                egui::text::CCursor::new(chars),
-            )));
-        output.state.store(ui.ctx(), output.response.id);
-        if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
-            state.just_entered = false;
-        }
-    }
     if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
         state.buffer = buffer.clone();
     }
@@ -4255,6 +4461,7 @@ struct SlideCueRulerContext<'a> {
     duration_ms: u32,
     track_width: f32,
     pointer_pos: Option<egui::Pos2>,
+    word_snap_ms: &'a [u32],
 }
 
 fn render_slide_cue_markers(
@@ -4274,13 +4481,14 @@ fn render_slide_cue_markers(
         duration_ms,
         track_width,
         pointer_pos,
+        word_snap_ms,
     } = ctx;
     let duration_ms = *duration_ms;
     let track_width = *track_width;
 
     editor.ui.timeline.slide_cue_rects.clear();
-    let mut slide_cue_markers: Vec<(coursecraft_course::SlideCue, Rect)> = Vec::new();
-    for cue in *slide_cues {
+    let mut slide_cue_markers: Vec<(coursecraft_course::SlideCue, Rect, usize)> = Vec::new();
+    for (idx, cue) in (*slide_cues).iter().enumerate() {
         let dragging_this = editor
             .ui
             .timeline
@@ -4299,18 +4507,33 @@ fn render_slide_cue_markers(
         };
         let cx =
             track_rect.min.x + (at_ms.min(duration_ms) as f32 / duration_ms as f32) * track_width;
-        let rect = Rect::from_center_size(pos2(cx, ruler_rect.max.y - 6.0), vec2(12.0, 12.0));
+        let number = idx + 1;
+        let badge_width = numbered_cue_badge_width(number);
+        // Shift edge badges inward so the whole badge (and its number) stays
+        // inside the ruler instead of being clipped at the track ends. The
+        // shifted rect is what is drawn and hit-tested below.
+        let min_cx = visible_track.min.x + badge_width / 2.0;
+        let max_cx = visible_track.max.x - badge_width / 2.0;
+        let drawn_cx = if max_cx >= min_cx {
+            cx.clamp(min_cx, max_cx)
+        } else {
+            visible_track.center().x
+        };
+        let rect = Rect::from_center_size(
+            pos2(drawn_cx, ruler_rect.max.y - 8.5),
+            vec2(badge_width, 16.0),
+        );
         if visible_track.x_range().contains(cx) {
-            slide_cue_markers.push((cue.clone(), rect));
+            slide_cue_markers.push((cue.clone(), rect, number));
         }
     }
     let on_slide_cue =
-        pointer_pos.is_some_and(|pos| slide_cue_markers.iter().any(|(_, r)| r.contains(pos)));
+        pointer_pos.is_some_and(|pos| slide_cue_markers.iter().any(|(_, r, _)| r.contains(pos)));
 
     let ruler_cue_painter = painter.with_clip_rect(painter.clip_rect().intersect(
         Rect::from_x_y_ranges(visible_track.x_range(), ruler_rect.y_range()),
     ));
-    for (cue, rect) in &slide_cue_markers {
+    for (cue, rect, number) in &slide_cue_markers {
         let selected = editor
             .ui
             .timeline
@@ -4330,7 +4553,7 @@ fn render_slide_cue_markers(
                 cue.name,
                 format_seconds(u64::from(cue.at_ms))
             ));
-        draw_cue_marker(&ruler_cue_painter, rect.center(), selected);
+        draw_numbered_cue_marker(&ruler_cue_painter, rect.center(), *number, selected);
         cue_marker_cursor(ui, &response);
         editor
             .ui
@@ -4410,12 +4633,18 @@ fn render_slide_cue_markers(
             }
         });
         if response.drag_started() {
+            // Travel is measured from where the pointer actually pressed,
+            // not the badge centre, so grabbing near an edge does not jump.
+            let start_pointer_x = ui
+                .input(|i| i.pointer.press_origin())
+                .or(*pointer_pos)
+                .map_or(rect.center().x, |pos| pos.x);
             editor.ui.timeline.slide_cue_drag = Some(SlideCueDrag {
                 layer: (*selected_layer_id).clone(),
                 cue_id: cue.id.clone(),
                 orig_at_ms: cue.at_ms,
                 current_at_ms: cue.at_ms,
-                start_pointer_x: rect.center().x,
+                start_pointer_x,
                 duration_ms,
             });
         }
@@ -4425,15 +4654,19 @@ fn render_slide_cue_markers(
             && &drag.layer == *selected_layer_id
             && drag.cue_id == cue.id
         {
-            let delta_x = pos.x - drag.start_pointer_x;
-            let raw = f64::from(drag.orig_at_ms)
-                + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-            let snapped = if ui.input(|i| i.modifiers.shift) {
-                raw
-            } else {
-                (raw / 100.0).round() * 100.0
-            };
-            drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms)).round() as u32;
+            let (snapped, word_snap) = dragged_cue_time(
+                f64::from(drag.orig_at_ms),
+                pos.x - drag.start_pointer_x,
+                track_width,
+                duration_ms,
+                word_snap_ms,
+                ui.input(|i| i.modifiers.shift),
+            );
+            drag.current_at_ms = snapped.round() as u32;
+            // The guide only claims a snap the clamped drag actually reached.
+            if word_snap == Some(drag.current_at_ms) {
+                editor.ui.timeline.active_snap_ms = word_snap;
+            }
         }
         if response.drag_stopped()
             && let Some(drag) = editor.ui.timeline.slide_cue_drag.take()
@@ -4504,6 +4737,12 @@ pub(crate) fn show_timeline_content(
         &editor.selection,
         editor.session.revision,
     );
+    refresh_transcript_flags(editor);
+    editor.ui.timeline.active_snap_ms = None;
+    #[cfg(test)]
+    {
+        editor.ui.timeline.snap_guide_x = None;
+    }
 
     // Escape cancels a row drag without also clearing the selection on the canvas.
     if editor.ui.timeline.active_row_drag.is_some()
@@ -4633,6 +4872,9 @@ pub(crate) fn show_timeline_content(
     for cue in slide_cues.iter() {
         all_cue_ms.push(cue.at_ms);
     }
+    let word_snap_ms =
+        crate::timeline_transcript::collect_word_snap_ms(editor, &objects, duration_ms);
+    editor.ui.timeline.word_snap_ms.clone_from(&word_snap_ms);
 
     // Slide/layer cue markers on the ruler.
     let pointer_pos = ui
@@ -4648,6 +4890,7 @@ pub(crate) fn show_timeline_content(
         duration_ms,
         track_width,
         pointer_pos,
+        word_snap_ms: &word_snap_ms,
     };
     let playhead_response = ui.interact(
         ruler_rect,
@@ -4710,6 +4953,7 @@ pub(crate) fn show_timeline_content(
         track_x: track_rect.min.x,
         track_width,
         cue_ms: &all_cue_ms,
+        word_snap_ms: &word_snap_ms,
         slide_id: &slide_id,
     };
     handle_active_drag(editor, ui, &drag_ctx, actions);
@@ -4805,6 +5049,22 @@ pub(crate) fn show_timeline_content(
                 Stroke::new(1.0, accent),
             );
         }
+        if let Some(snap_ms) = editor.ui.timeline.active_snap_ms {
+            let snap_x = track_rect.min.x
+                + (snap_ms.min(duration_ms) as f32 / duration_ms as f32) * track_width;
+            if visible_track.x_range().contains(snap_x) {
+                painter.add(egui::Shape::dashed_line(
+                    &[pos2(snap_x, ruler_rect.min.y), pos2(snap_x, row_area.max.y)],
+                    Stroke::new(1.5, accent),
+                    4.0,
+                    3.0,
+                ));
+                #[cfg(test)]
+                {
+                    editor.ui.timeline.snap_guide_x = Some(snap_x);
+                }
+            }
+        }
     }
 }
 
@@ -4863,6 +5123,7 @@ mod tests {
                 track_x: 0.0,
                 track_width: 500.0,
                 cue_ms: &[],
+                word_snap_ms: &[],
                 slide_id: "slide1",
             };
             let mut actions = Vec::new();

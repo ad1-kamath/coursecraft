@@ -38,7 +38,13 @@ impl Player<'_> {
         // restart (and the rest of this event's triggers) never match the new visit.
         let old = std::mem::take(&mut self.st);
         let start = if self.preview_subset.is_some() {
-            0
+            match &self.preview_start_slide {
+                Some(id) => {
+                    crate::draw::position_in_expanded(self.course, &self.slides, old.draw_seed, id)
+                        .unwrap_or(0)
+                }
+                None => 0,
+            }
         } else {
             crate::draw::expanded_start(self.course, &self.slides, old.draw_seed)
         };

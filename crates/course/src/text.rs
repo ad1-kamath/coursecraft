@@ -871,9 +871,10 @@ pub fn paragraphs_for(text: &str, paragraphs: &[Paragraph]) -> Vec<Paragraph> {
 }
 
 /// The half-open paragraph index range touched by the character range
-/// `start..end`. An empty range selects the paragraph at `start`; the end of a
-/// non-empty selection that sits exactly on a newline does not add the next
-/// paragraph.
+/// `start..end`. An empty range selects the paragraph at `start`; a selection
+/// ending just after a newline includes the paragraph that newline ends (an
+/// empty paragraph between two newlines included), but not the paragraph
+/// after it.
 #[must_use]
 pub fn paragraph_range_at(text: &str, start: usize, end: usize) -> (usize, usize) {
     let chars: Vec<char> = text.chars().collect();
@@ -891,12 +892,11 @@ pub fn paragraph_range_at(text: &str, start: usize, end: usize) -> (usize, usize
     if start == end {
         return (first, first.saturating_add(1));
     }
-    // A selection ending just after a newline includes the paragraph before it,
-    // not the new one it starts.
-    let mut last_char = end.saturating_sub(1);
-    if chars.get(last_char) == Some(&'\n') && last_char > start {
-        last_char = last_char.saturating_sub(1);
-    }
+    // The last selected character's paragraph: a trailing newline belongs to
+    // the paragraph it ends, so a selection ending just after an empty
+    // paragraph's newline still includes that empty paragraph, and one ending
+    // with a single newline does not spill into the next paragraph.
+    let last_char = end.saturating_sub(1);
     let last = index_at(last_char);
     (first.min(last), last.saturating_add(1))
 }

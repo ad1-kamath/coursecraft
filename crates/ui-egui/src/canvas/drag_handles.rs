@@ -473,7 +473,7 @@ fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32
         PlacementTool::TextBox => (
             serde_json::json!({
                 "type": "text",
-                "text": "Text",
+                "text": "",
                 "autofit": "grow",
                 "style": {
                     "color": editor.session.course.theme.text.0,
@@ -945,7 +945,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
     let kind = if is_point_text {
         serde_json::json!({
             "type": "text",
-            "text": "Text",
+            "text": "",
             "point_text": true,
             "style": {
                 "color": editor.session.course.theme.text.0,
@@ -1000,20 +1000,18 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
     if let Some(ref lid) = editor.selection.layer {
         params["layer"] = serde_json::json!(lid);
     }
-    // Audio and video play when the slide reaches them, and a base slide
-    // shorter than the media grows to fit it, in the same undo step.
+    // Audio and video play when the slide reaches them, and a slide (or the
+    // layer it is placed on) shorter than the media grows to fit it, in the
+    // same undo step.
     let media = match tool {
         PlacementTool::Audio { src } => Some((coursecraft_playback::MediaKind::Audio, src)),
         PlacementTool::Video { src } => Some((coursecraft_playback::MediaKind::Video, src)),
         _ => None,
     };
     if let Some((kind, src)) = media {
-        let fit = if editor.selection.layer.is_none() {
-            let slide = editor.selection.slide.clone();
-            editor.media_fit_step(&slide, kind, src)
-        } else {
-            None
-        };
+        let on_layer = editor.selection.layer.is_some();
+        let slide = editor.selection.slide.clone();
+        let fit = editor.media_fit_step(&slide, editor.selection.layer.as_deref(), kind, src);
         let mut steps = vec![("object.add".to_owned(), params)];
         if let Some((step, _)) = &fit {
             steps.push(step.clone());
@@ -1021,7 +1019,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         if editor.run_batch(&steps).is_some()
             && let Some((_, duration_ms)) = fit
         {
-            editor.note_slide_fitted(kind, duration_ms);
+            editor.note_timeline_fitted(on_layer, kind, duration_ms);
         }
         return;
     }
@@ -1033,6 +1031,12 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned)
     {
+        editor.ui.fresh_placeholder = Some((
+            editor.selection.slide.clone(),
+            id.clone(),
+            editor.session.undo_position(),
+        ));
+        editor.ui.fresh_placeholder_touched = false;
         start_inline_edit(editor, &id);
     }
 }

@@ -74,6 +74,7 @@ const LAYERS: &[(&str, u8, bool)] = &[
     ("ui-egui", 6, false),
     ("control", 6, false),
     ("kokoro", 6, true),
+    ("transcribe", 6, false),
 ];
 
 /// Binaries and tooling are exempt.

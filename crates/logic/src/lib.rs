@@ -1520,6 +1520,7 @@ pub struct PlayPlan {
     draw_seed: u32,
     slides: Vec<SlideLoc>,
     preview_subset: Option<Vec<String>>,
+    preview_start_slide: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1548,6 +1549,10 @@ pub struct Player<'c> {
     /// Preview-only slide subset: when `Some`, navigation is restricted to these
     /// slide IDs and leaving them sets `preview_boundary_hit` instead of moving.
     preview_subset: Option<Vec<String>>,
+    /// The slide a partial preview starts (and restarts) on, when the host
+    /// named one inside the subset; a draw slide id resolves to its first
+    /// drawn question. `None` starts at the subset's first slide.
+    preview_start_slide: Option<String>,
     /// Set to `true` when a navigation, jump, or completion action in a partial
     /// preview attempts to leave the previewed subset.
     preview_boundary_hit: bool,
@@ -1602,14 +1607,16 @@ impl<'c> Player<'c> {
     /// # Errors
     /// Returns the validation errors if the course is not playable.
     pub fn with_draw_seed(course: &'c Course, seed: u32) -> Result<Self, Vec<Issue>> {
-        Self::init_with_subset(course, seed, None)
+        Self::init_with_subset(course, seed, None, None)
     }
 
     /// Create a player for a validated course restricted to a preview slide subset.
     ///
     /// Only slides in `subset` are included in the play order (in course order),
-    /// starting at the first slide of the subset. Attempts to navigate outside the
-    /// subset set [`Player::take_preview_boundary`] instead of changing slides.
+    /// starting at the first slide of the subset. A draw slide in `subset`
+    /// contributes the bank questions it drew for `seed`. Attempts to navigate
+    /// outside the subset set [`Player::take_preview_boundary`] instead of
+    /// changing slides.
     ///
     /// # Errors
     /// Returns the validation errors if the course is not playable.
@@ -1618,7 +1625,23 @@ impl<'c> Player<'c> {
         seed: u32,
         subset: &[String],
     ) -> Result<Self, Vec<Issue>> {
-        Self::init_with_subset(course, seed, Some(subset))
+        Self::init_with_subset(course, seed, Some(subset), None)
+    }
+
+    /// Like [`Player::with_preview_subset`], but the preview starts on
+    /// `start_slide` when it is in the subset (a draw slide id lands on its
+    /// first drawn question), and a restart returns there. When `start_slide`
+    /// is not in the subset, the preview starts at the subset's first slide.
+    ///
+    /// # Errors
+    /// Returns the validation errors if the course is not playable.
+    pub fn with_preview_subset_from(
+        course: &'c Course,
+        seed: u32,
+        subset: &[String],
+        start_slide: &str,
+    ) -> Result<Self, Vec<Issue>> {
+        Self::init_with_subset(course, seed, Some(subset), Some(start_slide))
     }
 
     /// Refuse a course whose masters still carry triggers or playing objects: hosts play
@@ -1641,6 +1664,7 @@ impl<'c> Player<'c> {
         course: &'c Course,
         seed: u32,
         subset: Option<&[String]>,
+        start: Option<&str>,
     ) -> Result<Self, Vec<Issue>> {
         Self::refuse_unresolved_masters(course)?;
         let errors: Vec<Issue> = course
@@ -1652,22 +1676,33 @@ impl<'c> Player<'c> {
             return Err(errors);
         }
         let full_slides = draw::play_order(course, seed);
-        let (slides, preview_subset, start_slide) = if let Some(ids) = subset {
-            let filtered: Vec<&'c Slide> = full_slides
+        let (slides, preview_subset, preview_start_slide, start_slide) = if let Some(ids) = subset {
+            let filtered_with_origin = draw::filter_subset(course, seed, ids);
+            let filtered: Vec<&'c Slide> = filtered_with_origin
                 .iter()
-                .copied()
-                .filter(|s| ids.iter().any(|id| id == &s.id))
+                .map(|(slide, _)| *slide)
                 .collect();
             if filtered.is_empty() {
-                let start = draw::expanded_start(course, &full_slides, seed);
-                (full_slides, None, start)
+                let start_pos = draw::expanded_start(course, &full_slides, seed);
+                (full_slides, None, None, start_pos)
             } else {
-                let normalized: Vec<String> = filtered.iter().map(|s| s.id.clone()).collect();
-                (filtered, Some(normalized), 0)
+                let start_pos = start
+                    .and_then(|id| {
+                        filtered_with_origin.iter().position(|(slide, origin)| {
+                            slide.id == id || origin.is_some_and(|o| o.id == id)
+                        })
+                    })
+                    .unwrap_or(0);
+                (
+                    filtered,
+                    Some(ids.to_vec()),
+                    start.map(ToOwned::to_owned),
+                    start_pos,
+                )
             }
         } else {
-            let start = draw::expanded_start(course, &full_slides, seed);
-            (full_slides, None, start)
+            let start_pos = draw::expanded_start(course, &full_slides, seed);
+            (full_slides, None, None, start_pos)
         };
         let st = PlayerState {
             slide: start_slide,
@@ -1687,6 +1722,7 @@ impl<'c> Player<'c> {
             slide_cache: SlideCache::default(),
             reach_buf: Vec::new(),
             preview_subset,
+            preview_start_slide,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,
@@ -1720,6 +1756,7 @@ impl<'c> Player<'c> {
             slide_cache: SlideCache::default(),
             reach_buf: Vec::new(),
             preview_subset: None,
+            preview_start_slide: None,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,
@@ -1755,6 +1792,7 @@ impl<'c> Player<'c> {
             draw_seed: self.st.draw_seed,
             slides,
             preview_subset: self.preview_subset.clone(),
+            preview_start_slide: self.preview_start_slide.clone(),
         }
     }
 
@@ -1763,13 +1801,14 @@ impl<'c> Player<'c> {
     /// # Errors
     /// Validation errors, or a state that does not fit this course.
     pub fn resume(course: &'c Course, state: PlayerState) -> Result<Self, Vec<Issue>> {
-        Self::resume_with_subset(course, state, None)
+        Self::resume_with_subset(course, state, None, None)
     }
 
     fn resume_with_subset(
         course: &'c Course,
         state: PlayerState,
         subset: Option<&[String]>,
+        preview_start_slide: Option<String>,
     ) -> Result<Self, Vec<Issue>> {
         let errors: Vec<Issue> = course
             .validate()
@@ -1780,22 +1819,21 @@ impl<'c> Player<'c> {
             return Err(errors);
         }
         let mut slides = draw::play_order(course, state.draw_seed);
-        let preview_subset = if let Some(ids) = subset {
-            let filtered: Vec<&'c Slide> = slides
-                .iter()
-                .copied()
-                .filter(|s| ids.iter().any(|id| id == &s.id))
+        let (preview_subset, preview_start_slide) = if let Some(ids) = subset {
+            let filtered: Vec<&'c Slide> = draw::filter_subset(course, state.draw_seed, ids)
+                .into_iter()
+                .map(|(slide, _)| slide)
                 .collect();
             if filtered.is_empty() {
-                None
+                (None, None)
             } else {
                 slides = filtered;
-                Some(slides.iter().map(|s| s.id.clone()).collect())
+                (Some(ids.to_vec()), preview_start_slide)
             }
         } else {
-            None
+            (None, None)
         };
-        Self::finish_resume(course, slides, state, preview_subset)
+        Self::finish_resume(course, slides, state, preview_subset, preview_start_slide)
     }
 
     /// Restore a player from a state produced by this same validated course
@@ -1812,7 +1850,12 @@ impl<'c> Player<'c> {
         plan: &PlayPlan,
     ) -> Result<Self, Vec<Issue>> {
         if plan.draw_seed != state.draw_seed {
-            return Self::resume_with_subset(course, state, plan.preview_subset.as_deref());
+            return Self::resume_with_subset(
+                course,
+                state,
+                plan.preview_subset.as_deref(),
+                plan.preview_start_slide.clone(),
+            );
         }
         let mut slides: Vec<&'c Slide> = Vec::with_capacity(plan.slides.len());
         for loc in &plan.slides {
@@ -1821,11 +1864,22 @@ impl<'c> Player<'c> {
                 SlideLoc::Bank(bi, li) => course.banks.get(bi).and_then(|b| b.slides.get(li)),
             };
             let Some(slide) = resolved else {
-                return Self::resume_with_subset(course, state, plan.preview_subset.as_deref());
+                return Self::resume_with_subset(
+                    course,
+                    state,
+                    plan.preview_subset.as_deref(),
+                    plan.preview_start_slide.clone(),
+                );
             };
             slides.push(slide);
         }
-        Self::finish_resume(course, slides, state, plan.preview_subset.clone())
+        Self::finish_resume(
+            course,
+            slides,
+            state,
+            plan.preview_subset.clone(),
+            plan.preview_start_slide.clone(),
+        )
     }
 
     fn finish_resume(
@@ -1833,6 +1887,7 @@ impl<'c> Player<'c> {
         slides: Vec<&'c Slide>,
         state: PlayerState,
         preview_subset: Option<Vec<String>>,
+        preview_start_slide: Option<String>,
     ) -> Result<Self, Vec<Issue>> {
         Self::refuse_unresolved_masters(course)?;
         if state.slide >= slides.len() {
@@ -1855,6 +1910,7 @@ impl<'c> Player<'c> {
             slide_cache: SlideCache::default(),
             reach_buf: Vec::new(),
             preview_subset,
+            preview_start_slide,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
             actions_left: MAX_ACTIONS_PER_INPUT,

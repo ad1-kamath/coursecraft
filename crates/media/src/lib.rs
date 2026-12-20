@@ -43,7 +43,7 @@ pub use picture::{
     MAX_REENCODE_PIXELS, MAX_SHRINK_PIXELS, PictureTarget, ReencodedPicture, ShrunkPicture,
     fit_to_limits, fit_within, reencode_picture, resize_rgba, shrink_to_limits,
 };
-pub use srt::{parse_srt, tidy_cues, to_srt, to_webvtt};
+pub use srt::{parse_srt, tidy_cues, to_srt, to_webvtt, transcript_cues};
 pub use svg::{
     MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_EMBEDDED_FONT_TOTAL_BYTES, MAX_SVG_EMBEDDED_FONTS,
     MAX_SVG_TEXT_CHARS, SvgFontListUse, SvgFontSet, SvgFontUse, decode_svg, decode_svg_with_fonts,

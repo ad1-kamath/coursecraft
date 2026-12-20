@@ -15,7 +15,7 @@ use crate::{
     audio_editor, canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page,
     find, focus_order, format_painter, hover_preview, insert_text, media_library, panels,
     preferences, record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog,
-    slides, snap, spell_check, version_history, video_editor,
+    slides, snap, spell_check, sync_narration, version_history, video_editor,
 };
 use coursecraft_course::{Course, FontStyle, ShapeKind, shape_label};
 
@@ -640,6 +640,8 @@ pub struct CourseUiState {
     pub video_editor: video_editor::VideoEditorState,
     /// Closed Captions editor modal window.
     pub captions_editor: captions_editor::CaptionsEditorState,
+    /// Sync to narration modal window.
+    pub sync_narration: sync_narration::SyncNarrationState,
     /// Translate with AI window and its batch run.
     pub translate: TranslateState,
     /// Open the Text styles window on the next frame (it keeps its open flag in the context).
@@ -714,6 +716,9 @@ pub struct CourseUiState {
     /// fill): left empty when its text editing ends, the fill is undone without a trace,
     /// so the prompt comes back (GitHub #34).
     pub fresh_placeholder: Option<(String, String, usize)>,
+    /// Whether anything beyond text formatting has been done to the fresh
+    /// placeholder box (an animation, say); such a box is kept even if blank.
+    pub fresh_placeholder_touched: bool,
     /// Shared library template waiting for a delete confirmation.
     pub confirm_delete_library_template: Option<String>,
     /// In-place rename of a master in the navigator.
@@ -859,6 +864,7 @@ impl Default for CourseUiState {
             audio_editor: audio_editor::AudioEditorState::default(),
             video_editor: video_editor::VideoEditorState::default(),
             captions_editor: captions_editor::CaptionsEditorState::default(),
+            sync_narration: sync_narration::SyncNarrationState::default(),
             translate: TranslateState::default(),
             open_text_styles_window: false,
             last_selected_object: None,
@@ -900,6 +906,7 @@ impl Default for CourseUiState {
             context_placeholder: None,
             placeholder_slide: None,
             fresh_placeholder: None,
+            fresh_placeholder_touched: false,
             confirm_delete_library_template: None,
             master_rename: None,
             bank_rename: None,
@@ -1027,6 +1034,12 @@ pub struct UiState {
     pub(crate) inline_edit_measured_size: Option<(String, (f32, f32))>,
     /// Last observed `(slide, object, selection_range, cursor_pos)` from inline edit.
     pub inline_edit_selection: Option<InlineEditSelection>,
+    /// Whether an IME composition is active in the current inline edit.
+    pub(crate) inline_edit_ime_active: bool,
+    /// The inline-edit buffer from before the active IME composition started.
+    pub(crate) inline_edit_ime_before: String,
+    /// The `(slide, object)` the IME composition tracking above belongs to.
+    pub(crate) inline_edit_ime_target: Option<(String, String)>,
     pub inspector_tab: InspectorTab,
     /// Navigator and canvas show slide masters instead of scenes and slides.
     pub master_view: bool,
@@ -1102,6 +1115,9 @@ impl Default for UiState {
             inline_edit_live_rect: None,
             inline_edit_measured_size: None,
             inline_edit_selection: None,
+            inline_edit_ime_active: false,
+            inline_edit_ime_before: String::new(),
+            inline_edit_ime_target: None,
             inspector_tab: InspectorTab::Slide,
             master_view: false,
             feedback_layouts_view: false,
@@ -1136,6 +1152,9 @@ impl UiState {
         self.inline_edit_live_rect = None;
         self.inline_edit_measured_size = None;
         self.inline_edit_selection = None;
+        self.inline_edit_ime_active = false;
+        self.inline_edit_ime_before.clear();
+        self.inline_edit_ime_target = None;
         self.inspector_tab = InspectorTab::Slide;
         self.master_view = false;
         self.feedback_layouts_view = false;

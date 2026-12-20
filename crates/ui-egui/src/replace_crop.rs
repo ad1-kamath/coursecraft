@@ -471,6 +471,7 @@ fn drop_unused(editor: &mut Editor, pending: &ReplaceCrop) {
     if pending.added && !crate::referenced_media_srcs(&editor.session.course).contains(&pending.src)
     {
         editor.media.retain(|(name, _)| name != &pending.src);
+        editor.discard_transcript_sidecar(&pending.src);
     }
 }
 
