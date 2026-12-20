@@ -328,7 +328,13 @@ pub(super) fn draw_caption(
     let color = Color32::from_rgb(look.text[0], look.text[1], look.text[2]);
     let max_width = (slide_rect.width() * 0.8).max(1.0);
     let painter = ui.painter().with_clip_rect(slide_rect);
-    let galley = painter.layout(text.to_owned(), font, color, max_width);
+    let galley = crate::text_layout::layout_with_text_language(
+        &painter,
+        text.to_owned(),
+        font,
+        color,
+        max_width,
+    );
     let padding = look.padding_px;
     let size = galley.size();
     let box_size = vec2(size.x + padding * 2.0, size.y + padding * 2.0);

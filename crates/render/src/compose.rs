@@ -4700,7 +4700,9 @@ pub fn adjust_question_prompt_layout(
     let inset_bottom = sanitize_inset(insets.bottom);
     let wrap_w = (prompt_rect.width() - inset_left - inset_right).max(1.0);
     let wrap_w = if wrap_w.is_finite() { wrap_w } else { 1.0 };
-    let galley = ctx.fonts_mut(|f| f.layout(prompt_text, font_id, egui::Color32::WHITE, wrap_w));
+    let mut job = egui::text::LayoutJob::simple(prompt_text, font_id, egui::Color32::WHITE, wrap_w);
+    crate::text_layout::apply_text_language(ctx, &mut job);
+    let galley = ctx.fonts_mut(|f| f.layout_job(job));
     let measured_h = galley.size().y + inset_top + inset_bottom;
     if !measured_h.is_finite() || measured_h <= prompt_rect.height() {
         return;

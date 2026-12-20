@@ -1799,6 +1799,7 @@ fn paint_single_item(
                     text_color,
                     label_rect.width().max(0.0),
                 );
+                job.language = crate::text_layout::text_language(item_painter.ctx());
                 job.halign = egui::Align::Center;
                 let galley = item_painter.layout_job(job);
                 let text_pos = pos2(
@@ -2552,8 +2553,13 @@ fn paint_single_item(
                 let font_size = (14.0 * scale).max(1.0);
                 let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);
                 let text_color = apply_dim(Color32::from_rgb(0xAA, 0xAA, 0xAA), item.dimmed, op);
-                let galley =
-                    item_painter.layout(label, font_id, text_color, screen_rect.width().max(0.0));
+                let galley = crate::text_layout::layout_with_text_language(
+                    &item_painter,
+                    label,
+                    font_id,
+                    text_color,
+                    screen_rect.width().max(0.0),
+                );
                 let text_pos = pos2(
                     center.x - galley.size().x * 0.5,
                     center.y + play_radius + 4.0 * scale - icon_offset_y,
@@ -2735,6 +2741,7 @@ fn paint_single_item(
                 text_color,
                 bounds.width().max(0.0),
             );
+            job.language = crate::text_layout::text_language(item_painter.ctx());
             let mut pos = bounds.min;
             if let Some(s) = style {
                 match s.align {
@@ -2864,7 +2871,13 @@ fn paint_single_item(
                 false,
                 scale,
             );
-            let galley = item_painter.layout(text.clone(), font_id, text_color, available_text_w);
+            let galley = crate::text_layout::layout_with_text_language(
+                &item_painter,
+                text.clone(),
+                font_id,
+                text_color,
+                available_text_w,
+            );
             let text_pos = pos2(text_start_x, screen_rect.center().y - galley.size().y * 0.5);
             item_painter.galley(text_pos, galley, text_color);
             paint_review_outline(&item_painter, screen_rect, scale, *mark, item.dimmed, op);

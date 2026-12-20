@@ -1483,9 +1483,13 @@ impl PlayerFrame {
         let accent_w = 3.0;
         let text_wrap = (max_w - accent_w - pad_x * 2.0 - icon_w - gap).max(40.0);
         let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
-        let galley = ui
-            .painter()
-            .layout(text.to_owned(), font, text_color, text_wrap);
+        let galley = crate::text_layout::layout_with_text_language(
+            ui.painter(),
+            text.to_owned(),
+            font,
+            text_color,
+            text_wrap,
+        );
         let card_w = (accent_w + pad_x * 2.0 + icon_w + gap + galley.size().x)
             .min(max_w)
             .max(100.0)
@@ -2073,9 +2077,13 @@ fn notice_layout(ui: &Ui, full: Rect, player: &Player<'_>, text: &str) -> Option
     let text_left = full.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP;
     let close_left = full.right() - NOTICE_PAD - NOTICE_BUTTON;
     let wrap_width = (close_left - NOTICE_GAP - text_left).max(1.0);
-    let galley = ui
-        .painter()
-        .layout(text.to_owned(), font, text_color, wrap_width);
+    let galley = crate::text_layout::layout_with_text_language(
+        ui.painter(),
+        text.to_owned(),
+        font,
+        text_color,
+        wrap_width,
+    );
     let text_height = galley.size().y;
     if !text_height.is_finite() {
         return None;
@@ -2130,7 +2138,13 @@ fn draw_notice(
     let text_left = layout.rect.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP;
     let wrap_width = (layout.close.left() - NOTICE_GAP - text_left).max(1.0);
     let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
-    let galley = painter.layout(text.to_owned(), font, text_color, wrap_width);
+    let galley = crate::text_layout::layout_with_text_language(
+        painter,
+        text.to_owned(),
+        font,
+        text_color,
+        wrap_width,
+    );
     painter.galley(
         Pos2::new(text_left, content.center().y - galley.size().y * 0.5),
         galley,
@@ -2230,10 +2244,15 @@ struct StripLayout {
 }
 
 fn measure(ui: &Ui, text: &str, font: &FontId) -> f32 {
-    ui.painter()
-        .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
-        .size()
-        .x
+    crate::text_layout::layout_with_text_language(
+        ui.painter(),
+        text.to_owned(),
+        font.clone(),
+        Color32::WHITE,
+        f32::INFINITY,
+    )
+    .size()
+    .x
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2723,6 +2742,7 @@ fn paint_truncated_text(
         text.to_owned(),
         egui::TextFormat::simple(font, color),
     );
+    job.language = crate::text_layout::text_language(painter.ctx());
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
     let galley = painter.layout_job(job);
     let truncated = galley.text() != text;
@@ -3862,7 +3882,8 @@ fn draw_start_gate(
         );
     }
     let label_color = Color32::from_rgb(0xF2, 0xF2, 0xF5);
-    let label_galley = painter.layout(
+    let label_galley = crate::text_layout::layout_with_text_language(
+        &painter,
         course.chrome_string("startCourse").to_owned(),
         FontId::new(SIZE_TITLE, FontFamily::Name("inter-bold".into())),
         label_color,
@@ -3941,23 +3962,29 @@ fn draw_ended(
         Color32::from_rgba_unmultiplied(0, 0, 0, 140),
     );
 
-    let heading_galley = painter.layout_no_wrap(
+    let heading_galley = crate::text_layout::layout_with_text_language(
+        &painter,
         course.chrome_string("courseComplete").to_owned(),
         FontId::new(SIZE_HEADING, FontFamily::Name("inter-bold".into())),
         pal.drawer_text,
+        f32::INFINITY,
     );
     let small_color = Color32::from_rgba_unmultiplied(255, 255, 255, 179);
-    let small_galley = painter.layout_no_wrap(
+    let small_galley = crate::text_layout::layout_with_text_language(
+        &painter,
         course.chrome_string("closeWindow").to_owned(),
         FontId::new(SIZE_SMALL, FontFamily::Name("inter".into())),
         small_color,
+        f32::INFINITY,
     );
     let btn_fg = contrasting_fg(accent);
     let start_over_galley = can_restart.then(|| {
-        painter.layout_no_wrap(
+        crate::text_layout::layout_with_text_language(
+            &painter,
             course.chrome_string("startOver").to_owned(),
             FontId::new(SIZE_BODY, FontFamily::Name("inter-bold".into())),
             btn_fg,
+            f32::INFINITY,
         )
     });
 
@@ -4150,6 +4177,7 @@ fn draw_drawer(
         player.display_text(&player.course().title),
         egui::TextFormat::simple(title_font, pal.drawer_text),
     );
+    job.language = crate::text_layout::text_language(child.ctx());
     job.wrap = egui::text::TextWrapping::truncate_at_width(title_width);
     let galley = child.painter().layout_job(job);
     child.painter().galley(

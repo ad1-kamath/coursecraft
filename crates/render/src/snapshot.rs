@@ -147,6 +147,7 @@ pub fn snapshot_player(
         ppp,
         |ctx| {
             apply_style(ctx, ThemeMode::Dark);
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
             crate::install_course_fonts(ctx, course, media);
             let mut style = (*ctx.global_style()).clone();
             style.animation_time = 0.0;

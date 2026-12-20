@@ -160,6 +160,7 @@ impl AccessLayer {
         document.set_title(title);
         if let Some(html) = document.document_element() {
             let _ = html.set_attribute("lang", "en");
+            let _ = html.set_attribute("dir", "ltr");
         }
 
         let canvas = document
@@ -318,6 +319,14 @@ impl AccessLayer {
             let lang = player.course().language.as_deref().unwrap_or("en");
             if html.get_attribute("lang").as_deref() != Some(lang) {
                 let _ = html.set_attribute("lang", lang);
+            }
+            let dir = if coursecraft_course::language_is_right_to_left(lang) {
+                "rtl"
+            } else {
+                "ltr"
+            };
+            if html.get_attribute("dir").as_deref() != Some(dir) {
+                let _ = html.set_attribute("dir", dir);
             }
         }
         let tree = build_access_tree(player, frame, items, show_nav, show_menu);

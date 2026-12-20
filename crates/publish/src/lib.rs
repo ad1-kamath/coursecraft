@@ -93,12 +93,134 @@ fn inject_standard_meta(html: &[u8], id: &str) -> Option<Vec<u8>> {
     Some(out.into_bytes())
 }
 
-/// The bytes a player file is packaged as: `index.html` gains the standard meta tag,
-/// every other file is shared unchanged.
-fn launch_page_bytes(file: &PackageFile, standard: PackageStandard) -> Arc<[u8]> {
+/// Set one attribute on an `<html ...>` tag string (including its angle
+/// brackets), replacing its value when present and appending it otherwise.
+/// `value` must already be attribute-safe (a normalised language tag, or
+/// `ltr`/`rtl`).
+fn set_html_tag_attr(tag: &str, name: &str, value: &str) -> String {
+    let lower = tag.to_ascii_lowercase();
+    let mut search_from = "<html".len();
+    while let Some(rel) = lower.get(search_from..).and_then(|rest| rest.find(name)) {
+        let at = search_from + rel;
+        let before_ok = tag[..at].chars().last().is_some_and(|c| c.is_whitespace());
+        let after_char = tag
+            .get(at + name.len()..)
+            .and_then(|rest| rest.chars().next());
+        let after_ok = after_char.is_none_or(|c| c.is_whitespace() || matches!(c, '=' | '/' | '>'));
+        if before_ok && after_ok {
+            let mut pos = at + name.len();
+            let bytes = tag.as_bytes();
+            while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            if bytes.get(pos) == Some(&b'=') {
+                pos += 1;
+                while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                    pos += 1;
+                }
+                let (value_start, value_end) = match bytes.get(pos) {
+                    // Quoted: replace only the inside, keeping both quotes.
+                    Some(&quote @ (b'"' | b'\'')) => (
+                        pos + 1,
+                        tag[pos + 1..]
+                            .find(char::from(quote))
+                            .map_or(tag.len(), |rel_end| pos + 1 + rel_end),
+                    ),
+                    _ => (
+                        pos,
+                        tag[pos..]
+                            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '>'))
+                            .map_or(tag.len(), |rel_end| pos + rel_end),
+                    ),
+                };
+                if value_start <= value_end && value_end <= tag.len() {
+                    let mut out = String::with_capacity(tag.len() + value.len());
+                    out.push_str(&tag[..value_start]);
+                    out.push_str(value);
+                    out.push_str(&tag[value_end..]);
+                    return out;
+                }
+            }
+            // A valueless attribute (`<html lang>`): give it the value.
+            let mut out = String::with_capacity(tag.len() + value.len() + 3);
+            out.push_str(&tag[..at]);
+            out.push_str(name);
+            out.push_str("=\"");
+            out.push_str(value);
+            out.push('"');
+            out.push_str(&tag[at + name.len()..]);
+            return out;
+        }
+        search_from = at + name.len();
+    }
+    let insert_at = if tag.ends_with("/>") {
+        tag.len().saturating_sub(2)
+    } else {
+        tag.len().saturating_sub(1)
+    };
+    let mut out = String::with_capacity(tag.len() + name.len() + value.len() + 4);
+    out.push_str(&tag[..insert_at]);
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    out.push_str(value);
+    out.push('"');
+    out.push_str(&tag[insert_at..]);
+    out
+}
+
+/// `html` with its `<html>` tag carrying the course language as `lang` and
+/// `dir="rtl"`/`dir="ltr"` by [`coursecraft_course::language_is_right_to_left`],
+/// so the page is correct before the player script runs. A missing or hostile
+/// language falls back to `lang="en" dir="ltr"`, matching the player. `None`
+/// when the page is not UTF-8 or has no `<html>` tag.
+fn inject_language_dir(html: &[u8], language: Option<&str>) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(html).ok()?;
+    let lang = language
+        .and_then(coursecraft_course::normalize_language_tag)
+        .unwrap_or_else(|| "en".to_owned());
+    let dir = if coursecraft_course::language_is_right_to_left(&lang) {
+        "rtl"
+    } else {
+        "ltr"
+    };
+    // ASCII lowercasing keeps byte offsets, so the index is valid in `text`.
+    let lower = text.to_ascii_lowercase();
+    let mut search_from = 0usize;
+    let start = loop {
+        let rel = lower.get(search_from..)?.find("<html")?;
+        let at = search_from + rel;
+        let next = text.get(at + 5..).and_then(|rest| rest.chars().next());
+        if next.is_none_or(|c| c.is_whitespace() || matches!(c, '/' | '>')) {
+            break at;
+        }
+        search_from = at + 5;
+    };
+    let end_rel = text.get(start..)?.find('>')?;
+    let tag_end = start + end_rel + 1;
+    let tag = text.get(start..tag_end)?;
+    let new_tag = set_html_tag_attr(tag, "lang", &lang);
+    let new_tag = set_html_tag_attr(&new_tag, "dir", dir);
+    let mut out = String::with_capacity(text.len() + new_tag.len());
+    out.push_str(&text[..start]);
+    out.push_str(&new_tag);
+    out.push_str(&text[tag_end..]);
+    Some(out.into_bytes())
+}
+
+/// The bytes a player file is packaged as: `index.html` gains the standard meta
+/// tag and the course language/direction on its `<html>` tag, every other file
+/// is shared unchanged.
+fn launch_page_bytes(
+    file: &PackageFile,
+    standard: PackageStandard,
+    language: Option<&str>,
+) -> Arc<[u8]> {
     if file.path == "index.html" {
-        inject_standard_meta(&file.bytes, standard_id(standard))
-            .map_or_else(|| Arc::clone(&file.bytes), Arc::from)
+        let with_language =
+            inject_language_dir(&file.bytes, language).unwrap_or_else(|| file.bytes.to_vec());
+        inject_standard_meta(&with_language, standard_id(standard))
+            .map_or_else(|| Arc::from(with_language), Arc::from)
     } else {
         Arc::clone(&file.bytes)
     }
@@ -474,7 +596,7 @@ fn build_package_entries(
         }
         // The launch page states the package standard itself, so a failed fetch of
         // the marker file can never turn tracking into SCORM 1.2 by accident.
-        let bytes = launch_page_bytes(player_file, standard);
+        let bytes = launch_page_bytes(player_file, standard, course.language.as_deref());
         files.push(PackageFile {
             path: player_file.path.clone(),
             bytes,

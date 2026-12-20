@@ -6050,6 +6050,74 @@ fn m90_t2_published_index_keeps_course_json_preload() {
 }
 
 #[test]
+fn m104_s1_published_page_lang_and_dir_follow_course_language() {
+    let template =
+        b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>";
+    for (language, lang_attr, dir_attr) in [
+        ("ar", "ar", "rtl"),
+        ("he-IL", "he-IL", "rtl"),
+        ("fa", "fa", "rtl"),
+        ("ur", "ur", "rtl"),
+        ("en", "en", "ltr"),
+        ("ja", "ja", "ltr"),
+        ("hi", "hi", "ltr"),
+    ] {
+        let out = inject_language_dir(template, Some(language)).expect("html tag present");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(
+            text.contains(&format!("<html lang=\"{lang_attr}\" dir=\"{dir_attr}\">")),
+            "{language}: {text}"
+        );
+    }
+    // No language, a bare tag and a hostile tag all fall back to en/ltr.
+    for (page, language) in [
+        (template.as_slice(), None),
+        (b"<html><head></head></html>".as_slice(), Some("ar")),
+        (template.as_slice(), Some("../../x")),
+        (template.as_slice(), Some("")),
+    ] {
+        let out = inject_language_dir(page, language).expect("html tag present");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(text.contains("dir=\""), "{language:?}: {text}");
+        if language == Some("ar") {
+            assert!(text.contains("<html lang=\"ar\" dir=\"rtl\">"), "{text}");
+        } else {
+            assert!(text.contains("<html lang=\"en\" dir=\"ltr\">"), "{text}");
+        }
+    }
+    // A page without an `<html>` tag, or not UTF-8, is left alone.
+    assert!(inject_language_dir(b"<body>x</body>", Some("ar")).is_none());
+    assert!(inject_language_dir(&[0xff, 0xfe], Some("ar")).is_none());
+    // Upper-case markup keeps working byte-for-byte outside the values.
+    let out = inject_language_dir(b"<HTML LANG=\"en\"><HEAD></HEAD></HTML>", Some("fa"))
+        .expect("html tag present");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(text.contains("LANG=\"fa\""), "{text}");
+    assert!(text.contains("dir=\"rtl\""), "{text}");
+}
+
+#[test]
+fn m104_s1_launch_page_carries_language_dir_and_standard_meta() {
+    let file = PackageFile {
+        path: "index.html".to_owned(),
+        bytes: Arc::from(
+            b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>"
+                .as_slice(),
+        ),
+    };
+    let bytes = launch_page_bytes(&file, PackageStandard::Web, Some("ar"));
+    let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(text.contains("<html lang=\"ar\" dir=\"rtl\">"), "{text}");
+    assert!(
+        text.contains("<meta name=\"coursecraft-standard\" content=\"web\">"),
+        "{text}"
+    );
+    let bytes = launch_page_bytes(&file, PackageStandard::Web, None);
+    let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert!(text.contains("<html lang=\"en\" dir=\"ltr\">"), "{text}");
+}
+
+#[test]
 fn m90_t5_publish_and_export_scoped_single_slide() {
     let course = Course::from_json(HELLO_COURSE_JSON).expect("hello course");
     let first_id = course.scenes[0].slides[0].id.clone();

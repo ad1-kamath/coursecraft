@@ -20,6 +20,55 @@ pub const DEFAULT_TEXT_LAYOUT_CACHE_MAX: usize = 256;
 
 const TEXT_LAYOUT_CACHE_ID: &str = "coursecraft-text-layout-cache";
 
+/// `ctx.data` key holding the normalised course text language (`Option<String>`),
+/// set from `Course::language` by [`set_text_language`].
+const TEXT_LANGUAGE_ID: &str = "coursecraft-text-language";
+
+/// Set the course text language used for every [`LayoutJob`] built on `ctx`.
+///
+/// The tag is normalised with
+/// [`coursecraft_course::normalize_language_tag`]; a hostile or over-long tag
+/// becomes `None` (unknown language), so layout falls back to its previous
+/// behaviour. Setting the value already stored is a no-op.
+pub fn set_text_language(ctx: &Context, language: Option<&str>) {
+    let normalized = language.and_then(coursecraft_course::normalize_language_tag);
+    let id = egui::Id::unique(TEXT_LANGUAGE_ID);
+    let unchanged =
+        ctx.data(|data| data.get_temp::<Option<String>>(id).as_ref() == Some(&normalized));
+    if unchanged {
+        return;
+    }
+    ctx.data_mut(|data| data.insert_temp(id, normalized));
+}
+
+/// The course text language stored on `ctx` by [`set_text_language`], if any.
+#[must_use]
+pub fn text_language(ctx: &Context) -> Option<String> {
+    ctx.data(|data| {
+        data.get_temp::<Option<String>>(egui::Id::unique(TEXT_LANGUAGE_ID))
+            .flatten()
+    })
+}
+
+pub(crate) fn apply_text_language(ctx: &Context, job: &mut LayoutJob) {
+    job.language = text_language(ctx);
+}
+
+/// Lay out `text` like [`egui::Painter::layout`], carrying the course text
+/// language from `painter`'s context (see [`set_text_language`]).
+#[must_use]
+pub fn layout_with_text_language(
+    painter: &egui::Painter,
+    text: String,
+    font_id: egui::FontId,
+    color: Color32,
+    wrap_width: f32,
+) -> Arc<egui::Galley> {
+    let mut job = LayoutJob::simple(text, font_id, color, wrap_width);
+    apply_text_language(painter.ctx(), &mut job);
+    painter.layout_job(job)
+}
+
 fn f32_bits(v: f32) -> u32 {
     if v.is_nan() {
         f32::NAN.to_bits()
@@ -353,6 +402,7 @@ impl ParagraphKey {
 
 #[derive(Clone, PartialEq, Eq)]
 struct TextLayoutKey {
+    language: Option<String>,
     font_epoch: u64,
     ppp_bits: u32,
     width_q: i32,
@@ -370,6 +420,7 @@ struct TextLayoutKey {
 }
 
 struct BorrowedTextKey<'a> {
+    language: Option<&'a str>,
     font_epoch: u64,
     ppp_bits: u32,
     width_q: i32,
@@ -389,6 +440,13 @@ struct BorrowedTextKey<'a> {
 impl BorrowedTextKey<'_> {
     fn hash128(&self) -> (u64, u64) {
         let mut h = DualHash::new();
+        match self.language {
+            Some(language) => {
+                h.write_u8(1);
+                h.write_str(language);
+            }
+            None => h.write_u8(0),
+        }
         h.write_u64(self.font_epoch);
         h.write_u32(self.ppp_bits);
         h.write_i32(self.width_q);
@@ -528,6 +586,7 @@ impl BorrowedTextKey<'_> {
 
     fn to_owned_key(&self) -> TextLayoutKey {
         TextLayoutKey {
+            language: self.language.map(ToOwned::to_owned),
             font_epoch: self.font_epoch,
             ppp_bits: self.ppp_bits,
             width_q: self.width_q,
@@ -552,7 +611,8 @@ impl BorrowedTextKey<'_> {
 
 impl TextLayoutKey {
     fn matches(&self, other: &BorrowedTextKey<'_>) -> bool {
-        self.font_epoch == other.font_epoch
+        self.language.as_deref() == other.language
+            && self.font_epoch == other.font_epoch
             && self.ppp_bits == other.ppp_bits
             && self.width_q == other.width_q
             && self.height_q == other.height_q
@@ -1028,7 +1088,9 @@ pub fn layout_text_with_columns(
     };
     let pending_before = crate::font::fonts_pending_apply(ctx);
     let epoch = crate::font::font_epoch(ctx);
+    let language = text_language(ctx);
     let borrowed = BorrowedTextKey {
+        language: language.as_deref(),
         font_epoch: epoch,
         ppp_bits: f32_bits(ctx.pixels_per_point()),
         width_q: quantize_dim_4(local_rect.width()),
@@ -2091,6 +2153,7 @@ fn marker_text(
         break_on_newline: false,
         ..Default::default()
     };
+    apply_text_language(ctx, &mut job);
     job.append(
         text,
         0.0,
@@ -2190,11 +2253,13 @@ fn layout_at(
             break_on_newline: false,
             ..Default::default()
         };
+        apply_text_language(ctx, &mut job);
         let mut shadow_job: Option<LayoutJob> =
             paragraph_runs.iter().any(|r| r.shadow).then(|| LayoutJob {
                 halign: job.halign,
                 wrap: job.wrap.clone(),
                 break_on_newline: false,
+                language: job.language.clone(),
                 ..Default::default()
             });
         let RunBatchOutput {
@@ -3488,6 +3553,7 @@ pub fn inline_edit_layout_job_with_wrap(
         break_on_newline: multiline,
         ..Default::default()
     };
+    apply_text_language(ctx, &mut job);
     let mut paragraph_index = 0usize;
     let mut paragraph_start = true;
     let indent_unit = scale * shrink;

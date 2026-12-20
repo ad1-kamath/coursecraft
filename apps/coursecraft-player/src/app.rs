@@ -1406,6 +1406,10 @@ impl eframe::App for PlayerApp {
                 playing.player.course(),
                 &playing.media_source,
             );
+            coursecraft_render::set_text_language(
+                ui.ctx(),
+                playing.player.course().language.as_deref(),
+            );
         }
 
         match self.state {

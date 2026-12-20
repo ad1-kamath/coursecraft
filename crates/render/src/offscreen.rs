@@ -853,6 +853,7 @@ impl OffscreenRenderer {
             install_course_fonts(&self.ctx, course, source);
             self.course_fonts_installed = true;
         }
+        crate::text_layout::set_text_language(&self.ctx, course.language.as_deref());
         self.media_cache.begin_frame();
 
         let mut raw_input = egui::RawInput {
@@ -1085,7 +1086,10 @@ pub(crate) fn render_items_rgba(
         height,
         1.0,
         time,
-        |ctx| install_course_fonts(ctx, course, media),
+        |ctx| {
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
+            install_course_fonts(ctx, course, media);
+        },
         |ctx| {
             let mut adjusted;
             let paint_items = if slide.question.is_some() {
@@ -1144,6 +1148,7 @@ pub(crate) fn render_group_to_rgba(
     );
     let off_t = SlideTransform::from_parts(t.scale() * zoom, off_slide_rect, t.slide_size());
     let font_defs = crate::font::active_font_defs(outer_ctx);
+    let outer_language = crate::text_layout::text_language(outer_ctx);
     let local_items: Vec<crate::compose::DrawItem> = items
         .iter()
         .map(|it| {
@@ -1169,6 +1174,7 @@ pub(crate) fn render_group_to_rgba(
                     egui::Color32::TRANSPARENT,
                 );
             });
+            crate::text_layout::set_text_language(ctx, outer_language.as_deref());
             if let Some(defs) = &font_defs {
                 crate::font::set_fonts_and_track(ctx, (**defs).clone(), "inter_regular");
             } else {
@@ -1342,7 +1348,10 @@ pub fn render_slide_picture_png(
         SAVE_PICTURE_MAX_SIDE,
         1.0,
         None,
-        |ctx| install_course_fonts(ctx, course, media),
+        |ctx| {
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
+            install_course_fonts(ctx, course, media);
+        },
         |ctx| {
             let mut adjusted;
             let paint_items = if slide.question.is_some() {
@@ -1467,6 +1476,7 @@ pub fn render_objects_picture_png(
                     egui::Color32::TRANSPARENT,
                 );
             });
+            crate::text_layout::set_text_language(ctx, course.language.as_deref());
             install_course_fonts(ctx, course, media);
         },
         |ctx| {

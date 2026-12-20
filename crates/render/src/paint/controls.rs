@@ -185,7 +185,13 @@ pub(super) fn paint_answer_visual(
                 let x = screen_rect.min.x + inset;
                 let width = (screen_rect.max.x - inset - x).max(0.0);
                 let font_id = font.clone();
-                let galley = painter.layout(shown.clone(), font_id, color, width);
+                let galley = crate::text_layout::layout_with_text_language(
+                    painter,
+                    shown.clone(),
+                    font_id,
+                    color,
+                    width,
+                );
                 let clip = painter.with_clip_rect(screen_rect);
                 clip.galley(pos2(x, screen_rect.min.y + inset), galley, color);
             } else {
@@ -301,7 +307,13 @@ pub(super) fn paint_answer_visual(
             let font_id = crate::font::question_body_font(painter.ctx(), theme, font_size);
             let x = screen_rect.min.x + 12.0 * scale;
             let width = (screen_rect.max.x - x).max(0.0);
-            let galley = painter.layout(text.clone(), font_id, color, width);
+            let galley = crate::text_layout::layout_with_text_language(
+                painter,
+                text.clone(),
+                font_id,
+                color,
+                width,
+            );
             let y = screen_rect.center().y - galley.size().y * 0.5;
             painter.galley(pos2(x, y), galley, color);
         }
@@ -617,7 +629,13 @@ pub(super) fn paint_timer(
         let font_size = (14.0 * scale).max(1.0);
         let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
         let label = "Timer (hidden)";
-        let galley = painter.layout(label.to_owned(), font, color, screen_rect.width());
+        let galley = crate::text_layout::layout_with_text_language(
+            painter,
+            label.to_owned(),
+            font,
+            color,
+            screen_rect.width(),
+        );
         let pos = pos2(
             screen_rect.center().x - galley.size().x * 0.5,
             screen_rect.center().y - galley.size().y * 0.5,
@@ -704,7 +722,13 @@ pub(super) fn paint_progress_meter(
         let font_size = (16.0 * scale).max(1.0);
         let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
         let label = format!("{percent}%");
-        let galley = painter.layout(label, font, color, rect.width());
+        let galley = crate::text_layout::layout_with_text_language(
+            painter,
+            label,
+            font,
+            color,
+            rect.width(),
+        );
         let pos = pos2(
             rect.center().x - galley.size().x * 0.5,
             rect.center().y - galley.size().y * 0.5,
@@ -780,7 +804,13 @@ pub(super) fn paint_input_visual(
             } else {
                 f32::INFINITY
             };
-            let galley = painter.layout(shown.clone(), font, color, wrap);
+            let galley = crate::text_layout::layout_with_text_language(
+                painter,
+                shown.clone(),
+                font,
+                color,
+                wrap,
+            );
             let clip = painter.with_clip_rect(rect.intersect(inner));
             let origin = if *multiline {
                 inner.min
@@ -930,7 +960,13 @@ pub(super) fn paint_input_visual(
                 let font = crate::font::question_body_font(painter.ctx(), theme, font_size);
                 let x = marker.right() + 8.0 * scale;
                 let width = (rect.right() - x).max(0.0);
-                let galley = painter.layout(label.clone(), font, text_color, width);
+                let galley = crate::text_layout::layout_with_text_language(
+                    painter,
+                    label.clone(),
+                    font,
+                    text_color,
+                    width,
+                );
                 painter.galley(
                     pos2(x, rect.center().y - galley.size().y * 0.5),
                     galley,
@@ -962,7 +998,13 @@ pub(super) fn paint_input_visual(
                     let font = crate::font::question_body_font(painter.ctx(), theme, font_size);
                     let x = center.x + size;
                     let width = (rect.right() - x).max(0.0);
-                    let galley = painter.layout(label.clone(), font, text_color, width);
+                    let galley = crate::text_layout::layout_with_text_language(
+                        painter,
+                        label.clone(),
+                        font,
+                        text_color,
+                        width,
+                    );
                     painter.galley(
                         pos2(x, center_y - galley.size().y * 0.5),
                         galley,
@@ -1629,7 +1671,13 @@ fn paint_inset_label(
 ) {
     let x = rect.min.x + inset * scale;
     let width = (rect.max.x - x).max(0.0);
-    let galley = painter.layout(text.to_owned(), font_id, color, width);
+    let galley = crate::text_layout::layout_with_text_language(
+        painter,
+        text.to_owned(),
+        font_id,
+        color,
+        width,
+    );
     let y = rect.center().y - galley.size().y * 0.5;
     painter.galley(pos2(x, y), galley, color);
 }

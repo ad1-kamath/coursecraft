@@ -29,7 +29,8 @@ pub(super) fn draw_image_placeholder(
     let font_size = (16.0 * scale).max(1.0);
     let font_id = crate::font::slide_font(slide_painter.ctx(), false, false, font_size);
     let text_color = apply_dim(Color32::from_rgb(0x60, 0x60, 0x60), dimmed, opacity);
-    let galley = slide_painter.layout(
+    let galley = crate::text_layout::layout_with_text_language(
+        slide_painter,
         label.to_string(),
         font_id,
         text_color,
@@ -105,7 +106,8 @@ pub(super) fn draw_web_placeholder(
     let label_size = (15.0 * scale).max(1.0);
     let label_color = apply_dim(palette.text, dimmed, opacity);
     let label_font = crate::font::slide_font(slide_painter.ctx(), true, false, label_size);
-    let label_galley = slide_painter.layout(
+    let label_galley = crate::text_layout::layout_with_text_language(
+        slide_painter,
         label.to_owned(),
         label_font,
         label_color,
@@ -120,7 +122,8 @@ pub(super) fn draw_web_placeholder(
     let note_size = (12.0 * scale).max(1.0);
     let note_color = apply_dim(palette.text_secondary, dimmed, opacity);
     let note_font = crate::font::slide_font(slide_painter.ctx(), false, false, note_size);
-    let note_galley = slide_painter.layout(
+    let note_galley = crate::text_layout::layout_with_text_language(
+        slide_painter,
         "Plays only in the published course".to_owned(),
         note_font,
         note_color,
@@ -158,7 +161,8 @@ pub(super) fn draw_draw_card(
     let text_size = (18.0 * scale).max(1.0);
     let text_color = apply_dim(palette.text, dimmed, opacity);
     let text_font = crate::font::slide_font(slide_painter.ctx(), true, false, text_size);
-    let galley = slide_painter.layout(
+    let galley = crate::text_layout::layout_with_text_language(
+        slide_painter,
         text.to_owned(),
         text_font,
         text_color,

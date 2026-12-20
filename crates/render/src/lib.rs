@@ -81,6 +81,8 @@ mod m100_s17b_tests;
 #[cfg(test)]
 mod m100_s17d_lottie_tests;
 #[cfg(test)]
+mod m104_s1_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -288,8 +290,9 @@ pub use text_layout::{
     LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec,
     clear_text_layout_cache, fill_item_links, inline_edit_layout_job,
     inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley, justify_galley_snapped,
-    layout_text, layout_text_with_columns, layout_text_with_wrap, paint_marker, paint_underlines,
-    set_text_layout_cache_limit, underline_primitives,
+    layout_text, layout_text_with_columns, layout_text_with_wrap, layout_with_text_language,
+    paint_marker, paint_underlines, set_text_language, set_text_layout_cache_limit, text_language,
+    underline_primitives,
 };
 pub use ticker::Ticker;
 pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};

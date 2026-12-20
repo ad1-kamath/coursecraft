@@ -52,6 +52,7 @@ mod variable_refs;
 
 pub use builtins::{
     BUILTINS, Builtin, BuiltinGroup, builtin_variable_kind, language_is_right_to_left,
+    normalize_language_tag,
 };
 pub use button_states::{default_button_states, default_selected_state};
 pub use caption_style::{

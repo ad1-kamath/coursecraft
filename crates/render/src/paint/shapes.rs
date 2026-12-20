@@ -2062,7 +2062,13 @@ pub(super) fn paint_hotspot_label(
         let font_id = crate::font::slide_font(painter.ctx(), true, false, font_size);
         let text_color = apply_dim(Color32::WHITE, dimmed, opacity);
         let max_text_w = (screen_rect.width() - 12.0 * scale).max(8.0);
-        let galley = painter.layout(text.to_owned(), font_id, text_color, max_text_w);
+        let galley = crate::text_layout::layout_with_text_language(
+            painter,
+            text.to_owned(),
+            font_id,
+            text_color,
+            max_text_w,
+        );
         let pad = vec2(5.0 * scale, 2.0 * scale);
         let pill_pos = screen_rect.min + vec2(4.0 * scale, 4.0 * scale);
         let pill_rect = Rect::from_min_size(pill_pos, galley.size() + pad * 2.0);
