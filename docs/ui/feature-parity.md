@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
-| Text | 23 | 2 | 0 | 0 |
+| Text | 24 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
 | Media | 20 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **245** | **7** | **4** | **12** |
+| **Total** | **246** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -98,6 +98,7 @@ Counted from the tables below; recount when a row changes.
 | Change case | `text.change_case` (sentence, lower, upper, title, toggle); Home › Font › Change Case ▾ | ✅ | — |
 | Highlight colour | `TextRun.highlight`, `text.style_range {highlight}`; Home › Font › Highlight ▾; Text panel; PPTX `a:highlight` | ✅ | — |
 | Text direction (rotate, stacked) | Home › Paragraph › Text Direction ▾: Horizontal, Rotate 90°, Rotate 270° (`text.set_paragraph {direction}`) | 🟡 stacked text | Later |
+| Paragraph reading direction | Home › Paragraph › Reading Direction ▾ and the Text inspector's Paragraph section: Auto, Left to right, Right to left (`text.set_paragraphs {direction}`); bullets, indents and alignment mirror in right-to-left paragraphs | ✅ | M104 |
 | Font and Paragraph settings | Text settings panel (`panels.rs`, from Font ↘, Paragraph ↘, and Format › Text ↘): every text control, space before and after, shadow, highlight, All/Small caps, 6 underline styles + colour, per-paragraph tab stops (L/C/R/Decimal + default interval) and Tab key, and 1–3 columns with gap | ✅ | M39, M91 |
 | Slide number field | Insert › Slide Number ▾ (number, or number of total): `%Course.SlideNumber%` at the text caret or in a new text box (`insert_text.rs`) | ✅ | — |
 | Symbol picker | Insert › Symbol window with search and groups (60 symbols across Common, Arrows, Shapes and check marks, Maths); inserts at the text caret or in a new text box; in bullet mode (from Bullets and Numbering) it adds tabs for the Wingdings, Wingdings 2, Wingdings 3, Webdings and Symbol character sets and every Unicode symbol the bundled symbol font draws, with a character code field | 🟡 symbols limited to the bundled fonts' glyphs | Later |

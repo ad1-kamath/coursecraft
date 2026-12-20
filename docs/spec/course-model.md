@@ -806,7 +806,8 @@ Run formatting commands. `text.style_range` takes `highlight` (a colour, or `nul
 `paragraphs: [Paragraph]` styles the `\n`-separated paragraphs of `text`. Entry `i` styles paragraph `i`; missing entries use the defaults and extra entries are ignored. The list is omitted when empty, so old files load and save unchanged.
 
 ```json
-{ "list": "bullet" | "number" | "none", "level": 0..4, "line_spacing": 0.8..=3,
+{ "direction": "auto" | "ltr" | "rtl",
+  "list": "bullet" | "number" | "none", "level": 0..4, "line_spacing": 0.8..=3,
   "line_height": { "exactly": 1..=400 } | { "at_least": 1..=400 },
   "space_before": 0..=200, "space_after": 0..=200,
   "bullet": "★", "bullet_icon": { "name", "style"?, "path", "even_odd"? },
@@ -830,7 +831,8 @@ Run formatting commands. `text.style_range` takes `highlight` (a colour, or `nul
 | `bullet_size` | Marker size in slide pixels, `1..=400`. Kept for older files and PowerPoint `buSzPts`; a paragraph with only this shows it in the window as a percentage of its first run's size. |
 | `number_scheme` | For `list: number`: `arabic_period` (`1.`), `arabic_paren_r` (`1)`), `arabic_paren_both` (`(1)`), `arabic_plain` (`1`), `alpha_lc_period` (`a.`), `alpha_lc_paren_r` (`a)`), `alpha_lc_paren_both` (`(a)`), `alpha_uc_period` (`A.`), `alpha_uc_paren_r` (`A)`), `alpha_uc_paren_both` (`(A)`), `roman_lc_period` (`i.`), `roman_lc_paren_r` (`i)`), `roman_lc_paren_both` (`(i)`), `roman_uc_period` (`I.`), `roman_uc_paren_r` (`I)`), `roman_uc_paren_both` (`(I)`). `None` uses the level default (`1.`, `a.`, `i.`). Roman schemes write digits above 3999. |
 | `start_at` | First number, `1..`; validation warns above 99999. |
-| `margin_left` | Where the text starts, in slide pixels from the box's left inset, `0..=2000`. Replaces the per-level step (24 px per level, plus one step for a list paragraph). Scaled with the slide size. |
+| `direction` | Reading direction: `auto` (the default, omitted) takes the direction of the paragraph's first strong character, a paragraph with none (empty, digits or punctuation only) inherits the previous paragraph's direction; `ltr` is always left to right and `rtl` always right to left. In an `rtl` paragraph `margin_left` and `indent` are measured from the right inset, the marker sits on the right of the text, and box alignment `left` means the start (right edge) while `right` means the end; `center` and `justify` behave as for `ltr`, except a justified `rtl` paragraph's last line is flush right. This is the reading direction, not the text's orientation on the slide (`direction` on the text style). `text.set_paragraphs` sets it with `direction`. |
+| `margin_left` | Where the text starts, in slide pixels from the box's left inset, `0..=2000`. Replaces the per-level step (24 px per level, plus one step for a list paragraph). Scaled with the slide size. In an `rtl` paragraph it is measured from the right inset. |
 | `indent` | Where the first line starts relative to `margin_left`, `-2000..=2000`; negative hangs the marker to the left of the text. With a marker its left edge sits at `margin_left + indent`; without `indent` the marker keeps its place 6 px left of the text. On a paragraph with no marker a positive `indent` moves the first line right (a negative one is ignored). Scaled with the slide size. |
 | `tab_stops` | Up to 64 explicit tab stops (`{ pos, kind? }`), sorted by `pos` (`0..=10000` slide px from the left inset). `kind` is `left` (default, omitted), `center`, `right`, or `decimal`. Omitted when empty. |
 | `default_tab_stop` | Custom default tab stop interval in slide px (`1..=2000`); `None` uses `48` px. Omitted when unset. |

@@ -83,6 +83,8 @@ mod m100_s17d_lottie_tests;
 #[cfg(test)]
 mod m104_s1_tests;
 #[cfg(test)]
+mod m104_s2_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;

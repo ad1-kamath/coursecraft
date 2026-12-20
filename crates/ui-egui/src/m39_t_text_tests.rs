@@ -4,7 +4,9 @@
 use crate::ribbon::spec::{self, Action, TextOp};
 use crate::test_harness::TestHarness;
 use crate::text_format::{self, Change};
-use coursecraft_course::{CaseChange, Course, ListKind, NumberScheme, ObjectKind, TextDirection};
+use coursecraft_course::{
+    CaseChange, Course, ListKind, NumberScheme, ObjectKind, ParagraphDirection, TextDirection,
+};
 
 const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.json");
 
@@ -421,4 +423,62 @@ fn the_text_panel_has_shadow_and_highlight_rows_and_no_disabled_highlight() {
         h.find_text_containing("text highlight colour").is_none(),
         "the Not available yet row is gone"
     );
+}
+
+#[test]
+fn m104_s2_reading_direction_control_is_wired_and_applies() {
+    use crate::ribbon::spec::TextOp;
+    let home = spec::tab("home").expect("home tab");
+    let find = |id: &str| {
+        home.groups
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .find(|i| i.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    assert_eq!(
+        find("paragraph.reading_direction").action,
+        Action::Text(TextOp::ReadingDirection)
+    );
+    assert!(TextOp::ReadingDirection.has_menu());
+
+    let mut h = harness();
+    assert_eq!(
+        state(&h).reading_direction,
+        Some(ParagraphDirection::Auto),
+        "the hello title starts automatic"
+    );
+    let before = h.editor.session.revision;
+    assert!(text_format::apply(
+        &mut h.editor,
+        &Change::ParagraphDirection(ParagraphDirection::Rtl)
+    ));
+    assert!(h.editor.session.revision > before);
+    assert_eq!(
+        state(&h).reading_direction,
+        Some(ParagraphDirection::Rtl),
+        "the change shows in the text state"
+    );
+    undo(&mut h);
+    assert_eq!(
+        state(&h).reading_direction,
+        Some(ParagraphDirection::Auto),
+        "one undo step restores automatic"
+    );
+}
+
+#[test]
+fn m104_s2_reading_direction_applies_to_the_caret_paragraph_while_editing() {
+    let mut h = harness();
+    // The hello title is one paragraph; edit it with the caret inside and
+    // set the direction: it must land on that paragraph in one undo step.
+    let buffer = title(&h).text;
+    edit_title(&mut h, &buffer, None, 2);
+    assert!(text_format::apply(
+        &mut h.editor,
+        &Change::ParagraphDirection(ParagraphDirection::Rtl)
+    ));
+    assert_eq!(state(&h).reading_direction, Some(ParagraphDirection::Rtl));
+    undo(&mut h);
+    assert_eq!(state(&h).reading_direction, Some(ParagraphDirection::Auto));
 }

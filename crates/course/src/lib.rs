@@ -141,9 +141,9 @@ pub use model::{
     MarkerLabelSide, MatchPair, MediaCompression, MeterStyle, MotionPath, MotionPathRestart,
     NamedTextStyle, NavMode, NextRequirement, NumberScheme, NumericAnswer, NumericCondition,
     OPTIONAL_THEME_COLOR_SLOTS, Object, ObjectKind, Orientation, Outline, PARAGRAPH_MARGIN_MAX,
-    PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path,
-    PathPoint, PathStyle, PathSubpath, PictureAdjust, PictureFillMode, PictureFrame,
-    PlaceholderKind, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishScope,
+    PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph,
+    ParagraphDirection, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust, PictureFillMode,
+    PictureFrame, PlaceholderKind, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishScope,
     PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
     RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection,
     Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
@@ -1591,6 +1591,8 @@ mod m100_52_tests;
 mod m100_s14b_tests;
 #[cfg(test)]
 mod m101_t1a_tests;
+#[cfg(test)]
+mod m104_s2_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

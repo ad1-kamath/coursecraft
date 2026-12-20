@@ -8,8 +8,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use coursecraft_course::{Align, Autofit, Link, ListKind, NumberScheme, Paragraph, VAlign};
-use egui::epaint::text::{LayoutJob, TextFormat, TextWrapping};
+use coursecraft_course::{
+    Align, Autofit, Link, ListKind, NumberScheme, Paragraph, ParagraphDirection, VAlign,
+};
+use egui::epaint::text::{LayoutJob, TextDirection as JobDirection, TextFormat, TextWrapping};
 use egui::{Color32, Context, Pos2, Rect, Stroke, pos2};
 
 use crate::compose::ResolvedTextRun;
@@ -115,6 +117,48 @@ fn baseline_tag(baseline: coursecraft_course::Baseline) -> u8 {
         coursecraft_course::Baseline::Normal => 0,
         coursecraft_course::Baseline::Superscript => 1,
         coursecraft_course::Baseline::Subscript => 2,
+    }
+}
+
+fn paragraph_direction_tag(direction: ParagraphDirection) -> u8 {
+    match direction {
+        ParagraphDirection::Auto => 0,
+        ParagraphDirection::Ltr => 1,
+        ParagraphDirection::Rtl => 2,
+    }
+}
+
+/// Map a paragraph's reading direction to the egui job direction. `Auto`
+/// stays `Auto`, so egui takes the direction of the first strong character.
+fn job_direction(direction: ParagraphDirection) -> JobDirection {
+    match direction {
+        ParagraphDirection::Auto => JobDirection::Auto,
+        ParagraphDirection::Ltr => JobDirection::LeftToRight,
+        ParagraphDirection::Rtl => JobDirection::RightToLeft,
+    }
+}
+
+/// Whether `text` has a character that can set a paragraph's direction:
+/// a letter (digits, punctuation and marks alone cannot).
+fn has_strong_character(text: &str) -> bool {
+    text.chars().any(|c| c.is_alphabetic())
+}
+
+/// The effective reading direction of one paragraph: an explicit choice
+/// wins; `Auto` follows the first strong character (via `craft-text`'s bidi
+/// rules), and a paragraph with none (empty, digits or punctuation only)
+/// inherits the previous paragraph's direction.
+fn effective_paragraph_rtl(style: &Paragraph, text: &str, previous_rtl: bool) -> bool {
+    match style.direction {
+        ParagraphDirection::Ltr => false,
+        ParagraphDirection::Rtl => true,
+        ParagraphDirection::Auto => {
+            if has_strong_character(text) {
+                craft_text::bidi::is_rtl_paragraph(text)
+            } else {
+                previous_rtl
+            }
+        }
     }
 }
 
@@ -326,6 +370,7 @@ fn line_height_key(p: &Paragraph) -> Option<(u8, u32)> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct ParagraphKey {
+    direction: u8,
     list: u8,
     level: u8,
     line_spacing_bits: u32,
@@ -348,6 +393,7 @@ struct ParagraphKey {
 impl ParagraphKey {
     fn from_paragraph(p: &Paragraph) -> Self {
         Self {
+            direction: paragraph_direction_tag(p.direction),
             list: list_kind_tag(p.list),
             level: p.level,
             line_spacing_bits: f32_bits(p.line_spacing),
@@ -373,7 +419,8 @@ impl ParagraphKey {
     }
 
     fn matches(&self, p: &Paragraph) -> bool {
-        self.list == list_kind_tag(p.list)
+        self.direction == paragraph_direction_tag(p.direction)
+            && self.list == list_kind_tag(p.list)
             && self.level == p.level
             && self.line_spacing_bits == f32_bits(p.line_spacing)
             && self.line_height == line_height_key(p)
@@ -516,6 +563,7 @@ impl BorrowedTextKey<'_> {
         }
         h.write_u64(self.paragraphs.len() as u64);
         for p in self.paragraphs {
+            h.write_u8(paragraph_direction_tag(p.direction));
             h.write_u8(list_kind_tag(p.list));
             h.write_u8(p.level);
             h.write_u32(f32_bits(p.line_spacing));
@@ -1404,6 +1452,9 @@ struct MarkerContext {
     shrink: f32,
     text_indent: f32,
     top: f32,
+    /// Whether the paragraph reads right to left: indents and the marker
+    /// mirror to the right edge.
+    rtl: bool,
 }
 
 /// Lay out the marker of one list paragraph: a text galley, a hand-drawn vector bullet or an
@@ -1422,6 +1473,7 @@ fn build_marker(
         shrink,
         text_indent,
         top,
+        rtl,
     } = *at;
     if marker_run.color.a() == 0 {
         return None;
@@ -1448,16 +1500,34 @@ fn build_marker(
         None
     };
     let marker_width = icon_side.unwrap_or(width);
-    let right = match style.indent.filter(|i| i.is_finite()) {
-        // An explicit indent puts the marker's left edge there, relative to the text margin.
-        Some(i) => {
-            let i = i.clamp(
-                -coursecraft_course::PARAGRAPH_MARGIN_MAX,
-                coursecraft_course::PARAGRAPH_MARGIN_MAX,
-            );
-            rect.left() + text_indent + i * scale * shrink + marker_width
+    // `right` is the marker's right edge (its galley is right-aligned). For a
+    // right-to-left paragraph everything mirrors: the text margin is measured
+    // from the right edge and the marker sits on the right of the text.
+    let right = if rtl {
+        match style.indent.filter(|i| i.is_finite()) {
+            // An explicit indent puts the marker's right edge there, relative
+            // to the text margin measured from the right.
+            Some(i) => {
+                let i = i.clamp(
+                    -coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                    coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                );
+                rect.right() - text_indent - i * scale * shrink
+            }
+            None => rect.right() - text_indent + (6.0 * scale * shrink).max(1.0) + marker_width,
         }
-        None => rect.left() + text_indent - (6.0 * scale * shrink).max(1.0),
+    } else {
+        match style.indent.filter(|i| i.is_finite()) {
+            // An explicit indent puts the marker's left edge there, relative to the text margin.
+            Some(i) => {
+                let i = i.clamp(
+                    -coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                    coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                );
+                rect.left() + text_indent + i * scale * shrink + marker_width
+            }
+            None => rect.left() + text_indent - (6.0 * scale * shrink).max(1.0),
+        }
     };
     // Sit the marker on the first line's baseline. Line spacing makes the
     // paragraph's rows taller than the marker's, so equal tops would
@@ -2225,6 +2295,7 @@ fn layout_at(
     let mut max_width = 0.0f32;
     let mut levels = [LevelState::default(); 5];
     let mut previous_list: Option<ListKind> = None;
+    let mut previous_rtl = false;
 
     for (index, paragraph_runs) in split.iter().enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
@@ -2243,9 +2314,34 @@ fn layout_at(
         let (text_indent, first_line) = paragraph_indents(&style, level, scale * shrink);
         let content_width = (col_w - text_indent).max(1.0);
         let marker = marker_for(&mut levels, &mut previous_list, &style, level);
+        let paragraph_text: String = paragraph_runs.iter().map(|r| r.text.as_str()).collect();
+        let rtl = effective_paragraph_rtl(&style, &paragraph_text, previous_rtl);
+        previous_rtl = rtl;
 
+        // A right-to-left paragraph mirrors alignment: `Left` is its start
+        // (the right edge) and `Right` its end. Mirroring `halign` here,
+        // with `halign_min_is_start` off, keeps egui from mirroring twice;
+        // justified RTL instead lets egui stretch the rows, which also
+        // leaves its last row flush right (at the start).
+        let (job_halign, halign_min_is_start, job_justify) = if rtl {
+            match align {
+                Align::Left => (egui::Align::RIGHT, false, false),
+                Align::Right => (egui::Align::LEFT, false, false),
+                Align::Center => (egui::Align::Center, true, false),
+                // Wrapping justified rows stretch in egui; without wrapping
+                // there is nothing to stretch, so justify is just `Left`
+                // (the start edge) as it is for left-to-right text.
+                Align::Justify if wrap => (egui::Align::LEFT, true, true),
+                Align::Justify => (egui::Align::RIGHT, false, false),
+            }
+        } else {
+            (halign(align), true, false)
+        };
         let mut job = LayoutJob {
-            halign: halign(align),
+            halign: job_halign,
+            halign_min_is_start,
+            justify: job_justify,
+            direction: job_direction(style.direction),
             wrap: TextWrapping {
                 max_width: if wrap { content_width } else { f32::INFINITY },
                 ..Default::default()
@@ -2257,6 +2353,9 @@ fn layout_at(
         let mut shadow_job: Option<LayoutJob> =
             paragraph_runs.iter().any(|r| r.shadow).then(|| LayoutJob {
                 halign: job.halign,
+                halign_min_is_start: job.halign_min_is_start,
+                justify: job.justify,
+                direction: job.direction,
                 wrap: job.wrap.clone(),
                 break_on_newline: false,
                 language: job.language.clone(),
@@ -2279,20 +2378,35 @@ fn layout_at(
             shadow_job.as_mut(),
             &mut link_groups,
         );
-        let align_x_in_col = |col_x: f32| match align {
-            Align::Left | Align::Justify => rect.left() + col_x + text_indent,
-            Align::Center => rect.left() + col_x + text_indent + content_width * 0.5,
-            Align::Right => rect.left() + col_x + col_w,
+        let align_x_in_col = |col_x: f32| match (align, rtl) {
+            // Right-to-left: `Left` anchors the galley's right edge at the
+            // right inset minus the indent; `Right` (the end) and justified
+            // rows anchor at the left edge, so the text block is
+            // `[left, right - indent]` instead of `[left + indent, right]`.
+            (Align::Left, true) => rect.left() + col_x + col_w - text_indent,
+            (Align::Justify, true) if !wrap => rect.left() + col_x + col_w - text_indent,
+            (Align::Right | Align::Justify, true) => rect.left() + col_x,
+            (_, _) => match align {
+                Align::Left | Align::Justify => rect.left() + col_x + text_indent,
+                Align::Center => rect.left() + col_x + text_indent + content_width * 0.5,
+                Align::Right => rect.left() + col_x + col_w,
+            },
         };
         let x = align_x_in_col(0.0);
         let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-        apply_tab_stops(
-            &mut galley,
-            &style.tab_stops,
-            style.default_tab_stop,
-            scale * shrink,
-        );
-        if align == Align::Justify && wrap {
+        // Tab stops are positioned from the left in glyph order; they do not
+        // apply to a right-to-left paragraph (its tabs keep their advance).
+        if !rtl {
+            apply_tab_stops(
+                &mut galley,
+                &style.tab_stops,
+                style.default_tab_stop,
+                scale * shrink,
+            );
+        }
+        // Justified right-to-left rows are stretched by egui (`job.justify`
+        // above); the snapping stretcher here reads glyphs left to right.
+        if align == Align::Justify && wrap && !rtl {
             justify_galley_snapped(
                 &mut galley,
                 content_width,
@@ -2302,13 +2416,15 @@ fn layout_at(
         }
         let shadow = shadow_job.map(|job| {
             let mut shadow_galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-            apply_tab_stops(
-                &mut shadow_galley,
-                &style.tab_stops,
-                style.default_tab_stop,
-                scale * shrink,
-            );
-            if align == Align::Justify && wrap {
+            if !rtl {
+                apply_tab_stops(
+                    &mut shadow_galley,
+                    &style.tab_stops,
+                    style.default_tab_stop,
+                    scale * shrink,
+                );
+            }
+            if align == Align::Justify && wrap && !rtl {
                 justify_galley_snapped(
                     &mut shadow_galley,
                     content_width,
@@ -2336,6 +2452,7 @@ fn layout_at(
                         shrink,
                         text_indent,
                         top,
+                        rtl,
                     },
                     &style,
                     paragraph_runs.first()?,
@@ -2367,6 +2484,7 @@ fn layout_at(
                 col_w,
                 gap_px,
                 text_indent,
+                rtl,
                 space_before,
                 space_after,
                 shift_y,
@@ -2571,6 +2689,7 @@ struct ColumnFlowState<'a> {
     col_w: f32,
     gap_px: f32,
     text_indent: f32,
+    rtl: bool,
     space_before: f32,
     space_after: f32,
     shift_y: f32,
@@ -2720,6 +2839,7 @@ impl ColumnFlowState<'_> {
                         shrink: self.shrink,
                         text_indent: self.text_indent,
                         top,
+                        rtl: self.rtl,
                     },
                     self.style,
                     self.first_run?,
@@ -2956,8 +3076,11 @@ pub fn underline_primitives(paragraph: &LaidParagraph, origin: Pos2) -> Vec<Unde
             let descent = (glyph.font_height - glyph.font_ascent).max(0.0);
             let y = origin.y + row.pos.y + glyph.pos.y + (descent * 0.45).max(1.0);
             match (spec, &mut active) {
-                (Some(spec), Some((_, end, _, current))) if *current == spec => {
-                    *end = right;
+                // Track both edges: in a right-to-left run the glyphs do not
+                // march left to right, so the run's span is min..max.
+                (Some(spec), Some((start, end, _, current))) if *current == spec => {
+                    *start = start.min(left);
+                    *end = end.max(right);
                 }
                 (Some(spec), _) => {
                     if let Some((start, end, y0, s0)) = active.take() {
@@ -3540,8 +3663,29 @@ pub fn inline_edit_layout_job_with_wrap(
     } else {
         1.0
     };
+    // One job holds every paragraph of the edit, so an explicit direction
+    // can only be set when all paragraphs agree; otherwise `Auto` lets each
+    // paragraph take its first strong character's direction (and, with the
+    // default `halign_min_is_start`, `Left` stays the start edge).
+    let inline_direction = {
+        let mut agreed: Option<ParagraphDirection> = None;
+        let mut mixed = false;
+        for style in paragraphs {
+            match agreed {
+                None => agreed = Some(style.direction),
+                Some(dir) if dir != style.direction => mixed = true,
+                Some(_) => {}
+            }
+        }
+        if mixed {
+            JobDirection::Auto
+        } else {
+            job_direction(agreed.unwrap_or_default())
+        }
+    };
     let mut job = LayoutJob {
         halign: halign(align),
+        direction: inline_direction,
         wrap: TextWrapping {
             max_width: if multiline && wrap && wrap_width.is_finite() {
                 wrap_width.max(1.0)
@@ -3700,13 +3844,27 @@ pub fn inline_edit_markers(
             starts.push(index.saturating_add(1));
         }
     }
-    let rect = Rect::from_min_size(galley_pos, egui::vec2(1.0, 1.0));
+    // The width the editor laid the text out at (its wrap width, else the
+    // widest row): a right-to-left marker is placed from the right edge of
+    // that width. Left-to-right markers only read the left edge.
+    let wrap_width = galley.job.wrap.max_width;
+    let content_width = if wrap_width.is_finite() && wrap_width > 0.0 {
+        wrap_width
+    } else {
+        galley.size().x
+    }
+    .max(1.0);
+    let rect = Rect::from_min_size(galley_pos, egui::vec2(content_width, 1.0));
     let mut levels = [LevelState::default(); 5];
     let mut previous_list: Option<ListKind> = None;
+    let mut previous_rtl = false;
     let mut markers = Vec::new();
     for (index, paragraph_runs) in split.iter().enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
         let level = style.level.min(4);
+        let paragraph_text: String = paragraph_runs.iter().map(|r| r.text.as_str()).collect();
+        let rtl = effective_paragraph_rtl(&style, &paragraph_text, previous_rtl);
+        previous_rtl = rtl;
         let Some(text) = marker_for(&mut levels, &mut previous_list, &style, level) else {
             continue;
         };
@@ -3730,6 +3888,7 @@ pub fn inline_edit_markers(
                 shrink,
                 text_indent,
                 top: 0.0,
+                rtl,
             },
             &style,
             first,

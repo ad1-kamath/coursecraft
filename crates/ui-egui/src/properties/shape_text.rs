@@ -3861,6 +3861,28 @@ pub(super) fn show_paragraph_controls(
             }
         }
     });
+    inspector_row(ui, "Reading direction", |ui| {
+        let mut chosen = None;
+        crate::widgets::styled_combo(ui, ("reading_direction", id_prefix, obj_id), 150.0)
+            .selected_text(tl!(current_paragraph.direction.label()))
+            .show_ui(ui, |ui| {
+                for dir in coursecraft_course::ParagraphDirection::ALL {
+                    if ui
+                        .selectable_label(current_paragraph.direction == dir, tl!(dir.label()))
+                        .clicked()
+                    {
+                        chosen = Some(dir);
+                        ui.close();
+                    }
+                }
+            });
+        if let Some(dir) = chosen {
+            let mut params = paragraph_base();
+            params["direction"] = serde_json::json!(dir.id());
+            action_to_run = Some(("text.set_paragraphs", params));
+        }
+    });
+
     inspector_row(ui, "Bullet style", |ui| {
         if ui
             .button(crate::tl!("Bullet…"))
