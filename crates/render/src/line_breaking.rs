@@ -82,7 +82,7 @@ impl LineBreaker for CourseLineBreaker {
 /// Greek, Cyrillic and Armenian letters, digits, punctuation, symbols and
 /// emoji — separates words with spaces exactly as the simple breaker
 /// expects, and keeps its breaks unchanged.
-fn needs_craft_line_breaks(text: &str) -> bool {
+pub(crate) fn needs_craft_line_breaks(text: &str) -> bool {
     text.chars().any(|c| {
         matches!(
             c as u32,

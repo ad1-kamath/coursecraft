@@ -163,6 +163,308 @@ fn effective_paragraph_rtl(style: &Paragraph, text: &str, previous_rtl: bool) ->
     }
 }
 
+/// Whether `c` belongs to a dictionary script whose words are not separated
+/// by spaces (Thai, Lao, Khmer, Burmese). For these, egui's UAX #29 word
+/// segmentation sees a whole sentence as one word, so word motion and
+/// double-click selection use `craft-text` line breaks instead.
+fn is_dictionary_word_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0E00..=0x0E7F | 0x0E80..=0x0EFF | 0x1780..=0x17FF | 0x1000..=0x109F
+    )
+}
+
+/// Whether `text` contains dictionary-script characters (Thai, Lao, Khmer or
+/// Burmese), where word boundaries come from dictionary line breaking rather
+/// than spaces.
+#[must_use]
+pub fn text_needs_dictionary_word_breaks(text: &str) -> bool {
+    text.chars().any(is_dictionary_word_char)
+}
+
+fn is_word_char_for_boundaries(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || is_dictionary_word_char(c)
+}
+
+/// Every grapheme-cluster boundary of `text` as byte offsets, ascending,
+/// including `0` and `text.len()`. Never inside a UTF-8 character.
+#[must_use]
+pub fn grapheme_boundaries(text: &str) -> Vec<usize> {
+    let mut set: std::collections::HashSet<usize> =
+        craft_text::segment::emergency_breaks(text, 0..text.len())
+            .into_iter()
+            .filter(|&offset| offset <= text.len() && text.is_char_boundary(offset))
+            .collect();
+    set.insert(0);
+    set.insert(text.len());
+    let mut out: Vec<usize> = set.into_iter().collect();
+    out.sort_unstable();
+    out
+}
+
+/// The longest prefix of `text` within `max_bytes` that ends on a grapheme
+/// cluster boundary (and so on a UTF-8 char boundary). Used when a byte limit
+/// must cut text: an emoji sequence or an Indic conjunct is never split.
+#[must_use]
+pub fn prefix_within_byte_limit(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = 0usize;
+    for boundary in grapheme_boundaries(text) {
+        if boundary > max_bytes {
+            break;
+        }
+        end = boundary;
+    }
+    text.get(..end).unwrap_or_default()
+}
+
+struct WordBoundaryData {
+    boundaries: Vec<usize>,
+    word_starts: std::collections::HashSet<usize>,
+    word_ends: std::collections::HashSet<usize>,
+    craft_breaks: std::collections::HashSet<usize>,
+    graphemes: std::collections::HashSet<usize>,
+}
+
+fn word_boundary_data(text: &str, language: Option<&str>) -> WordBoundaryData {
+    let grapheme_list = grapheme_boundaries(text);
+    let graphemes: std::collections::HashSet<usize> = grapheme_list.iter().copied().collect();
+    let mut boundary_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    boundary_set.insert(0);
+    boundary_set.insert(text.len());
+    // Word-char run transitions (letters/digits/`_`, plus dictionary-script
+    // chars whose combining marks may not classify as alphanumeric).
+    let mut previous_word = false;
+    for (offset, c) in text.char_indices() {
+        let word = is_word_char_for_boundaries(c);
+        if word != previous_word {
+            boundary_set.insert(offset);
+        }
+        previous_word = word;
+    }
+    // Dictionary scripts: line breaks are word breaks.
+    let mut craft_breaks: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    if text_needs_dictionary_word_breaks(text) {
+        let options = craft_text::segment::Options::for_language(language);
+        for brk in craft_text::segment::line_breaks(text, &options) {
+            if brk.offset > 0 && brk.offset < text.len() && graphemes.contains(&brk.offset) {
+                craft_breaks.insert(brk.offset);
+                boundary_set.insert(brk.offset);
+            }
+        }
+    }
+    let mut boundaries: Vec<usize> = boundary_set
+        .into_iter()
+        .filter(|offset| graphemes.contains(offset))
+        .collect();
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    let mut word_starts: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut word_ends: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    for &boundary in &boundaries {
+        if let Some(c) = text.get(boundary..).and_then(|s| s.chars().next())
+            && is_word_char_for_boundaries(c)
+        {
+            word_starts.insert(boundary);
+        }
+        if boundary > 0
+            && let Some(c) = text.get(..boundary).and_then(|s| s.chars().last())
+            && is_word_char_for_boundaries(c)
+        {
+            word_ends.insert(boundary);
+        }
+    }
+    for &boundary in &craft_breaks {
+        word_starts.insert(boundary);
+        word_ends.insert(boundary);
+    }
+    WordBoundaryData {
+        boundaries,
+        word_starts,
+        word_ends,
+        craft_breaks,
+        graphemes,
+    }
+}
+
+/// Word boundaries of `text` as byte offsets, ascending, including `0` and
+/// `text.len()`. Boundaries fall where word characters start or end; for
+/// Thai, Lao, Khmer and Burmese text (which has no spaces between words) the
+/// dictionary word breaks from `craft-text` line breaking are included.
+/// Every offset is a grapheme-cluster boundary.
+#[must_use]
+pub fn word_boundaries(text: &str, language: Option<&str>) -> Vec<usize> {
+    word_boundary_data(text, language).boundaries
+}
+
+fn grapheme_floor(
+    graphemes: &std::collections::HashSet<usize>,
+    offset: usize,
+    len: usize,
+) -> usize {
+    let offset = offset.min(len);
+    let mut best = 0usize;
+    for &boundary in graphemes {
+        if boundary <= offset && boundary > best {
+            best = boundary;
+        }
+    }
+    best
+}
+
+/// The next word boundary strictly after byte `offset`: the end of the word
+/// at or after `offset` (spaces and punctuation are skipped over). Returns
+/// `text.len()` at the end of the text. The result is a grapheme boundary.
+#[must_use]
+pub fn next_word_boundary(text: &str, language: Option<&str>, offset: usize) -> usize {
+    let data = word_boundary_data(text, language);
+    let from = grapheme_floor(&data.graphemes, offset, text.len());
+    data.boundaries
+        .iter()
+        .copied()
+        .find(|&b| b > from && (data.word_ends.contains(&b) || data.craft_breaks.contains(&b)))
+        .unwrap_or(text.len())
+}
+
+/// The previous word boundary strictly before byte `offset`: the start of the
+/// word at or before `offset` (spaces and punctuation are skipped over).
+/// Returns `0` at the start of the text. The result is a grapheme boundary.
+#[must_use]
+pub fn previous_word_boundary(text: &str, language: Option<&str>, offset: usize) -> usize {
+    let data = word_boundary_data(text, language);
+    let from = grapheme_floor(&data.graphemes, offset, text.len());
+    data.boundaries
+        .iter()
+        .rev()
+        .copied()
+        .find(|&b| b < from && (data.word_starts.contains(&b) || data.craft_breaks.contains(&b)))
+        .unwrap_or(0)
+}
+
+/// The `(start, end)` byte range of the word at byte `offset`, for
+/// double-click selection. At a word's end the word is the one before the
+/// offset; on whitespace or punctuation the run under the offset is returned.
+#[must_use]
+pub fn word_range_at(text: &str, language: Option<&str>, offset: usize) -> (usize, usize) {
+    if text.is_empty() {
+        return (0, 0);
+    }
+    let data = word_boundary_data(text, language);
+    let at = grapheme_floor(&data.graphemes, offset, text.len());
+    let char_at = text.get(at..).and_then(|s| s.chars().next());
+    let char_before = text.get(..at).and_then(|s| s.chars().last());
+    let at_word = char_at.is_some_and(is_word_char_for_boundaries);
+    let after_word = char_before.is_some_and(is_word_char_for_boundaries);
+    if at_word || (after_word && char_at.is_none_or(|c| !is_word_char_for_boundaries(c))) {
+        let start = if at_word {
+            data.boundaries
+                .iter()
+                .rev()
+                .copied()
+                .find(|&b| {
+                    b <= at && (data.word_starts.contains(&b) || data.craft_breaks.contains(&b))
+                })
+                .unwrap_or(0)
+        } else {
+            previous_word_boundary(text, language, at)
+        };
+        let end = if at_word {
+            data.boundaries
+                .iter()
+                .copied()
+                .find(|&b| {
+                    b > at && (data.word_ends.contains(&b) || data.craft_breaks.contains(&b))
+                })
+                .unwrap_or(text.len())
+        } else {
+            at
+        };
+        return (start.min(end), end);
+    }
+    let start = data
+        .boundaries
+        .iter()
+        .rev()
+        .copied()
+        .find(|&b| b <= at)
+        .unwrap_or(0);
+    let end = data
+        .boundaries
+        .iter()
+        .copied()
+        .find(|&b| b > at)
+        .unwrap_or(text.len());
+    (start, end.max(start))
+}
+
+/// Screen-space rects covering exactly the glyphs of the character range
+/// `[sel_start, sel_end)` (char indices) of `galley` placed at `galley_pos`.
+/// In mixed-direction text the selected glyphs can sit in several runs on a
+/// row; each run gets its own rect, so the highlight never covers glyphs
+/// between the runs.
+#[must_use]
+pub fn selection_rects(
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    sel_start: usize,
+    sel_end: usize,
+) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    if sel_start >= sel_end {
+        return rects;
+    }
+    let mut row_start = 0usize;
+    for placed in &galley.rows {
+        let char_count = placed.row.char_count_excluding_newline().0;
+        let row_end = row_start.saturating_add(char_count);
+        let s = sel_start.max(row_start);
+        let e = sel_end.min(row_end);
+        if s < e {
+            let local = char_index_range(s - row_start, e - row_start);
+            for range in placed.row.x_ranges(local) {
+                let lo = range.min.min(range.max);
+                let hi = range.min.max(range.max);
+                if hi > lo && lo.is_finite() && hi.is_finite() {
+                    rects.push(Rect::from_min_max(
+                        pos2(
+                            galley_pos.x + placed.pos.x + lo,
+                            galley_pos.y + placed.pos.y,
+                        ),
+                        pos2(
+                            galley_pos.x + placed.pos.x + hi,
+                            galley_pos.y + placed.pos.y + placed.row.size.y,
+                        ),
+                    ));
+                }
+            }
+        }
+        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
+        if row_start >= sel_end {
+            break;
+        }
+    }
+    rects
+}
+
+fn char_index_range(start: usize, end: usize) -> std::ops::Range<egui::text::CharIndex> {
+    egui::text::CharIndex(start)..egui::text::CharIndex(end)
+}
+
+/// The screen-space rect of the caret for `cursor` in `galley` placed at
+/// `galley_pos` (where a `TextEdit` reports its galley). This is the rect to
+/// give the OS input method so its candidate window sits by the caret.
+#[must_use]
+pub fn caret_screen_rect(
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    cursor: egui::text::CCursor,
+) -> Rect {
+    let offset = galley_pos.to_vec2() - egui::vec2(galley.rect.left(), 0.0);
+    galley.pos_from_cursor(cursor).translate(offset)
+}
+
 fn list_kind_tag(list: ListKind) -> u8 {
     match list {
         ListKind::None => 0,

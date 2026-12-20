@@ -10,6 +10,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Course text now wraps at the right places in every script: Thai breaks between words even where there are no spaces, Japanese and Chinese punctuation stays off the start of a line, Korean breaks at spaces, and a word too wide for its box breaks between whole characters. English and other left-to-right text wraps exactly as before.
 - In the desktop editor, text in a script the course font cannot draw (such as Arabic, Hindi, Chinese, Japanese, Korean or Thai) now automatically uses an installed font that has those characters, with the new glyphs sitting on the same baseline as the rest of the text, instead of showing empty boxes.
 - Publishing now carries those fallback fonts into the package too, subset to just the characters the course uses (embedded whole, with a warning in the publish report, when subsetting would break joined text such as Arabic or Hindi), so a published course in Arabic, Japanese or another script draws its text in the web player without relying on fonts installed on the learner's computer.
+- Editing text on the canvas now works in every script: in right-to-left and mixed-direction text the caret and selection follow what is on screen, word jumps and double-click select whole words in Thai, Lao, Khmer and Burmese, Japanese, Chinese and Korean input shows its candidate window by the caret, and pasting or typing past the text limit never splits a character, an emoji or a joined-up cluster (the too-long warning now counts characters).
 
 ## 0.17.1
 

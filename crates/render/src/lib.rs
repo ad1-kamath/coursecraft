@@ -92,6 +92,8 @@ mod m104_s4_tests;
 #[cfg(test)]
 mod m104_s5_tests;
 #[cfg(test)]
+mod m104_s6_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -299,12 +301,14 @@ pub use shape_geometry::{
 pub use snapshot::{PlayerSnapshotSelect, snapshot_player};
 pub use text_layout::{
     AUTOFIT_MIN_SCALE, DEFAULT_TEXT_LAYOUT_CACHE_MAX, INDENT_STEP, IconMarker, LaidLink,
-    LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec,
-    clear_text_layout_cache, fill_item_links, inline_edit_galley, inline_edit_layout_job,
-    inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley, justify_galley_snapped,
-    layout_text, layout_text_with_columns, layout_text_with_wrap, layout_with_text_language,
-    paint_marker, paint_underlines, set_text_language, set_text_layout_cache_limit, text_language,
-    underline_primitives,
+    LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec, caret_screen_rect,
+    clear_text_layout_cache, fill_item_links, grapheme_boundaries, inline_edit_galley,
+    inline_edit_layout_job, inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley,
+    justify_galley_snapped, layout_text, layout_text_with_columns, layout_text_with_wrap,
+    layout_with_text_language, next_word_boundary, paint_marker, paint_underlines,
+    prefix_within_byte_limit, previous_word_boundary, selection_rects, set_text_language,
+    set_text_layout_cache_limit, text_language, text_needs_dictionary_word_breaks,
+    underline_primitives, word_boundaries, word_range_at,
 };
 pub use ticker::Ticker;
 pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};

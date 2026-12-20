@@ -2,7 +2,7 @@
 
 use super::hit_test::{state_extra_world_geometry, table_cell_slide_rect, table_next_cell};
 use super::overlays::draw_dashed_rect;
-use crate::{Editor, tl};
+use crate::Editor;
 use coursecraft_course::ObjectKind;
 use coursecraft_render::{DrawItem, Hit, SlideTransform, Visual};
 use egui::{Color32, CornerRadius, FontId, Id, Rect, Stroke, Ui, pos2, vec2};
@@ -615,6 +615,7 @@ fn restore_failed_inline_edit(
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
     commit_inline_edit_inner(editor);
     editor.ui.inline_edit_ime_active = false;
+    editor.ui.inline_edit_ime_rect = None;
     editor.ui.inline_edit_ime_before.clear();
     editor.ui.inline_edit_ime_target = None;
     super::hit_test::settle_fresh_placeholder(editor);
@@ -647,10 +648,13 @@ fn commit_inline_edit_inner(editor: &mut Editor) {
     // commands reject). Refuse here instead, keep the editor open with the
     // typed text intact, and say so in the status bar (BH-B3).
     if edit.buffer.len() > MAX_INLINE_TEXT_BYTES {
-        let message = tl!(
-            "Text is too long (4096 bytes maximum). Shorten the text, then click away to save it."
-        )
-        .to_owned();
+        // Count characters, not bytes, in what the author reads: a text of
+        // 4-byte characters hits the byte limit at a quarter of the count.
+        let char_count = edit.buffer.chars().count().to_string();
+        let message = crate::i18n::translate_with(
+            "Text is too long ({count} characters, 4096 bytes maximum). Shorten the text, then click away to save it.",
+            &[("count", &char_count)],
+        );
         editor.ui.last_error = Some((message.clone(), editor.ui.current_time));
         editor.ui.error_history.push(message);
         restore_failed_inline_edit(editor, edit, measured_raw);
@@ -875,6 +879,7 @@ fn cancel_inline_edit(editor: &mut Editor) {
     editor.ui.inline_edit_measured_size = None;
     editor.ui.inline_edit_live_rect = None;
     editor.ui.inline_edit_ime_active = false;
+    editor.ui.inline_edit_ime_rect = None;
     editor.ui.inline_edit_ime_before.clear();
     editor.ui.inline_edit_ime_target = None;
 }
@@ -1898,31 +1903,11 @@ fn paint_inactive_selection(
     sel_end: usize,
     fill: Color32,
 ) {
-    let mut row_start = 0usize;
-    for placed in &galley.rows {
-        let char_count = placed.row.char_count_excluding_newline().0;
-        let row_end = row_start.saturating_add(char_count);
-        let s = sel_start.max(row_start);
-        let e = sel_end.min(row_end);
-        if s < e {
-            let x0 = placed.row.x_offset(egui::text::CharIndex(s - row_start));
-            let x1 = placed.row.x_offset(egui::text::CharIndex(e - row_start));
-            let rect = Rect::from_min_max(
-                pos2(
-                    galley_pos.x + placed.pos.x + x0,
-                    galley_pos.y + placed.pos.y,
-                ),
-                pos2(
-                    galley_pos.x + placed.pos.x + x1,
-                    galley_pos.y + placed.pos.y + placed.row.size.y,
-                ),
-            );
-            painter.rect_filled(rect, 0.0, fill);
-        }
-        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
-        if row_start >= sel_end {
-            break;
-        }
+    // One rect per run of selected glyphs, from the galley's visual order:
+    // in mixed-direction text a single logical x-range would cover (or miss)
+    // the wrong glyphs (M104 s6).
+    for rect in coursecraft_render::selection_rects(galley, galley_pos, sel_start, sel_end) {
+        painter.rect_filled(rect, 0.0, fill);
     }
 }
 
@@ -2454,6 +2439,144 @@ fn inline_edit_id(edit: &InlineEdit) -> Id {
     }
 }
 
+fn byte_offset_of_char(text: &str, char_index: usize) -> usize {
+    text.char_indices()
+        .nth(char_index)
+        .map_or(text.len(), |(byte, _)| byte)
+}
+
+fn char_index_of_byte(text: &str, byte_offset: usize) -> usize {
+    let byte_offset = byte_offset.min(text.len());
+    let slice = text.get(..byte_offset).unwrap_or_default();
+    slice.chars().count()
+}
+
+/// Whether the galley row holding char `char_index` is a right-to-left
+/// paragraph row (egui sets this from the bidi order of the row).
+fn row_is_rtl_at_char(galley: &egui::Galley, char_index: usize) -> bool {
+    let mut row_start = 0usize;
+    for placed in &galley.rows {
+        let row_end = row_start.saturating_add(placed.row.char_count_excluding_newline().0);
+        if char_index <= row_end {
+            return placed.row.rtl_paragraph;
+        }
+        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
+    }
+    galley
+        .rows
+        .last()
+        .is_some_and(|placed| placed.row.rtl_paragraph)
+}
+
+/// M104 s6: Ctrl/Option+arrow word motion and double-click word selection
+/// for Thai, Lao, Khmer and Burmese text. Egui's own word logic (UAX #29)
+/// sees a whole unspaced sentence as one word there, so in that text only,
+/// redo the motion/selection with the dictionary word boundaries from
+/// `coursecraft-render`. The keys are egui's existing ones; nothing new is
+/// bound, and other scripts keep egui's behaviour exactly.
+#[allow(clippy::too_many_arguments)]
+fn apply_dictionary_word_edits(
+    ui: &Ui,
+    edit_id: Id,
+    buffer: &str,
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    pre_cursor: Option<egui::text::CCursorRange>,
+    word_move_key: Option<(bool, bool)>,
+    double_clicked: bool,
+    pointer_pos: Option<egui::Pos2>,
+    output: &mut egui::text_edit::TextEditOutput,
+) {
+    if !coursecraft_render::text_needs_dictionary_word_breaks(buffer) {
+        return;
+    }
+    let language = coursecraft_render::text_language(ui.ctx());
+    let language = language.as_deref();
+    let shift = ui.input(|i| i.modifiers.shift);
+    if let Some((rightward, extend)) = word_move_key
+        && let Some(pre) = pre_cursor
+    {
+        let from_char = pre.primary.index.0.min(buffer.chars().count());
+        let from_byte = byte_offset_of_char(buffer, from_char);
+        // Visual right is logical forward in an LTR row, backward in an RTL row.
+        let logical_forward = rightward != row_is_rtl_at_char(galley, from_char);
+        let target_byte = if logical_forward {
+            coursecraft_render::next_word_boundary(buffer, language, from_byte)
+        } else {
+            coursecraft_render::previous_word_boundary(buffer, language, from_byte)
+        };
+        let target = egui::text::CCursor::new(char_index_of_byte(buffer, target_byte));
+        let range = if extend {
+            egui::text_selection::CCursorRange {
+                primary: target,
+                secondary: pre.secondary,
+                h_pos: None,
+            }
+        } else {
+            egui::text_selection::CCursorRange::one(target)
+        };
+        output.state.cursor.set_char_range(Some(range));
+        output.state.clone().store(ui.ctx(), edit_id);
+        return;
+    }
+    if double_clicked && !shift {
+        let Some(pos) = pointer_pos else {
+            return;
+        };
+        let local = egui::vec2(
+            pos.x - galley_pos.x + galley.rect.left(),
+            pos.y - galley_pos.y,
+        );
+        let anchor = galley.cursor_from_pos(local);
+        let anchor_byte = byte_offset_of_char(buffer, anchor.index.0);
+        let (start, end) = coursecraft_render::word_range_at(buffer, language, anchor_byte);
+        if start < end {
+            let range = egui::text_selection::CCursorRange::two(
+                egui::text::CCursor::new(char_index_of_byte(buffer, start)),
+                egui::text::CCursor::new(char_index_of_byte(buffer, end)),
+            );
+            output.state.cursor.set_char_range(Some(range));
+            output.state.clone().store(ui.ctx(), edit_id);
+        }
+    }
+}
+
+/// M104 s6: point the OS input method at the caret. Egui's `TextEdit` already
+/// reports an `IMEOutput` whose `cursor_rect` is the primary caret in screen
+/// coordinates when the editor owns the IME context; recompute that rect from
+/// the galley (the same numbers, so Japanese/Chinese/Korean candidate windows
+/// sit by the caret even placed over the scaled canvas) and patch it when the
+/// reported caret falls outside the text box. Either way the rect is kept on
+/// `editor.ui.inline_edit_ime_rect` for inspection.
+fn sync_inline_edit_ime_rect(
+    editor: &mut Editor,
+    ui: &Ui,
+    edit_id: Id,
+    output: &egui::text_edit::TextEditOutput,
+    text_rect: Rect,
+) {
+    let Some(range) = output.state.cursor.char_range() else {
+        editor.ui.inline_edit_ime_rect = None;
+        return;
+    };
+    let caret =
+        coursecraft_render::caret_screen_rect(&output.galley, output.galley_pos, range.primary);
+    editor.ui.inline_edit_ime_rect = Some(caret);
+    if !caret.is_finite() || !text_rect.intersects(caret) {
+        return;
+    }
+    ui.ctx().output_mut(|platform| {
+        if let Some(ime) = &mut platform.ime
+            && ime.owner == edit_id
+        {
+            ime.cursor_rect = caret;
+            if ime.rect.intersects(text_rect) {
+                ime.rect = ime.rect.intersect(text_rect);
+            }
+        }
+    });
+}
+
 pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransform) {
     let Some(edit) = editor.ui.inline_edit.clone() else {
         return;
@@ -2712,7 +2835,44 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         edit_builder = edit_builder.min_size(text_rect.size());
     }
     let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
+    // Word motion (M104 s6): remember the caret before egui moves it, so a
+    // Ctrl/Option+arrow in dictionary-script text can be re-done with
+    // dictionary word boundaries after the `TextEdit` has run.
+    let pre_word_cursor =
+        egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|state| state.cursor.char_range());
+    let word_move_key = ui.input(|i| {
+        i.events.iter().find_map(|event| match event {
+            egui::Event::Key {
+                key: egui::Key::ArrowLeft,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.alt || modifiers.ctrl => Some((false, modifiers.shift)),
+            egui::Event::Key {
+                key: egui::Key::ArrowRight,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.alt || modifiers.ctrl => Some((true, modifiers.shift)),
+            _ => None,
+        })
+    });
     let mut output = edit_builder.show(&mut child);
+    let output_galley = output.galley.clone();
+    let output_double_clicked = output.response.double_clicked();
+    let output_pointer_pos = output.response.interact_pointer_pos();
+    apply_dictionary_word_edits(
+        ui,
+        edit_id,
+        &buffer,
+        &output_galley,
+        output.galley_pos,
+        pre_word_cursor,
+        word_move_key,
+        output_double_clicked,
+        output_pointer_pos,
+        &mut output,
+    );
     maybe_paint_inactive_selection(
         editor,
         ui,
@@ -2862,6 +3022,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         );
     }
 
+    sync_inline_edit_ime_rect(editor, ui, edit_id, &output, text_rect);
     update_inline_edit_buffer(editor, &edit, &style, &buffer);
     if live_resize && buffer_changed {
         update_inline_edit_live_bounds(

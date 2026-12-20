@@ -351,6 +351,8 @@ mod m102_s4_timeline_cues_and_snap_guide_tests;
 #[cfg(test)]
 mod m102_s5_crop_readout_and_publish_title_tests;
 #[cfg(test)]
+mod m104_s6_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;
