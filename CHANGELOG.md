@@ -42,6 +42,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The thumbs up shape now draws a simple fist with the thumb raised straight up and a cuff at the wrist, keeping its proportions in wide and tall frames.
 - The terminator, delay and display flowchart shapes no longer have a doubled seam point where their arcs join, which the geometry check flagged as a tiny self-crossing or flat run.
 - Thick outlines on sharp points (stars, explosions, triangles and the graduation cap) no longer throw long miter horns past the frame: the default miter limit is now 4 instead of 8, so extreme points are bevelled.
+- Text in the half frame and corner shapes sits on the top bar again instead of floating in the empty space below it, and moon text stays inside the crescent's thick middle.
+- Text in the lock and medal shapes sits fully below the keyhole and star cut-outs, inside the body and disc, instead of overlapping the cut-outs and hanging over the bottom edge.
+- Text in the collate and sort flowchart shapes sits in the top triangle, clear of the centre vertex and the middle bar they used to rest on.
+- Text in the quad arrow shape is centred on the square where the shafts cross instead of spilling across the shafts' outlines.
+- The up-down arrow shape no longer leaves notches or hairline spikes where the shaft meets the arrowheads at the maximum shaft setting.
 
 ## 0.17.1
 

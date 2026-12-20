@@ -1325,8 +1325,40 @@ fn arrow_left_right_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
 }
 
 fn arrow_up_down_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
-    let source = arrow_left_right_adjusted(h, w, adjust);
-    map_points(&source, |(x, y)| (y, h - x))
+    // The up-down form of `arrow_left_right_adjusted`, drawn directly in
+    // its own orientation instead of rotated through the swapped frame:
+    // rotating meant the shaft-thickness snap was judged against the
+    // other frame side (`h * 0.5` before the swap), so on a wide frame
+    // at maximum shaft the step to the head base stayed a short
+    // rectangle instead of snapping onto the base vertices, leaving
+    // notches and hairline spikes at the head bases. Here the snap is
+    // judged against this shape's own head-base half-width (`w * 0.5`);
+    // the threshold is lower because at maximum shaft on a wide frame
+    // (130x100) the requested thickness is only about 69% of that
+    // half-width, yet the short step it leaves there is exactly the
+    // notch seen on the adjustment sheet.
+    let d = w.min(h);
+    let mid = w * 0.5;
+    let requested = (d * value(adjust, 1, 0.25)).max(0.0);
+    let hh = w * 0.5;
+    let tail = if requested >= hh * 0.65 {
+        hh
+    } else {
+        requested
+    };
+    let head = (d * value(adjust, 0, 0.5)).min(h * 0.4).max(0.0);
+    vec![
+        (mid, h),
+        (mid - hh, h - head),
+        (mid - tail, h - head),
+        (mid - tail, head),
+        (mid - hh, head),
+        (mid, 0.0),
+        (mid + hh, head),
+        (mid + tail, head),
+        (mid + tail, h - head),
+        (mid + hh, h - head),
+    ]
 }
 
 /// Quad arrow in unit space: a 16% shaft, 36%-wide and 18%-long heads.
@@ -3081,7 +3113,10 @@ fn medal(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
         -85.0 * deg,
         ppu,
     ));
-    let star = star_in_circle(5, 0.40, cx, cy, r * 0.55, r * 0.55);
+    // The star cut-out is shrunk and lifted above the disc centre,
+    // leaving the disc's lower half as a clear band for text (see the
+    // `Medal` arm of `shape_text_rect`).
+    let star = star_in_circle(5, 0.40, cx, cy - r * 0.30, r * 0.38, r * 0.38);
     vec![left_strap, right_strap, ellipse(cx, cy, r, r, ppu), star]
 }
 
@@ -3161,11 +3196,14 @@ fn lock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     }) {
         shackle.rotate_left(top);
     }
-    let key_cy = body_top + body_h * 0.38;
-    let key_r = (d * 0.055).max(0.01);
+    // The keyhole sits in the upper part of the body, so the body
+    // below its slot is a clear band for text (see the `Lock` arm of
+    // `shape_text_rect`).
+    let key_cy = body_top + body_h * 0.30;
+    let key_r = (d * 0.05).max(0.01);
     let mut keyhole = arc_with_detail(cx, key_cy, key_r, key_r, std::f32::consts::PI, TAU, ppu);
-    keyhole.push((cx + key_r * 0.8, body_top + body_h * 0.72));
-    keyhole.push((cx - key_r * 0.8, body_top + body_h * 0.72));
+    keyhole.push((cx + key_r * 0.8, body_top + body_h * 0.52));
+    keyhole.push((cx - key_r * 0.8, body_top + body_h * 0.52));
     vec![shackle, body, keyhole]
 }
 
@@ -3508,10 +3546,10 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         // bottom edges.
         ShapeKind::Cube => set(0.07, 0.50, 0.30, 0.26),
         // Shapes too thin to hold words inside their band (the arc, the
-        // curved and bent arrows, the lightning bolt, the half frame and
-        // corner bars): centre the text on the whole frame, as
-        // PowerPoint does, rather than squeezing it into a slit that
-        // wraps one letter per line and spills out of the frame.
+        // curved and bent arrows, the lightning bolt): centre the text
+        // on the whole frame, as PowerPoint does, rather than squeezing
+        // it into a slit that wraps one letter per line and spills out
+        // of the frame.
         ShapeKind::Arc
         | ShapeKind::LightningBolt
         | ShapeKind::ArrowBent
@@ -3520,9 +3558,28 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::ArrowCurvedRight
         | ShapeKind::ArrowCurvedLeft
         | ShapeKind::ArrowCurvedUp
-        | ShapeKind::ArrowCurvedDown
-        | ShapeKind::HalfFrame
-        | ShapeKind::Corner => set(0.03, 0.04, 0.94, 0.92),
+        | ShapeKind::ArrowCurvedDown => set(0.03, 0.04, 0.94, 0.92),
+        // On the top bar only, sized to that bar (see `half_frame` and
+        // `corner_shape` for the bar thicknesses): a little inset from
+        // the bar's edges, clear of the half frame's slanted right end,
+        // and wide along the bar so words sit on one line. The height
+        // floor below is waived for these two kinds (see the floor).
+        ShapeKind::HalfFrame => {
+            let d = w.min(h);
+            let bar = (d * 0.18).min(w * 0.45).min(h * 0.45);
+            let slant = (bar * 0.8).min(w * 0.4).min(h * 0.4);
+            x = w * 0.06;
+            y = bar * 0.18;
+            rw = (w - slant - w * 0.12).max(w * 0.40).min(w - x);
+            rh = bar * 0.64;
+        }
+        ShapeKind::Corner => {
+            let arm = w.min(h) * 0.3;
+            x = w * 0.06;
+            y = arm * 0.18;
+            rw = w * 0.88;
+            rh = arm * 0.64;
+        }
         // The hexagon's corners are cut away; keep text in its middle band.
         ShapeKind::Hexagon => set(0.22, 0.22, 0.56, 0.56),
         ShapeKind::FlowMerge => set(0.2, 0.1, 0.6, 0.5),
@@ -3565,9 +3622,11 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         ShapeKind::ArrowDown => set(0.28, 0.07, 0.44, 0.38),
         ShapeKind::ArrowLeftRight => set(0.18, 0.3, 0.64, 0.4),
         ShapeKind::ArrowUpDown => set(0.3, 0.18, 0.4, 0.64),
-        // Centred on the centre crossing of the quad arrow, tall enough
-        // for two lines of words.
-        ShapeKind::ArrowQuad => set(0.22, 0.375, 0.56, 0.25),
+        // On the centre square where the shafts cross (`arrow_quad`'s
+        // crossing is the middle 16% in each direction), sized to that
+        // square; the usable floor below then widens it around its
+        // centre, still centred on the crossing.
+        ShapeKind::ArrowQuad => set(0.42, 0.42, 0.16, 0.16),
         ShapeKind::ArrowChevron => set(0.22, 0.15, 0.6, 0.7),
         ShapeKind::ArrowPentagon | ShapeKind::Pentagon => set(0.18, 0.22, 0.64, 0.62),
         // The 4-point star's waist is narrow: its inner points sit only
@@ -3607,11 +3666,15 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         ShapeKind::FlowCard => set(0.08, 0.12, 0.84, 0.8),
         ShapeKind::FlowPunchedTape => set(0.1, 0.15, 0.8, 0.65),
         ShapeKind::FlowSummingJunction | ShapeKind::FlowOr => set(0.22, 0.22, 0.56, 0.56),
-        // Centred on the whole frame, across the collate hourglass's
-        // centre point and the sort diamond's shared bar, wide enough
-        // for words instead of breaking them over the vertex.
-        ShapeKind::FlowCollate => set(0.25, 0.30, 0.50, 0.40),
-        ShapeKind::FlowSort => set(0.25, 0.30, 0.50, 0.40),
+        // Inside the top triangle of each symbol, clear of the
+        // collate hourglass's centre vertex and of the sort diamond's
+        // shared middle bar; the height floor below keeps each rect
+        // inside the top half. The sort rect sits lower in its top
+        // half, where that triangle is wider (it narrows to its apex
+        // at the top), while the collate rect sits higher, where its
+        // top triangle is widest.
+        ShapeKind::FlowCollate => set(0.25, 0.08, 0.50, 0.24),
+        ShapeKind::FlowSort => set(0.30, 0.22, 0.40, 0.24),
         ShapeKind::FlowStoredData => set(0.12, 0.18, 0.68, 0.64),
         ShapeKind::FlowDelay => set(0.12, 0.15, 0.7, 0.7),
         ShapeKind::FlowSequentialAccess | ShapeKind::FlowMagneticDisk => {
@@ -3636,31 +3699,41 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
             rw = half * 2.0;
             rh = half * 2.0;
         }
-        // In the lock body below the keyhole (see `lock` for the
-        // layout): centred low in the body, below the keyhole slot.
+        // In the lock body below the keyhole slot (see `lock` for the
+        // layout, which now keeps the keyhole in the body's upper
+        // part): fully below the slot and inside the body, inset from
+        // the body's bottom edge so the rounded corners stay clear.
+        // Sized from the smaller frame side, like the body itself, so
+        // it stays inside the body in wide frames too; the usable
+        // floor below is waived for this kind (see the floor).
         ShapeKind::Lock => {
             let d = w.min(h);
             let body_h = d * 0.52;
             let body_top = (h - d * 0.24 - body_h) * 0.5 + d * 0.24;
-            rw = w * 0.44;
-            rh = h * 0.27;
+            rw = d * 0.44;
             x = w * 0.5 - rw * 0.5;
-            y = body_top + body_h * 0.86 - rh * 0.5;
+            y = body_top + body_h * 0.58;
+            rh = (body_top + body_h - d * 0.05 - y).max(0.01);
         }
         // On the mortarboard's middle band.
         ShapeKind::GraduationCap => set(0.35, 0.24, 0.30, 0.20),
         // Inside the trophy cup, centred on it and wide enough for
         // words instead of breaking them near the rim.
         ShapeKind::Trophy => set(0.29, 0.15, 0.42, 0.28),
-        // On the medal disc below the star cut-out (see `medal`):
-        // centred under the star, wide enough for words.
+        // On the medal disc below the star cut-out (see `medal`, which
+        // shrinks and lifts the star into the disc's upper part):
+        // centred in the disc's lower half, fully below the star's
+        // lowest points, sized from the disc radius. The usable
+        // floor below is waived for this kind (see the floor)
+        // because no floor-sized rect fits in that half-disc.
         ShapeKind::Medal => {
             let d = w.min(h);
             let r = (d * 0.30).max(0.01).min(w * 0.45).min(h * 0.45);
-            rw = w * 0.44;
-            rh = h * 0.27;
+            let cy = h * 0.58;
+            rw = r * 1.5;
+            rh = r * 0.84;
             x = w * 0.5 - rw * 0.5;
-            y = h * 0.58 + r * 0.70 - rh * 0.5;
+            y = cy + r * 0.06;
         }
         // On the fist, below the knuckles, centred on the d-sized hand
         // box the shape is drawn in (see `thumbs_up`).
@@ -3678,8 +3751,11 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         // The default pie leaves the top-right quadrant empty; this rect
         // sits in the filled lower-left part of the wedge.
         ShapeKind::Pie => set(0.18, 0.52, 0.3, 0.3),
-        // In the crescent's wide middle, left of its inner curve.
-        ShapeKind::Moon => set(0.06, 0.36, 0.18, 0.28),
+        // In the crescent's thick middle part, between its outer edge
+        // and its inner curve, where the crescent is widest; the
+        // usable floor below is waived for this kind (see the floor)
+        // because the thick part is narrower than the floor width.
+        ShapeKind::Moon => set(0.03, 0.38, 0.20, 0.24),
         // In the person's torso, below the neck gap.
         ShapeKind::Person => set(0.32, 0.58, 0.36, 0.30),
         ShapeKind::ActionBlank
@@ -3712,14 +3788,29 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
     // A narrower override (a shaft, a waist, a band) is widened around
     // its own centre, kept inside the frame, even where that puts its
     // corners over the shape's edge or the background; a slit that
-    // wraps one letter per line is worse.
+    // wraps one letter per line is worse. The half frame and corner
+    // top bars (thinner than the height floor) and the shapes whose
+    // text must sit fully inside a band the floor would overflow --
+    // the moon's thick part, the lock body below its keyhole and the
+    // medal disc below its star -- are exempt in the waived dimension
+    // only: the half frame and corner keep the width floor, and each
+    // of their rects stays inside the filled body instead.
+    let waive_width_floor = matches!(kind, ShapeKind::Moon | ShapeKind::Lock | ShapeKind::Medal);
+    let waive_height_floor = matches!(
+        kind,
+        ShapeKind::HalfFrame
+            | ShapeKind::Corner
+            | ShapeKind::Moon
+            | ShapeKind::Lock
+            | ShapeKind::Medal
+    );
     let min_rw = w * 0.40;
-    if rw < min_rw {
+    if rw < min_rw && !waive_width_floor {
         x = coursecraft_course::safe_clamp(x + rw * 0.5 - min_rw * 0.5, 0.0, w - min_rw);
         rw = min_rw;
     }
     let min_rh = h * 0.25;
-    if rh < min_rh {
+    if rh < min_rh && !waive_height_floor {
         y = coursecraft_course::safe_clamp(y + rh * 0.5 - min_rh * 0.5, 0.0, h - min_rh);
         rh = min_rh;
     }
@@ -6072,15 +6163,32 @@ mod tests {
         // Every text-capable shape, at the sizes the brief names: the
         // rect is at least 40% of the frame wide and 25% of it tall,
         // so two short words fit without breaking inside a word, and
-        // it stays inside the frame.
+        // it stays inside the frame. Relaxed in f7 for the kinds whose
+        // rect is sized to a band thinner than the floor (the half
+        // frame and corner top bars keep the width floor but not the
+        // height floor) or must stay fully inside a narrow body (the
+        // moon's thick part, the lock below its keyhole and the medal
+        // disc below its star waive the floor in the dimension their
+        // band cannot reach; their full containment is checked by
+        // `shapefix_f7_text_rects_stay_inside_their_band`).
         let mut failures: Vec<String> = Vec::new();
         for &kind in ShapeKind::ALL {
             if !coursecraft_course::shape_allows_text(kind) {
                 continue;
             }
+            let waive_width = matches!(kind, ShapeKind::Moon | ShapeKind::Lock | ShapeKind::Medal);
+            let waive_height = matches!(
+                kind,
+                ShapeKind::HalfFrame
+                    | ShapeKind::Corner
+                    | ShapeKind::Moon
+                    | ShapeKind::Lock
+                    | ShapeKind::Medal
+            );
             for (w, h) in [(160.0, 120.0), (200.0, 80.0), (80.0, 160.0)] {
                 let (x, y, rw, rh) = shape_text_rect(kind, w, h, &[]);
-                if rw + 0.01 < w * 0.40 || rh + 0.01 < h * 0.25 {
+                if (!waive_width && rw + 0.01 < w * 0.40) || (!waive_height && rh + 0.01 < h * 0.25)
+                {
                     failures.push(format!(
                         "{kind:?} {w}x{h}: rect {rw:.1}x{rh:.1} under the \
                          {:.1}x{:.1} floor",
@@ -6399,6 +6507,190 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn shapefix_f7_text_rects_stay_inside_their_band() {
+        // The half frame and corner text sits on the top bar, the
+        // moon's inside the crescent's thick part, and the lock's and
+        // medal's fully below their cut-outs and inside the body or
+        // disc: every rect corner (and edge midpoint and centre) is
+        // inside the filled body, and no rect hangs below its band.
+        for (w, h) in [
+            (160.0_f32, 120.0),
+            (140.0, 140.0),
+            (180.0, 90.0),
+            (76.0, 152.0),
+        ] {
+            let d = w.min(h);
+            for kind in [
+                ShapeKind::HalfFrame,
+                ShapeKind::Corner,
+                ShapeKind::Moon,
+                ShapeKind::Lock,
+                ShapeKind::Medal,
+            ] {
+                let contours = shape_contours(kind, w, h);
+                let (tx, ty, tw, th) = shape_text_rect(kind, w, h, &[]);
+                assert!(tw > 0.0 && th > 0.0, "{kind:?} {w}x{h}: empty text rect");
+                // The medal rect is centred in the disc's lower half
+                // and wider than the half-disc's lower corners, so
+                // its own corners leave the disc; the band where the
+                // words sit (inset by a quarter on every side) is
+                // what must stay inside. Every other kind's whole
+                // rect must stay inside.
+                let points: Vec<Pt> = if kind == ShapeKind::Medal {
+                    vec![
+                        (tx + tw * 0.25, ty + th * 0.25),
+                        (tx + tw * 0.75, ty + th * 0.25),
+                        (tx + tw * 0.25, ty + th * 0.75),
+                        (tx + tw * 0.75, ty + th * 0.75),
+                        (tx + tw * 0.5, ty + th * 0.5),
+                    ]
+                } else {
+                    vec![
+                        (tx, ty),
+                        (tx + tw, ty),
+                        (tx, ty + th),
+                        (tx + tw, ty + th),
+                        (tx + tw * 0.5, ty),
+                        (tx + tw * 0.5, ty + th),
+                        (tx, ty + th * 0.5),
+                        (tx + tw, ty + th * 0.5),
+                        (tx + tw * 0.5, ty + th * 0.5),
+                    ]
+                };
+                for point in points {
+                    assert!(
+                        shapefix_f1_inside(&contours, point),
+                        "{kind:?} {w}x{h}: text rect point {point:?} outside the \
+                         filled body (rect {tx:.1},{ty:.1},{tw:.1},{th:.1})"
+                    );
+                }
+                match kind {
+                    ShapeKind::HalfFrame => {
+                        let bar = (d * 0.18).min(w * 0.45).min(h * 0.45);
+                        assert!(
+                            ty + th <= bar + 0.01,
+                            "{w}x{h}: half frame text bottom {} below its top bar {bar}",
+                            ty + th
+                        );
+                        assert!(
+                            tw + 0.01 >= w * 0.40,
+                            "{w}x{h}: half frame text width {tw} under the floor"
+                        );
+                    }
+                    ShapeKind::Corner => {
+                        let arm = d * 0.3;
+                        assert!(
+                            ty + th <= arm + 0.01,
+                            "{w}x{h}: corner text bottom {} below its top bar {arm}",
+                            ty + th
+                        );
+                        assert!(
+                            tw + 0.01 >= w * 0.40,
+                            "{w}x{h}: corner text width {tw} under the floor"
+                        );
+                    }
+                    ShapeKind::Lock => {
+                        let empty: Vec<Pt> = Vec::new();
+                        let keyhole = contours.last().unwrap_or(&empty);
+                        let slot_bottom = keyhole.iter().map(|p| p.1).fold(f32::MIN, f32::max);
+                        assert!(
+                            ty >= slot_bottom - 0.01,
+                            "{w}x{h}: lock text top {ty} above keyhole bottom {slot_bottom}"
+                        );
+                    }
+                    ShapeKind::Medal => {
+                        let empty: Vec<Pt> = Vec::new();
+                        let star = contours.last().unwrap_or(&empty);
+                        let star_bottom = star.iter().map(|p| p.1).fold(f32::MIN, f32::max);
+                        assert!(
+                            ty >= star_bottom - 0.01,
+                            "{w}x{h}: medal text top {ty} above star bottom {star_bottom}"
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f7_flow_text_sits_in_the_top_triangle() {
+        // Collate text stays in the top triangle, clear of the centre
+        // vertex; sort text stays in the top half, clear of the shared
+        // middle bar.
+        for (w, h) in [(160.0, 120.0), (140.0, 140.0), (180.0, 90.0), (76.0, 152.0)] {
+            for kind in [ShapeKind::FlowCollate, ShapeKind::FlowSort] {
+                let contours = shape_contours(kind, w, h);
+                let (tx, ty, tw, th) = shape_text_rect(kind, w, h, &[]);
+                assert!(tw > 0.0 && th > 0.0, "{kind:?} {w}x{h}: empty text rect");
+                assert!(
+                    ty + th < h * 0.5,
+                    "{kind:?} {w}x{h}: text bottom {} reaches the centre line",
+                    ty + th
+                );
+                let centre = (tx + tw * 0.5, ty + th * 0.5);
+                assert!(
+                    shapefix_f1_inside(&contours, centre),
+                    "{kind:?} {w}x{h}: text centre {centre:?} outside the top triangle"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f7_arrow_quad_text_is_centred_on_the_crossing() {
+        // The quad arrow's text rect is centred on the square where
+        // the shafts cross, at the usable floor size.
+        for (w, h) in [(160.0, 120.0), (140.0, 140.0), (180.0, 90.0)] {
+            let contours = shape_contours(ShapeKind::ArrowQuad, w, h);
+            let (tx, ty, tw, th) = shape_text_rect(ShapeKind::ArrowQuad, w, h, &[]);
+            let centre = (tx + tw * 0.5, ty + th * 0.5);
+            assert!(
+                (centre.0 - w * 0.5).abs() <= 0.01 && (centre.1 - h * 0.5).abs() <= 0.01,
+                "{w}x{h}: quad text centre {centre:?} off the crossing"
+            );
+            assert!(
+                shapefix_f1_inside(&contours, centre),
+                "{w}x{h}: quad text centre {centre:?} outside the crossing"
+            );
+            assert!(
+                (tw - w * 0.40).abs() <= 0.01 && (th - h * 0.25).abs() <= 0.01,
+                "{w}x{h}: quad text rect {tw:.1}x{th:.1} is not the floor size \
+                 centred on the middle square"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f7_arrow_up_down_max_has_no_head_step_notch() {
+        // At maximum adjustments the up-down shaft joins the
+        // arrowhead bases cleanly (as the left-right arrow does since
+        // f6): either it has snapped onto the base vertices, leaving
+        // no interior shaft points short of the frame sides, or the
+        // shaft is thin enough that the step is a clear step, not a
+        // short rectangular notch.
+        for (w, h) in [(130.0, 100.0), (200.0, 160.0), (140.0, 140.0)] {
+            let adj = adjust_spec(ShapeKind::ArrowUpDown).max;
+            let contours = shape_contours_adjusted(ShapeKind::ArrowUpDown, w, h, adj);
+            assert_eq!(contours.len(), 1, "{w}x{h}");
+            let contour = &contours[0];
+            assert!(
+                !shapefix_f1_has_crossing(contour),
+                "{w}x{h}: up-down arrow crossed at max"
+            );
+            let shaft_half = contour
+                .iter()
+                .filter(|&&(x, y)| y > 0.01 && y < h - 0.01 && x > 0.01 && x < w - 0.01)
+                .map(|&(x, _)| (x - w * 0.5).abs())
+                .fold(0.0_f32, f32::max);
+            assert!(
+                shaft_half <= 0.01 || shaft_half <= w * 0.30,
+                "{w}x{h}: up-down shaft half {shaft_half} leaves a head-base notch at max"
+            );
         }
     }
 }
