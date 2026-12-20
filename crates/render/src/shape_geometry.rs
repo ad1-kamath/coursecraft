@@ -608,28 +608,18 @@ fn stored_data(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let bow = (d * 0.18).min(w * 0.3).max(0.01);
     let cy = h * 0.5;
     let pi = std::f32::consts::PI;
-    // Round on the left: a half ellipse from top to bottom via the left edge.
-    let mut out = vec![(cap, 0.0)];
-    out.extend(arc_with_detail(
-        cap,
-        cy,
-        cap,
-        h * 0.5,
-        -pi * 0.5,
-        -pi * 1.5,
-        ppu,
-    ));
-    out.push((w, h));
-    // The right edge bows inward, towards the left.
-    out.extend(arc_with_detail(
-        w,
-        cy,
-        bow,
-        h * 0.5,
-        pi * 0.5,
-        pi * 1.5,
-        ppu,
-    ));
+    // Round on the left: a half ellipse from top to bottom via the left
+    // edge. Neither arc's first point is repeated, so the top and bottom
+    // edges each carry just their two end points instead of a flat run of
+    // near-duplicate vertices along the frame edge.
+    let mut out = arc_with_detail(cap, cy, cap, h * 0.5, -pi * 0.5, -pi * 1.5, ppu);
+    // The right edge bows inward, towards the left; it starts at the
+    // bottom-right corner the bottom edge ends at, so skip that point.
+    let mut right = arc_with_detail(w, cy, bow, h * 0.5, pi * 0.5, pi * 1.5, ppu);
+    if !right.is_empty() {
+        right.remove(0);
+    }
+    out.extend(right);
     out
 }
 
@@ -782,70 +772,80 @@ fn moon(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
 }
 
 fn ribbon(w: f32, h: f32, up: bool) -> Vec<Vec<Pt>> {
-    // Drawn for the raised-centre case, then mirrored for `ribbon_down`.
-    let gap = (detail(w, h) * 0.05).min(w * 0.02).max(0.001);
-    let cx0 = w * 0.2;
-    let cx1 = w * 0.8;
-    let (cy0, cy1) = (h * 0.08, h * 0.66);
-    let (ty0, ty1) = (h * 0.34, h * 0.92);
-    let notch = (w * 0.07).min(cx0 * 0.5).max(0.001);
-    let mid = (ty0 + ty1) * 0.5;
-    let fold_w = w * 0.08;
-    let contours = vec![
-        rect_at(cx0, cy0, cx1, cy1),
-        vec![
-            (0.0, ty0),
-            (cx0 - gap, ty0),
-            (cx0 - gap, ty1),
-            (0.0, ty1),
-            (notch, mid),
-        ],
-        vec![
-            (w, ty0),
-            (w - notch, mid),
-            (w, ty1),
-            (cx1 + gap, ty1),
-            (cx1 + gap, ty0),
-        ],
-        vec![(cx0, cy1 + gap), (cx0 + fold_w, cy1 + gap), (cx0, ty1)],
-        vec![(cx1, cy1 + gap), (cx1, ty1), (cx1 - fold_w, cy1 + gap)],
+    // One clean silhouette for the raised-centre case, mirrored for
+    // `ribbon_down`: a centre panel with a folded tail hanging behind each
+    // side, the folds showing as short diagonals where each tail's inner
+    // edge meets the panel's bottom corners, and a swallowtail notch in
+    // the foot of each tail.
+    let contour = vec![
+        (w * 0.24, h * 0.22),
+        (w * 0.76, h * 0.22),
+        (w * 0.76, h * 0.38),
+        (w, h * 0.38),
+        (w, h * 0.84),
+        (w * 0.93, h * 0.72),
+        (w * 0.80, h * 0.84),
+        (w * 0.80, h * 0.44),
+        (w * 0.76, h * 0.56),
+        (w * 0.24, h * 0.56),
+        (w * 0.20, h * 0.44),
+        (w * 0.20, h * 0.84),
+        (w * 0.07, h * 0.72),
+        (0.0, h * 0.84),
+        (0.0, h * 0.38),
+        (w * 0.24, h * 0.38),
     ];
     if up {
-        contours
+        vec![contour]
     } else {
-        contours
-            .into_iter()
-            .map(|contour| map_points(&contour, |(x, y)| (x, h - y)))
-            .collect()
+        vec![map_points(&contour, |(x, y)| (x, h - y))]
     }
 }
 
 fn curved_ribbon(w: f32, h: f32, up: bool, ppu: f32) -> Vec<Vec<Pt>> {
-    // Bend the straight ribbon along a shallow sine arc, keeping the whole
-    // shape inside the frame.
-    let sign = if up { 1.0 } else { -1.0 };
-    let amplitude = h * 0.15;
+    // Bend the clean straight ribbon silhouette along a shallow sine arc:
+    // edges are subdivided by their horizontal travel (the bend depends
+    // only on x, so a vertical edge bends uniformly as one straight
+    // segment instead of spiking at its corners or piling points along
+    // the frame edge), the height is squeezed a little so the raised
+    // middle stays inside the frame, then the result is mirrored for
+    // the downward form.
+    let amplitude = h * 0.10;
     let pi = std::f32::consts::PI;
-    let span_steps = ellipse_segment_count(w.max(h) * 0.5 * ppu) / 2;
-    ribbon(w, h, up)
+    let span_steps = ellipse_segment_count(w.max(h) * 0.5 * ppu).max(48);
+    let bent: Vec<Vec<Pt>> = ribbon(w, h, true)
         .into_iter()
         .map(|contour| {
-            let mut bent = Vec::new();
-            for (i, &(x0, y0)) in contour.iter().enumerate() {
-                let (x1, y1) = contour[(i + 1) % contour.len()];
-                let steps = (((x1 - x0).abs() / w) * span_steps as f32).ceil() as usize;
+            let mut out = Vec::new();
+            let n = contour.len();
+            for i in 0..n {
+                let Some(&(x0, y0)) = contour.get(i) else {
+                    continue;
+                };
+                let Some(&(x1, y1)) = contour.get((i + 1) % n) else {
+                    continue;
+                };
+                let steps = (((x1 - x0).abs() / w.max(1e-6)) * span_steps as f32).ceil() as usize;
                 let steps = steps.clamp(1, span_steps);
                 for step in 0..steps {
                     let t = step as f32 / steps as f32;
                     let x = x0 + (x1 - x0) * t;
                     let y = y0 + (y1 - y0) * t;
-                    let bend = (pi * x / w).sin() * amplitude * sign;
-                    bent.push((x, h * 0.5 + (y - h * 0.5) * 0.8 + bend));
+                    let bend = (pi * x / w.max(1e-6)).sin() * amplitude;
+                    let bent_y = h * 0.5 + (y - h * 0.5) * 0.76 - bend;
+                    out.push((x, bent_y.clamp(0.0, h)));
                 }
             }
-            bent
+            out
         })
-        .collect()
+        .collect();
+    if up {
+        bent
+    } else {
+        bent.into_iter()
+            .map(|contour| map_points(&contour, |(x, y)| (x, h - y)))
+            .collect()
+    }
 }
 
 fn scroll_vertical(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
@@ -2165,16 +2165,22 @@ fn flow_multidocument(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn flow_collate(w: f32, h: f32) -> Vec<Vec<Pt>> {
+    // Two triangles meeting at the centre point, the classic hourglass.
+    let centre = (w * 0.5, h * 0.5);
     vec![
-        vec![(0.0, 0.0), (w, 0.0), (w * 0.5, h * 0.44)],
-        vec![(w * 0.5, h * 0.56), (w, h), (0.0, h)],
+        vec![(0.0, 0.0), (w, 0.0), centre],
+        vec![centre, (w, h), (0.0, h)],
     ]
 }
 
 fn flow_sort(w: f32, h: f32) -> Vec<Vec<Pt>> {
+    // Two triangles sharing the middle horizontal edge: one diamond
+    // divided by a bar.
+    let mid_left = (0.0, h * 0.5);
+    let mid_right = (w, h * 0.5);
     vec![
-        vec![(w * 0.5, 0.0), (w, h * 0.46), (0.0, h * 0.46)],
-        vec![(0.0, h * 0.54), (w, h * 0.54), (w * 0.5, h)],
+        vec![(w * 0.5, 0.0), mid_right, mid_left],
+        vec![mid_left, mid_right, (w * 0.5, h)],
     ]
 }
 
@@ -2231,29 +2237,41 @@ fn flow_direct_access(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn stored_data_split(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
-    let d = detail(w, h);
-    let bar = (d * 0.02).max(0.01);
-    let split = w * 0.78;
-    let cap_x = (w * 0.18).min(w * 0.45);
+    // A horizontal cylinder: one body silhouette with a long straight top
+    // and bottom, a half-ellipse cap on the left, and a pointed rim band
+    // near the right end drawn as a thin hole inside the body, so the
+    // drum's end cap stays filled to the right of the rim line.
     let cy = h * 0.5;
-    let mut left_piece = vec![(cap_x, 0.0), (split - bar, 0.0), (split - bar, h)];
-    let mut left_cap = arc_with_detail(cap_x, cy, cap_x, cy, TAU * 0.25, TAU * 0.75, ppu);
+    let pi = std::f32::consts::PI;
+    let cap = (h * 0.5).min(w * 0.30).max(0.01).min(w * 0.45).min(h * 0.5);
+    let mut body = vec![(w, 0.0), (w, h), (cap, h)];
+    let mut left_cap = arc_with_detail(cap, cy, cap, h * 0.5, pi * 0.5, pi * 1.5, ppu);
     if !left_cap.is_empty() {
         left_cap.remove(0);
     }
-    left_piece.extend(left_cap);
-    let mut right_piece = vec![(split + bar, 0.0)];
-    right_piece.extend(arc_with_detail(
-        w - cap_x,
+    body.extend(left_cap);
+    let rim_t = (detail(w, h) * 0.03).max(0.01).min(cap * 0.4);
+    // The rim is a shallow drum-end arc well inside the right end,
+    // leaving a filled end cap and a visible straight right side
+    // beyond it.
+    let rim_rx = cap * 0.55;
+    let rim_cx = w - cap * 1.15;
+    let inner_rx = (rim_rx - rim_t).max(rim_rx * 0.3);
+    // The rim band ends just inside the top and bottom edges instead of
+    // touching them, so it stays a clean hole inside the body.
+    let rim_ry = (h * 0.5 - rim_t * 0.75).max(h * 0.3);
+    let inner_ry = (rim_ry - rim_t).max(rim_ry * 0.3);
+    let mut rim = arc_with_detail(rim_cx, cy, rim_rx, rim_ry, -pi * 0.5, pi * 0.5, ppu);
+    rim.extend(arc_with_detail(
+        rim_cx,
         cy,
-        cap_x,
-        cy,
-        -TAU * 0.25,
-        TAU * 0.25,
+        inner_rx,
+        inner_ry,
+        pi * 0.5,
+        -pi * 0.5,
         ppu,
     ));
-    right_piece.push((split + bar, h));
-    vec![left_piece, right_piece]
+    vec![body, rim]
 }
 
 fn flow_display(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
@@ -2721,48 +2739,53 @@ fn action_holes(w: f32, h: f32, kind: ShapeKind, ppu: f32) -> Vec<Vec<Pt>> {
             ],
         )],
         ShapeKind::ActionSound => {
+            // The speaker is kept narrow and the two wave arcs are spaced
+            // well clear of it and of each other, so they stay separate
+            // marks even in narrow frames with thick outlines.
             let (_, _, s) = glyph_box(w, h);
             let mut holes = vec![glyph_polygon(
                 w,
                 h,
                 &[
-                    (0.12, 0.42),
-                    (0.28, 0.42),
-                    (0.48, 0.2),
-                    (0.48, 0.8),
-                    (0.28, 0.58),
-                    (0.12, 0.58),
+                    (0.08, 0.40),
+                    (0.22, 0.40),
+                    (0.32, 0.24),
+                    (0.32, 0.76),
+                    (0.22, 0.60),
+                    (0.08, 0.60),
                 ],
             )];
-            let c = glyph_point(w, h, 0.48, 0.5);
+            let c = glyph_point(w, h, 0.32, 0.5);
             holes.push(arc_band(
                 c.0,
                 c.1,
-                s * 0.2,
                 s * 0.24,
-                -TAU * 0.2,
-                TAU * 0.2,
-                s * 0.055,
+                s * 0.27,
+                -TAU * 0.16,
+                TAU * 0.16,
+                s * 0.038,
                 ppu,
             ));
             holes.push(arc_band(
                 c.0,
                 c.1,
-                s * 0.3,
-                s * 0.34,
-                -TAU * 0.2,
-                TAU * 0.2,
-                s * 0.055,
+                s * 0.42,
+                s * 0.40,
+                -TAU * 0.16,
+                TAU * 0.16,
+                s * 0.038,
                 ppu,
             ));
             holes
         }
         ShapeKind::ActionMovie => {
-            let mut holes = vec![glyph_rect(w, h, 0.12, 0.32, 0.88, 0.68)];
+            // A taller film strip with larger, well-spaced sprocket holes
+            // that stay visible under a thick outline.
+            let mut holes = vec![glyph_rect(w, h, 0.10, 0.24, 0.90, 0.76)];
             for i in 0..3 {
-                let x = 0.18 + i as f32 * 0.26;
-                holes.push(glyph_rect(w, h, x, 0.36, x + 0.1, 0.44));
-                holes.push(glyph_rect(w, h, x, 0.56, x + 0.1, 0.64));
+                let x = 0.14 + i as f32 * 0.27;
+                holes.push(glyph_rect(w, h, x, 0.30, x + 0.18, 0.47));
+                holes.push(glyph_rect(w, h, x, 0.53, x + 0.18, 0.70));
             }
             holes
         }
@@ -2847,9 +2870,16 @@ fn warning_triangle(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn lightbulb(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // The whole assembly (bulb, neck and the two screw bars below it) is
+    // sized from the smaller frame side and centred vertically, so in a
+    // tall frame the bulb sits in the middle instead of the top half.
+    // Bar heights follow the bulb radius: from the bulb's top to the
+    // second bar's underside spans 2.88 radii.
     let cx = w * 0.5;
     let r = (w.min(h) * 0.34).max(0.01);
-    let cy = r + h * 0.01;
+    let lo = r.min(h * 0.5);
+    let hi = (h - r * 1.88).max(lo);
+    let cy = (h * 0.5 - r * 0.44).clamp(lo, hi);
     let neck_half = r * 0.48;
     let neck_y = cy + r * 1.2;
     let mut bulb = arc_with_detail(
@@ -2863,8 +2893,8 @@ fn lightbulb(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     );
     bulb.push((cx + neck_half, neck_y));
     bulb.push((cx - neck_half, neck_y));
-    let bar_h = (h * 0.07).max(0.01);
-    let gap = (h * 0.035).max(0.01);
+    let bar_h = (r * 0.24).max(0.01);
+    let gap = (r * 0.10).max(0.01);
     let y1 = neck_y + gap;
     let y2 = y1 + bar_h + gap;
     vec![
@@ -2889,66 +2919,133 @@ fn target(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
         .collect()
 }
 
-fn ring_handle(cx: f32, cy: f32, outer: f32, inner: f32, left: bool, ppu: f32) -> Vec<Vec<Pt>> {
-    let start = if left { std::f32::consts::PI } else { 0.0 };
-    vec![
-        arc_with_detail(cx, cy, outer, outer, start, start + TAU, ppu),
-        arc_with_detail(cx, cy, inner, inner, start, start + TAU, ppu),
-    ]
-}
-
 fn trophy(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // Cup, stem and base are one silhouette. Each handle is a solid ear
+    // meeting the cup's side at two points, with an open loop cut
+    // through it as a hole.
     let d = detail(w, h);
-    let cup_top = h * 0.10;
-    let cup_bottom = h * 0.50;
-    let mut cup = vec![
-        (w * 0.18, cup_top),
-        (w * 0.82, cup_top),
-        (w * 0.64, cup_bottom),
+    let pi = std::f32::consts::PI;
+    let handle_r = (d * 0.16).min(w * 0.17).max(0.01);
+    let handle_ry = (h * 0.12).max(0.01);
+    let handle_cy = h * 0.25;
+    let attach = pi * (50.0 / 180.0);
+    let attach_dx = handle_r * attach.cos();
+    let attach_dy = handle_ry * attach.sin();
+    let left_cx = w * 0.20;
+    let left_top = (left_cx + attach_dx, handle_cy - attach_dy);
+    let left_bot = (left_cx + attach_dx, handle_cy + attach_dy);
+    let right_top = (w - left_top.0, left_top.1);
+    let right_bot = (w - left_bot.0, left_bot.1);
+    // The cup edge between each pair of handle attach points is pushed
+    // slightly into the cup, so each ear meets the cup only at its two
+    // end points and the loop's opening stays open between them.
+    let indent = (handle_r * 0.28).max(0.01);
+    let left_mid = (left_top.0 + indent, handle_cy);
+    let right_mid = (right_top.0 - indent, handle_cy);
+    let body_points = vec![
+        (w * 0.18, h * 0.08),
+        (w * 0.82, h * 0.08),
+        right_top,
+        right_mid,
+        right_bot,
+        (w * 0.68, h * 0.48),
+        (w * 0.60, h * 0.54),
+        (w * 0.58, h * 0.58),
+        (w * 0.58, h * 0.68),
+        (w * 0.68, h * 0.74),
+        (w * 0.68, h * 0.88),
+        (w * 0.32, h * 0.88),
+        (w * 0.32, h * 0.74),
+        (w * 0.42, h * 0.68),
+        (w * 0.42, h * 0.58),
+        (w * 0.40, h * 0.54),
+        (w * 0.32, h * 0.48),
+        left_bot,
+        left_mid,
+        left_top,
     ];
-    let rounded_bottom = bezier2(
-        (w * 0.64, cup_bottom),
-        (w * 0.5, h * 0.56),
-        (w * 0.36, cup_bottom),
-        10,
+    // Round only the rim and base corners; the handle attach points stay
+    // exact so each ear meets the cup cleanly at its two ends.
+    let body = rounded_polygon_masked(
+        &body_points,
+        &[0, 1, 9, 10, 11, 12],
+        (d * 0.025).max(0.01),
         ppu,
     );
-    cup.extend(rounded_bottom.into_iter().skip(1));
-    let stem = rect_at(w * 0.45, h * 0.58, w * 0.55, h * 0.74);
-    let base = rounded_polygon_with_detail(
-        &rect_at(w * 0.32, h * 0.80, w * 0.68, h * 0.92),
-        (d * 0.03).max(0.01),
-        ppu,
-    );
-    let handle_r = (d * 0.13).max(0.01).min(w * 0.2);
-    let handle_inner = (handle_r * 0.55).max(0.001);
-    let mut contours = vec![cup, stem, base];
-    let left = ring_handle(w * 0.22, h * 0.24, handle_r, handle_inner, true, ppu);
-    let right = ring_handle(w * 0.78, h * 0.24, handle_r, handle_inner, false, ppu);
-    contours.extend(left);
-    contours.extend(right);
+    let ear = |cx: f32, mirror: bool| -> Vec<Vec<Pt>> {
+        let t = (d * 0.05).max(0.01).min(handle_r * 0.45);
+        let inner_rx = (handle_r - t).max(handle_r * 0.3);
+        let inner_ry = (handle_ry - t * 0.7).max(handle_ry * 0.3);
+        let mut outer = arc_with_detail(
+            cx,
+            handle_cy,
+            handle_r,
+            handle_ry,
+            -attach,
+            attach - TAU,
+            ppu,
+        );
+        let mut hole = arc_with_detail(
+            cx,
+            handle_cy,
+            inner_rx,
+            inner_ry,
+            -attach,
+            attach - TAU,
+            ppu,
+        );
+        // Start each at its outermost point, clear of the cup edge, so
+        // the filler's nesting test never samples a point on the cup.
+        let outer_mid = outer.len() / 2;
+        outer.rotate_left(outer_mid);
+        let hole_mid = hole.len() / 2;
+        hole.rotate_left(hole_mid);
+        if mirror {
+            vec![
+                map_points(&outer, |(x, y)| (w - x, y)),
+                map_points(&hole, |(x, y)| (w - x, y)),
+            ]
+        } else {
+            vec![outer, hole]
+        }
+    };
+    let mut contours = vec![body];
+    contours.extend(ear(left_cx, false));
+    contours.extend(ear(left_cx, true));
     contours
 }
 
 fn medal(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // Each ribbon strap runs from the top of the frame down to the
+    // disc's rim, so the straps meet the medal with no visible gap.
     let d = detail(w, h);
     let cx = w * 0.5;
     let cy = h * 0.58;
     let r = (d * 0.30).max(0.01).min(w * 0.45).min(h * 0.45);
-    let gap = (d * 0.08).max(0.001).min(r * 0.3);
-    let strap_bottom = (cy - r - gap).max(0.0);
-    let left_strap = vec![
-        (w * 0.30, 0.0),
-        (w * 0.42, 0.0),
-        (cx - d * 0.04, strap_bottom),
-        (cx - d * 0.15, strap_bottom),
-    ];
-    let right_strap = vec![
-        (w * 0.58, 0.0),
-        (w * 0.70, 0.0),
-        (cx + d * 0.15, strap_bottom),
-        (cx + d * 0.04, strap_bottom),
-    ];
+    let deg = std::f32::consts::PI / 180.0;
+    // The strap feet follow an arc a hair outside the disc's own circle,
+    // so the two outlines meet cleanly without their chords crossing.
+    let foot_r = r * 1.03;
+    let mut left_strap = vec![(w * 0.30, 0.0), (w * 0.42, 0.0)];
+    left_strap.extend(arc_with_detail(
+        cx,
+        cy,
+        foot_r,
+        foot_r,
+        -95.0 * deg,
+        -140.0 * deg,
+        ppu,
+    ));
+    let mut right_strap = vec![(w * 0.58, 0.0), (w * 0.70, 0.0)];
+    right_strap.extend(arc_with_detail(
+        cx,
+        cy,
+        foot_r,
+        foot_r,
+        -40.0 * deg,
+        -85.0 * deg,
+        ppu,
+    ));
     let star = star_in_circle(5, 0.40, cx, cy, r * 0.55, r * 0.55);
     vec![left_strap, right_strap, ellipse(cx, cy, r, r, ppu), star]
 }
@@ -2973,7 +3070,8 @@ fn location_pin(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
     let ry = h * 0.38;
     let mut outline = arc_with_detail(cx, cy, rx, ry, std::f32::consts::PI * 0.8, TAU * 1.2, ppu);
     outline.push((w * 0.5, h));
-    vec![outline, ellipse(cx, cy, w * 0.15, h * 0.14, ppu)]
+    let hole_r = (detail(w, h) * 0.15).max(0.01);
+    vec![outline, ellipse(cx, cy, hole_r, hole_r, ppu)]
 }
 
 fn clock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
@@ -2988,27 +3086,52 @@ fn clock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn lock(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // Sized from the smaller frame side and centred, so the shackle keeps
+    // its arch at any aspect ratio. The shackle's diameter line is the
+    // body's top edge: the band ends exactly there and never crosses
+    // into the body. The keyhole is one contour: a round top flowing
+    // into a flaring slot.
     let d = detail(w, h);
+    let cx = w * 0.5;
+    let body_w = d * 0.64;
+    let body_h = d * 0.52;
+    let shackle_ry = d * 0.24;
+    let body_top = (h - shackle_ry - body_h) * 0.5 + shackle_ry;
     let body = rounded_polygon_with_detail(
-        &rect_at(w * 0.16, h * 0.44, w * 0.84, h * 0.94),
+        &rect_at(
+            cx - body_w * 0.5,
+            body_top,
+            cx + body_w * 0.5,
+            body_top + body_h,
+        ),
         (d * 0.08).max(0.01),
         ppu,
     );
-    vec![
-        arc_band(
-            w * 0.5,
-            h * 0.4,
-            w * 0.24,
-            h * 0.2,
-            std::f32::consts::PI,
-            TAU,
-            (d * 0.06).max(0.01),
-            ppu,
-        ),
-        body,
-        ellipse(w * 0.5, h * 0.65, d * 0.05, d * 0.05, ppu),
-        rect_at(w * 0.47, h * 0.65, w * 0.53, h * 0.8),
-    ]
+    let mut shackle = arc_band(
+        cx,
+        body_top,
+        (d * 0.24).min(body_w * 0.45),
+        shackle_ry,
+        std::f32::consts::PI,
+        TAU,
+        (d * 0.07).max(0.01),
+        ppu,
+    );
+    // Start the shackle at its topmost point, clear of the body's top
+    // edge, so the filler's nesting test never samples that edge.
+    if let Some((top, _)) = shackle.iter().enumerate().min_by(|a, b| {
+        a.1.1
+            .partial_cmp(&b.1.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }) {
+        shackle.rotate_left(top);
+    }
+    let key_cy = body_top + body_h * 0.38;
+    let key_r = (d * 0.055).max(0.01);
+    let mut keyhole = arc_with_detail(cx, key_cy, key_r, key_r, std::f32::consts::PI, TAU, ppu);
+    keyhole.push((cx + key_r * 0.8, body_top + body_h * 0.72));
+    keyhole.push((cx - key_r * 0.8, body_top + body_h * 0.72));
+    vec![shackle, body, keyhole]
 }
 
 fn key(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
@@ -3066,7 +3189,41 @@ fn book(w: f32, h: f32) -> Vec<Vec<Pt>> {
 }
 
 fn graduation_cap(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // The mortarboard, the head band under it (its top edge traced along
+    // the board's lower V so the two share an edge instead of
+    // overlapping), and one tassel contour: a cord starting just outside
+    // the board's right corner, hanging straight down to a round bobble.
     let d = detail(w, h);
+    let pi = std::f32::consts::PI;
+    let tassel_half = (d * 0.016).max(0.01);
+    let bobble_r = (d * 0.045).max(0.01);
+    // The cord's right side aligns with the board's right corner, and
+    // its top edge runs along the board's lower-right edge from that
+    // corner, so the tassel hangs from the corner without crossing it.
+    let bobble_cx = w * 0.97 - tassel_half;
+    let bobble_cy = h * 0.75;
+    let left_top_y = h * 0.34 + h * 0.24 * ((w * 0.97 - (bobble_cx - tassel_half)) / (w * 0.47));
+    let mut tassel = vec![
+        (bobble_cx - tassel_half, left_top_y),
+        (bobble_cx - tassel_half, bobble_cy),
+        (bobble_cx - bobble_r, bobble_cy),
+    ];
+    tassel.extend(
+        arc_with_detail(bobble_cx, bobble_cy, bobble_r, bobble_r, pi, 0.0, ppu)
+            .into_iter()
+            .skip(1),
+    );
+    tassel.push((bobble_cx + tassel_half, bobble_cy));
+    tassel.push((bobble_cx + tassel_half, h * 0.34));
+    // Start the tassel at the bobble's leftmost point, clear of the
+    // board edge its top runs along.
+    if let Some((leftmost, _)) = tassel.iter().enumerate().min_by(|a, b| {
+        a.1.0
+            .partial_cmp(&b.1.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }) {
+        tassel.rotate_left(leftmost);
+    }
     vec![
         vec![
             (w * 0.5, h * 0.1),
@@ -3076,15 +3233,12 @@ fn graduation_cap(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
         ],
         vec![
             (w * 0.34, h * 0.78),
+            (w * 0.32, h * 0.488),
+            (w * 0.5, h * 0.58),
+            (w * 0.68, h * 0.488),
             (w * 0.66, h * 0.78),
-            (w * 0.72, h * 0.44),
-            (w * 0.28, h * 0.44),
         ],
-        stroke_polyline(
-            &[(w * 0.86, h * 0.72), (w * 0.86, h * 0.3)],
-            (d * 0.025).max(0.01),
-        ),
-        ellipse(w * 0.86, h * 0.76, d * 0.04, d * 0.04, ppu),
+        tassel,
     ]
 }
 
@@ -3135,48 +3289,39 @@ fn people(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn thumbs_up(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // One soft silhouette: a raised thumb on the upper left, the curled
+    // fingers as knuckle bumps along the top of the fist, and a plain
+    // cuff stepped out on the lower left where the wrist comes in.
     let d = detail(w, h);
-    let gap = (d * 0.08).max(0.001);
-    let fist_left = w * 0.20;
-    let fist_right = w * 0.84;
-    let fist_top = h * 0.34;
-    let fist_bottom = h * 0.94;
-    let cuff_right = (fist_left - gap).max(w * 0.02);
-    let mut contours = vec![rounded_polygon_with_detail(
-        &rect_at(w * 0.02, h * 0.36, cuff_right, h * 0.88),
-        (d * 0.05).max(0.01),
+    let unit = [
+        (0.27, 0.12),
+        (0.31, 0.03),
+        (0.42, 0.03),
+        (0.47, 0.12),
+        (0.48, 0.28),
+        (0.56, 0.33),
+        (0.63, 0.29),
+        (0.71, 0.33),
+        (0.79, 0.29),
+        (0.87, 0.35),
+        (0.91, 0.50),
+        (0.91, 0.82),
+        (0.86, 0.94),
+        (0.34, 0.94),
+        (0.28, 0.84),
+        (0.27, 0.64),
+        (0.10, 0.62),
+        (0.08, 0.48),
+        (0.10, 0.38),
+        (0.24, 0.37),
+        (0.24, 0.26),
+    ];
+    let points: Vec<Pt> = unit.iter().map(|&(x, y)| (w * x, h * y)).collect();
+    vec![rounded_polygon_with_detail(
+        &points,
+        (d * 0.055).max(0.01),
         ppu,
-    )];
-    contours.push(rounded_polygon_with_detail(
-        &rect_at(fist_left, fist_top, fist_right, fist_bottom),
-        (d * 0.08).max(0.01),
-        ppu,
-    ));
-    let slot_half = (d * 0.04).max(0.005);
-    let slot_x0 = w * 0.42;
-    let slot_x1 = (fist_right - gap).max(slot_x0 + d * 0.01);
-    for i in 0..4 {
-        let cy = h * (0.45 + i as f32 * 0.14);
-        contours.push(rounded_polygon_with_detail(
-            &rect_at(slot_x0, cy - slot_half, slot_x1, cy + slot_half),
-            slot_half * 0.45,
-            ppu,
-        ));
-    }
-    contours.push(rounded_polygon_with_detail(
-        &[
-            (w * 0.38, h * 0.12),
-            (w * 0.48, h * 0.16),
-            (w * 0.50, h * 0.36),
-            (w * 0.46, h * 0.42),
-            (w * 0.30, h * 0.42),
-            (w * 0.27, h * 0.34),
-            (w * 0.29, h * 0.20),
-        ],
-        (d * 0.05).max(0.01),
-        ppu,
-    ));
-    contours
+    )]
 }
 
 fn speech_bubble(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
@@ -3372,12 +3517,64 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         ShapeKind::FlowCard => set(0.08, 0.12, 0.84, 0.8),
         ShapeKind::FlowPunchedTape => set(0.1, 0.15, 0.8, 0.65),
         ShapeKind::FlowSummingJunction | ShapeKind::FlowOr => set(0.22, 0.22, 0.56, 0.56),
-        ShapeKind::FlowCollate | ShapeKind::FlowSort => set(0.2, 0.15, 0.6, 0.7),
-        ShapeKind::FlowStoredData => set(0.1, 0.15, 0.8, 0.7),
+        // The collate hourglass narrows to its centre point, so its text
+        // rect sits in the wide top of the upper triangle; the sort
+        // diamond's rect sits in its upper triangle, clear of the bar.
+        ShapeKind::FlowCollate => set(0.40, 0.30, 0.20, 0.10),
+        ShapeKind::FlowSort => set(0.40, 0.28, 0.20, 0.18),
+        ShapeKind::FlowStoredData => set(0.12, 0.18, 0.68, 0.64),
         ShapeKind::FlowDelay => set(0.12, 0.15, 0.7, 0.7),
-        ShapeKind::FlowSequentialAccess
-        | ShapeKind::FlowMagneticDisk
-        | ShapeKind::FlowDirectAccess => set(0.12, 0.12, 0.76, 0.76),
+        ShapeKind::FlowSequentialAccess | ShapeKind::FlowMagneticDisk => {
+            set(0.12, 0.12, 0.76, 0.76)
+        }
+        // Keep clear of the direct-access cylinder's rim line at the right.
+        ShapeKind::FlowDirectAccess => set(0.12, 0.14, 0.62, 0.72),
+        // Ribbon text sits on the centre panel, not out on the tails.
+        ShapeKind::RibbonUp => set(0.30, 0.30, 0.40, 0.20),
+        ShapeKind::RibbonDown => set(0.30, 0.50, 0.40, 0.20),
+        ShapeKind::CurvedRibbonUp => set(0.32, 0.24, 0.36, 0.16),
+        ShapeKind::CurvedRibbonDown => set(0.32, 0.60, 0.36, 0.16),
+        // Inside the bulb glass, centred on the bulb (see `lightbulb`).
+        ShapeKind::Lightbulb => {
+            let r = (w.min(h) * 0.34).max(0.01);
+            let lo = r.min(h * 0.5);
+            let hi = (h - r * 1.88).max(lo);
+            let cy = (h * 0.5 - r * 0.44).clamp(lo, hi);
+            let half = r * 0.60;
+            x = w * 0.5 - half;
+            y = cy - half;
+            rw = half * 2.0;
+            rh = half * 2.0;
+        }
+        // In the lock body below the keyhole (see `lock` for the layout).
+        ShapeKind::Lock => {
+            let d = w.min(h);
+            let body_h = d * 0.52;
+            let body_top = (h - d * 0.24 - body_h) * 0.5 + d * 0.24;
+            x = w * 0.5 - d * 0.224;
+            y = body_top + body_h * 0.60;
+            rw = d * 0.448;
+            rh = body_h * 0.32;
+        }
+        // On the mortarboard's middle band.
+        ShapeKind::GraduationCap => set(0.35, 0.24, 0.30, 0.20),
+        // Inside the trophy cup.
+        ShapeKind::Trophy => set(0.36, 0.14, 0.28, 0.30),
+        // On the medal disc below the star cut-out (see `medal`): wide
+        // enough for a line of text, with every corner still inside the
+        // disc and clear of the star.
+        ShapeKind::Medal => {
+            let d = w.min(h);
+            let r = (d * 0.30).max(0.01).min(w * 0.45).min(h * 0.45);
+            x = w * 0.5 - r * 0.7;
+            y = h * 0.58 + r * 0.35;
+            rw = r * 1.4;
+            rh = r * 0.30;
+        }
+        // On the fist, below the knuckles.
+        ShapeKind::ThumbsUp => set(0.38, 0.42, 0.44, 0.44),
+        // In the pin's point, below its hole.
+        ShapeKind::LocationPin => set(0.42, 0.52, 0.16, 0.24),
         ShapeKind::FlowDisplay => set(0.15, 0.1, 0.7, 0.7),
         // The default pie leaves the top-right quadrant empty; this rect
         // sits in the filled lower-left part of the wedge.
@@ -3397,19 +3594,13 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::CheckMark
         | ShapeKind::CrossMark
         | ShapeKind::Target
-        | ShapeKind::Trophy
-        | ShapeKind::Medal
         | ShapeKind::Flag
-        | ShapeKind::LocationPin
         | ShapeKind::Clock
-        | ShapeKind::Lock
         | ShapeKind::Key
         | ShapeKind::Shield
         | ShapeKind::Book
-        | ShapeKind::GraduationCap
         | ShapeKind::Person
         | ShapeKind::People
-        | ShapeKind::ThumbsUp
         | ShapeKind::SpeechBubble
         | ShapeKind::ThoughtBubble
         | ShapeKind::Gear
@@ -5209,6 +5400,437 @@ mod tests {
                     shapefix_f1_inside(&contours, corner),
                     "{w}x{h}: text corner {corner:?} outside pie"
                 );
+            }
+        }
+    }
+
+    const SHAPEFIX_F3_SIZES: [(f32, f32); 6] = [
+        (200.0, 160.0),
+        (100.0, 100.0),
+        (60.0, 180.0),
+        (300.0, 80.0),
+        (24.0, 24.0),
+        (1000.0, 40.0),
+    ];
+
+    fn shapefix_f3_check_kinds(kinds: &[ShapeKind]) {
+        for &kind in kinds {
+            for (w, h) in SHAPEFIX_F3_SIZES {
+                let contours = shape_contours(kind, w, h);
+                assert!(!contours.is_empty(), "{kind:?} {w}x{h}: empty");
+                for contour in &contours {
+                    assert!(
+                        shapefix_f1_area(contour) > 0.0,
+                        "{kind:?} {w}x{h}: zero area"
+                    );
+                    assert!(
+                        !shapefix_f1_has_crossing(contour),
+                        "{kind:?} {w}x{h}: crossed"
+                    );
+                    for &(x, y) in contour {
+                        assert!(
+                            x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                            "{kind:?} {w}x{h}: outside ({x},{y})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f3_ribbons_are_single_clean_silhouettes() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            for kind in [
+                ShapeKind::RibbonUp,
+                ShapeKind::RibbonDown,
+                ShapeKind::CurvedRibbonUp,
+                ShapeKind::CurvedRibbonDown,
+            ] {
+                let contours = shape_contours(kind, w, h);
+                assert_eq!(contours.len(), 1, "{kind:?} {w}x{h}: not one silhouette");
+            }
+            // The straight ribbons carry their panel corners and tail notches.
+            let up = shape_contours(ShapeKind::RibbonUp, w, h);
+            for point in [
+                (w * 0.24, h * 0.22),
+                (w * 0.76, h * 0.22),
+                (w * 0.07, h * 0.72),
+                (w * 0.93, h * 0.72),
+            ] {
+                assert!(
+                    up[0].contains(&point),
+                    "RibbonUp {w}x{h}: missing {point:?}"
+                );
+            }
+            let down = shape_contours(ShapeKind::RibbonDown, w, h);
+            assert!(
+                down[0]
+                    .iter()
+                    .any(|&p| (p.0 - w * 0.24).abs() < 0.01 && (p.1 - h * 0.78).abs() < 0.01),
+                "RibbonDown {w}x{h}: panel corner missing"
+            );
+            // The curved up ribbon peaks in the middle.
+            let curved = shape_contours(ShapeKind::CurvedRibbonUp, w, h);
+            let peak = curved[0]
+                .iter()
+                .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            if let Some(&(px, _)) = peak {
+                assert!(
+                    px > w * 0.30 && px < w * 0.70,
+                    "CurvedRibbonUp {w}x{h}: peak at x={px}"
+                );
+            }
+            // The bend must not pile subdivided points along the frame's
+            // left or right edge: each outer edge carries its two ends only.
+            for kind in [ShapeKind::CurvedRibbonUp, ShapeKind::CurvedRibbonDown] {
+                let contours = shape_contours(kind, w, h);
+                let on_left = contours[0].iter().filter(|&&(x, _)| x.abs() < 1e-4).count();
+                let on_right = contours[0]
+                    .iter()
+                    .filter(|&&(x, _)| (x - w).abs() < 1e-4)
+                    .count();
+                assert!(
+                    on_left <= 2 && on_right <= 2,
+                    "{kind:?} {w}x{h}: {on_left} pts on left edge, {on_right} on right"
+                );
+            }
+        }
+        shapefix_f3_check_kinds(&[
+            ShapeKind::RibbonUp,
+            ShapeKind::RibbonDown,
+            ShapeKind::CurvedRibbonUp,
+            ShapeKind::CurvedRibbonDown,
+        ]);
+    }
+
+    #[test]
+    fn shapefix_f3_trophy_cup_stem_and_base_join() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::Trophy, w, h);
+            // Body, two ears, two handle holes.
+            assert_eq!(contours.len(), 5, "{w}x{h}");
+            let body = &contours[0];
+            for point in [
+                (w * 0.5, h * 0.12),
+                (w * 0.5, h * 0.63),
+                (w * 0.5, h * 0.84),
+            ] {
+                assert!(
+                    shapefix_f1_inside(std::slice::from_ref(body), point),
+                    "{w}x{h}: body point {point:?} outside the cup/stem/base silhouette"
+                );
+            }
+            // Each ear meets the body at two shared cup-edge points.
+            for (ear, is_left) in [(&contours[1], true), (&contours[3], false)] {
+                let shared = ear
+                    .iter()
+                    .filter(|&&point| {
+                        body.iter()
+                            .any(|&b| (b.0 - point.0).powi(2) + (b.1 - point.1).powi(2) <= 0.04)
+                    })
+                    .count();
+                assert!(shared >= 2, "{w}x{h}: ear meets cup at {shared} points");
+                if is_left {
+                    let ear_min_x = ear.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+                    assert!(ear_min_x < w * 0.20, "{w}x{h}: ear does not bulge out");
+                } else {
+                    let ear_max_x = ear.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+                    assert!(ear_max_x > w * 0.80, "{w}x{h}: ear does not bulge out");
+                }
+            }
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::Trophy]);
+    }
+
+    #[test]
+    fn shapefix_f3_thumbs_up_is_one_hand_silhouette() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::ThumbsUp, w, h);
+            assert_eq!(
+                contours.len(),
+                1,
+                "{w}x{h}: fist, cuff and slots are separate"
+            );
+            let hand = &contours[0];
+            let min_y = hand.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            let min_x = hand.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            assert!(min_y <= h * 0.10, "{w}x{h}: thumb tip too low ({min_y})");
+            assert!(min_x <= w * 0.12, "{w}x{h}: cuff missing (min_x {min_x})");
+            assert!(
+                shapefix_f1_inside(&contours, (w * 0.36, h * 0.16)),
+                "{w}x{h}: thumb interior empty"
+            );
+            assert!(
+                shapefix_f1_inside(&contours, (w * 0.65, h * 0.65)),
+                "{w}x{h}: fist interior empty"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f3_medal_straps_meet_the_disc() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::Medal, w, h);
+            assert_eq!(contours.len(), 4, "{w}x{h}");
+            let disc = &contours[2];
+            let r = (disc.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                - disc.iter().map(|p| p.0).fold(f32::MAX, f32::min))
+                * 0.5;
+            assert!(r > 0.0, "{w}x{h}");
+            for strap in [&contours[0], &contours[1]] {
+                let mut on_rim = 0usize;
+                for &(x, y) in strap.iter().filter(|&&(_, y)| y > 0.01) {
+                    let dist = ((x - w * 0.5).powi(2) + (y - h * 0.58).powi(2)).sqrt();
+                    assert!(
+                        dist >= r * 0.96 && dist <= r * 1.04,
+                        "{w}x{h}: strap point ({x},{y}) at {dist} from centre, rim {r}"
+                    );
+                    on_rim += 1;
+                }
+                assert!(on_rim >= 3, "{w}x{h}: strap never reaches the disc");
+            }
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::Medal]);
+    }
+
+    #[test]
+    fn shapefix_f3_lock_shackle_sits_on_the_body() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let d = w.min(h);
+            let contours = shape_contours(ShapeKind::Lock, w, h);
+            // Shackle, body, and one keyhole contour.
+            assert_eq!(contours.len(), 3, "{w}x{h}");
+            let shackle_max_y = contours[0].iter().map(|p| p.1).fold(f32::MIN, f32::max);
+            let body_min_y = contours[1].iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            assert!(
+                (body_min_y - shackle_max_y).abs() <= d * 0.02,
+                "{w}x{h}: shackle ends at {shackle_max_y}, body top {body_min_y}"
+            );
+            let keyhole = &contours[2];
+            let key_h = keyhole.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                - keyhole.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            let key_w = keyhole.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                - keyhole.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            assert!(
+                key_h > key_w * 1.4,
+                "{w}x{h}: keyhole is not one round-top slot ({key_w}x{key_h})"
+            );
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::Lock]);
+    }
+
+    #[test]
+    fn shapefix_f3_lightbulb_is_centred_in_a_tall_frame() {
+        for (w, h) in [(76.0, 152.0), (60.0, 180.0), (140.0, 140.0), (180.0, 90.0)] {
+            let contours = shape_contours(ShapeKind::Lightbulb, w, h);
+            let points: Vec<Pt> = contours.iter().flatten().copied().collect();
+            let min_y = points.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            let max_y = points.iter().map(|p| p.1).fold(f32::MIN, f32::max);
+            assert!(
+                max_y - min_y >= w.min(h) * 0.85,
+                "{w}x{h}: bulb assembly spans only {}",
+                max_y - min_y
+            );
+            assert!(
+                ((min_y + max_y) * 0.5 - h * 0.5).abs() <= h * 0.07,
+                "{w}x{h}: bulb off-centre ({}..{max_y})",
+                min_y
+            );
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::Lightbulb]);
+    }
+
+    #[test]
+    fn shapefix_f3_graduation_tassel_hangs_clear_of_the_board() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::GraduationCap, w, h);
+            assert_eq!(contours.len(), 3, "{w}x{h}: board, band, one tassel");
+            // The board's lower-right edge runs from (0.97w, 0.34h) to
+            // (0.5w, 0.58h); every tassel point must lie on or below it.
+            for &(x, y) in &contours[2] {
+                let edge_y = h * 0.34 + h * 0.24 * ((w * 0.97 - x) / (w * 0.47));
+                assert!(
+                    y >= edge_y - h * 0.01,
+                    "{w}x{h}: tassel point ({x},{y}) crosses the board edge ({edge_y})"
+                );
+            }
+            let bobble_top = contours[2].iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            assert!(bobble_top <= h * 0.40, "{w}x{h}: tassel barely hangs");
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::GraduationCap]);
+    }
+
+    #[test]
+    fn shapefix_f3_action_sound_waves_clear_the_speaker() {
+        let sizes: [(f32, f32); 4] = [(76.0, 152.0), (140.0, 140.0), (24.0, 24.0), (300.0, 80.0)];
+        for (w, h) in sizes {
+            let s = w.min(h) * 0.62;
+            let contours = shape_contours(ShapeKind::ActionSound, w, h);
+            assert_eq!(contours.len(), 4, "{w}x{h}: base, speaker, two waves");
+            let speaker_max_x = contours[1].iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            let wave1_min_x = contours[2].iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            let wave2_min_x = contours[3].iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            assert!(
+                wave1_min_x - speaker_max_x >= s * 0.065,
+                "{w}x{h}: wave fuses with speaker (gap {})",
+                wave1_min_x - speaker_max_x
+            );
+            assert!(
+                wave2_min_x - wave1_min_x >= s * 0.06,
+                "{w}x{h}: waves fuse together (gap {})",
+                wave2_min_x - wave1_min_x
+            );
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::ActionSound]);
+    }
+
+    #[test]
+    fn shapefix_f3_action_movie_sprockets_stay_visible() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let s = w.min(h) * 0.62;
+            let contours = shape_contours(ShapeKind::ActionMovie, w, h);
+            assert_eq!(contours.len(), 8, "{w}x{h}: base, strip, six sprockets");
+            for sprocket in &contours[2..] {
+                let sw = sprocket.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                    - sprocket.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+                let sh = sprocket.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                    - sprocket.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+                assert!(
+                    sw >= s * 0.15 && sh >= s * 0.15,
+                    "{w}x{h}: sprocket {sw}x{sh} too small to survive an outline"
+                );
+            }
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::ActionMovie]);
+    }
+
+    #[test]
+    fn shapefix_f3_flow_direct_access_is_a_horizontal_cylinder() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::FlowDirectAccess, w, h);
+            assert_eq!(contours.len(), 2, "{w}x{h}: body and rim");
+            assert!(
+                contours.iter().any(|c| c.contains(&(w, 0.0))),
+                "{w}x{h}: straight side never reaches the top-right corner"
+            );
+            assert!(
+                contours.iter().any(|c| c.contains(&(w, h))),
+                "{w}x{h}: straight side never reaches the bottom-right corner"
+            );
+            let top_span = contours[0]
+                .iter()
+                .filter(|&&(_, y)| y.abs() < 1e-4)
+                .map(|&(x, _)| x)
+                .fold(f32::MIN, f32::max)
+                - contours[0]
+                    .iter()
+                    .filter(|&&(_, y)| y.abs() < 1e-4)
+                    .map(|&(x, _)| x)
+                    .fold(f32::MAX, f32::min);
+            assert!(
+                top_span >= w * 0.55,
+                "{w}x{h}: top straight side only {top_span}"
+            );
+            let rim_max_x = contours[1].iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            assert!(
+                rim_max_x < w - 0.01,
+                "{w}x{h}: rim line reaches the right edge ({rim_max_x})"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f3_flow_stored_data_has_no_flat_top_run() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::FlowStoredData, w, h);
+            assert_eq!(contours.len(), 1, "{w}x{h}");
+            assert!(
+                !shapefix_f1_flat_run(&contours[0], h),
+                "{w}x{h}: flat run along a frame edge"
+            );
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::FlowStoredData]);
+    }
+
+    #[test]
+    fn shapefix_f3_collate_and_sort_meet_at_the_centre() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let collate = shape_contours(ShapeKind::FlowCollate, w, h);
+            assert_eq!(collate.len(), 2, "{w}x{h}");
+            for triangle in &collate {
+                assert!(
+                    triangle.contains(&(w * 0.5, h * 0.5)),
+                    "FlowCollate {w}x{h}: triangles do not meet at the centre point"
+                );
+            }
+            let sort = shape_contours(ShapeKind::FlowSort, w, h);
+            assert_eq!(sort.len(), 2, "{w}x{h}");
+            for triangle in &sort {
+                assert!(
+                    triangle.contains(&(0.0, h * 0.5)) && triangle.contains(&(w, h * 0.5)),
+                    "FlowSort {w}x{h}: triangles do not share the middle bar"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f3_location_pin_hole_is_round() {
+        for (w, h) in [(140.0, 140.0), (60.0, 180.0), (300.0, 80.0), (200.0, 160.0)] {
+            let contours = shape_contours(ShapeKind::LocationPin, w, h);
+            let empty: Vec<Pt> = Vec::new();
+            let hole = contours.last().unwrap_or(&empty);
+            assert!(!hole.is_empty(), "{w}x{h}: hole missing");
+            let bw = hole.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                - hole.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            let bh = hole.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                - hole.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            assert!(
+                (bw - bh).abs() <= bw * 0.03,
+                "{w}x{h}: hole is {bw}x{bh}, not round"
+            );
+        }
+        shapefix_f3_check_kinds(&[ShapeKind::LocationPin]);
+    }
+
+    #[test]
+    fn shapefix_f3_text_rects_sit_on_the_body() {
+        let kinds = [
+            ShapeKind::RibbonUp,
+            ShapeKind::RibbonDown,
+            ShapeKind::CurvedRibbonUp,
+            ShapeKind::CurvedRibbonDown,
+            ShapeKind::Lightbulb,
+            ShapeKind::Lock,
+            ShapeKind::GraduationCap,
+            ShapeKind::Trophy,
+            ShapeKind::Medal,
+            ShapeKind::ThumbsUp,
+            ShapeKind::LocationPin,
+            ShapeKind::FlowCollate,
+            ShapeKind::FlowSort,
+            ShapeKind::FlowStoredData,
+            ShapeKind::FlowDirectAccess,
+        ];
+        for kind in kinds {
+            for (w, h) in [(140.0, 140.0), (180.0, 90.0), (76.0, 152.0)] {
+                let contours = shape_contours(kind, w, h);
+                let (tx, ty, tw, th) = shape_text_rect(kind, w, h, &[]);
+                assert!(tw > 0.0 && th > 0.0, "{kind:?} {w}x{h}: empty text rect");
+                let inset = 2.0_f32.min(tw * 0.2).min(th * 0.2);
+                for point in [
+                    (tx + inset, ty + inset),
+                    (tx + tw - inset, ty + inset),
+                    (tx + tw - inset, ty + th - inset),
+                    (tx + inset, ty + th - inset),
+                    (tx + tw * 0.5, ty + th * 0.5),
+                ] {
+                    assert!(
+                        shapefix_f1_inside(&contours, point),
+                        "{kind:?} {w}x{h}: text point {point:?} outside the filled body"
+                    );
+                }
             }
         }
     }

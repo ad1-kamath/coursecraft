@@ -19,6 +19,15 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The line, bent line and double-bent line callout shapes draw their leader as a thin solid line to the tip instead of a stubby hollow band, and the leader no longer crosses itself or vanishes when its points are set equal.
 - The left-right and up-down arrow shapes no longer leave thin fins sticking out at the arrowhead bases when the shaft is set thick.
 - The striped right arrow's stripes now have wider gaps, so a thick outline no longer fuses them into a single dark block.
+- The ribbon up, ribbon down, curved ribbon up and curved ribbon down shapes each draw as one clean banner with a centre panel and folded, notched tails joining it, instead of floating strips and scraps.
+- The trophy shape's cup, stem and base now join into one trophy with open loop handles at the sides of the cup, instead of floating parts and rings over its corners.
+- The thumbs up shape now reads as a hand with a raised thumb and a cuff, instead of a rectangle with vent slots.
+- The medal shape's ribbon straps now meet the disc instead of floating above it.
+- The lock shape's shackle sits on top of its body without crossing it, and its keyhole is one clean hole instead of two overlapping pieces.
+- The lightbulb shape is centred in its frame at tall aspect ratios instead of sitting in the top half, and graduation cap's tassel hangs from the board's corner without crossing it.
+- The sound action button's waves no longer fuse with the speaker in narrow frames, and the movie action button's sprocket holes stay visible under a thick outline.
+- The direct access flowchart shape draws as a horizontal cylinder with a long straight side, the stored data shape's top edge no longer flattens against the frame, and the collate and sort shapes meet at their centre point or shared bar like the standard symbols.
+- The location pin's inner hole is round on a square frame.
 
 ## 0.17.1
 
