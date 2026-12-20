@@ -1036,6 +1036,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
             id.clone(),
             editor.session.undo_len(),
         ));
+        editor.ui.fresh_placeholder_touched = false;
         start_inline_edit(editor, &id);
     }
 }

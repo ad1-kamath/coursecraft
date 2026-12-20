@@ -4884,6 +4884,10 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// Nothing else in the crate calls `execute`.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
+        if self.ui.fresh_placeholder.is_some() {
+            let steps = vec![(id.to_owned(), params.clone())];
+            canvas::discard_blank_fresh_before_commands(self, &steps);
+        }
         self.ui.drag_preview.clear();
         #[cfg(test)]
         let before_for_log = std::env::var("CC_FAILED_LOG")
@@ -4931,6 +4935,9 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// On success, selects the last created item if any.
     pub fn run_batch(&mut self, steps: &[(String, Json)]) -> Option<Vec<Json>> {
+        if self.ui.fresh_placeholder.is_some() {
+            canvas::discard_blank_fresh_before_commands(self, steps);
+        }
         self.ui.drag_preview.clear();
         let rev_before = self.session.revision;
         let slide_before = self.selection.slide.clone();

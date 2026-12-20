@@ -264,7 +264,6 @@ fn slide_title(h: &TestHarness, slide_id: &str) -> String {
 }
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_map_rename_accepts_newline_title() {
     let mut h = open_map(two_slide_course());
     h.editor.selection.slide = "s1".to_owned();
@@ -337,7 +336,6 @@ fn ribbon_harness() -> TestHarness {
 }
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_blank_text_box_with_empty_bullet_is_discarded() {
     let mut h = ribbon_harness();
     let undo_before = h.editor.session.undo_len();
@@ -390,7 +388,6 @@ fn hunt0170_d_blank_text_box_with_empty_bullet_is_discarded() {
 }
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_blank_text_box_not_discarded_after_ribbon_new_slide() {
     let mut h = ribbon_harness();
     let undo_before = h.editor.session.undo_len();
@@ -437,7 +434,6 @@ fn hunt0170_d_blank_text_box_not_discarded_after_ribbon_new_slide() {
 // ---------------------------------------------------------------------------
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_blank_text_box_escape_during_ime_does_not_commit_preedit() {
     let mut h = TestHarness::new(simple_slide_course());
     h.editor.selection.slide = "s1".to_owned();
@@ -488,7 +484,6 @@ fn long_scene_course(count: usize) -> Course {
 }
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_map_rename_scrolled_offscreen_stays_stuck() {
     let mut h = TestHarness::new_with_size(long_scene_course(12), (1280.0, 720.0));
     h.editor.ui.story_view = true;
@@ -550,7 +545,6 @@ fn picture_harness() -> TestHarness {
 }
 
 #[test]
-#[ignore = "M103 s6: hunt bug, fixed in step s6"]
 fn hunt0170_d_picture_styles_frame_submenus_when_second_picture_is_framed() {
     let mut h = picture_harness();
     h.editor.run(

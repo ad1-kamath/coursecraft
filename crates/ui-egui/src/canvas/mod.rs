@@ -19,8 +19,8 @@ pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
 pub(crate) use hit_test::world_to_extra_frame;
 #[allow(unused_imports)]
 pub(crate) use hit_test::{
-    HANDLE_HIT_PX, handle_cursor, pick_state_extra, settle_fresh_placeholder,
-    state_extra_world_geometry, table_cell_slide_rect,
+    HANDLE_HIT_PX, discard_blank_fresh_before_commands, handle_cursor, pick_state_extra,
+    settle_fresh_placeholder, state_extra_world_geometry, table_cell_slide_rect,
 };
 pub use inline_edit::InlineEdit;
 #[allow(unused_imports)]

@@ -500,6 +500,18 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.course_map.view.scroll_offset = clamped_offset;
     }
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), out.inner_rect);
+    // A rename whose editor was culled offscreen this frame ends here
+    // (committed like a click away), so it cannot keep the keyboard hostage.
+    if editor.ui.course_map.slide_rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .slide_rename
+            .as_ref()
+            .is_some_and(|rename| !rename.just_entered)
+    {
+        commit_map_slide_rename(editor);
+    }
     editor.ui.course_map.cached_map = Some(map);
 }
 
@@ -1016,7 +1028,7 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         editor.ui.course_map.rename = None;
         editor.ui.course_map.rename_edit_rect = None;
     } else if enter || lost {
-        let title = buffer.trim().to_owned();
+        let title = single_line_title(&buffer);
         if !title.is_empty() && title != rename.original {
             editor.run(
                 "scene.update",
@@ -1050,6 +1062,31 @@ pub(crate) fn start_map_slide_rename(editor: &mut Editor, slide_id: &str) {
         original: title,
         just_entered: true,
     });
+}
+
+/// A single-line title: pasted newlines become spaces, then trim.
+fn single_line_title(buffer: &str) -> String {
+    buffer
+        .replace("\r\n", " ")
+        .replace(['\n', '\r'], " ")
+        .trim()
+        .to_owned()
+}
+
+/// Commit the Course Map slide rename (Enter, click away, or scrolled off).
+fn commit_map_slide_rename(editor: &mut Editor) {
+    let Some(rename) = editor.ui.course_map.slide_rename.take() else {
+        return;
+    };
+    editor.ui.course_map.slide_rename_edit_rect = None;
+    editor.ui.course_map.pending_scroll_to_slide = None;
+    let title = single_line_title(&rename.buffer);
+    if !title.is_empty() && title != rename.original {
+        editor.run(
+            "slide.update",
+            serde_json::json!({ "slide": rename.scene, "title": title }),
+        );
+    }
 }
 
 fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
@@ -1103,16 +1140,7 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         editor.ui.course_map.slide_rename_edit_rect = None;
         editor.ui.course_map.pending_scroll_to_slide = None;
     } else if enter || lost {
-        let title = buffer.trim().to_owned();
-        if !title.is_empty() && title != rename.original {
-            editor.run(
-                "slide.update",
-                serde_json::json!({ "slide": rename.scene, "title": title }),
-            );
-        }
-        editor.ui.course_map.slide_rename = None;
-        editor.ui.course_map.slide_rename_edit_rect = None;
-        editor.ui.course_map.pending_scroll_to_slide = None;
+        commit_map_slide_rename(editor);
     }
 }
 
@@ -1762,6 +1790,18 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
     if editor.ui.master_view {
         editor.ui.story_view = false;
         return;
+    }
+    // A slide rename scrolled out of view ends (committed) instead of
+    // blocking Escape, F2 and the arrow keys while it is offscreen.
+    if editor.ui.course_map.slide_rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .slide_rename
+            .as_ref()
+            .is_some_and(|rename| !rename.just_entered)
+    {
+        commit_map_slide_rename(editor);
     }
     if editor.ui.course_map.rename.is_some()
         || editor.ui.course_map.slide_rename.is_some()

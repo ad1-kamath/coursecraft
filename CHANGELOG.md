@@ -21,6 +21,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Feedback text longer than 4096 bytes now shows a note in Question Form View and saves within the limit instead of being refused and lost.
 - At the minimum 1024×600 window (and narrower), the Question Form View columns now shrink or stack instead of clipping off the right edge.
 - Paragraph commands such as Bullets, Numbering and alignment now include an empty paragraph at the end of the selection.
+- Pressing Escape to cancel an IME candidate in a new text box no longer saves the unfinished composition as the box's text.
+- A new text box left blank is now discarded even when it only received paragraph formatting such as an empty bullet, and its formatting steps go away with it.
+- A new blank text box open while another command runs (such as New Slide) is now discarded instead of being left behind on the old slide.
+- Renaming a slide in the Course Map now ends when the rename field scrolls out of view, so Escape, F2 and the arrow keys work again, and pasted line breaks in a slide title become spaces.
+- Picture Styles' Frame colour, Accent colour and Thickness are now enabled when any selected picture has a frame, not only the first selected one.
 
 ## 0.17.0
 

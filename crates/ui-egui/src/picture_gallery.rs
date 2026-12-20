@@ -357,21 +357,20 @@ pub(crate) fn frame_picker_row(
 }
 
 fn set_frame_property(editor: &mut Editor, t: &Target, change: impl Fn(&mut PictureFrame)) {
-    let Some(primary) = &t.frame else {
+    if !t.any_frame {
         return;
-    };
+    }
     crate::picture_style::set_property(editor, t, |kind| {
-        let mut frame = match kind {
-            coursecraft_course::ObjectKind::Image { frame: Some(f), .. } => f.clone(),
-            _ => PictureFrame {
-                kind: primary.kind,
-                color: None,
-                accent: None,
-                thickness: 1.0,
-            },
-        };
-        change(&mut frame);
-        json!({ "frame": frame.sanitised() })
+        // Only pictures that have a frame change; an unframed picture in
+        // the selection keeps having none.
+        match kind {
+            coursecraft_course::ObjectKind::Image { frame: Some(f), .. } => {
+                let mut frame = f.clone();
+                change(&mut frame);
+                json!({ "frame": frame.sanitised() })
+            }
+            _ => json!({}),
+        }
     });
 }
 
@@ -483,7 +482,7 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     }
     ui.separator();
-    let framed = t.frame.is_some();
+    let framed = t.any_frame;
     let why = tl!("Pick a designer style first");
     ui.add_enabled_ui(framed, |ui| {
         ui.menu_button(tl!("Frame colour"), |ui| colour_menu(editor, ui, &t, false))

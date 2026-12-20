@@ -54,6 +54,8 @@ pub(crate) struct Target {
     pub(crate) ids: Vec<String>,
     pub(crate) any_style: bool,
     any_outline: bool,
+    /// Whether any selected picture has a designer frame.
+    pub(crate) any_frame: bool,
     pub(crate) frame: Option<coursecraft_course::PictureFrame>,
     adjust: PictureAdjust,
     pub(crate) shape: Option<ShapeKind>,
@@ -72,6 +74,7 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         return None;
     }
     let mut first: Option<&coursecraft_course::Object> = None;
+    let mut first_framed: Option<coursecraft_course::PictureFrame> = None;
     let mut any_style = false;
     let mut any_outline = false;
     for id in &ids {
@@ -88,6 +91,11 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
             return None;
         };
         any_outline |= outline.is_some();
+        if first_framed.is_none()
+            && let Some(framed) = frame
+        {
+            first_framed = Some(framed.clone());
+        }
         // Match the fields reset by picture_gallery::cleared.
         any_style |= any_outline
             || frame.is_some()
@@ -114,10 +122,14 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
     else {
         return None;
     };
+    let any_frame = first_framed.is_some();
     Some(Target {
         any_style,
         any_outline,
-        frame: frame.clone(),
+        any_frame,
+        // The first framed picture's frame, so the frame controls act on
+        // the selection when only a later picture is framed.
+        frame: first_framed.or_else(|| frame.clone()),
         reflection: reflection.clone(),
         soft_edge: *soft_edge,
         effect_3d: effect_3d.clone(),
