@@ -84,10 +84,11 @@ fn every_panel_has_a_family_and_settings_panels_have_sections() {
         let sections = panels::sections(panel);
         match panels::family(panel) {
             Family::Settings | Family::Tools => {
-                // Transition's only section moved into Properties › Animations; the
-                // retired panel goes in step 10.
+                // Transition's only section moved into Properties › Animations and
+                // Accessibility's into Object and Slide; the retired panels go in step 10.
                 assert!(
-                    !sections.is_empty() || panel == Panel::Transition,
+                    !sections.is_empty()
+                        || matches!(panel, Panel::Transition | Panel::Accessibility),
                     "{panel:?} has sections"
                 );
                 for section in sections {

@@ -48,6 +48,13 @@ fn object_focus_order(h: &TestHarness, id: &str) -> Option<u32> {
 fn object_focus_order_keeps_typed_text_until_enter() {
     let mut h = TestHarness::new_with_size(hello(), (1280.0, 1400.0));
     selected(&mut h, "title");
+    // Focus order is a More… row of Object › Accessibility.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectA11y, true);
+    h.idle_frame();
     let field = field_next_to_label(&mut h, "Focus order");
     h.type_field_then_enter(field, "7");
     assert_eq!(object_focus_order(&h, "title"), Some(7));

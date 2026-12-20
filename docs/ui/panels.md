@@ -61,7 +61,7 @@ does not apply is disabled with its reason.
 | Kind-specific (Slider, Marker, Draggable, Input, Timer, Meter, Scroll panel, Button…) | as Format today | none | Format |
 | Question | as Format today | none | Format |
 | States | compact states list | none | Format |
-| Accessibility | alt text or accessible name, hidden from screen readers | the Accessibility panel's object rows | Format, Accessibility panel |
+| Accessibility | Description, Decorative (hidden from screen readers); alt text and a hotspot's accessible name stay with their Picture and Behaviour rows | the object's Focus order, Bulk alt text… | Format, Accessibility panel (retired, step 9) |
 | Advanced | ID | none | Format |
 
 The object's name and kind icon head the panel. The technical ID moves to **Advanced**, at the end.
@@ -305,7 +305,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired (`properties/course.rs`, `player_preview.rs`) | ✅ |
 | 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs (`properties/slide.rs`; the panels draw nothing until step 10) | ✅ |
-| 9 | Accessibility into Object and Slide (`a11y_panel.rs`, `alt_text.rs`, `focus_order.rs`) | ⛔ |
+| 9 | Accessibility into Object and Slide (`properties/a11y.rs`; `a11y_panel.rs` removed, the panel draws nothing until step 10) | ✅ |
 | 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts | ⛔ |
 
 Steps 0, 1 and 2 run in order. Steps 3 to 9 can run in parallel, except that 8 and 9 both touch the

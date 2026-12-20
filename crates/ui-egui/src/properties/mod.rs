@@ -1,6 +1,7 @@
 //! The Properties panel (`docs/ui/panels.md`): the selection's settings in four
 //! tabs (Object, Animations, Slide, Course), each a stack of collapsible sections.
 
+mod a11y;
 mod course;
 mod inputs;
 pub(crate) mod media;
@@ -3800,7 +3801,7 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
         | Section::AnimMotionPaths => editor.selection.object.is_some(),
         // A slide master has no transition: the section says so.
         Section::Transition => slide.is_some(),
-        Section::SlideGeneral | Section::SlideBackground => slide.is_some(),
+        Section::SlideGeneral | Section::SlideBackground | Section::SlideA11y => slide.is_some(),
         Section::SlidePlayer => slide.is_some_and(|s| course.master(&s.id).is_none()),
         Section::SlideDraw => slide.is_some_and(|s| s.draw.is_some()),
         Section::SlideQuestion => slide.is_some_and(|s| s.question.is_some()),
@@ -4218,7 +4219,11 @@ fn show_object_tab(
         });
     }
 
-    show_accessibility_section(editor, ui, actions_to_run);
+    if section_applies(editor, Section::ObjectA11y) {
+        show_section(editor, ui, Section::ObjectA11y, true, |editor, ui, rows| {
+            a11y::show_object_a11y(editor, ui, rows, actions_to_run);
+        });
+    }
 
     // Advanced: the object's technical ID, last.
     if let Some(id) = editor.selection.object.clone() {
@@ -5269,123 +5274,6 @@ fn show_multi_properties(
         );
     }
     open_text_panel_if_requested(editor, open_text_panel);
-}
-
-/// Object accessibility controls: description, decorative flag and focus order.
-pub(crate) fn show_accessibility_controls(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    actions_to_run: &mut Vec<(&'static str, Json)>,
-) {
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        return;
-    };
-    let Some(ref obj_id) = editor.selection.object else {
-        return;
-    };
-    let Some((obj, _)) = slide.object(obj_id) else {
-        return;
-    };
-    let props = &mut editor.ui.properties;
-    let mut action_to_run: Option<(&'static str, Json)> = None;
-
-    inspector_row(ui, "Description", |ui| {
-        let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
-            [rem_w, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.description).id_salt("prop_description"),
-        );
-        let current = obj.description.as_deref().unwrap_or("");
-        if is_committed(&r, ui) && props.description.trim() != current {
-            let value = if props.description.trim().is_empty() {
-                Json::Null
-            } else {
-                Json::String(props.description.trim().to_owned())
-            };
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "description": value,
-                }),
-            ));
-        }
-    });
-
-    inspector_row(ui, "Decorative", |ui| {
-        if ui.checkbox(&mut props.decorative, "").changed() {
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "decorative": props.decorative,
-                }),
-            ));
-        }
-    });
-
-    inspector_row(ui, "Focus order", |ui| {
-        let id = ui.make_persistent_id(("prop_focus_order", obj.id.as_str()));
-        let current = props.focus_order.unwrap_or(0);
-        let (_, committed) = crate::grid_panel::committed_drag(ui, id, current, |d| d.speed(1.0));
-        if let Some(order) = committed {
-            props.focus_order = Some(order);
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "focus_order": order,
-                }),
-            ));
-        }
-        if ui
-            .add_enabled(props.focus_order.is_some(), egui::Button::new(tl!("Clear")))
-            .on_disabled_hover_text(tl!("No focus order set"))
-            .clicked()
-        {
-            props.focus_order = None;
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "focus_order": Json::Null,
-                }),
-            ));
-        }
-    });
-
-    if let Some(act) = action_to_run {
-        actions_to_run.push(act);
-    }
-}
-
-/// Object accessibility fields: text alternative, decorative flag and focus order.
-fn show_accessibility_section(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    actions_to_run: &mut Vec<(&'static str, Json)>,
-) {
-    let section = crate::panels::Section::ObjectA11y;
-    let (expanded, launch) = begin_section_with_launcher(
-        &mut editor.ui.panels,
-        ui,
-        section,
-        "Open Accessibility settings panel",
-    );
-    if launch {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Accessibility,
-            Some(crate::panels::Section::A11yObject),
-        );
-    }
-    if expanded {
-        show_accessibility_controls(editor, ui, actions_to_run);
-    }
 }
 
 #[allow(clippy::cognitive_complexity)]

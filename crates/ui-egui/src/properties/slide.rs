@@ -680,6 +680,10 @@ pub(super) fn show_slide_tab(
         });
     }
 
+    show_section(editor, ui, Section::SlideA11y, true, |editor, ui, rows| {
+        super::a11y::show_slide_a11y(editor, ui, rows);
+    });
+
     if narrate_requested {
         editor.open_narration_from_notes(&slide_id);
     }

@@ -77,9 +77,6 @@ pub enum Section {
     TableLayout,
     TableBorders,
     AiChat,
-    A11yObject,
-    A11yFocusOrder,
-    A11yContrast,
     SlideBackground,
     SlideOptions,
     SlidePlayer,
@@ -146,9 +143,6 @@ impl Section {
             Section::TableLayout => "Layout",
             Section::TableBorders => "Borders",
             Section::AiChat => "AI Chat",
-            Section::A11yObject => "Alt text & name",
-            Section::A11yFocusOrder => "Focus & tab order",
-            Section::A11yContrast => "Contrast check",
             Section::SlideBackground => "Background",
             Section::SlideOptions => "Slide options",
             Section::SlidePlayer => "Player overrides",
@@ -212,9 +206,6 @@ impl Section {
             Section::TableLayout => "table_layout",
             Section::TableBorders => "table_borders",
             Section::AiChat => "ai_chat",
-            Section::A11yObject => "a11y_object",
-            Section::A11yFocusOrder => "a11y_focus_order",
-            Section::A11yContrast => "a11y_contrast",
             Section::SlideBackground => "slide_background",
             Section::SlideOptions => "slide_options",
             Section::SlidePlayer => "slide_player",
@@ -311,9 +302,6 @@ impl Section {
             | Section::TableLayout
             | Section::TableBorders
             | Section::AiChat
-            | Section::A11yObject
-            | Section::A11yFocusOrder
-            | Section::A11yContrast
             | Section::SlideOptions
             | Section::ThemeColors
             | Section::ThemeFonts
@@ -342,9 +330,7 @@ impl Section {
             | Section::TableBorders => "Select a table to change its settings",
             Section::ObjectQuestion => "Select a question's object to change the question",
             Section::ObjectStates => "Select an object to change its states",
-            Section::ObjectA11y | Section::A11yObject => {
-                "Select an object to change its accessibility"
-            }
+            Section::ObjectA11y => "Select an object to change its accessibility",
             Section::AnimEntrance
             | Section::AnimEmphasis
             | Section::AnimExit
@@ -358,9 +344,7 @@ impl Section {
             | Section::SlideA11y
             | Section::SlideBackground
             | Section::SlideOptions
-            | Section::SlidePlayer
-            | Section::A11yFocusOrder
-            | Section::A11yContrast => "Select a slide to change its settings",
+            | Section::SlidePlayer => "Select a slide to change its settings",
             Section::ObjectKind
             | Section::ObjectAdvanced
             | Section::Font
@@ -439,9 +423,6 @@ impl Section {
             Section::MediaPicture | Section::MediaVideo | Section::MediaAudio => Panel::Media,
             Section::TableStyle | Section::TableLayout | Section::TableBorders => Panel::Table,
             Section::AiChat => Panel::Ai,
-            Section::A11yObject | Section::A11yFocusOrder | Section::A11yContrast => {
-                Panel::Accessibility
-            }
             Section::SlideOptions => Panel::SlideProperties,
             Section::ThemeColors | Section::ThemeFonts => Panel::Theme,
             Section::CoursePlayer => Panel::CoursePlayer,
@@ -533,11 +514,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::TableBorders,
         ],
         Panel::Ai => &[Section::AiChat],
-        Panel::Accessibility => &[
-            Section::A11yObject,
-            Section::A11yFocusOrder,
-            Section::A11yContrast,
-        ],
+        Panel::Accessibility => &[],
         Panel::SlideProperties => &[Section::SlideOptions],
         Panel::Theme => &[Section::ThemeColors, Section::ThemeFonts],
         Panel::CoursePlayer => &[Section::CoursePlayer],
@@ -622,7 +599,6 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::ShapeStyle
             | Panel::Media
             | Panel::Ai
-            | Panel::Accessibility
     )
 }
 
@@ -687,7 +663,6 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
         Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
-        Panel::Accessibility => crate::a11y_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -707,7 +682,9 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         // Retired: their rows are sections of Properties › Animations and Slide (step 10).
         | Panel::Animation
         | Panel::Transition
-        | Panel::SlideProperties => {}
+        | Panel::SlideProperties
+        // Retired: its rows are sections of Properties › Object and Slide (step 10).
+        | Panel::Accessibility => {}
     }
 }
 
