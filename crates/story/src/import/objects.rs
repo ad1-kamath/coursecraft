@@ -586,6 +586,16 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
         "dial" => dial_kind(cx, scx, el)?,
         "checkBox" | "radio" => super::checkbox::label_kind(cx, scx, el),
         "line" | "arrow" => line_kind(scx, el),
+        "origOvalCallout" if rich(scx, el).is_none_or(|t| t.is_blank()) => {
+            if let Some((kind, frame)) = oval_callout(scx, el) {
+                let mut obj = finish(cx, scx, el, kind);
+                if let Value::Object(m) = &mut obj {
+                    m.insert("frame".into(), frame);
+                }
+                return Some(obj);
+            }
+            shape_kind(cx, scx, el, "callout_oval")
+        }
         "table" => super::tables::table_kind(cx, scx, el)?,
         "importedVector" | "freeForm" => match vector_kind(scx, el) {
             Some(kind) => kind,
@@ -1549,6 +1559,100 @@ fn line_kind(scx: &SlideCx<'_>, el: &Item) -> Value {
         }
     }
     Value::Object(m)
+}
+
+/// The half-angle of a speech bubble's pointer where it leaves the ellipse,
+/// measured on the ellipse as a circle (about 11°).
+const CALLOUT_WEDGE_HALF_ANGLE: f32 = 0.19;
+
+/// A legacy oval callout (`origOvalCallout`, `prstGeom › legacyOvalCallout › v`)
+/// as a closed path: the ellipse fills the `loc`, and the pointer runs to `v`, a
+/// fraction of the `loc` that may lie outside it. The model's oval callout keeps
+/// its bubble in the top of the frame with the pointer below, so it cannot point
+/// anywhere else. The frame grows to hold the pointer, and moves so the object
+/// still turns about the `loc`'s centre as Storyline turns it. `None` when the
+/// pointer is missing or not finite.
+fn oval_callout(scx: &SlideCx<'_>, el: &Item) -> Option<(Value, Value)> {
+    let v = el
+        .child("prstGeom")?
+        .child("legacyOvalCallout")?
+        .child("v")?;
+    let (vx, vy) = (num_f32(v, "x")?, num_f32(v, "y")?);
+    if !(vx.is_finite() && vy.is_finite()) {
+        return None;
+    }
+    let (vx, vy) = (vx.clamp(-4.0, 5.0), vy.clamp(-4.0, 5.0));
+    let (l, t, r, b) = ltrb(el);
+    let (w, h) = (
+        (r - l).abs().clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+        (b - t).abs().clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+    );
+    // On the unit circle: the pointer's direction, and whether it leaves the ellipse.
+    let (nx, ny) = ((vx - 0.5) * 2.0, (vy - 0.5) * 2.0);
+    let outside = nx.hypot(ny) > 1.0;
+    let theta = ny.atan2(nx);
+    let on_ellipse = |a: f32| (0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin());
+    const STEPS: usize = 72;
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(STEPS + 2);
+    if outside {
+        let start = theta + CALLOUT_WEDGE_HALF_ANGLE;
+        let sweep = std::f32::consts::TAU - 2.0 * CALLOUT_WEDGE_HALF_ANGLE;
+        for i in 0..=STEPS {
+            pts.push(on_ellipse(start + sweep * i as f32 / STEPS as f32));
+        }
+        pts.push((vx, vy));
+    } else {
+        for i in 0..STEPS {
+            pts.push(on_ellipse(std::f32::consts::TAU * i as f32 / STEPS as f32));
+        }
+    }
+    // The frame around ellipse and pointer, in `loc` fractions.
+    let (x0, y0) = (vx.min(0.0), vy.min(0.0));
+    let (x1, y1) = (vx.max(1.0), vy.max(1.0));
+    let (fw, fh) = (x1 - x0, y1 - y0);
+    let round = |v: f32| (v * 10_000.0).round() / 10_000.0;
+    let points: Vec<Value> = pts
+        .iter()
+        .map(|(x, y)| json!({ "x": round(((x - x0) / fw).clamp(0.0, 1.0)), "y": round(((y - y0) / fh).clamp(0.0, 1.0)) }))
+        .collect();
+    let bg = el.child("bG");
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert("points".into(), Value::Array(points));
+    m.insert("closed".into(), json!(true));
+    let fill = match fill(bg, scx.palette) {
+        Some(Some(c)) => to_hex(c),
+        Some(None) => "#00000000".to_string(),
+        None => to_hex(scx.palette.accent()),
+    };
+    m.insert("fill".into(), json!(fill));
+    let outline =
+        outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));
+    m.insert("outline".into(), outline);
+    // The frame in slide pixels, its centre moved so a turn about it matches a
+    // turn of the whole about the `loc`'s centre.
+    let (pw, ph) = (
+        (fw * w).clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+        (fh * h).clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+    );
+    let loc_centre = (l.min(r) + w * 0.5, t.min(b) + h * 0.5);
+    let offset = (((x0 + x1) * 0.5 - 0.5) * w, ((y0 + y1) * 0.5 - 0.5) * h);
+    let rot = num_f32(el, "rot")
+        .filter(|r| r.is_finite() && *r > 0.0 && *r < 360.0)
+        .unwrap_or(0.0)
+        .to_radians();
+    let turned = (
+        offset.0 * rot.cos() - offset.1 * rot.sin(),
+        offset.0 * rot.sin() + offset.1 * rot.cos(),
+    );
+    let round2 = |v: f32| f64::from((v * 100.0).round() / 100.0);
+    let frame = json!({
+        "x": round2(loc_centre.0 + turned.0 - pw * 0.5),
+        "y": round2(loc_centre.1 + turned.1 - ph * 0.5),
+        "w": round2(pw),
+        "h": round2(ph),
+    });
+    Some((Value::Object(m), frame))
 }
 
 /// A line end's `@type` as a path line end, or `None` when there is none.

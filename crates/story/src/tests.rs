@@ -3267,3 +3267,55 @@ fn a_layer_on_a_feedback_masters_blank_layout_draws_neither_the_master_nor_its_w
         .collect();
     assert_eq!(names, ["Own"]);
 }
+
+#[test]
+fn an_oval_callout_is_a_bubble_path_whose_frame_holds_its_pointer() {
+    let shapes = r#"<origOvalCallout g="c1" name="Bubble"><loc l="100" t="100" r="200" b="150" /><bG><noFill /><solidLine><clr><srgbClr val="D31145" /></clr></solidLine><lineStyle w="2" /></bG><prstGeom><legacyOvalCallout vertexSet="false" showV="true"><v x="0.8" y="1.5" /></legacyOvalCallout></prstGeom><plain></plain></origOvalCallout>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Path { path } = &o.kind else {
+        panic!("a bubble path, got {:?}", o.kind)
+    };
+    assert!(path.closed);
+    assert!((path.outline.width - 2.0).abs() < 1e-6);
+    // The pointer at (0.8, 1.5) of the loc stretches the frame down by 25 px.
+    assert!((o.frame.x - 100.0).abs() < 0.01 && (o.frame.y - 100.0).abs() < 0.01);
+    assert!((o.frame.w - 100.0).abs() < 0.01 && (o.frame.h - 75.0).abs() < 0.01);
+    let tip = path.points.last().expect("points");
+    assert!((tip.x - 0.8).abs() < 1e-3 && (tip.y - 1.0).abs() < 1e-3);
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("Callout"),
+        "{:?}",
+        imported.report.notes
+    );
+}
+
+#[test]
+fn an_oval_callout_turned_keeps_turning_about_its_loc_centre() {
+    let shapes = r#"<origOvalCallout g="c1" name="Bubble" rot="90"><loc l="100" t="100" r="200" b="150" /><bG><noFill /></bG><prstGeom><legacyOvalCallout><v x="0.5" y="1.5" /></legacyOvalCallout></prstGeom><plain></plain></origOvalCallout>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    // The frame's centre sits 12.5 px below the loc's centre before the turn;
+    // turned 90° clockwise that offset points left.
+    let (cx, cy) = (o.frame.x + o.frame.w / 2.0, o.frame.y + o.frame.h / 2.0);
+    assert!(
+        (cx - 137.5).abs() < 0.02 && (cy - 125.0).abs() < 0.02,
+        "{cx} {cy}"
+    );
+}
+
+#[test]
+fn a_fade_with_a_direction_enters_as_a_fly_in_from_that_side() {
+    let shapes = r#"<textBox g="t1" name="Slides in"><loc l="0" t="0" r="100" b="30" /><animEffect><entr><fade dur="PT0.5S" lvl="none" easingDir="none" easingType="lin" dir="r" /></entr></animEffect><plain>Hi</plain></textBox><textBox g="t2" name="Fades"><loc l="0" t="40" r="100" b="70" /><animEffect><entr><fade dur="PT0.5S" lvl="none" easingDir="none" easingType="lin" dir="none" /></entr></animEffect><plain>Hi</plain></textBox>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let entrance = |n: &str| {
+        let o = s.objects.iter().find(|o| o.name == n).expect(n);
+        serde_json::to_value(o.entrance.as_ref().expect("entrance")).unwrap()
+    };
+    let fly = entrance("Slides in");
+    assert_eq!(fly["effect"]["type"], "fly_in");
+    assert_eq!(fly["effect"]["from"], "right");
+    assert_eq!(fly["easing"], "ease_out");
+    assert_eq!(entrance("Fades")["effect"]["type"], "fade");
+}

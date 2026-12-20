@@ -124,7 +124,15 @@ pub(crate) fn timing(el: &Item) -> Option<Value> {
 }
 
 pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> Value {
+    // `dir` is often `none` while `wd` holds the wipe's side.
+    let dir = ["wd", "dir"]
+        .iter()
+        .find_map(|k| effect.attr(k).and_then(side));
+    // A fade with a direction comes in from off the slide on that side while it
+    // fades (the published player tweens both, the move easing out): a fly in.
+    let directed_fade = effect.local() == "fade" && dir.is_some();
     let (id, takes_side) = match effect.local() {
+        "fade" if directed_fade => ("fly_in", true),
         "fade" => ("fade", false),
         "fly" => ("fly_in", true),
         "float" => ("rise", false),
@@ -149,10 +157,6 @@ pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> V
     };
     let mut e = Map::new();
     e.insert("type".into(), json!(id));
-    // `dir` is often `none` while `wd` holds the wipe's side.
-    let dir = ["wd", "dir"]
-        .iter()
-        .find_map(|k| effect.attr(k).and_then(side));
     if takes_side && let Some(side) = dir {
         e.insert("from".into(), json!(side));
     }
@@ -186,7 +190,12 @@ pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> V
         .and_then(iso_duration_ms)
         .unwrap_or(500)
         .clamp(1, 60_000);
-    json!({ "effect": e, "duration_ms": duration, "easing": easing(effect) })
+    let easing = if directed_fade {
+        "ease_out"
+    } else {
+        easing(effect)
+    };
+    json!({ "effect": e, "duration_ms": duration, "easing": easing })
 }
 
 fn side(code: &str) -> Option<&'static str> {

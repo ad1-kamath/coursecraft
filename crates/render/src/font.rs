@@ -1147,6 +1147,9 @@ pub fn slide_font_styled(
         if let Some(found) = named_face(ctx, name, weight, italic, size) {
             return found;
         }
+        if let Some(found) = alias_face(ctx, name, weight, italic, size) {
+            return found;
+        }
         // No font has the full name: a weight word at its end gives the base
         // family at that weight. One split only, never recursive.
         if let Some((base, named)) = coursecraft_course::split_font_weight(name) {
@@ -1159,6 +1162,9 @@ pub fn slide_font_styled(
                 return found;
             }
             if let Some(found) = named_face(ctx, base, weight, italic, size) {
+                return found;
+            }
+            if let Some(found) = alias_face(ctx, base, weight, italic, size) {
                 return found;
             }
             return (inter_font(ctx, weight, italic, size), false);
@@ -1176,6 +1182,30 @@ fn metric_aliases(name: &str) -> &'static [&'static str] {
         "courier new" | "courier" => &["Liberation Mono", "Cousine"],
         _ => &[],
     }
+}
+
+/// Installed families that draw a family this machine lacks with the same letter
+/// widths, for text of any weight (unlike [`metric_aliases`], used for bold only).
+fn substitutes(name: &str) -> &'static [&'static str] {
+    match name.to_ascii_lowercase().as_str() {
+        // The Go Noto families take their Latin letters from Noto Sans.
+        "go noto current" | "go noto kurrent" | "go noto universal" => &["Noto Sans"],
+        _ => &[],
+    }
+}
+
+/// A face of a [`substitutes`] family for `name`: the text keeps its line breaks
+/// instead of wrapping differently in the wider Inter.
+fn alias_face(
+    ctx: &egui::Context,
+    name: &str,
+    weight: u16,
+    italic: bool,
+    size: f32,
+) -> Option<(FontId, bool)> {
+    substitutes(name)
+        .iter()
+        .find_map(|alias| named_face(ctx, alias, weight, italic, size))
 }
 
 /// Bold or heavier text in one of the core families (Arial, Times New Roman,
@@ -1513,6 +1543,59 @@ mod tests {
         );
         let (regular, _) = slide_font_styled(&ctx, Some("Arial"), 400, false, 20.0);
         assert!(name(&regular).contains("arial:w400"), "{}", name(&regular));
+    }
+
+    /// A machine with Noto Sans in two weights and no Go Noto family.
+    struct NotoSansOnly;
+    impl SystemFontProvider for NotoSansOnly {
+        fn load_face(&self, family: &str, _: FontStyle) -> Option<(FontStyle, SystemFontData)> {
+            let (_, _, data) = self.load_face_weighted(family, 400, false)?;
+            Some((FontStyle::Regular, data))
+        }
+        fn load_face_weighted(
+            &self,
+            family: &str,
+            weight: u16,
+            _: bool,
+        ) -> Option<(u16, bool, SystemFontData)> {
+            let w = *coursecraft_course::nearest_weight(self.weights(family, false), weight)
+                .as_ref()?;
+            let bytes: Arc<[u8]> = Arc::from(if w >= 600 { INTER_BOLD } else { INTER_REGULAR });
+            Some((
+                w,
+                false,
+                SystemFontData {
+                    bytes,
+                    face_index: 0,
+                },
+            ))
+        }
+        fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
+            match (family.to_ascii_lowercase().as_str(), italic) {
+                ("noto sans", false) => vec![400, 700],
+                _ => Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn a_missing_go_noto_family_draws_with_noto_sans_not_inter() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        set_system_font_provider(&ctx, Some(Arc::new(NotoSansOnly)));
+        let name = |f: &FontId| format!("{:?}", f.family);
+        let (regular, _) =
+            slide_font_styled(&ctx, Some("Go Noto Current-Regular"), 400, false, 20.0);
+        assert!(
+            name(&regular).contains("noto sans:w400"),
+            "{}",
+            name(&regular)
+        );
+        let (bold, _) = slide_font_styled(&ctx, Some("Go Noto Current-Bold"), 400, false, 20.0);
+        assert!(name(&bold).contains("noto sans:w700"), "{}", name(&bold));
+        // A family with no substitute still falls back to Inter.
+        let (other, _) = slide_font_styled(&ctx, Some("Nowhere Sans"), 400, false, 20.0);
+        assert!(!name(&other).contains("noto"), "{}", name(&other));
     }
 
     struct StaticFontMedia;
