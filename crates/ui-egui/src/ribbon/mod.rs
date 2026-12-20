@@ -2439,7 +2439,37 @@ fn control(
             widgets::large(ui, icon, label, enabled, item.kind.is_split(), selected)
         }
         Kind::Small | Kind::SmallSplit => {
-            widgets::small(ui, icon, label, enabled, selected, item.kind.is_split())
+            let state = (enabled, selected, item.kind.is_split());
+            match item.action {
+                // Borders shows the set its main part repeats.
+                Action::Ui(UiAction::Context(spec::ContextOp::TableBorders)) => {
+                    let set = editor.ui.table_pen.last_border.clone();
+                    let paint =
+                        |painter: &egui::Painter, rect: egui::Rect, color: egui::Color32| {
+                            crate::table_border_icons::paint_border_icon(
+                                painter,
+                                rect,
+                                &set,
+                                color,
+                                color.gamma_multiply(0.35),
+                            );
+                        };
+                    let look = widgets::SmallLook {
+                        paint: Some(&paint),
+                        bar: None,
+                    };
+                    widgets::small_with(ui, icon, label, state, look)
+                }
+                // Shading shows the colour its main part applies.
+                Action::Ui(UiAction::Context(spec::ContextOp::TableShading)) => {
+                    let look = widgets::SmallLook {
+                        paint: None,
+                        bar: Some(contextual::shading_bar(editor)),
+                    };
+                    widgets::small_with(ui, icon, label, state, look)
+                }
+                _ => widgets::small_with(ui, icon, label, state, widgets::SmallLook::default()),
+            }
         }
         Kind::Toggle => (widgets::toggle(ui, icon, label, enabled, selected), None),
         Kind::ToggleSplit => {

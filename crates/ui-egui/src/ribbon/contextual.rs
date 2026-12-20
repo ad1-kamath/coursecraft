@@ -1342,8 +1342,9 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
             format_cells(editor, json!({ "fill": color }));
         }
         ContextOp::TableBorders => {
-            let line = editor.ui.table_pen.line();
-            format_cells(editor, json!({ "border": "all", "line": line }));
+            let pen = &editor.ui.table_pen;
+            let change = pen.border_change(&pen.last_border);
+            format_cells(editor, change);
         }
         ContextOp::TableValign(v) => format_cells(editor, json!({ "valign": v })),
         // The field and the menu act on their own.
@@ -1635,14 +1636,20 @@ pub fn caption_color(context: Context, mode: coursecraft_render::ThemeMode) -> e
     }
 }
 
-/// The pen Table Tools › Borders draws with, and the last Shading colour.
+/// The pen Table Tools › Borders draws with, the last border set and the last
+/// Shading colour.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TablePen {
     /// `#RRGGBB`.
     pub color: String,
     /// Slide pixels.
     pub width: f32,
+    /// Solid, dashed, dotted or dash-dot.
+    pub dash: coursecraft_course::DashStyle,
     pub shading: String,
+    /// The border set Borders' main part repeats: a `table.format_cells`
+    /// `border` value, or `none` for No Border.
+    pub last_border: String,
 }
 
 impl Default for TablePen {
@@ -1650,7 +1657,9 @@ impl Default for TablePen {
         Self {
             color: "#1F1F1F".into(),
             width: 1.0,
+            dash: coursecraft_course::DashStyle::Solid,
             shading: "#DCE6F2".into(),
+            last_border: "all".into(),
         }
     }
 }
@@ -1659,9 +1668,37 @@ impl TablePen {
     /// The pen as an outline for `table.format_cells`.
     #[must_use]
     pub fn line(&self) -> serde_json::Value {
-        json!({ "color": self.color, "width": self.width })
+        let mut line = json!({ "color": self.color, "width": self.width });
+        if self.dash != coursecraft_course::DashStyle::Solid
+            && let (Some(map), Ok(dash)) = (line.as_object_mut(), serde_json::to_value(self.dash))
+        {
+            map.insert("dash".into(), dash);
+        }
+        line
+    }
+
+    /// The `table.format_cells` change that draws `set` with this pen; `none`
+    /// clears every edge.
+    #[must_use]
+    pub fn border_change(&self, set: &str) -> serde_json::Value {
+        if set == NO_BORDER {
+            json!({ "border": "all", "line": null })
+        } else {
+            json!({ "border": set, "line": self.line() })
+        }
     }
 }
+
+/// The `TablePen::last_border` value of No Border.
+pub const NO_BORDER: &str = "none";
+
+/// Pen styles the Borders menu offers: label and dash.
+pub const PEN_STYLES: [(&str, coursecraft_course::DashStyle); 4] = [
+    ("Solid", coursecraft_course::DashStyle::Solid),
+    ("Dash", coursecraft_course::DashStyle::Dash),
+    ("Dot", coursecraft_course::DashStyle::Dot),
+    ("Dash-dot", coursecraft_course::DashStyle::DashDot),
+];
 
 /// Pen weights the Borders menu offers, in slide pixels.
 pub const PEN_WEIGHTS: [f32; 7] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.5, 6.0];
@@ -1730,13 +1767,11 @@ pub fn format_cells(editor: &mut Editor, change: serde_json::Value) {
     editor.run("table.format_cells", params);
 }
 
-/// Shading ▾: the colour picker and No Fill.
+/// Shading ▾: the theme, palette and recent colours, the colour wheel, then No Fill.
 pub fn shading_menu(editor: &mut Editor, ui: &mut Ui) {
-    if ui.button(crate::tl!("No Fill")).clicked() {
-        format_cells(editor, json!({ "fill": null }));
-        ui.close();
-    }
-    ui.separator();
+    // The picker reads the theme rows from the context; keep them current even
+    // before the first frame publishes them.
+    crate::properties::publish_theme_colors(ui.ctx(), &editor.session.course.theme);
     let pending_id = egui::Id::unique("table_shading_pending");
     let (mut hex, mut pending) = ui
         .ctx()
@@ -1758,34 +1793,123 @@ pub fn shading_menu(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.table_pen.shading.clone_from(&hex);
         format_cells(editor, json!({ "fill": hex }));
         pending = false;
-    }
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(pending_id, (hex, pending)));
-}
-
-/// Borders ▾: which edges take the pen, No Border, and the pen itself.
-pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
-    for (label, set) in BORDER_SETS {
-        if ui.button(crate::tl!(label)).clicked() {
-            let line = editor.ui.table_pen.line();
-            format_cells(editor, json!({ "border": set, "line": line }));
+        if swatch {
             ui.close();
         }
     }
-    if ui.button(crate::tl!("No Border")).clicked() {
-        format_cells(editor, json!({ "border": "all", "line": null }));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(pending_id, (hex, pending)));
+    ui.separator();
+    if ui.button(crate::tl!("No Fill")).clicked() {
+        format_cells(editor, json!({ "fill": null }));
         ui.close();
     }
+}
+
+/// The bar under the Shading icon: the colour its main part applies.
+#[must_use]
+pub fn shading_bar(editor: &Editor) -> egui::Color32 {
+    coursecraft_render::parse_color(&coursecraft_course::Color(
+        editor.ui.table_pen.shading.clone(),
+    ))
+    .unwrap_or(egui::Color32::GRAY)
+}
+
+/// The colour of a menu's faint icon lines: the text colour, dimmed.
+fn faint(color: egui::Color32) -> egui::Color32 {
+    color.gamma_multiply(0.35)
+}
+
+/// A 16 px atom showing border set `set`, in the button's text colour.
+fn border_atom(set: &'static str) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(16.0, 16.0), move |ui, args| {
+        let strong = args.fallback_text_color;
+        crate::table_border_icons::paint_border_icon(
+            ui.painter(),
+            args.rect,
+            set,
+            strong,
+            faint(strong),
+        );
+    })
+}
+
+/// A 36 px wide atom previewing a pen line of `width` and `dash`.
+fn pen_atom(width: f32, dash: coursecraft_course::DashStyle) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(36.0, 12.0), move |ui, args| {
+        crate::table_border_icons::paint_pen_line(
+            ui.painter(),
+            args.rect,
+            width,
+            dash,
+            args.fallback_text_color,
+        );
+    })
+}
+
+/// A 16 px atom filled with `color`, framed.
+fn swatch_atom(color: egui::Color32) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(16.0, 12.0), move |ui, args| {
+        let frame = faint(args.fallback_text_color);
+        ui.painter()
+            .rect_filled(args.rect, egui::CornerRadius::same(2), color);
+        ui.painter().rect_stroke(
+            args.rect,
+            egui::CornerRadius::same(2),
+            egui::Stroke::new(1.0, frame),
+            egui::StrokeKind::Inside,
+        );
+    })
+}
+
+/// Borders ▾: which edges take the pen, No Border, and the pen itself (weight,
+/// style, colour). A pick is remembered for the main part of the button.
+pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
+    let sets = BORDER_SETS
+        .iter()
+        .copied()
+        .chain(std::iter::once(("No Border", NO_BORDER)));
+    for (label, set) in sets {
+        let on = editor.ui.table_pen.last_border == set;
+        let button = egui::Button::selectable(on, (border_atom(set), crate::tl!(label)));
+        if ui.add(button).clicked() {
+            editor.ui.table_pen.last_border = set.to_owned();
+            let change = editor.ui.table_pen.border_change(set);
+            format_cells(editor, change);
+            ui.close();
+        }
+    }
     ui.separator();
+    let pen_dash = editor.ui.table_pen.dash;
     ui.menu_button(crate::tl!("Pen Weight"), |ui| {
         for w in PEN_WEIGHTS {
             let on = (editor.ui.table_pen.width - w).abs() < f32::EPSILON;
-            if ui.radio(on, format!("{w} px")).clicked() {
+            let button = egui::Button::selectable(on, (pen_atom(w, pen_dash), format!("{w} px")));
+            if ui.add(button).clicked() {
                 editor.ui.table_pen.width = w;
             }
         }
     });
-    ui.menu_button(crate::tl!("Pen Colour"), |ui| {
+    let pen_width = editor.ui.table_pen.width;
+    ui.menu_button(crate::tl!("Pen Style"), |ui| {
+        for (label, dash) in PEN_STYLES {
+            let on = editor.ui.table_pen.dash == dash;
+            let button = egui::Button::selectable(
+                on,
+                (pen_atom(pen_width.max(1.5), dash), crate::tl!(label)),
+            );
+            if ui.add(button).clicked() {
+                editor.ui.table_pen.dash = dash;
+            }
+        }
+    });
+    let pen_color = coursecraft_render::parse_color(&coursecraft_course::Color(
+        editor.ui.table_pen.color.clone(),
+    ))
+    .unwrap_or(egui::Color32::GRAY);
+    let colour_button = egui::Button::new((swatch_atom(pen_color), crate::tl!("Pen Colour")))
+        .right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+    egui::containers::menu::SubMenuButton::from_button(colour_button).ui(ui, |ui| {
         let pending_id = egui::Id::unique("table_pen_pending");
         let mut pending = false;
         let mut hex = editor.ui.table_pen.color.clone();

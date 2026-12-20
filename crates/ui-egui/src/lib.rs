@@ -76,6 +76,7 @@ pub mod ribbon;
 mod scroll_audit;
 pub(crate) mod selection_group;
 pub(crate) mod shape_effects;
+pub mod table_border_icons;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
