@@ -742,14 +742,15 @@ fn normalize_hex(input: &str) -> Option<String> {
     coursecraft_render::parse_color(&Color(trimmed.to_owned())).map(crate::properties::color_to_hex)
 }
 
-/// The pen as a `table.format_cells` `line`; the dash is kept out when solid.
-fn pen_line(pen: &TablePen, dash: DashStyle) -> Json {
+/// The pen as a `table.format_cells` `line` (`TablePen::line`, dash included
+/// when not solid) with its colour normalized to `#RRGGBB`.
+fn pen_line(pen: &TablePen) -> Json {
     let color = normalize_hex(&pen.color).unwrap_or_else(|| "#000000".to_owned());
-    if dash == DashStyle::Solid {
-        json!({ "color": color, "width": pen.width })
-    } else {
-        json!({ "color": color, "width": pen.width, "dash": dash })
+    let mut line = pen.line();
+    if let Some(map) = line.as_object_mut() {
+        map.insert("color".to_owned(), Json::String(color));
     }
+    line
 }
 
 fn scoped_committed_value<K>(
@@ -1663,30 +1664,6 @@ fn show_border_diagram(
     }
 }
 
-/// Paint the quick-button icon: a 2×2 grid whose `border` edges are strong.
-fn paint_quick_icon(painter: &Painter, square: ScreenRect, border: Option<&str>, color: Color32) {
-    for edge in BorderEdge::ALL {
-        let strong = match border {
-            Some("all") => true,
-            Some("outside") => !matches!(
-                edge,
-                BorderEdge::InsideHorizontal | BorderEdge::InsideVertical
-            ),
-            Some("inside") => matches!(
-                edge,
-                BorderEdge::InsideHorizontal | BorderEdge::InsideVertical
-            ),
-            _ => false,
-        };
-        let [a, b] = edge_segment(square, edge);
-        if strong {
-            painter.line_segment([a, b], Stroke::new(1.5, color));
-        } else {
-            paint_guide_segment(painter, a, b, color);
-        }
-    }
-}
-
 /// A quick border button: a painted icon over its label.
 fn quick_border_button(ui: &mut Ui, label: &str, border: Option<&str>) -> egui::Response {
     let text = crate::tl!(label);
@@ -1703,7 +1680,13 @@ fn quick_border_button(ui: &mut Ui, label: &str, border: Option<&str>) -> egui::
     );
     let icon =
         ScreenRect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), vec2(14.0, 14.0));
-    paint_quick_icon(&painter, icon, border, visuals.text_color());
+    crate::table_border_icons::paint_border_icon(
+        &painter,
+        icon,
+        border.unwrap_or("none"),
+        visuals.text_color(),
+        visuals.text_color().gamma_multiply(0.45),
+    );
     painter.text(
         pos2(rect.left() + 25.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
@@ -1712,19 +1695,6 @@ fn quick_border_button(ui: &mut Ui, label: &str, border: Option<&str>) -> egui::
         visuals.text_color(),
     );
     response
-}
-
-/// A short sample of a dash style, for the pen's dash picker.
-fn paint_dash_sample(painter: &Painter, rect: ScreenRect, dash: DashStyle, color: Color32) {
-    let y = rect.center().y;
-    paint_dashed_segment(
-        painter,
-        pos2(rect.left(), y),
-        pos2(rect.right(), y),
-        Stroke::new(2.0, color),
-        dash.default_pattern(),
-        2.0,
-    );
 }
 
 /// The pen's dash picker: a combo whose rows show a sample of each style.
@@ -1759,7 +1729,13 @@ fn show_pen_dash(ui: &mut Ui, dash: &mut DashStyle) {
                         pos2(rect.left() + 6.0, rect.top()),
                         vec2(44.0, rect.height()),
                     );
-                    paint_dash_sample(&painter, sample, choice, visuals.text_color());
+                    crate::table_border_icons::paint_pen_line(
+                        &painter,
+                        sample,
+                        2.0,
+                        choice,
+                        visuals.text_color(),
+                    );
                     painter.text(
                         pos2(rect.left() + 58.0, rect.center().y),
                         egui::Align2::LEFT_CENTER,
@@ -1774,9 +1750,10 @@ fn show_pen_dash(ui: &mut Ui, dash: &mut DashStyle) {
                 }
             });
         let (sample, _) = ui.allocate_exact_size(vec2(36.0, 16.0), Sense::hover());
-        paint_dash_sample(
+        crate::table_border_icons::paint_pen_line(
             ui.painter(),
             sample,
+            2.0,
             *dash,
             ui.visuals().widgets.inactive.text_color(),
         );
@@ -1806,7 +1783,7 @@ fn show_borders_section(
         );
     });
     inspector_row(ui, "Pen dash", |ui| {
-        show_pen_dash(ui, &mut props.table_pen_dash);
+        show_pen_dash(ui, &mut pen.dash);
     });
 
     ui.add_space(4.0);
@@ -1819,7 +1796,7 @@ fn show_borders_section(
         .color(coursecraft_render::palette(ui.ctx()).text_secondary)
         .size(coursecraft_render::SIZE_SMALL),
     );
-    let pen = pen_line(&pen, props.table_pen_dash);
+    let pen = pen_line(pen);
     ui.horizontal(|ui| {
         show_border_diagram(ui, table, selected_cell, pen.clone(), actions);
         ui.add_space(6.0);

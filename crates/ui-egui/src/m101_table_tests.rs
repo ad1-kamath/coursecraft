@@ -937,7 +937,7 @@ fn table_border_diagram_click_on_an_empty_edge_applies_the_pen_with_its_dash() {
     let (mut h, table_id, square) = border_diagram_setup(Some((0, 0)));
     h.editor.ui.table_pen.color = "#FF0000".into();
     h.editor.ui.table_pen.width = 2.0;
-    h.editor.ui.properties.table_pen_dash = coursecraft_course::DashStyle::Dash;
+    h.editor.ui.table_pen.dash = coursecraft_course::DashStyle::Dash;
     frames(&mut h, 2);
 
     let left = egui::pos2(square.left(), square.top() + square.height() * 0.25);

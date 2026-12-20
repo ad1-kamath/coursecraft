@@ -439,9 +439,6 @@ pub struct PropertiesState {
     pub table_inner_enabled: bool,
     pub table_inner_color: String,
     pub table_inner_width: f32,
-    /// Dash style of the Table panel's border pen (the pen's colour and width
-    /// live in `TablePen`).
-    pub table_pen_dash: coursecraft_course::DashStyle,
     /// The cell whose fill and text the inspector edits.
     pub table_cell: Option<(usize, usize)>,
     pub table_cell_fill: String,
@@ -721,7 +718,6 @@ impl Default for PropertiesState {
             table_inner_enabled: true,
             table_inner_color: "#1F1F1F".into(),
             table_inner_width: 1.0,
-            table_pen_dash: coursecraft_course::DashStyle::Solid,
             table_cell: None,
             table_cell_fill: "#FFFFFF".into(),
             description: String::new(),
