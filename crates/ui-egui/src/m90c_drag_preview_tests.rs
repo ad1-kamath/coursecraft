@@ -1010,10 +1010,7 @@ fn m90c_s3_size_panel_width_and_scale_live_preview() {
     assert_eq!(h.editor.session.undo_len(), undo_before + 1);
 }
 
-/// The Scale width row moves to Picture (Properties panel step 4); until it is there this
-/// half of the old Size panel test waits.
 #[test]
-#[ignore = "Scale width moves to Object > Picture (panels.md step 4)"]
 fn m90c_s3_size_panel_scale_live_preview() {
     let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
     h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
@@ -1024,7 +1021,7 @@ fn m90c_s3_size_panel_scale_live_preview() {
     crate::panels::open_at(
         &mut h.editor,
         crate::dock::Panel::Properties,
-        Some(crate::panels::Section::ObjectPicture),
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
@@ -1036,7 +1033,7 @@ fn m90c_s3_size_panel_scale_live_preview() {
         .rect(crate::dock::Panel::Properties)
         .expect("Properties panel rect");
     let sw_label = h
-        .find_text_in("Scale width", rect)
+        .scroll_right_panel_to("Scale width")
         .expect("Scale width label");
     let sw_field = pos2(rect.min.x + 150.0, sw_label.y);
     let w_before = drawn_item(&h, &obj_id).rect.width();

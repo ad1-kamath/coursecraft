@@ -4,7 +4,7 @@
 mod inputs;
 pub(crate) mod media;
 mod sections;
-mod size;
+pub(crate) mod size;
 pub use sections::{SectionPrefs, SectionRows, show_section};
 pub(crate) use sections::{begin_section, begin_section_with_launcher, more_link};
 mod shape_text;
@@ -3952,6 +3952,10 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
                 }
                 show_launcher_hint(editor, ui, tab);
                 editor.ui.panels.first_section = true;
+                if editor.selection.object.is_none() || editor.selection.is_multi() {
+                    // The next single selection takes a fresh Scale base, whatever tab shows.
+                    size::forget_scale_base(ui);
+                }
                 match tab {
                     PropertiesTab::Object => show_object_tab(editor, ui, &mut actions_to_run),
                     PropertiesTab::Animations => show_animate_tab(editor, ui, &mut actions_to_run),
@@ -5504,10 +5508,9 @@ fn show_object_properties(
     let picture_original = match &obj.kind {
         ObjectKind::Image { src, crop, .. } => editor
             .loaded_image_size(src)
-            .and_then(|natural| crate::size_panel::original_size(natural, *crop)),
+            .and_then(|natural| size::original_size(natural, *crop)),
         _ => None,
     };
-    let slide_size = editor.session.course.slide_size;
     let editing_state_mode = editor.is_editing_custom_state();
     let picture_more_open = editor
         .ui
@@ -6968,6 +6971,7 @@ fn show_object_properties(
             object: obj,
             state: state_ctx_ref,
             state_edit_locked,
+            original: picture_original,
         },
         actions_to_run,
         &mut action_to_run,
@@ -7036,8 +7040,6 @@ fn show_object_properties(
                         &PictureMore {
                             obj,
                             slide_id: &slide.id,
-                            slide_size,
-                            original: picture_original,
                             editing_state: state_ctx_ref.is_some(),
                         },
                         actions_to_run,

@@ -143,7 +143,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
                 && o.id == session.object_id
             {
                 if o.locked {
-                    return Err(crate::size_panel::LOCKED_TOOLTIP);
+                    return Err(crate::properties::size::LOCKED_TOOLTIP);
                 }
             } else {
                 return Err(super::STATE);
@@ -1852,7 +1852,7 @@ fn video_controls_available(editor: &Editor) -> Result<(), &'static str> {
     match one(editor) {
         Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. }) => {
             if o.locked {
-                Err(crate::size_panel::LOCKED_TOOLTIP)
+                Err(crate::properties::size::LOCKED_TOOLTIP)
             } else {
                 Ok(())
             }
@@ -1865,7 +1865,7 @@ fn media_volume_available(editor: &Editor) -> Result<(), &'static str> {
     match one(editor) {
         Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. } | ObjectKind::Audio { .. }) => {
             if o.locked {
-                Err(crate::size_panel::LOCKED_TOOLTIP)
+                Err(crate::properties::size::LOCKED_TOOLTIP)
             } else {
                 Ok(())
             }

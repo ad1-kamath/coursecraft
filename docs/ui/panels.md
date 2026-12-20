@@ -55,8 +55,8 @@ does not apply is disabled with its reason.
 | Header (no title) | kind icon, name (rename), opacity | none | Format |
 | Style | shape kind, fill, outline | gradient and picture fill, outline details, effects (shadow, glow, reflection, soft edge, 3D), picture frame, shape and adjustments | Format, Shape Style panel |
 | Text | font, weight, size, style, colour, align | Font, Paragraph and Text Box sections of the Text panel | Format › Text, Text panel |
-| Size and Position | X, Y, W, H, rotation | aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
-| Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: Scale width and height, Reset to original size, numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format (Media panel retired, step 4) |
+| Size and Position | X, Y, W, H, rotation | Scale width and height, aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
+| Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format (Media panel retired, step 4) |
 | Table | rows, columns, cell | Style, Layout and Borders of the Table panel | Format, Table panel |
 | Kind-specific (Slider, Marker, Draggable, Input, Timer, Meter, Scroll panel, Button…) | as Format today | none | Format |
 | Question | as Format today | none | Format |
@@ -72,9 +72,9 @@ split of the "as Format today" sections is left to the builder.
 
 | Control | Section |
 |---|---|
-| Replace picture, Reset to original size, scale %, numeric crop, Replace/Crop, compression, adjustments (brightness, contrast, recolour…) | Picture |
+| Replace picture, Reset to natural size, numeric crop, Replace/Crop, compression, adjustments (brightness, contrast, recolour…) | Picture |
 | Picture frame, picture shape, border, picture effects | Style |
-| X, Y, W, H, rotation, flips, aspect lock, position from, lock | Size and Position |
+| X, Y, W, H, rotation, scale %, flips, aspect lock, position from, lock | Size and Position |
 
 ### Animations tab
 
@@ -288,7 +288,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 0 | Spec: this file, [shell-panels-dialogs.md](shell-panels-dialogs.md) window layout and right panel | ✅ |
 | 1 | Scoped dock layout: new default layout, Triggers, Variables and Question out of the docked bottom group, Tools family (`dock.rs`, `panels.rs`, `timeline.rs`, `triggers.rs`, `variables.rs`) | ✅ |
 | 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ✅ |
-| 3 | Size and Position into Object (`properties/size.rs`; `size_panel.rs` keeps only the Scale maths for Picture) | ✅ |
+| 3 | Size and Position into Object (`properties/size.rs`, which also holds the Scale maths; `size_panel.rs` removed) | ✅ |
 | 4 | Media into Object: Picture, Video, Audio (`properties/media.rs`; `media_panel.rs` retired) | ✅ |
 | 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired | ⛔ |

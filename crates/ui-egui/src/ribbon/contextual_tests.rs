@@ -935,7 +935,7 @@ fn m92_t1_volume_disabled_when_locked_or_edit_state() {
         .expect("lock vid1");
     assert_eq!(
         super::contextual::available(&h.editor, ContextOp::MediaVolume),
-        Err(crate::size_panel::LOCKED_TOOLTIP)
+        Err(crate::properties::size::LOCKED_TOOLTIP)
     );
 
     h.editor

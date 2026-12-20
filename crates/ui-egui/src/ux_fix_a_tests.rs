@@ -406,7 +406,7 @@ fn clicking_the_main_part_applies_the_bar_colour_and_the_arrow_opens_the_list() 
 
 #[test]
 fn scale_base_is_kept_only_while_the_size_is_the_one_it_was_taken_for() {
-    use crate::size_panel::scale_base;
+    use crate::properties::size::scale_base;
     let stored = ("a".to_owned(), 100.0, 50.0, 100.0, 50.0);
     assert_eq!(scale_base(Some(&stored), "a", (100.0, 50.0)), (100.0, 50.0));
     // A drag on the canvas or an undo changed the size: the base is the new size.
@@ -428,28 +428,30 @@ fn scale_base_is_kept_only_while_the_size_is_the_one_it_was_taken_for() {
 #[test]
 fn reselecting_an_object_resized_elsewhere_reads_one_hundred_percent() {
     let mut h = TestHarness::new_with_size(course(), (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some("title".into());
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
-    let width = |h: &TestHarness| {
-        h.editor
-            .session
-            .course
-            .slide("s-intro")
-            .and_then(|s| s.object("title"))
-            .map(|(o, _)| o.frame)
-            .expect("title")
-    };
-    let frame = width(&h);
+    let frame0 = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object("title"))
+        .map(|(o, _)| o.frame)
+        .expect("title");
+    // The Scale base is taken from the first drawn frame.
+    assert!(h.scroll_right_panel_to("Scale width").is_some());
     let widened = coursecraft_course::Rect {
-        w: frame.w * 2.0,
-        ..frame
+        w: frame0.w * 2.0,
+        ..frame0
     };
     h.editor
         .run(
@@ -463,11 +465,77 @@ fn reselecting_an_object_resized_elsewhere_reads_one_hundred_percent() {
     h.editor.selection.object = Some("title".into());
     h.idle_frame();
     h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties drawn");
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
     let texts = h.layout_report(1).texts;
     assert!(
         !texts.iter().any(|t| t == "200"),
         "Scale width must not read 200 % against the old base: {texts:?}"
     );
+    // The field sits right of the label, in the same row.
+    let row = egui::Rect::from_min_max(
+        egui::pos2(label.x + 20.0, label.y - 10.0),
+        egui::pos2(panel.max.x, label.y + 10.0),
+    );
+    assert!(
+        h.find_text_in("100", row).is_some(),
+        "Scale width reads 100 % after the reselect: {:?}",
+        h.layout_report(1).texts
+    );
+}
+
+#[test]
+fn reselecting_an_object_scaled_in_the_panel_reads_one_hundred_percent() {
+    let mut h = TestHarness::new_with_size(course(), (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.inspectors_take_the_right_column();
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some("title".into());
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
+    );
+    h.idle_frame();
+    h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties drawn");
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    let field = egui::pos2(panel.min.x + 145.0, label.y);
+    let row = |label: egui::Pos2| {
+        egui::Rect::from_min_max(
+            egui::pos2(label.x + 20.0, label.y - 10.0),
+            egui::pos2(panel.max.x, label.y + 10.0),
+        )
+    };
+    // Scaling to 200 % keeps the base, so the field reads 200 while it stays selected.
+    h.set_field(field, "200");
+    h.idle_frame();
+    h.idle_frame();
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    assert!(h.find_text_in("200", row(label)).is_some(), "reads 200 %");
+    // Deselecting forgets the base: the next selection reads 100 % of the new size.
+    h.editor.selection.object = None;
+    h.idle_frame();
+    h.editor.selection.object = Some("title".into());
+    h.idle_frame();
+    h.idle_frame();
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    assert!(
+        h.find_text_in("100", row(label)).is_some(),
+        "Scale width reads 100 % after the reselect: {:?}",
+        h.layout_report(1).texts
+    );
+    assert!(h.find_text_in("200", row(label)).is_none());
 }
 
 /// The hello course with the title and the Start button selected.

@@ -493,7 +493,7 @@ fn m101_media_panel_picture_single_reset_crop_and_locked_guard() {
         img.frame.w
     );
 
-    // Locking the picture disables Scale width/height and numeric crop so edits cannot mutate frame/crop.
+    // Locking the picture disables the numeric crop so edits cannot mutate the crop.
     assert!(
         h.editor
             .run(
@@ -514,27 +514,16 @@ fn m101_media_panel_picture_single_reset_crop_and_locked_guard() {
             .locked
     );
     frames(&mut h, 2);
-    let scale_w_label = h
-        .scroll_right_panel_to("Scale width")
-        .expect("Scale width label");
     let crop_left_label = h
         .scroll_right_panel_to("Crop left")
         .expect("Crop left label");
-    let scale_w_pos = egui::pos2(rect.min.x + 145.0, scale_w_label.y);
     let crop_left_pos = egui::pos2(rect.min.x + 145.0, crop_left_label.y);
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(scale_w_pos) && w.disabled),
-        "Scale width control must be disabled when picture is locked"
-    );
     assert!(
         h.last_widgets
             .iter()
             .any(|w| w.bounds.contains(crop_left_pos) && w.disabled),
         "Crop left control must be disabled when picture is locked"
     );
-    h.set_field(scale_w_pos, "200");
     h.set_field(crop_left_pos, "20");
     frames(&mut h, 2);
 
@@ -925,7 +914,7 @@ fn m101_media_panel_reachable_on_laptop_sizes() {
             (
                 "img1",
                 Section::ObjectPicture,
-                &["Scale width", "Crop left", "Compression"],
+                &["Crop left", "Compression"],
             ),
             (
                 "vid1",
@@ -1030,7 +1019,7 @@ const LAUNCHERS: [(&str, &str, Section, &[&str]); 3] = [
         "picture_adjust",
         "img1",
         Section::ObjectPicture,
-        &["Scale width", "Reset to original size", "Compression"],
+        &["Crop left", "Compression"],
     ),
     (
         "video_options",
@@ -1140,32 +1129,4 @@ fn media_launcher_with_another_kind_shows_hint_and_no_section() {
             "{group}: no {header} section"
         );
     }
-}
-
-#[test]
-fn picture_more_scale_dispatches_set_frame_and_undoes() {
-    let mut h = media_harness();
-    select(&mut h, "img1");
-    run_launcher(&mut h, "picture_adjust");
-    let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
-    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
-    let frame_w = |h: &TestHarness| {
-        h.editor
-            .session
-            .course
-            .slide("sl1")
-            .and_then(|s| s.object("img1").map(|(o, _)| o.frame.w))
-            .expect("img1")
-    };
-    assert!((frame_w(&h) - 200.0).abs() < 0.01);
-    let before = h.editor.undo_len_for_test();
-    h.set_field(egui::pos2(rect.min.x + 145.0, label.y), "150");
-    frames(&mut h, 2);
-    assert!((frame_w(&h) - 300.0).abs() < 0.5, "w = {}", frame_w(&h));
-    assert_eq!(h.editor.undo_len_for_test(), before + 1, "one undo step");
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert!(
-        (frame_w(&h) - 200.0).abs() < 0.01,
-        "undo restores the frame"
-    );
 }

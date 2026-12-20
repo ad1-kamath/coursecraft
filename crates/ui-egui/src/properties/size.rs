@@ -1,6 +1,6 @@
 //! Object › Size and Position (`docs/ui/panels.md`): the selected object's place and
 //! size, rotation and timing as the common rows; the aspect lock, where Position
-//! measures from, the flips and the lock behind **More…**. Every change is one engine
+//! measures from, Scale, the flips and the lock behind **More…**. Every change is one engine
 //! command, so it undoes in one step.
 
 use coursecraft_course::{Object, Rect, Timing};
@@ -41,10 +41,111 @@ fn gated(ui: &mut Ui, locked: bool, tip: &'static str, add: impl FnOnce(&mut Ui)
     }
 }
 
+/// Largest width, height or position offset a Scale field offers, in slide pixels.
+const MAX_SPAN: f32 = 20_000.0;
+
+/// Why a locked object gives no Size and Position controls (BH-B7).
+pub(crate) const LOCKED_TOOLTIP: &str =
+    "Locked objects cannot be moved or resized. Unlock the object to change it.";
+
+/// What the Scale fields measure against for an object that is not a picture: the object, the size
+/// it had when the base was taken, and the frame size it had then.
+pub(crate) type ScaleBase = (String, f32, f32, f32, f32);
+
+/// The size the Scale fields measure against, for an object with no original size of its own.
+///
+/// `stored` is the base kept from the last frame. It still holds when the object's frame is the
+/// one the base was last seen with (or the one the Scale field itself set). Any other change to the
+/// size (a drag on the canvas, an undo, a Size field) takes a new base from the current size.
+pub(crate) fn scale_base(stored: Option<&ScaleBase>, id: &str, frame: (f32, f32)) -> (f32, f32) {
+    match stored {
+        Some((sid, bw, bh, fw, fh)) if sid == id && (*fw, *fh) == frame => (*bw, *bh),
+        _ => frame,
+    }
+}
+
+/// The least and most a Scale field accepts, in percent.
+pub(crate) const SCALE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10_000.0;
+
+/// `frame` as a percentage of `base`; 100 when `base` is not positive.
+pub(crate) fn scale_percent(frame: f32, base: f32) -> f32 {
+    if base > 0.0 && base.is_finite() && frame.is_finite() {
+        frame / base * 100.0
+    } else {
+        100.0
+    }
+}
+
+/// Scale `(w, h)` down proportionally so neither side exceeds `max_dim`
+/// (BH-B9): an aspect-locked resize of a tall object must not derive a
+/// height past the frame maximum and then fail `object.set_frame`
+/// outright — both sides shrink together, keeping the ratio.
+pub(crate) fn clamped_aspect_pair(w: f32, h: f32, max_dim: f32) -> (f32, f32) {
+    if !(w.is_finite() && h.is_finite() && max_dim.is_finite() && max_dim > 0.0) {
+        return (w, h);
+    }
+    let mut scale = 1.0_f32;
+    if w > max_dim {
+        scale = scale.min(max_dim / w);
+    }
+    if h > max_dim {
+        scale = scale.min(max_dim / h);
+    }
+    if scale.is_finite() && scale > 0.0 && scale < 1.0 {
+        (w * scale, h * scale)
+    } else {
+        (w, h)
+    }
+}
+
+/// The frame after Scale sets one side to `percent` of `base`. With
+/// `lock_aspect` the other side follows by the same ratio. The top left stays.
+pub(crate) fn scaled_frame(
+    frame: Rect,
+    base: (f32, f32),
+    percent: f32,
+    width_side: bool,
+    lock_aspect: bool,
+) -> Rect {
+    let percent = percent.clamp(*SCALE_RANGE.start(), *SCALE_RANGE.end());
+    let mut out = frame;
+    if width_side {
+        out.w = (base.0 * percent / 100.0).clamp(1.0, MAX_SPAN);
+        if lock_aspect && frame.w > 0.0 {
+            out.h = frame.h * out.w / frame.w;
+            // Both sides shrink together past the panel maximum, instead
+            // of clamping the derived side alone and breaking the ratio.
+            let (w, h) = clamped_aspect_pair(out.w, out.h, MAX_SPAN);
+            out.w = w.clamp(1.0, MAX_SPAN);
+            out.h = h.clamp(1.0, MAX_SPAN);
+        }
+    } else {
+        out.h = (base.1 * percent / 100.0).clamp(1.0, MAX_SPAN);
+        if lock_aspect && frame.h > 0.0 {
+            out.w = frame.w * out.h / frame.h;
+            let (w, h) = clamped_aspect_pair(out.w, out.h, MAX_SPAN);
+            out.w = w.clamp(1.0, MAX_SPAN);
+            out.h = h.clamp(1.0, MAX_SPAN);
+        }
+    }
+    out
+}
+
+/// A picture's original size in slide pixels: the source's natural size
+/// narrowed by its crop. `None` for a size that is not positive.
+pub(crate) fn original_size(
+    natural: (f32, f32),
+    crop: Option<coursecraft_course::CropRect>,
+) -> Option<(f32, f32)> {
+    let (cw, ch) = crop.map_or((1.0, 1.0), |c| (c.w.clamp(0.0, 1.0), c.h.clamp(0.0, 1.0)));
+    let (w, h) = (natural.0 * cw, natural.1 * ch);
+    (w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0).then_some((w, h))
+}
+
 /// Scale `(w, h)` down together so neither side passes the frame maximum (BH-B9): an
 /// aspect-locked resize of a tall object must not derive a side `object.set_frame` rejects.
 fn clamp_pair(w: f32, h: f32) -> (f32, f32) {
-    crate::size_panel::clamped_aspect_pair(w, h, coursecraft_course::MAX_OBJECT_FRAME_SIZE)
+    clamped_aspect_pair(w, h, coursecraft_course::MAX_OBJECT_FRAME_SIZE)
 }
 
 /// What the section draws for one selected object.
@@ -55,6 +156,19 @@ pub(super) struct SingleTarget<'a> {
     pub state: Option<&'a StateEditCtx<'a>>,
     /// A custom state is being edited (Edit-State Mode).
     pub state_edit_locked: bool,
+    /// A picture's original size (natural size narrowed by its crop), once loaded: what
+    /// Scale measures against. Other objects measure against the size they had when selected.
+    pub original: Option<(f32, f32)>,
+}
+
+fn scale_base_id() -> egui::Id {
+    egui::Id::unique("properties_size_scale_base")
+}
+
+/// Drop the Scale base: the next object selected takes a fresh one, so an object resized
+/// elsewhere in between reads 100 %.
+pub(super) fn forget_scale_base(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<ScaleBase>(scale_base_id()));
 }
 
 /// The section for the single selected object.
@@ -103,7 +217,7 @@ fn draw_single(
     let state_edit_locked = target.state_edit_locked;
     let frame_locked = obj.locked || (state_edit_locked && state_ctx_ref.is_none());
     let lock_tip = if obj.locked {
-        crate::size_panel::LOCKED_TOOLTIP
+        LOCKED_TOOLTIP
     } else {
         crate::STATE_LOCK_TOOLTIP
     };
@@ -161,6 +275,9 @@ fn draw_single(
                 d.insert_temp(origin_id(), origin);
             });
             gated(ui, frame_locked, lock_tip, |ui| {
+                scale_rows(ui, target, lock_aspect, actions_to_run);
+            });
+            gated(ui, frame_locked, lock_tip, |ui| {
                 flip_row(ui, target, action_to_run, actions_to_run);
             });
             if let Some(ctx) = state_ctx_ref {
@@ -179,6 +296,74 @@ fn draw_single(
                 ));
             }
         }
+    }
+}
+
+/// Scale width and height: a percentage of the picture's original size, or for other
+/// objects of the size they had when selected. Each field sets the frame itself (the
+/// edited state's frame in Edit-State Mode) and keeps the base it measured against.
+fn scale_rows(
+    ui: &mut Ui,
+    target: &SingleTarget<'_>,
+    lock_aspect: bool,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let obj = target.object;
+    let slide_id = target.slide_id;
+    let state_ctx_ref = target.state;
+    let frame = state_ctx_ref.map_or(obj.frame, |ctx| obj.resolved_frame(ctx.state_name));
+    let base_id = scale_base_id();
+    let stored = ui.data(|d| d.get_temp::<ScaleBase>(base_id));
+    let base = match target.original {
+        Some(o) => o,
+        None => scale_base(stored.as_ref(), &obj.id, (frame.w, frame.h)),
+    };
+    ui.data_mut(|d| {
+        d.insert_temp(base_id, (obj.id.clone(), base.0, base.1, frame.w, frame.h));
+    });
+    let set_frame = |new_frame: Rect| match state_ctx_ref {
+        Some(ctx) => patch_state_action(ctx, json!({ "frame": new_frame })),
+        None => (
+            "object.set_frame",
+            json!({ "slide": slide_id, "object": obj.id, "frame": new_frame }),
+        ),
+    };
+    // A Scale field sets the frame itself, so it keeps the base.
+    let keep_base = |ui: &Ui, new: Rect| {
+        ui.data_mut(|d| {
+            d.insert_temp(base_id, (obj.id.clone(), base.0, base.1, new.w, new.h));
+        });
+    };
+    for (label, id, width) in [
+        ("Scale width", "properties_size_scale_w", true),
+        ("Scale height", "properties_size_scale_h", false),
+    ] {
+        inspector_row(ui, label, |ui| {
+            let (side, basis) = if width {
+                (frame.w, base.0)
+            } else {
+                (frame.h, base.1)
+            };
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                egui::Id::unique(id),
+                scale_percent(side, basis),
+                SCALE_RANGE,
+                "%",
+                slide_id,
+                |pct| set_frame(scaled_frame(frame, base, pct, width, lock_aspect)),
+            ) {
+                if let Some(f) = cmd
+                    .1
+                    .get("frame")
+                    .or_else(|| cmd.1.pointer("/patch/frame"))
+                    .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                {
+                    keep_base(ui, f);
+                }
+                actions_to_run.push(cmd);
+            }
+        });
     }
 }
 
@@ -621,13 +806,13 @@ fn draw_multi(
     let any_locked = objects.iter().any(|object| object.locked);
     match rows {
         SectionRows::Common => {
-            gated(ui, any_locked, crate::size_panel::LOCKED_TOOLTIP, |ui| {
+            gated(ui, any_locked, LOCKED_TOOLTIP, |ui| {
                 multi_frame_rows(ui, props, slide_id, objects, actions_to_run);
                 multi_rotation_row(ui, props, slide_id, objects, &ids, actions_to_run);
             });
         }
         SectionRows::More => {
-            gated(ui, any_locked, crate::size_panel::LOCKED_TOOLTIP, |ui| {
+            gated(ui, any_locked, LOCKED_TOOLTIP, |ui| {
                 inspector_row(ui, "Flip", |ui| {
                     let all_flip_h = objects.iter().all(|o| o.flip_h);
                     let all_flip_v = objects.iter().all(|o| o.flip_v);

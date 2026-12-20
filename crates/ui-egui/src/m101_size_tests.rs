@@ -228,6 +228,8 @@ fn size_rows_drawn_once() {
         "Rotation",
         "Lock aspect ratio",
         "From",
+        "Scale width",
+        "Scale height",
         "Flip",
         "Lock",
     ] {
@@ -505,4 +507,85 @@ fn old_size_and_position_panel_draws_nothing() {
         assert!(h.find_text_in("Width", rect).is_none());
         assert!(h.find_text_in("Lock aspect ratio", rect).is_none());
     }
+}
+
+/// Types `percent` into the Scale width field of the open Size and Position › More….
+fn set_scale_width(h: &mut TestHarness, percent: &str) {
+    let rect = properties_rect(h);
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    h.set_field(egui::pos2(rect.min.x + 145.0, label.y), percent);
+    frames(h, 2);
+}
+
+#[test]
+fn scale_rows_sit_in_more_and_are_drawn_once_for_shapes_and_pictures() {
+    for id in ["sh1", "pic"] {
+        let mut h = harness();
+        select(&mut h, id);
+        h.editor
+            .ui
+            .panels
+            .sections
+            .set_more_open(Section::ObjectSize, false);
+        frames(&mut h, 3);
+        assert!(
+            h.scroll_right_panel_to("Scale width").is_none(),
+            "{id}: Scale hidden until More… opens"
+        );
+        open_more(&mut h);
+        let rect = properties_rect(&h);
+        for label in ["Scale width", "Scale height"] {
+            let _ = h.scroll_right_panel_to(label);
+            let n = h
+                .find_texts(label)
+                .into_iter()
+                .filter(|p| rect.contains(*p))
+                .count();
+            assert_eq!(n, 1, "{id}: {label} drawn once");
+        }
+    }
+}
+
+#[test]
+fn scale_width_dispatches_set_frame_and_undoes_for_a_shape_and_a_picture() {
+    for (id, before, percent, after) in [("sh1", 200.0, "150", 300.0), ("pic", 90.0, "200", 180.0)]
+    {
+        let mut h = harness();
+        select(&mut h, id);
+        open_more(&mut h);
+        assert!((object(&h, id).frame.w - before).abs() < 0.01);
+        let undo = h.editor.undo_len_for_test();
+        set_scale_width(&mut h, percent);
+        let w = object(&h, id).frame.w;
+        assert!((w - after).abs() < 0.5, "{id}: w = {w}");
+        assert_eq!(
+            h.editor.undo_len_for_test(),
+            undo + 1,
+            "{id}: one undo step"
+        );
+        assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        assert!(
+            (object(&h, id).frame.w - before).abs() < 0.01,
+            "{id}: undo restores the frame"
+        );
+    }
+}
+
+#[test]
+fn scale_rows_are_disabled_for_a_locked_object() {
+    let mut h = harness();
+    select(&mut h, "locked");
+    open_more(&mut h);
+    let rect = properties_rect(&h);
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    let pos = egui::pos2(rect.min.x + 145.0, label.y);
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(pos) && w.disabled),
+        "Scale width is disabled while the object is locked"
+    );
+    h.set_field(pos, "200");
+    frames(&mut h, 2);
+    assert!((object(&h, "locked").frame.w - 150.0).abs() < 0.01);
 }

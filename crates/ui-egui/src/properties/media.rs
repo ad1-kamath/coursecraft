@@ -1059,7 +1059,7 @@ fn gated_locked(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
     if locked {
         ui.add_enabled_ui(false, add)
             .response
-            .on_disabled_hover_text(tl!(crate::size_panel::LOCKED_TOOLTIP));
+            .on_disabled_hover_text(tl!(super::size::LOCKED_TOOLTIP));
     } else {
         add(ui);
     }
@@ -1085,127 +1085,32 @@ pub(super) fn gated_locked_or_state(
 pub(super) struct PictureMore<'a> {
     pub(super) obj: &'a Object,
     pub(super) slide_id: &'a str,
-    pub(super) slide_size: coursecraft_course::Size,
-    /// The picture's original size (natural size narrowed by its crop), once loaded.
-    pub(super) original: Option<(f32, f32)>,
     /// Edit-State Mode is on: the rows change the base object, so they are drawn disabled.
     pub(super) editing_state: bool,
 }
 
-/// Picture › More…: Scale %, Reset to original size, numeric crop and Compression.
+/// Picture › More…: numeric crop and Compression. (Scale is in Size and Position › More….)
 pub(super) fn show_picture_more_rows(
     ui: &mut Ui,
     more: &PictureMore<'_>,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    use crate::size_panel::{SCALE_RANGE, reset_frame, scale_base, scale_percent, scaled_frame};
     let PictureMore {
         obj,
         slide_id,
-        slide_size,
-        original,
         editing_state,
     } = *more;
     let ObjectKind::Image { compression, .. } = &obj.kind else {
         return;
     };
-    let frame = obj.frame;
     let locked = obj.locked;
-    let base_id = egui::Id::unique("properties_picture_scale_base");
-    let stored = ui.data(|d| d.get_temp::<(String, f32, f32, f32, f32)>(base_id));
-    let base = match original {
-        Some(o) => o,
-        None => scale_base(stored.as_ref(), &obj.id, (frame.w, frame.h)),
-    };
-    ui.data_mut(|d| {
-        d.insert_temp(base_id, (obj.id.clone(), base.0, base.1, frame.w, frame.h));
-    });
-    let set_frame = |new_frame: Rect| {
-        (
-            "object.set_frame",
-            serde_json::json!({ "slide": slide_id, "object": obj.id, "frame": new_frame }),
-        )
-    };
-    let keep_base = |ui: &Ui, new: Rect| {
-        ui.data_mut(|d| {
-            d.insert_temp(base_id, (obj.id.clone(), base.0, base.1, new.w, new.h));
-        });
-    };
-    let scale_row = |ui: &mut Ui,
-                     actions: &mut Vec<(&'static str, Json)>,
-                     label: &'static str,
-                     id: &'static str,
-                     width: bool| {
-        inspector_row(ui, label, |ui| {
-            let (side, basis) = if width {
-                (frame.w, base.0)
-            } else {
-                (frame.h, base.1)
-            };
-            if let Some(cmd) = crate::drag_preview::live_committed_number(
-                ui,
-                egui::Id::unique(id),
-                scale_percent(side, basis),
-                SCALE_RANGE,
-                "%",
-                slide_id,
-                |pct| set_frame(scaled_frame(frame, base, pct, width, false)),
-            ) {
-                if let Some(f) = cmd
-                    .1
-                    .get("frame")
-                    .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
-                {
-                    keep_base(ui, f);
-                }
-                actions.push(cmd);
-            }
-        });
-    };
-
-    ui.add_enabled_ui(!editing_state, |ui| {
-        gated_locked(ui, locked, |ui| {
-            scale_row(
-                ui,
-                actions,
-                "Scale width",
-                "properties_picture_scale_w",
-                true,
-            );
-            scale_row(
-                ui,
-                actions,
-                "Scale height",
-                "properties_picture_scale_h",
-                false,
-            );
-            inspector_row(ui, "", |ui| {
-                let mut button = ui.add_enabled(
-                    original.is_some(),
-                    egui::Button::new(tl!("Reset to original size")),
-                );
-                if original.is_none() && !locked {
-                    button = button.on_disabled_hover_text(tl!(
-                        "The picture's original size is not known until the picture has loaded."
-                    ));
-                }
-                if button.clicked()
-                    && let Some(o) = original
-                {
-                    #[allow(clippy::cast_precision_loss)]
-                    let slide = (slide_size.w as f32, slide_size.h as f32);
-                    actions.push(set_frame(reset_frame(frame, o, slide)));
-                }
-            });
-        });
-    })
-    .response
-    .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
     ui.add_enabled_ui(!editing_state, |ui| {
         gated_locked(ui, locked, |ui| {
             show_picture_numeric_crop_rows(ui, obj, slide_id, actions);
         });
-    });
+    })
+    .response
+    .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
 
     let mut single: Option<(&'static str, Json)> = None;
     gated_locked(ui, locked, |ui| {
