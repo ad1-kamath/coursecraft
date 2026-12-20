@@ -8,7 +8,7 @@ use super::hit_test::{
     HANDLE_HIT_PX, cursor_for_angle, get_handle_centers, handle_cursor, handle_on_line,
     is_linked_spotlight, is_locked, placeholder_item, rotate_handle_center, rotate_point_2d,
     rotated_handle_centers, selected_state_extra_geometry, selection_handle_avoid_zones,
-    spotlight_outlines,
+    spotlight_outlines, table_range_slide_rect,
 };
 use super::path_edit::{connector_site_target, connector_sites, connector_snap};
 use crate::{DrawTool, Editor, PlacementTool, tl};
@@ -1173,6 +1173,67 @@ pub(super) fn draw_handles_and_outline(
     {
         draw_motion_paths(editor, painter, t, obj, ui, current_pointer);
     }
+}
+
+/// The selected table cells: a translucent accent fill under an accent outline.
+pub(super) fn draw_table_cell_range(
+    editor: &Editor,
+    painter: &Painter,
+    t: &SlideTransform,
+    ui: &Ui,
+) {
+    if editor.selection.is_multi() || editor.ui.editing_state.is_some() {
+        return;
+    }
+    let Some(object) = editor.selection.object.as_deref().and_then(|id| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(id))
+            .map(|(object, _)| object)
+    }) else {
+        return;
+    };
+    // A cell being typed in shows its own editor instead.
+    if editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .is_some_and(|edit| edit.object == object.id && edit.cell.is_some())
+    {
+        return;
+    }
+    let Some(rect) = editor
+        .ui
+        .table_range(object)
+        .and_then(|range| table_range_slide_rect(object, range))
+    else {
+        return;
+    };
+    let centre = pos2(
+        object.frame.x + object.frame.w / 2.0,
+        object.frame.y + object.frame.h / 2.0,
+    );
+    let corners: Vec<Pos2> = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ]
+    .into_iter()
+    .map(|corner| t.to_screen_pos(rotate_point_2d(corner, centre, object.rotation)))
+    .collect();
+    if !corners.iter().all(|c| c.x.is_finite() && c.y.is_finite()) {
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let fill = Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), 40);
+    painter.add(egui::Shape::convex_polygon(
+        corners,
+        fill,
+        Stroke::new(1.5, p.accent),
+    ));
 }
 
 fn draw_dashed_line(

@@ -271,7 +271,7 @@ pub(super) fn start_table_cell_edit(
         return;
     };
     editor.selection.set_many([object_id.to_owned()]);
-    editor.ui.table_cell = Some((row, column));
+    editor.ui.set_table_cell(Some((row, column)));
     let plain = if cell.runs.is_empty() {
         cell.text.clone()
     } else {

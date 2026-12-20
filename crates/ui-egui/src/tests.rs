@@ -148,6 +148,191 @@ fn dragging_a_table_border_resizes_columns_with_a_five_percent_floor() {
     );
 }
 
+fn table_rows(harness: &TestHarness) -> Vec<coursecraft_course::TableRow> {
+    harness
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .and_then(|slide| slide.object("table1"))
+        .and_then(|(object, _)| match &object.kind {
+            ObjectKind::Table { rows, .. } => Some(rows.clone()),
+            _ => None,
+        })
+        .expect("table rows")
+}
+
+fn table_range_of(harness: &TestHarness) -> Option<(usize, usize, usize, usize)> {
+    let slide = harness.editor.session.course.slide("slide1")?;
+    let (object, _) = slide.object("table1")?;
+    harness.editor.ui.table_range(object)
+}
+
+#[test]
+fn shift_click_selects_a_range_of_table_cells_that_table_tools_format_and_merge() {
+    use crate::ribbon::contextual;
+    use crate::ribbon::spec::ContextOp;
+    let (course, _) = course_with_table();
+    let mut harness = TestHarness::new(course);
+    harness.editor.selection.slide = "slide1".into();
+    harness.idle_frame();
+    let transform = table_canvas_transform(&harness);
+    // Cells are 200 x 100 slide px from (300, 200).
+    harness.click_at(transform.to_screen_pos(pos2(400.0, 250.0)));
+    harness.advance_time(1.0);
+    assert_eq!(harness.editor.ui.table_cell, Some((0, 0)));
+    assert!(
+        contextual::available(&harness.editor, ContextOp::TableMerge).is_err(),
+        "one cell cannot be merged"
+    );
+    harness.click_at_with(
+        transform.to_screen_pos(pos2(600.0, 350.0)),
+        Modifiers::SHIFT,
+    );
+    harness.idle_frame();
+    assert_eq!(harness.editor.selection.ids(), vec!["table1".to_owned()]);
+    assert_eq!(table_range_of(&harness), Some((0, 0, 2, 2)));
+
+    contextual::format_cells(
+        &mut harness.editor,
+        serde_json::json!({ "fill": "#FF0000" }),
+    );
+    let rows = table_rows(&harness);
+    for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        assert_eq!(
+            rows[r].cells[c].fill.as_ref().map(|f| f.0.as_str()),
+            Some("#FF0000"),
+            "cell {r},{c} is in the range"
+        );
+    }
+    assert!(rows[2].cells[2].fill.is_none(), "outside the range");
+    assert!(rows[0].cells[2].fill.is_none(), "outside the range");
+
+    assert!(contextual::available(&harness.editor, ContextOp::TableMerge).is_ok());
+    let undo_before = harness.editor.undo_len_for_test();
+    contextual::run(&mut harness.editor, ContextOp::TableMerge, &mut Vec::new());
+    let rows = table_rows(&harness);
+    assert_eq!(
+        (rows[0].cells[0].row_span, rows[0].cells[0].col_span),
+        (2, 2)
+    );
+    assert_eq!(harness.editor.undo_len_for_test(), undo_before + 1);
+    assert_eq!(harness.editor.ui.table_cell, Some((0, 0)));
+    assert_eq!(harness.editor.ui.table_cell_focus, None);
+    assert!(
+        contextual::available(&harness.editor, ContextOp::TableMerge).is_err(),
+        "a merged cell alone has nothing left to merge"
+    );
+
+    // A range that partly overlaps the merge grows to cover all of it.
+    harness.editor.ui.set_table_cell(Some((2, 1)));
+    harness.editor.ui.table_cell_focus = Some((1, 2));
+    assert_eq!(table_range_of(&harness), Some((0, 0, 3, 3)));
+
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.table_cell, None);
+    assert_eq!(harness.editor.ui.table_cell_focus, None);
+    assert_eq!(harness.editor.selection.object.as_deref(), Some("table1"));
+}
+
+#[test]
+fn dragging_across_selected_table_cells_selects_a_range_and_shift_arrows_extend_it() {
+    let (course, _) = course_with_table();
+    let mut harness = TestHarness::new(course);
+    harness.editor.selection.slide = "slide1".into();
+    harness.idle_frame();
+    let transform = table_canvas_transform(&harness);
+    let start = transform.to_screen_pos(pos2(400.0, 250.0));
+    harness.click_at(start);
+    harness.advance_time(1.0);
+    let frame_before = harness
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .and_then(|slide| slide.object("table1"))
+        .map(|(object, _)| object.frame)
+        .expect("table");
+    let end = transform.to_screen_pos(pos2(800.0, 350.0));
+    harness.drag_by(start, end - start, 6, Modifiers::NONE);
+    harness.idle_frame();
+    assert_eq!(table_range_of(&harness), Some((0, 0, 2, 3)));
+    let frame_after = harness
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .and_then(|slide| slide.object("table1"))
+        .map(|(object, _)| object.frame)
+        .expect("table");
+    assert_eq!(
+        frame_before, frame_after,
+        "a cell drag does not move the table"
+    );
+
+    harness.press(Key::ArrowDown, Modifiers::SHIFT);
+    harness.idle_frame();
+    assert_eq!(table_range_of(&harness), Some((0, 0, 3, 3)));
+    harness.press(Key::ArrowLeft, Modifiers::SHIFT);
+    harness.idle_frame();
+    assert_eq!(table_range_of(&harness), Some((0, 0, 3, 2)));
+    assert_eq!(frame_before.x, frame_after.x);
+}
+
+#[test]
+fn table_tools_delete_every_row_of_a_range_in_one_undo_step() {
+    use crate::ribbon::contextual;
+    use crate::ribbon::spec::ContextOp;
+    let (course, _) = course_with_table();
+    let mut harness = TestHarness::new(course);
+    harness.editor.selection.slide = "slide1".into();
+    harness.editor.selection.object = Some("table1".into());
+    harness.editor.ui.set_table_cell(Some((0, 1)));
+    harness.editor.ui.table_cell_focus = Some((1, 1));
+    let undo_before = harness.editor.undo_len_for_test();
+    contextual::run(
+        &mut harness.editor,
+        ContextOp::TableDeleteRow,
+        &mut Vec::new(),
+    );
+    let rows = table_rows(&harness);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells[0].text, "G");
+    assert_eq!(harness.editor.undo_len_for_test(), undo_before + 1);
+
+    harness.editor.ui.set_table_cell(Some((0, 0)));
+    harness.editor.ui.table_cell_focus = Some((0, 2));
+    assert!(
+        contextual::available(&harness.editor, ContextOp::TableDeleteColumn).is_err(),
+        "deleting every column is refused"
+    );
+    contextual::run(
+        &mut harness.editor,
+        ContextOp::TableInsertBelow,
+        &mut Vec::new(),
+    );
+    assert_eq!(table_rows(&harness).len(), 2);
+}
+
+#[test]
+fn table_cell_range_grows_over_merges_it_partly_covers() {
+    let (course, _) = course_with_table();
+    let mut rows = match &course.scenes[0].slides[0].objects[0].kind {
+        ObjectKind::Table { rows, .. } => rows.clone(),
+        _ => Vec::new(),
+    };
+    rows[1].cells[1].row_span = 2;
+    rows[1].cells[1].col_span = 2;
+    let range = crate::ui_state::table_cell_range;
+    assert_eq!(range(&rows, 3, (0, 0), None), Some((0, 0, 1, 1)));
+    assert_eq!(range(&rows, 3, (1, 1), None), Some((1, 1, 2, 2)));
+    assert_eq!(range(&rows, 3, (0, 0), Some((1, 1))), Some((0, 0, 3, 3)));
+    assert_eq!(range(&rows, 3, (2, 0), Some((2, 1))), Some((1, 0, 2, 3)));
+    assert_eq!(range(&rows, 3, (5, 0), None), None);
+    assert_eq!(range(&rows, 3, (0, 0), Some((99, 99))), Some((0, 0, 3, 3)));
+}
+
 #[test]
 fn piece_1d_to_question_carries_per_answer_scoring_and_choice_points() {
     use coursecraft_course::{Choice, QuestionKind, Scoring};

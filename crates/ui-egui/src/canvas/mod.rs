@@ -19,8 +19,8 @@ pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
 pub(crate) use hit_test::world_to_extra_frame;
 #[allow(unused_imports)]
 pub(crate) use hit_test::{
-    HANDLE_HIT_PX, discard_blank_fresh_before_commands, handle_cursor, pick_state_extra,
-    settle_fresh_placeholder, state_extra_world_geometry, table_cell_slide_rect,
+    HANDLE_HIT_PX, discard_blank_fresh_before_commands, extend_table_cells, handle_cursor,
+    pick_state_extra, settle_fresh_placeholder, state_extra_world_geometry, table_cell_slide_rect,
 };
 pub use inline_edit::InlineEdit;
 #[allow(unused_imports)]
@@ -1090,6 +1090,9 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     // Cleared selected_extra; keep editing_state active.
                 } else if editor.ui.editing_state.is_some() {
                     editor.exit_edit_state();
+                } else if editor.ui.table_cell.is_some() && editor.selection.object.is_some() {
+                    // The first Escape leaves the selected cells, keeping the table.
+                    editor.ui.set_table_cell(None);
                 } else {
                     editor.selection.clear_objects();
                 }
@@ -1581,6 +1584,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         } else {
             draw_spotlight_outlines(editor, &painter, &t, ui);
             draw_handles_and_outline(editor, &painter, &t, view_items, current_pointer, ui);
+            overlays::draw_table_cell_range(editor, &painter, &t, ui);
             draw_connector_sites(editor, &painter, &t, ui);
             draw_snap_guides(editor, &painter, &t, view_items, ui);
         }

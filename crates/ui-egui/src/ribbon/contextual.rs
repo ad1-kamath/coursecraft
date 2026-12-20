@@ -296,16 +296,9 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         | ContextOp::TableInsertBelow
         | ContextOp::TableInsertLeft
         | ContextOp::TableInsertRight => table(editor).map(|_| ()).ok_or("Select one table"),
-        ContextOp::TableDeleteRow => match table(editor) {
-            None => Err("Select one table"),
-            Some(t) if t.rows < 2 => Err("A table must have at least one row"),
-            Some(_) => Ok(()),
-        },
-        ContextOp::TableDeleteColumn => match table(editor) {
-            None => Err("Select one table"),
-            Some(t) if t.columns < 2 => Err("A table must have at least one column"),
-            Some(_) => Ok(()),
-        },
+        ContextOp::TableDeleteRow | ContextOp::TableDeleteColumn | ContextOp::TableMerge => {
+            table_range_op_available(editor, op)
+        }
         ContextOp::TableSplit => match table(editor) {
             None => Err("Select one table"),
             Some(t) if !t.merged => Err("Select a merged cell first"),
@@ -398,6 +391,23 @@ fn spotlight_op_available(editor: &Editor, op: ContextOp) -> Result<(), &'static
         | ContextOp::SpotlightPadding
         | ContextOp::SpotlightDuration(_)
         | ContextOp::SpotlightEasing(_) => spotlight(editor).map(|_| ()).ok_or(SPOT),
+        _ => Ok(()),
+    }
+}
+
+/// Delete Row, Delete Column and Merge Cells, which act on the selected range.
+fn table_range_op_available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
+    let t = table(editor).ok_or("Select one table")?;
+    match op {
+        ContextOp::TableDeleteRow if t.rows < 2 || t.cells.is_some_and(|c| c.2 >= t.rows) => {
+            Err("A table must have at least one row")
+        }
+        ContextOp::TableDeleteColumn
+            if t.columns < 2 || t.cells.is_some_and(|c| c.3 >= t.columns) =>
+        {
+            Err("A table must have at least one column")
+        }
+        ContextOp::TableMerge if !t.mergeable => Err("Select two or more cells first"),
         _ => Ok(()),
     }
 }
@@ -1077,9 +1087,13 @@ struct TableAt {
     /// Uniform cell margin (in px) if all four sides of the selected cell (or
     /// every cell in the table) share the same value.
     uniform_margin: Option<f32>,
-    /// The cells Table Tools format: the selected cell with its spans, else
-    /// every cell, as (row, column, rows, columns).
+    /// The cells Table Tools format: the selected range of cells grown over
+    /// the merges it touches, else every cell, as (row, column, rows, columns).
     range: (usize, usize, usize, usize),
+    /// The selected range of cells, when a cell is selected.
+    cells: Option<(usize, usize, usize, usize)>,
+    /// The selected range holds two or more cells that one merge can join.
+    mergeable: bool,
     /// Column width fractions and row height fractions.
     widths: Vec<f32>,
     heights: Vec<f32>,
@@ -1089,6 +1103,35 @@ struct TableAt {
     column: usize,
     /// The selected cell spans more than one row or column.
     merged: bool,
+}
+
+/// Whether the range `(row, column, rows, columns)` holds two or more visible
+/// cells. A range grown over its merges can always be merged into one.
+fn range_is_mergeable(
+    rows: &[coursecraft_course::TableRow],
+    columns: usize,
+    (row, column, row_count, column_count): (usize, usize, usize, usize),
+) -> bool {
+    let owners = coursecraft_course::table_cell_owners(rows, columns);
+    let mut seen: Option<(usize, usize)> = None;
+    for r in row..row.saturating_add(row_count) {
+        for c in column..column.saturating_add(column_count) {
+            let Some(owner) = owners
+                .get(r)
+                .and_then(|line| line.get(c))
+                .copied()
+                .flatten()
+            else {
+                continue;
+            };
+            match seen {
+                None => seen = Some(owner),
+                Some(first) if first != owner => return true,
+                Some(_) => {}
+            }
+        }
+    }
+    false
 }
 
 fn effective_cell_margins(cell: &coursecraft_course::TableCell) -> coursecraft_course::TextInsets {
@@ -1115,15 +1158,9 @@ fn table(editor: &Editor) -> Option<TableAt> {
     let cell = editor.ui.table_cell;
     let selected = cell.and_then(|(r, c)| rows.get(r).and_then(|line| line.cells.get(c)));
     let merged = selected.is_some_and(|cell| cell.row_span > 1 || cell.col_span > 1);
-    let range = match (cell, selected) {
-        (Some((r, c)), Some(at)) => (
-            r,
-            c,
-            usize::from(at.row_span.max(1)),
-            usize::from(at.col_span.max(1)),
-        ),
-        _ => (0, 0, rows.len(), columns.len()),
-    };
+    let cells = selected.and(editor.ui.table_range(object));
+    let range = cells.unwrap_or((0, 0, rows.len(), columns.len()));
+    let mergeable = cells.is_some_and(|r| range_is_mergeable(rows, columns.len(), r));
     let uniform_margin = if let Some(cell) = selected {
         let m = effective_cell_margins(cell);
         ((m.left - m.top).abs() < 0.01
@@ -1157,6 +1194,8 @@ fn table(editor: &Editor) -> Option<TableAt> {
         valign: selected.map(|c| c.valign),
         uniform_margin,
         range,
+        cells,
+        mergeable,
         widths: columns.clone(),
         heights: rows.iter().map(|r| r.height).collect(),
         frame: object.frame,
@@ -1383,6 +1422,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::TableInsertRight
         | ContextOp::TableDeleteRow
         | ContextOp::TableDeleteColumn
+        | ContextOp::TableMerge
         | ContextOp::TableSplit => table_edit(editor, op),
         ContextOp::QuestionPanel => {
             crate::dock::request_bottom_tab(editor, crate::BottomTab::Question);
@@ -1451,29 +1491,95 @@ fn table_edit(editor: &mut Editor, op: ContextOp) {
     let Some(t) = table(editor) else {
         return;
     };
-    let (cmd, index) = match op {
-        ContextOp::TableInsertAbove => ("table.insert_row", t.row),
-        ContextOp::TableInsertBelow => ("table.insert_row", (t.row + 1).min(t.rows)),
-        ContextOp::TableInsertLeft => ("table.insert_column", t.column),
-        ContextOp::TableInsertRight => ("table.insert_column", (t.column + 1).min(t.columns)),
-        ContextOp::TableDeleteRow => ("table.delete_row", t.row.min(t.rows.saturating_sub(1))),
+    let base = json!({ "slide": t.slide, "object": t.object });
+    let with = |extra: serde_json::Value| {
+        let mut params = base.clone();
+        if let (Some(p), Some(e)) = (params.as_object_mut(), extra.as_object()) {
+            p.extend(e.clone());
+        }
+        params
+    };
+    // Without a selected cell a row or column is added at the end or the
+    // last one deleted; with a range every row or column it spans counts.
+    let (row, column, row_count, column_count) = t.cells.unwrap_or((t.row, t.column, 1, 1));
+    let room_rows = coursecraft_course::TABLE_MAX_AXIS
+        .saturating_sub(t.rows)
+        .max(1);
+    let room_columns = coursecraft_course::TABLE_MAX_AXIS
+        .saturating_sub(t.columns)
+        .max(1);
+    let (cmd, index, count) = match op {
+        ContextOp::TableInsertAbove => ("table.insert_row", row, row_count.min(room_rows)),
+        ContextOp::TableInsertBelow => (
+            "table.insert_row",
+            row.saturating_add(row_count).min(t.rows),
+            row_count.min(room_rows),
+        ),
+        ContextOp::TableInsertLeft => (
+            "table.insert_column",
+            column,
+            column_count.min(room_columns),
+        ),
+        ContextOp::TableInsertRight => (
+            "table.insert_column",
+            column.saturating_add(column_count).min(t.columns),
+            column_count.min(room_columns),
+        ),
+        ContextOp::TableDeleteRow => (
+            "table.delete_row",
+            row.min(t.rows.saturating_sub(1)),
+            row_count,
+        ),
         ContextOp::TableDeleteColumn => (
             "table.delete_column",
-            t.column.min(t.columns.saturating_sub(1)),
+            column.min(t.columns.saturating_sub(1)),
+            column_count,
         ),
+        ContextOp::TableMerge => {
+            let merged = editor.run(
+                "table.merge",
+                with(json!({
+                    "row": row, "column": column, "rows": row_count, "columns": column_count,
+                })),
+            );
+            if merged.is_some() {
+                editor.ui.set_table_cell(Some((row, column)));
+            }
+            return;
+        }
         ContextOp::TableSplit => {
             editor.run(
                 "table.split",
-                json!({ "slide": t.slide, "object": t.object, "row": t.row, "column": t.column }),
+                with(json!({ "row": t.row, "column": t.column })),
             );
             return;
         }
         _ => return,
     };
-    editor.run(
-        cmd,
-        json!({ "slide": t.slide, "object": t.object, "index": index }),
-    );
+    let step = (cmd.to_owned(), with(json!({ "index": index })));
+    let done = if count > 1 {
+        // One batch keeps the whole change one undo step.
+        editor.run_batch(&vec![step; count]).is_some()
+    } else {
+        editor.run(&step.0, step.1).is_some()
+    };
+    if done && t.cells.is_some() {
+        match op {
+            ContextOp::TableDeleteRow => {
+                let left = t.rows.saturating_sub(count).max(1);
+                editor
+                    .ui
+                    .set_table_cell(Some((row.min(left.saturating_sub(1)), column)));
+            }
+            ContextOp::TableDeleteColumn => {
+                let left = t.columns.saturating_sub(count).max(1);
+                editor
+                    .ui
+                    .set_table_cell(Some((row, column.min(left.saturating_sub(1)))));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Clear the crop and give the picture its own size, keeping its top left.

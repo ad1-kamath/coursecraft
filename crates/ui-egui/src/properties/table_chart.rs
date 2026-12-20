@@ -24,6 +24,8 @@ pub(super) struct TableMore<'a> {
     pub state_locked: bool,
     /// The cell the author is typing in on the canvas, when there is one.
     pub inline_cell: Option<(usize, usize)>,
+    /// The range of cells selected on the canvas, as (row, column, rows, columns).
+    pub cell_range: Option<(usize, usize, usize, usize)>,
 }
 
 /// The Properties › Object › Table section's rows. Common: rows, columns and the
@@ -42,9 +44,13 @@ pub(super) fn show_table_controls(
     font_requests: &mut Vec<crate::EditorRequest>,
     more: TableMore<'_>,
 ) {
-    let Some(table) = SelectedTable::from_object(slide_id, obj) else {
+    let Some(mut table) = SelectedTable::from_object(slide_id, obj) else {
         return;
     };
+    // A cell being typed in is the one the section edits, not the canvas range.
+    if more.inline_cell.is_none() {
+        table.range = more.cell_range;
+    }
     let object_id = obj.id.as_str();
     let rows = table.rows.as_slice();
     if props.table_cell != selected_cell {
@@ -593,6 +599,8 @@ pub(super) struct SelectedTable {
     banded_rows: bool,
     banded_columns: bool,
     style: Option<TableStyle>,
+    /// The range of cells selected on the canvas, as (row, column, rows, columns).
+    range: Option<(usize, usize, usize, usize)>,
 }
 
 impl SelectedTable {
@@ -630,6 +638,7 @@ impl SelectedTable {
             banded_rows: *banded_rows,
             banded_columns: *banded_columns,
             style: style.clone(),
+            range: None,
         })
     }
 }
@@ -951,9 +960,10 @@ fn target_range(
     table: &SelectedTable,
     selected_cell: Option<(usize, usize)>,
 ) -> (usize, usize, usize, usize) {
-    match selected_cell {
-        Some((r, c)) => (r, c, 1, 1),
-        None => (0, 0, table.rows.len(), table.columns.len()),
+    match (selected_cell, table.range) {
+        (Some(_), Some(range)) => range,
+        (Some((r, c)), None) => (r, c, 1, 1),
+        (None, _) => (0, 0, table.rows.len(), table.columns.len()),
     }
 }
 

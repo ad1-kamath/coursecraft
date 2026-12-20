@@ -5360,6 +5360,7 @@ fn show_object_properties(
         &editor.media,
     );
     let selected_cell = editor.ui.table_cell;
+    let table_cell_range = editor.ui.table_range(obj);
     let table_inline_cell = editor
         .ui
         .inline_edit
@@ -7110,6 +7111,7 @@ fn show_object_properties(
                 theme_accent: &editor.session.course.theme.accent.0,
                 state_locked: state_edit_locked,
                 inline_cell: table_inline_cell,
+                cell_range: table_cell_range,
             },
         );
     }
