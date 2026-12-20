@@ -75,7 +75,6 @@ fn click_for_requests(harness: &mut TestHarness, pos: Pos2) -> Vec<EditorRequest
 }
 
 #[test]
-#[ignore = "M103 s7: hunt bug, fixed in step s7"]
 fn hunt0170_e_publish_cancel_after_title_edit_does_not_commit_title() {
     let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
     h.editor.selection.slide = "s1".to_owned();
@@ -152,7 +151,6 @@ fn hunt0170_e_publish_cancel_then_undo_restores_title_cleanly() {
 }
 
 #[test]
-#[ignore = "M103 s7: hunt bug, fixed in step s7"]
 fn hunt0170_e_publish_long_title_blocks_publish_with_inline_feedback() {
     let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
     h.editor.selection.slide = "s1".to_owned();
@@ -183,7 +181,6 @@ fn hunt0170_e_publish_long_title_blocks_publish_with_inline_feedback() {
 }
 
 #[test]
-#[ignore = "M103 s7: hunt bug, fixed in step s7"]
 fn hunt0170_e_publish_title_with_newline_or_control_is_rejected_or_kept_single_line() {
     let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
     h.editor.selection.slide = "s1".to_owned();
@@ -202,7 +199,6 @@ fn hunt0170_e_publish_title_with_newline_or_control_is_rejected_or_kept_single_l
 }
 
 #[test]
-#[ignore = "M103 s7: hunt bug, fixed in step s7"]
 fn hunt0170_e_publish_invisible_control_char_title_is_rejected_not_committed() {
     let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
     h.editor.selection.slide = "s1".to_owned();
@@ -217,8 +213,8 @@ fn hunt0170_e_publish_invisible_control_char_title_is_rejected_not_committed() {
     h.paste_text("\u{0007}");
     h.idle_frame();
     assert_eq!(
-        h.editor.ui.publish.title_buf, "\u{0007}",
-        "the single-line Title field accepted a control-only title"
+        h.editor.ui.publish.title_buf, "",
+        "control characters are removed from the single-line Title field, so a control-only paste leaves it empty"
     );
 
     h.press(Key::Enter, Modifiers::NONE);

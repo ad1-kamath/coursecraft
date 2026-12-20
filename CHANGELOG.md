@@ -26,6 +26,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A new blank text box open while another command runs (such as New Slide) is now discarded instead of being left behind on the old slide.
 - Renaming a slide in the Course Map now ends when the rename field scrolls out of view, so Escape, F2 and the arrow keys work again, and pasted line breaks in a slide title become spaces.
 - Picture Styles' Frame colour, Accent colour and Thickness are now enabled when any selected picture has a frame, not only the first selected one.
+- Cancelling or closing the Publish dialog now discards an edited course title instead of saving it; the title is saved only when you publish, or press Enter in the Title field.
+- The Publish dialog's Title field now turns pasted line breaks and tabs into spaces and removes other control characters, and a title made only of such characters is refused as empty.
+- A course title longer than 4096 bytes now shows an error beside the Title field in the Publish dialog and disables Publish until the title is shortened.
 
 ## 0.17.0
 

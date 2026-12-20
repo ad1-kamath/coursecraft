@@ -624,6 +624,7 @@ pub fn show_publish_dialog(
                             let mut title_escape = false;
                             let mut title_focus_id = None;
                             let mut title_commit = false;
+                            let mut title_blurred = false;
                             ui.horizontal(|ui| {
                                 ui.label(small(tl!("Title")).color(p.text_secondary));
                                 let resp = ui
@@ -645,13 +646,31 @@ pub fn show_publish_dialog(
                                     })
                                 {
                                     title_escape = true;
-                                } else if resp.lost_focus()
-                                    || (resp.has_focus()
-                                        && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                } else if (resp.has_focus() || resp.lost_focus())
+                                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
                                 {
+                                    // Enter in a single-line field also drops
+                                    // focus, so lost_focus counts here too.
                                     title_commit = true;
+                                } else if resp.lost_focus() {
+                                    title_blurred = true;
                                 }
                             });
+                            // The title is single-line: pasted newlines and tabs
+                            // become spaces and other control characters go away.
+                            let cleaned = sanitize_publish_title(&editor.ui.publish.title_buf);
+                            editor.ui.publish.title_buf = cleaned;
+                            // An over-long title is refused inline as soon as it
+                            // appears, so the author can shorten it; the error
+                            // clears itself once the title fits again.
+                            if publish_title_is_too_long(editor) {
+                                editor.ui.publish.title_error =
+                                    Some(publish_title_too_long_message());
+                            } else if editor.ui.publish.title_error.as_deref()
+                                == Some(publish_title_too_long_message().as_str())
+                            {
+                                editor.ui.publish.title_error = None;
+                            }
                             if title_escape {
                                 editor.ui.publish.title_buf = editor.session.course.title.clone();
                                 editor.ui.publish.title_error = None;
@@ -660,6 +679,22 @@ pub fn show_publish_dialog(
                                 }
                             } else if title_commit {
                                 commit_publish_title_if_changed(editor);
+                            } else if title_blurred {
+                                // Leaving the field only checks the draft; it does
+                                // not save it. Only Enter or Publish saves the
+                                // title, so Cancel can still discard it.
+                                let trimmed = editor.ui.publish.title_buf.trim().to_owned();
+                                if trimmed.is_empty() {
+                                    editor.ui.publish.title_error =
+                                        Some(publish_title_empty_message());
+                                } else if trimmed.len() > MAX_PUBLISH_TITLE_BYTES {
+                                    editor.ui.publish.title_error =
+                                        Some(publish_title_too_long_message());
+                                } else if editor.ui.publish.title_error.as_deref()
+                                    == Some(publish_title_empty_message().as_str())
+                                {
+                                    editor.ui.publish.title_error = None;
+                                }
                             }
                             if let Some(ref err) = editor.ui.publish.title_error {
                                 ui.label(small(err.clone()).color(p.danger));
@@ -797,6 +832,11 @@ pub fn show_publish_dialog(
         if editor.ui.publish.autopilot_running {
             clear_autopilot_results(editor);
         }
+        // Closing the dialog (Cancel, the close button or Escape) discards
+        // an uncommitted title draft; only Publish saves it.
+        editor.ui.publish.title_buf = editor.session.course.title.clone();
+        editor.ui.publish.title_synced_rev = Some(editor.session.revision);
+        editor.ui.publish.title_error = None;
         editor.ui.publish.open = false;
     }
 }
@@ -1229,14 +1269,20 @@ fn show_idle_footer(
     ui.horizontal(|ui| {
         match destination {
             PublishDestination::Lms | PublishDestination::Web => {
-                let blocked = validation_errors > 0 || !available || !missing_media.is_empty();
+                let title_too_long = publish_title_is_too_long(editor);
+                let blocked = title_too_long
+                    || validation_errors > 0
+                    || !available
+                    || !missing_media.is_empty();
                 if blocked {
-                    let reason = if validation_errors > 0 {
-                        "Fix validation problems before publishing"
+                    let reason = if title_too_long {
+                        publish_title_too_long_message()
+                    } else if validation_errors > 0 {
+                        "Fix validation problems before publishing".to_owned()
                     } else if !missing_media.is_empty() {
-                        "Restore missing media files before publishing"
+                        "Restore missing media files before publishing".to_owned()
                     } else {
-                        "Player bundle is not available in this build"
+                        "Player bundle is not available in this build".to_owned()
                     };
                     ui.add_enabled(false, egui::Button::new("Publish"))
                         .on_disabled_hover_text(reason);
@@ -1278,11 +1324,17 @@ fn show_idle_footer(
                 }
             }
             PublishDestination::Video => {
+                let title_too_long = publish_title_is_too_long(editor);
+                let reason = if title_too_long {
+                    publish_title_too_long_message()
+                } else {
+                    tl!("Available in the desktop app").to_owned()
+                };
                 if crate::primary_button_enabled(
                     ui,
                     tl!("Publish"),
-                    desktop,
-                    tl!("Available in the desktop app"),
+                    desktop && !title_too_long,
+                    reason.as_str(),
                 )
                 .clicked()
                     && commit_publish_title_if_changed(editor)
@@ -1301,11 +1353,17 @@ fn show_idle_footer(
                 } else {
                     crate::ReviewFormat::Pdf
                 };
+                let title_too_long = publish_title_is_too_long(editor);
+                let reason = if title_too_long {
+                    publish_title_too_long_message()
+                } else {
+                    tl!("Available in the desktop app").to_owned()
+                };
                 if crate::primary_button_enabled(
                     ui,
                     tl!("Publish"),
-                    desktop,
-                    tl!("Available in the desktop app"),
+                    desktop && !title_too_long,
+                    reason.as_str(),
                 )
                 .clicked()
                     && commit_publish_title_if_changed(editor)
@@ -1505,6 +1563,41 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
     ui.add_space(SPACE_SM);
 }
 
+/// The engine's text limit (`course.update`'s `MAX_TEXT`): a course title
+/// longer than this cannot be saved.
+const MAX_PUBLISH_TITLE_BYTES: usize = 4096;
+
+fn publish_title_empty_message() -> String {
+    tl!("Course title cannot be empty.").to_owned()
+}
+
+fn publish_title_too_long_message() -> String {
+    tl!("Course title is too long (4096 bytes maximum). Shorten the title before publishing.")
+        .to_owned()
+}
+
+/// Keep the Publish title on one line: newlines, carriage returns and tabs
+/// become spaces, and every other control character is removed.
+fn sanitize_publish_title(buf: &str) -> String {
+    buf.chars()
+        .map(|c| {
+            if matches!(c, '\n' | '\r' | '\t') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .filter(|c| !c.is_control())
+        .collect()
+}
+
+fn publish_title_is_too_long(editor: &Editor) -> bool {
+    sanitize_publish_title(&editor.ui.publish.title_buf)
+        .trim()
+        .len()
+        > MAX_PUBLISH_TITLE_BYTES
+}
+
 fn sync_title_buffer(editor: &mut Editor) {
     if editor.ui.publish.title_synced_rev != Some(editor.session.revision) {
         editor.ui.publish.title_buf = editor.session.course.title.clone();
@@ -1514,9 +1607,15 @@ fn sync_title_buffer(editor: &mut Editor) {
 }
 
 fn commit_publish_title_if_changed(editor: &mut Editor) -> bool {
+    let cleaned = sanitize_publish_title(&editor.ui.publish.title_buf);
+    editor.ui.publish.title_buf = cleaned;
     let trimmed = editor.ui.publish.title_buf.trim().to_owned();
     if trimmed.is_empty() {
-        editor.ui.publish.title_error = Some(tl!("Course title cannot be empty.").to_owned());
+        editor.ui.publish.title_error = Some(publish_title_empty_message());
+        return false;
+    }
+    if trimmed.len() > MAX_PUBLISH_TITLE_BYTES {
+        editor.ui.publish.title_error = Some(publish_title_too_long_message());
         return false;
     }
     editor.ui.publish.title_error = None;
@@ -1525,6 +1624,9 @@ fn commit_publish_title_if_changed(editor: &mut Editor) -> bool {
             .run("course.update", serde_json::json!({ "title": trimmed }))
             .is_none()
         {
+            if let Some((msg, _)) = &editor.ui.last_error {
+                editor.ui.publish.title_error = Some(msg.clone());
+            }
             return false;
         }
         editor.ui.publish.title_buf = editor.session.course.title.clone();
