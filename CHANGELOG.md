@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- Preview this scene on a scene with a Draw from bank slide now previews just that scene with its drawn questions, and starts on the scene's start slide when one is set.
 - With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.
 - With the Transcribe window, the model download prompt, or the remove-model confirmation open, Delete and the other editor shortcuts no longer change objects behind them; and a transcription that finishes after its clip was deleted no longer saves a transcript sidecar for the deleted clip.
 - Typing a name that starts with C into a Timeline object rename during playback now puts the C in the name instead of adding a cue point at the playhead.

@@ -872,6 +872,18 @@ impl Preview {
     /// Create a new preview for the given course, optionally restricted to a subset of slide IDs.
     #[must_use]
     pub fn new_subset(course: &Course, subset: Option<&[String]>) -> Self {
+        Self::new_subset_from(course, subset, None)
+    }
+
+    /// Like [`Preview::new_subset`], but a subset preview starts on
+    /// `start_slide` when it is in the subset (a draw slide id lands on its
+    /// first drawn question); otherwise it starts at the subset's first slide.
+    #[must_use]
+    pub fn new_subset_from(
+        course: &Course,
+        subset: Option<&[String]>,
+        start_slide: Option<&str>,
+    ) -> Self {
         let course_start = course.start_slide.clone();
         let initial_start_slide = course.start_slide.clone();
         // Errors are the authored course's; the preview plays the resolved one, with master
@@ -943,7 +955,12 @@ impl Preview {
         }
 
         let player_res = match subset_owned.as_deref() {
-            Some(ids) => Player::with_preview_subset(&course_clone, clock_seed(), ids),
+            Some(ids) => match start_slide.filter(|id| !id.is_empty()) {
+                Some(start) => {
+                    Player::with_preview_subset_from(&course_clone, clock_seed(), ids, start)
+                }
+                None => Player::with_preview_subset(&course_clone, clock_seed(), ids),
+            },
             None => Player::with_draw_seed(&course_clone, clock_seed()),
         };
 

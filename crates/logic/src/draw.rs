@@ -71,6 +71,24 @@ pub(crate) fn play_order_with_origin(course: &Course, seed: u32) -> Vec<(&Slide,
     out
 }
 
+/// The expanded play order restricted to `ids`, in play order. A slide is
+/// kept when its own id is in `ids`, or when the draw slide that drew it is
+/// in `ids` (a drawn bank question carries its draw slide's id in a preview
+/// subset, never its own).
+pub(crate) fn filter_subset<'c>(
+    course: &'c Course,
+    seed: u32,
+    ids: &[String],
+) -> Vec<(&'c Slide, Option<&'c Slide>)> {
+    play_order_with_origin(course, seed)
+        .into_iter()
+        .filter(|(slide, origin)| {
+            ids.iter().any(|id| id == &slide.id)
+                || origin.is_some_and(|o| ids.iter().any(|id| id == &o.id))
+        })
+        .collect()
+}
+
 /// Position of `id` in `slides` (the play order, which a partial preview may
 /// narrow to a subset): the slide itself if present, else the first slide that
 /// the draw slide `id` drew and that is also in `slides`, else `None`.

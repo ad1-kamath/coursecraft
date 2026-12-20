@@ -131,7 +131,6 @@ fn open_top_preview_menu(harness: &mut TestHarness) {
 }
 
 #[test]
-#[ignore = "M103 s3: hunt bug, fixed in step s3"]
 fn hunt0170_d_preview_scene_draw_slide_opens_whole_course() {
     let mut h = TestHarness::new(draw_scene_course());
     h.editor.selection.slide = "s2".to_owned();
@@ -160,6 +159,77 @@ fn hunt0170_d_preview_scene_draw_slide_opens_whole_course() {
     assert!(
         order.iter().all(|id| id.starts_with("bq")),
         "scene preview must hold only drawn bank questions, got {order:?}"
+    );
+}
+
+#[test]
+fn m103_s3_preview_scene_mixed_draw_and_normal_slides() {
+    let bank_question = |id: &str, prompt: &str| {
+        serde_json::json!({
+            "id": id,
+            "title": id,
+            "duration_ms": 5000,
+            "question": {
+                "kind": "multiple_choice",
+                "prompt": prompt,
+                "points": 1,
+                "choices": [
+                    { "id": "a", "text": "Right", "correct": true },
+                    { "id": "b", "text": "Wrong" }
+                ]
+            }
+        })
+    };
+    let json = serde_json::json!({
+        "schema_version": 1, "id": "hunt-d-draw-mixed", "title": "Hunt D Draw Mixed",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            { "id": "sc1", "title": "Scene One", "slides": [
+                { "id": "s1", "title": "Intro", "duration_ms": 5000 }
+            ] },
+            { "id": "sc2", "title": "Scene Two", "slides": [
+                { "id": "s2", "title": "Normal", "duration_ms": 5000 },
+                { "id": "sdraw", "title": "Draw", "draw": { "bank": "bank1", "count": 2 } }
+            ] }
+        ],
+        "banks": [{
+            "id": "bank1", "title": "Bank One",
+            "slides": [
+                bank_question("bq1", "Bank Q1"),
+                bank_question("bq2", "Bank Q2"),
+                bank_question("bq3", "Bank Q3")
+            ]
+        }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid mixed draw course");
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "sdraw".to_owned();
+    h.editor.selection.also_slides.clear();
+    h.idle_frame();
+
+    open_top_preview_menu(&mut h);
+    let item = h
+        .find_text_last("Preview this scene")
+        .expect("Preview this scene menu item");
+    h.click_at(item);
+    h.idle_frame();
+    h.idle_frame();
+
+    let preview = h.editor.preview.as_ref().expect("preview open");
+    assert!(
+        preview.is_partial_preview(),
+        "a mixed scene preview must be a partial preview"
+    );
+    let order = preview.preview_play_order_for_test().unwrap_or(&[]);
+    assert_eq!(
+        order.len(),
+        3,
+        "normal slide plus two drawn questions: {order:?}"
+    );
+    assert_eq!(order.first().map(String::as_str), Some("s2"));
+    assert!(
+        order[1..].iter().all(|id| id.starts_with("bq")),
+        "drawn questions must follow the normal slide, got {order:?}"
     );
 }
 
@@ -213,7 +283,6 @@ fn hunt0170_d_map_rename_accepts_newline_title() {
 }
 
 #[test]
-#[ignore = "M103 s3: hunt bug, fixed in step s3"]
 fn hunt0170_d_preview_scene_starts_at_scene_start_slide() {
     let json = serde_json::json!({
         "schema_version": 1, "id": "hunt-d-scene-start", "title": "Hunt D Scene Start",

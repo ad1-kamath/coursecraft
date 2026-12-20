@@ -4313,6 +4313,13 @@ impl Editor {
     ///
     /// Bank slides are ignored; if no scene slides remain, opens the whole course.
     pub fn open_preview_subset(&mut self, slides: &[String]) {
+        self.open_preview_subset_from(slides, None);
+    }
+
+    /// Like [`Editor::open_preview_subset`], but the preview starts on
+    /// `start_slide` when it is among `slides` (a draw slide starts on its
+    /// first drawn question); otherwise it starts at the first slide.
+    pub fn open_preview_subset_from(&mut self, slides: &[String], start_slide: Option<&str>) {
         self.exit_edit_state();
         let filtered: Vec<String> = slides
             .iter()
@@ -4322,7 +4329,7 @@ impl Editor {
         let mut preview = if filtered.is_empty() {
             Preview::new(&self.session.course, None)
         } else {
-            Preview::new_subset(&self.session.course, Some(&filtered))
+            Preview::new_subset_from(&self.session.course, Some(&filtered), start_slide)
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
@@ -4336,20 +4343,41 @@ impl Editor {
         self.open_preview_subset(&ids);
     }
 
-    /// Open the in-editor preview restricted to the scene containing `slide_id`.
-    /// Returns the first slide ID of that scene, or `None` if not a scene slide.
+    /// Open the in-editor preview restricted to the scene containing `slide_id`,
+    /// starting on the scene's start slide when one is set (else its first
+    /// slide). A draw-from-bank slide in the scene previews the questions it
+    /// draws. Returns the scene's start slide ID, or `None` if not a scene slide.
     pub fn open_preview_scene(&mut self, slide_id: &str) -> Option<String> {
-        let scene_slides: Vec<String> = self
-            .session
-            .course
-            .scenes
-            .iter()
-            .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
-            .map(|scene| scene.slides.iter().map(|slide| slide.id.clone()).collect())
-            .unwrap_or_default();
-        let first = scene_slides.first().cloned()?;
-        self.open_preview_subset(&scene_slides);
-        Some(first)
+        let (scene_slides, start_slide) = {
+            let scene = self
+                .session
+                .course
+                .scenes
+                .iter()
+                .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))?;
+            (
+                scene
+                    .slides
+                    .iter()
+                    .map(|slide| slide.id.clone())
+                    .collect::<Vec<_>>(),
+                scene
+                    .start_slide_id()
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_default(),
+            )
+        };
+        if scene_slides.is_empty() {
+            return None;
+        }
+        let first = scene_slides.first().cloned().unwrap_or_default();
+        let start = if start_slide.is_empty() {
+            first.clone()
+        } else {
+            start_slide
+        };
+        self.open_preview_subset_from(&scene_slides, Some(&start));
+        Some(start)
     }
 
     /// Show a neutral status message in the status bar.
