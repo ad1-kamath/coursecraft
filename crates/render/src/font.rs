@@ -58,6 +58,34 @@ pub trait SystemFontProvider: Send + Sync {
         None
     }
 
+    /// One installed face covering every character in `chars`, so a run of
+    /// mixed script text draws in a single face instead of a patchwork
+    /// (M104 s10). The default asks [`Self::face_covering`] per character
+    /// and accepts the answer only when every character gets the same face;
+    /// providers with a real batch lookup override it.
+    fn face_covering_all(&self, chars: &[char], prefer: Option<&str>) -> Option<CoveringFace> {
+        let mut face: Option<CoveringFace> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let found = self.face_covering(ch, prefer)?;
+            match &face {
+                None => face = Some(found),
+                Some(current) => {
+                    if current.family != found.family
+                        || current.data.face_index != found.data.face_index
+                        || !(std::sync::Arc::ptr_eq(&current.data.bytes, &found.data.bytes)
+                            || current.data.bytes == found.data.bytes)
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        face
+    }
+
     /// Whether any installed face covers `ch`. The default loads the face
     /// [`Self::face_covering`] would return; providers with a cheaper
     /// coverage check override it.
@@ -141,6 +169,18 @@ impl SystemFontProvider for IndexFontProvider {
 
     fn face_covering(&self, ch: char, prefer: Option<&str>) -> Option<CoveringFace> {
         let (family, face) = self.0.covering_face(ch, prefer)?;
+        let bytes = self.0.load_face_bytes(face)?;
+        Some(CoveringFace {
+            family: family.name.clone(),
+            data: SystemFontData {
+                bytes,
+                face_index: face.face_index,
+            },
+        })
+    }
+
+    fn face_covering_all(&self, chars: &[char], prefer: Option<&str>) -> Option<CoveringFace> {
+        let (family, face) = self.0.face_covering_chars(chars, prefer, 400)?;
         let bytes = self.0.load_face_bytes(face)?;
         Some(CoveringFace {
             family: family.name.clone(),
@@ -787,20 +827,37 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     }
     let prefer = family_key(family).map(ToOwned::to_owned);
     let mut to_add: Vec<(CoveringFace, String)> = Vec::new();
-    for &ch in &uncovered {
-        let Some(face) = provider
-            .as_ref()
-            .and_then(|p| p.face_covering(ch, prefer.as_deref()))
-        else {
-            continue;
-        };
-        // Never hand egui bytes that do not parse as a font.
-        if coursecraft_media::font_collection_info(&face.data.bytes).is_err() {
-            continue;
+    // One face covering the whole uncovered run wins over a face per
+    // character, so mixed-script text keeps one look (M104 s10). Only when
+    // no single face covers everything are characters asked for one by one.
+    let whole_run = provider.as_ref().and_then(|p| {
+        if uncovered.is_empty() {
+            None
+        } else {
+            p.face_covering_all(&uncovered, prefer.as_deref())
         }
+    });
+    if let Some(face) = whole_run
+        && coursecraft_media::font_collection_info(&face.data.bytes).is_ok()
+    {
         let data_key = coverage_data_key(&face);
-        if !to_add.iter().any(|(_, key)| key == &data_key) {
-            to_add.push((face, data_key));
+        to_add.push((face, data_key));
+    } else {
+        for &ch in &uncovered {
+            let Some(face) = provider
+                .as_ref()
+                .and_then(|p| p.face_covering(ch, prefer.as_deref()))
+            else {
+                continue;
+            };
+            // Never hand egui bytes that do not parse as a font.
+            if coursecraft_media::font_collection_info(&face.data.bytes).is_err() {
+                continue;
+            }
+            let data_key = coverage_data_key(&face);
+            if !to_add.iter().any(|(_, key)| key == &data_key) {
+                to_add.push((face, data_key));
+            }
         }
     }
     // Every pending character is now decided for this family, whatever the

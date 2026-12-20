@@ -403,9 +403,14 @@ impl SystemFontIndex {
         self.face_charset(face).0.contains(&ch)
     }
 
-    /// Probe one face for `ch`. Returns `Some(false)` only when the probe
-    /// budget ran out before this face could be read.
-    fn probe_face(&self, face: &SystemFontFace, ch: char, probed_new: &mut usize) -> Option<bool> {
+    /// Probe one face for every character in `chars`. Returns `Some(false)`
+    /// only when the probe budget ran out before this face could be read.
+    fn probe_face_chars(
+        &self,
+        face: &SystemFontFace,
+        chars: &[char],
+        probed_new: &mut usize,
+    ) -> Option<bool> {
         if !self.cmap_cached(face) && *probed_new >= MAX_FACES_PROBED_PER_LOOKUP {
             return None;
         }
@@ -413,14 +418,18 @@ impl SystemFontIndex {
         if loaded_now {
             *probed_new = probed_new.saturating_add(1);
         }
-        Some(set.contains(&ch))
+        Some(chars.iter().all(|ch| set.contains(ch)))
     }
 
-    /// Find an installed face that covers `ch`.
+    /// Find an installed face that covers `ch`, preferring the weight nearest
+    /// `target_weight` among the candidates the ranking admits.
     ///
-    /// Preference order: a face of the family named by `prefer`, then the
-    /// well-known script fonts for `ch`'s script, then any covering face.
-    /// Within each group regular-weight upright faces come first. At most
+    /// Preference order (M104 s10): one face covering everything asked for
+    /// beats a patchwork of faces; UI-only "Interface" faces and thin faces
+    /// (under weight 300, when a regular-weight text is wanted) lose to a
+    /// regular face; then the family named by `prefer`, then the well-known
+    /// script fonts for the characters' scripts, then any covering face,
+    /// upright and nearest the wanted weight first. At most
     /// [`MAX_FACES_PROBED_PER_LOOKUP`] never-read faces are opened.
     #[must_use]
     pub fn covering_face(
@@ -428,44 +437,58 @@ impl SystemFontIndex {
         ch: char,
         prefer: Option<&str>,
     ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
+        self.covering_face_for_weight(ch, prefer, 400)
+    }
+
+    /// Like [`Self::covering_face`], for text drawn at `target_weight`
+    /// (`100..=900`).
+    #[must_use]
+    pub fn covering_face_for_weight(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        target_weight: u16,
+    ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
         if ch.is_whitespace() || ch.is_control() {
             return None;
         }
-        let mut probed_new = 0usize;
-        if let Some(name) = prefer.filter(|name| !name.trim().is_empty())
-            && let Some(family) = self.find_family(name)
-            && let Some(found) = probe_family(self, family, ch, &mut probed_new)
-        {
-            return Some(found);
-        }
-        for name in preferred_family_names(ch) {
-            let Some(family) = self.find_family(&name) else {
-                continue;
-            };
-            if let Some(found) = probe_family(self, family, ch, &mut probed_new) {
-                return Some(found);
+        self.face_covering_chars(&[ch], prefer, target_weight)
+    }
+
+    /// Find one installed face covering every character in `chars`
+    /// (whitespace and controls are ignored), ranked as
+    /// [`Self::covering_face`]. `None` when no single face covers them all,
+    /// so callers can fall back to covering the characters one by one.
+    #[must_use]
+    pub fn face_covering_chars(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        target_weight: u16,
+    ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
+        let mut wanted: Vec<char> = Vec::new();
+        for &ch in chars {
+            if !ch.is_whitespace() && !ch.is_control() && !wanted.contains(&ch) {
+                wanted.push(ch);
             }
         }
+        if wanted.is_empty() {
+            return None;
+        }
+        let pref_names = preferred_family_names_for_chars(&wanted);
+        let prefer_name = prefer.filter(|name| !name.trim().is_empty());
         let mut candidates: Vec<(&SystemFontFamily, &SystemFontFace)> = Vec::new();
         for family in &self.families {
             for face in &family.faces {
                 candidates.push((family, face));
             }
         }
-        candidates.sort_by(|a, b| {
-            (
-                a.1.italic,
-                a.1.weight.abs_diff(400),
-                a.0.name.to_lowercase(),
-            )
-                .cmp(&(
-                    b.1.italic,
-                    b.1.weight.abs_diff(400),
-                    b.0.name.to_lowercase(),
-                ))
+        candidates.sort_by_key(|(family, face)| {
+            coverage_rank(family, face, prefer_name, &pref_names, target_weight)
         });
+        let mut probed_new = 0usize;
         for (family, face) in candidates {
-            if self.probe_face(face, ch, &mut probed_new) == Some(true) {
+            if self.probe_face_chars(face, &wanted, &mut probed_new) == Some(true) {
                 return Some((family, face));
             }
         }
@@ -479,18 +502,40 @@ impl SystemFontIndex {
         self.covering_face(ch, prefer).map(|(_, face)| face)
     }
 
+    /// Find one installed face covering every character in `chars`, at the
+    /// regular weight's ranking; see [`Self::face_covering_chars`].
+    #[must_use]
+    pub fn face_covering_all(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+    ) -> Option<&SystemFontFace> {
+        self.face_covering_chars(chars, prefer, 400)
+            .map(|(_, face)| face)
+    }
+
     /// The distinct installed faces covering the characters of `text`, in
-    /// first-use order. Whitespace and control characters are skipped.
+    /// first-use order. Whitespace and control characters are skipped. One
+    /// face covering the whole text is returned alone when there is one.
     #[must_use]
     pub fn faces_covering(
         &self,
         text: &str,
         prefer: Option<&str>,
     ) -> Vec<(&SystemFontFamily, &SystemFontFace)> {
+        let mut chars: Vec<char> = Vec::new();
+        for ch in text.chars() {
+            if !chars.contains(&ch) {
+                chars.push(ch);
+            }
+        }
+        if let Some(found) = self.face_covering_chars(&chars, prefer, 400) {
+            return vec![found];
+        }
         let mut seen_chars: HashSet<char> = HashSet::new();
         let mut seen_faces: HashSet<(PathBuf, u32)> = HashSet::new();
         let mut out = Vec::new();
-        for ch in text.chars() {
+        for ch in chars {
             if !seen_chars.insert(ch) {
                 continue;
             }
@@ -524,23 +569,66 @@ impl SystemFontIndex {
     }
 }
 
-/// Probe `family`'s faces, regular upright first. `None` when none covers
-/// `ch`; the probe budget ending mid-family also yields `None`, and the
-/// caller moves on (already-cached faces stay cheap to re-probe).
-fn probe_family<'a>(
-    index: &SystemFontIndex,
-    family: &'a SystemFontFamily,
-    ch: char,
-    probed_new: &mut usize,
-) -> Option<(&'a SystemFontFamily, &'a SystemFontFace)> {
-    let mut faces: Vec<&SystemFontFace> = family.faces.iter().collect();
-    faces.sort_by_key(|face| (face.italic, face.weight.abs_diff(400)));
-    for face in faces {
-        if index.probe_face(face, ch, probed_new) == Some(true) {
-            return Some((family, face));
-        }
+/// How a candidate face ranks for a coverage lookup, best first (M104 s10):
+/// not a UI-only "Interface" face, not an ultra-thin face when regular text
+/// is wanted, then the requested family, then the well-known script fonts,
+/// then upright, then nearest the wanted weight, then by family name.
+type CoverageRank = (u8, u8, i32, bool, u16, String);
+
+fn coverage_rank(
+    family: &SystemFontFamily,
+    face: &SystemFontFace,
+    prefer: Option<&str>,
+    pref_names: &[String],
+    target_weight: u16,
+) -> CoverageRank {
+    let interface = family_is_ui_interface(family);
+    let thin = face.weight < 300 && target_weight >= 300;
+    let pref_rank = if prefer.is_some_and(|name| family_matches_name(family, name, true)) {
+        -1
+    } else {
+        pref_names
+            .iter()
+            .position(|name| family_matches_name(family, name, true))
+            .map_or(pref_names.len() as i32, |rank| rank as i32)
+    };
+    (
+        u8::from(interface),
+        u8::from(thin),
+        pref_rank,
+        face.italic,
+        face.weight.abs_diff(target_weight),
+        family.name.to_lowercase(),
+    )
+}
+
+/// True for UI-only faces such as "Hiragino Kaku Gothic Interface": the
+/// platform's interface font, whose look clashes with the document fonts
+/// beside it in the same run of text.
+fn family_is_ui_interface(family: &SystemFontFamily) -> bool {
+    std::iter::once(&family.name)
+        .chain(family.aliases.iter())
+        .any(|name| name.to_lowercase().contains("interface"))
+}
+
+/// Whether `family` (or an alias) is `name`; with `allow_weight_suffix`, a
+/// family shipped per weight under suffixed names ("Hiragino Sans W3" for
+/// "Hiragino Sans") also matches.
+fn family_matches_name(family: &SystemFontFamily, name: &str, allow_weight_suffix: bool) -> bool {
+    let wanted = name.trim().to_lowercase();
+    if wanted.is_empty() {
+        return false;
     }
-    None
+    std::iter::once(&family.name)
+        .chain(family.aliases.iter())
+        .any(|candidate| {
+            let lower = candidate.trim().to_lowercase();
+            lower == wanted
+                || (allow_weight_suffix
+                    && lower
+                        .strip_prefix(wanted.as_str())
+                        .is_some_and(|rest| rest.starts_with(' ')))
+        })
 }
 
 /// The characters a face can draw, from its cmap. Unreadable input, an
@@ -610,10 +698,38 @@ fn script_kind(ch: char) -> ScriptKind {
     }
 }
 
-/// Well-known fonts for `ch`'s script, most preferred first: the fonts the
+/// Well-known fonts for the scripts in `chars`, most preferred first. A
+/// run mixing kana with kanji is Japanese text, so the Japanese fonts come
+/// before the Chinese ones a lone kanji would suggest (M104 s10).
+fn preferred_family_names_for_chars(chars: &[char]) -> Vec<String> {
+    let mut scripts: Vec<ScriptKind> = Vec::new();
+    for &ch in chars {
+        let script = script_kind(ch);
+        if !scripts.contains(&script) {
+            scripts.push(script);
+        }
+    }
+    if scripts.contains(&ScriptKind::Japanese) {
+        scripts.retain(|script| *script != ScriptKind::Japanese);
+        scripts.insert(0, ScriptKind::Japanese);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for script in scripts {
+        for name in preferred_family_names_for_script(script) {
+            if !out
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(&name))
+            {
+                out.push(name);
+            }
+        }
+    }
+    out
+}
+
+/// Well-known fonts for `script`, most preferred first: the fonts the
 /// platform ships for it, then the Noto fonts other platforms carry.
-fn preferred_family_names(ch: char) -> Vec<String> {
-    let script = script_kind(ch);
+fn preferred_family_names_for_script(script: ScriptKind) -> Vec<String> {
     let platform: &[&str] = if cfg!(target_os = "macos") {
         match script {
             ScriptKind::Arabic => &["Geeza Pro", "Arial"],
@@ -836,6 +952,137 @@ mod priority_tests {
         assert!(index.face_covering('A', None).is_none());
         let probed = index.cmap_cache.lock().ok().map(|cache| cache.len());
         assert_eq!(probed, Some(MAX_FACES_PROBED_PER_LOOKUP));
+    }
+
+    #[test]
+    fn m104_s10_one_face_covering_all_chars_wins_over_interface_and_thin() {
+        // Every fake face carries the same bytes, so each covers 'A' and 'B';
+        // the ranking alone decides. The Interface face is regular weight and
+        // the W0 face is a well-known Japanese name, yet the W3 face wins.
+        let index = index_with(&[
+            (
+                "Hiragino Kaku Gothic Interface",
+                400,
+                false,
+                crate::text_metrics::INTER_REGULAR,
+            ),
+            (
+                "Hiragino Sans W0",
+                100,
+                false,
+                crate::text_metrics::INTER_REGULAR,
+            ),
+            (
+                "Hiragino Sans W3",
+                300,
+                false,
+                crate::text_metrics::INTER_REGULAR,
+            ),
+        ]);
+        let found = index.face_covering_chars(&['A', 'B'], None, 400);
+        assert_eq!(
+            found.map(|(family, _)| family.name.as_str()),
+            Some("Hiragino Sans W3")
+        );
+        // A lone character of the same text takes the same face, not the
+        // Interface face or the W0 face.
+        let single = index.covering_face('A', None);
+        assert_eq!(
+            single.map(|(family, _)| family.name.as_str()),
+            Some("Hiragino Sans W3")
+        );
+    }
+
+    #[test]
+    fn m104_s10_no_single_face_covering_all_chars_returns_none() {
+        // Inter draws 'A' but not the cross; the symbol font is the reverse.
+        let index = index_with(&[
+            ("Fake Sans", 400, false, crate::text_metrics::INTER_REGULAR),
+            ("Symbols", 400, false, crate::text_metrics::SYMBOLS_FALLBACK),
+        ]);
+        assert!(
+            index
+                .face_covering_chars(&['A', '\u{2715}'], None, 400)
+                .is_none()
+        );
+        assert!(
+            index
+                .face_covering_chars(&['な', '職'], None, 400)
+                .is_none()
+        );
+        // faces_covering still reports both faces for the mixed string.
+        let found = index.faces_covering("A\u{2715}", None);
+        assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn m104_s10_regular_weight_beats_thin_and_well_known_beats_plain() {
+        let thin_vs_regular = index_with(&[
+            ("Thin", 100, false, crate::text_metrics::INTER_REGULAR),
+            ("Regular", 400, false, crate::text_metrics::INTER_REGULAR),
+        ]);
+        let found = thin_vs_regular.face_covering_chars(&['A'], None, 400);
+        assert_eq!(
+            found.map(|(family, _)| family.name.as_str()),
+            Some("Regular")
+        );
+        // Asking for thin text itself lifts the thin penalty.
+        let light = thin_vs_regular.face_covering_chars(&['A'], None, 100);
+        assert_eq!(light.map(|(family, _)| family.name.as_str()), Some("Thin"));
+
+        // "Noto Sans" is a well-known fallback name, so it wins for the whole
+        // run even though it is bold italic and the plain face is regular.
+        let scripted = index_with(&[
+            ("Alpha", 400, false, crate::text_metrics::INTER_REGULAR),
+            ("Noto Sans", 700, true, crate::text_metrics::INTER_REGULAR),
+        ]);
+        let found = scripted.face_covering_chars(&['A', 'B'], None, 400);
+        assert_eq!(
+            found.map(|(family, _)| family.name.as_str()),
+            Some("Noto Sans")
+        );
+    }
+
+    #[test]
+    fn m104_s10_mixed_kana_kanji_run_prefers_japanese_fonts() {
+        // "職場の安全の基本" mixes kanji (Chinese script range) with kana; the
+        // run is Japanese, so Hiragino ranks before PingFang.
+        let names = preferred_family_names_for_chars(&['職', '場', 'の', '安', '全']);
+        let rank = |wanted: &str| {
+            names
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(wanted))
+        };
+        if cfg!(target_os = "macos") {
+            assert!(
+                rank("Hiragino Sans") < rank("PingFang SC"),
+                "Japanese fonts first: {names:?}"
+            );
+        } else if cfg!(target_os = "windows") {
+            assert!(
+                rank("Yu Gothic") < rank("Microsoft YaHei"),
+                "Japanese fonts first: {names:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m104_s10_generic_regular_name_does_not_override_os2_weight() {
+        // Hiragino Sans W2 declares OS/2 weight 250 with subfamily
+        // "Regular": the stepped OS/2 weight wins over the generic name,
+        // while an informative name still beats an off-step OS/2 weight.
+        assert_eq!(
+            crate::font::resolve_weight(250.0, "regular", || Some(400)),
+            300
+        );
+        assert_eq!(
+            crate::font::resolve_weight(250.0, "extra-light italic", || Some(200)),
+            200
+        );
+        assert_eq!(
+            crate::font::resolve_weight(400.0, "regular", || Some(400)),
+            400
+        );
     }
 
     #[test]

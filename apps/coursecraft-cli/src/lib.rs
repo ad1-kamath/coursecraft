@@ -999,9 +999,14 @@ fn run_render(
         at_ms,
     };
 
-    let img =
-        coursecraft_render::render_slide_rgba(&course_model, &slide, &opts, media_source.as_ref())
-            .map_err(|e| format!("render error: {e}"))?;
+    let img = coursecraft_render::render_slide_rgba_with_provider(
+        &course_model,
+        &slide,
+        &opts,
+        media_source.as_ref(),
+        desktop_font_provider(),
+    )
+    .map_err(|e| format!("render error: {e}"))?;
 
     let png_bytes =
         coursecraft_render::encode_png(&img).map_err(|e| format!("encode png error: {e}"))?;
@@ -1222,13 +1227,14 @@ fn run_snapshot_editor(
         window,
     };
 
-    let img = coursecraft_ui_egui::snapshot_editor(
+    let img = coursecraft_ui_egui::snapshot_editor_with_provider(
         course_model,
         media,
         theme_mode,
         (width, height),
         scale,
         select,
+        desktop_font_provider(),
     )
     .map_err(|e| format!("snapshot error: {e}"))?;
 
@@ -1300,13 +1306,14 @@ fn run_snapshot_player(
         (model, Box::new(DiskCliMedia(parent.join("media"))))
     };
 
-    let img = coursecraft_render::snapshot_player(
+    let img = coursecraft_render::snapshot_player_with_provider(
         course_model,
         slide.as_deref(),
         media.as_ref(),
         (width, height),
         scale,
         select,
+        desktop_font_provider(),
     )
     .map_err(|e| format!("snapshot error: {e}"))?;
 
@@ -2341,45 +2348,81 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
         ch: char,
         prefer: Option<&str>,
     ) -> coursecraft_publish::PublishCoveringLookup {
-        use coursecraft_course::FontStyle;
-        use coursecraft_ui_egui::coursecraft_media::FontFileStyle;
         let Some((family, face)) = self.0.covering_face(ch, prefer) else {
             return coursecraft_publish::PublishCoveringLookup::Missing;
         };
-        if face.embedding_restricted {
-            return coursecraft_publish::PublishCoveringLookup::Restricted {
-                family: family.name.clone(),
-            };
-        }
-        let Some(bytes) = self.0.load_face_bytes(face) else {
-            return coursecraft_publish::PublishCoveringLookup::Unreadable {
-                family: family.name.clone(),
-            };
-        };
-        let style = match face.style {
-            FontFileStyle::Regular => FontStyle::Regular,
-            FontFileStyle::Bold => FontStyle::Bold,
-            FontFileStyle::Italic => FontStyle::Italic,
-            FontFileStyle::BoldItalic => FontStyle::BoldItalic,
-        };
-        let extension = if bytes.starts_with(b"OTTO") {
-            "otf"
-        } else if bytes.starts_with(b"ttcf") {
-            "ttc"
-        } else {
-            "ttf"
-        };
-        coursecraft_publish::PublishCoveringLookup::Found(
-            coursecraft_publish::PublishCoveringFont {
-                family: family.name.clone(),
-                style,
-                weight: Some(face.weight),
-                bytes,
-                extension,
-                face_index: face.face_index,
-            },
-        )
+        found_covering_face(self.0, family, face)
     }
+
+    fn lookup_covering_all(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        // One face for the whole run when there is one (M104 s10), ranked
+        // by the shared coverage rules: well-known script font, regular
+        // weight, ahead of UI-only and ultra-thin faces.
+        let Some((family, face)) = self.0.face_covering_chars(chars, prefer, 400) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+}
+
+/// The publish covering lookup result for one installed face.
+fn found_covering_face(
+    index: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex,
+    family: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontFamily,
+    face: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontFace,
+) -> coursecraft_publish::PublishCoveringLookup {
+    use coursecraft_course::FontStyle;
+    use coursecraft_ui_egui::coursecraft_media::FontFileStyle;
+    if face.embedding_restricted {
+        return coursecraft_publish::PublishCoveringLookup::Restricted {
+            family: family.name.clone(),
+        };
+    }
+    let Some(bytes) = index.load_face_bytes(face) else {
+        return coursecraft_publish::PublishCoveringLookup::Unreadable {
+            family: family.name.clone(),
+        };
+    };
+    let style = match face.style {
+        FontFileStyle::Regular => FontStyle::Regular,
+        FontFileStyle::Bold => FontStyle::Bold,
+        FontFileStyle::Italic => FontStyle::Italic,
+        FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+    };
+    let extension = if bytes.starts_with(b"OTTO") {
+        "otf"
+    } else if bytes.starts_with(b"ttcf") {
+        "ttc"
+    } else {
+        "ttf"
+    };
+    coursecraft_publish::PublishCoveringLookup::Found(coursecraft_publish::PublishCoveringFont {
+        family: family.name.clone(),
+        style,
+        weight: Some(face.weight),
+        bytes,
+        extension,
+        face_index: face.face_index,
+    })
+}
+
+/// The desktop installed-font provider the publish command already uses,
+/// for the picture commands (`render`, `snapshot-player`, `snapshot-editor`)
+/// so agents see the text the author sees (M104 s10). Absent on wasm.
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_font_provider() -> Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>> {
+    Some(std::sync::Arc::new(
+        coursecraft_render::IndexFontProvider::desktop().clone(),
+    ))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn desktop_font_provider() -> Option<std::sync::Arc<dyn coursecraft_render::SystemFontProvider>> {
+    None
 }
 
 /// The publish lookup result for one installed face.

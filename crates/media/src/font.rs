@@ -475,7 +475,17 @@ pub(super) fn resolve_weight(
     {
         return weight;
     }
-    named().or(stepped).unwrap_or_else(|| {
+    let named_weight = named();
+    // A generic "Regular" subfamily name carries no weight information, so
+    // it must not override a concrete off-step OS/2 weight (Hiragino Sans
+    // W2 declares 250 but subfamily "Regular"; M104 s10).
+    if named_weight == Some(400)
+        && (100.0..=900.0).contains(&raw)
+        && stepped.is_some_and(|weight| weight != 400)
+    {
+        return stepped.unwrap_or(400);
+    }
+    named_weight.or(stepped).unwrap_or_else(|| {
         if ["bold", "black", "heavy"]
             .iter()
             .any(|word| subfamily.contains(word))

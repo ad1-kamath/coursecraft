@@ -106,6 +106,25 @@ pub fn snapshot_player(
     ppp: f32,
     select: PlayerSnapshotSelect,
 ) -> Result<RgbaImage, RenderError> {
+    snapshot_player_with_provider(course, slide, media, size, ppp, select, None)
+}
+
+/// Like [`snapshot_player`], with an installed-font provider (desktop only)
+/// registered on the render context, so text no bundled or course font
+/// draws shows as it does on the author's machine (M104 s10).
+///
+/// # Errors
+/// As [`snapshot_player`].
+#[allow(clippy::too_many_arguments)]
+pub fn snapshot_player_with_provider(
+    course: Course,
+    slide: Option<&str>,
+    media: &dyn MediaSource,
+    size: (u32, u32),
+    ppp: f32,
+    select: PlayerSnapshotSelect,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+) -> Result<RgbaImage, RenderError> {
     // Play the resolved course: master triggers and playing master objects in each slide.
     let resolved = course.for_play();
     let course: &Course = &resolved;
@@ -147,6 +166,9 @@ pub fn snapshot_player(
         ppp,
         |ctx| {
             apply_style(ctx, ThemeMode::Dark);
+            if provider.is_some() {
+                crate::font::set_system_font_provider(ctx, provider.clone());
+            }
             crate::text_layout::set_text_language(ctx, course.language.as_deref());
             crate::install_course_fonts(ctx, course, media);
             let mut style = (*ctx.global_style()).clone();

@@ -6843,6 +6843,81 @@ fn m104_s5_shaping_guard_preserves_bytes_only() {
 }
 
 #[test]
+fn m104_s10_aat_shaping_tables_keep_the_whole_face() {
+    // A synthetic table directory holding only `morx` (Apple AAT shaping,
+    // as in Geeza Pro) counts as shaping even with no GSUB/GPOS.
+    let mut synthetic: Vec<u8> = Vec::new();
+    synthetic.extend_from_slice(&[0u8, 1, 0, 0]); // scaler type
+    synthetic.extend_from_slice(&1u16.to_be_bytes()); // one table record
+    synthetic.extend_from_slice(&[0u8; 6]); // search/range fields
+    synthetic.extend_from_slice(b"morx");
+    synthetic.extend_from_slice(&[0u8; 12]);
+    assert!(font_has_table(&synthetic, 0, b"morx"));
+    assert!(!font_has_table(&synthetic, 0, b"GSUB"));
+    assert!(font_has_shaping_table(&synthetic, 0));
+    for tag in [b"mort", b"kerx", b"GDEF"] {
+        let mut bytes = synthetic.clone();
+        bytes[12..16].copy_from_slice(tag);
+        assert!(
+            font_has_shaping_table(&bytes, 0),
+            "{} counts as shaping",
+            String::from_utf8_lossy(tag)
+        );
+    }
+    let mut plain = synthetic.clone();
+    plain[12..16].copy_from_slice(b"XXXX");
+    assert!(!font_has_shaping_table(&plain, 0));
+
+    // End to end: rename Lato's GSUB to morx and its GPOS away, and Arabic
+    // text still embeds the (renamed) face whole with a Shaping warning.
+    let mut bytes = m104_s5_lato_bytes();
+    let mut renamed = 0usize;
+    for record in bytes[12..].as_chunks_mut::<16>().0.iter_mut() {
+        if &record[..4] == b"GSUB" {
+            record[..4].copy_from_slice(b"morx");
+            renamed += 1;
+        } else if &record[..4] == b"GPOS" {
+            record[..4].copy_from_slice(b"zzzz");
+            renamed += 1;
+        }
+    }
+    assert_eq!(renamed, 2, "GSUB and GPOS records renamed");
+    let course = m104_s5_course_with_text("مرحبا بالعالم");
+    let mut state = EmbedState::new(&course);
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Geeza Pro".into(),
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: Arc::from(bytes.clone()),
+            extension: "ttf",
+            face_index: 0,
+        },
+        &['\u{0645}', '\u{0631}'],
+    );
+    assert_eq!(state.fallback_files.len(), 1);
+    assert_eq!(
+        state.fallback_files[0].1, bytes,
+        "embedded whole, not subset"
+    );
+    assert_eq!(
+        state.fallback_warnings,
+        [FontWarning::Shaping("Geeza Pro".into())]
+    );
+}
+
+#[test]
+fn m104_s10_one_covering_face_for_the_whole_run_embeds_once() {
+    // The s5 fake provider returns the same face for every character, so
+    // the s10 batch lookup groups the whole Arabic run into one embed.
+    let course = m104_s5_course_with_text("مرحبا بالعالم");
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let result = auto_embed_fonts(&course, Some(&provider));
+    assert_eq!(result.fallback_files.len(), 1, "one fallback face");
+    assert!(result.fallback_files[0].0.fallback);
+}
+
+#[test]
 fn m104_s5_embedding_flags_and_failed_subset() {
     let mut bytes = m104_s5_lato_bytes();
     let record = bytes[12..]

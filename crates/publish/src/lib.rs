@@ -1355,6 +1355,36 @@ pub trait PublishFontProvider {
     fn lookup_covering(&self, _ch: char, _prefer: Option<&str>) -> PublishCoveringLookup {
         PublishCoveringLookup::Missing
     }
+
+    /// One installed face covering every character in `chars`, so a run of
+    /// text embeds as a single face instead of a patchwork (M104 s10). The
+    /// default asks [`Self::lookup_covering`] per character and accepts the
+    /// answer only when every character gets the same face; anything else
+    /// is `Missing`, and publish then groups the characters one by one.
+    fn lookup_covering_all(&self, chars: &[char], prefer: Option<&str>) -> PublishCoveringLookup {
+        let mut found_face: Option<PublishCoveringFont> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let PublishCoveringLookup::Found(face) = self.lookup_covering(ch, prefer) else {
+                return PublishCoveringLookup::Missing;
+            };
+            match &found_face {
+                None => found_face = Some(face),
+                Some(current) => {
+                    if current.family != face.family
+                        || current.face_index != face.face_index
+                        || current.style != face.style
+                        || current.weight != face.weight
+                    {
+                        return PublishCoveringLookup::Missing;
+                    }
+                }
+            }
+        }
+        found_face.map_or(PublishCoveringLookup::Missing, PublishCoveringLookup::Found)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -1660,37 +1690,46 @@ impl EmbedState {
         }
         let mut groups: Vec<Group> = Vec::new();
         let mut by_key: HashMap<(String, u32, String, Option<u16>), usize> = HashMap::new();
-        for ch in chars {
-            match provider.lookup_covering(ch, None) {
-                PublishCoveringLookup::Found(face) => {
-                    let key = (
-                        face.family.trim().to_ascii_lowercase(),
-                        face.face_index,
-                        face.style.as_str().to_owned(),
-                        face.weight,
-                    );
-                    match by_key.get(&key) {
-                        Some(&index) => {
-                            if let Some(group) = groups.get_mut(index)
-                                && !group.chars.contains(&ch)
-                            {
-                                group.chars.push(ch);
+        // One face covering every uncovered character wins over a face per
+        // character, so the run keeps one look (M104 s10).
+        if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all(&chars, None) {
+            groups.push(Group {
+                face,
+                chars: chars.clone(),
+            });
+        } else {
+            for ch in chars.iter().copied() {
+                match provider.lookup_covering(ch, None) {
+                    PublishCoveringLookup::Found(face) => {
+                        let key = (
+                            face.family.trim().to_ascii_lowercase(),
+                            face.face_index,
+                            face.style.as_str().to_owned(),
+                            face.weight,
+                        );
+                        match by_key.get(&key) {
+                            Some(&index) => {
+                                if let Some(group) = groups.get_mut(index)
+                                    && !group.chars.contains(&ch)
+                                {
+                                    group.chars.push(ch);
+                                }
+                            }
+                            None => {
+                                by_key.insert(key, groups.len());
+                                groups.push(Group {
+                                    face,
+                                    chars: vec![ch],
+                                });
                             }
                         }
-                        None => {
-                            by_key.insert(key, groups.len());
-                            groups.push(Group {
-                                face,
-                                chars: vec![ch],
-                            });
-                        }
                     }
+                    PublishCoveringLookup::Restricted { family }
+                    | PublishCoveringLookup::Unreadable { family } => {
+                        push_unique_ci(&mut self.unembedded_families, &family);
+                    }
+                    PublishCoveringLookup::Missing => {}
                 }
-                PublishCoveringLookup::Restricted { family }
-                | PublishCoveringLookup::Unreadable { family } => {
-                    push_unique_ci(&mut self.unembedded_families, &family);
-                }
-                PublishCoveringLookup::Missing => {}
             }
         }
         for group in groups {
@@ -1723,11 +1762,12 @@ impl EmbedState {
             push_unique_ci(&mut self.unembedded_families, &family);
             return;
         }
-        // Subsetting drops GSUB/GPOS, which Arabic joining and Indic
-        // conjuncts need, so a face serving those scripts is embedded whole.
+        // Subsetting drops the shaping tables, which Arabic joining and
+        // Indic conjuncts need, so a face serving those scripts is embedded
+        // whole. Apple AAT faces (Geeza Pro) keep that shaping in morx/kerx
+        // instead of GSUB/GPOS, so those tags count too (M104 s10).
         let needs_shaping = chars.iter().any(|ch| needs_shaping_tables(*ch))
-            && (font_has_table(bytes, face.face_index, b"GSUB")
-                || font_has_table(bytes, face.face_index, b"GPOS"));
+            && font_has_shaping_table(bytes, face.face_index);
         let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
             (
                 bytes.to_vec(),
@@ -2002,6 +2042,14 @@ fn sfnt_offset(bytes: &[u8], face_index: u32) -> Option<usize> {
     } else {
         Some(0)
     }
+}
+
+/// True when the face carries any shaping table subsetting would drop:
+/// OpenType `GSUB`/`GPOS`, Apple AAT `morx`/`mort`/`kerx`, or `GDEF`.
+fn font_has_shaping_table(bytes: &[u8], face_index: u32) -> bool {
+    [b"GSUB", b"GPOS", b"morx", b"mort", b"kerx", b"GDEF"]
+        .iter()
+        .any(|tag| font_has_table(bytes, face_index, tag))
 }
 
 fn font_has_table(bytes: &[u8], face_index: u32, tag: &[u8; 4]) -> bool {

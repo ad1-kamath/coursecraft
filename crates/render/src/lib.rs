@@ -272,7 +272,7 @@ pub use offscreen::{
     DEFAULT_RENDER_WIDTH, MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, OffscreenRenderer, RenderError,
     RenderMode, RenderOptions, RgbaImage, SAVE_PICTURE_MAX_PIXELS, SAVE_PICTURE_MAX_SIDE,
     SavePictureSpec, decode_png, encode_png, render_objects_picture_png, render_player_rgba,
-    render_slide_picture_png, render_slide_rgba, render_ui,
+    render_slide_picture_png, render_slide_rgba, render_slide_rgba_with_provider, render_ui,
 };
 pub use paint::{
     DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, MarkerCardLayout, PaintClip,
@@ -300,7 +300,7 @@ pub use shape_geometry::{
     regular_polygon, rounded_polygon, scale, shape_contours, shape_contours_adjusted,
     shape_contours_with_detail, shape_text_rect, star, stroke_polyline, translate,
 };
-pub use snapshot::{PlayerSnapshotSelect, snapshot_player};
+pub use snapshot::{PlayerSnapshotSelect, snapshot_player, snapshot_player_with_provider};
 pub use text_layout::{
     AUTOFIT_MIN_SCALE, DEFAULT_TEXT_LAYOUT_CACHE_MAX, INDENT_STEP, IconMarker, LaidLink,
     LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec, caret_screen_rect,

@@ -700,7 +700,8 @@ pub use slides::{
     SLIDES_PANEL_WIDTH, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, show_slides_panel, slide_thumbnail_rect,
 };
 pub use snapshot::{
-    SnapshotSelect, WINDOWS, WindowSpec, open_window, snapshot_editor, window_names, window_spec,
+    SnapshotSelect, WINDOWS, WindowSpec, open_window, snapshot_editor,
+    snapshot_editor_with_provider, window_names, window_spec,
 };
 pub use spell_check::{
     SpelledWord, SpellingIssue, SpellingState, WordMenuOutcome, WordRects, spell_underlines,

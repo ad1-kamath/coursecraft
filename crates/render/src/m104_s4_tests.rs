@@ -273,6 +273,51 @@ fn m104_s4_layout_text_installs_the_covering_face_for_an_inter_run() {
     assert_eq!(coverage_faces(&ctx).len(), 1);
 }
 
+/// Answers per character with a different family per script, so the default
+/// batch lookup can only succeed within one script.
+struct SplitScriptProvider;
+
+impl SystemFontProvider for SplitScriptProvider {
+    fn load_face(&self, _family: &str, _style: FontStyle) -> Option<(FontStyle, SystemFontData)> {
+        None
+    }
+
+    fn face_covering(&self, ch: char, _prefer: Option<&str>) -> Option<CoveringFace> {
+        let family = if is_arabic(ch) {
+            "Fake Arabic"
+        } else if ('\u{0900}'..='\u{097f}').contains(&ch) {
+            "Fake Devanagari"
+        } else {
+            return None;
+        };
+        Some(CoveringFace {
+            family: family.to_owned(),
+            data: SystemFontData {
+                bytes: Arc::from(FAKE_FACE_BYTES),
+                face_index: 0,
+            },
+        })
+    }
+}
+
+#[test]
+fn m104_s10_batch_covering_needs_one_face_for_the_whole_run() {
+    let provider = SplitScriptProvider;
+    let arabic = provider.face_covering_all(&['\u{0645}', '\u{0631}', '\u{062d}'], None);
+    assert_eq!(
+        arabic.as_ref().map(|face| face.family.as_str()),
+        Some("Fake Arabic"),
+        "one script, one face"
+    );
+    let mixed = provider.face_covering_all(&['\u{0645}', '\u{0928}'], None);
+    assert!(
+        mixed.is_none(),
+        "two scripts wanting two faces is not one covering face"
+    );
+    assert!(provider.face_covering_all(&[], None).is_none());
+    assert!(provider.face_covering_all(&[' '], None).is_none());
+}
+
 #[test]
 fn m104_s4_undrawable_with_provider_omits_characters_installed_fonts_cover() {
     let course = coursecraft_course::Course::from_json(
