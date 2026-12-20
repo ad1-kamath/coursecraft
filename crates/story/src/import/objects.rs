@@ -629,6 +629,37 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
     Some(finish(cx, scx, el, kind))
 }
 
+/// A shape or picture drawn mirrored keeps `loc` with its sides swapped: sets
+/// `flip_h` / `flip_v`, and turns the rotation round to match the model's order.
+fn mirror(obj: &mut Map<String, Value>, el: &Item, place: &Item) {
+    let mirrors = matches!(
+        obj.get("kind")
+            .and_then(|k| k.get("type"))
+            .and_then(Value::as_str),
+        Some("shape" | "image" | "path")
+    );
+    if mirrors {
+        let (l, t, r, b) = ltrb(place);
+        // A picture's crop mirrors it with a negative scale (often beside the swap).
+        let (_, crop_h, crop_v) = crop(el, None);
+        let (flip_h, flip_v) = (l > r || crop_h, t > b || crop_v);
+        if flip_h {
+            obj.insert("flip_h".into(), json!(true));
+        }
+        if flip_v {
+            obj.insert("flip_v".into(), json!(true));
+        }
+        // Storyline mirrors the object in its own axes and then turns it; the
+        // model turns it and then mirrors it on screen. With one mirror that is
+        // the same as turning the other way.
+        if flip_h != flip_v
+            && let Some(r) = obj.get("rotation").and_then(Value::as_f64)
+        {
+            obj.insert("rotation".into(), json!((360.0 - r) % 360.0));
+        }
+    }
+}
+
 /// The common fields every object carries, around an already-built `kind`.
 /// Audio started by a trigger plays to its own end, as in Storyline. Its bar is only as
 /// long as the clip, and audio draws nothing, so an `end_ms` would only stop it when the
@@ -712,24 +743,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
     if let Some(r) = num_f32(el, "rot").filter(|r| *r > 0.0 && *r < 360.0) {
         obj.insert("rotation".into(), json!(r));
     }
-    // A shape or picture drawn mirrored keeps `loc` with its sides swapped.
-    let mirrors = matches!(
-        obj.get("kind")
-            .and_then(|k| k.get("type"))
-            .and_then(Value::as_str),
-        Some("shape" | "image" | "path")
-    );
-    if mirrors {
-        let (l, t, r, b) = ltrb(place);
-        // A picture's crop mirrors it with a negative scale (often beside the swap).
-        let (_, crop_h, crop_v) = crop(el, None);
-        if l > r || crop_h {
-            obj.insert("flip_h".into(), json!(true));
-        }
-        if t > b || crop_v {
-            obj.insert("flip_v".into(), json!(true));
-        }
-    }
+    mirror(&mut obj, el, place);
     mark_stretch(&mut obj);
     let turn = |key: &str| obj.get(key).and_then(Value::as_bool) == Some(true);
     let frame_turn = (
@@ -1385,9 +1399,14 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
             flag(p, "tile") == Some(true),
         ))
     });
+    // A shape that sets its line but no fill at all draws as an outline: the
+    // published player leaves it unfilled.
+    let outline_only = picture.is_none()
+        && bg.is_some_and(|b| b.child("solidLine").is_some() || b.child("gradLine").is_some());
     let fill = match fill(bg, scx.palette) {
         Some(Some(c)) => to_hex(c),
         Some(None) => "#00000000".to_string(),
+        None if outline_only => "#00000000".to_string(),
         None => to_hex(scx.palette.accent()),
     };
     let mut m = Map::new();

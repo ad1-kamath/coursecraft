@@ -3319,3 +3319,29 @@ fn a_fade_with_a_direction_enters_as_a_fly_in_from_that_side() {
     assert_eq!(fly["easing"], "ease_out");
     assert_eq!(entrance("Fades")["effect"]["type"], "fade");
 }
+
+#[test]
+fn a_mirrored_and_turned_shape_turns_the_other_way_and_a_line_only_shape_is_unfilled() {
+    // `loc` with its top and bottom swapped mirrors the arrow in its own axes,
+    // then `rot` turns it: a right arrow turned 270° points up. The model turns
+    // first and mirrors on screen, so one mirror needs the opposite turn.
+    let shapes = r#"<stripedRightArrow g="a1" name="Up" rot="270"><loc l="100" t="300" r="200" b="100" /><bG><solidLine><clr><srgbClr val="D22049" /></clr></solidLine><lineStyle w="1.5" /></bG><prstGeom><stripedRightArrow /></prstGeom><plain></plain></stripedRightArrow><rect g="r1" name="Filled" rot="30"><loc l="10" t="10" r="50" b="50" /></rect>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let up = s.objects.iter().find(|o| o.name == "Up").expect("arrow");
+    assert!(up.flip_v && !up.flip_h);
+    assert!((up.rotation - 90.0).abs() < 1e-3, "{}", up.rotation);
+    let ObjectKind::Shape { fill, .. } = &up.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(
+        fill.0, "#00000000",
+        "a line and no fill draws as an outline"
+    );
+    let plain = s.objects.iter().find(|o| o.name == "Filled").expect("rect");
+    assert!((plain.rotation - 30.0).abs() < 1e-3);
+    let ObjectKind::Shape { fill, .. } = &plain.kind else {
+        panic!("a shape")
+    };
+    assert_ne!(fill.0, "#00000000", "no bG keeps the default fill");
+}

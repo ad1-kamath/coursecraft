@@ -95,6 +95,7 @@ a complete map, and they come before new import features:
 | Freeform shape geometry: `pts › pt@x,y`, fractions of `loc`, straight segments | 🟡 | K2 | sample: a freeform with curves |
 | Button text with no size set anywhere publishes at 11 pt | 🟡 | K2 | sample: a button in another theme |
 | `origOvalCallout`: `legacyOvalCallout › v` is the pointer tip in `loc` fractions; the ellipse fills the `loc` | 🟡 | K2 | sample: an oval callout with text, and the pointer's exact width |
+| A mirrored (`loc` sides swapped) and turned shape is mirrored in its own axes before `rot`; a `bG` with a line and no fill element publishes unfilled | 🟡 | K2 | sample: an asymmetric shape mirrored and turned; a filled default shape with only `lineStyle` |
 | Entrance `fade` with `dir` set publishes as a move from off the slide on that side plus a fade (cubic ease-out) | 🟡 | K2 | sample: `dir` on a corner |
 | A layer on its own layout draws the layout's master objects, except on a layout with `showMasterSp="true"` (Blank); a see-through master `bg` washes the slide below unless the layer or layout sets a `bg` | 🟡 | K2 | sample: a custom feedback master with an opaque `bg`; a Blank layout with `showMasterSp="false"` |
 | Freeform `intrProps@feedbk="choice"`: each `intrFreeChoice › scoringData@feedBkG` names the choice's feedback layer | 🟡 | K2 | sample: a pick many with feedback by choice |
