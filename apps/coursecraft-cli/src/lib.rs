@@ -30,6 +30,8 @@ mod batch;
 #[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
+mod m104_s9_tests;
+#[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
 mod tests;

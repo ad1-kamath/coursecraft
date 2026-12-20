@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "languages-arabic",
+  "title": "أساسيات السلامة في مكان العمل",
+  "language": "ar",
+  "slide_size": { "w": 1280, "h": 720 },
+  "quiz": { "passing_percent": 80 },
+  "scenes": [
+    {
+      "id": "sc-main",
+      "title": "Main",
+      "slides": [
+        {
+          "id": "s-intro",
+          "uid": "a11ce001-0001-4000-8000-000000000001",
+          "title": "Welcome",
+          "duration_ms": 4000,
+          "objects": [
+            { "id": "title", "kind": { "type": "text", "text": "أساسيات السلامة في مكان العمل", "style": { "size": 48, "bold": true }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 80, "y": 120, "w": 1120, "h": 100 } },
+            { "id": "intro-text", "kind": { "type": "text", "text": "في هذا الدرس القصير ستتعلم كيف تمنع الحوادث الشائعة في مكان العمل، وكيف تتصرف بسرعة وأمان عند وقوعها.", "style": { "size": 28 }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 80, "y": 260, "w": 1120, "h": 160 } },
+            { "id": "btn-start", "kind": { "type": "button", "label": "ابدأ الدرس" }, "frame": { "x": 80, "y": 520, "w": 220, "h": 60 }, "timing": { "start_ms": 1000 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-start" } }
+          ]
+        },
+        {
+          "id": "s-list",
+          "uid": "a11ce001-0002-4000-8000-000000000002",
+          "title": "Daily safe habits",
+          "duration_ms": 3000,
+          "objects": [
+            { "id": "list-title", "kind": { "type": "text", "text": "عادات آمنة كل يوم", "style": { "size": 36, "bold": true }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 80, "y": 80, "w": 1120, "h": 80 } },
+            { "id": "habits", "kind": { "type": "text", "text": "امسح السوائل المنسكبة فورا وضع علامة تحذير.\nاعرف أقرب مخرجين للطوارئ في مكان عملك.\nلا تحمل أكثر مما تستطيع حمله بأمان.", "style": { "size": 28 }, "paragraphs": [ { "direction": "rtl", "list": "bullet" }, { "direction": "rtl", "list": "bullet" }, { "direction": "rtl", "list": "bullet" } ] }, "frame": { "x": 80, "y": 200, "w": 1120, "h": 280 } },
+            { "id": "btn-next", "kind": { "type": "button", "label": "التالي" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-next" } }
+          ]
+        },
+        {
+          "id": "s-quiz",
+          "uid": "a11ce001-0003-4000-8000-000000000003",
+          "title": "Check your knowledge",
+          "duration_ms": 2000,
+          "objects": [
+            { "id": "btn-submit", "kind": { "type": "button", "label": "إرسال" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "question": {
+            "kind": "multiple_choice",
+            "prompt": "رأيت بقعة زيت على أرض الممر. ما أول شيء تفعله؟",
+            "choices": [
+              { "id": "a", "text": "أمشي حولها وأكمل طريقي" },
+              { "id": "b", "text": "أضع علامة تحذير حولها وأبلغ المشرف عنها", "correct": true },
+              { "id": "c", "text": "أنتظر حتى نهاية الوردية لتنظيفها" }
+            ],
+            "points": 10,
+            "attempts": 2,
+            "correct_layer": "correct",
+            "incorrect_layer": "incorrect"
+          },
+          "layers": [
+            {
+              "id": "correct",
+              "name": "Correct",
+              "objects": [
+                { "id": "correct-text", "kind": { "type": "text", "text": "أحسنت. الإبلاغ السريع يمنع السقوط ويحمي زملاءك.", "style": { "size": 28 }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-continue-ok", "kind": { "type": "button", "label": "متابعة" }, "frame": { "x": 540, "y": 420, "w": 200, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-continue-ok" } } ]
+            },
+            {
+              "id": "incorrect",
+              "name": "Incorrect",
+              "objects": [
+                { "id": "incorrect-text", "kind": { "type": "text", "text": "ليست الإجابة الصحيحة. ضع علامة تحذير أولا ثم أبلغ المشرف.", "style": { "size": 28 }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-try-again", "kind": { "type": "button", "label": "حاول مرة أخرى" }, "frame": { "x": 540, "y": 420, "w": 200, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "hide_layer" }, "when": { "event": "click", "object": "btn-try-again" } } ]
+            }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_question" }, "when": { "event": "click", "object": "btn-submit" } }
+          ]
+        },
+        {
+          "id": "s-results",
+          "uid": "a11ce001-0004-4000-8000-000000000004",
+          "title": "Results",
+          "duration_ms": 1000,
+          "objects": [
+            { "id": "results-text", "kind": { "type": "text", "text": "شكرا لإكمالك الدرس. حافظ على سلامتك وسلامة زملائك.", "style": { "size": 28 }, "paragraphs": [ { "direction": "rtl" } ] }, "frame": { "x": 80, "y": 200, "w": 1120, "h": 160 } }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_results" }, "when": { "event": "timeline_starts" } }
+          ]
+        }
+      ]
+    }
+  ]
+}
