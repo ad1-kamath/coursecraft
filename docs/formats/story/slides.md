@@ -240,7 +240,9 @@ object), or on the timeline when no trigger does 🟡.
 ## Fills, lines, colours 🟡
 
 `bG` (objects) and `bg` (surfaces) hold `lineStyle` (`w`, `dash`, `cap`, `join`, `cmpnd`, `arrow`
-begin/end), `gradOvrlyFill` (`type`, `angle`, `stops/stop@pos` 0–100 each with `clr`), `shdw`, and
+begin/end; `w` is the stroke width in slide pixels, the published `stroke-width` 🟡; an `arrow`
+element is a line or connector whose `lineStyle › arrow` gives its heads, `end@type="triangle"` a
+filled head 🟡), `gradOvrlyFill` (`type`, `angle`, `stops/stop@pos` 0–100 each with `clr`), `shdw`, and
 optionally `frmt3d` / `rot3d`. Colours (`clr`) use the **DrawingML colour model** from ECMA-376
 Part 1: `srgbClr@val` or `schemeClr@val` with transforms (`tint`, `shade`, `satMod`, `lumMod`,
 `alpha`, values in 1/1000 %). Scheme names come from the master's `clrLst`: the Office twelve

@@ -585,7 +585,7 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
         "slider" => slider_kind(cx, scx, el)?,
         "dial" => dial_kind(cx, scx, el)?,
         "checkBox" | "radio" => super::checkbox::label_kind(cx, scx, el),
-        "line" => line_kind(scx, el),
+        "line" | "arrow" => line_kind(scx, el),
         "table" => super::tables::table_kind(cx, scx, el)?,
         "importedVector" | "freeForm" => match vector_kind(scx, el) {
             Some(kind) => kind,
@@ -1500,19 +1500,48 @@ fn corner_fraction(el: &Item) -> Option<f32> {
 fn line_kind(scx: &SlideCx<'_>, el: &Item) -> Value {
     let (l, t, r, b) = ltrb(el);
     let (w, h) = ((r - l).abs(), (b - t).abs());
-    let shape = if h < 2.0 {
-        "line_horizontal"
+    // From the `loc`'s first corner to its second; a `loc` with swapped sides
+    // flips the object (see `finish`), which turns the line round.
+    let (from, to) = if h < 2.0 {
+        ((0.0, 0.5), (1.0, 0.5))
     } else if w < 2.0 {
-        "line_vertical"
+        ((0.5, 0.0), (0.5, 1.0))
     } else {
-        "line_diagonal_down"
+        ((0.0, 0.0), (1.0, 1.0))
     };
-    let color = el
-        .child("bG")
-        .and_then(|bg| bg.child("solidLine"))
-        .and_then(|l| resolve(l.items(), scx.palette))
-        .unwrap_or_else(|| scx.palette.text());
-    json!({ "type": "shape", "shape": shape, "fill": to_hex(color) })
+    let bg = el.child("bG");
+    let outline = outline(bg, scx.palette)
+        .unwrap_or_else(|| json!({ "color": to_hex(scx.palette.text()), "width": 1.0 }));
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert(
+        "points".into(),
+        json!([{ "x": from.0, "y": from.1 }, { "x": to.0, "y": to.1 }]),
+    );
+    m.insert("outline".into(), outline);
+    let heads = bg
+        .and_then(|b| b.child("lineStyle"))
+        .and_then(|s| s.child("arrow"));
+    for (tag, key) in [("begin", "start_end"), ("end", "end_end")] {
+        if let Some(end) = heads
+            .and_then(|a| a.child(tag))
+            .and_then(|e| line_end(e.attr("type")))
+        {
+            m.insert(key.into(), json!(end));
+        }
+    }
+    Value::Object(m)
+}
+
+/// A line end's `@type` as a path line end, or `None` when there is none.
+fn line_end(kind: Option<&str>) -> Option<&'static str> {
+    match kind? {
+        "triangle" | "stealth" => Some("arrow"),
+        "arrow" | "open" => Some("open_arrow"),
+        "diamond" => Some("diamond"),
+        "oval" => Some("dot"),
+        _ => None,
+    }
 }
 
 /// A picture whose state copy shows another picture (a hover in another colour,

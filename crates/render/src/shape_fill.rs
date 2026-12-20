@@ -1381,6 +1381,24 @@ fn add_band(
     if count < 2 {
         return;
     }
+    // The feather straddles the edge: the solid core loses half a feather on
+    // each side and the fade runs half a feather past the edge, so the band
+    // reads as `2 * half` wide, as a browser draws the same stroke. A band
+    // thinner than the feather keeps a hairline core and fades its colour in
+    // proportion instead.
+    let feather = if feather.is_finite() && feather > 0.0 {
+        feather
+    } else {
+        0.0
+    };
+    let (half, color) = if feather > 0.0 && half * 2.0 < feather {
+        (
+            1e-3,
+            color.gamma_multiply((half * 2.0 / feather).clamp(0.0, 1.0)),
+        )
+    } else {
+        ((half - feather * 0.5).max(1e-3), color)
+    };
     let mut stations = Vec::with_capacity(count + 4);
     for (i, &cur) in points.iter().enumerate() {
         let prev = if i > 0 {
@@ -1506,6 +1524,49 @@ fn add_fringe(mesh: &mut Mesh, contours: &[Vec<Pt>], color: Color32, feather: f3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stroke_reads_its_width_with_the_feather_straddling_the_edge() {
+        // A horizontal 4 pt line at 1 px per point: solid to 1.5 either side,
+        // faded out by 2.5, so it covers 4 px like a browser's stroke.
+        let mesh = stroke_path(
+            &[(0.0, 10.0), (100.0, 10.0)],
+            false,
+            Color32::RED,
+            4.0,
+            coursecraft_course::DashStyle::Solid,
+            1.0,
+        );
+        let reach = |opaque: bool| {
+            mesh.vertices
+                .iter()
+                .filter(|v| (v.color.a() == 255) == opaque)
+                .map(|v| (v.pos.y - 10.0).abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(
+            (reach(true) - 1.5).abs() < 1e-3,
+            "solid core: {}",
+            reach(true)
+        );
+        assert!(
+            (reach(false) - 2.5).abs() < 1e-3,
+            "fade edge: {}",
+            reach(false)
+        );
+
+        // Thinner than the feather: a hairline core with its colour faded.
+        let hair = stroke_path(
+            &[(0.0, 10.0), (100.0, 10.0)],
+            false,
+            Color32::RED,
+            0.5,
+            coursecraft_course::DashStyle::Solid,
+            1.0,
+        );
+        assert!(hair.vertices.iter().all(|v| v.color.a() < 255));
+        assert!(hair.vertices.iter().any(|v| v.color.a() > 100));
+    }
 
     fn area(triangles: &[[Pt; 3]]) -> f32 {
         triangles
