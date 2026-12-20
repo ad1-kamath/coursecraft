@@ -612,10 +612,26 @@ fn read_contents(
             scale,
         );
         if bi == 0 {
-            // The paragraph's own justification, else its text style's.
+            // The paragraph's own justification, else (without a text style of
+            // its own) its layout placeholder's sample text's, else its text
+            // style's: a section title typed into a centred placeholder centres.
+            let placeholder_align = || {
+                bstyle
+                    .and_then(|s| raw(&s.style_key))
+                    .is_none()
+                    .then(|| match base.get("align").and_then(Value::as_str) {
+                        Some("left") => Some("left"),
+                        Some("center") => Some("center"),
+                        Some("right") => Some("right"),
+                        Some("justify") => Some("justify"),
+                        _ => None,
+                    })
+                    .flatten()
+            };
             align = bstyle
                 .and_then(|s| raw(&s.justification))
                 .and_then(map_align)
+                .or_else(placeholder_align)
                 .or_else(|| match bstyle.and_then(|s| raw(&s.style_key)) {
                     Some(k) => named
                         .filter(|_| STYLE_LEVELS.contains(&k))

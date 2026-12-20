@@ -262,9 +262,10 @@ fn state_overrides(
 fn formatted_text(copy: &Item) -> bool {
     copy.child("parLst")
         .is_some_and(|pl| pl.elements().next().is_some())
-        || ["text", "fmtText"]
-            .into_iter()
-            .any(|f| copy.child(f).is_some_and(|t| !t.text().trim().is_empty()))
+        || copy
+            .child("text")
+            .or_else(|| copy.child("fmtText"))
+            .is_some_and(|t| !t.text().trim().is_empty())
 }
 
 /// A state copy the object's size takes its text area from its own `bounds`: the

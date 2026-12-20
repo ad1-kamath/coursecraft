@@ -3400,6 +3400,62 @@ fn a_title_sets_no_fill_takes_its_layout_placeholders_box() {
 }
 
 #[test]
+fn text_without_a_justification_takes_its_layout_placeholders_alignment() {
+    // The layout's body placeholder centres its sample text; the slide's text
+    // sets no justification and no text style, so it centres too. Text with a
+    // justification of its own keeps it.
+    let layout = format!(
+        r#"<ph g="phb"><loc l="0" t="0" r="500" b="100" /><text>{}</text><ph type="body" /></ph>"#,
+        doc("Sample", 20)
+    );
+    let own = |j: &str| {
+        esc(&format!(
+            r#"<Document><Content><Block><Style{j} /><Span Text="Title"><Style FontSize="20" /></Span></Block></Content></Document>"#
+        ))
+    };
+    let slide = format!(
+        r#"<textBox g="a" name="A"><loc l="0" t="0" r="500" b="100" /><text>{}</text><ph g="phb" type="body" /></textBox><textBox g="b" name="B"><loc l="0" t="200" r="500" b="300" /><text>{}</text><ph g="phb" type="body" /></textBox>"#,
+        own(""),
+        own(r#" Justification="Left""#)
+    );
+    let c = import_story(&themed_package_with("", "", ["", &layout, &slide]), "T")
+        .unwrap()
+        .course;
+    let align = |name: &str| {
+        let o = c.scenes[0].slides[0]
+            .objects
+            .iter()
+            .find(|o| o.name == name)
+            .expect("text");
+        let ObjectKind::Text { style, .. } = &o.kind else {
+            panic!("a text: {:?}", o.kind)
+        };
+        style.align
+    };
+    assert_eq!(align("A"), coursecraft_course::Align::Center);
+    assert_eq!(align("B"), coursecraft_course::Align::Left);
+}
+
+#[test]
+fn a_radio_with_a_blank_text_ignores_its_stale_formatted_label_and_draws_the_default_ring() {
+    // The Normal copy's `text` is blank and its `fmtText` still holds an old
+    // label: the player draws no label. Its ring left at `w="0"` is the
+    // player's 3 px ring on a 1280-wide slide.
+    let blank = r#"&lt;Document&gt;&lt;Content&gt;&lt;Block&gt;&lt;Span Text="" /&gt;&lt;/Block&gt;&lt;/Content&gt;&lt;/Document&gt;"#;
+    let stale = r#"&lt;Document&gt;&lt;Content&gt;&lt;Block&gt;&lt;Span Text="Stale " /&gt;&lt;/Block&gt;&lt;/Content&gt;&lt;/Document&gt;"#;
+    let shapes = format!(
+        r#"<radio g="r" name="Radio Button 2" grpId="Button Set 1"><loc l="500" t="400" r="540" b="440" /><fmtText></fmtText><stateLst><radioShapeState name="Normal"><shapeLst><radio g="rn"><loc l="500" t="400" r="540" b="440" /><btnBg><solidFill><clr><srgbClr val="F0F0F0" /></clr></solidFill><solidLine><clr><srgbClr val="D70064" /></clr></solidLine><lineStyle w="0" /></btnBg><text>{blank}</text><fmtText>{stale}</fmtText><plain></plain></radio></shapeLst></radioShapeState></stateLst></radio>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let json = serde_json::to_string(&imported.course).unwrap();
+    assert!(!json.contains("Stale"), "no stale label: {json}");
+    assert!(
+        json.contains(r##""outline":{"color":"#D70064","width":3.0"##),
+        "the default ring: {json}"
+    );
+}
+
+#[test]
 fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules() {
     // An empty `fillColor` is no fill, and `Custom` edges draw nothing in the
     // published player: only the solid bottom rule shows.

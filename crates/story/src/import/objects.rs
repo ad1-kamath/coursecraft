@@ -992,11 +992,17 @@ fn rich_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Option<RichText> {
         .and_then(|pl| text::read_paragraphs_on(pl, scx.palette, scx.fonts, &base, normal))
         .filter(|t| !t.is_blank())
         .or_else(|| {
-            ["text", "fmtText"].into_iter().find_map(|field| {
-                el.child(field)
-                    .and_then(|f| text::read_on(&f.text(), scx.palette, scx.fonts, &base, normal))
-                    .filter(|t| !t.is_blank())
-            })
+            // `fmtText` counts only where there is no `text`: a blank `text` is
+            // "no text" in the player, beside a stale `fmtText` left from an
+            // earlier label.
+            let field = if el.child("text").is_some() {
+                "text"
+            } else {
+                "fmtText"
+            };
+            el.child(field)
+                .and_then(|f| text::read_on(&f.text(), scx.palette, scx.fonts, &base, normal))
+                .filter(|t| !t.is_blank())
         });
     if own.is_some() {
         return own;
