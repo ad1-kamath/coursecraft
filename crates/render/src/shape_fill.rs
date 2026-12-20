@@ -488,8 +488,8 @@ pub fn even_odd_area(contours: &[Vec<Pt>]) -> f32 {
 /// Triangulate `contours` with the even-odd rule and return a mesh.
 ///
 /// `color` already carries dimming and opacity. `pixels_per_point` sizes the
-/// anti-aliasing fringe: one physical pixel, so points already in logical units
-/// stay one pixel wide at every zoom. A non-finite or non-positive
+/// anti-aliasing fringe: it straddles the outline over one physical pixel, so
+/// points already in logical units keep their true width at every zoom. A non-finite or non-positive
 /// `pixels_per_point` turns the fringe off, which keeps tests and callers that
 /// pass frame units exact.
 #[must_use]
@@ -1493,7 +1493,14 @@ fn push_triangle(mesh: &mut Mesh, triangle: [Pt; 3], color: Color32) {
 }
 
 fn add_fringe(mesh: &mut Mesh, contours: &[Vec<Pt>], color: Color32, feather: f32) {
+    // The fade straddles the outline like a stroke's: a pixel centred on the
+    // edge is half covered, so the fringe starts there at half strength and is
+    // gone half a feather out. A full-strength fringe one feather wide made
+    // every thin filled part about one pixel too wide, which reads as bold
+    // icons once the slide is drawn small.
     let transparent = Color32::TRANSPARENT;
+    let edge_color = color.gamma_multiply(0.5);
+    let feather = feather * 0.5;
     for contour in contours {
         for (i, &a) in contour.iter().enumerate() {
             let Some(&b) = contour.get((i + 1) % contour.len()) else {
@@ -1511,8 +1518,8 @@ fn add_fringe(mesh: &mut Mesh, contours: &[Vec<Pt>], color: Color32, feather: f3
             let b_out = (b.0 + normal.0 * feather, b.1 + normal.1 * feather);
 
             let base = mesh.vertices.len() as u32;
-            mesh.colored_vertex(pos2(a.0, a.1), color);
-            mesh.colored_vertex(pos2(b.0, b.1), color);
+            mesh.colored_vertex(pos2(a.0, a.1), edge_color);
+            mesh.colored_vertex(pos2(b.0, b.1), edge_color);
             mesh.colored_vertex(pos2(b_out.0, b_out.1), transparent);
             mesh.colored_vertex(pos2(a_out.0, a_out.1), transparent);
             mesh.add_triangle(base, base.saturating_add(1), base.saturating_add(2));
@@ -1668,6 +1675,29 @@ mod tests {
         );
         assert!(mesh.vertices.iter().any(|v| v.color.a() == 0));
         assert!(mesh.vertices.iter().any(|v| v.color.a() > 0));
+    }
+
+    #[test]
+    fn a_fill_fringe_straddles_the_outline_at_half_strength() {
+        // At 1 px per point the fade starts on the edge at half strength and
+        // ends half a pixel out, so a thin filled bar keeps its true width.
+        let mesh = fill_contours(
+            &[vec![(0.0, 0.0), (10.0, 0.0), (10.0, 1.0), (0.0, 1.0)]],
+            Color32::from_rgb(200, 0, 0),
+            1.0,
+        );
+        let outside = mesh
+            .vertices
+            .iter()
+            .map(|v| (-v.pos.y).max(v.pos.y - 1.0))
+            .fold(0.0f32, f32::max);
+        assert!((outside - 0.5).abs() < 1e-3, "fringe reach: {outside}");
+        let half = mesh
+            .vertices
+            .iter()
+            .filter(|v| v.color.a() > 0 && v.color.a() < 255)
+            .count();
+        assert!(half > 0, "edge vertices carry half strength");
     }
 
     #[test]
