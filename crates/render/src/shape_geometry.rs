@@ -2215,11 +2215,14 @@ fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Ve
         ),
         ShapeKind::CalloutCloud => {
             let d = detail(w, h);
+            // Trailing circles sit fully inside the frame, so the bottom one is
+            // never cut off (#61, the callout twin of #60).
+            let circle = |cx: f32, cy: f32, r: f32| ellipse(cx, cy.min(h - r), r, r, ppu);
             vec![
                 cloud_body(w, h * 0.74, ppu),
-                ellipse(w * 0.34, h * 0.85, d * 0.07, d * 0.07, ppu),
-                ellipse(w * 0.21, h * 0.93, d * 0.05, d * 0.05, ppu),
-                ellipse(w * 0.11, h * 0.99, d * 0.035, d * 0.035, ppu),
+                circle(w * 0.34, h * 0.85, d * 0.07),
+                circle(w * 0.21, h * 0.93, d * 0.05),
+                circle(w * 0.11, h * 0.99, d * 0.035),
             ]
         }
         ShapeKind::CalloutLine | ShapeKind::CalloutLineBent | ShapeKind::CalloutLineDoubleBent => {
@@ -4011,6 +4014,19 @@ mod tests {
         // #60: the smallest circle used to hang below the frame and get flattened.
         for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (300.0, 80.0)] {
             for contour in thought_bubble(w, h, 1.0) {
+                for &(x, y) in &contour {
+                    assert!(x >= -0.01 && x <= w + 0.01, "x {x} outside {w}x{h}");
+                    assert!(y >= -0.01 && y <= h + 0.01, "y {y} outside {w}x{h}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cloud_callout_circles_stay_inside_the_frame() {
+        // #61: the cloud callout's smallest circle hung below the frame and was cut off.
+        for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (300.0, 80.0)] {
+            for contour in shape_contours(ShapeKind::CalloutCloud, w, h) {
                 for &(x, y) in &contour {
                     assert!(x >= -0.01 && x <= w + 0.01, "x {x} outside {w}x{h}");
                     assert!(y >= -0.01 && y <= h + 0.01, "y {y} outside {w}x{h}");
