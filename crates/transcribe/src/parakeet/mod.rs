@@ -8,11 +8,11 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use candle_core::{DType, Device};
+use candle_core::Device;
 
 use crate::TranscribeError;
 use crate::device::select_device;
-use crate::safetensors_safe::{load_sharded_or_single, read_model_json};
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 pub mod config;
 pub mod decoder;
@@ -130,8 +130,9 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<ParakeetTranscriber, 
     let vocab = ParakeetVocab::load(model_dir, config.vocab_size)?;
     let device = select_device(use_metal);
     // One streamed load shared by encoder, prediction net and joint
-    // net (the 2.5 GB checkpoint is never read twice).
-    let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
+    // net (the 2.5 GB checkpoint is never read twice), bounded by this
+    // model's own registered resident size.
+    let vb = load_registered_weights(crate::ModelId::ParakeetTdt06bV2, model_dir, &device)?;
     ParakeetTranscriber::new(&vb, &config, vocab, device)
 }
 

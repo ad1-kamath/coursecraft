@@ -4119,7 +4119,6 @@ fn m101_t5b_cohere_real_model_transcribes() {
 
 #[cfg(unix)]
 #[test]
-#[ignore = "M103 s8: hunt bug, fixed in step s8"]
 fn hunt0170_a_download_staging_symlink_overwrites_outside_file() {
     // A symlink planted in the staging folder as a `.part` file must never be
     // followed: the downloader must stay inside the model folder.
@@ -4151,7 +4150,6 @@ fn hunt0170_a_download_staging_symlink_overwrites_outside_file() {
 }
 
 #[test]
-#[ignore = "M103 s8: hunt bug, fixed in step s8"]
 fn hunt0170_a_parakeet_uses_registered_resident_weight_limit() {
     // The Parakeet loader must bound resident weights by the selected model's
     // registry size (about 4.94 GB), not by the generic 10 GB global ceiling.

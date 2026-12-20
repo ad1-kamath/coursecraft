@@ -15,7 +15,7 @@
 //! norm) inside the convolution module.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_sharded_or_single`] inside a
+//! [`crate::safetensors_safe::load_registered_weights`] inside a
 //! `catch_unwind`, converted to F32 compute tensors, and every failure
 //! becomes [`TranscribeError::Model`].
 
@@ -29,7 +29,7 @@ use candle_nn::{
 
 use crate::TranscribeError;
 use crate::device::select_device;
-use crate::safetensors_safe::{load_sharded_or_single, read_model_json};
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 use super::config::{MAX_CONFIG_BYTES, ParakeetConfig};
 
@@ -782,7 +782,7 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder,
             .map_err(weight_err)?;
     let config = ParakeetConfig::parse(&config_text)?;
     let device = select_device(use_metal);
-    let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
+    let vb = load_registered_weights(crate::ModelId::ParakeetTdt06bV2, model_dir, &device)?;
     FastConformerEncoder::new(&vb, &config, device)
 }
 

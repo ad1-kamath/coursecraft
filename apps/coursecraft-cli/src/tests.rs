@@ -3918,7 +3918,6 @@ fn m101_final_cli_store_refuses_unreadable_transcripts_and_unsafe_implicit_paths
 }
 
 #[test]
-#[ignore = "M103 s8: hunt bug, fixed in step s8"]
 fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
     // A word of 100 chars is accepted by the transcript reader/writer
     // (MAX_WORD_CHARS is 128) and can come from a script, yet --vtt refuses

@@ -2872,8 +2872,85 @@ fn transcribe_list_output(models_dir: &Path, json: bool) -> Res<String> {
 
 fn transcribe_vtt(transcript: &coursecraft_course::Transcript) -> Res<String> {
     let groups = coursecraft_course::words_to_webvtt_cues(&transcript.words, 84, 6000);
+    // The 84-character grouping target is not a hard limit: a single valid
+    // word may be up to 128 characters. Split text that runs over the
+    // target into consecutive cues instead of refusing the whole transcript.
+    let groups = split_long_cue_groups(groups, 84);
     let cues = coursecraft_media::transcript_cues(groups, 84, 6000)?;
     Ok(coursecraft_media::to_webvtt(&cues))
+}
+
+/// Break cue text longer than `max_chars` into pieces of at most
+/// `max_chars` characters (on a character boundary, preferring a space),
+/// sharing the cue's time span in proportion to each piece's length.
+/// Shorter cues pass through unchanged.
+fn split_long_cue_groups(
+    groups: Vec<(u64, u64, String)>,
+    max_chars: usize,
+) -> Vec<(u64, u64, String)> {
+    let mut adjusted = Vec::with_capacity(groups.len());
+    for (start, end, text) in groups {
+        let pieces = split_cue_text(&text, max_chars);
+        if pieces.len() <= 1 {
+            adjusted.push((start, end, text));
+            continue;
+        }
+        let start = start.min(u64::MAX - 1);
+        let end = end.max(start + 1);
+        let total_chars: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
+        let mut consumed = 0_usize;
+        for piece in &pieces {
+            let piece_chars = piece.chars().count();
+            let piece_start = share_of_span(start, end, consumed, total_chars);
+            consumed = consumed.saturating_add(piece_chars);
+            let piece_end = share_of_span(start, end, consumed, total_chars).max(piece_start + 1);
+            adjusted.push((piece_start, piece_end, piece.clone()));
+        }
+    }
+    adjusted
+}
+
+fn share_of_span(start: u64, end: u64, consumed: usize, total: usize) -> u64 {
+    if total == 0 {
+        return start;
+    }
+    let duration = u128::from(end.saturating_sub(start));
+    let offset = (duration * u128::from(consumed as u64) / u128::from(total as u64)) as u64;
+    start.saturating_add(offset)
+}
+
+fn split_cue_text(text: &str, max_chars: usize) -> Vec<String> {
+    if max_chars == 0 || text.chars().count() <= max_chars {
+        return vec![text.to_owned()];
+    }
+    let mut pieces = Vec::new();
+    let mut rest = text;
+    while rest.chars().count() > max_chars {
+        let boundary = rest
+            .char_indices()
+            .nth(max_chars)
+            .map_or(rest.len(), |(index, _)| index);
+        let head = rest.get(..boundary).unwrap_or_default();
+        // Prefer breaking at the last space in reach over cutting a word.
+        let break_at = head
+            .char_indices()
+            .rfind(|(_, ch)| ch.is_whitespace())
+            .map(|(index, ch)| (index, index + ch.len_utf8()));
+        match break_at {
+            Some((space_start, space_end)) if space_start > 0 => {
+                pieces.push(rest.get(..space_start).unwrap_or_default().to_owned());
+                rest = rest.get(space_end..).unwrap_or_default();
+            }
+            _ => {
+                pieces.push(head.to_owned());
+                rest = rest.get(boundary..).unwrap_or_default();
+            }
+        }
+    }
+    if !rest.is_empty() || pieces.is_empty() {
+        pieces.push(rest.to_owned());
+    }
+    pieces
 }
 
 fn transcribe_sidecar_path(p: &Path) -> PathBuf {
@@ -3169,11 +3246,9 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         &mut progress,
     )
     .map_err(|e| e.to_string())?;
-    let vtt = args
-        .vtt
-        .as_ref()
-        .map(|_| transcribe_vtt(&transcript))
-        .transpose()?;
+    let vtt = args.vtt.as_ref().map(|_| transcribe_vtt(&transcript));
+    // The transcript is written (and reported) first, so a VTT failure can
+    // never discard a finished transcription.
     let (wrote, json_bytes) = store_transcript(
         &args,
         &input,
@@ -3182,9 +3257,16 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         default_out,
         &transcript,
     )?;
-    if let (Some(vtt_path), Some(vtt)) = (&args.vtt, vtt) {
-        coursecraft_format::write_file_atomic(vtt_path, vtt.as_bytes())
-            .map_err(|e| format!("{}: {e}", vtt_path.display()))?;
+    let mut vtt_error: Option<String> = None;
+    if let (Some(vtt_path), Some(vtt_result)) = (&args.vtt, vtt) {
+        match vtt_result {
+            Ok(vtt) => {
+                if let Err(e) = coursecraft_format::write_file_atomic(vtt_path, vtt.as_bytes()) {
+                    vtt_error = Some(format!("{}: {e}", vtt_path.display()));
+                }
+            }
+            Err(e) => vtt_error = Some(e),
+        }
     }
     if args.json {
         println!(
@@ -3194,7 +3276,10 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
     } else {
         println!("Wrote transcript to {wrote}");
     }
-    Ok(ExitCode::SUCCESS)
+    match vtt_error {
+        Some(e) => Err(e),
+        None => Ok(ExitCode::SUCCESS),
+    }
 }
 
 fn run(cli: Cli) -> Res<ExitCode> {

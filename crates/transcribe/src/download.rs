@@ -9,7 +9,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ring::digest;
@@ -121,6 +121,15 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 }
 
 fn sha256_file_cancellable(path: &Path, cancelled: impl Fn() -> bool) -> std::io::Result<String> {
+    // A planted link or special file must never be read through: only a
+    // regular file placed at `path` itself counts.
+    let meta = path.symlink_metadata()?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
     let mut file = File::open(path)?;
     let mut context = digest::Context::new(&digest::SHA256);
     let mut buffer = vec![0_u8; 1 << 20];
@@ -141,6 +150,20 @@ fn sha256_file_cancellable(path: &Path, cancelled: impl Fn() -> bool) -> std::io
 /// this revision and every file has its exact size.
 #[must_use]
 pub fn installed_dir(spec: &ModelSpec, paths: &ModelPaths) -> Option<PathBuf> {
+    // Links at the install folder, the marker, or any model file mean the
+    // folder was tampered with; never follow them to decide it is installed.
+    let install_meta = paths.install.symlink_metadata().ok()?;
+    if install_meta.file_type().is_symlink() || !install_meta.is_dir() {
+        return None;
+    }
+    if paths
+        .install
+        .join(MARKER)
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return None;
+    }
     let marker =
         crate::safetensors_safe::read_model_json(&paths.install, MARKER, 1024 * 1024).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&marker).ok()?;
@@ -150,7 +173,8 @@ pub fn installed_dir(spec: &ModelSpec, paths: &ModelPaths) -> Option<PathBuf> {
     spec.files
         .iter()
         .all(|f| {
-            fs::metadata(paths.install.join(f.path)).is_ok_and(|m| m.is_file() && m.len() == f.size)
+            fs::symlink_metadata(paths.install.join(f.path))
+                .is_ok_and(|m| m.is_file() && m.len() == f.size)
         })
         .then(|| paths.install.clone())
 }
@@ -169,9 +193,18 @@ pub fn partial_bytes(spec: &ModelSpec, paths: &ModelPaths) -> u64 {
         .map(|f| {
             let done = paths.staging.join(f.path);
             let part = part_path(&done);
-            fs::metadata(&done)
+            // `symlink_metadata` only counts a regular file placed there;
+            // a link's target size never counts as downloaded bytes.
+            fs::symlink_metadata(&done)
+                .ok()
+                .filter(|m| m.is_file())
                 .map(|m| m.len())
-                .or_else(|_| fs::metadata(&part).map(|m| m.len()))
+                .or_else(|| {
+                    fs::symlink_metadata(&part)
+                        .ok()
+                        .filter(|m| m.is_file())
+                        .map(|m| m.len())
+                })
                 .unwrap_or(0)
                 .min(f.size)
         })
@@ -193,8 +226,17 @@ fn part_path(final_path: &Path) -> PathBuf {
 /// A plain sentence when a folder cannot be removed.
 pub fn remove(paths: &ModelPaths) -> Result<(), String> {
     for dir in [&paths.install, &paths.staging] {
-        if dir.exists() {
-            fs::remove_dir_all(dir).map_err(|_| "Couldn't remove the model files.".to_string())?;
+        match dir.symlink_metadata() {
+            // Removing a link itself never touches the file it points at.
+            Ok(m) if m.file_type().is_symlink() || !m.is_dir() => {
+                fs::remove_file(dir).map_err(|_| "Couldn't remove the model files.".to_string())?;
+            }
+            Ok(_) => {
+                fs::remove_dir_all(dir)
+                    .map_err(|_| "Couldn't remove the model files.".to_string())?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("Couldn't remove the model files.".to_string()),
         }
     }
     Ok(())
@@ -202,6 +244,132 @@ pub fn remove(paths: &ModelPaths) -> Result<(), String> {
 
 fn failed(message: &str) -> DownloadError {
     DownloadError::Failed(message.to_string())
+}
+
+fn symlink_refused() -> DownloadError {
+    failed("The model folder contains a symbolic link. Remove the link and try again.")
+}
+
+/// Refuse a path placed there as a symbolic link; a missing path is fine.
+fn check_not_symlink(path: &Path) -> Result<(), DownloadError> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.file_type().is_symlink() => Err(symlink_refused()),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(failed("Couldn't check the model folder.")),
+    }
+}
+
+/// Refuse links and special files (such as FIFOs) at a file path; a missing
+/// path is fine. Checked before any read, write, truncation or rename that
+/// names the path, so a planted link is never followed.
+fn check_regular_or_missing(path: &Path) -> Result<(), DownloadError> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.file_type().is_symlink() => Err(symlink_refused()),
+        Ok(meta) if !meta.is_file() => Err(failed(
+            "The model folder contains a file that isn't a regular file. Remove it and try again.",
+        )),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(failed("Couldn't check the model folder.")),
+    }
+}
+
+/// Create the staging folder level by level, refusing every level that was
+/// planted as a link instead of following it with `create_dir_all`.
+fn ensure_staging_dir(staging: &Path) -> Result<(), DownloadError> {
+    check_not_symlink(staging)?;
+    if let Some(parent) = staging.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|_| failed("Couldn't create the model folder."))?;
+    }
+    check_not_symlink(staging)?;
+    match staging.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => Ok(()),
+        Ok(_) => Err(failed("Couldn't create the model folder.")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(staging).map_err(|_| failed("Couldn't create the model folder."))
+        }
+        Err(_) => Err(failed("Couldn't check the model folder.")),
+    }
+}
+
+/// Create each folder level below staging that a downloaded file needs,
+/// refusing any level planted as a link.
+fn ensure_parent_dirs(staging: &Path, final_path: &Path) -> Result<(), DownloadError> {
+    let parent = final_path
+        .parent()
+        .ok_or_else(|| failed("Couldn't create the model folder."))?;
+    let relative = parent
+        .strip_prefix(staging)
+        .map_err(|_| failed("Couldn't create the model folder."))?;
+    let mut current = staging.to_path_buf();
+    for component in relative.components() {
+        match component {
+            Component::Normal(part) => current.push(part),
+            Component::CurDir => continue,
+            _ => return Err(failed("Couldn't create the model folder.")),
+        }
+        check_not_symlink(&current)?;
+        match current.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(failed("Couldn't create the model folder.")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&current)
+                    .map_err(|_| failed("Couldn't create the model folder."))?;
+            }
+            Err(_) => return Err(failed("Couldn't check the model folder.")),
+        }
+    }
+    Ok(())
+}
+
+/// Open a staging file for writing without ever following a link planted at
+/// its path: the caller checked the path is absent or a regular file, a
+/// fresh file is created exclusively, and on Unix/macOS the open itself
+/// refuses to follow a final-component link.
+fn open_for_write(path: &Path, append: bool, error_message: &str) -> Result<File, DownloadError> {
+    check_regular_or_missing(path)?;
+    let mut options = OpenOptions::new();
+    options.write(true);
+    if append {
+        options.append(true);
+    } else {
+        options.create_new(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOFOLLOW: 0x0100 on macOS and other BSDs, 0x20000 on Linux.
+        #[cfg(not(target_os = "linux"))]
+        options.custom_flags(0x0100);
+        #[cfg(target_os = "linux")]
+        options.custom_flags(0x2_0000);
+    }
+    options.open(path).map_err(|_| failed(error_message))
+}
+
+/// Write staging text (the install marker) the same link-safe way.
+fn write_staging_text(path: &Path, bytes: &[u8]) -> Result<(), DownloadError> {
+    check_regular_or_missing(path)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOFOLLOW: 0x0100 on macOS and other BSDs, 0x20000 on Linux.
+        #[cfg(not(target_os = "linux"))]
+        options.custom_flags(0x0100);
+        #[cfg(target_os = "linux")]
+        options.custom_flags(0x2_0000);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|_| failed("Couldn't finish the install."))?;
+    file.write_all(bytes)
+        .map_err(|_| failed("Couldn't finish the install."))?;
+    Ok(())
 }
 
 /// Download and install `files` from `repo` at `revision`. Safe to call again
@@ -219,7 +387,7 @@ pub fn download_files(
     progress: &Progress,
     on_progress: &dyn Fn(),
 ) -> Result<(), DownloadError> {
-    fs::create_dir_all(&paths.staging).map_err(|_| failed("Couldn't create the model folder."))?;
+    ensure_staging_dir(&paths.staging)?;
     progress.done.store(0, Ordering::Relaxed);
     for file in files {
         download_file(repo, revision, paths, file, fetch, progress, on_progress)?;
@@ -230,13 +398,14 @@ pub fn download_files(
         "repo": repo,
         "files": files.iter().map(|f| serde_json::json!({"path": f.path, "size": f.size, "sha256": f.sha256})).collect::<Vec<_>>(),
     });
-    fs::write(paths.staging.join(MARKER), marker.to_string())
-        .map_err(|_| failed("Couldn't finish the install."))?;
+    check_not_symlink(&paths.staging)?;
+    write_staging_text(&paths.staging.join(MARKER), marker.to_string().as_bytes())?;
     if let Err(error) = check_cancel(progress) {
         let _ = fs::remove_file(paths.staging.join(MARKER));
         return Err(error);
     }
-    if paths.install.exists() {
+    if paths.install.symlink_metadata().is_ok() {
+        check_not_symlink(&paths.install)?;
         fs::remove_dir_all(&paths.install)
             .map_err(|_| failed("Couldn't replace the old model files."))?;
     }
@@ -244,6 +413,7 @@ pub fn download_files(
         let _ = fs::remove_file(paths.staging.join(MARKER));
         return Err(error);
     }
+    check_not_symlink(&paths.staging)?;
     fs::rename(&paths.staging, &paths.install)
         .map_err(|_| failed("Couldn't finish the install."))?;
     Ok(())
@@ -259,12 +429,13 @@ fn download_file(
     on_progress: &dyn Fn(),
 ) -> Result<(), DownloadError> {
     let final_path = paths.staging.join(file.path);
-    if let Some(parent) = final_path.parent() {
-        fs::create_dir_all(parent).map_err(|_| failed("Couldn't create the model folder."))?;
-    }
+    ensure_parent_dirs(&paths.staging, &final_path)?;
+    let part = part_path(&final_path);
+    check_regular_or_missing(&final_path)?;
+    check_regular_or_missing(&part)?;
     check_cancel(progress)?;
     // Already verified on an earlier run.
-    if fs::metadata(&final_path).is_ok_and(|m| m.is_file() && m.len() == file.size) {
+    if fs::symlink_metadata(&final_path).is_ok_and(|m| m.is_file() && m.len() == file.size) {
         let hash = sha256_file_cancellable(&final_path, || progress.cancel.load(Ordering::Relaxed));
         check_cancel(progress)?;
         if hash.is_ok_and(|h| h == file.sha256) {
@@ -274,8 +445,7 @@ fn download_file(
         }
     }
     let _ = fs::remove_file(&final_path);
-    let part = part_path(&final_path);
-    let mut offset = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    let mut offset = fs::symlink_metadata(&part).map(|m| m.len()).unwrap_or(0);
     if offset > file.size {
         let _ = fs::remove_file(&part);
         offset = 0;
@@ -300,7 +470,8 @@ fn download_file(
             copy_body(&part, opened.reader, offset, file, progress, on_progress)?;
         }
     }
-    let size = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    check_regular_or_missing(&part)?;
+    let size = fs::symlink_metadata(&part).map(|m| m.len()).unwrap_or(0);
     if size != file.size {
         let _ = fs::remove_file(&part);
         return Err(failed("The download was incomplete. Try again."));
@@ -335,12 +506,14 @@ fn copy_body(
     progress: &Progress,
     on_progress: &dyn Fn(),
 ) -> Result<(), DownloadError> {
-    let mut out = if offset == 0 {
-        File::create(part)
-    } else {
-        OpenOptions::new().append(true).open(part)
+    // Never write through a planted link: a fresh start removes the old
+    // regular `.part` (checked above) and creates its replacement
+    // exclusively; a resume only appends to the checked regular file.
+    check_regular_or_missing(part)?;
+    if offset == 0 && part.symlink_metadata().is_ok() {
+        fs::remove_file(part).map_err(|_| failed("Couldn't write the model file."))?;
     }
-    .map_err(|_| failed("Couldn't write the model file."))?;
+    let mut out = open_for_write(part, offset > 0, "Couldn't write the model file.")?;
     let mut written = offset;
     progress.done.fetch_add(offset, Ordering::Relaxed);
     let mut buffer = vec![0_u8; 256 * 1024];

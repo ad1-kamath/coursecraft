@@ -5,6 +5,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- A model download now refuses a symbolic link planted in its staging folder instead of writing through it to a file outside the models folder.
+- Cohere and Parakeet models now stop loading when their weights exceed that model's own expected size, instead of using far more memory than the model needs.
+- Transcribing with `--vtt` now writes captions for a very long word instead of refusing it, and the transcript is saved even if writing the captions file fails.
 - Preview this scene keeps drawn questions within the selected scene, including on replay and quiz retry.
 - Preview this scene starts and replays on the scene's designated start slide when one is set.
 - With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.

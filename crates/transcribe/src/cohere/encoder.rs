@@ -17,7 +17,7 @@
 //! RMSNorm names are probed under the spellings the checkpoints use.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_sharded_or_single`] inside a
+//! [`crate::safetensors_safe::load_registered_weights`] inside a
 //! `catch_unwind`, converted to F32 compute tensors, and every failure
 //! becomes [`TranscribeError::Model`].
 
@@ -29,7 +29,7 @@ use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Linear, Module, VarB
 
 use crate::TranscribeError;
 use crate::device::select_device;
-use crate::safetensors_safe::{load_sharded_or_single, read_model_json};
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 
@@ -812,7 +812,16 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
             .map_err(weight_err)?;
     let config = CohereTranscribeConfig::parse(&config_text)?;
     let device = select_device(use_metal);
-    let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
+    // This entry point has no selected model id, so the published Full
+    // dimensions (hidden 1280 across 48 layers, against Nano's 768 across
+    // 24) pick that checkpoint's registered resident bound; anything else
+    // is bounded as Nano.
+    let id = if config.encoder_hidden_size >= 1280 && config.encoder_layers >= 48 {
+        crate::ModelId::CohereTranscribe2
+    } else {
+        crate::ModelId::CohereTranscribe2Nano
+    };
+    let vb = load_registered_weights(id, model_dir, &device)?;
     CohereAudioEncoder::new(&vb, &config, device)
 }
 

@@ -24,14 +24,16 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use candle_core::{DType, Device, Tensor};
+#[cfg(test)]
+use candle_core::DType;
+use candle_core::{Device, Tensor};
 use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, Linear, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
 use tokenizers::{NormalizedString, Tokenizer};
 
 use crate::TranscribeError;
 use crate::device::select_device;
-use crate::safetensors_safe::{load_sharded_or_single, read_model_json};
+use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 use super::encoder::{CohereAudioEncoder, linear_with_optional_bias, rms_norm};
@@ -1941,8 +1943,9 @@ fn load_inner(
     let alignment_blank = alignment_blank(&alignment_tokenizer, config.alignment_vocab_size)?;
     let device = select_device(use_metal);
     // One streamed load shared by encoder, decoder and alignment heads
-    // (the 4 GB Full checkpoint is never read twice).
-    let vb = load_sharded_or_single(model_dir, DType::F32, &device)?;
+    // (the 4 GB Full checkpoint is never read twice), bounded by the
+    // selected model's own registered resident size.
+    let vb = load_registered_weights(id, model_dir, &device)?;
     let encoder = CohereAudioEncoder::new(&vb, &config, device.clone())?;
     let decoder = CohereDecoder::new(&vb, &config, device)?;
     let alignment = CohereAlignmentHead::load(&vb, &config)?;
