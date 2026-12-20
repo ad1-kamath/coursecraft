@@ -31,6 +31,7 @@ fn harness_with_montserrat() -> TestHarness {
             style: coursecraft_course::FontStyle::Regular,
             weight: Some(step * 100),
             src: src.clone(),
+            fallback: false,
         })
         .collect();
     let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));

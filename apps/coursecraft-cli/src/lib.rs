@@ -1574,28 +1574,37 @@ fn run_publish(
         course_dir
     };
     let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
+    // Font files ride along so publish knows which characters the course's
+    // own embedded fonts already draw before adding fallback subsets.
+    let mut publish_media = svg_media;
+    for face in &c.fonts {
+        if publish_media.iter().any(|(name, _)| name == &face.src) {
+            continue;
+        }
+        let bytes = match &archive_media {
+            Some(map) => map.get(&face.src).cloned(),
+            None => read_media_file(&course_dir.join("media"), &face.src).map(std::sync::Arc::from),
+        };
+        if let Some(bytes) = bytes {
+            publish_media.push((face.src.clone(), bytes));
+        }
+    }
 
     let (published_course, embedded_files, embedded_families, font_warnings) =
-        if needs_system_font_scan_with_media(&c, &svg_media) {
+        if needs_system_font_scan_with_media(&c, &publish_media) {
             let font_index =
                 coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default(
                 );
             let auto = coursecraft_publish::auto_embed_fonts_with_media(
                 &c,
-                &svg_media,
+                &publish_media,
                 Some(&CliFontProvider(&font_index)),
             );
-            let published = if auto.embedded_files.is_empty() {
-                c
-            } else {
-                auto.course
-            };
-            (
-                published,
-                auto.embedded_files,
-                auto.embedded_families,
-                auto.warnings,
-            )
+            let has_embeds = !auto.embedded_files.is_empty() || !auto.fallback_files.is_empty();
+            let published = if has_embeds { auto.course } else { c };
+            let mut files = auto.embedded_files;
+            files.extend(auto.fallback_files);
+            (published, files, auto.embedded_families, auto.warnings)
         } else {
             (c, Vec::new(), Vec::new(), Vec::new())
         };
@@ -2280,6 +2289,7 @@ pub(crate) fn needs_system_font_scan_with_media(
                     && f.style.is_italic() == italic
             })
         })
+        || coursecraft_publish::course_needs_fallback_fonts(course, media)
 }
 
 #[cfg(test)]
@@ -2321,6 +2331,51 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
             return coursecraft_publish::PublishFontLookup::Missing;
         };
         found_face(self.0, face)
+    }
+
+    fn lookup_covering(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        use coursecraft_course::FontStyle;
+        use coursecraft_ui_egui::coursecraft_media::FontFileStyle;
+        let Some((family, face)) = self.0.covering_face(ch, prefer) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        if face.embedding_restricted {
+            return coursecraft_publish::PublishCoveringLookup::Restricted {
+                family: family.name.clone(),
+            };
+        }
+        let Some(bytes) = self.0.load_face_bytes(face) else {
+            return coursecraft_publish::PublishCoveringLookup::Unreadable {
+                family: family.name.clone(),
+            };
+        };
+        let style = match face.style {
+            FontFileStyle::Regular => FontStyle::Regular,
+            FontFileStyle::Bold => FontStyle::Bold,
+            FontFileStyle::Italic => FontStyle::Italic,
+            FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+        };
+        let extension = if bytes.starts_with(b"OTTO") {
+            "otf"
+        } else if bytes.starts_with(b"ttcf") {
+            "ttc"
+        } else {
+            "ttf"
+        };
+        coursecraft_publish::PublishCoveringLookup::Found(
+            coursecraft_publish::PublishCoveringFont {
+                family: family.name.clone(),
+                style,
+                weight: Some(face.weight),
+                bytes,
+                extension,
+                face_index: face.face_index,
+            },
+        )
     }
 }
 

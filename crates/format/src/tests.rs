@@ -72,6 +72,7 @@ fn ccraft_round_trip_keeps_fonts_and_their_media() {
         family: "Lato".into(),
         style: coursecraft_course::FontStyle::Bold,
         src: "fonts/lato-bold.ttf".into(),
+        fallback: false,
     });
     let media = vec![("fonts/lato-bold.ttf".to_string(), b"font".to_vec())];
     let saved = save_project(&course, &media).expect("save");

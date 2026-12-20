@@ -790,6 +790,7 @@ fn paragraph_from(
         indent,
         tab_stops,
         default_tab_stop,
+        direction: coursecraft_course::ParagraphDirection::Auto,
     }
 }
 

@@ -479,6 +479,7 @@ fn build_publish(
             let map = auto
                 .embedded_files
                 .into_iter()
+                .chain(auto.fallback_files)
                 .map(|(face, bytes)| (face.src, Arc::from(bytes)))
                 .collect();
             (Cow::Owned(auto.course), map)

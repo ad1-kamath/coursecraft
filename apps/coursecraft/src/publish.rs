@@ -10,8 +10,8 @@ use coursecraft_course::Course;
 use coursecraft_course::{FontFace, FontStyle};
 #[cfg(not(target_arch = "wasm32"))]
 use coursecraft_publish::{
-    CachedTranscoder, PublishFontLookup, PublishFontProvider, auto_embed_fonts_with_media,
-    default_cache_dir, write_package_file,
+    CachedTranscoder, PublishCoveringFont, PublishCoveringLookup, PublishFontLookup,
+    PublishFontProvider, auto_embed_fonts_with_media, default_cache_dir, write_package_file,
 };
 use coursecraft_publish::{
     MediaTranscoder, PackageFile, PackageInput, PackageStandard, PublishError, PublishProgress,
@@ -164,6 +164,43 @@ impl PublishFontProvider for DesktopFontProvider<'_> {
         };
         found_face(self.0, face)
     }
+
+    fn lookup_covering(&self, ch: char, prefer: Option<&str>) -> PublishCoveringLookup {
+        let Some((family, face)) = self.0.covering_face(ch, prefer) else {
+            return PublishCoveringLookup::Missing;
+        };
+        if face.embedding_restricted {
+            return PublishCoveringLookup::Restricted {
+                family: family.name.clone(),
+            };
+        }
+        let Some(bytes) = self.0.load_face_bytes(face) else {
+            return PublishCoveringLookup::Unreadable {
+                family: family.name.clone(),
+            };
+        };
+        let style = match face.style {
+            FontFileStyle::Regular => FontStyle::Regular,
+            FontFileStyle::Bold => FontStyle::Bold,
+            FontFileStyle::Italic => FontStyle::Italic,
+            FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+        };
+        let extension = if bytes.starts_with(b"OTTO") {
+            "otf"
+        } else if bytes.starts_with(b"ttcf") {
+            "ttc"
+        } else {
+            "ttf"
+        };
+        PublishCoveringLookup::Found(PublishCoveringFont {
+            family: family.name.clone(),
+            style,
+            weight: Some(face.weight),
+            bytes,
+            extension,
+            face_index: face.face_index,
+        })
+    }
 }
 
 /// The publish lookup result for one installed face.
@@ -239,14 +276,21 @@ pub fn run_publish_job_with_progress(
         provider.as_ref().map(|p| p as &dyn PublishFontProvider),
     );
     let mut pending_save_fonts = Vec::with_capacity(auto.embedded_files.len());
-    if !auto.embedded_files.is_empty() {
+    if !auto.embedded_files.is_empty() || !auto.fallback_files.is_empty() {
         job.course = auto.course;
-        for (face, bytes) in auto.embedded_files {
-            let arc: Arc<[u8]> = Arc::from(bytes);
-            if !job.media.iter().any(|(name, _)| name == &face.src) {
-                job.media.push((face.src.clone(), Arc::clone(&arc)));
-            }
-            pending_save_fonts.push((face, arc));
+    }
+    for (face, bytes) in auto.embedded_files {
+        let arc: Arc<[u8]> = Arc::from(bytes);
+        if !job.media.iter().any(|(name, _)| name == &face.src) {
+            job.media.push((face.src.clone(), Arc::clone(&arc)));
+        }
+        pending_save_fonts.push((face, arc));
+    }
+    // Fallback subsets ship in the package (they are registered in the
+    // published course) but are never offered to save into the project.
+    for (face, bytes) in auto.fallback_files {
+        if !job.media.iter().any(|(name, _)| name == &face.src) {
+            job.media.push((face.src.clone(), Arc::from(bytes)));
         }
     }
 

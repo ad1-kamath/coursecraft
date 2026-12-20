@@ -1064,6 +1064,13 @@ pub struct FontFace {
     pub weight: Option<u16>,
     /// Media path under `fonts/`, e.g. `fonts/lato-regular.ttf`.
     pub src: String,
+    /// True when publish added this face only to draw characters the course's
+    /// own fonts lack (a subset of an installed font, or the whole face when
+    /// subsetting would break joining). Not a family the author picked: it is
+    /// installed after Inter in the fallback chain, never as a named family.
+    /// Omitted when false, so existing courses stay byte-identical.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fallback: bool,
 }
 
 /// Maximum number of font faces a course may register.

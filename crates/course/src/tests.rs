@@ -4660,6 +4660,7 @@ fn fonts_are_omitted_when_empty_and_round_trip() {
         family: "Lato".into(),
         style: crate::FontStyle::BoldItalic,
         src: "fonts/lato-bold-italic.ttf".into(),
+        fallback: false,
     });
     let json = with_font.to_json().unwrap();
     assert!(json.contains("\"bold_italic\""));
@@ -4675,12 +4676,14 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
         family: "Lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     course.fonts.push(crate::FontFace {
         weight: None,
         family: "lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato-2.ttf".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(
@@ -4697,6 +4700,7 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
             family: format!("Family{i}"),
             style: crate::FontStyle::Regular,
             src: format!("fonts/font{i}.ttf"),
+            fallback: false,
         });
     }
     let issues = course.validate();
@@ -4713,6 +4717,7 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
         family: "Bad\u{7}Name".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/not-a-font.png".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(issues.iter().any(|i| i.message.contains("control")));
@@ -4736,6 +4741,7 @@ fn unknown_font_names_warn_and_known_course_families_do_not() {
         family: "Lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(
@@ -12107,6 +12113,7 @@ fn font_licence_keys_name_the_ofl_beside_folder_fonts() {
             style: crate::FontStyle::Regular,
             weight: None,
             src: src.into(),
+            fallback: false,
         });
     }
     let keys: Vec<String> = crate::font_licence_keys(&c).into_iter().collect();

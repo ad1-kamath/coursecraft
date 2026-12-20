@@ -198,6 +198,7 @@ fn m50_s8_hover_theme_fonts_and_slide_layout_preview_without_mutating() {
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lora-regular.ttf".to_owned(),
         weight: None,
+        fallback: false,
     });
     for obj in &mut course.scenes[0].slides[0].objects {
         if let ObjectKind::Text { style, runs, .. } = &mut obj.kind {

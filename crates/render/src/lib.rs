@@ -90,6 +90,8 @@ mod m104_s3_tests;
 #[cfg(test)]
 mod m104_s4_tests;
 #[cfg(test)]
+mod m104_s5_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;

@@ -321,6 +321,7 @@ fn minimal_course_with_rich_media(title: &str) -> (Course, Vec<(String, Vec<u8>)
         family: "CourseCustom".into(),
         style: FontStyle::Regular,
         src: font_src.clone(),
+        fallback: false,
     });
 
     let media = vec![

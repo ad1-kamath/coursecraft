@@ -974,7 +974,7 @@ fn course_font_key(course: &Course, media: &dyn MediaSource) -> (usize, u64) {
             FontStyle::BoldItalic => 3u8,
         };
         hash = fnv1a_str(hash, &face.family);
-        hash = fnv1a_bytes(hash, &[style_tag, status]);
+        hash = fnv1a_bytes(hash, &[style_tag, status, u8::from(face.fallback)]);
         hash = fnv1a_bytes(hash, &face.weight_value().to_le_bytes());
         hash = fnv1a_str(hash, &face.src);
         hash = fnv1a_bytes(hash, &len.to_le_bytes());
@@ -1044,6 +1044,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     let mut weights: CourseWeights = std::collections::HashMap::new();
     let mut shifts: BaselineShifts = std::collections::HashMap::new();
     let mut course_font_bytes: Vec<(String, Arc<[u8]>)> = Vec::new();
+    let mut fallback_keys: Vec<String> = Vec::new();
     for (index, face) in course.fonts.iter().enumerate() {
         let MediaFetch::Ready(bytes) = media.get(&face.src) else {
             continue;
@@ -1081,6 +1082,20 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let shift = coursecraft_media::baseline_shift_fraction(&bytes, face_index);
         let mut font_data = FontData::from_owned(bytes.to_vec());
         font_data.index = face_index;
+        if face.fallback {
+            // A publish-added fallback face (M104 s5): not a family the author
+            // picked, so no named family or weight is registered for it. It
+            // joins every text chain after Inter below, baseline-aligned like
+            // the desktop coverage faces in `ensure_family_coverage`.
+            let mut tweak = egui::epaint::text::FontTweak::default();
+            tweak.set_baseline_fallback(true);
+            font_data = font_data.tweak(tweak);
+            fonts
+                .font_data
+                .insert(data_key.clone(), Arc::new(font_data));
+            fallback_keys.push(data_key);
+            continue;
+        }
         fonts
             .font_data
             .insert(data_key.clone(), Arc::new(font_data));
@@ -1115,6 +1130,26 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
                 shifts.insert(key.to_owned(), shift);
             }
             slot.insert(list);
+        }
+    }
+
+    if !fallback_keys.is_empty() {
+        for (family, chain) in &mut fonts.families {
+            if family_key(family).is_some_and(|name| name == "phosphor" || name == "phosphor-fill")
+            {
+                continue;
+            }
+            for key in &fallback_keys {
+                if !chain.contains(key) {
+                    let at = chain
+                        .iter()
+                        .position(|existing| existing.starts_with("phosphor"));
+                    match at {
+                        Some(at) => chain.insert(at, key.clone()),
+                        None => chain.push(key.clone()),
+                    }
+                }
+            }
         }
     }
 
@@ -1963,6 +1998,7 @@ mod tests {
             family: "CustomBrand".into(),
             style: FontStyle::Regular,
             src: "fonts/custom.ttf".into(),
+            fallback: false,
         });
         install_course_fonts(&ctx, &custom_course, &StaticFontMedia);
         let after_custom = font_epoch(&ctx);
