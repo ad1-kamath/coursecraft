@@ -6,6 +6,15 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 - The cloud callout keeps its trailing circles round instead of cutting off the smallest one at the bottom, like the thought bubble fix in 0.17.0 (#61). Thanks to nexariusol.
+- The hexagon shape draws as a hexagon again instead of a square.
+- The left, right and paired brace shapes draw as one clean curly brace each, with their centre points intact and their ends no longer flattened against the frame.
+- The left, right and paired bracket shapes have flat, square arms instead of arms that slant inward.
+- The folded corner shape's folded flap is a proper triangle in the cut-off corner instead of a thin crossed sliver.
+- The teardrop shape keeps its round body and point at wide and tall aspect ratios instead of stretching into a fin or a spiked balloon.
+- The trapezoid shape no longer folds into a bowtie at its maximum slant.
+- The pie, chord, arc and block arc shapes stay visible and uncrossed at every angle setting, and the block arc's bottom is no longer flattened; pie text now sits inside the filled wedge.
+- The can shape's lid and body no longer cross at maximum adjustment, and the lid stays visible at the minimum.
+- The bevel shape's four edge bands now meet cleanly at the corners instead of leaving diagonal gaps, and its centre panel no longer collapses at maximum adjustment.
 
 ## 0.17.1
 

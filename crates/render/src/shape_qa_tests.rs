@@ -127,6 +127,7 @@ fn find_self_intersections(pts: &[Pt]) -> Vec<(usize, usize)> {
 
 /// Detect consecutive runs of >= 3 points pinned onto the exact frame border.
 /// This catches curves/circles flattened by `clean_contour` clamping to [0, w] x [0, h].
+#[allow(clippy::type_complexity)]
 fn find_boundary_clamped_runs(pts: &[Pt], w: f32, h: f32) -> Vec<(&'static str, usize, f32)> {
     let n = pts.len();
     if n < 6 {
@@ -275,6 +276,7 @@ impl KindFindings {
 
 #[test]
 #[ignore]
+#[allow(clippy::cognitive_complexity)]
 fn shape_qa_geometry_sweep() {
     fs::create_dir_all(OUT_DIR).expect("create shape-qa dir");
 
@@ -355,8 +357,9 @@ fn shape_qa_geometry_sweep() {
                 }
             } else {
                 if tw <= 0.0 || th <= 0.0 || !tx.is_finite() || !ty.is_finite() {
-                    f.text_rect_issue
-                        .push(format!("{w}x{h}: empty/invalid text rect ({tx},{ty},{tw},{th})"));
+                    f.text_rect_issue.push(format!(
+                        "{w}x{h}: empty/invalid text rect ({tx},{ty},{tw},{th})"
+                    ));
                 } else if tx < -0.01 || ty < -0.01 || tx + tw > w + 0.01 || ty + th > h + 0.01 {
                     f.text_rect_issue.push(format!(
                         "{w}x{h}: text rect ({tx:.1},{ty:.1},{tw:.1},{th:.1}) outside frame"
@@ -456,7 +459,8 @@ fn shape_qa_geometry_sweep() {
                             f.non_square_circle.push(format!(
                                 "{w}x{h} [{adj_name}] c{ci}: {ew:.1}x{eh:.1} ratio={ratio:.2} (err={err:.3}) on square frame"
                             ));
-                        } else if !is_square_frame && !frame_stretched_ellipse(kind) && ratio > 1.05 {
+                        } else if !is_square_frame && !frame_stretched_ellipse(kind) && ratio > 1.05
+                        {
                             f.non_square_circle.push(format!(
                                 "{w}x{h} [{adj_name}] c{ci}: {ew:.1}x{eh:.1} ratio={ratio:.2} (err={err:.3}) on non-square frame"
                             ));
@@ -465,7 +469,11 @@ fn shape_qa_geometry_sweep() {
                 }
 
                 if out_count > 0 {
-                    let tag = if allow_tail { "tail_allowed" } else { "BUG_OUTSIDE" };
+                    let tag = if allow_tail {
+                        "tail_allowed"
+                    } else {
+                        "BUG_OUTSIDE"
+                    };
                     let msg = format!(
                         "{w}x{h} [{adj_name}] {tag}: {out_count} pts out (dx=[{out_min_x:.2}, +{out_max_x:.2}], dy=[{out_min_y:.2}, +{out_max_y:.2}])"
                     );

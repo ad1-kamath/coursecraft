@@ -1661,9 +1661,27 @@ fn line_arrow_vertical(w: f32, h: f32, both: bool) -> Vec<Pt> {
     map_points(&source, |(x, y)| (y, h - x))
 }
 
+/// A start angle and a sweep in `(0, TAU]` for angle-driven shapes.
+///
+/// Handle drags can wrap an angle past a full turn, and the stored ranges
+/// allow `start == end`. Wrapping the raw difference into one turn means a
+/// zero or whole-turn difference draws the full ellipse/ring instead of
+/// nothing, and a difference past one turn never spirals over itself.
+fn normalized_sweep(start: f32, end: f32) -> (f32, f32) {
+    if !finite(start) || !finite(end) {
+        return (0.0, TAU);
+    }
+    let sweep = (end - start).rem_euclid(TAU);
+    let sweep = if sweep <= 1e-4 || sweep >= TAU - 1e-4 {
+        TAU
+    } else {
+        sweep.max(0.02)
+    };
+    (start, start + sweep)
+}
+
 fn pie(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
-    let start = value(adjust, 0, 0.0);
-    let end = value(adjust, 1, TAU * 0.75);
+    let (start, end) = normalized_sweep(value(adjust, 0, 0.0), value(adjust, 1, TAU * 0.75));
     let mut out = vec![(w * 0.5, h * 0.5)];
     out.extend(arc_with_detail(
         w * 0.5,
@@ -1678,32 +1696,37 @@ fn pie(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
 }
 
 fn chord(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
-    let start = value(adjust, 0, 0.0);
-    let end = value(adjust, 1, TAU * 0.75);
+    let (start, end) = normalized_sweep(value(adjust, 0, 0.0), value(adjust, 1, TAU * 0.75));
     arc_with_detail(w * 0.5, h * 0.5, w * 0.5, h * 0.5, start, end, ppu)
 }
 
 fn teardrop(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
-    // A round body whose upper-right quarter is stretched into a point at the
-    // frame's top-right corner.
-    let r = detail(w, h) * 0.45;
+    // An elliptical body scaled with the frame, whose upper-right quarter is
+    // stretched into a point at the frame's top-right corner. Each joining
+    // curve leaves its ellipse point along the ellipse tangent (vertical at
+    // the right point, horizontal at the top point) so the join stays smooth
+    // at any aspect ratio and nothing is flattened against the frame edge.
+    let rx = w * 0.46;
+    let ry = h * 0.46;
     let cx = w * 0.5;
     let cy = h * 0.5;
     let tip = (w, 0.0);
-    let right = (cx + r, cy);
-    let top = (cx, cy - r);
+    let right = (cx + rx, cy);
+    let top = (cx, cy - ry);
     let mut out = vec![tip];
-    let mut right_curve = bezier2(tip, (w * 0.98, cy * 0.55), right, 12, ppu);
+    let right_control = (right.0, cy * 0.3);
+    let mut right_curve = bezier2(tip, right_control, right, 12, ppu);
     if !right_curve.is_empty() {
         right_curve.remove(0);
     }
     out.extend(right_curve);
-    let mut body = arc_with_detail(cx, cy, r, r, 0.0, TAU * 0.75, ppu);
+    let mut body = arc_with_detail(cx, cy, rx, ry, 0.0, TAU * 0.75, ppu);
     if !body.is_empty() {
         body.remove(0);
     }
     out.extend(body);
-    let mut top_curve = bezier2(top, (cx + r * 0.7, 0.0), tip, 12, ppu);
+    let top_control = (cx + rx * 0.75, top.1);
+    let mut top_curve = bezier2(top, top_control, tip, 12, ppu);
     if !top_curve.is_empty() {
         top_curve.remove(0);
     }
@@ -1763,8 +1786,19 @@ fn plaque(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     out
 }
 
+/// The can lid's half-height, clamped so the lid, the gap below it and the
+/// body arc always fit inside the frame with room to spare: at most 30% of
+/// the height (so `2 * ry + gap` stays above the body's centre), and at
+/// least a visible sliver even at the smallest adjustment.
+fn can_lid_radius(w: f32, h: f32, adjust: &[f32]) -> f32 {
+    let d = detail(w, h);
+    let requested = (h * value(adjust, 0, 0.12)).min(w * 0.4);
+    let floor = (d * 0.035).max(0.01).min(h * 0.3);
+    requested.clamp(floor, (h * 0.3).max(floor))
+}
+
 fn can(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
-    let ry = (h * value(adjust, 0, 0.12)).min(w * 0.4).max(0.01);
+    let ry = can_lid_radius(w, h, adjust);
     let gap = detail(w, h) * 0.04;
     let top = ellipse(w * 0.5, ry, w * 0.5, ry, ppu);
     let cy_bottom = h - ry;
@@ -1803,15 +1837,14 @@ fn cube(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
 fn folded_corner(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let fold = (d * value(adjust, 0, 0.28)).min(w * 0.45).min(h * 0.45);
-    let gap = (d * 0.08).min(fold * 0.4);
+    // The flap sits in the cut-off corner, separated from the page's cut
+    // edge by a parallel gap. Its third point is inset from both frame
+    // edges by the same gap, which keeps the flap a plump triangle (its
+    // height is about `fold / sqrt(2)`) instead of a thin sliver along
+    // the crease, and wholly on the corner side of the cut edge.
+    let gap = (d * 0.04).min(fold * 0.2).max(0.01).min(fold * 0.45);
     let page = vec![(0.0, 0.0), (w, 0.0), (w, h - fold), (w - fold, h), (0.0, h)];
-    // A smaller triangle inside the cut, offset by the gap all round.
-    let diagonal = gap * std::f32::consts::FRAC_1_SQRT_2;
-    let triangle = vec![
-        (w, h - fold + gap),
-        (w - fold + gap, h),
-        (w - diagonal, h - diagonal),
-    ];
+    let triangle = vec![(w, h - fold + gap), (w - fold + gap, h), (w - gap, h - gap)];
     vec![page, triangle]
 }
 
@@ -1862,14 +1895,20 @@ fn sun(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn arc_shape(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
-    // The top-right quarter of the frame's ellipse, drawn as a band.
+    // The top-right quarter of the frame's ellipse by default, drawn as a
+    // band. The sweep is wrapped into one turn so extreme handle values
+    // draw a ring sector instead of nothing or a spiral.
+    let (start, end) = normalized_sweep(
+        value(adjust, 0, -std::f32::consts::PI * 0.5),
+        value(adjust, 1, 0.0),
+    );
     arc_band(
         w * 0.5,
         h * 0.5,
         w * 0.5,
         h * 0.5,
-        value(adjust, 0, -std::f32::consts::PI * 0.5),
-        value(adjust, 1, 0.0),
+        start,
+        end,
         (detail(w, h) * 0.12).max(0.01),
         ppu,
     )
@@ -1878,71 +1917,176 @@ fn arc_shape(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
 fn block_arc(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     let d = detail(w, h);
     let cx = w * 0.5;
-    let cy = h * 0.55;
+    let cy = h * 0.5;
     let rx = w * 0.5;
-    let ry = cy.max(h * 0.01);
+    let ry = h * 0.5;
     let thickness = (d * value(adjust, 0, 0.2))
         .max(0.01)
         .min(rx * 0.9)
         .min(ry * 0.9);
     let inner_rx = (rx - thickness).max(rx * 0.05);
     let inner_ry = (ry - thickness).max(ry * 0.05);
-    let start = value(adjust, 1, std::f32::consts::PI);
-    let end = value(adjust, 2, TAU);
+    let (start, end) = normalized_sweep(
+        value(adjust, 1, std::f32::consts::PI),
+        value(adjust, 2, TAU),
+    );
     let mut out = arc_with_detail(cx, cy, rx, ry, start, end, ppu);
     out.extend(arc_with_detail(cx, cy, inner_rx, inner_ry, end, start, ppu));
     out
 }
 
 fn bracket(w: f32, h: f32, left: bool, arm_frac: f32) -> Vec<Pt> {
-    let thickness = detail(w, h) * 0.14;
-    let arm = (w * arm_frac).max(thickness * 2.0);
-    let points = if left {
-        vec![(arm, 0.0), (0.0, 0.0), (0.0, h), (arm, h)]
+    // An axis-aligned eight-vertex band: a vertical spine with a flat
+    // horizontal arm at each end. Building the polygon directly (rather
+    // than stroking the centreline) keeps every edge horizontal or
+    // vertical, so the arms never taper or slant inward.
+    let thickness = (detail(w, h) * 0.14).max(0.01).min(w * 0.45).min(h * 0.45);
+    let arm = (w * arm_frac)
+        .max(thickness * 1.5)
+        .min(w * 0.95)
+        .max(thickness);
+    if left {
+        vec![
+            (arm, 0.0),
+            (0.0, 0.0),
+            (0.0, h),
+            (arm, h),
+            (arm, h - thickness),
+            (thickness, h - thickness),
+            (thickness, thickness),
+            (arm, thickness),
+        ]
     } else {
-        vec![(w - arm, 0.0), (w, 0.0), (w, h), (w - arm, h)]
-    };
-    stroke_polyline(&points, thickness)
+        vec![
+            (w - arm, 0.0),
+            (w, 0.0),
+            (w, h),
+            (w - arm, h),
+            (w - arm, h - thickness),
+            (w - thickness, h - thickness),
+            (w - thickness, thickness),
+            (w - arm, thickness),
+        ]
+    }
 }
 
 fn brace(w: f32, h: f32, left: bool, arm: f32, ppu: f32) -> Vec<Vec<Pt>> {
+    // One closed outline: the outer boundary runs down the spine side to
+    // the centre point and back, then the inner boundary returns up the
+    // hollow side to a shallower notch, so the two sides never cross and
+    // no band is flattened against the top or bottom of the frame. The
+    // top and bottom ends sit a fraction of the thickness inside the
+    // frame instead of on its edges.
     let thickness = (detail(w, h) * 0.11).max(0.01);
     let arm = arm.max(thickness * 2.0).min(w * 0.92).max(0.01);
-    let spine = arm * 0.30;
-    let tip = (thickness * 0.95).min(arm * 0.55);
+    let spine = (arm * 0.32)
+        .max(thickness * 0.65)
+        .min(arm - thickness * 0.6);
+    let outer_x = spine - thickness * 0.5;
+    let inner_x = spine + thickness * 0.5;
     let mid = h * 0.5;
-    let neck = (h * 0.10).min(h * 0.3);
-    let mut top = bezier2((arm, 0.0), (spine, 0.0), (spine, h * 0.14), 12, ppu);
-    let top_curve = bezier2(
-        (spine, h * 0.14),
-        (spine, mid - neck * 0.6),
-        (tip, mid),
-        16,
-        ppu,
+    let neck = h * 0.10;
+    let corner = h * 0.12;
+    let top_y = thickness * 0.6;
+    let bottom_y = h - top_y;
+    let mut tip_x = (outer_x - arm * 0.18).max(thickness * 0.25);
+    let mut notch_x = tip_x + thickness * 0.9;
+    if notch_x > inner_x - thickness * 0.1 {
+        notch_x = (inner_x - thickness * 0.1).max(thickness * 0.3);
+        tip_x = (notch_x - thickness * 0.9).max(thickness * 0.08);
+    }
+    let mut out: Vec<Pt> = Vec::new();
+    fn push_chain(out: &mut Vec<Pt>, points: Vec<Pt>) {
+        let skip = if out.is_empty() { 0 } else { 1 };
+        out.extend(points.into_iter().skip(skip));
+    }
+    // Outer boundary: top end, down to the centre point, and back.
+    push_chain(
+        &mut out,
+        bezier2(
+            (arm, top_y),
+            (outer_x, top_y),
+            (outer_x, top_y + corner),
+            12,
+            ppu,
+        ),
     );
-    top.extend(top_curve.into_iter().skip(1));
-    let mut bottom = bezier2((arm, h), (spine, h), (spine, h * 0.86), 12, ppu);
-    let bottom_curve = bezier2(
-        (spine, h * 0.86),
-        (spine, mid + neck * 0.6),
-        (tip, mid),
-        16,
-        ppu,
+    push_chain(
+        &mut out,
+        bezier2(
+            (outer_x, top_y + corner),
+            (outer_x, mid - neck),
+            (tip_x, mid),
+            16,
+            ppu,
+        ),
     );
-    bottom.extend(bottom_curve.into_iter().skip(1));
-    let head = thickness * 1.2;
-    let head_half = thickness * 0.55;
-    let halves = vec![
-        tapered_arrow(&top, thickness, head_half, head),
-        tapered_arrow(&bottom, thickness, head_half, head),
-    ];
+    push_chain(
+        &mut out,
+        bezier2(
+            (tip_x, mid),
+            (outer_x, mid + neck),
+            (outer_x, bottom_y - corner),
+            16,
+            ppu,
+        ),
+    );
+    push_chain(
+        &mut out,
+        bezier2(
+            (outer_x, bottom_y - corner),
+            (outer_x, bottom_y),
+            (arm, bottom_y),
+            12,
+            ppu,
+        ),
+    );
+    // Bottom end face, then the inner boundary back up to the top end.
+    out.push((arm, bottom_y - thickness));
+    push_chain(
+        &mut out,
+        bezier2(
+            (arm, bottom_y - thickness),
+            (inner_x, bottom_y - thickness),
+            (inner_x, bottom_y - corner),
+            12,
+            ppu,
+        ),
+    );
+    push_chain(
+        &mut out,
+        bezier2(
+            (inner_x, bottom_y - corner),
+            (inner_x, mid + neck),
+            (notch_x, mid),
+            16,
+            ppu,
+        ),
+    );
+    push_chain(
+        &mut out,
+        bezier2(
+            (notch_x, mid),
+            (inner_x, mid - neck),
+            (inner_x, top_y + thickness + corner),
+            16,
+            ppu,
+        ),
+    );
+    push_chain(
+        &mut out,
+        bezier2(
+            (inner_x, top_y + thickness + corner),
+            (inner_x, top_y + thickness),
+            (arm, top_y + thickness),
+            12,
+            ppu,
+        ),
+    );
     if left {
-        halves
+        vec![out]
     } else {
-        halves
-            .into_iter()
-            .map(|contour| map_points(&contour, |(x, y)| (w - x, y)))
-            .collect()
+        vec![map_points(&out, |(x, y)| (w - x, y))]
     }
 }
 
@@ -3027,6 +3171,9 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::FlowMagneticDisk
         | ShapeKind::FlowDirectAccess => set(0.12, 0.12, 0.76, 0.76),
         ShapeKind::FlowDisplay => set(0.15, 0.1, 0.7, 0.7),
+        // The default pie leaves the top-right quadrant empty; this rect
+        // sits in the filled lower-left part of the wedge.
+        ShapeKind::Pie => set(0.18, 0.52, 0.3, 0.3),
         ShapeKind::ActionBlank
         | ShapeKind::ActionHome
         | ShapeKind::ActionHelp
@@ -3255,8 +3402,11 @@ pub fn adjust_handles(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> Vec<Pt
         ShapeKind::ArrowPentagon | ShapeKind::ArrowChevron => {
             vec![(w - d * value(&a, 0, 0.5), h * 0.5)]
         }
-        ShapeKind::Parallelogram | ShapeKind::Trapezoid => {
+        ShapeKind::Parallelogram => {
             vec![(d * value(&a, 0, 0.25), 0.0)]
+        }
+        ShapeKind::Trapezoid => {
+            vec![((d * value(&a, 0, 0.25)).min(w * 0.5), 0.0)]
         }
         ShapeKind::Hexagon | ShapeKind::Octagon | ShapeKind::Plus => {
             vec![(w * 0.5 + d * value(&a, 0, 0.0), 0.0)]
@@ -3277,9 +3427,9 @@ pub fn adjust_handles(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> Vec<Pt
             let thickness = value(&a, 0, 0.2);
             let start = value(&a, 1, std::f32::consts::PI);
             let end = value(&a, 2, TAU);
-            let (cx, cy) = (w * 0.5, h * 0.55);
+            let (cx, cy) = (w * 0.5, h * 0.5);
             let rx = w * 0.5;
-            let ry = cy.max(h * 0.01);
+            let ry = h * 0.5;
             let mid_angle = (start + end) * 0.5;
             let t = thickness * d;
             let mid_scale = (1.0 - t / (2.0 * ry.max(1e-6))).clamp(0.0, 1.0);
@@ -3303,7 +3453,7 @@ pub fn adjust_handles(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> Vec<Pt
         ShapeKind::Frame => vec![(d * value(&a, 0, 0.125), h * 0.5)],
         ShapeKind::Bevel => vec![(d * value(&a, 0, 0.16), h * 0.5)],
         ShapeKind::FoldedCorner => vec![(w - d * value(&a, 0, 0.28), h)],
-        ShapeKind::Can => vec![(w * 0.5, (h * value(&a, 0, 0.12)).min(w * 0.4).max(0.0))],
+        ShapeKind::Can => vec![(w * 0.5, can_lid_radius(w, h, &a))],
         ShapeKind::Cube => vec![(w, h * value(&a, 0, 0.25))],
         ShapeKind::LeftBracket => vec![(w * value(&a, 0, 0.3), h * 0.5)],
         ShapeKind::LeftBrace => vec![(w * value(&a, 0, 0.85), h * 0.5)],
@@ -3459,9 +3609,9 @@ pub fn adjust_from_point(
             }
         }
         ShapeKind::BlockArc => {
-            let (cx, cy) = (w * 0.5, h * 0.55);
+            let (cx, cy) = (w * 0.5, h * 0.5);
             let rx = (w * 0.5).max(1e-6);
-            let ry = cy.max(h * 0.01);
+            let ry = (h * 0.5).max(1e-6);
             match index {
                 0 => {
                     let nx = (x - cx) / rx;
@@ -3664,7 +3814,9 @@ pub fn shape_contours_with_detail(
             vec![vec![(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)]]
         }
         ShapeKind::Trapezoid => {
-            let slant = d * value(&a, 0, 0.25);
+            // Clamp the slant to half the width so the top edge never
+            // reverses into a bowtie at large adjustments.
+            let slant = (d * value(&a, 0, 0.25)).min(w * 0.5);
             vec![vec![(slant, 0.0), (w - slant, 0.0), (w, h), (0.0, h)]]
         }
         ShapeKind::Diamond => vec![vec![
@@ -3711,16 +3863,21 @@ pub fn shape_contours_with_detail(
         ShapeKind::Can => can(w, h, &a, ppu),
         ShapeKind::Cube => cube(w, h, &a),
         ShapeKind::Bevel => {
-            // A raised button: four mitred edges around a centre panel, split by gaps.
-            let t = d * value(&a, 0, 0.16);
-            let g = t * (0.05 / 0.16);
-            let e = t - g;
+            // A raised button: four mitred edge bands around a centre
+            // panel, each held off by a hairline groove. Bands are kept
+            // disjoint (never sharing an edge) because shared edges make
+            // the even-odd fill misread a band as a hole. The band width
+            // is clamped so the centre panel survives at maximum adjustment.
+            let t = (d * value(&a, 0, 0.16)).min(d * 0.45);
+            let g = (d * 0.02).min((d * 0.5 - t) * 0.4).max(0.0);
+            let m = (d * 0.012).min(t * 0.3);
+            let c = t + g;
             vec![
-                rect_at(t, t, w - t, h - t),
-                vec![(g, 0.0), (w - g, 0.0), (w - t, e), (t, e)],
-                vec![(t, h - e), (w - t, h - e), (w - g, h), (g, h)],
-                vec![(0.0, g), (e, t), (e, h - t), (0.0, h - g)],
-                vec![(w, g), (w, h - g), (w - e, h - t), (w - e, t)],
+                rect_at(c, c, w - c, h - c),
+                vec![(m, 0.0), (w - m, 0.0), (w - t - m, t), (t + m, t)],
+                vec![(t + m, h - t), (w - t - m, h - t), (w - m, h), (m, h)],
+                vec![(0.0, m), (t, t + m), (t, h - t - m), (0.0, h - m)],
+                vec![(w - t, t + m), (w, m), (w, h - m), (w - t, h - t - m)],
             ]
         }
         ShapeKind::Donut => ring_contours(
@@ -4182,5 +4339,430 @@ mod tests {
             false,
         );
         assert!(cleaned.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+    }
+
+    fn shapefix_f1_area(contour: &[Pt]) -> f32 {
+        let mut sum = 0.0_f64;
+        for i in 0..contour.len() {
+            let a = contour[i];
+            let b = contour[(i + 1) % contour.len()];
+            sum += f64::from(a.0) * f64::from(b.1) - f64::from(b.0) * f64::from(a.1);
+        }
+        (sum.abs() * 0.5) as f32
+    }
+
+    fn shapefix_f1_crosses(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
+        let orient = |p: Pt, q: Pt, r: Pt| {
+            (f64::from(q.0) - f64::from(p.0)) * (f64::from(r.1) - f64::from(p.1))
+                - (f64::from(q.1) - f64::from(p.1)) * (f64::from(r.0) - f64::from(p.0))
+        };
+        let o1 = orient(a, b, c);
+        let o2 = orient(a, b, d);
+        let o3 = orient(c, d, a);
+        let o4 = orient(c, d, b);
+        ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
+            && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
+    }
+
+    fn shapefix_f1_has_crossing(contour: &[Pt]) -> bool {
+        let n = contour.len();
+        if n < 4 {
+            return false;
+        }
+        for i in 0..n {
+            for j in (i + 2)..n {
+                if i == 0 && j + 1 == n {
+                    continue;
+                }
+                if shapefix_f1_crosses(
+                    contour[i],
+                    contour[(i + 1) % n],
+                    contour[j],
+                    contour[(j + 1) % n],
+                ) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn shapefix_f1_inside(contours: &[Vec<Pt>], point: Pt) -> bool {
+        let mut inside = false;
+        for contour in contours {
+            let n = contour.len();
+            if n < 3 {
+                continue;
+            }
+            let mut j = n - 1;
+            for i in 0..n {
+                let (xi, yi) = contour[i];
+                let (xj, yj) = contour[j];
+                if (yi > point.1) != (yj > point.1)
+                    && point.0 < (xj - xi) * (point.1 - yi) / (yj - yi) + xi
+                {
+                    inside = !inside;
+                }
+                j = i;
+            }
+        }
+        inside
+    }
+
+    fn shapefix_f1_flat_run(contour: &[Pt], h: f32) -> bool {
+        let n = contour.len();
+        if n < 6 {
+            return false;
+        }
+        for on_edge in [0.0_f32, h] {
+            let mut run = 0usize;
+            for step in 0..=(2 * n) {
+                let p = contour[step % n];
+                if (p.1 - on_edge).abs() < 1e-4 {
+                    run += 1;
+                    if run >= 3 {
+                        return true;
+                    }
+                } else {
+                    run = 0;
+                }
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn shapefix_f1_hexagon_default_draws_a_hexagon() {
+        assert_eq!(adjust_spec(ShapeKind::Hexagon).defaults, &[0.25_f32]);
+        let contours = shape_contours(ShapeKind::Hexagon, 100.0, 100.0);
+        assert_eq!(contours.len(), 1);
+        assert!(contours[0].contains(&(25.0, 0.0)));
+        assert!(contours[0].contains(&(75.0, 0.0)));
+        assert!(contours[0].contains(&(100.0, 50.0)));
+        assert!(shapefix_f1_area(&contours[0]) > 5000.0);
+    }
+
+    #[test]
+    fn shapefix_f1_trapezoid_does_not_bowtie_at_max() {
+        for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (24.0, 24.0)] {
+            let max = adjust_spec(ShapeKind::Trapezoid).max;
+            let contours = shape_contours_adjusted(ShapeKind::Trapezoid, w, h, max);
+            assert_eq!(contours.len(), 1, "{w}x{h}");
+            let pts = &contours[0];
+            assert!(pts[0].0 <= pts[1].0, "{w}x{h}: top edge reversed {pts:?}");
+            assert!(shapefix_f1_area(pts) > 0.0, "{w}x{h}");
+            assert!(!shapefix_f1_has_crossing(pts), "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_brackets_have_flat_arms() {
+        for kind in [
+            ShapeKind::BracketPair,
+            ShapeKind::LeftBracket,
+            ShapeKind::RightBracket,
+        ] {
+            for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (300.0, 80.0)] {
+                for contour in shape_contours(kind, w, h) {
+                    assert!(shapefix_f1_area(&contour) > 0.0, "{kind:?} {w}x{h}");
+                    for i in 0..contour.len() {
+                        let a = contour[i];
+                        let b = contour[(i + 1) % contour.len()];
+                        assert!(
+                            (a.0 - b.0).abs() < 1e-4 || (a.1 - b.1).abs() < 1e-4,
+                            "{kind:?} {w}x{h}: slanted edge {a:?}->{b:?}"
+                        );
+                    }
+                }
+            }
+            for adj in [adjust_spec(kind).min, adjust_spec(kind).max] {
+                for contour in shape_contours_adjusted(kind, 140.0, 140.0, adj) {
+                    assert!(shapefix_f1_area(&contour) > 0.0, "{kind:?} {adj:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_braces_are_single_clean_contours() {
+        let sizes = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        for (kind, expected) in [
+            (ShapeKind::LeftBrace, 1usize),
+            (ShapeKind::RightBrace, 1usize),
+            (ShapeKind::BracePair, 2usize),
+        ] {
+            let mut cases: Vec<Vec<f32>> = vec![Vec::new()];
+            let spec = adjust_spec(kind);
+            if !spec.min.is_empty() {
+                cases.push(spec.min.to_vec());
+                cases.push(spec.max.to_vec());
+            }
+            for (w, h) in sizes {
+                for adj in &cases {
+                    let contours = shape_contours_adjusted(kind, w, h, adj);
+                    assert_eq!(contours.len(), expected, "{kind:?} {w}x{h} {adj:?}");
+                    for contour in &contours {
+                        assert!(shapefix_f1_area(contour) > 0.0, "{kind:?} {w}x{h}");
+                        assert!(
+                            !shapefix_f1_has_crossing(contour),
+                            "{kind:?} {w}x{h} {adj:?}: crossed"
+                        );
+                        assert!(
+                            !shapefix_f1_flat_run(contour, h),
+                            "{kind:?} {w}x{h} {adj:?}: flattened end"
+                        );
+                        for &(x, y) in contour {
+                            assert!(
+                                x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                                "{kind:?} {w}x{h}: outside ({x},{y})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_folded_corner_flap_stays_off_the_page() {
+        for (w, h) in [(200.0, 160.0), (100.0, 100.0), (60.0, 180.0), (300.0, 80.0)] {
+            for adj in [
+                adjust_spec(ShapeKind::FoldedCorner).defaults,
+                adjust_spec(ShapeKind::FoldedCorner).min,
+                adjust_spec(ShapeKind::FoldedCorner).max,
+            ] {
+                let contours = shape_contours_adjusted(ShapeKind::FoldedCorner, w, h, adj);
+                assert_eq!(contours.len(), 2, "{w}x{h} {adj:?}");
+                let page = &contours[0];
+                let flap = &contours[1];
+                assert!(shapefix_f1_area(flap) > 0.0, "{w}x{h} {adj:?}");
+                let fold = (w.min(h) * adj[0]).min(w * 0.45).min(h * 0.45);
+                let (ax, ay) = flap[0];
+                let (bx, by) = flap[1];
+                let (qx, qy) = flap[2];
+                let base = ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
+                let height = ((qx - ax) * (by - ay) - (qy - ay) * (bx - ax)).abs() / base;
+                assert!(
+                    height >= fold * 0.22,
+                    "{w}x{h} {adj:?}: flap is a sliver (height {height}, fold {fold})"
+                );
+                for i in 0..flap.len() {
+                    for j in 0..page.len() {
+                        assert!(
+                            !shapefix_f1_crosses(
+                                flap[i],
+                                flap[(i + 1) % flap.len()],
+                                page[j],
+                                page[(j + 1) % page.len()],
+                            ),
+                            "{w}x{h} {adj:?}: flap edge crosses page"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_teardrop_scales_with_the_frame() {
+        for (w, h) in [(200.0, 100.0), (100.0, 200.0), (180.0, 90.0), (76.0, 152.0)] {
+            let contours = shape_contours(ShapeKind::Teardrop, w, h);
+            assert_eq!(contours.len(), 1, "{w}x{h}");
+            let pts = &contours[0];
+            assert!(pts.contains(&(w, 0.0)), "{w}x{h}: tip missing");
+            let min_x = pts.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            let max_x = pts.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            let min_y = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            let max_y = pts.iter().map(|p| p.1).fold(f32::MIN, f32::max);
+            assert!(
+                max_x - min_x >= w * 0.85,
+                "{w}x{h}: body too narrow {}",
+                max_x - min_x
+            );
+            assert!(
+                max_y - min_y >= h * 0.85,
+                "{w}x{h}: body too short {}",
+                max_y - min_y
+            );
+            assert!(!shapefix_f1_has_crossing(pts), "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_angle_shapes_are_never_empty_or_crossed() {
+        let sizes = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        for kind in [
+            ShapeKind::Pie,
+            ShapeKind::Chord,
+            ShapeKind::Arc,
+            ShapeKind::BlockArc,
+        ] {
+            let spec = adjust_spec(kind);
+            let mut cases: Vec<Vec<f32>> = vec![Vec::new(), spec.min.to_vec(), spec.max.to_vec()];
+            for i in 0..spec.count() {
+                let mut at_min = spec.defaults.to_vec();
+                at_min[i] = spec.min[i];
+                cases.push(at_min);
+                let mut at_max = spec.defaults.to_vec();
+                at_max[i] = spec.max[i];
+                cases.push(at_max);
+            }
+            for (w, h) in sizes {
+                for adj in &cases {
+                    let contours = shape_contours_adjusted(kind, w, h, adj);
+                    assert!(!contours.is_empty(), "{kind:?} {w}x{h} {adj:?}: empty");
+                    let total: f32 = contours.iter().map(|c| shapefix_f1_area(c)).sum();
+                    assert!(total > 0.0, "{kind:?} {w}x{h} {adj:?}: zero area");
+                    for contour in &contours {
+                        assert!(contour.len() >= 3, "{kind:?} {w}x{h} {adj:?}: tiny contour");
+                        assert!(
+                            !shapefix_f1_has_crossing(contour),
+                            "{kind:?} {w}x{h} {adj:?}: crossed"
+                        );
+                        for &(x, y) in contour {
+                            assert!(
+                                x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                                "{kind:?} {w}x{h} {adj:?}: outside ({x},{y})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_can_is_valid_at_both_extremes() {
+        let sizes: [(f32, f32); 6] = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        for (w, h) in sizes {
+            let d: f32 = w.min(h);
+            for adj in [
+                adjust_spec(ShapeKind::Can).min,
+                adjust_spec(ShapeKind::Can).max,
+                adjust_spec(ShapeKind::Can).defaults,
+            ] {
+                let contours = shape_contours_adjusted(ShapeKind::Can, w, h, adj);
+                assert_eq!(contours.len(), 2, "{w}x{h} {adj:?}");
+                for contour in &contours {
+                    assert!(
+                        !shapefix_f1_has_crossing(contour),
+                        "{w}x{h} {adj:?}: crossed"
+                    );
+                    for &(x, y) in contour {
+                        assert!(
+                            x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                            "{w}x{h}: outside ({x},{y})"
+                        );
+                    }
+                }
+                let lid_min_y = contours[0].iter().map(|p| p.1).fold(f32::MAX, f32::min);
+                let lid_max_y = contours[0].iter().map(|p| p.1).fold(f32::MIN, f32::max);
+                let lid_h = lid_max_y - lid_min_y;
+                if adj == adjust_spec(ShapeKind::Can).max {
+                    assert!(lid_h <= h * 0.61, "{w}x{h}: lid too tall {lid_h}");
+                }
+                if adj == adjust_spec(ShapeKind::Can).min {
+                    assert!(lid_h >= d * 0.05, "{w}x{h}: lid vanished {lid_h}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_bevel_miters_meet_at_the_corners() {
+        for (w, h) in [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (1000.0, 40.0),
+        ] {
+            for adj in [
+                adjust_spec(ShapeKind::Bevel).defaults,
+                adjust_spec(ShapeKind::Bevel).min,
+                adjust_spec(ShapeKind::Bevel).max,
+            ] {
+                let contours = shape_contours_adjusted(ShapeKind::Bevel, w, h, adj);
+                assert!(!contours.is_empty(), "{w}x{h} {adj:?}");
+                for contour in &contours {
+                    assert!(shapefix_f1_area(contour) > 0.0, "{w}x{h} {adj:?}");
+                    assert!(
+                        !shapefix_f1_has_crossing(contour),
+                        "{w}x{h} {adj:?}: crossed"
+                    );
+                }
+                for (i, a) in contours.iter().enumerate() {
+                    for b in contours.iter().skip(i + 1) {
+                        assert!(
+                            a.iter().all(|p| !b.contains(p)),
+                            "{w}x{h} {adj:?}: two bands share a point"
+                        );
+                    }
+                }
+                let near_corner = |corner: Pt| {
+                    contours.iter().flatten().any(|p| {
+                        (p.0 - corner.0).powi(2) + (p.1 - corner.1).powi(2)
+                            <= (w.min(h) * 0.03).powi(2)
+                    })
+                };
+                assert!(
+                    near_corner((0.0, 0.0))
+                        && near_corner((w, 0.0))
+                        && near_corner((w, h))
+                        && near_corner((0.0, h)),
+                    "{w}x{h} {adj:?}: a band stops short of a frame corner"
+                );
+                let centre = &contours[0];
+                let cw = centre.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                    - centre.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+                let ch = centre.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                    - centre.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+                assert!(cw > 0.0 && ch > 0.0, "{w}x{h} {adj:?}: centre collapsed");
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f1_pie_text_rect_sits_in_the_default_wedge() {
+        for (w, h) in [(200.0, 160.0), (100.0, 100.0)] {
+            let contours = shape_contours(ShapeKind::Pie, w, h);
+            let (tx, ty, tw, th) = shape_text_rect(ShapeKind::Pie, w, h, &[]);
+            let centre = (tx + tw * 0.5, ty + th * 0.5);
+            assert!(
+                shapefix_f1_inside(&contours, centre),
+                "{w}x{h}: text centre outside pie"
+            );
+            for corner in [
+                (tx + 2.0, ty + 2.0),
+                (tx + tw - 2.0, ty + 2.0),
+                (tx + tw - 2.0, ty + th - 2.0),
+                (tx + 2.0, ty + th - 2.0),
+            ] {
+                assert!(
+                    shapefix_f1_inside(&contours, corner),
+                    "{w}x{h}: text corner {corner:?} outside pie"
+                );
+            }
+        }
     }
 }
