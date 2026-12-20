@@ -1617,6 +1617,7 @@ dependencies = [
  "log",
  "serde_json",
  "sha2",
+ "skrifa",
  "subsetter",
  "thiserror 2.0.21",
  "zip",
@@ -1976,6 +1977,8 @@ source = "git+https://github.com/storytold/craft-libs?rev=a83c3b4e3487186b359dec
 dependencies = [
  "icu_segmenter",
  "serde",
+ "unicode-bidi",
+ "unicode-bidi-mirroring",
  "unicode-linebreak",
  "unicode-segmentation",
 ]
@@ -6578,6 +6581,12 @@ name = "unicode-bidi"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
+
+[[package]]
+name = "unicode-bidi-mirroring"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5dfa6e8c60bb66d49db113e0125ee8711b7647b5579dc7f5f19c42357ed039fe"
 
 [[package]]
 name = "unicode-general-category"
