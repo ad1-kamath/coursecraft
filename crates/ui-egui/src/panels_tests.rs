@@ -89,18 +89,12 @@ fn group_of(h: &TestHarness, panel: Panel) -> Vec<Panel> {
 }
 
 #[test]
-fn every_panel_has_a_family_and_settings_panels_have_sections() {
+fn every_panel_has_a_family_and_tools_panels_have_sections() {
     for panel in Panel::ALL {
         let sections = panels::sections(panel);
         match panels::family(panel) {
-            Family::Settings | Family::Tools => {
-                // Transition's only section moved into Properties › Animations and
-                // Accessibility's into Object and Slide; the retired panels go in step 10.
-                assert!(
-                    !sections.is_empty()
-                        || matches!(panel, Panel::Transition | Panel::Accessibility),
-                    "{panel:?} has sections"
-                );
+            Family::Tools => {
+                assert!(!sections.is_empty(), "{panel:?} has sections");
                 for section in sections {
                     assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
                 }
@@ -188,8 +182,8 @@ fn a_layout_saved_before_a_panel_existed_loads_unchanged() {
         "kept the user's layout"
     );
     assert!(
-        !loaded.layout.contains(&Panel::Text),
-        "settings panels open on demand"
+        !loaded.layout.contains(&Panel::GridGuides),
+        "tools panels open on demand"
     );
 }
 
@@ -197,12 +191,14 @@ fn a_layout_saved_before_a_panel_existed_loads_unchanged() {
 fn a_layout_naming_a_panel_this_build_does_not_know_still_loads() {
     let mut h = harness(true);
     dock::set_open(&mut h.editor, Panel::Slides, false);
-    panels::open_at(&mut h.editor, Panel::Text, None);
+    panels::open_at(&mut h.editor, Panel::GridGuides, None);
     let shown = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
-    panels::close(&mut h.editor, Panel::Text);
+    panels::close(&mut h.editor, Panel::GridGuides);
     let hidden = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
     for saved in [shown, hidden] {
-        let text = saved.to_string().replace("\"text\"", "\"future_panel\"");
+        let text = saved
+            .to_string()
+            .replace("\"grid_guides\"", "\"future_panel\"");
         let value: serde_json::Value = serde_json::from_str(&text).expect("still JSON");
         let loaded = dock::load_workspace(Some(&value));
         assert_eq!(loaded.validate(), Ok(()));

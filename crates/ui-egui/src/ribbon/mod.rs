@@ -3390,7 +3390,7 @@ fn menu(
 }
 
 /// More panels ▾: every panel under its family heading, a check mark on the open ones.
-/// Docked panels need Docked Panels; settings panels float when docking is off.
+/// Docked panels need Docked Panels; Tools panels float when docking is off.
 fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
     let docked = editor.ui.dock.enabled;
     for family in crate::panels::Family::ALL {

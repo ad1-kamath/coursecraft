@@ -279,7 +279,7 @@ fn design_fonts_main_button_opens_the_theme_fonts_window_directly() {
     );
 }
 
-/// A harness with the inspector column `column` points wide and Shape Style opened.
+/// A harness with the Properties column `column` points wide, open at Object › Style.
 fn narrow_inspector(column: f32) -> TestHarness {
     use craft_ui::docking::Node;
     use craft_ui::layout::SplitSize;
@@ -292,7 +292,11 @@ fn narrow_inspector(column: f32) -> TestHarness {
         *size = SplitSize::FixedSecond(column);
     }
     h.editor.ui.dock.workspace = craft_ui::docking::Workspace::new(layout);
-    crate::panels::open_at(&mut h.editor, crate::dock::Panel::ShapeStyle, None);
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectStyle),
+    );
     h.idle_frame();
     h.idle_frame();
     h
@@ -317,7 +321,7 @@ fn properties_tab_names_are_never_cut_to_three_letters() {
         for clipped in h.frame_shapes(Vec::new()) {
             elided_texts(&clipped.shape, &mut cut);
         }
-        cut.retain(|t| ["Format", "Animate", "Slide", "Course"].contains(&t.as_str()));
+        cut.retain(|t| ["Object", "Animations", "Slide", "Course"].contains(&t.as_str()));
         assert!(cut.is_empty(), "column {column}: tab names cut: {cut:?}");
     }
 }
@@ -425,8 +429,10 @@ fn scale_base_is_kept_only_while_the_size_is_the_one_it_was_taken_for() {
     );
 }
 
+// Covers the frame-change path; `reselecting_an_object_scaled_in_the_panel_reads_one_hundred_percent`
+// guards the reset on reselection.
 #[test]
-fn reselecting_an_object_resized_elsewhere_reads_one_hundred_percent() {
+fn reselecting_an_object_after_a_frame_change_elsewhere_reads_one_hundred_percent() {
     let mut h = TestHarness::new_with_size(course(), (1600.0, 900.0));
     h.editor.ui.dock.enabled = true;
     h.inspectors_take_the_right_column();

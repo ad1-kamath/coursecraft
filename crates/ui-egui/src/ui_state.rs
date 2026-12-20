@@ -958,7 +958,7 @@ pub struct UiState {
     pub ribbon: ribbon::RibbonState,
     /// The panels in a docking workspace (M37), when enabled.
     pub dock: dock::DockState,
-    /// The settings panels: the section a launcher asked for, the panel the
+    /// The Properties and Tools panels: the section a launcher asked for, the panel the
     /// work in hand needs, the floating ones when docking is off.
     pub panels: panels::PanelsState,
     /// Rulers, grid and user guides (editor only).

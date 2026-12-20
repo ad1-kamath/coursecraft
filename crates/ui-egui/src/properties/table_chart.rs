@@ -25,7 +25,7 @@ pub(super) struct TableMore<'a> {
 }
 
 /// The Properties › Object › Table section's rows. Common: rows, columns and the
-/// selected cell. More…: Style, Layout and Borders (what the Table settings panel held).
+/// selected cell. More…: Style, Layout and Borders.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn show_table_controls(
     ui: &mut Ui,
@@ -219,8 +219,7 @@ fn show_table_more(
     });
 }
 
-/// Shared Rows and Columns insert/delete controls for the Format inspector and
-/// the Table settings panel.
+/// Rows and Columns insert/delete controls of Properties › Object › Table.
 pub(crate) fn show_table_rows_columns_controls(
     ui: &mut Ui,
     slide_id: &str,
@@ -371,8 +370,7 @@ pub(crate) fn show_table_rows_columns_controls(
     });
 }
 
-/// Shared Outer and Inner table border controls for the Format inspector and
-/// the Table settings panel.
+/// Outer and Inner table border controls of Properties › Object › Table.
 pub(crate) fn show_table_outer_inner_borders(
     ui: &mut Ui,
     props: &mut PropertiesState,
@@ -552,7 +550,7 @@ pub(crate) fn show_table_outer_inner_borders(
     }
 }
 
-/// Sentence-case border presets shown in the Table settings panel.
+/// Sentence-case border presets shown in Properties › Object › Table.
 const PANEL_BORDER_PRESETS: [(&str, &str); 9] = [
     ("All borders", "all"),
     ("Outside", "outside"),

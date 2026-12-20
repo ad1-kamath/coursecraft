@@ -454,7 +454,7 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     h.idle_frame();
 
     let collapse_right =
-        widget_center(&h, "Collapse Inspector panel").expect("Collapse Inspector panel button");
+        widget_center(&h, "Collapse Properties panel").expect("Collapse Properties panel button");
     let reqs = h.click_at_requests(collapse_right);
     let mut all_reqs = reqs;
     all_reqs.extend(h.idle_frame());
@@ -567,8 +567,8 @@ fn m90_t6_collapse_and_expand_panels_fixed_mode() {
     h.click_at(collapse_left);
     h.idle_frame();
 
-    let collapse_right = widget_center(&h, "Collapse Inspector panel")
-        .expect("Collapse Inspector panel in fixed mode");
+    let collapse_right = widget_center(&h, "Collapse Properties panel")
+        .expect("Collapse Properties panel in fixed mode");
     h.click_at(collapse_right);
     h.idle_frame();
 

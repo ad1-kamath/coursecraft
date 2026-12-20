@@ -30,9 +30,15 @@ impl Editor {
 }
 
 /// Whether the Course tab is on screen (its Theme rows may ask to reset the theme).
+/// With docking off, the fixed Properties panel is hidden while the right edge is
+/// collapsed to its rail.
 pub(crate) fn course_tab_shown(editor: &Editor) -> bool {
-    editor.ui.properties_tab == PropertiesTab::Course
-        && (!editor.ui.dock.enabled || editor.ui.dock.rect(Panel::Properties).is_some())
+    let properties_shown = if editor.ui.dock.enabled {
+        editor.ui.dock.rect(Panel::Properties).is_some()
+    } else {
+        !editor.ui.dock.collapsed.right
+    };
+    editor.ui.properties_tab == PropertiesTab::Course && properties_shown
 }
 
 pub(super) fn show_course_tab(

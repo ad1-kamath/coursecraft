@@ -1,11 +1,12 @@
-//! Settings panels: what a ribbon group's ↘ launcher opens (`docs/ui/panels.md`).
+//! What a ribbon group's ↘ launcher opens (`docs/ui/panels.md`).
 //!
-//! Every dock panel belongs to a [`Family`]. The settings panels hold every
-//! setting of one category, in [`Section`]s; a launcher opens its panel at one
-//! section. A settings panel also opens by itself when the author starts work
-//! that needs it (editing text opens Properties › Object › Text), so the controls are there without a
-//! click. With docking off, a launcher opens a settings panel as a floating
-//! window; the work in hand does not, since it would cover the canvas.
+//! Every dock panel belongs to a [`Family`]. The Properties panel holds every
+//! setting of the selection, in [`Section`]s of its four tabs; a launcher opens
+//! it at one section. It also opens by itself when the author starts work that
+//! needs it (editing text opens Properties › Object › Text), so the controls are
+//! there without a click. The Tools panels (Grid and Guides, AI) have sections
+//! too. With docking off, a launcher opens a Tools panel as a floating window;
+//! the work in hand does not, since it would cover the canvas.
 
 use crate::Editor;
 use crate::dock::Panel;
@@ -22,23 +23,16 @@ pub enum Family {
     Inspectors,
     /// Panels for working aids: Grid and Guides, AI.
     Tools,
-    /// Every setting of one category, opened by a ↘ launcher.
-    Settings,
 }
 
 impl Family {
-    pub const ALL: [Family; 4] = [
-        Family::Workspace,
-        Family::Inspectors,
-        Family::Tools,
-        Family::Settings,
-    ];
+    pub const ALL: [Family; 3] = [Family::Workspace, Family::Inspectors, Family::Tools];
 
     /// Whether a panel of this family opens as a floating window when docking
-    /// is off, and joins an open inspector's group when docked.
+    /// is off, and joins the Properties panel's group when docked.
     #[must_use]
     pub fn floats_undocked(self) -> bool {
-        matches!(self, Family::Tools | Family::Settings)
+        matches!(self, Family::Tools)
     }
 
     /// English heading, looked up through `tl!` when drawn.
@@ -48,47 +42,27 @@ impl Family {
             Family::Workspace => "Workspace",
             Family::Inspectors => "Properties",
             Family::Tools => "Tools",
-            Family::Settings => "Settings",
         }
     }
 }
 
-/// A part of a panel a launcher can open it at: a section of a settings panel
-/// or of a Properties tab.
+/// A part of a panel a launcher can open it at: a section of a Properties tab
+/// or of a Tools panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    Font,
-    Paragraph,
-    TextBox,
     Grid,
     Guides,
     Rulers,
-    Size,
-    Rotate,
-    Position,
-    Fill,
-    Outline,
-    Animations,
     Transition,
-    MediaPicture,
-    MediaVideo,
-    MediaAudio,
-    TableStyle,
-    TableLayout,
-    TableBorders,
     AiChat,
     SlideBackground,
-    SlideOptions,
     SlidePlayer,
-    ThemeColors,
-    ThemeFonts,
     CourseGeneral,
-    CoursePlayer,
     CourseLabels,
     CourseQuiz,
     // The Properties panel's sections (`docs/ui/panels.md`). Transition,
     // SlideBackground, SlidePlayer, CourseGeneral, CourseLabels and CourseQuiz
-    // above are also Properties sections once their category moves there.
+    // above are Properties sections too.
     ObjectStyle,
     ObjectText,
     ObjectSize,
@@ -123,33 +97,14 @@ impl Section {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Section::Font => "Font",
-            Section::Paragraph => "Paragraph",
-            Section::TextBox => "Text Box",
             Section::Grid => "Grid",
             Section::Guides => "Guides",
             Section::Rulers => "Rulers",
-            Section::Size => "Size",
-            Section::Rotate => "Rotate",
-            Section::Position => "Position",
-            Section::Fill => "Fill",
-            Section::Outline => "Outline",
-            Section::Animations => "Animations",
             Section::Transition => "Transition",
-            Section::MediaPicture => "Picture",
-            Section::MediaVideo => "Video",
-            Section::MediaAudio => "Audio",
-            Section::TableStyle => "Style",
-            Section::TableLayout => "Layout",
-            Section::TableBorders => "Borders",
             Section::AiChat => "AI Chat",
             Section::SlideBackground => "Background",
-            Section::SlideOptions => "Slide options",
             Section::SlidePlayer => "Player overrides",
-            Section::ThemeColors => "Colours",
-            Section::ThemeFonts => "Fonts",
             Section::CourseGeneral => "General",
-            Section::CoursePlayer => "Player",
             Section::CourseLabels => "Text labels",
             Section::CourseQuiz => "Quiz & tracking",
             Section::ObjectStyle => "Style",
@@ -186,33 +141,14 @@ impl Section {
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
-            Section::Font => "font",
-            Section::Paragraph => "paragraph",
-            Section::TextBox => "text_box",
             Section::Grid => "grid",
             Section::Guides => "guides",
             Section::Rulers => "rulers",
-            Section::Size => "size",
-            Section::Rotate => "rotate",
-            Section::Position => "position",
-            Section::Fill => "fill",
-            Section::Outline => "outline",
-            Section::Animations => "animations",
             Section::Transition => "transition",
-            Section::MediaPicture => "media_picture",
-            Section::MediaVideo => "media_video",
-            Section::MediaAudio => "media_audio",
-            Section::TableStyle => "table_style",
-            Section::TableLayout => "table_layout",
-            Section::TableBorders => "table_borders",
             Section::AiChat => "ai_chat",
             Section::SlideBackground => "slide_background",
-            Section::SlideOptions => "slide_options",
             Section::SlidePlayer => "slide_player",
-            Section::ThemeColors => "theme_colors",
-            Section::ThemeFonts => "theme_fonts",
             Section::CourseGeneral => "course_general",
-            Section::CoursePlayer => "course_player",
             Section::CourseLabels => "course_labels",
             Section::CourseQuiz => "course_quiz",
             Section::ObjectStyle => "object_style",
@@ -246,7 +182,7 @@ impl Section {
     }
 
     /// The Properties tab the section is drawn in; `None` for the sections of
-    /// settings and Tools panels.
+    /// Tools panels.
     #[must_use]
     pub fn tab(self) -> Option<PropertiesTab> {
         match self {
@@ -283,29 +219,7 @@ impl Section {
             | Section::CoursePlayerColours
             | Section::CourseLabels
             | Section::CourseQuiz => Some(PropertiesTab::Course),
-            Section::Font
-            | Section::Paragraph
-            | Section::TextBox
-            | Section::Grid
-            | Section::Guides
-            | Section::Rulers
-            | Section::Size
-            | Section::Rotate
-            | Section::Position
-            | Section::Fill
-            | Section::Outline
-            | Section::Animations
-            | Section::MediaPicture
-            | Section::MediaVideo
-            | Section::MediaAudio
-            | Section::TableStyle
-            | Section::TableLayout
-            | Section::TableBorders
-            | Section::AiChat
-            | Section::SlideOptions
-            | Section::ThemeColors
-            | Section::ThemeFonts
-            | Section::CoursePlayer => None,
+            Section::Grid | Section::Guides | Section::Rulers | Section::AiChat => None,
         }
     }
 
@@ -317,25 +231,17 @@ impl Section {
             Section::ObjectStyle => "Select an object to change its style",
             Section::ObjectText => "Select a text box, button or shape to change its text",
             Section::ObjectSize => "Select an object to change its size and position",
-            Section::ObjectPicture | Section::MediaPicture => {
-                "Select a picture to change its settings"
-            }
-            Section::ObjectVideo | Section::MediaVideo => "Select a video to change its settings",
-            Section::ObjectAudio | Section::MediaAudio => {
-                "Select an audio clip to change its settings"
-            }
-            Section::ObjectTable
-            | Section::TableStyle
-            | Section::TableLayout
-            | Section::TableBorders => "Select a table to change its settings",
+            Section::ObjectPicture => "Select a picture to change its settings",
+            Section::ObjectVideo => "Select a video to change its settings",
+            Section::ObjectAudio => "Select an audio clip to change its settings",
+            Section::ObjectTable => "Select a table to change its settings",
             Section::ObjectQuestion => "Select a question's object to change the question",
             Section::ObjectStates => "Select an object to change its states",
             Section::ObjectA11y => "Select an object to change its accessibility",
             Section::AnimEntrance
             | Section::AnimEmphasis
             | Section::AnimExit
-            | Section::AnimMotionPaths
-            | Section::Animations => "Select an object to animate it",
+            | Section::AnimMotionPaths => "Select an object to animate it",
             Section::SlideDraw => "Select a draw slide to change its bank and count",
             Section::SlideQuestion => "Select a question slide to change its question",
             Section::SlideNotes => "Open the slide's notes in the Notes panel",
@@ -343,26 +249,15 @@ impl Section {
             | Section::SlideGeneral
             | Section::SlideA11y
             | Section::SlideBackground
-            | Section::SlideOptions
             | Section::SlidePlayer => "Select a slide to change its settings",
-            Section::ObjectKind
-            | Section::ObjectAdvanced
-            | Section::Font
-            | Section::Paragraph
-            | Section::TextBox
-            | Section::Size
-            | Section::Rotate
-            | Section::Position
-            | Section::Fill
-            | Section::Outline => "Select an object to change its settings",
+            Section::ObjectKind | Section::ObjectAdvanced => {
+                "Select an object to change its settings"
+            }
             Section::Grid
             | Section::Guides
             | Section::Rulers
             | Section::AiChat
-            | Section::ThemeColors
-            | Section::ThemeFonts
             | Section::CourseGeneral
-            | Section::CoursePlayer
             | Section::CourseLabels
             | Section::CourseQuiz
             | Section::CourseTheme
@@ -415,17 +310,8 @@ impl Section {
     #[must_use]
     pub fn panel(self) -> Panel {
         match self {
-            Section::Font | Section::Paragraph | Section::TextBox => Panel::Text,
             Section::Grid | Section::Guides | Section::Rulers => Panel::GridGuides,
-            Section::Size | Section::Rotate | Section::Position => Panel::SizePosition,
-            Section::Fill | Section::Outline => Panel::ShapeStyle,
-            Section::Animations => Panel::Animation,
-            Section::MediaPicture | Section::MediaVideo | Section::MediaAudio => Panel::Media,
-            Section::TableStyle | Section::TableLayout | Section::TableBorders => Panel::Table,
             Section::AiChat => Panel::Ai,
-            Section::SlideOptions => Panel::SlideProperties,
-            Section::ThemeColors | Section::ThemeFonts => Panel::Theme,
-            Section::CoursePlayer => Panel::CoursePlayer,
             Section::ObjectStyle
             | Section::ObjectText
             | Section::ObjectSize
@@ -478,46 +364,16 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Notes => Family::Workspace,
         Panel::Properties => Family::Inspectors,
         Panel::GridGuides | Panel::Ai => Family::Tools,
-        Panel::Text
-        | Panel::SizePosition
-        | Panel::ShapeStyle
-        | Panel::Animation
-        | Panel::Transition
-        | Panel::Media
-        | Panel::Table
-        | Panel::Accessibility
-        | Panel::SlideProperties
-        | Panel::Theme
-        | Panel::CoursePlayer => Family::Settings,
     }
 }
 
-/// The sections of a settings panel or of the Properties panel, top to bottom;
+/// The sections of a Tools panel or of the Properties panel, top to bottom;
 /// empty for other panels.
 #[must_use]
 pub fn sections(panel: Panel) -> &'static [Section] {
     match panel {
-        Panel::Text => &[Section::Font, Section::Paragraph, Section::TextBox],
         Panel::GridGuides => &[Section::Grid, Section::Guides, Section::Rulers],
-        Panel::SizePosition => &[Section::Size, Section::Rotate, Section::Position],
-        Panel::ShapeStyle => &[Section::Fill, Section::Outline],
-        Panel::Animation => &[Section::Animations],
-        Panel::Transition => &[],
-        Panel::Media => &[
-            Section::MediaPicture,
-            Section::MediaVideo,
-            Section::MediaAudio,
-        ],
-        Panel::Table => &[
-            Section::TableStyle,
-            Section::TableLayout,
-            Section::TableBorders,
-        ],
         Panel::Ai => &[Section::AiChat],
-        Panel::Accessibility => &[],
-        Panel::SlideProperties => &[Section::SlideOptions],
-        Panel::Theme => &[Section::ThemeColors, Section::ThemeFonts],
-        Panel::CoursePlayer => &[Section::CoursePlayer],
         Panel::Properties => &Section::PROPERTIES,
         Panel::Slides
         | Panel::Canvas
@@ -531,7 +387,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
     }
 }
 
-/// What the settings panels remember between frames.
+/// What the Properties and Tools panels remember between frames.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PanelsState {
     /// The section a launcher asked for; the panel scrolls to it once.
@@ -540,7 +396,7 @@ pub struct PanelsState {
     pub focus_tries: u8,
     /// The panel the work in hand needed last frame (see [`wanted`]).
     pub wanted: Option<Panel>,
-    /// With docking off, the settings panels shown as floating windows.
+    /// With docking off, the Tools panels shown as floating windows.
     pub floating: Vec<Panel>,
     /// Which Properties sections are collapsed and which have More… open, saved
     /// in the preferences.
@@ -596,7 +452,8 @@ fn has_floating_body(panel: Panel) -> bool {
 
 /// Close `panel` (View › Panels, a floating window's ×).
 pub fn close(editor: &mut Editor, panel: Panel) {
-    if panel == Panel::Theme {
+    if panel == Panel::Properties {
+        // A theme Reset asked from Properties › Course does not outlive the panel.
         editor.ui.theme_dialog.confirm_reset = false;
     }
     if editor.ui.dock.enabled {
@@ -648,7 +505,7 @@ pub fn follow_work(editor: &mut Editor) {
     }
 }
 
-/// Draw a settings panel's body.
+/// Draw a Tools panel's body.
 pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
     match panel {
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
@@ -662,26 +519,11 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
-        | Panel::SizePosition
-        | Panel::Media
-        | Panel::Table
-        | Panel::Properties
-        // Retired: their rows are sections of Properties › Object (removed in step 10).
-        | Panel::Text
-        | Panel::ShapeStyle
-        // Retired: their rows are sections of Properties › Course (removed in step 10).
-        | Panel::Theme
-        | Panel::CoursePlayer
-        // Retired: their rows are sections of Properties › Animations and Slide (step 10).
-        | Panel::Animation
-        | Panel::Transition
-        | Panel::SlideProperties
-        // Retired: its rows are sections of Properties › Object and Slide (step 10).
-        | Panel::Accessibility => {}
+        | Panel::Properties => {}
     }
 }
 
-/// With docking off, the settings panels as floating windows with a ×.
+/// With docking off, the Tools panels as floating windows with a ×.
 pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
     let shown = editor.ui.panels.floating.clone();
     let screen = ctx.content_rect();
@@ -709,7 +551,7 @@ pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
-/// A section heading in a settings panel; scrolls into view when a launcher
+/// A section heading in a Tools panel; scrolls into view when a launcher
 /// asked for it. A panel that just opened is still settling its size, so the
 /// scroll is asked again until the heading is on screen, for a few frames at most.
 pub fn section_header(state: &mut PanelsState, ui: &mut egui::Ui, section: Section) {

@@ -496,6 +496,43 @@ fn course_theme_reset_asks_first_and_leaving_the_tab_clears_it() {
 }
 
 #[test]
+fn closing_properties_clears_a_pending_theme_reset() {
+    let mut h = tall();
+    only_section(&mut h, Section::CourseTheme);
+    let rect = properties_rect(&h);
+    let reset = h
+        .find_text_in("Reset to defaults", rect)
+        .expect("Reset to defaults");
+    h.click_at(reset);
+    frames(&mut h, 2);
+    assert!(h.editor.ui.theme_dialog.confirm_reset);
+
+    crate::panels::close(&mut h.editor, Panel::Properties);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset, "cleared on close");
+    frames(&mut h, 2);
+    crate::panels::open_at(&mut h.editor, Panel::Properties, Some(Section::CourseTheme));
+    frames(&mut h, 3);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset);
+    assert!(h.find_text("Reset theme").is_none(), "no stale modal");
+}
+
+#[test]
+fn with_docking_off_a_collapsed_properties_clears_a_pending_theme_reset() {
+    let mut h = tall();
+    h.editor.ui.dock.enabled = false;
+    dock::request_properties_tab(&mut h.editor, PropertiesTab::Course);
+    frames(&mut h, 2);
+    h.editor.ui.theme_dialog.confirm_reset = true;
+    frames(&mut h, 1);
+    assert!(h.editor.ui.theme_dialog.confirm_reset, "kept while shown");
+    assert!(crate::properties::course_tab_shown(&h.editor));
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    assert!(!crate::properties::course_tab_shown(&h.editor));
+    frames(&mut h, 2);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset);
+}
+
+#[test]
 fn course_theme_fonts_button_opens_the_theme_fonts_window() {
     let mut h = tall();
     only_section(&mut h, Section::CourseTheme);

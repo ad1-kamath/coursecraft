@@ -392,3 +392,68 @@ fn docking_off_fixed_inspector_draws_properties() {
         assert!(h.find_text_in(name, right).is_some(), "{name} tab drawn");
     }
 }
+
+/// Add `extra` to the tab group holding `anchor` in a serialized layout.
+fn add_to_group(v: &mut serde_json::Value, anchor: &str, extra: &str) -> bool {
+    match v {
+        serde_json::Value::Object(map) => {
+            if let Some(serde_json::Value::Array(panels)) = map.get_mut("panels")
+                && panels.iter().any(|p| p == anchor)
+            {
+                panels.push(serde_json::Value::from(extra));
+                return true;
+            }
+            map.values_mut().any(|v| add_to_group(v, anchor, extra))
+        }
+        serde_json::Value::Array(items) => items.iter_mut().any(|v| add_to_group(v, anchor, extra)),
+        _ => false,
+    }
+}
+
+#[test]
+fn layout_naming_removed_settings_panels_loads() {
+    let mut h = harness(true);
+    dock::set_open(&mut h.editor, Panel::Slides, false);
+    let mut saved = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
+    // A generation-2 layout saved while Shape Style was docked beside Properties and
+    // Media floated on its own.
+    assert!(add_to_group(&mut saved, "properties", "shape_style"));
+    saved["layout"]["floating"] = serde_json::json!([
+        { "id": 7, "panels": ["media"], "active": 0, "rect": [200.0, 200.0, 300.0, 400.0] }
+    ]);
+    let prefs = dock::LayoutPrefs {
+        workspace: Some(saved),
+        layout_generation: 2,
+        ..dock::LayoutPrefs::default()
+    };
+    let mut other = harness(true);
+    other.editor.ui.status_message = None;
+    other.editor.set_layout_prefs(&prefs);
+    frames(&mut other, 2);
+    let layout = serde_json::to_string(&other.editor.ui.dock.workspace.layout).expect("json");
+    assert!(!layout.contains("shape_style"), "Shape Style dropped");
+    assert!(!layout.contains("\"media\""), "Media dropped");
+    assert!(other.editor.ui.dock.workspace.layout.floating.is_empty());
+    assert!(dock::is_open(&other.editor, Panel::Properties));
+    assert!(!dock::is_open(&other.editor, Panel::Slides), "custom kept");
+    assert!(other.editor.ui.status_message.is_none(), "no toast");
+}
+
+#[test]
+fn no_panel_title_uses_old_names() {
+    const OLD: [&str; 6] = [
+        "Format",
+        "Animate",
+        "Slide Properties",
+        "Course and Player",
+        "Shape Style",
+        "Animation",
+    ];
+    for panel in Panel::ALL {
+        assert!(
+            !OLD.contains(&panel.label()),
+            "{panel:?} is called {:?}",
+            panel.label()
+        );
+    }
+}

@@ -296,7 +296,7 @@ fn transition_launcher_in_master_view_says_masters_have_no_transition() {
 #[test]
 fn a_settings_section_never_leaves_a_properties_hint() {
     let mut h = harness();
-    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::Font));
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::Grid));
     assert_eq!(h.editor.ui.panels.hint, None);
     panels::open_at(&mut h.editor, Panel::Properties, Some(Section::Transition));
     assert_eq!(h.editor.ui.panels.hint, Some(Section::Transition));
@@ -325,20 +325,6 @@ fn more_only_rows_drawn_once() {
         frames(&mut h, 2);
         assert_eq!(count_in_properties(&mut h, label), 0, "{label:?} is More…");
     }
-}
-
-#[test]
-fn the_retired_panels_draw_nothing() {
-    let mut h = harness();
-    for panel in [Panel::Animation, Panel::Transition, Panel::SlideProperties] {
-        assert!(panels::sections(panel).iter().all(|s| s.panel() == panel));
-        panels::open_at(&mut h.editor, panel, None);
-        frames(&mut h, 2);
-    }
-    // Nothing panics, and the Properties sections are not drawn a second time.
-    dock::request_properties_tab(&mut h.editor, PropertiesTab::Animations);
-    frames(&mut h, 3);
-    assert!(count_in_properties(&mut h, "Transition") <= 1);
 }
 
 // --- More… rows dispatch their commands ----------------------------------------------

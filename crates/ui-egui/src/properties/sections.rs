@@ -103,15 +103,6 @@ const FLASH_SECS: f64 = 0.8;
 /// collapses or expands it. When a launcher asked for the section, the header
 /// scrolls into view and flashes.
 pub(crate) fn begin_section(state: &mut PanelsState, ui: &mut Ui, section: Section) -> bool {
-    section_header(state, ui, section, None).0
-}
-
-fn section_header(
-    state: &mut PanelsState,
-    ui: &mut Ui,
-    section: Section,
-    launcher_tip: Option<&str>,
-) -> (bool, bool) {
     if std::mem::take(&mut state.first_section) {
         ui.add_space(4.0);
     } else {
@@ -147,12 +138,11 @@ fn section_header(
         egui::FontId::new(12.0, egui::FontFamily::Name("phosphor".into())),
         p.text_secondary,
     );
-    let launcher_w = if launcher_tip.is_some() { 24.0 } else { 0.0 };
     let caption = coursecraft_render::caption(label);
     let galley = egui::WidgetText::from(caption).into_galley(
         ui,
         Some(egui::TextWrapMode::Truncate),
-        (rect.width() - 20.0 - launcher_w).max(10.0),
+        (rect.width() - 20.0).max(10.0),
         egui::TextStyle::Body,
     );
     let text_pos = egui::pos2(
@@ -167,19 +157,9 @@ fn section_header(
     };
     let response = response.on_hover_text(tip);
     // A disclosure, not a button: assistive tech reads it as a section that opens and
-    // closes, and it stays apart from the ↘ launcher that carries the same name.
+    // closes, and it stays apart from the ribbon's ↘ launcher that carries the same name.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label));
-    let mut launched = false;
-    if let Some(tip) = launcher_tip {
-        let launcher_rect = Rect::from_min_size(
-            egui::pos2(rect.max.x - 24.0, rect.center().y - 12.0),
-            vec2(24.0, 24.0),
-        );
-        launched = crate::ribbon::widgets::launcher(ui, launcher_rect, label, true)
-            .on_hover_text(crate::tl!(tip))
-            .clicked();
-    }
-    if response.clicked() && !launched {
+    if response.clicked() {
         state.sections.set_collapsed(section, !collapsed);
     }
     focus_on(state, ui, section, rect, now);
@@ -187,13 +167,13 @@ fn section_header(
     if expanded {
         ui.add_space(2.0);
     }
-    (expanded, launched)
+    expanded
 }
 
 /// Scroll a launcher's section header into view, retrying while a just-opened
 /// panel settles its size, then flash it.
 fn focus_on(state: &mut PanelsState, ui: &mut Ui, section: Section, rect: Rect, now: f64) {
-    // A section still owned by a settings panel scrolls there, not here.
+    // A section of another panel (Grid and Guides, AI) scrolls there, not here.
     if state.focus != Some(section)
         || section.panel() != crate::dock::Panel::Properties
         || ui.is_sizing_pass()

@@ -742,7 +742,7 @@ pub(super) fn show_text_more_rows(
     let mut no_font_requests = Vec::new();
 
     ui.add_space(4.0);
-    inspector_section_header(ui, "Font");
+    inspector_section_header(ui, "Character");
     if target.is_button && state_ctx.is_some() {
         let mut unused_preview = None;
         ui.add_enabled_ui(false, |ui| {
@@ -4726,20 +4726,13 @@ pub(super) fn show_effect_controls(
     base_shadow_some: bool,
     base_glow_some: bool,
     hidden_reason: EffectsHiddenReason,
-    // A separator above the Effects caption; else only the caption (inside the Properties
-    // panel's Style section, where the Style › More… rows draw it).
-    separator: bool,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     let mut shadow_changed = false;
     let mut glow_changed = false;
     let mut shadow_preview_id: Option<egui::Id> = None;
     let mut glow_preview_id: Option<egui::Id> = None;
-    if separator {
-        inspector_separator(ui);
-    } else {
-        ui.add_space(4.0);
-    }
+    ui.add_space(4.0);
     inspector_section_header(ui, "Effects");
 
     let shadow_overridden =
@@ -5235,7 +5228,6 @@ pub(super) fn show_style_more_rows(
         obj.shadow.is_some(),
         obj.glow.is_some(),
         effects_hidden_reason(obj, state_ctx_ref),
-        false,
         actions_to_run,
     );
     style_extra_effects(ui, &slide.id, obj, state_ctx_ref, actions_to_run);

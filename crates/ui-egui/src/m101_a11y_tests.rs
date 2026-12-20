@@ -195,11 +195,19 @@ fn context_menu_accessibility_opens_properties_at_object_a11y_with_more_open() {
     h.click_at(item);
     frames(&mut h, 4);
     assert!(dock::is_open(&h.editor, Panel::Properties));
-    assert!(!panels::is_shown(&h.editor, Panel::Accessibility));
     assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
-    let sections = &h.editor.ui.panels.sections;
+    let state = &h.editor.ui.panels;
+    let sections = &state.sections;
     assert!(!sections.is_collapsed(Section::ObjectA11y));
     assert!(sections.is_more_open(Section::ObjectA11y));
+    // Accessibility is the section brought into view: scrolled to, then flashed.
+    assert!(
+        state.flash.map(|(s, _)| s) == Some(Section::ObjectA11y)
+            || state.focus == Some(Section::ObjectA11y),
+        "revealed {:?} / {:?}",
+        state.flash,
+        state.focus
+    );
     assert!(h.scroll_right_panel_to("Focus order").is_some());
 }
 
@@ -372,15 +380,6 @@ fn slide_a11y_contrast_is_a_more_row_and_shows_pass_and_fail() {
     frames(&mut h, 3);
     assert!(h.scroll_right_panel_to("Check contrast").is_some());
     assert!(h.scroll_right_panel_to("Fail").is_some());
-}
-
-#[test]
-fn accessibility_panel_draws_nothing() {
-    let (mut h, _) = harness(vec![make_image("img1", "Alt", 40.0)], "img1");
-    panels::open_at(&mut h.editor, Panel::Accessibility, None);
-    frames(&mut h, 3);
-    assert!(h.find_text("Bulk alt text…").is_none());
-    assert!(h.find_text("Move Up").is_none());
 }
 
 #[test]

@@ -188,7 +188,7 @@ pub(super) fn show_image_properties(
         });
     })
     .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+    .on_disabled_hover_text(crate::tl!(crate::STATE_LOCK_TOOLTIP));
 
     if state_ctx.is_none() {
         crate::picture_style::adjust_rows(

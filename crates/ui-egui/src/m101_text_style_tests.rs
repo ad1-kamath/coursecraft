@@ -462,6 +462,12 @@ fn style_launcher_with_nothing_selected_shows_the_hint() {
 fn editing_text_opens_object_text() {
     let mut h = harness();
     dock::set_open(&mut h.editor, Panel::Properties, false);
+    // The harness opens More… for Text; close it so opening it again is seen.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(Section::ObjectText, false);
     frames(&mut h, 2);
     start_editing_text(&mut h);
     assert_eq!(

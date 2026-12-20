@@ -385,7 +385,7 @@ impl TestHarness {
         self.find_text_last(&text)
     }
 
-    /// Close Triggers so the inspectors and the settings panels beside them take
+    /// Close Triggers so the Properties panel and the panels beside it take
     /// the whole right column. Only for tests of editing behaviour that do not depend
     /// on how much of a panel is in view; layout and reachability tests use the
     /// default layout.

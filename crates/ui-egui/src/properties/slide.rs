@@ -254,7 +254,7 @@ pub(super) fn show_animate_tab(
     let p = coursecraft_render::palette(ui.ctx());
     let state_edit_locked = editor.is_editing_custom_state();
     if state_edit_locked {
-        ui.label(RichText::new(crate::STATE_LOCK_TOOLTIP).color(p.text_secondary));
+        ui.label(RichText::new(crate::tl!(crate::STATE_LOCK_TOOLTIP)).color(p.text_secondary));
         ui.add_space(6.0);
     }
 
@@ -283,7 +283,7 @@ pub(super) fn show_animate_tab(
         }
     })
     .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+    .on_disabled_hover_text(crate::tl!(crate::STATE_LOCK_TOOLTIP));
 }
 
 /// Entrance and Exit for several selected objects: one change applies to each of them.

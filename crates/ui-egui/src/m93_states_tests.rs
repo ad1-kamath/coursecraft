@@ -466,15 +466,16 @@ fn m93_t1_toolbar_italic_underline_and_text_panel_routing() {
         ObjectKind::Text { runs, .. } if runs[0].italic != Some(true) && runs[0].underline != Some(true)
     ));
 
-    // Text panel renders the custom state and routes text-only `text.set` keeping runs.
+    // Properties › Object › Text renders the custom state and routes text-only
+    // `text.set` keeping runs.
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Font),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text("Font").is_some(), "Text panel opened");
+    assert!(h.find_text("Font").is_some(), "Object › Text shown");
 
     let hover_state = state_of(&h, "txt-diff-rev", "hover").clone();
     let base_style = coursecraft_course::TextStyle::default();

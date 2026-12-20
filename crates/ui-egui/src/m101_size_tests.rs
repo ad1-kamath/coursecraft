@@ -497,18 +497,6 @@ fn edit_state_mode_draws_the_section_for_the_edited_state() {
     assert!(h.scroll_right_panel_to("Lock aspect ratio").is_some());
 }
 
-#[test]
-fn old_size_and_position_panel_draws_nothing() {
-    let mut h = harness();
-    select(&mut h, "sh1");
-    panels::open_at(&mut h.editor, Panel::SizePosition, None);
-    frames(&mut h, 3);
-    if let Some(rect) = h.editor.ui.dock.rect(Panel::SizePosition) {
-        assert!(h.find_text_in("Width", rect).is_none());
-        assert!(h.find_text_in("Lock aspect ratio", rect).is_none());
-    }
-}
-
 /// Types `percent` into the Scale width field of the open Size and Position › More….
 fn set_scale_width(h: &mut TestHarness, percent: &str) {
     let rect = properties_rect(h);
@@ -588,4 +576,33 @@ fn scale_rows_are_disabled_for_a_locked_object() {
     h.set_field(pos, "200");
     frames(&mut h, 2);
     assert!((object(&h, "locked").frame.w - 150.0).abs() < 0.01);
+}
+
+#[test]
+fn scale_width_in_edit_state_mode_sets_the_state_frame_only() {
+    let json = serde_json::json!({
+        "schema_version": 1, "id": "st", "title": "St",
+        "slide_size": { "w": 1000, "h": 600 },
+        "scenes": [{ "id": "sc1", "title": "S", "slides": [{
+            "id": "sl1", "title": "One",
+            "objects": [{ "id": "a",
+                "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 },
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+                "states": [{ "name": "hover" }] }]
+        }] }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("course");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.object = Some("a".into());
+    h.editor.enter_edit_state("sl1", "a", "hover");
+    h.inspectors_take_the_right_column();
+    frames(&mut h, 3);
+    open_more(&mut h);
+    set_scale_width(&mut h, "200");
+    let obj = object(&h, "a");
+    assert!((obj.frame.w - 100.0).abs() < 0.01, "base frame kept");
+    let state_w = obj.resolved_frame("hover").w;
+    assert!((state_w - 200.0).abs() < 0.5, "state frame w = {state_w}");
 }

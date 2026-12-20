@@ -342,7 +342,7 @@ pub enum UiAction {
     ShowOffSlideObjects,
     /// Show or hide a dock panel.
     Panel(crate::dock::Panel),
-    /// A ↘ launcher: open a panel (a settings panel at one of its sections)
+    /// A ↘ launcher: open a panel (Properties or a Tools panel at one of its sections)
     /// and bring it forward. Never closes it.
     PanelAt(crate::dock::Panel, Option<crate::panels::Section>),
     /// Shape Effect and Button Effects: open Properties › Object › Style with More…

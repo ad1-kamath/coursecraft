@@ -1,7 +1,7 @@
 //! The editor's panels in a `craft_ui::docking` workspace (M37 step 1).
 //!
 //! On by default (Preferences › Interface › Docked panels): the slides panel, the
-//! canvas, the timeline and the Inspector are dock panels the user can move, stack,
+//! canvas, the timeline and the Properties panel are dock panels the user can move, stack,
 //! tab, float, close and reopen (View › Panels). The canvas is protected: it stays
 //! docked and open. The arrangement is saved in the app's preferences through
 //! [`crate::EditorRequest::SaveLayout`]; the fixed egui panels remain when docking
@@ -30,9 +30,6 @@ pub enum Panel {
     /// The Properties panel: the selection's settings in four tabs (Object,
     /// Animations, Slide, Course), at the top of the right column.
     Properties,
-    /// Settings panels (`crate::panels`): opened by a ↘ launcher or by the
-    /// work that needs them, not part of the default layout.
-    Text,
     /// The bottom tabs, each a panel of its own (they start as tabs of the
     /// Timeline's group, where the fixed bottom panel's tab strip used to be).
     States,
@@ -44,39 +41,15 @@ pub enum Panel {
     Layers,
     /// The slide's notes, a tab of the Timeline's group.
     Notes,
-    /// The Grid and Guides settings panel (View › Show ↘).
+    /// The Grid and Guides panel (View › Show ↘).
     #[serde(rename = "grid_guides")]
     GridGuides,
-    /// The Size and Position settings panel (Animations › Size and Position).
-    #[serde(rename = "size_position")]
-    SizePosition,
-    /// The Shape Style settings panel (Home › Drawing ↘).
-    #[serde(rename = "shape_style")]
-    ShapeStyle,
-    /// The Animation settings panel (Animations ↘ launchers).
-    Animation,
-    /// The Transition settings panel (Transitions › Timing ↘).
-    Transition,
-    /// The Media settings panel (Picture / Video / Audio Options ↘).
-    Media,
-    /// The Table settings panel (Table Tools ↘).
-    Table,
     /// The dockable AI chat panel (AI › Agents › AI Panel).
     Ai,
-    /// The Accessibility settings panel (context menu Accessibility…, Properties › Object › Accessibility ↘).
-    Accessibility,
-    /// The Slide Properties settings panel (Design › Background ↘, Slides › Slide ↘).
-    #[serde(rename = "slide_properties")]
-    SlideProperties,
-    /// The Theme settings panel (Design › Themes ↘, Design › Theme Options ↘).
-    Theme,
-    /// The Course and Player settings panel (Design › Setup ↘, Course › Course settings…).
-    #[serde(rename = "course_player")]
-    CoursePlayer,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 23] = [
+    pub const ALL: [Panel; 12] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -87,19 +60,8 @@ impl Panel {
         Panel::Notes,
         Panel::Layers,
         Panel::Properties,
-        Panel::Text,
-        Panel::SizePosition,
-        Panel::ShapeStyle,
         Panel::GridGuides,
-        Panel::Animation,
-        Panel::Transition,
-        Panel::Media,
-        Panel::Table,
         Panel::Ai,
-        Panel::Accessibility,
-        Panel::SlideProperties,
-        Panel::Theme,
-        Panel::CoursePlayer,
     ];
 
     /// The panels that open in the bottom group, in their tab order (Notes
@@ -130,21 +92,10 @@ impl Panel {
             Panel::Slides
             | Panel::Canvas
             | Panel::Properties
-            | Panel::Text
             | Panel::Layers
             | Panel::Notes
             | Panel::GridGuides
-            | Panel::SizePosition
-            | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
-            | Panel::Media
-            | Panel::Table
-            | Panel::Ai
-            | Panel::Accessibility
-            | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer => None,
+            | Panel::Ai => None,
         }
     }
 
@@ -168,7 +119,6 @@ impl Panel {
             Panel::Canvas => "Canvas",
             Panel::Timeline => "Timeline",
             Panel::Properties => "Properties",
-            Panel::Text => "Text",
             Panel::States => "States",
             Panel::Triggers => "Triggers",
             Panel::Variables => "Variables",
@@ -176,17 +126,7 @@ impl Panel {
             Panel::Layers => "Slide Layers",
             Panel::Notes => "Notes",
             Panel::GridGuides => "Grid and Guides",
-            Panel::SizePosition => "Size and Position",
-            Panel::ShapeStyle => "Shape Style",
-            Panel::Animation => "Animation",
-            Panel::Transition => "Transition",
-            Panel::Media => "Media",
-            Panel::Table => "Table",
             Panel::Ai => "AI",
-            Panel::Accessibility => "Accessibility",
-            Panel::SlideProperties => "Slide Properties",
-            Panel::Theme => "Theme",
-            Panel::CoursePlayer => "Course and Player",
         }
     }
 
@@ -202,7 +142,6 @@ impl Panel {
             Panel::Slides
             | Panel::Timeline
             | Panel::Properties
-            | Panel::Text
             | Panel::States
             | Panel::Triggers
             | Panel::Variables
@@ -210,17 +149,7 @@ impl Panel {
             | Panel::Layers
             | Panel::Notes
             | Panel::GridGuides
-            | Panel::SizePosition
-            | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
-            | Panel::Media
-            | Panel::Table
-            | Panel::Ai
-            | Panel::Accessibility
-            | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer => Permissions::default(),
+            | Panel::Ai => Permissions::default(),
         }
     }
 
@@ -235,20 +164,7 @@ impl Panel {
             | Panel::Question
             | Panel::Notes => vec2(320.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
             Panel::Layers => vec2(160.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
-            Panel::Properties
-            | Panel::Text
-            | Panel::GridGuides
-            | Panel::SizePosition
-            | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
-            | Panel::Media
-            | Panel::Table
-            | Panel::Ai
-            | Panel::Accessibility
-            | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer => vec2(260.0, 200.0),
+            Panel::Properties | Panel::GridGuides | Panel::Ai => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -569,9 +485,11 @@ fn known_ids() -> Vec<serde_json::Value> {
 }
 
 /// Drop the panels this build does not know (a layout saved by a newer
-/// version) so the rest of the layout still loads: they leave their tab
-/// groups, a closed one is forgotten, and a place recorded against one is
-/// dropped. A group left empty fails validation and the default is used.
+/// version, or naming a panel this build removed) so the rest of the layout
+/// still loads: they leave their tab groups and stacks, a closed one is
+/// forgotten, and a place recorded against one is dropped. A group left empty
+/// goes too: its split gives the space to its sibling and a floating window
+/// holding nothing else closes.
 pub fn forget_unknown_panels(value: &mut serde_json::Value) {
     use serde_json::Value;
     let known = known_ids();
@@ -603,6 +521,9 @@ pub fn forget_unknown_panels(value: &mut serde_json::Value) {
                         *active = Value::from(last);
                     }
                 }
+                if let Some(Value::Array(entries)) = map.get_mut("entries") {
+                    entries.retain(|entry| entry.get("panel").is_none_or(|p| !unknown(p)));
+                }
                 if let Some(Value::Array(hidden)) = map.get_mut("hidden") {
                     hidden.retain(|entry| !mentions(entry, unknown));
                 }
@@ -615,6 +536,84 @@ pub fn forget_unknown_panels(value: &mut serde_json::Value) {
         }
     }
     walk(value, &unknown);
+    if let Some(layout) = value.get_mut("layout") {
+        prune_empty_groups(layout);
+    }
+}
+
+/// Whether a saved node or floating window holds no panel: a tab group or
+/// stack left empty, or a split of two of them.
+fn is_empty_node(v: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let empty = |key: &str, node: &Value| {
+        node.get(key)
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+    };
+    if let Some(tabs) = v.get("Tabs") {
+        return empty("panels", tabs);
+    }
+    if let Some(stack) = v.get("Stack") {
+        return empty("entries", stack);
+    }
+    if let Some(split) = v.get("Split") {
+        return [split.get("first"), split.get("second")]
+            .into_iter()
+            .all(|child| child.is_some_and(is_empty_node));
+    }
+    // A floating window: one group (`panels`), a stack of groups (`groups`) or a tree (`root`).
+    if v.get("panels").is_some() {
+        return empty("panels", v);
+    }
+    if let Some(Value::Array(groups)) = v.get("groups") {
+        return groups.iter().all(|g| empty("panels", g));
+    }
+    v.get("root").is_some_and(is_empty_node)
+}
+
+/// Replace a split with an empty side by its other side, recursively.
+fn prune_node(v: &mut serde_json::Value) {
+    let Some(split) = v.get_mut("Split") else {
+        return;
+    };
+    for key in ["first", "second"] {
+        if let Some(child) = split.get_mut(key) {
+            prune_node(child);
+        }
+    }
+    let first_empty = split.get("first").is_some_and(is_empty_node);
+    let second_empty = split.get("second").is_some_and(is_empty_node);
+    let keep = match (first_empty, second_empty) {
+        (true, false) => "second",
+        (false, true) => "first",
+        _ => return,
+    };
+    if let Some(kept) = split.get_mut(keep).map(serde_json::Value::take) {
+        *v = kept;
+    }
+}
+
+/// Drop the empty groups `forget_unknown_panels` left in a saved layout.
+fn prune_empty_groups(layout: &mut serde_json::Value) {
+    use serde_json::Value;
+    if let Some(root) = layout.get_mut("root") {
+        prune_node(root);
+    }
+    if let Some(Value::Array(floating)) = layout.get_mut("floating") {
+        floating.retain(|window| !is_empty_node(window));
+        for window in floating.iter_mut() {
+            if let Some(root) = window.get_mut("root") {
+                prune_node(root);
+            }
+            if let Some(Value::Array(groups)) = window.get_mut("groups") {
+                groups.retain(|g| {
+                    !g.get("panels")
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty)
+                });
+            }
+        }
+    }
 }
 
 /// Whether `panel` is shown in the workspace.
@@ -785,7 +784,7 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
 }
 
 /// Where a panel with no recorded place opens: Variables and Question join
-/// Triggers' group, a settings or tools panel joins the Properties panel's
+/// Triggers' group, a tools panel joins the Properties panel's
 /// group as a tab, any other panel goes beside the canvas.
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
     if matches!(panel, Panel::Variables | Panel::Question) {
@@ -938,19 +937,7 @@ impl DockContent<Panel> for Content<'_> {
             Panel::Slides => self.editor.slides_body(ui),
             Panel::Canvas => self.editor.canvas_body(ui),
             Panel::Properties => self.editor.inspector_body(ui, true),
-            Panel::Text
-            | Panel::GridGuides
-            | Panel::SizePosition
-            | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
-            | Panel::Media
-            | Panel::Table
-            | Panel::Ai
-            | Panel::Accessibility
-            | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer => {
+            Panel::GridGuides | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {
