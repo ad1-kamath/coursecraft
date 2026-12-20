@@ -6,10 +6,12 @@ use super::{
 use crate::panels::{PanelsState, Section};
 use crate::ribbon::contextual::{TablePen, resized};
 use coursecraft_course::{
-    Color, Object, ObjectKind, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS, TableBorders, TablePreset,
-    TableRow, TableStyle, TextInsets, VAlign, table_cell_owners,
+    Color, DashStyle, Object, ObjectKind, Outline, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS,
+    TableBorders, TablePreset, TableRow, TableStyle, TextInsets, VAlign, table_cell_owners,
 };
-use egui::{DragValue, RichText, Ui};
+use egui::{
+    Color32, DragValue, Painter, Pos2, Rect as ScreenRect, RichText, Sense, Stroke, Ui, pos2, vec2,
+};
 use serde_json::{Value as Json, json};
 
 /// What the Table section needs besides the selected object: the state behind its
@@ -550,18 +552,31 @@ pub(crate) fn show_table_outer_inner_borders(
     }
 }
 
-/// Sentence-case border presets shown in Properties › Object › Table.
-const PANEL_BORDER_PRESETS: [(&str, &str); 9] = [
-    ("All borders", "all"),
-    ("Outside", "outside"),
-    ("Inside", "inside"),
-    ("Top", "top"),
-    ("Bottom", "bottom"),
-    ("Left", "left"),
-    ("Right", "right"),
-    ("Inside horizontal", "inside_horizontal"),
-    ("Inside vertical", "inside_vertical"),
+/// Quick border buttons beside the border diagram: label and
+/// `table.format_cells` `border` (`None` clears every edge).
+const QUICK_BORDERS: [(&str, Option<&str>); 4] = [
+    ("All", Some("all")),
+    ("Outside", Some("outside")),
+    ("Inside", Some("inside")),
+    ("None", None),
 ];
+
+/// Dash styles the pen offers, with their sentence-case labels.
+const PEN_DASHES: [(DashStyle, &str); 4] = [
+    (DashStyle::Solid, "Solid"),
+    (DashStyle::Dash, "Dash"),
+    (DashStyle::Dot, "Dot"),
+    (DashStyle::DashDot, "Dash-dot"),
+];
+
+/// Side length of the clickable border diagram, in points.
+const DIAGRAM_SIZE: f32 = 72.0;
+/// Inset of the diagram's square inside its widget, leaving room to hit the rim.
+const DIAGRAM_INSET: f32 = 9.0;
+/// How far from an edge (in points) a click still picks it.
+const DIAGRAM_HIT: f32 = 8.0;
+/// Accessible name of the border diagram widget.
+pub(crate) const DIAGRAM_LABEL: &str = "Border diagram";
 
 pub(super) struct SelectedTable {
     slide_id: String,
@@ -727,9 +742,14 @@ fn normalize_hex(input: &str) -> Option<String> {
     coursecraft_render::parse_color(&Color(trimmed.to_owned())).map(crate::properties::color_to_hex)
 }
 
-fn pen_line(pen: &TablePen) -> Json {
+/// The pen as a `table.format_cells` `line`; the dash is kept out when solid.
+fn pen_line(pen: &TablePen, dash: DashStyle) -> Json {
     let color = normalize_hex(&pen.color).unwrap_or_else(|| "#000000".to_owned());
-    json!({ "color": color, "width": pen.width })
+    if dash == DashStyle::Solid {
+        json!({ "color": color, "width": pen.width })
+    } else {
+        json!({ "color": color, "width": pen.width, "dash": dash })
+    }
 }
 
 fn scoped_committed_value<K>(
@@ -1186,6 +1206,583 @@ fn show_merge_split_controls(
     });
 }
 
+/// One edge of the border diagram: a side of the selected cell, or for the
+/// whole table also the lines between rows and between columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BorderEdge {
+    Top,
+    Right,
+    Bottom,
+    Left,
+    InsideHorizontal,
+    InsideVertical,
+}
+
+impl BorderEdge {
+    /// Every edge, in the order of `CellBorders::sides` then the inside lines.
+    const ALL: [Self; 6] = [
+        Self::Top,
+        Self::Right,
+        Self::Bottom,
+        Self::Left,
+        Self::InsideHorizontal,
+        Self::InsideVertical,
+    ];
+
+    /// The `table.format_cells` `border` value that draws exactly this edge.
+    const fn border_set(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Right => "right",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::InsideHorizontal => "inside_horizontal",
+            Self::InsideVertical => "inside_vertical",
+        }
+    }
+
+    /// Sentence-case English name, looked up with `tl!`.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Top => "Top",
+            Self::Right => "Right",
+            Self::Bottom => "Bottom",
+            Self::Left => "Left",
+            Self::InsideHorizontal => "Inside horizontal",
+            Self::InsideVertical => "Inside vertical",
+        }
+    }
+}
+
+/// Where the line drawn on a diagram edge comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineSource {
+    /// The targeted cell (or a cell on the table's edge) stores it.
+    Cell,
+    /// The cell on the other side of the edge stores it.
+    Neighbour,
+    /// The table's outer border.
+    TableOuter,
+    /// The table's inner border.
+    TableInner,
+}
+
+/// What the border diagram knows about one edge.
+#[derive(Debug, Clone, PartialEq)]
+struct EdgeState {
+    edge: BorderEdge,
+    /// The line the slide draws on this edge, and where it comes from.
+    shown: Option<(Outline, LineSource)>,
+    /// A targeted cell stores its own line here, so a click clears it.
+    own: bool,
+}
+
+/// Whether an outline draws anything, as compose's `resolve_outline` decides.
+fn drawable(outline: &Outline) -> bool {
+    outline.width.is_finite()
+        && outline.width > 0.0
+        && outline.width <= 50.0
+        && coursecraft_render::parse_color(&outline.color).is_some_and(|c| c.a() > 0)
+}
+
+/// The edges of the selected cell, or of the whole table when no cell is
+/// selected, with the line each one shows: the cell's own, else the
+/// neighbouring cell's, else the table's outer or inner border.
+fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) -> Vec<EdgeState> {
+    let rows = table.rows.len();
+    let cols = table.columns.len();
+    let owners = table_cell_owners(&table.rows, cols);
+    let owner_at = |r: usize, c: usize| owners.get(r).and_then(|l| l.get(c)).copied().flatten();
+    let cell_at = |(r, c): (usize, usize)| table.rows.get(r).and_then(|l| l.cells.get(c));
+    let table_line = |rim: bool| {
+        if rim {
+            table
+                .borders
+                .outer
+                .clone()
+                .filter(drawable)
+                .map(|o| (o, LineSource::TableOuter))
+        } else {
+            table
+                .borders
+                .inner
+                .clone()
+                .filter(drawable)
+                .map(|o| (o, LineSource::TableInner))
+        }
+    };
+
+    if let Some((r, c)) = selected_cell {
+        let Some(cell) = cell_at((r, c)) else {
+            return Vec::new();
+        };
+        let bottom_row = r.saturating_add(usize::from(cell.row_span.max(1)));
+        let right_col = c.saturating_add(usize::from(cell.col_span.max(1)));
+        let neighbours = [
+            r.checked_sub(1).and_then(|above| owner_at(above, c)),
+            (right_col < cols).then(|| owner_at(r, right_col)).flatten(),
+            (bottom_row < rows)
+                .then(|| owner_at(bottom_row, c))
+                .flatten(),
+            c.checked_sub(1).and_then(|left| owner_at(r, left)),
+        ];
+        let rim = [r == 0, right_col >= cols, bottom_row >= rows, c == 0];
+        let sides = cell.borders.sides();
+        return (0..4)
+            .filter_map(|side| {
+                let edge = *BorderEdge::ALL.get(side)?;
+                let own = sides.get(side).copied().flatten();
+                let opposite = (side + 2) % 4;
+                let neighbour = neighbours
+                    .get(side)
+                    .copied()
+                    .flatten()
+                    .and_then(cell_at)
+                    .and_then(|n| n.borders.sides().get(opposite).copied().flatten())
+                    .filter(|o| drawable(o));
+                let shown = own
+                    .filter(|o| drawable(o))
+                    .map(|o| (o.clone(), LineSource::Cell))
+                    .or_else(|| neighbour.map(|o| (o.clone(), LineSource::Neighbour)))
+                    .or_else(|| table_line(rim.get(side).copied().unwrap_or(true)));
+                Some(EdgeState {
+                    edge,
+                    shown,
+                    own: own.is_some(),
+                })
+            })
+            .collect();
+    }
+
+    // The whole table: rim sides, then the lines between rows and columns.
+    let mut found: [Option<&Outline>; 6] = [None; 6];
+    let mut own = [false; 6];
+    for r in 0..rows {
+        for c in 0..cols {
+            if owner_at(r, c) != Some((r, c)) {
+                continue;
+            }
+            let Some(cell) = cell_at((r, c)) else {
+                continue;
+            };
+            let bottom_row = r.saturating_add(usize::from(cell.row_span.max(1)));
+            let right_col = c.saturating_add(usize::from(cell.col_span.max(1)));
+            let rim = [r == 0, right_col >= cols, bottom_row >= rows, c == 0];
+            for (side, line) in cell.borders.sides().into_iter().enumerate() {
+                let Some(line) = line else {
+                    continue;
+                };
+                let index = if rim.get(side).copied().unwrap_or(true) {
+                    side
+                } else if side % 2 == 0 {
+                    4
+                } else {
+                    5
+                };
+                if let Some(slot) = own.get_mut(index) {
+                    *slot = true;
+                }
+                if let Some(slot) = found.get_mut(index)
+                    && slot.is_none()
+                    && drawable(line)
+                {
+                    *slot = Some(line);
+                }
+            }
+        }
+    }
+    BorderEdge::ALL
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| match index {
+            4 => rows > 1,
+            5 => cols > 1,
+            _ => true,
+        })
+        .map(|(index, &edge)| EdgeState {
+            edge,
+            shown: found
+                .get(index)
+                .copied()
+                .flatten()
+                .map(|o| (o.clone(), LineSource::Cell))
+                .or_else(|| table_line(index < 4)),
+            own: own.get(index).copied().unwrap_or(false),
+        })
+        .collect()
+}
+
+/// The two ends of an edge inside the diagram's square.
+fn edge_segment(square: ScreenRect, edge: BorderEdge) -> [Pos2; 2] {
+    let mid = square.center();
+    match edge {
+        BorderEdge::Top => [square.left_top(), square.right_top()],
+        BorderEdge::Right => [square.right_top(), square.right_bottom()],
+        BorderEdge::Bottom => [square.left_bottom(), square.right_bottom()],
+        BorderEdge::Left => [square.left_top(), square.left_bottom()],
+        BorderEdge::InsideHorizontal => [pos2(square.left(), mid.y), pos2(square.right(), mid.y)],
+        BorderEdge::InsideVertical => [pos2(mid.x, square.top()), pos2(mid.x, square.bottom())],
+    }
+}
+
+fn distance_to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let len_sq = ab.length_sq();
+    if !len_sq.is_finite() || len_sq <= f32::EPSILON {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+/// The edge under `pointer`, if one lies within the hit distance.
+fn hit_edge(square: ScreenRect, edges: &[EdgeState], pointer: Pos2) -> Option<BorderEdge> {
+    edges
+        .iter()
+        .map(|state| {
+            let [a, b] = edge_segment(square, state.edge);
+            (state.edge, distance_to_segment(pointer, a, b))
+        })
+        .filter(|(_, d)| d.is_finite() && *d <= DIAGRAM_HIT)
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(edge, _)| edge)
+}
+
+/// The dash lengths of an outline, in multiples of its width (empty: solid).
+fn dash_pattern(outline: &Outline) -> Vec<f32> {
+    match &outline.dash_pattern {
+        Some(pattern)
+            if !pattern.is_empty() && pattern.iter().all(|v| v.is_finite() && *v > 0.0) =>
+        {
+            pattern.clone()
+        }
+        _ => outline.dash.default_pattern().to_vec(),
+    }
+}
+
+/// Stroke `a`–`b`, broken by `pattern` (multiples of `unit`; empty is solid).
+fn paint_dashed_segment(
+    painter: &Painter,
+    a: Pos2,
+    b: Pos2,
+    stroke: Stroke,
+    pattern: &[f32],
+    unit: f32,
+) {
+    let len = a.distance(b);
+    if pattern.is_empty() || !len.is_finite() || len <= 0.0 {
+        painter.line_segment([a, b], stroke);
+        return;
+    }
+    let dir = (b - a) / len;
+    let mut at = 0.0_f32;
+    for (i, part) in pattern.iter().cycle().enumerate().take(1024) {
+        if at >= len {
+            break;
+        }
+        let step = (part * unit).max(0.5);
+        if i % 2 == 0 {
+            let end = (at + step).min(len);
+            painter.line_segment([a + dir * at, a + dir * end], stroke);
+        }
+        at += step;
+    }
+}
+
+/// Paint one stored line along `a`–`b` with its colour, width and dash.
+fn paint_outline_segment(painter: &Painter, a: Pos2, b: Pos2, outline: &Outline) {
+    let color = coursecraft_render::parse_color(&outline.color).unwrap_or(Color32::BLACK);
+    let width = if outline.width.is_finite() {
+        outline.width.clamp(1.0, 4.0)
+    } else {
+        1.0
+    };
+    paint_dashed_segment(
+        painter,
+        a,
+        b,
+        Stroke::new(width, color),
+        &dash_pattern(outline),
+        width.max(2.0),
+    );
+}
+
+/// The faint dashed guide drawn where an edge has no line.
+fn paint_guide_segment(painter: &Painter, a: Pos2, b: Pos2, color: Color32) {
+    paint_dashed_segment(
+        painter,
+        a,
+        b,
+        Stroke::new(1.0, color.gamma_multiply(0.45)),
+        &[2.0, 2.0],
+        1.5,
+    );
+}
+
+/// Lowercase dash name for the edge tooltip.
+fn dash_name(dash: DashStyle) -> &'static str {
+    match dash {
+        DashStyle::Solid => crate::tl!("solid"),
+        DashStyle::Dash => crate::tl!("dash"),
+        DashStyle::Dot => crate::tl!("dot"),
+        DashStyle::DashDot => crate::tl!("dash-dot"),
+        DashStyle::Custom => crate::tl!("custom"),
+    }
+}
+
+/// "Top: 1 px #000000, solid" or "Top: none", plus where the line comes from.
+fn edge_description(state: &EdgeState) -> String {
+    let edge = crate::tl!(state.edge.label());
+    let Some((line, source)) = &state.shown else {
+        return craft_i18n::fmt(crate::tl!("{edge}: none"), &[("edge", edge)]);
+    };
+    let color = normalize_hex(&line.color.0).unwrap_or_else(|| line.color.0.clone());
+    let width = format!("{}", (line.width * 100.0).round() / 100.0);
+    let mut text = craft_i18n::fmt(
+        crate::tl!("{edge}: {width} px {color}, {dash}"),
+        &[
+            ("edge", edge),
+            ("width", &width),
+            ("color", &color),
+            ("dash", dash_name(line.dash)),
+        ],
+    );
+    let from = match source {
+        LineSource::Cell => None,
+        LineSource::Neighbour => Some(crate::tl!("from the neighbouring cell")),
+        LineSource::TableOuter => Some(crate::tl!("from the table's outer border")),
+        LineSource::TableInner => Some(crate::tl!("from the table's inner border")),
+    };
+    if let Some(from) = from {
+        text.push_str(" (");
+        text.push_str(from);
+        text.push(')');
+    }
+    text
+}
+
+/// One `table.format_cells` over the target range drawing `border` with `line`.
+fn format_borders(
+    table: &SelectedTable,
+    selected_cell: Option<(usize, usize)>,
+    border: &str,
+    line: Json,
+) -> (&'static str, Json) {
+    let (row, column, rows, columns) = target_range(table, selected_cell);
+    (
+        "table.format_cells",
+        json!({
+            "slide": table.slide_id,
+            "object": table.object_id,
+            "row": row,
+            "column": column,
+            "rows": rows,
+            "columns": columns,
+            "border": border,
+            "line": line,
+        }),
+    )
+}
+
+/// The clickable cell border diagram. A click toggles the edge under the
+/// pointer: a stored line is cleared, a missing one gets the pen.
+fn show_border_diagram(
+    ui: &mut Ui,
+    table: Option<&SelectedTable>,
+    selected_cell: Option<(usize, usize)>,
+    pen: Json,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let (rect, response) = ui.allocate_exact_size(vec2(DIAGRAM_SIZE, DIAGRAM_SIZE), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let enabled = ui.is_enabled() && table.is_some();
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, crate::tl!(DIAGRAM_LABEL))
+    });
+    let palette = coursecraft_render::palette(ui.ctx());
+    let square = rect.shrink(DIAGRAM_INSET);
+    let whole_table = selected_cell.is_none();
+    let edges = match table {
+        Some(t) => border_edges(t, selected_cell),
+        None => BorderEdge::ALL
+            .iter()
+            .filter(|e| {
+                whole_table
+                    || !matches!(e, BorderEdge::InsideHorizontal | BorderEdge::InsideVertical)
+            })
+            .map(|&edge| EdgeState {
+                edge,
+                shown: None,
+                own: false,
+            })
+            .collect(),
+    };
+    let hovered = if enabled {
+        response
+            .hover_pos()
+            .and_then(|p| hit_edge(square, &edges, p))
+    } else {
+        None
+    };
+
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, palette.input);
+    painter.rect_filled(square, 0.0, palette.panel);
+    if let Some(edge) = hovered {
+        let [a, b] = edge_segment(square, edge);
+        painter.line_segment(
+            [a, b],
+            Stroke::new(7.0, palette.accent.gamma_multiply(0.35)),
+        );
+    }
+    for state in &edges {
+        let [a, b] = edge_segment(square, state.edge);
+        match &state.shown {
+            Some((line, _)) => paint_outline_segment(&painter, a, b, line),
+            None => paint_guide_segment(&painter, a, b, palette.text_secondary),
+        }
+    }
+
+    let Some(edge) = hovered else {
+        return;
+    };
+    let Some(state) = edges.iter().find(|s| s.edge == edge) else {
+        return;
+    };
+    let hint = if state.own {
+        crate::tl!("Click to remove this line")
+    } else {
+        crate::tl!("Click to draw this edge with the pen")
+    };
+    let tip = format!("{}\n{hint}", edge_description(state));
+    let clicked = response.clicked();
+    response.on_hover_text(tip);
+    if clicked && let Some(t) = table {
+        let line = if state.own { Json::Null } else { pen };
+        actions.push(format_borders(t, selected_cell, edge.border_set(), line));
+    }
+}
+
+/// Paint the quick-button icon: a 2×2 grid whose `border` edges are strong.
+fn paint_quick_icon(painter: &Painter, square: ScreenRect, border: Option<&str>, color: Color32) {
+    for edge in BorderEdge::ALL {
+        let strong = match border {
+            Some("all") => true,
+            Some("outside") => !matches!(
+                edge,
+                BorderEdge::InsideHorizontal | BorderEdge::InsideVertical
+            ),
+            Some("inside") => matches!(
+                edge,
+                BorderEdge::InsideHorizontal | BorderEdge::InsideVertical
+            ),
+            _ => false,
+        };
+        let [a, b] = edge_segment(square, edge);
+        if strong {
+            painter.line_segment([a, b], Stroke::new(1.5, color));
+        } else {
+            paint_guide_segment(painter, a, b, color);
+        }
+    }
+}
+
+/// A quick border button: a painted icon over its label.
+fn quick_border_button(ui: &mut Ui, label: &str, border: Option<&str>) -> egui::Response {
+    let text = crate::tl!(label);
+    let (rect, response) = ui.allocate_exact_size(vec2(56.0, 34.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    let visuals = ui.style().interact(&response);
+    let painter = ui.painter_at(rect);
+    painter.rect(
+        rect,
+        visuals.corner_radius,
+        visuals.weak_bg_fill,
+        visuals.bg_stroke,
+        egui::StrokeKind::Inside,
+    );
+    let icon =
+        ScreenRect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), vec2(14.0, 14.0));
+    paint_quick_icon(&painter, icon, border, visuals.text_color());
+    painter.text(
+        pos2(rect.left() + 25.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+        visuals.text_color(),
+    );
+    response
+}
+
+/// A short sample of a dash style, for the pen's dash picker.
+fn paint_dash_sample(painter: &Painter, rect: ScreenRect, dash: DashStyle, color: Color32) {
+    let y = rect.center().y;
+    paint_dashed_segment(
+        painter,
+        pos2(rect.left(), y),
+        pos2(rect.right(), y),
+        Stroke::new(2.0, color),
+        dash.default_pattern(),
+        2.0,
+    );
+}
+
+/// The pen's dash picker: a combo whose rows show a sample of each style.
+fn show_pen_dash(ui: &mut Ui, dash: &mut DashStyle) {
+    let current = PEN_DASHES
+        .iter()
+        .find(|(d, _)| d == dash)
+        .map_or("Solid", |(_, label)| label);
+    ui.horizontal(|ui| {
+        crate::widgets::styled_combo(ui, "table_panel_pen_dash", 90.0)
+            .selected_text(crate::tl!(current))
+            .show_ui(ui, |ui| {
+                for (choice, label) in PEN_DASHES {
+                    let text = crate::tl!(label);
+                    let selected = *dash == choice;
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(130.0, 24.0), Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::RadioButton,
+                            ui.is_enabled(),
+                            selected,
+                            text,
+                        )
+                    });
+                    let visuals = ui.style().interact_selectable(&response, selected);
+                    let painter = ui.painter_at(rect);
+                    if selected || response.hovered() {
+                        painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+                    }
+                    let sample = ScreenRect::from_min_size(
+                        pos2(rect.left() + 6.0, rect.top()),
+                        vec2(44.0, rect.height()),
+                    );
+                    paint_dash_sample(&painter, sample, choice, visuals.text_color());
+                    painter.text(
+                        pos2(rect.left() + 58.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        text,
+                        egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+                        visuals.text_color(),
+                    );
+                    if response.clicked() {
+                        *dash = choice;
+                        ui.close();
+                    }
+                }
+            });
+        let (sample, _) = ui.allocate_exact_size(vec2(36.0, 16.0), Sense::hover());
+        paint_dash_sample(
+            ui.painter(),
+            sample,
+            *dash,
+            ui.visuals().widgets.inactive.text_color(),
+        );
+    });
+}
+
 fn show_borders_section(
     ui: &mut Ui,
     props: &mut PropertiesState,
@@ -1208,48 +1805,41 @@ fn show_borders_section(
                 .suffix(" px"),
         );
     });
+    inspector_row(ui, "Pen dash", |ui| {
+        show_pen_dash(ui, &mut props.table_pen_dash);
+    });
 
     ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        for (label, set) in PANEL_BORDER_PRESETS {
-            if ui.button(crate::tl!(label)).clicked()
-                && let Some(t) = table
-            {
-                let (row, column, rows, columns) = target_range(t, selected_cell);
-                let line = pen_line(pen);
-                actions.push((
-                    "table.format_cells",
-                    json!({
-                        "slide": t.slide_id,
-                        "object": t.object_id,
-                        "row": row,
-                        "column": column,
-                        "rows": rows,
-                        "columns": columns,
-                        "border": set,
-                        "line": line,
-                    }),
-                ));
+    ui.label(
+        RichText::new(if selected_cell.is_some() {
+            crate::tl!("Selected cell: click an edge to add or remove it")
+        } else {
+            crate::tl!("Whole table: click an edge to add or remove it")
+        })
+        .color(coursecraft_render::palette(ui.ctx()).text_secondary)
+        .size(coursecraft_render::SIZE_SMALL),
+    );
+    let pen = pen_line(&pen, props.table_pen_dash);
+    ui.horizontal(|ui| {
+        show_border_diagram(ui, table, selected_cell, pen.clone(), actions);
+        ui.add_space(6.0);
+        ui.vertical(|ui| {
+            for pair in QUICK_BORDERS.chunks(2) {
+                ui.horizontal(|ui| {
+                    for &(label, border) in pair {
+                        if quick_border_button(ui, label, border).clicked()
+                            && let Some(t) = table
+                        {
+                            let action = match border {
+                                Some(set) => format_borders(t, selected_cell, set, pen.clone()),
+                                None => format_borders(t, selected_cell, "all", Json::Null),
+                            };
+                            actions.push(action);
+                        }
+                    }
+                });
             }
-        }
-        if ui.button(crate::tl!("No border")).clicked()
-            && let Some(t) = table
-        {
-            let (row, column, rows, columns) = target_range(t, selected_cell);
-            actions.push((
-                "table.format_cells",
-                json!({
-                    "slide": t.slide_id,
-                    "object": t.object_id,
-                    "row": row,
-                    "column": column,
-                    "rows": rows,
-                    "columns": columns,
-                    "border": "all",
-                    "line": null,
-                }),
-            ));
-        }
+        });
     });
 
     inspector_separator(ui);

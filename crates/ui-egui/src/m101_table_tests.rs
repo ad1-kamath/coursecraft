@@ -320,7 +320,7 @@ fn table_section_reachable_on_laptop_sizes() {
             "Banded columns",
             "Merge right",
             "Pen colour",
-            "All borders",
+            "All",
             "Outer",
         ] {
             let pos = row(&mut h, label).unwrap_or_else(|| panic!("{label} missing at {w}x{h_px}"));
@@ -430,7 +430,7 @@ fn table_section_banded_rows_margins_borders_and_merge_split() {
     }
 
     open_table(&mut h);
-    let all_borders_pos = row(&mut h, "All borders").expect("All borders button");
+    let all_borders_pos = row(&mut h, "All").expect("All quick border button");
     h.click_at(all_borders_pos);
     frames(&mut h, 2);
     match get_table(&h) {
@@ -718,7 +718,7 @@ fn table_section_covered_cell_targets_merge_owner() {
     frames(&mut h, 2);
 
     open_table(&mut h);
-    let all_borders_pos = row(&mut h, "All borders").expect("All borders button");
+    let all_borders_pos = row(&mut h, "All").expect("All quick border button");
     h.click_at(all_borders_pos);
     frames(&mut h, 2);
 
@@ -759,7 +759,7 @@ fn table_section_pen_and_style_color_normalize_short_and_padded_hex() {
     frames(&mut h, 2);
     assert_eq!(h.editor.ui.table_pen.color, "#FF0000");
 
-    let all_borders_pos = row(&mut h, "All borders").expect("All borders button");
+    let all_borders_pos = row(&mut h, "All").expect("All quick border button");
     h.click_at(all_borders_pos);
     frames(&mut h, 2);
     let slide = h.editor.session.course.slide("s-intro").expect("slide");
@@ -840,4 +840,163 @@ fn table_wide_vertical_align_shows_only_with_no_cell_selected() {
         h.find_texts("Vertical align").is_empty(),
         "no table-wide row"
     );
+}
+
+/// Insert a table, open Properties › Object › Table at its Borders and return the table id and the
+/// border diagram's square (the widget inset by the diagram margin).
+fn border_diagram_setup(cell: Option<(usize, usize)>) -> (TestHarness, String, egui::Rect) {
+    let (mut h, table_id) = table_harness();
+    h.editor.ui.table_cell = cell;
+    open_table(&mut h);
+    let caption = if cell.is_some() {
+        "Selected cell: click an edge to add or remove it"
+    } else {
+        "Whole table: click an edge to add or remove it"
+    };
+    row(&mut h, caption).expect("border diagram caption");
+    // Bring the diagram, drawn just under the caption, fully into view.
+    let center = properties_rect(&h).center();
+    h.scroll_over(center, -200.0);
+    frames(&mut h, 2);
+    let square = border_diagram_square(&h);
+    (h, table_id, square)
+}
+
+fn border_diagram_square(h: &TestHarness) -> egui::Rect {
+    let square = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some(crate::properties::table_chart::DIAGRAM_LABEL))
+        .map(|w| w.bounds.shrink(9.0))
+        .expect("border diagram drawn");
+    assert!(
+        properties_rect(h).contains_rect(square),
+        "border diagram is on screen: {square:?}"
+    );
+    square
+}
+
+fn table_rows(h: &TestHarness, table_id: &str) -> Vec<coursecraft_course::TableRow> {
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table { rows, .. } => rows.clone(),
+        other => panic!("expected table, got {other:?}"),
+    }
+}
+
+#[test]
+fn table_border_diagram_click_on_a_drawn_edge_clears_it() {
+    let (mut h, table_id, square) = border_diagram_setup(Some((0, 0)));
+    assert!(
+        h.editor
+            .run(
+                "table.format_cells",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "row": 0,
+                    "column": 0,
+                    "border": "top",
+                    "line": { "color": "#000000", "width": 1.0 },
+                }),
+            )
+            .is_some()
+    );
+    frames(&mut h, 2);
+    let top = egui::pos2(square.left() + square.width() * 0.25, square.top());
+    let tip = h.probe_tooltip(top).expect("edge tooltip");
+    assert!(
+        tip.contains("Top: 1 px #000000, solid"),
+        "tooltip names the edge and its line, got {tip:?}"
+    );
+
+    h.click_at(top);
+    frames(&mut h, 2);
+    assert!(
+        table_rows(&h, &table_id)[0].cells[0].borders.top.is_none(),
+        "clicking a drawn edge clears it"
+    );
+    assert!(h.editor.session.undo().is_ok());
+    assert!(
+        table_rows(&h, &table_id)[0].cells[0].borders.top.is_some(),
+        "one undo step brings the line back"
+    );
+
+    frames(&mut h, 1);
+    h.hover_at(square.center() + egui::vec2(0.0, 200.0));
+    let left = egui::pos2(square.left(), square.top() + square.height() * 0.25);
+    let tip = h.probe_tooltip(left).expect("edge tooltip");
+    assert!(
+        tip.contains("Left: none"),
+        "missing edge says none, got {tip:?}"
+    );
+}
+
+#[test]
+fn table_border_diagram_click_on_an_empty_edge_applies_the_pen_with_its_dash() {
+    let (mut h, table_id, square) = border_diagram_setup(Some((0, 0)));
+    h.editor.ui.table_pen.color = "#FF0000".into();
+    h.editor.ui.table_pen.width = 2.0;
+    h.editor.ui.properties.table_pen_dash = coursecraft_course::DashStyle::Dash;
+    frames(&mut h, 2);
+
+    let left = egui::pos2(square.left(), square.top() + square.height() * 0.25);
+    h.click_at(left);
+    frames(&mut h, 2);
+    let rows = table_rows(&h, &table_id);
+    let line = rows[0].cells[0].borders.left.as_ref().expect("pen applied");
+    assert_eq!(line.color.0, "#FF0000");
+    assert!((line.width - 2.0).abs() < f32::EPSILON);
+    assert_eq!(line.dash, coursecraft_course::DashStyle::Dash);
+    assert!(
+        rows[0].cells[0].borders.top.is_none() && rows[0].cells[0].borders.right.is_none(),
+        "only the clicked edge changes"
+    );
+    assert!(h.editor.session.undo().is_ok());
+    assert!(
+        table_rows(&h, &table_id)[0].cells[0].borders.left.is_none(),
+        "one click is one undo step"
+    );
+}
+
+#[test]
+fn table_border_diagram_without_a_cell_targets_the_whole_table() {
+    let (mut h, table_id, square) = border_diagram_setup(None);
+    let rows_before = table_rows(&h, &table_id);
+    assert!(rows_before.len() >= 2, "inserted table has several rows");
+    let last = rows_before.len() - 1;
+
+    let bottom = egui::pos2(square.left() + square.width() * 0.25, square.bottom());
+    h.click_at(bottom);
+    frames(&mut h, 2);
+    let rows = table_rows(&h, &table_id);
+    assert!(
+        rows[last].cells.iter().all(|c| c.borders.bottom.is_some()),
+        "the bottom edge of the whole table gets the pen"
+    );
+    assert!(
+        rows[0].cells.iter().all(|c| c.borders.bottom.is_none()),
+        "inner rows are untouched by the bottom edge"
+    );
+
+    let inside_h = egui::pos2(square.left() + square.width() * 0.25, square.center().y);
+    h.click_at(inside_h);
+    frames(&mut h, 2);
+    let rows = table_rows(&h, &table_id);
+    assert!(
+        rows[0].cells.iter().all(|c| c.borders.bottom.is_some())
+            && rows[last].cells.iter().all(|c| c.borders.top.is_some()),
+        "the inside horizontal edge draws between every row"
+    );
+    assert!(
+        rows[0].cells.iter().all(|c| c.borders.top.is_none()),
+        "the table's top edge stays empty"
+    );
+
+    // Clicking it again clears the lines between rows.
+    h.click_at(inside_h);
+    frames(&mut h, 2);
+    let rows = table_rows(&h, &table_id);
+    assert!(rows[0].cells.iter().all(|c| c.borders.bottom.is_none()));
+    assert!(rows[last].cells.iter().all(|c| c.borders.bottom.is_some()));
 }
