@@ -313,6 +313,7 @@ fn table_section_reachable_on_laptop_sizes() {
             "Insert above",
             "Column",
             "Header row",
+            "Plain header",
             "Banded rows",
             "Total row",
             "First column",
@@ -999,4 +1000,48 @@ fn table_border_diagram_without_a_cell_targets_the_whole_table() {
     let rows = table_rows(&h, &table_id);
     assert!(rows[0].cells.iter().all(|c| c.borders.bottom.is_none()));
     assert!(rows[last].cells.iter().all(|c| c.borders.bottom.is_some()));
+}
+
+#[test]
+fn table_section_plain_header_keeps_the_header_and_drops_its_default_look() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.table_cell = Some((0, 0));
+    let read = |h: &TestHarness| -> (bool, bool) {
+        match &h
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .object(&table_id)
+            .expect("table")
+            .0
+            .kind
+        {
+            coursecraft_course::ObjectKind::Table {
+                header_row,
+                plain_header,
+                ..
+            } => (*header_row, *plain_header),
+            other => panic!("expected table, got {other:?}"),
+        }
+    };
+    let panel_rect = open_table(&mut h);
+    let before = read(&h);
+    let pos = row(&mut h, "Plain header").expect("Plain header row");
+    h.click_at(egui::pos2(panel_rect.min.x + 145.0, pos.y));
+    frames(&mut h, 2);
+    assert_eq!(read(&h), (before.0, true), "header kept, plain look on");
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    assert_eq!(read(&h), before);
 }
