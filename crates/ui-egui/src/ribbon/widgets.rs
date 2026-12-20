@@ -249,6 +249,18 @@ pub fn large(
     (main, Some(arrow))
 }
 
+/// Paints a custom icon in its rect, in the given colour.
+pub type IconPainter<'a> = &'a dyn Fn(&Painter, Rect, Color32);
+
+/// Extras a [`small`] button can show: a painted icon in place of the glyph, and a
+/// colour bar under the icon (the colour the main part applies).
+#[derive(Default, Clone, Copy)]
+pub struct SmallLook<'a> {
+    /// Paints the icon in its 16 px rect, in the given colour.
+    pub paint: Option<IconPainter<'a>>,
+    pub bar: Option<Color32>,
+}
+
 /// A small button: icon and label in one row, optionally with a ▾.
 pub fn small(
     ui: &mut Ui,
@@ -258,6 +270,24 @@ pub fn small(
     selected: bool,
     split: bool,
 ) -> (Response, Option<Response>) {
+    small_with(
+        ui,
+        icon,
+        label,
+        (enabled, selected, split),
+        SmallLook::default(),
+    )
+}
+
+/// A [`small`] button with a [`SmallLook`]; `state` is (enabled, selected, split).
+pub fn small_with(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    state: (bool, bool, bool),
+    look: SmallLook<'_>,
+) -> (Response, Option<Response>) {
+    let (enabled, selected, split) = state;
     let p = palette(ui.ctx());
     let arrow_w = if split { SMALL_SPLIT_ARROW_W } else { 0.0 };
     let w = 24.0 + text_width(ui, label, SMALL_LABEL_SIZE) + 6.0 + arrow_w;
@@ -311,13 +341,37 @@ pub fn small(
         );
     }
     let col = if enabled { p.text } else { p.text_disabled };
-    paint_icon(
-        &painter,
-        pos2(rect.min.x + 12.0, rect.center().y),
-        icon,
-        SMALL_ICON,
-        col,
-    );
+    let icon_at = if look.bar.is_some() {
+        pos2(rect.min.x + 12.0, rect.center().y - 2.0)
+    } else {
+        pos2(rect.min.x + 12.0, rect.center().y)
+    };
+    match look.paint {
+        Some(paint) => paint(
+            &painter,
+            Rect::from_center_size(icon_at, vec2(SMALL_ICON, SMALL_ICON)),
+            col,
+        ),
+        None => paint_icon(&painter, icon_at, icon, SMALL_ICON, col),
+    }
+    if let Some(color) = look.bar {
+        let color = if enabled {
+            color
+        } else {
+            color.gamma_multiply(0.4)
+        };
+        let bar_rect = Rect::from_min_max(
+            pos2(rect.min.x + 4.0, rect.max.y - 5.0),
+            pos2(rect.min.x + 20.0, rect.max.y - 2.0),
+        );
+        painter.rect_filled(bar_rect, CornerRadius::same(1), color);
+        painter.rect_stroke(
+            bar_rect,
+            CornerRadius::same(1),
+            Stroke::new(1.0, p.border),
+            egui::StrokeKind::Outside,
+        );
+    }
     painter.text(
         pos2(rect.min.x + 24.0, rect.center().y),
         Align2::LEFT_CENTER,
