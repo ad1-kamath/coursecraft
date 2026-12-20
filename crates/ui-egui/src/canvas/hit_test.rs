@@ -689,6 +689,7 @@ pub(super) fn placeholder_item(object: &Object) -> Option<DrawItem> {
         is_state_extra: false,
         anim: coursecraft_render::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 

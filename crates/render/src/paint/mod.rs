@@ -2441,7 +2441,9 @@ fn paint_single_item(
                         && let MediaView::Ready { texture, size } = view
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_frame = true;
@@ -2454,7 +2456,9 @@ fn paint_single_item(
                         cache.texture_for(painter.ctx(), poster_src, *source, target_px)
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_frame = true;
@@ -2583,7 +2587,9 @@ fn paint_single_item(
                             cache.video_texture(painter.ctx(), object, &frame)
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_thumb = true;

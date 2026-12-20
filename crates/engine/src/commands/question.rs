@@ -108,6 +108,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     slide.triggers.push(Trigger {
         action: Action::SubmitResults,

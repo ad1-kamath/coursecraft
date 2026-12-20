@@ -290,6 +290,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         locked: false,
         editor_hidden: false,
         placeholder,
+        stretch: false,
     };
     match layer {
         Some(l) => layer_mut(slide, &l)?.objects.push(o),

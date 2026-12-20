@@ -114,6 +114,13 @@ pub struct Object {
     /// drawn or played on a slide. Only allowed on masters. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<PlaceholderKind>,
+    /// Fill the frame, ignoring the content's own proportions. Applies to
+    /// content with a natural aspect (pictures, video, animations, icons):
+    /// with it unset the content is aspect-fit and centred, so a frame of other
+    /// proportions letterboxes it. Storyline and PowerPoint stretch pictures and
+    /// video to their frame, so their importers set it. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stretch: bool,
 }
 
 /// The kind of a master placeholder object (see [`Object::placeholder`]).

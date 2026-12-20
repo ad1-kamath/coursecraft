@@ -636,6 +636,20 @@ fn drop_triggered_audio_end(obj: &serde_json::Map<String, Value>, timing: &mut O
     }
 }
 
+/// Storyline stretches a picture or video to its `loc`, whatever the media's
+/// own proportions: set `stretch` on those.
+fn mark_stretch(obj: &mut Map<String, Value>) {
+    let stretches = matches!(
+        obj.get("kind")
+            .and_then(|k| k.get("type"))
+            .and_then(Value::as_str),
+        Some("image" | "video")
+    );
+    if stretches {
+        obj.insert("stretch".into(), json!(true));
+    }
+}
+
 fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -> Value {
     apply_normal_state(scx, el, &mut kind);
     let id = scx.new_id("obj", guid(el, "g"));
@@ -706,6 +720,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
             obj.insert("flip_v".into(), json!(true));
         }
     }
+    mark_stretch(&mut obj);
     let turn = |key: &str| obj.get(key).and_then(Value::as_bool) == Some(true);
     let frame_turn = (
         obj.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,

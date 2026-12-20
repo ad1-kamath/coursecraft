@@ -1608,6 +1608,7 @@ fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: S
         drag: None,
         locked: false,
         editor_hidden: false,
+        stretch: false,
     }
 }
 
@@ -2065,6 +2066,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         drag: None,
         locked: false,
         editor_hidden: false,
+        stretch: false,
     });
     if let Some(follow) = follow_before {
         follow.apply(&mut s.course, &sid, &phid);
@@ -3361,6 +3363,7 @@ fn layout_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -3517,6 +3520,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             },
             role => layout_text(
                 next(p.prefix),
@@ -4826,6 +4830,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -5147,6 +5152,7 @@ fn certificate_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -5236,6 +5242,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let mut push = |prefix: &str, name: &str, text: String, size: f32, bold: bool, frame: Rect| {

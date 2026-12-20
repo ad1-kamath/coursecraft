@@ -630,6 +630,10 @@ fn test_picture_copied_with_alt_text() {
     let slide = &res.course.scenes[0].slides[0];
     assert_eq!(slide.objects.len(), 1);
     assert_eq!(slide.objects[0].id, "image1");
+    assert!(
+        slide.objects[0].stretch,
+        "PowerPoint stretches a picture to its frame"
+    );
 
     match &slide.objects[0].kind {
         coursecraft_course::ObjectKind::Image { src, alt, .. } => {

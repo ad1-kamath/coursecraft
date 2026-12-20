@@ -1477,6 +1477,7 @@ fn animation_and_transition_serialization_and_validation() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     assert_eq!(errors(&c), Vec::<String>::new());
@@ -2556,6 +2557,21 @@ fn image_crop_round_trips_and_is_omitted_when_unset() {
 }
 
 #[test]
+fn object_stretch_round_trips_and_is_omitted_when_false() {
+    let mut c = course_with_image_crop(None);
+    let saved = c.to_json().unwrap();
+    assert!(!saved.contains("\"stretch\""));
+    if let Some(media) = c.scenes[0].slides[0].objects.last_mut() {
+        media.stretch = true;
+    }
+    let saved = c.to_json().unwrap();
+    assert!(saved.contains("\"stretch\": true"));
+    let reloaded = Course::from_json(&saved).unwrap();
+    assert!(reloaded.scenes[0].slides[0].objects.last().unwrap().stretch);
+    assert_eq!(reloaded.to_json().unwrap(), saved);
+}
+
+#[test]
 fn hostile_image_crops_are_validation_errors() {
     let bad = [
         crate::CropRect {
@@ -2660,6 +2676,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course
 }
@@ -4083,6 +4100,7 @@ fn shape_outline_and_text_round_trip() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     assert!(errors(&c).is_empty(), "{:?}", errors(&c));
     let json = c.to_json().unwrap();
@@ -4183,6 +4201,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     assert!(errors(&c).iter().any(|e| e.contains("outline width")));
 
@@ -5341,6 +5360,7 @@ fn panel_membership_and_nesting_are_validated() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
         let mut child = slide.objects[0].clone();
         child.id = "child".into();

@@ -850,6 +850,9 @@ pub struct DrawItem {
     pub anim: AnimLook,
     /// Active group-level animation shared by every item in an animating group.
     pub group_anim: Option<std::sync::Arc<GroupAnim>>,
+    /// The object's `stretch`: pictures, video, animations and icons fill
+    /// `rect` instead of being aspect-fit inside it.
+    pub stretch: bool,
 }
 
 impl DrawItem {
@@ -937,6 +940,14 @@ impl AnimLook {
         self.scale == (1.0, 1.0) && self.tint.is_none() && self.mask.is_none()
     }
 }
+
+/// The whole source picture as a crop window. A stretched picture
+/// ([`coursecraft_course::Object::stretch`]) draws with it: a kept window fills
+/// its frame, so the whole picture fills the frame whatever its proportions.
+pub const WHOLE_SOURCE: egui::Rect = egui::Rect {
+    min: egui::pos2(0.0, 0.0),
+    max: egui::pos2(1.0, 1.0),
+};
 
 /// A stored crop as source fractions, or `None` when it would draw wrongly or
 /// shows the whole picture.
@@ -3237,7 +3248,8 @@ fn compose_object_opts(
                 NullableOverride::Set(c) => valid_crop_rect(c),
                 NullableOverride::Clear => None,
                 NullableOverride::Inherit => crop.as_ref().and_then(valid_crop_rect),
-            },
+            }
+            .or_else(|| object.stretch.then_some(WHOLE_SOURCE)),
             outline: match state_overrides.outline {
                 NullableOverride::Set(o) => resolve_outline(o),
                 NullableOverride::Clear => None,
@@ -3463,6 +3475,7 @@ fn compose_object_opts(
         hit: Hit::Object(object.id.clone()),
         rect,
         visual,
+        stretch: object.stretch,
         // A disabled input ignores input and is drawn dimmed everywhere.
         dimmed: disabled && object.kind.input_kind().is_some(),
         opacity: if visible {
@@ -3860,6 +3873,7 @@ fn compose_state_extra(
         is_state_extra: true,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -3958,6 +3972,7 @@ fn push_item(items: &mut Vec<DrawItem>, hit: Hit, rect: egui::Rect, visual: Visu
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     });
 }
 
@@ -5724,6 +5739,7 @@ fn spotlight_item(player: &Player<'_>, obj: &Object) -> Option<DrawItem> {
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -5760,6 +5776,7 @@ fn authoring_spotlight_item(course: &Course, slide: &Slide, obj: &Object) -> Opt
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -5923,6 +5940,7 @@ fn compose_inner(
                 is_state_extra: false,
                 anim: AnimLook::IDENTITY,
                 group_anim: None,
+                stretch: false,
             };
             items.push(pill);
             items.push(label);

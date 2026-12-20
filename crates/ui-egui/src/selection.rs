@@ -505,6 +505,7 @@ mod tests {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         }
     }
 

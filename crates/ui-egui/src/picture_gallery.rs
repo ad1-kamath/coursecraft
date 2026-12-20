@@ -230,6 +230,7 @@ impl TileStyle {
                 state_scale: 1.0,
             },
             group_anim: None,
+            stretch: false,
         }
     }
 }

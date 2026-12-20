@@ -59,6 +59,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
         placeholder: None,
         former_group: None,
         button_set: None,
+        stretch: false,
     });
     slide.objects.push(crate::Object {
         id: "vid_comp".into(),
@@ -108,6 +109,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
         placeholder: None,
         former_group: None,
         button_set: None,
+        stretch: false,
     });
 
     // When unset (None), "compression" must be omitted from JSON.
@@ -193,6 +195,7 @@ fn m92_t2_image_compression_round_trip_and_default_omission() {
         placeholder: None,
         former_group: None,
         button_set: None,
+        stretch: false,
     });
 
     // Default None must be omitted from JSON.

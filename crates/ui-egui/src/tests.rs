@@ -2810,6 +2810,7 @@ fn describe_covers_all_action_and_event_variants() {
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             },
             Object {
                 former_group: None,
@@ -2850,6 +2851,7 @@ fn describe_covers_all_action_and_event_variants() {
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             },
         ],
         layers: Vec::new(),
@@ -9410,6 +9412,7 @@ fn image_object(src: &str) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -9468,6 +9471,7 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
 
     let mut harness = TestHarness::new(course);

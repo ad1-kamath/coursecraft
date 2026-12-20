@@ -223,6 +223,7 @@ fn pictures_find_their_file_through_the_library_hash() {
         "extension from the bytes, not the part name"
     );
     assert_eq!(alt, "A dot");
+    assert!(pic.stretch, "Storyline stretches a picture to its loc");
     assert_eq!(imported.media.len(), 1);
     assert_eq!(imported.media[0].1, PNG_1X1);
 }

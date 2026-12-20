@@ -3975,6 +3975,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 }],
                 triggers: Vec::new(),
                 hide_other_layers: true,
@@ -6864,6 +6865,7 @@ fn input_course(kind: coursecraft_course::ObjectKind) -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     slide.triggers.push(Trigger {
         action: Action::SetVariable {
@@ -7560,6 +7562,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
         slide.triggers.push(Trigger {
             action: Action::LightboxSlide {
@@ -11357,6 +11360,7 @@ fn hello_with_try_again() -> Course {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         }],
         triggers: vec![Trigger {
             when: Event::Click {
@@ -13595,6 +13599,7 @@ fn gb_03_course() -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     let mut label = make_obj("m-label", Some("g-btn"), Vec::new());
@@ -14044,6 +14049,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     let mut btn_before = shape("btn-before", None, 20.0, None);
@@ -14471,6 +14477,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let st = |name: &str| StateDef {
         name: name.into(),

@@ -61,6 +61,7 @@ fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 

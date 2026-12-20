@@ -3394,6 +3394,7 @@ impl MediaBackend for WebBackend {
                 caption_cutouts: &[],
                 needs_still: false,
                 covered_by_dialog: false,
+                stretch: false,
             },
         );
     }
@@ -3414,6 +3415,10 @@ impl MediaBackend for WebBackend {
             return;
         }
         let style = track.element.style();
+        let _ = style.set_property(
+            "object-fit",
+            if layout.stretch { "fill" } else { "contain" },
+        );
         match layout.rect {
             Some([x, y, w, h]) => {
                 let supports_clip = overlay_clip::browser_supports_clip_path_evenodd();

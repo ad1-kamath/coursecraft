@@ -176,6 +176,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             }
         }
@@ -236,6 +237,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             }
             if !has_named(slide, "Drop target") {
@@ -287,6 +289,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
                 let label_id = fresh_id("text", slide.local_ids());
                 slide.objects.push(Object {
@@ -340,6 +343,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             }
         }
@@ -413,6 +417,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     slide.triggers.push(Trigger {
         action: Action::SubmitQuestion,
@@ -716,6 +721,7 @@ pub fn make_feedback_card_layer(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let mut panel = object(
         "feedback_panel",

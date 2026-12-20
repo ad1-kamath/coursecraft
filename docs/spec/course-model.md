@@ -85,13 +85,15 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 
 ## Objects
 
-`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", state_transition_ms?, group?, former_group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?, placeholder?}`
+`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", state_transition_ms?, group?, former_group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?, placeholder?, stretch?}`
 
 `former_group` (`Option<String>`, omitted when unset) is authoring-only memory written by `object.ungroup` and consumed by `object.regroup` so surviving ungrouped members on the same slide and layer can be put back into a group. Logic, render and publish ignore it.
 
 `button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`. Joining through `object.update` or `object.set_button_set` adds a theme-derived `selected` state if missing and below the state limit.
 
 For freeform dragging, validation warns at each `drag.targets` entry that names the draggable object itself.
+
+`stretch` (omitted when false) makes a picture or video fill its frame whatever the media's own proportions. Unset, the media is drawn aspect-fit and centred, so a frame of other proportions letterboxes it (see "Image crops"). A picture with a `crop` already fills its frame, so `stretch` changes nothing there. The editor, the native player and the web player draw it the same way; the web player's `<video>` element uses `object-fit: fill` for it and `contain` otherwise. Other kinds ignore it. The Storyline and PowerPoint importers set it on pictures and videos, because both programs stretch them to their frame.
 
 `editor_hidden` (omitted when false) is the timeline eye: the object is left off the authoring canvas and starts `hidden` for the learner (preview and published player), whatever its `initial_state`. The eye never changes `initial_state`, so opening it gives back the author's start state. An interactive group starts `hidden` when every member has `editor_hidden`; with only some members hidden it keeps its own `initial_state`. Courses saved before 0.8.5 with a closed eye now start those objects hidden for learners.
 
@@ -546,7 +548,7 @@ Validation: a `freeform` hotspot requires 3..=2000 `points` with finite coordina
 
 An `image` may set `crop` to `{x, y, w, h}`, the kept window of its source picture in fractions of the source (`0..=1`). `x` and `y` are where the window starts and `w` and `h` its size. The field is omitted when unset, and a full-source window is stored as no crop, so existing courses stay byte-identical.
 
-Drawing only changes for a real crop: an image with no crop is still drawn aspect-fit and centred in its frame, so a frame whose proportions differ from the picture's letterboxes it. A kept window fills its frame.
+Drawing only changes for a real crop: an image with no crop is still drawn aspect-fit and centred in its frame, so a frame whose proportions differ from the picture's letterboxes it, unless the object sets `stretch`. A kept window fills its frame.
 
 Validation rejects a crop that is non-finite, outside `0..=1`, has `w` or `h` of zero or below, or runs past the source (`x + w > 1` or `y + h > 1`). Draw paths treat a hostile crop in a loaded file as no crop instead of panicking. `object.set_crop` refuses the same windows.
 

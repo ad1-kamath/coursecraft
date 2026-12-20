@@ -614,6 +614,7 @@ pub(crate) fn process_table(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 }
 

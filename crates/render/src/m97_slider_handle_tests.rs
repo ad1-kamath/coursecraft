@@ -51,6 +51,7 @@ fn slider_item(rect: Rect, orientation: Orientation, handle_size: f32, rotation:
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     }
 }
 

@@ -257,6 +257,7 @@ fn shape_object(id: &str, kind: ShapeKind, frame: ModelRect) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -328,6 +329,7 @@ fn shape_with_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -528,6 +530,7 @@ fn label_object(id: &str, text: &str, frame: ModelRect, color: Color) -> Object 
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -852,6 +855,7 @@ fn draw_slide(text_color: Color) -> Slide {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
         objects.push(label_object(
             &format!("draw-label{index}"),
@@ -924,6 +928,7 @@ fn draw_slide(text_color: Color) -> Slide {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
     }
     let connector_start = ModelRect {
@@ -1004,6 +1009,7 @@ fn draw_slide(text_color: Color) -> Slide {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     objects.push(label_object(
         "connected-label",
@@ -1191,6 +1197,7 @@ fn no_fill_is_a_transparent_colour() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let item = crate::compose_object(&object, "normal").expect("compose shape");
     let crate::Visual::Shape {
