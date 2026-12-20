@@ -371,11 +371,29 @@ pub fn set_mode(editor: &mut Editor, mode: EndMode) {
     run_plan(editor, &slide, layer.as_deref(), &plan);
 }
 
+/// Keep only the unlocked items: word-menu timing actions must never move a
+/// locked object, even when called directly rather than through the menu.
+fn unlocked_items(editor: &Editor, items: Vec<(String, Timing)>) -> Vec<(String, Timing)> {
+    let slide = editor.session.course.slide(&editor.selection.slide);
+    items
+        .into_iter()
+        .filter(|(id, _)| {
+            slide
+                .and_then(|slide| slide.object(id))
+                .is_some_and(|(obj, _)| !obj.locked)
+        })
+        .collect()
+}
+
 /// Start the selected objects at `to_ms`, keeping their length.
 pub fn align_selection(editor: &mut Editor, to_ms: u32) {
     let Some((slide, layer, owner, items)) = selected_items(editor) else {
         return;
     };
+    let items = unlocked_items(editor, items);
+    if items.is_empty() {
+        return;
+    }
     let plan = plan_align(&items, owner, to_ms, false);
     run_plan(editor, &slide, layer.as_deref(), &plan);
 }
@@ -386,6 +404,10 @@ pub fn end_selection_at(editor: &mut Editor, end_ms: u32) {
     let Some((slide, layer, owner, items)) = selected_items(editor) else {
         return;
     };
+    let items = unlocked_items(editor, items);
+    if items.is_empty() {
+        return;
+    }
     let Some(plan) = plan_end_at(&items, owner, end_ms, true) else {
         return;
     };

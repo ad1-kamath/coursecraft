@@ -363,7 +363,21 @@ pub(crate) fn show_word_menu(
 ) {
     let selected = timing::has_timeline_selection(editor) && !editor.is_editing_custom_state();
     let timings = timing::selected_timings(editor);
-    let start_reason = tl!("Select an object first");
+    let locked_reason =
+        tl!("Locked objects cannot be moved or resized. Unlock the object to change it.");
+    let selected_locked = timings.iter().any(|(id, _)| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(id))
+            .is_some_and(|(obj, _)| obj.locked)
+    });
+    let start_reason = if selected_locked {
+        locked_reason
+    } else {
+        tl!("Select an object first")
+    };
     let start_label = if timings.len() == 1 {
         let id = &timings[0].0;
         let display_name = editor
@@ -379,7 +393,7 @@ pub(crate) fn show_word_menu(
         tl!("Start selected objects here").to_owned()
     };
     if ui
-        .add_enabled(selected, egui::Button::new(start_label))
+        .add_enabled(selected && !selected_locked, egui::Button::new(start_label))
         .on_disabled_hover_text(start_reason)
         .clicked()
     {
@@ -390,8 +404,10 @@ pub(crate) fn show_word_menu(
         && timings
             .iter()
             .all(|(_, t)| t.start_ms.saturating_add(timing::MIN_BAR_MS) <= item.end_ms);
-    let end_enabled = selected && end_fits;
-    let end_reason = if selected {
+    let end_enabled = selected && !selected_locked && end_fits;
+    let end_reason = if selected_locked {
+        locked_reason
+    } else if selected {
         tl!("Word ends before the selected object starts")
     } else {
         start_reason
@@ -414,14 +430,27 @@ pub(crate) fn show_word_menu(
             .find(|object| object.id == id && object.bullet_starts_ms.get(part).is_some())
             .map(|object| (object.clone(), part))
     });
-    let bullet_enabled = bullet_object.as_ref().is_some_and(|(object, _)| {
-        object.by_paragraph_entrance && item.start_ms >= object.timing.start_ms
+    let bullet_locked = bullet_object.as_ref().is_some_and(|(object, _)| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(&object.id))
+            .is_some_and(|(obj, _)| obj.locked)
     });
-    let bullet_reason = match &bullet_object {
-        Some((object, _)) if object.by_paragraph_entrance => {
-            tl!("Word is before the object starts")
+    let bullet_enabled = !bullet_locked
+        && bullet_object.as_ref().is_some_and(|(object, _)| {
+            object.by_paragraph_entrance && item.start_ms >= object.timing.start_ms
+        });
+    let bullet_reason = if bullet_locked {
+        locked_reason
+    } else {
+        match &bullet_object {
+            Some((object, _)) if object.by_paragraph_entrance => {
+                tl!("Word is before the object starts")
+            }
+            _ => tl!("Focus a bullet row first"),
         }
-        _ => tl!("Focus a bullet row first"),
     };
     if ui
         .add_enabled(

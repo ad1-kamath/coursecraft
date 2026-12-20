@@ -261,6 +261,7 @@ impl Editor {
             part: Option<usize>,
             text: String,
             enable_by_paragraph: bool,
+            locked: bool,
         }
         let mut expanded: Vec<Expanded> = Vec::new();
         for obj in &candidates {
@@ -286,6 +287,7 @@ impl Editor {
                         part: Some(part),
                         text: para.clone(),
                         enable_by_paragraph: enable,
+                        locked: obj.locked,
                     });
                     part += 1;
                 }
@@ -296,6 +298,7 @@ impl Editor {
                     part: None,
                     text: text.into_owned(),
                     enable_by_paragraph: false,
+                    locked: obj.locked,
                 });
             }
         }
@@ -322,7 +325,7 @@ impl Editor {
                 time_input: proposal
                     .start_ms
                     .map_or_else(String::new, |ms| format_sync_time(u64::from(ms))),
-                include: !proposal.flagged && proposal.start_ms.is_some(),
+                include: !e.locked && !proposal.flagged && proposal.start_ms.is_some(),
                 score: proposal.score,
                 flagged: proposal.flagged,
                 enable_by_paragraph: e.enable_by_paragraph,
@@ -347,10 +350,12 @@ impl Editor {
             };
             list.iter().find(|o| o.id == object_id)
         };
-        // Preserve first-seen object order.
+        // Preserve first-seen object order. Locked objects are skipped even
+        // if a row somehow carries include=true.
         let mut order: Vec<String> = Vec::new();
         for row in &state.rows {
-            if row.include && !order.contains(&row.object_id) {
+            let locked = owner_obj(&row.object_id).is_some_and(|obj| obj.locked);
+            if row.include && !locked && !order.contains(&row.object_id) {
                 order.push(row.object_id.clone());
             }
         }
@@ -448,10 +453,27 @@ impl Editor {
 
     /// Apply the included rows as ONE `slide.sync_to_transcript` command.
     pub fn apply_sync_to_narration(&mut self) -> bool {
+        let locked_ids: std::collections::HashSet<String> = {
+            let state = &self.ui.sync_narration;
+            let slide = self.session.course.slide(&state.slide_id);
+            let objects = match (slide, state.layer_id.as_deref()) {
+                (Some(slide), Some(lid)) => slide
+                    .layer(lid)
+                    .map_or_else(Vec::new, |layer| layer.objects.clone()),
+                (Some(slide), None) => slide.objects.clone(),
+                (None, _) => Vec::new(),
+            };
+            objects
+                .iter()
+                .filter(|obj| obj.locked)
+                .map(|obj| obj.id.clone())
+                .collect()
+        };
         for row in &mut self.ui.sync_narration.rows {
             // Validate typed times without rewriting the buffer mid-edit; a
-            // typed value is read by `effective_ms` at apply time.
-            if row.include && row.effective_ms().is_none() {
+            // typed value is read by `effective_ms` at apply time. Locked
+            // rows are skipped, so their times are not required.
+            if row.include && !locked_ids.contains(&row.object_id) && row.effective_ms().is_none() {
                 self.ui.sync_narration.error =
                     Some(tl!("Enter a valid start time for every included item.").to_owned());
                 return false;
@@ -505,6 +527,22 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut apply = false;
     let mut cancel = false;
     let mut switch_clip: Option<String> = None;
+    let locked_ids: std::collections::HashSet<String> = {
+        let state = &editor.ui.sync_narration;
+        let slide = editor.session.course.slide(&state.slide_id);
+        let objects = match (slide, state.layer_id.as_deref()) {
+            (Some(slide), Some(lid)) => slide
+                .layer(lid)
+                .map_or_else(Vec::new, |layer| layer.objects.clone()),
+            (Some(slide), None) => slide.objects.clone(),
+            (None, _) => Vec::new(),
+        };
+        objects
+            .iter()
+            .filter(|obj| obj.locked)
+            .map(|obj| obj.id.clone())
+            .collect()
+    };
 
     Dialog::new(tl!("Sync to narration"))
         .id(egui::Id::unique("sync_to_narration_dialog"))
@@ -554,7 +592,8 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                     ui.separator();
                     // The body scrolls as a whole, so rows just stack inside it.
                     for (idx, row) in state.rows.iter_mut().enumerate() {
-                        row_card(ui, row, idx, &p);
+                        let locked = locked_ids.contains(&row.object_id);
+                        row_card(ui, row, idx, &p, locked);
                     }
                 }
 
@@ -594,6 +633,7 @@ fn row_card(
     row: &mut SyncNarrationRow,
     idx: usize,
     p: &coursecraft_render::Palette,
+    locked: bool,
 ) {
     let name = if row.object_name.trim().is_empty() {
         row.object_id.as_str()
@@ -617,7 +657,16 @@ fn row_card(
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.checkbox(&mut row.include, RichText::new(&label).strong());
+                ui.add_enabled(
+                    !locked,
+                    egui::Checkbox::new(&mut row.include, RichText::new(&label).strong()),
+                )
+                .on_disabled_hover_text(tl!(
+                    "Locked objects cannot be synced. Unlock the object to change it."
+                ));
+                if locked {
+                    ui.weak(tl!("Locked"));
+                }
             });
             ui.label(RichText::new(&row.item_text).color(p.text_secondary));
             ui.horizontal(|ui| {
@@ -640,12 +689,17 @@ fn row_card(
                 // `lost_focus`, or at Apply): typing is never rewritten
                 // mid-keystroke. This is the string-buffer equivalent of a
                 // numeric field's `.update_while_editing(false)`.
-                let response = ui.add(
-                    TextEdit::singleline(&mut row.time_input)
-                        .desired_width(90.0)
-                        .hint_text("0:00.0")
-                        .id_salt(("sync_narration_start", idx, row.object_id.clone())),
-                );
+                let response = ui
+                    .add_enabled(
+                        !locked,
+                        TextEdit::singleline(&mut row.time_input)
+                            .desired_width(90.0)
+                            .hint_text("0:00.0")
+                            .id_salt(("sync_narration_start", idx, row.object_id.clone())),
+                    )
+                    .on_disabled_hover_text(tl!(
+                        "Locked objects cannot be synced. Unlock the object to change it."
+                    ));
                 ui.ctx().accesskit_node_builder(response.id, |node| {
                     node.set_label(craft_i18n::fmt(
                         tl!("Start time for {name}"),
@@ -660,7 +714,7 @@ fn row_card(
                         if let Some(ms) = row.proposed_ms {
                             row.time_input = format_sync_time(u64::from(ms));
                         }
-                        if row.proposed_ms != prev_ms && row.proposed_ms.is_some() {
+                        if !locked && row.proposed_ms != prev_ms && row.proposed_ms.is_some() {
                             row.include = true;
                         }
                     }

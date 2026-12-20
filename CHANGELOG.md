@@ -13,6 +13,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Dragging a numbered ruler cue badge or a video cue marker from near its edge now moves the cue by exactly how far the pointer travels, with no jump at the start of the drag.
 - The vertical snap guide now shows only when a dragged object or cue actually lands on the cue or word it snapped to, not when the slide edge stopped it short.
 - Numbered cue badges at the very start and end of the ruler now sit fully inside the ruler with their numbers readable, and still respond to clicks and drags where they are drawn.
+- Right-clicking a transcript word no longer moves a locked object: Start here, End here and Start this bullet here are disabled for locked objects with a reason, Sync to narration shows locked rows unchecked and leaves them out on Apply, and the sync command itself skips locked objects.
+- Sync to narration now moves a group's emphasis animation with the group, so it plays at the right time after the group is retimed.
+- Captions from transcript now leaves out captions past the 100-hour caption limit (with a note in the editor) instead of filling rows that could never be saved.
 
 ## 0.17.0
 

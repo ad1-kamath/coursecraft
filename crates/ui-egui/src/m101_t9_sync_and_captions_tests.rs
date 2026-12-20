@@ -1056,7 +1056,6 @@ fn hunt0170_slide_cue_drag_from_badge_edge_uses_pointer_travel() {
 }
 
 #[test]
-#[ignore = "M103 s4: hunt bug, fixed in step s4"]
 fn hunt0170_captions_from_transcript_hostile_long_time_is_saveable() {
     let course = course_with(json!([audio_object("aud1", None)]));
     let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
@@ -1105,7 +1104,6 @@ fn hunt0170_captions_from_transcript_hostile_long_time_is_saveable() {
 }
 
 #[test]
-#[ignore = "M103 s4: hunt bug, fixed in step s4"]
 fn hunt0170_word_menu_start_does_not_move_locked_object() {
     let course = Course::from_json(
         &serde_json::json!({
@@ -1226,7 +1224,6 @@ fn hunt0170_word_menu_start_does_not_move_locked_object() {
 }
 
 #[test]
-#[ignore = "M103 s4: hunt bug, fixed in step s4"]
 fn hunt0170_sync_command_shifts_group_emphasis_like_timing_updates() {
     let course = course_with(json!([
         {

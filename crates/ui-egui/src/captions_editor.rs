@@ -48,6 +48,7 @@ pub struct CaptionsEditorState {
     pub play_started_at: f64,
     pub playhead_ms: u64,
     pub error: Option<String>,
+    pub note: Option<String>,
     pub player: Option<Box<dyn MediaBackend>>,
     play_start_ms: u64,
 }
@@ -66,6 +67,7 @@ impl Default for CaptionsEditorState {
             play_started_at: 0.0,
             playhead_ms: 0,
             error: None,
+            note: None,
             player: None,
             play_start_ms: 0,
         }
@@ -376,14 +378,33 @@ pub(crate) fn fill_state_from_transcript(
             return;
         }
     };
+    // The editor only accepts times up to MAX_CUE_MS (100 hours); a hostile
+    // transcript can carry word times past it. Drop cues that start at or
+    // past the limit and clamp ends to it, so the filled rows always save.
+    let mut dropped = 0usize;
     state.cues = cues
         .into_iter()
-        .map(|cue| CaptionRow {
-            start: format_cue_time(cue.start_ms),
-            end: format_cue_time(cue.end_ms),
-            text: cue.text,
+        .filter_map(|cue| {
+            if cue.start_ms >= MAX_CUE_MS {
+                dropped += 1;
+                return None;
+            }
+            let end_ms = cue.end_ms.min(MAX_CUE_MS);
+            if end_ms <= cue.start_ms {
+                dropped += 1;
+                return None;
+            }
+            Some(CaptionRow {
+                start: format_cue_time(cue.start_ms),
+                end: format_cue_time(end_ms),
+                text: cue.text,
+            })
         })
         .collect();
+    state.note = (dropped > 0).then(|| {
+        tl!("Some transcript captions were left out because they are past the 100-hour caption limit.")
+            .to_owned()
+    });
     state.error = None;
 }
 
@@ -686,6 +707,11 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                 draw_cues_table(ui, state, &p, &mut remove_idx);
                 ui.add_space(coursecraft_render::SPACE_SM);
                 draw_live_preview(ui, state, &p);
+
+                if let Some(note) = state.note.as_deref() {
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                    ui.weak(note);
+                }
 
                 if let Some(error) = state.error.as_deref() {
                     ui.add_space(coursecraft_render::SPACE_SM);

@@ -132,6 +132,16 @@ pub(crate) fn set_bullet(
     part: usize,
     offset: u32,
 ) {
+    // A locked object never moves, whatever path asked to retime a bullet.
+    let locked = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .and_then(|slide| slide.object(&object.id))
+        .is_some_and(|(obj, _)| obj.locked);
+    if locked {
+        return;
+    }
     let mut starts = object.bounded_bullet_starts(editor.ui.timeline.duration_ms);
     let offset = object.clamp_bullet(&starts, part, offset, editor.ui.timeline.duration_ms);
     if let Some(start) = starts.get_mut(part)

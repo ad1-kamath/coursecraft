@@ -22883,3 +22883,53 @@ fn m101_final_sync_grows_for_last_bullet_entrance_with_implicit_end() {
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(s.course, before);
 }
+
+#[test]
+fn m103_s4_sync_to_transcript_skips_locked_object() {
+    let mut s = Session::blank("Sync locked");
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "locked1",
+            "kind": { "type": "text", "text": "Locked words" },
+            "frame": { "x": 10, "y": 10, "w": 200, "h": 60 },
+            "timing": { "start_ms": 100, "end_ms": 3000 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.lock",
+        json!({ "slide": "slide1", "object": "locked1", "locked": true }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "free1",
+            "kind": { "type": "text", "text": "Free words" },
+            "frame": { "x": 10, "y": 100, "w": 200, "h": 60 },
+            "timing": { "start_ms": 200, "end_ms": 3000 }
+        }),
+    );
+    let out = ok(
+        &mut s,
+        "slide.sync_to_transcript",
+        json!({
+            "slide": "slide1",
+            "entries": [
+                { "object": "locked1", "start_ms": 4000, "end_ms": 9000 },
+                { "object": "free1", "start_ms": 5000, "end_ms": 9000 }
+            ]
+        }),
+    );
+    assert_eq!(out["updated"], json!(1), "{out:?}");
+    assert_eq!(out["skipped_locked"], json!(1), "{out:?}");
+    let slide = s.course.slide("slide1").expect("slide1");
+    let (locked, _) = slide.object("locked1").expect("locked1");
+    assert_eq!(locked.timing.start_ms, 100, "locked object must not move");
+    assert_eq!(locked.timing.end_ms, Some(3000));
+    let (free, _) = slide.object("free1").expect("free1");
+    assert_eq!(free.timing.start_ms, 5000, "unlocked object still syncs");
+    assert_eq!(free.timing.end_ms, Some(9000));
+}

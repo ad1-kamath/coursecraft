@@ -197,13 +197,51 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
             }
         }
     }
+    // Locked objects never move: their entries are skipped (the rest still
+    // apply), so neither the editor nor CLI/MCP callers can time a lock.
+    let (applied_ids, skipped): (Vec<String>, usize) = {
+        let slide = s
+            .course
+            .slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        let mut applied_ids = Vec::new();
+        let mut skipped = 0usize;
+        for entry in &entries {
+            let locked = slide
+                .object(&entry.object)
+                .is_some_and(|(obj, _)| obj.locked);
+            if locked {
+                skipped += 1;
+            } else {
+                applied_ids.push(entry.object.clone());
+            }
+        }
+        (applied_ids, skipped)
+    };
+    let group_anchors = {
+        let slide = s
+            .course
+            .slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        let moving: Vec<String> = entries
+            .iter()
+            .filter(|entry| entry.start_ms.is_some() && applied_ids.contains(&entry.object))
+            .map(|entry| entry.object.clone())
+            .collect();
+        super::object::group_emphasis_anchors(slide, &moving)
+    };
+    let applied_set: std::collections::HashSet<&str> =
+        applied_ids.iter().map(String::as_str).collect();
     let mut needed: u32 = 0;
     let slide = slide_mut(s, &sid)?;
     let owner_duration = lid
         .as_deref()
         .and_then(|id| slide.layer(id))
         .map_or(slide.duration_ms, |layer| layer.duration_ms);
-    for entry in &entries {
+    for entry in entries
+        .iter()
+        .filter(|entry| applied_set.contains(entry.object.as_str()))
+    {
         let obj = find_object_mut(slide, &entry.object)?;
         if let Some(new_start) = entry.start_ms {
             let old_start = obj.timing.start_ms;
@@ -303,6 +341,7 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
         }
         needed = needed.max(obj_needed);
     }
+    super::object::shift_group_emphasis(slide, &group_anchors)?;
     if extend_owner && needed > 0 {
         let needed = needed.min(MAX_DURATION_MS);
         match &lid {
@@ -320,9 +359,9 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
             }
         }
     }
-    let count = entries.len();
+    let count = applied_ids.len();
     keep_valid(s, was_valid)?;
-    Ok(json!({ "updated": count }))
+    Ok(json!({ "updated": count, "skipped_locked": skipped }))
 }
 
 pub(super) fn transcript_to_webvtt(s: &mut Session, p: &Json) -> Result<Json> {
