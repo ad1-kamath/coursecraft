@@ -141,3 +141,44 @@ fn triggers_request_re_expands_a_collapsed_right_edge() {
         "Variables stays closed"
     );
 }
+
+#[test]
+fn docking_off_triggers_request_expands_a_collapsed_bottom_area() {
+    let mut h = harness(false);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+    frames(&mut h, 2);
+    assert!(h.editor.ui.dock.collapsed.bottom);
+    dock::request_bottom_tab(&mut h.editor, BottomTab::Triggers);
+    frames(&mut h, 3);
+    assert!(
+        !h.editor.ui.dock.collapsed.bottom,
+        "the bottom area expands"
+    );
+    assert_eq!(h.editor.ui.bottom_tab, BottomTab::Triggers);
+    let bottom = h
+        .editor
+        .ui
+        .timeline
+        .panel_rect
+        .expect("the fixed bottom area is drawn");
+    assert!(
+        h.find_text_in("Triggers", bottom).is_some(),
+        "Triggers shown"
+    );
+}
+
+#[test]
+fn docking_off_properties_launcher_expands_a_collapsed_right_edge() {
+    let mut h = harness(false);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    frames(&mut h, 2);
+    assert!(h.editor.ui.dock.collapsed.right);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Properties,
+        Some(panels::Section::CourseTheme),
+    );
+    frames(&mut h, 3);
+    assert!(!h.editor.ui.dock.collapsed.right, "the right edge expands");
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Course);
+}

@@ -236,6 +236,16 @@ fn editing_table_cell_opens_object_table() {
         .clone()
         .expect("inserted table selected");
     dock::set_open(&mut h.editor, Panel::Properties, false);
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(Section::ObjectTable, false);
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_collapsed(Section::ObjectTable, true);
     frames(&mut h, 2);
     start_editing_cell(&mut h, &table_id);
     assert_eq!(
@@ -246,12 +256,11 @@ fn editing_table_cell_opens_object_table() {
     assert!(dock::is_open(&h.editor, Panel::Properties));
     assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
     assert!(h.editor.ui.dock.rect(Panel::Properties).is_some());
+    let sections = &h.editor.ui.panels.sections;
+    assert!(!sections.is_collapsed(Section::ObjectTable), "expanded");
     assert!(
-        h.editor
-            .ui
-            .panels
-            .sections
-            .is_more_open(Section::ObjectTable)
+        !sections.is_more_open(Section::ObjectTable),
+        "the work never opens More… (rule 10)"
     );
 }
 

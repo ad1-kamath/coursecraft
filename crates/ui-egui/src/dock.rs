@@ -521,6 +521,8 @@ pub fn forget_unknown_panels(value: &mut serde_json::Value) {
                         *active = Value::from(last);
                     }
                 }
+                // A stack has no active index to repair: each entry keeps its own
+                // `open` flag, and a stack left empty is pruned below.
                 if let Some(Value::Array(entries)) = map.get_mut("entries") {
                     entries.retain(|entry| entry.get("panel").is_none_or(|p| !unknown(p)));
                 }
@@ -1130,8 +1132,14 @@ pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
 
 /// Ask for the bottom `tab`: as [`request_properties_tab`], for the bottom panels (`N98`).
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
-    // Docked, Triggers, Variables and Question live in the right column.
-    let edge = edge_for_panel(Panel::for_bottom_tab(tab)).unwrap_or(CollapseEdge::Bottom);
+    // Docked, Triggers, Variables and Question live in the right column; with
+    // docking off every bottom tab lives in the fixed bottom area.
+    let panel = Panel::for_bottom_tab(tab);
+    let edge = if panel.bottom_tab(editor.ui.dock.enabled).is_some() {
+        CollapseEdge::Bottom
+    } else {
+        edge_for_panel(panel).unwrap_or(CollapseEdge::Bottom)
+    };
     if editor.ui.dock.collapsed.is(edge) {
         set_edge_collapsed(editor, edge, false);
     }

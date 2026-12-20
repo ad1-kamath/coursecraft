@@ -71,7 +71,7 @@ Counted from the tables below; recount when a row changes.
 | Hide slide from navigation (menu) | `slide.update` `{hide_from_menu}`: Properties › Slide checkbox; the player menu skips the slide; imported from `.story` | ✅ | — |
 | Swipe gestures (prev/next) | Properties › Slide › Player on this slide (Swipe Previous / Swipe Next, Course default / On / Off) through `slide.set_player_overrides`; Course settings › Player has "Swipe to navigate" (`course.set_player {swipe_to_navigate}`) | ✅ | — |
 | Focus order | Home › Slide › Focus Order window (`focus_order.rs`): the slide's Tab order from `coursecraft_render::focus_order_candidates`, Move Up/Down or drag inside a layer section (base first), Reset to default order; OK writes 1..n as one undo step. Text and pictures are not listed: the player reads them in drawing order, not `focus_order` (gap, not counted) | ✅ | — |
-| Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets. The Theme dialog and panel edit 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
+| Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets. Properties › Course › Theme (and the Theme dialog, kept for `--window theme` snapshots) edits 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
 
 ## Text
 
@@ -262,7 +262,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 |---|---|---|---|
 | Player: menu, resources, glossary, notes tabs | Course settings | ✅ | — |
 | Player: title, logo, sidebar, seekbar modes, controls | Course settings | ✅ | — |
-| Player colours light/dark, accent from theme | Theme dialog › Player chrome: Dark and Light presets (`theme.player.mode`, ground, menu, end card) with a matching bar; bar and bar text colours stay free; accent from the theme | ✅ | — |
+| Player colours light/dark, accent from theme | Properties › Course › Player colours and effects (and the Theme dialog's Player chrome): Dark and Light presets (`theme.player.mode`, ground, menu, end card) with a matching bar; bar and bar text colours stay free; accent from the theme | ✅ | — |
 | Player layouts: classic, fixed side menu (phones fall back to classic) | `course.set_player {layout}` (Course settings › Player layout) | ✅ | — |
 | Course image behind the Play button before the course starts | `course.set_player {cover}` (Course settings › General, Add… picks a file) | ✅ | — |
 | Publish quality: pictures (Original, JPEG, WebP, PNG; quality; longest side) with presets Original, High, Standard, Light, Custom and a package size estimate | `course.set_publish_settings {output}` (Course settings › General › Output quality) | ✅ | — |

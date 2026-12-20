@@ -404,6 +404,9 @@ pub struct PanelsState {
     /// The section a launcher asked for that does not apply to the selection:
     /// its tab shows the section's hint at the top instead.
     pub hint: Option<Section>,
+    /// The selection a Properties launcher (or the work) was asked for: `hint` and a
+    /// Properties `focus` belong to it and are dropped once the selection changes.
+    pub asked_for: Option<crate::Selection>,
     /// The next section header drawn is the first of its tab (no separator above).
     pub first_section: bool,
     /// The section header a launcher brought into view, highlighted until the time
@@ -415,17 +418,30 @@ pub struct PanelsState {
 /// comes back where it was closed, else as a tab beside an open inspector.
 /// Launchers only reveal: an open panel stays open.
 pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
+    reveal_at(editor, panel, section, true);
+}
+
+/// Reveal `panel` at `section` for the work in hand (rule 10): as [`open_at`],
+/// but the section's More… keeps the state the author left it in.
+fn open_for_work(editor: &mut Editor, panel: Panel, section: Option<Section>) {
+    reveal_at(editor, panel, section, false);
+}
+
+fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_more: bool) {
     if panel == Panel::Properties
         && let Some(section) = section
     {
         if let Some(tab) = section.tab() {
             editor.ui.properties_tab = tab;
         }
-        // Reveal the section: expanded, its More… open, a hint if it does not apply.
-        // Only a section drawn in a Properties tab can leave a hint there.
+        // Reveal the section: expanded, its More… open (launchers only), a hint if it
+        // does not apply. Only a section drawn in a Properties tab can leave a hint there.
         editor.ui.panels.sections.set_collapsed(section, false);
-        editor.ui.panels.sections.set_more_open(section, true);
+        if open_more {
+            editor.ui.panels.sections.set_more_open(section, true);
+        }
         editor.ui.panels.hint = section.tab().map(|_| section);
+        editor.ui.panels.asked_for = Some(editor.selection.clone());
     }
     if let Some(tab) = panel.bottom_tab(false) {
         editor.ui.bottom_tab = tab;
@@ -438,6 +454,11 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     editor.ui.panels.focus_tries = 0;
     if editor.ui.dock.enabled {
         crate::dock::reveal(editor, panel);
+    } else if panel == Panel::Properties {
+        // The fixed right inspector draws Properties: a collapsed right edge would hide it.
+        if editor.ui.dock.collapsed.right {
+            crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, false);
+        }
     } else if panel.bottom_tab(false).is_some() {
         // A bottom panel is a tab of the fixed bottom area, never a floating window (`N88`).
     } else if has_floating_body(panel) && !editor.ui.panels.floating.contains(&panel) {
@@ -501,7 +522,7 @@ pub fn follow_work(editor: &mut Editor) {
     }
     editor.ui.panels.wanted = panel;
     if let Some((panel, section)) = now {
-        open_at(editor, panel, section);
+        open_for_work(editor, panel, section);
     }
 }
 

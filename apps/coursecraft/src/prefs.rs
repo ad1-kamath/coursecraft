@@ -762,6 +762,34 @@ pub fn save_prefs(config_dir: &Path, prefs: &Prefs) -> Result<(), String> {
 mod tests {
     use super::{PerformanceModePref, Prefs, load_prefs, save_prefs};
 
+    #[test]
+    fn prefs_saved_before_the_properties_panel_load_at_generation_zero() {
+        // A file from before the layout generation and the Properties sections.
+        let json = r#"{"recent":["a.ccproj"],"ribbon":true,"docked_panels":true}"#;
+        let prefs: Prefs = serde_json::from_str(json).expect("old prefs read");
+        assert_eq!(prefs.layout_generation, 0);
+        assert_eq!(
+            prefs.properties_sections,
+            coursecraft_ui_egui::properties::SectionPrefs::default()
+        );
+        let layout = prefs.layout();
+        assert_eq!(layout.layout_generation, 0, "carried into the layout");
+        assert!(layout.sections.collapsed.is_empty());
+        assert!(layout.sections.more_open.is_empty());
+        // And back: the editor's values are stored and saved.
+        let mut stored = prefs.clone();
+        let mut changed = layout;
+        changed.layout_generation = 2;
+        changed
+            .sections
+            .set_collapsed(coursecraft_ui_egui::panels::Section::ObjectStyle, true);
+        stored.set_layout(changed.clone());
+        let text = serde_json::to_string(&stored).expect("prefs write");
+        let again: Prefs = serde_json::from_str(&text).expect("prefs read back");
+        assert_eq!(again.layout().layout_generation, 2);
+        assert_eq!(again.layout().sections, changed.sections);
+    }
+
     fn portable_test_dir(tag: &str) -> std::path::PathBuf {
         let dir =
             std::env::temp_dir().join(format!("coursecraft-portable-{tag}-{}", std::process::id()));

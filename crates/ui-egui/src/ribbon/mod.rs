@@ -2256,10 +2256,7 @@ fn show_group(
             let name = craft_i18n::fmt(tl!("{group} settings"), &[("group", caption)]);
             let state = availability(editor, action, blocked);
             let resp = widgets::launcher(ui, r, &name, state.is_ok());
-            let help_line = craft_i18n::fmt(
-                tl!("Open the {group} settings panel."),
-                &[("group", caption)],
-            );
+            let help_line = launcher_help(action, caption);
             let tip = match &state {
                 Ok(()) => format!("{name}\n{help_line}"),
                 Err(reason) => format!("{name}\n{reason}"),
@@ -2274,6 +2271,19 @@ fn show_group(
     let r = inner.response.rect;
     separator(ui, r);
     r.width() + 8.0 + ui.spacing().item_spacing.x
+}
+
+/// The second line of a ↘ launcher's tooltip: where it opens.
+fn launcher_help(action: Action, caption: &str) -> String {
+    match action {
+        Action::Ui(UiAction::PanelAt(panel, _)) if panel != crate::dock::Panel::Properties => {
+            craft_i18n::fmt(
+                tl!("Open the {panel} panel."),
+                &[("panel", tl!(panel.label()))],
+            )
+        }
+        _ => craft_i18n::fmt(tl!("Open {group} in Properties."), &[("group", caption)]),
+    }
 }
 
 /// Whether the selection draws this control (contextual controls that only fit some objects,

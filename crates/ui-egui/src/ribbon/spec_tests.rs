@@ -1581,3 +1581,31 @@ fn m90_t6_quick_access_text_split_click_does_not_both_mutate_and_open_popup() {
         "menu-only text item Line Spacing should open its popup on QAT click"
     );
 }
+
+#[test]
+fn every_properties_launcher_and_button_names_its_section() {
+    use spec::{CONTEXT_TABS, FEEDBACK_TAB, MASTER_TAB, UiAction};
+    fn check(action: Action, owner: &str) {
+        if let Action::Ui(UiAction::PanelAt(crate::dock::Panel::Properties, section)) = action {
+            assert!(
+                section.is_some(),
+                "{owner} opens Properties without a section"
+            );
+        }
+    }
+    let tabs = TABS
+        .iter()
+        .chain(std::iter::once(&MASTER_TAB))
+        .chain(std::iter::once(&FEEDBACK_TAB))
+        .chain(CONTEXT_TABS.iter().map(|c| &c.tab));
+    for tab in tabs {
+        for group in tab.groups.iter().chain(tab.map_groups.unwrap_or(&[])) {
+            if let Some(launcher) = group.launcher {
+                check(launcher, group.id);
+            }
+        }
+    }
+    for item in spec::all_items() {
+        check(item.action, item.id);
+    }
+}

@@ -462,7 +462,7 @@ fn style_launcher_with_nothing_selected_shows_the_hint() {
 fn editing_text_opens_object_text() {
     let mut h = harness();
     dock::set_open(&mut h.editor, Panel::Properties, false);
-    // The harness opens More… for Text; close it so opening it again is seen.
+    // The harness opens More… for Text; close it: the work must leave it closed.
     h.editor
         .ui
         .panels
@@ -479,7 +479,10 @@ fn editing_text_opens_object_text() {
     assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
     let sections = &h.editor.ui.panels.sections;
     assert!(!sections.is_collapsed(Section::ObjectText));
-    assert!(sections.is_more_open(Section::ObjectText));
+    assert!(
+        !sections.is_more_open(Section::ObjectText),
+        "the work never opens More… (rule 10); launchers do"
+    );
 }
 
 #[test]
@@ -507,4 +510,52 @@ fn closed_properties_reopens_only_on_next_text_edit() {
         "the next edit reopens it"
     );
     assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
+}
+
+#[test]
+fn launcher_hint_with_nothing_selected_replaces_the_empty_state_line() {
+    let mut h = harness();
+    dispatch(&mut h, group_launcher("home", "font"));
+    assert!(
+        h.find_text_containing("to change its text").is_some(),
+        "hint shown"
+    );
+    assert!(
+        h.find_text_containing("Select an object on the slide to edit it")
+            .is_none(),
+        "the empty-state line does not repeat the hint"
+    );
+}
+
+#[test]
+fn style_launcher_with_a_multi_selection_shows_no_single_object_hint() {
+    let mut h = harness();
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.set_many(["txt", "box"]);
+    frames(&mut h, 2);
+    assert!(h.editor.selection.is_multi());
+    dispatch(&mut h, group_launcher("home", "drawing"));
+    assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
+    assert!(
+        h.find_text_containing("to change its style").is_none(),
+        "no hint above the multi-selection rows"
+    );
+}
+
+#[test]
+fn a_launcher_focus_that_did_not_apply_is_dropped_with_the_selection() {
+    let mut h = harness();
+    select(&mut h, "pic");
+    dispatch(&mut h, group_launcher("home", "font"));
+    assert_eq!(h.editor.ui.panels.hint, Some(Section::ObjectText));
+    assert_eq!(
+        h.editor.ui.panels.focus,
+        Some(Section::ObjectText),
+        "Text is not drawn for a picture, so the scroll waits"
+    );
+    select(&mut h, "txt");
+    frames(&mut h, 4);
+    assert_eq!(h.editor.ui.panels.hint, None, "hint dropped");
+    assert_eq!(h.editor.ui.panels.focus, None, "focus dropped");
+    assert_eq!(h.editor.ui.panels.flash, None, "no late flash");
 }

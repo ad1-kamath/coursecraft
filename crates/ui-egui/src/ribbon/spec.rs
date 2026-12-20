@@ -2321,7 +2321,10 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.to_this_slide",
         label: "Transition to This Slide",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Properties, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::Transition),
+        ))),
         items: &[
             helped(
                 item(

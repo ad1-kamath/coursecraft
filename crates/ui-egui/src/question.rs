@@ -697,7 +697,7 @@ pub fn show_question_tab(
         // A draw slide has no question of its own; its questions come from a bank.
         if slide.draw.is_some() {
             ui.label(crate::tl!(
-                "This slide draws questions from a bank. Edit the draw in the inspector."
+                "This slide draws questions from a bank. Edit the draw in Properties."
             ));
             return;
         }

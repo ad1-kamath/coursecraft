@@ -3692,6 +3692,26 @@ pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
     selection_changed
 }
 
+/// A launcher's hint and its pending scroll and flash belong to the selection it was
+/// asked for: a later selection does not inherit them, even when the panel was closed
+/// or hidden while it changed.
+fn forget_launcher_on_new_selection(editor: &mut Editor) {
+    let panels = &mut editor.ui.panels;
+    if panels
+        .asked_for
+        .as_ref()
+        .is_none_or(|asked| *asked == editor.selection)
+    {
+        return;
+    }
+    panels.asked_for = None;
+    panels.hint = None;
+    if panels.focus.is_some_and(|section| section.tab().is_some()) {
+        panels.focus = None;
+        panels.focus_tries = 0;
+    }
+}
+
 /// The hint a launcher left when its section does not apply to the selection, at the
 /// top of the section's tab: "Select a picture to change its settings".
 fn show_launcher_hint(editor: &mut Editor, ui: &mut Ui, tab: PropertiesTab) {
@@ -3707,8 +3727,12 @@ fn show_launcher_hint(editor: &mut Editor, ui: &mut Ui, tab: PropertiesTab) {
 }
 
 /// Whether `tab` shows a launcher's hint at its top, so the tab's own "select something"
-/// line would repeat it.
+/// line would repeat it. The Object tab drawing a multi-selection's rows shows none: a
+/// "Select an object…" line above rows for the selected objects would mislead.
 pub(crate) fn launcher_hint_shown(editor: &Editor, tab: PropertiesTab) -> bool {
+    if tab == PropertiesTab::Object && editor.selection.is_multi() {
+        return false;
+    }
     editor
         .ui
         .panels
@@ -3867,9 +3891,7 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
                     .spacing()
                     .text_edit_width
                     .min((inner_w - LABEL_COL_WIDTH - 16.0).max(40.0));
-                if selection_changed {
-                    editor.ui.panels.hint = None;
-                }
+                forget_launcher_on_new_selection(editor);
                 show_launcher_hint(editor, ui, tab);
                 editor.ui.panels.first_section = true;
                 if editor.selection.object.is_none() || editor.selection.is_multi() {
@@ -4096,6 +4118,10 @@ fn show_object_tab(
     let p = coursecraft_render::palette(ui.ctx());
 
     if editor.selection.object.is_none() {
+        // A launcher's hint at the top already says what to select.
+        if launcher_hint_shown(editor, PropertiesTab::Object) {
+            return;
+        }
         // Centered empty state
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);

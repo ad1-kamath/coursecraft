@@ -131,7 +131,11 @@ panel). A launcher:
 4. scrolls to it and flashes its header.
 
 If the section does not apply to the selection, the tab shows a one-line hint at the top ("Select a
-picture to change its style") instead of the section. Section headers carry no ↘: More… replaces
+picture to change its style") instead of the section, and in place of the tab's own "select
+something" line. The Object tab drawing a multi-selection's rows shows no hint. The hint and the
+pending scroll and flash belong to the selection the launcher was used with: a new selection drops
+them. With docking off, a launcher also expands a collapsed right edge, where the fixed inspector
+draws Properties. Section headers carry no ↘: More… replaces
 it.
 
 | Ribbon group | ↘ opens |
@@ -147,7 +151,7 @@ it.
 | Design › Background | Slide › Background |
 | Animations › Size and Position | Object › Size and Position |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animations tab |
-| Transitions › Timing | Animations › Transition |
+| Transitions › Transition to This Slide, Transitions › Timing | Animations › Transition, More… open |
 | Home › Player | Course › Player features |
 | View › Show | Grid and Guides (Tools) |
 | Contextual: Shape Styles, Button Styles, Picture Styles | Object › Style |
@@ -201,7 +205,8 @@ and code that reveals the others goes through `dock::reveal`.
 
 **Docking off** (Preferences › Interface, a legacy mode): the fixed right inspector draws
 Properties. Triggers, Variables and Question stay tabs of the fixed bottom area in this mode only
-(`Panel::bottom_tab()` returns them only with docking off). The floating settings windows are gone
+(`Panel::bottom_tab()` returns them only with docking off), so asking for one expands a collapsed
+bottom area. The floating settings windows are gone
 with the settings panels. Grid and Guides and AI still float, with a ×.
 
 **Saved layouts.** A preference `layout_generation` (absent means 1) is added in step 2, so one
@@ -236,6 +241,8 @@ layout is kept. Step 1 changes only the default layout.
    above.
 10. **The work opens its section or panel.** Editing text on the canvas reveals Properties at
     Object › Text. Editing a table cell reveals Object › Table. Edit-State Mode reveals States.
+    The work shows the tab and expands the section, but leaves its More… as the author left it:
+    only a launcher opens More….
     Only the start of the work counts: a panel the author closes while working stays closed until
     the next start. Docked panels only: with docking off the fixed inspector already holds the
     controls. Each trigger lives in `panels::wanted`.

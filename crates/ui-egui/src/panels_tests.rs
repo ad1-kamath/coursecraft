@@ -2957,3 +2957,111 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
         );
     }
 }
+
+/// A saved workspace with the given root, `"ai"` renamed to a panel this build does not know.
+fn saved_with_unknown_panel(root: craft_ui::docking::Node<Panel>) -> serde_json::Value {
+    use craft_ui::docking::{Layout, Workspace};
+    let layout = Layout {
+        root: Some(root),
+        floating: Vec::new(),
+    };
+    let saved = serde_json::to_value(Workspace::new(layout)).expect("serializes");
+    let text = saved.to_string().replace(r#""ai""#, r#""gone_panel""#);
+    serde_json::from_str(&text).expect("still JSON")
+}
+
+#[test]
+fn a_split_whose_side_held_only_an_unknown_panel_gives_way_to_the_other_side() {
+    use craft_ui::docking::Node;
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Horizontal,
+        size: SplitSize::FixedSecond(300.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas, Panel::Slides],
+            active: 1,
+        }),
+        second: Box::new(Node::Tabs {
+            panels: vec![Panel::Ai],
+            active: 0,
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let root = &value["layout"]["root"];
+    assert!(root.get("Split").is_none(), "the split is gone: {root}");
+    assert_eq!(
+        root["Tabs"]["panels"],
+        serde_json::json!(["canvas", "slides"])
+    );
+    assert_eq!(root["Tabs"]["active"], serde_json::json!(1));
+    let loaded = dock::load_workspace(Some(&value));
+    assert_eq!(loaded.validate(), Ok(()));
+    assert!(loaded.layout.contains(&Panel::Slides));
+}
+
+#[test]
+fn a_stack_loses_an_unknown_entry_and_keeps_the_rest() {
+    use craft_ui::docking::{Node, StackEntry};
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let entry = |panel, open| StackEntry {
+        panel,
+        open,
+        height: None,
+    };
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Horizontal,
+        size: SplitSize::FixedSecond(300.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas],
+            active: 0,
+        }),
+        second: Box::new(Node::Stack {
+            entries: vec![
+                entry(Panel::Properties, false),
+                entry(Panel::Ai, true),
+                entry(Panel::Triggers, true),
+            ],
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let stack = &value["layout"]["root"]["Split"]["second"]["Stack"];
+    let panels: Vec<&str> = stack["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter_map(|e| e["panel"].as_str())
+        .collect();
+    assert_eq!(panels, ["properties", "triggers"]);
+    let loaded = dock::load_workspace(Some(&value));
+    assert_eq!(loaded.validate(), Ok(()));
+    assert!(loaded.layout.contains(&Panel::Properties));
+    assert!(loaded.layout.contains(&Panel::Triggers));
+}
+
+#[test]
+fn a_stack_left_empty_by_unknown_panels_goes_with_its_split() {
+    use craft_ui::docking::{Node, StackEntry};
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::FixedSecond(200.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas],
+            active: 0,
+        }),
+        second: Box::new(Node::Stack {
+            entries: vec![StackEntry {
+                panel: Panel::Ai,
+                open: true,
+                height: None,
+            }],
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let root = &value["layout"]["root"];
+    assert_eq!(
+        root["Tabs"]["panels"],
+        serde_json::json!(["canvas"]),
+        "{root}"
+    );
+}
