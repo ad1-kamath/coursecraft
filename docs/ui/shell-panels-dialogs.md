@@ -11,8 +11,7 @@ Top to bottom:
 2. **Tab strip** (File + tabs + contextual tabs; help `?` at the far right).
 3. **Ribbon** (one row of groups, about 95 px; can be collapsed to the tab strip).
 4. **View tabs row**: Course Map tab, pinned slide tabs (closable ×), at most one italic preview tab for the currently selected slide (pinned on double-click or edit, not undo/redo or new/duplicated slides), horizontal scroll with ‹ › buttons on overflow, and breadcrumb tabs for sub-editors. Right side: preview device toggles and a settings gear.
-5. **Work area**: Scenes panel (left), canvas (centre), Timeline/States/Notes (bottom of centre),
-   right panel (Triggers above, Slide Layers below). The canvas has a work area around the slide:
+5. **Work area** (planned layout, [panels.md](panels.md) › Default layout; built by steps 1 and 2): Slides panel (left), canvas (centre), Properties above Triggers (right column, about 60 % and 40 %), Timeline, States and Notes with Slide Layers at their right (bottom of centre). The canvas has a work area around the slide:
    objects outside the slide draw and edit there, View › Show objects off the slide hides them,
    and learners, Preview, thumbnails and exports stay clipped to the slide.
 6. **Status bar**.
@@ -22,7 +21,7 @@ Top to bottom:
 | QAT: Save, Undo, Redo, Customize ▾ | Save, Undo, Redo, Undo History, pinned ribbon buttons, and Customize ▾ left of the ribbon tab strip (`ribbon/mod.rs`): right-click ribbon buttons to Add/Remove, right-click QAT buttons to Remove, Customize ▾ menu with Reset, persisted in prefs | ✅ | |
 | Title `name* - App` | window title | 🟡 | add the `*` |
 | Menu bar | drawn only when Preferences › Interface › Ribbon is off; with the ribbon, File is the File page and every other item has a ribbon home (ribbon.md › Where the menu bar went) | — | delete the code with the flat toolbar (step 4) |
-| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; Format, Animate, Slide and Course are dock panels (a tab row in the fixed Inspector when docking is off); delete the code with the menu bar (step 4) |
+| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; the Format, Animate, Slide and Course inspectors become the tabs of the Properties panel (a tab row in the fixed Inspector when docking is off); delete the code with the menu bar (step 4) |
 | Collapse ribbon (Ctrl+F1, double-click a tab) | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | |
 | File page = start screen (left action column, Recent with thumbnails, news) | `file_page.rs` from the File tab and on launch (accent column with 2 px active indicator bar and pressed/selected-hover states, Start with the welcome screen's content, Recent with first-slide thumbnails, Import, Export, Translation, Fonts) | 🟡 | news |
 | Tooltips: name, shortcut, one sentence | `ribbon/mod.rs`, `ribbon/help.rs`: every visible ribbon control, split menu item, gallery and group `↘` launcher shows name, shortcut (shortcuts table and engine registry) and one sentence | ✅ | |
@@ -52,7 +51,7 @@ Top to bottom:
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
 zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
-slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses **Slide Properties** in the right panel (`InspectorTab::Slide`):
+slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses the Slide tab of Properties in the right panel (today `InspectorTab::Slide`, planned `PropertiesTab::Slide`):
 
 | Field | Values | Action | Status |
 |---|---|---|---|
@@ -70,7 +69,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 
 | Feature | Status |
 |---|---|
-| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | ✅ (docked: Timeline, States, Triggers, Variables, Question and Notes undock as dock panels, and Slide Layers is one beside them; bottom panel collapses to a one-line bar with tab chips and side panels collapse to slim rails, persisted in preferences) |
+| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | ✅ (docked: Timeline, States and Notes undock as dock panels, and Slide Layers is one beside them; planned: Triggers, Variables and Question leave this group for the right column, step 1 of [panels.md](panels.md) ⛔; bottom panel collapses to a one-line bar with tab chips and side panels collapse to slim rails, persisted in preferences) |
 | Eye and lock columns | ✅ (`object.hide_in_editor`, `object.lock`) |
 | Double-click a row to rename | ✅ |
 | Bars with entrance/exit wedges; drag start, end, ends | ✅ (a selected bar's entrance and exit lengths drag from handles on their strips) |
@@ -92,12 +91,12 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 
 | Feature | Status | Notes |
 |---|---|---|
-| Panel tabs: Slide, Comments, AI | 🟡 | Slide ✅ (inspector), Comments 🚫 (review workflow not planned), AI ⛔ (chat with the connected agent) |
-| Triggers: toolbar New, Edit, Copy, Paste, Delete, Up, Down; Group; Variables. The selected object (or interactive group) highlights its rows: rows whose event object it is get an accent tint and a 3 px accent bar, rows whose actions or conditions name it get a lighter tint, and in Group by object its group header is highlighted. The list scrolls the first highlighted row into view once per selection change, only when the Triggers panel is already visible; the panel is never opened or switched to | ✅ | `triggers.rs`, `variables.rs`; check Copy/Paste |
+| Panel tabs: Slide, Comments, AI | 🟡 | Slide ✅ (inspector; becomes a tab of Properties), Comments 🚫 (review workflow not planned), AI ⛔ (chat with the connected agent) |
+| Triggers (below Properties in the planned right column; today a bottom tab): toolbar New, Edit, Copy, Paste, Delete, Up, Down; Group; Variables. The selected object (or interactive group) highlights its rows: rows whose event object it is get an accent tint and a 3 px accent bar, rows whose actions or conditions name it get a lighter tint, and in Group by object its group header is highlighted. The list scrolls the first highlighted row into view once per selection change, only when the Triggers panel is already visible; the panel is never opened or switched to | ✅ | `triggers.rs`, `variables.rs`; check Copy/Paste |
 | Sections Object / Slide / Layer / Player triggers, sentence rows with inline links | ✅ | |
 | Variables: Course (n) and Built-in (n) views with one search box. Course: add bar, then Name (double-click or ✎ renames everywhere), Type (locked with the reason while triggers, conditions or objects use it), Initial value, Uses, and Duplicate, Copy `%Name%`, Delete (disabled with the reason while used). Built-in: grouped by Course, Scene, Slide, Menu, Question, Quiz, Learner, Player with type, uses, description and Copy `%Name%`. In Master View the panel stays and shows the Built-in view only (Course is disabled with the reason): masters use built-ins such as `%Slide.Reference%`, filled per slide. Every variable picker in the trigger editor lists the course's variables, then the built-ins under their group headings with descriptions as tooltips | ✅ | `variables.rs` (`variable_choices` is the shared picker) |
 | Slide Layers: base last, eye, New, Duplicate, Delete, Dim, properties ⚙. Selecting a layer shows only that layer and the base slide (dimmed by Dim); every other layer is hidden. An eye is off by default and is manual: turning it on draws that layer beside the focused one with the Dim fade. The focused layer's eye is always on. The eyes clear when the slide changes; the base view never shows layers | ✅ | `layers.rs` |
-| Format / Animate / Slide / Course inspectors | CourseCraft extra | dock panels of their own (✅); every ↘ opens a settings panel instead of a dialog. The Format inspector's text font picker has expandable, searchable weight rows. The Animate inspector edits and previews paragraph entrance times and can reset them to even spacing. See [panels.md](panels.md). |
+| Properties (tabs Object, Animations, Slide, Course) above Triggers | CourseCraft extra | ⛔ planned replacement of the Format / Animate / Slide / Course inspectors and the settings panels (Text, Shape Style, Size and Position, Media, Table, Accessibility, Animation, Transition, Slide Properties, Theme, Course and Player); every ↘ reveals a section of Properties instead of opening a dialog or a panel. Until steps 1 and 2 of [panels.md](panels.md) › Order of work land, the inspectors are dock panels of their own (✅), every ↘ opens a settings panel, and Triggers is a tab of the bottom group. The text font picker (expandable, searchable weight rows) and the paragraph entrance times (edit, preview, reset to even spacing) move with their sections. |
 
 ## Context menus
 
@@ -172,7 +171,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Trigger | Triggers › New / Edit | `triggers.rs` | ✅ dialog form (Action, Target, When, Object, Conditions, live summary) with stable ID and close button, alongside quick edits in the panel |
 | Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `slides::show_new_slide_popup`, `interaction_gallery.rs` | ✅ unified dialog with category filters (All, Layouts, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
 | Insert Question | New Slide ▾ / Question ▾ | `insert_slide_dialog.rs`, `toolbar::insert_question` | ✅ opens the same unified dialog focused on Graded or Survey questions, with question tiles and use-count badges |
-| Player Properties | Home › Player | `player_properties.rs` | ✅ 7-tab strip (Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other) and live preview of the player chrome |
+| Player Properties | Home › Player | `player_properties.rs` | ⛔ retired, see [panels.md](panels.md) › Course tab (step 6); until then ✅ 7-tab strip (Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other) and live preview of the player chrome |
 | Publish | Home › Publish | `publish.rs` | ✅ left list: Share for Review 🚫 (hidden), Web, Video (MP4), Word (.docx), PDF, LMS (SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI 1.3); Tracking controls (`tracking_ui.rs`); SCORM 1.2 Report status as, six choices with a hint for the two Automatic ones; Logic Guard warnings and **Test course** (Course Autopilot) pre-flight check; progress while publishing (step: Preparing, Re-encoding media, Writing package; bar with percentage; file N of M and the current file) with **Cancel** (stops the job, writes nothing, shows a neutral "Publish cancelled" note), desktop and web alike; Properties section with clickable Player and Quality links and inline Publish scope selector |
 | Font, Paragraph | ↘ launchers | Text settings panel (`panels.rs`) | 🟡 caps, highlight, underline styles, tab stops, columns to come ([panels.md](panels.md)) |
 | Size and Position | ↘ launcher, context menu | the Size and Position panel | 🟡 built and opened from Animations; the context menu entry is still to do |
