@@ -123,7 +123,7 @@ Shown when the Course Map view tab is active.
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Restores removed placeholders. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
-| Publish | Player | L | `ui:player.properties` | ✅ | Player Properties (`player_properties.rs`): 7-tab strip (Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other) and a live preview of the player chrome, reusing Course Settings helpers (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
+| Publish | Player | L | `ui:player.properties` | ✅ | opens Properties › Course › Player features with its More… open (`properties/course.rs`): the live preview of the player chrome (`player_preview.rs`) at the top, then the player sections Menu, Resources, Glossary, Player colours and effects and Text labels below it, reusing the Course settings rows (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`). The Player Properties dialog is retired |
 | | Preview | LS | `ui:preview.*` | ✅ | ▾ This Slide, This Scene, Selected Slides, Entire Course, Publish… (`toolbar` preview popup); preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
 | | Publish | L | `ui:publish` | ✅ | two-pane Publish dialog (`publish.rs`): left output list (Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with Properties links (Player, Quality, Publish scope), LMS/Web standards, Tracking, External LRS, Logic Guard pre-flight, and Test course |
 
@@ -247,9 +247,9 @@ Shown when the Course Map view tab is active.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Course and Player at General |
-| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | Eight built-in sets fill all 12 slots. Each applies in one undo step. The gallery marks the current theme and previews the full set on hover. ↘ opens the Theme panel. |
-| Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens the Theme panel. The panel groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
+| Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Properties › Course › General |
+| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | Eight built-in sets fill all 12 slots. Each applies in one undo step. The gallery marks the current theme and previews the full set on hover. ↘ opens Properties › Course › Theme. |
+| Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens Properties › Course › Theme (↘ too). Its More… groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Slide Properties at Background |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in the Slide inspector) |
@@ -362,6 +362,6 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 
 CourseCraft's old **Project** menu items (Course settings, Variables, Glossary, Resources, Audit,
 Accessibility check, Suggest Alt Text…) are grouped by task: Course settings and Player go under
-Home › Publish › Player; Variables, Glossary and Resources sit in Player Properties and the
+Home › Publish › Player; Glossary and Resources sit in Properties › Course, Variables in the
 Triggers panel; Audit and Accessibility go under Review controls in View until a Review tab is
 decided.

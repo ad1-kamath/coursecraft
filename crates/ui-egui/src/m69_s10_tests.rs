@@ -263,7 +263,6 @@ fn ribbon_availability_gates_import_questions_and_connect_agent_and_player_opens
     );
     set_current(Lang::EN);
 
-    h.editor.ui.player_properties.open = false;
     let mut requests = Vec::new();
     ribbon::dispatch_action(
         &mut h.editor,
@@ -271,7 +270,11 @@ fn ribbon_availability_gates_import_questions_and_connect_agent_and_player_opens
         &h.ctx,
         &mut requests,
     );
-    assert!(h.editor.ui.player_properties.open);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Course);
+    assert_eq!(
+        h.editor.ui.panels.hint,
+        Some(crate::panels::Section::CoursePlayerFeatures)
+    );
 }
 
 #[test]

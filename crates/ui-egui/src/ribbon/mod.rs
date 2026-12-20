@@ -950,7 +950,7 @@ fn run_ui(
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
-        UiAction::Player => editor.open_player_properties(),
+        UiAction::Player => editor.open_player_features(),
         UiAction::Preview => crate::toolbar::preview_slide(editor, requests),
         UiAction::Publish => editor.open_publish_dialog(),
         UiAction::SlideLayer => crate::toolbar::add_new_layer(editor),
@@ -1101,8 +1101,8 @@ fn run_ui(
         UiAction::SlideSize => editor.open_slide_size_dialog(),
         UiAction::Themes => crate::panels::open_at(
             editor,
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ),
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
         UiAction::SlideInspector => {

@@ -225,7 +225,14 @@ fn show_resource_row(
 ) {
     let avail = ui.available_width();
     let title_w = (avail * 0.22).clamp(80.0, 110.0);
-    let url_w = (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0);
+    // In a narrow column (Properties › Course) the link takes a line of its own, as wide
+    // as the column less the order buttons, rather than an 80 px field that cuts it off.
+    let narrow = avail < 360.0;
+    let url_w = if narrow {
+        (avail - 90.0).max(80.0)
+    } else {
+        (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0)
+    };
     ui.horizontal_wrapped(|ui| {
         let title = ui.add(
             TextEdit::singleline(&mut row.title)
@@ -273,6 +280,9 @@ fn show_resource_row(
                 actions.pick_file = Some(row.id.clone());
             }
         } else {
+            if narrow {
+                ui.end_row();
+            }
             let url = ui.add(
                 TextEdit::singleline(&mut row.url)
                     .id_salt(("resource_url", index))

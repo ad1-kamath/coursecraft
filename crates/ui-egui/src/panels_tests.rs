@@ -3008,17 +3008,15 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         orig_bg,
     );
 
-    // 2. Theme: switch Player chrome preset to Light and undo cleanly.
+    // 2. Properties › Course › Player colours: switch the chrome to Light and undo cleanly.
     let orig_mode = h.editor.session.course.theme.player.mode;
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeColors));
+    panels::open_at(
+        &mut h.editor,
+        Panel::Properties,
+        Some(Section::CoursePlayerColours),
+    );
     frames(&mut h, 4);
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let light_pos = h.find_text_in("Light", theme_rect).expect("Light preset");
+    let light_pos = h.scroll_right_panel_to("Light").expect("Light preset");
     h.click_at(light_pos);
     frames(&mut h, 2);
     assert_eq!(
@@ -3029,11 +3027,11 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
     frames(&mut h, 2);
     assert_eq!(h.editor.session.course.theme.player.mode, orig_mode);
 
-    // 3. Course and Player: edit Course title and undo cleanly.
+    // 3. Properties › Course › General: edit the course title and undo cleanly.
     let orig_title = h.editor.session.course.title.clone();
     panels::open_at(
         &mut h.editor,
-        Panel::CoursePlayer,
+        Panel::Properties,
         Some(Section::CourseGeneral),
     );
     frames(&mut h, 4);
@@ -3041,11 +3039,9 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .editor
         .ui
         .dock
-        .rect(Panel::CoursePlayer)
-        .expect("CoursePlayer panel drawn");
-    let title_label = h
-        .find_text_in("Course title", course_rect)
-        .expect("Course title label");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
+    let title_label = h.scroll_right_panel_to("Title").expect("Title label");
     h.set_field(
         egui::pos2(course_rect.max.x - 40.0, title_label.y),
         "Updated Title",
@@ -3116,25 +3112,33 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 Section::SlidePlayer,
                 &["Next unlocks", "Player bar"],
             ),
-            (Panel::Theme, Section::ThemeColors, &["Accent", "Light"]),
             (
-                Panel::Theme,
-                Section::ThemeFonts,
+                Panel::Properties,
+                Section::CoursePlayerColours,
+                &["Accent colour", "Light"],
+            ),
+            (
+                Panel::Properties,
+                Section::CourseTheme,
                 &["Delete", "Theme fonts…", "Reset to defaults"],
             ),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
                 Section::CourseGeneral,
-                &["Course title", "Change…", "Add…", "Clear"],
+                &["Title", "Change…", "Add…", "Clear"],
             ),
-            (Panel::CoursePlayer, Section::CoursePlayer, &["Player bar"]),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
+                Section::CoursePlayerFeatures,
+                &["Player bar"],
+            ),
+            (
+                Panel::Properties,
                 Section::CourseLabels,
                 &["Reset All", "Live sample"],
             ),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
                 Section::CourseQuiz,
                 &[
                     "Enable quiz grading and passing percentage",
@@ -3144,6 +3148,10 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
         ];
 
         for (panel, section, labels) in checks {
+            if panel == Panel::Properties {
+                // As the old panel opened at one section: the others closed.
+                h.collapse_sections_except(&[]);
+            }
             panels::open_at(&mut h.editor, panel, Some(section));
             frames(&mut h, 8);
             let panel_rect = h
@@ -3152,20 +3160,22 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 .dock
                 .rect(panel)
                 .unwrap_or_else(|| panic!("{panel:?} panel drawn at {w}x{h_px}"));
-            if panel == Panel::CoursePlayer && section == Section::CourseLabels {
+            if section == Section::CourseLabels {
                 let layers = crate::test_harness::capture_layers(&h.ctx);
+                // Properties does not record its own scroll area: any recorded here is
+                // an inner one, which the check reports.
                 let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
-                assert!(
-                    !scrolls.is_empty(),
-                    "CoursePlayer panel must record its outer ScrollArea at {w}x{h_px}"
-                );
                 let nested = crate::test_harness::check_nested_scrolls(&layers, &scrolls);
                 assert!(
                     nested.is_empty(),
-                    "CoursePlayer panel must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
+                    "Properties › Course must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
                 );
             }
             for label in labels {
+                if panel == Panel::Properties {
+                    // The Course tab is long: a row may sit below the fold.
+                    let _ = h.scroll_right_panel_to(label);
+                }
                 let (pos, clip) =
                     find_text_clipped_in(&mut h, label, panel_rect).unwrap_or_else(|| {
                         panic!("{label} missing in {panel:?} ({section:?}) at {w}x{h_px}")
@@ -3177,110 +3187,36 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
             }
         }
 
-        // Scroll down inside CoursePlayer › Player so Save Player… and the expanded
-        // Resources & glossary rows (with their remove ✕ buttons) stay inside the panel.
-        panels::open_at(
-            &mut h.editor,
-            Panel::CoursePlayer,
-            Some(Section::CoursePlayer),
-        );
-        frames(&mut h, 8);
-        let panel_rect = h
-            .editor
-            .ui
-            .dock
-            .rect(Panel::CoursePlayer)
-            .expect("CoursePlayer panel drawn");
-        let mut found_save = false;
-        let mut found_remove = false;
-        for _ in 0..12 {
-            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "Save Player…", panel_rect)
-                && panel_rect.contains(pos)
-                && clip.contains(pos)
-            {
-                found_save = true;
-            }
-            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "✕", panel_rect)
-                && panel_rect.contains(pos)
-                && clip.contains(pos)
-            {
-                found_remove = true;
-            }
-            if found_save && found_remove {
-                break;
-            }
-            h.scroll_over(panel_rect.center(), -160.0);
-            frames(&mut h, 2);
+        // Save Player… and the resource and glossary rows (with their remove ✕
+        // buttons) stay reachable inside Properties › Course.
+        for (section, label) in [
+            (Section::CoursePlayerFeatures, "Save Player…"),
+            (Section::CourseResources, "✕"),
+            (Section::CourseGlossary, "✕"),
+        ] {
+            panels::open_at(&mut h.editor, Panel::Properties, Some(section));
+            frames(&mut h, 8);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Properties)
+                .expect("Properties drawn");
+            let pos = h
+                .scroll_right_panel_to(label)
+                .unwrap_or_else(|| panic!("{label} reachable in {section:?} at {w}x{h_px}"));
+            let (_, clip) = find_text_clipped_in(&mut h, label, panel_rect)
+                .unwrap_or_else(|| panic!("{label} drawn in {section:?} at {w}x{h_px}"));
+            assert!(
+                panel_rect.contains(pos) && clip.contains(pos),
+                "{label} at {pos:?} outside Properties {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+            );
         }
-        assert!(
-            found_save,
-            "Save Player… must remain reachable inside CoursePlayer at {w}x{h_px}"
-        );
-        assert!(
-            found_remove,
-            "Resource/glossary ✕ button must remain reachable inside CoursePlayer at {w}x{h_px}"
-        );
     }
 }
 
-#[test]
-fn m91_t3_theme_panel_close_clears_confirm_reset() {
-    let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 8);
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let reset_pos = h
-        .find_text_in("Reset to defaults", theme_rect)
-        .expect("Reset to defaults button");
-    h.click_at(reset_pos);
-    frames(&mut h, 2);
-    assert!(h.editor.ui.theme_dialog.confirm_reset);
-    assert!(
-        h.find_text("Reset theme").is_some(),
-        "Reset theme confirm modal should appear"
-    );
-
-    // Closing Panel::Theme without confirming must clear the pending modal.
-    panels::close(&mut h.editor, Panel::Theme);
-    frames(&mut h, 3);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 4);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    assert!(
-        h.find_text("Reset theme").is_none(),
-        "Reopening Panel::Theme must not revive a stale Reset theme modal"
-    );
-
-    // Switching away to another tab in the same group also clears confirm_reset.
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let reset_pos = h
-        .find_text_in("Reset to defaults", theme_rect)
-        .expect("Reset to defaults button");
-    h.click_at(reset_pos);
-    frames(&mut h, 2);
-    assert!(h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(
-        &mut h.editor,
-        Panel::CoursePlayer,
-        Some(Section::CourseGeneral),
-    );
-    frames(&mut h, 3);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 4);
-    assert!(h.find_text("Reset theme").is_none());
-}
+// The Theme panel's Reset to defaults confirmation moved with its rows: see
+// `m101_course_tests::course_theme_reset_asks_first_and_leaving_the_tab_clears_it`.
 
 #[test]
 fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked_ribbon() {

@@ -957,7 +957,10 @@ fn show_properties_card(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                             .on_disabled_hover_text(tl!("Wait for publishing to finish"))
                             .clicked()
                         {
-                            editor.open_player_properties();
+                            // The player settings live in Properties: close the
+                            // dialog so the panel shows.
+                            editor.ui.publish.open = false;
+                            editor.open_player_features();
                         }
                         ui.add_space(SPACE_MD);
                         ui.label(small(tl!("Quality")).color(p.text_secondary));

@@ -6459,17 +6459,20 @@ fn m100_51_theme_fonts_window_and_panel_set_weights() {
 
     crate::panels::open_at(
         &mut harness.editor,
-        crate::dock::Panel::Theme,
-        Some(crate::panels::Section::ThemeFonts),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::CourseTheme),
     );
     for _ in 0..5 {
         harness.idle_frame();
     }
+    harness
+        .scroll_right_panel_to("Font name")
+        .expect("Font name row");
     let panel = harness
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::Theme)
+        .rect(crate::dock::Panel::Properties)
         .expect("theme panel visible");
     let body = harness
         .find_text_in("Inter", panel)
@@ -23218,6 +23221,7 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
     // 2. Course Inspector reflects the exact same live state.
     h.editor.ui.show_course_settings_window = false;
     h.editor.ui.properties_tab = crate::PropertiesTab::Course;
+    h.collapse_sections_except(&[crate::panels::Section::CourseQuiz]);
     h.idle_frame();
     assert!(
         h.find_text("Slides viewed (5), Quiz result, Triggers")

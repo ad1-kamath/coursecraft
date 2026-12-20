@@ -72,7 +72,7 @@ pub mod media_panel;
 pub mod panels;
 pub mod picture_gallery;
 pub mod picture_style;
-pub mod player_properties;
+pub mod player_preview;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
@@ -383,6 +383,8 @@ mod m89_t2_tests;
 mod m91_hotspot_tests;
 
 #[cfg(test)]
+mod m101_course_tests;
+#[cfg(test)]
 mod m101_layout_scoped_tests;
 #[cfg(test)]
 mod m101_properties_tests;
@@ -654,9 +656,7 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use player_properties::{
-    PlayerPropertiesState, PlayerPropertiesTab, PreviewDrawerTab, show_player_properties_window,
-};
+pub use player_preview::{PlayerPreviewState, PreviewDrawerTab};
 pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
     PROPERTIES_PANEL_WIDTH, PropertiesState, PropertiesTab, show_properties_panel,
@@ -5767,9 +5767,6 @@ impl Editor {
 
         // Course Settings dialog window
         course_settings::show_course_settings_window(self, ui.ctx());
-
-        // Player Properties dialog window
-        player_properties::show_player_properties_window(self, ui.ctx());
 
         // Theme dialog window
         theme_dialog::show_theme_dialog_window(self, ui.ctx());

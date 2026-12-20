@@ -324,8 +324,22 @@ fn body_font_params(
     params
 }
 
-/// Render the dockable Theme settings panel (`Panel::Theme`).
-pub(crate) fn show_theme_panel(editor: &mut crate::Editor, ui: &mut egui::Ui) {
+/// What the Theme rows asked for this frame; [`finish_theme_section`] runs it.
+#[derive(Default)]
+pub(crate) struct ThemeEdits {
+    update_theme: Option<serde_json::Value>,
+    palette_actions: Vec<crate::text_styles_ui::Action>,
+    open_fonts: bool,
+}
+
+/// Properties › Course › Theme. Common rows: the body font and Theme fonts….
+/// More… rows: the named colour slots, the free palette and Reset to defaults.
+pub(crate) fn show_theme_section(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    rows: crate::properties::SectionRows,
+    edits: &mut ThemeEdits,
+) {
     editor
         .ui
         .theme_dialog
@@ -335,61 +349,55 @@ pub(crate) fn show_theme_panel(editor: &mut crate::Editor, ui: &mut egui::Ui) {
         &editor.session.course,
         &editor.media,
     );
+    match rows {
+        crate::properties::SectionRows::Common => {
+            show_theme_typography(editor, ui, &mut edits.update_theme);
+            if ui.button(tl!("Theme fonts…")).clicked() {
+                edits.open_fonts = true;
+            }
+        }
+        crate::properties::SectionRows::More => {
+            ui.add_space(4.0);
+            show_theme_slots(
+                ui,
+                &editor.session.course,
+                &mut editor.ui.theme_dialog,
+                &mut edits.palette_actions,
+            );
+            ui.add_space(8.0);
+            ui.separator();
+            edits
+                .palette_actions
+                .extend(crate::text_styles_ui::show_palette_section(
+                    ui,
+                    &editor.session.course,
+                ));
+            ui.add_space(8.0);
+            if ui.button(tl!("Reset to defaults")).clicked() {
+                editor.ui.theme_dialog.confirm_reset = true;
+            }
+        }
+    }
+}
 
-    let mut update_theme: Option<serde_json::Value> = None;
-    let mut palette_actions = Vec::new();
-    let mut open_fonts = false;
-
-    let avail_w = ui.available_width();
-    let inner_w = (avail_w - 2.0 * coursecraft_render::PANEL_MARGIN).max(40.0);
-    egui::ScrollArea::vertical()
-        .id_salt("theme_panel_scroll")
-        .max_width(avail_w)
-        .max_height(ui.available_height())
-        .animated(false)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.add_space(coursecraft_render::PANEL_MARGIN);
-            egui::Frame::NONE
-                .inner_margin(egui::Margin::symmetric(
-                    coursecraft_render::PANEL_MARGIN as i8,
-                    0,
-                ))
-                .show(ui, |ui| {
-                    ui.set_max_width(inner_w);
-                    ui.spacing_mut().text_edit_width = ui
-                        .spacing()
-                        .text_edit_width
-                        .min((inner_w - crate::properties::LABEL_COL_WIDTH - 16.0).max(40.0));
-                    show_theme_body(
-                        editor,
-                        ui,
-                        true,
-                        &mut update_theme,
-                        &mut palette_actions,
-                        &mut open_fonts,
-                    );
-                    ui.add_space(8.0);
-                    ui.separator();
-                    if ui.button(tl!("Reset to defaults")).clicked() {
-                        editor.ui.theme_dialog.confirm_reset = true;
-                    }
-                });
-            ui.add_space(coursecraft_render::PANEL_MARGIN);
-        });
-
-    if editor.ui.theme_dialog.confirm_reset
-        && show_reset_confirm(&mut editor.ui.theme_dialog, ui.ctx())
+/// Run what the Theme rows asked for, after asking about a pending Reset to defaults.
+pub(crate) fn finish_theme_section(
+    editor: &mut crate::Editor,
+    ctx: &egui::Context,
+    edits: ThemeEdits,
+) {
+    let mut update_theme = edits.update_theme;
+    if editor.ui.theme_dialog.confirm_reset && show_reset_confirm(&mut editor.ui.theme_dialog, ctx)
     {
         update_theme = Some(reset_theme_to_defaults(&mut editor.ui.theme_dialog));
     }
-    if open_fonts {
+    if edits.open_fonts {
         open_theme_fonts_dialog(editor);
     }
     if let Some(params) = update_theme {
         editor.run("course.set_theme", params);
     }
-    for (id, params) in palette_actions {
+    for (id, params) in edits.palette_actions {
         editor.run(id, params);
     }
 }
@@ -397,18 +405,10 @@ pub(crate) fn show_theme_panel(editor: &mut crate::Editor, ui: &mut egui::Ui) {
 fn show_theme_body(
     editor: &mut crate::Editor,
     ui: &mut egui::Ui,
-    as_panel: bool,
     update_theme: &mut Option<serde_json::Value>,
     palette_actions: &mut Vec<(&'static str, serde_json::Value)>,
-    open_fonts: &mut bool,
 ) {
-    if as_panel {
-        let mut state = std::mem::take(&mut editor.ui.panels);
-        crate::panels::section_header(&mut state, ui, crate::panels::Section::ThemeColors);
-        editor.ui.panels = state;
-    } else {
-        ui.heading(tl!("Colours"));
-    }
+    ui.heading(tl!("Colours"));
 
     ui.heading(tl!("Player chrome"));
 
@@ -479,12 +479,10 @@ fn show_theme_body(
             .on_hover_text(tl!("The player uses Accent 1 from the theme"));
     });
 
-    if !as_panel {
-        ui.add_space(8.0);
-        ui.separator();
-        ui.heading(tl!("Typography"));
-        show_theme_typography(editor, ui, update_theme);
-    }
+    ui.add_space(8.0);
+    ui.separator();
+    ui.heading(tl!("Typography"));
+    show_theme_typography(editor, ui, update_theme);
 
     ui.add_space(8.0);
     ui.separator();
@@ -501,7 +499,7 @@ fn show_theme_body(
         ui,
         &editor.session.course,
     ));
-    if !as_panel && editor.ui.theme_dialog.scroll_to_palette && !ui.is_sizing_pass() {
+    if editor.ui.theme_dialog.scroll_to_palette && !ui.is_sizing_pass() {
         let heading = egui::Rect::from_min_size(palette_top, egui::vec2(1.0, 28.0));
         if ui.clip_rect().contains_rect(heading) {
             editor.ui.theme_dialog.scroll_to_palette = false;
@@ -511,18 +509,6 @@ fn show_theme_body(
                 Some(egui::Align::TOP),
                 egui::style::ScrollAnimation::none(),
             );
-        }
-    }
-
-    if as_panel {
-        ui.add_space(8.0);
-        ui.separator();
-        let mut state = std::mem::take(&mut editor.ui.panels);
-        crate::panels::section_header(&mut state, ui, crate::panels::Section::ThemeFonts);
-        editor.ui.panels = state;
-        show_theme_typography(editor, ui, update_theme);
-        if ui.button(tl!("Theme fonts…")).clicked() {
-            *open_fonts = true;
         }
     }
 }
@@ -776,16 +762,7 @@ fn slot_color_is_shared(theme: &Theme, slot: Slot, old: &str) -> bool {
 
 /// Render the Theme modal window dialog.
 pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context) {
-    let theme_panel_visible = if editor.ui.dock.enabled {
-        editor.ui.dock.rect(crate::dock::Panel::Theme).is_some()
-    } else {
-        editor
-            .ui
-            .panels
-            .floating
-            .contains(&crate::dock::Panel::Theme)
-    };
-    if !editor.ui.show_theme_window && !theme_panel_visible {
+    if !editor.ui.show_theme_window && !crate::properties::course_tab_shown(editor) {
         editor.ui.theme_dialog.confirm_reset = false;
     }
     if editor.ui.theme_dialog.fonts_from_theme_window && !editor.ui.show_theme_window {
@@ -832,14 +809,7 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
                 }
             });
             dialog.body(|ui| {
-                show_theme_body(
-                    editor,
-                    ui,
-                    false,
-                    &mut update_theme,
-                    &mut palette_actions,
-                    &mut open_fonts,
-                );
+                show_theme_body(editor, ui, &mut update_theme, &mut palette_actions);
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {

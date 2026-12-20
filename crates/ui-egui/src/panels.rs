@@ -280,12 +280,15 @@ impl Section {
             | Section::SlideQuestion
             | Section::SlideA11y
             | Section::SlideNotes => Some(PropertiesTab::Slide),
-            Section::CourseTheme
+            Section::CourseGeneral
+            | Section::CourseTheme
             | Section::CoursePlayerFeatures
             | Section::CourseMenu
             | Section::CourseResources
             | Section::CourseGlossary
-            | Section::CoursePlayerColours => Some(PropertiesTab::Course),
+            | Section::CoursePlayerColours
+            | Section::CourseLabels
+            | Section::CourseQuiz => Some(PropertiesTab::Course),
             Section::Font
             | Section::Paragraph
             | Section::TextBox
@@ -314,10 +317,7 @@ impl Section {
             | Section::SlidePlayer
             | Section::ThemeColors
             | Section::ThemeFonts
-            | Section::CourseGeneral
-            | Section::CoursePlayer
-            | Section::CourseLabels
-            | Section::CourseQuiz => None,
+            | Section::CoursePlayer => None,
         }
     }
 
@@ -391,7 +391,7 @@ impl Section {
     }
 
     /// The Properties panel's own sections, tab by tab, top to bottom.
-    pub const PROPERTIES: [Section; 27] = [
+    pub const PROPERTIES: [Section; 30] = [
         Section::ObjectStyle,
         Section::ObjectText,
         Section::ObjectSize,
@@ -413,12 +413,15 @@ impl Section {
         Section::SlideQuestion,
         Section::SlideA11y,
         Section::SlideNotes,
+        Section::CourseGeneral,
         Section::CourseTheme,
         Section::CoursePlayerFeatures,
         Section::CourseMenu,
         Section::CourseResources,
         Section::CourseGlossary,
         Section::CoursePlayerColours,
+        Section::CourseLabels,
+        Section::CourseQuiz,
     ];
 
     /// The panel the section belongs to.
@@ -441,10 +444,7 @@ impl Section {
                 Panel::SlideProperties
             }
             Section::ThemeColors | Section::ThemeFonts => Panel::Theme,
-            Section::CourseGeneral
-            | Section::CoursePlayer
-            | Section::CourseLabels
-            | Section::CourseQuiz => Panel::CoursePlayer,
+            Section::CoursePlayer => Panel::CoursePlayer,
             Section::ObjectStyle
             | Section::ObjectText
             | Section::ObjectSize
@@ -466,12 +466,15 @@ impl Section {
             | Section::SlideQuestion
             | Section::SlideA11y
             | Section::SlideNotes
+            | Section::CourseGeneral
             | Section::CourseTheme
             | Section::CoursePlayerFeatures
             | Section::CourseMenu
             | Section::CourseResources
             | Section::CourseGlossary
-            | Section::CoursePlayerColours => Panel::Properties,
+            | Section::CoursePlayerColours
+            | Section::CourseLabels
+            | Section::CourseQuiz => Panel::Properties,
         }
     }
 }
@@ -538,12 +541,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::SlidePlayer,
         ],
         Panel::Theme => &[Section::ThemeColors, Section::ThemeFonts],
-        Panel::CoursePlayer => &[
-            Section::CourseGeneral,
-            Section::CoursePlayer,
-            Section::CourseLabels,
-            Section::CourseQuiz,
-        ],
+        Panel::CoursePlayer => &[Section::CoursePlayer],
         Panel::Properties => &Section::PROPERTIES,
         Panel::Slides
         | Panel::Canvas
@@ -629,8 +627,6 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::Ai
             | Panel::Accessibility
             | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer
     )
 }
 
@@ -702,8 +698,6 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Accessibility => crate::a11y_panel::show(editor, ui),
         Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
-        Panel::Theme => crate::theme_dialog::show_theme_panel(editor, ui),
-        Panel::CoursePlayer => crate::course_settings::show_course_player_panel(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -713,7 +707,10 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
-        | Panel::Properties => {}
+        | Panel::Properties
+        // Retired: their rows are sections of Properties › Course (removed in step 10).
+        | Panel::Theme
+        | Panel::CoursePlayer => {}
     }
 }
 
