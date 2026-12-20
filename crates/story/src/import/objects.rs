@@ -1161,13 +1161,25 @@ fn text_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
 /// Whether a text box draws a box behind its text: a visible fill or an outline.
 fn draws_box(scx: &SlideCx<'_>, el: &Item) -> bool {
     let bg = el.child("bG");
-    matches!(fill(bg, scx.palette), Some(Some(c)) if c.a > 0) || outline(bg, scx.palette).is_some()
+    matches!(box_fill(scx, el), Some(Some(c)) if c.a > 0) || outline(bg, scx.palette).is_some()
+}
+
+/// A text box's own fill, else its layout placeholder's when it sets none: a
+/// title typed into a placeholder with a coloured box keeps the box.
+fn box_fill(scx: &SlideCx<'_>, el: &Item) -> Option<Option<Rgba>> {
+    fill(el.child("bG"), scx.palette)
+        .or_else(|| fill(placeholder(scx, el)?.child("bG"), scx.palette))
 }
 
 /// A text box that draws a box: a rectangle carrying the text, as a text object
 /// has no fill. Text boxes align their text to the top unless they say otherwise.
 fn boxed_text(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item) -> Value {
     let mut kind = shape_kind(cx, scx, el, "rectangle");
+    if fill(el.child("bG"), scx.palette).is_none()
+        && let Some(Some(c)) = box_fill(scx, el)
+    {
+        kind["fill"] = json!(to_hex(c));
+    }
     if valign(el, placeholder(scx, el)).is_none()
         && let Some(Value::Object(style)) = kind.pointer_mut("/text/style")
     {
@@ -1275,7 +1287,12 @@ pub(crate) fn fill(bg: Option<&Item>, palette: &Palette) -> Option<Option<Rgba>>
         return Some(None);
     }
     if let Some(solid) = bg.child("solidFill") {
-        return Some(resolve(solid.items(), palette));
+        // An empty `<clr />` is the theme's default fill, `accent1`: the published
+        // player draws it so.
+        let default = solid
+            .child("clr")
+            .is_some_and(|clr| clr.elements().next().is_none());
+        return Some(resolve(solid.items(), palette).or(default.then(|| palette.accent())));
     }
     if let Some(grad) = bg.child("gradFill") {
         // Where one colour must do, a gradient is its first stop.

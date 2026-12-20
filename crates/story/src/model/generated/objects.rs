@@ -366,7 +366,7 @@ element! {
     ///
     /// Holds: `themeColor`.
     BottomBorder = "bottomBorder" {
-        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), dashes and dots.
+        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots.
         ///
         /// 🟡 Import: mapped. Seen as: token.
         dash_type: String = "dashType",
@@ -3360,7 +3360,7 @@ element! {
     ///
     /// Holds: `themeColor`.
     LeftBorder = "leftBorder" {
-        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), dashes and dots.
+        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots.
         ///
         /// 🟡 Import: mapped. Seen as: token.
         dash_type: String = "dashType",
@@ -5966,7 +5966,7 @@ element! {
     ///
     /// Holds: `themeColor`.
     RightBorder = "rightBorder" {
-        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), dashes and dots.
+        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots.
         ///
         /// 🟡 Import: mapped. Seen as: token.
         dash_type: String = "dashType",
@@ -8344,9 +8344,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: token.
         auto_fit: String = "autoFit",
-        /// `@bandedRows`: Alternate rows banded → `banded_rows`.
+        /// `@bandedRows`: Alternate rows banded; the band look is already stored in every cell's `style`, so it is not kept.
         ///
-        /// ✅ Import: mapped. Seen as: bool.
+        /// 🟡 Import: ignored. Seen as: bool.
         banded_rows: Flag = "bandedRows",
         /// `@defHorzAlign`: The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes.
         ///
@@ -8364,9 +8364,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         hand_cur: Flag = "handCur",
-        /// `@headerRow`: First row is a header → `header_row`.
+        /// `@headerRow`: First row is a header; its look is already stored in every cell's `style`, and CourseCraft's `header_row` would add bold text and an accent wash, so it is not kept.
         ///
-        /// ✅ Import: mapped. Seen as: bool.
+        /// 🟡 Import: ignored. Seen as: bool.
         header_row: Flag = "headerRow",
         /// `@horzAlign`: Text alignment used when the paragraphs set none.
         ///
@@ -9068,7 +9068,7 @@ element! {
     ///
     /// Holds: `themeColor`.
     TopBorder = "topBorder" {
-        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), dashes and dots.
+        /// `@dashType`: Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots.
         ///
         /// 🟡 Import: mapped. Seen as: token.
         dash_type: String = "dashType",

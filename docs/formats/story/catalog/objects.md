@@ -174,7 +174,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 267 (2) |  | Cell bottom edge → `borders.bottom` | ✅ | mapped |
-| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), dashes and dots | 🟡 | mapped |
+| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots | 🟡 | mapped |
 | `@weight` | 267 (2) | float, int [0.5 … 1.0] | Edge width, taken as slide pixels | 🟡 | mapped |
 
 ### `bottomSz`
@@ -1054,7 +1054,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 267 (2) |  | Cell left edge → `borders.left` | ✅ | mapped |
-| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), dashes and dots | 🟡 | mapped |
+| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots | 🟡 | mapped |
 | `@weight` | 267 (2) | float, int [0.5 … 1.0] | Edge width, taken as slide pixels | 🟡 | mapped |
 
 ### `legacyRoundRectCall`
@@ -1811,7 +1811,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 267 (2) |  | Cell right edge → `borders.right` | ✅ | mapped |
-| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), dashes and dots | 🟡 | mapped |
+| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots | 🟡 | mapped |
 | `@weight` | 267 (2) | float, int [0.5 … 1.0] | Edge width, taken as slide pixels | 🟡 | mapped |
 
 ### `rndC`
@@ -2479,12 +2479,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | (element) | 38 (2) |  | Table object; its grid is the inner `table` → a `table` object | ✅ | mapped |
 | `@acc` | 19 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@autoFit` | 19 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
-| `@bandedRows` | 19 (2) | bool | Alternate rows banded → `banded_rows` | ✅ | mapped |
+| `@bandedRows` | 19 (2) | bool | Alternate rows banded; the band look is already stored in every cell's `style`, so it is not kept | 🟡 | ignored |
 | `@defHorzAlign` | 19 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
 | `@editCtx` | 19 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 19 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@handCur` | 19 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
-| `@headerRow` | 19 (2) | bool | First row is a header → `header_row` | ✅ | mapped |
+| `@headerRow` | 19 (2) | bool | First row is a header; its look is already stored in every cell's `style`, and CourseCraft's `header_row` would add bold text and an accent wash, so it is not kept | 🟡 | ignored |
 | `@horzAlign` | 19 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 19 (2) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 19 (2) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -2709,7 +2709,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 267 (2) |  | Cell top edge → `borders.top` | ✅ | mapped |
-| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), dashes and dots | 🟡 | mapped |
+| `@dashType` | 267 (2) | token | Edge dash: `Solid`, `None` (no edge), `Custom` (draws nothing in the published player), dashes and dots | 🟡 | mapped |
 | `@weight` | 267 (2) | float, int [0.5 … 1.0] | Edge width, taken as slide pixels | 🟡 | mapped |
 
 ### `topSz`

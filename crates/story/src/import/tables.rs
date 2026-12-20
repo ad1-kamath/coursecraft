@@ -78,12 +78,9 @@ pub(crate) fn table_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item) -> Opti
     kind.insert("type".into(), json!("table"));
     kind.insert("columns".into(), json!(fractions(&widths)));
     kind.insert("rows".into(), Value::Array(out_rows));
-    if flag(grid, "headerRow") == Some(true) {
-        kind.insert("header_row".into(), json!(true));
-    }
-    if flag(grid, "bandedRows") == Some(true) {
-        kind.insert("banded_rows".into(), json!(true));
-    }
+    // `headerRow` and `bandedRows` are not kept: every cell already stores the
+    // look they gave it, and CourseCraft's header row would add its own bold
+    // text and accent wash on top (the published player draws neither).
     Some(Value::Object(kind))
 }
 
@@ -167,12 +164,10 @@ fn cell_style(palette: &Palette, style: &Item, m: &mut Map<String, Value>) {
             s.insert("valign".into(), json!(valign));
         }
     }
-    if let Some(fill) = style
-        .child("background")
-        .and_then(|b| b.child("fillColor"))
-        .and_then(|f| resolve(f.items(), palette))
-    {
-        m.insert("fill".into(), json!(to_hex(fill)));
+    // An empty `fillColor` is no fill: the published player draws none.
+    if let Some(color) = style.child("background").and_then(|b| b.child("fillColor")) {
+        let fill = resolve(color.items(), palette).map_or_else(|| "#00000000".to_string(), to_hex);
+        m.insert("fill".into(), json!(fill));
     }
     let mut edges = Map::new();
     for (key, tag) in [
@@ -203,7 +198,9 @@ fn cell_style(palette: &Palette, style: &Item, m: &mut Map<String, Value>) {
 /// when it draws nothing.
 fn edge(palette: &Palette, border: &Item) -> Option<Value> {
     let dash = match border.attr("dashType").unwrap_or("Solid") {
-        "None" => return None,
+        // `Custom` with no dash pattern stored draws nothing in the published
+        // player (only the solid bottom rules show).
+        "None" | "Custom" => return None,
         "Dash" | "LongDash" | "DashLong" => "dash",
         "Dot" | "RoundDot" | "SquareDot" => "dot",
         "DashDot" | "LongDashDot" | "DashDotDot" => "dash_dot",

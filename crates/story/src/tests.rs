@@ -1040,7 +1040,10 @@ fn a_table_keeps_its_grid_cell_looks_and_merges() {
     assert_eq!(columns.len(), 2);
     assert!((columns[0] - 1.0 / 3.0).abs() < 0.001);
     assert!((rows[0].height - 0.75).abs() < 0.001);
-    assert!(*banded_rows && !*header_row && style.is_none());
+    assert!(
+        !*banded_rows && !*header_row && style.is_none(),
+        "the cells carry the look"
+    );
     let head = &rows[0].cells[0];
     assert_eq!(head.text, "Compito");
     assert_eq!(head.col_span, 2);
@@ -1914,6 +1917,24 @@ fn a_text_box_with_a_fill_draws_its_box_as_a_rectangle() {
     // Top-aligned like the text box, not centred like a shape.
     assert!(boxed["text"]["style"].get("valign").is_none());
     assert_eq!(objects[1]["kind"]["type"], "text");
+}
+
+#[test]
+fn an_empty_solid_fill_colour_is_the_theme_accent() {
+    // `<solidFill><clr /></solidFill>`: Storyline draws the theme's default fill,
+    // `accent1` (the Office default here, as the test master has no colour list).
+    let body = esc(
+        r#"<Document><Content><Block><Span Text="Title"><Style FontSize="21" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"<textBox g="b" name="ZoneTexte 4"><bG><solidFill><clr /></solidFill><lineStyle w="0" /></bG><loc l="121" t="427" r="640" b="597" /><text>{body}</text></textBox>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let c = serde_json::to_value(&imported.course).unwrap();
+    let boxed = &c["scenes"][0]["slides"][0]["objects"][0]["kind"];
+    assert_eq!(boxed["type"], "shape");
+    assert_eq!(boxed["fill"], "#4F81BD");
+    assert_eq!(boxed["text"]["text"], "Title");
 }
 
 #[test]
@@ -3344,4 +3365,61 @@ fn a_mirrored_and_turned_shape_turns_the_other_way_and_a_line_only_shape_is_unfi
         panic!("a shape")
     };
     assert_ne!(fill.0, "#00000000", "no bG keeps the default fill");
+}
+
+#[test]
+fn a_title_sets_no_fill_takes_its_layout_placeholders_box() {
+    // The layout's title placeholder fills its box with the theme default
+    // (`<clr />`); the slide's title sets no fill of its own and keeps the box.
+    let layout = r#"<ph g="pht"><bG><solidFill><clr /></solidFill></bG><loc l="0" t="0" r="100" b="20" /><ph type="title" /></ph>"#;
+    let slide = r#"<textBox g="title" name="Title"><bG><lineStyle w="0" /></bG><loc l="64" t="43" r="183" b="92" /><text>Contents</text><ph g="pht" type="title" /><plain>Contents</plain></textBox>"#;
+    let c = import_story(&themed_package_with("", "", ["", layout, slide]), "T")
+        .unwrap()
+        .course;
+    let title = &c.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { fill, text, .. } = &title.kind else {
+        panic!("a boxed text: {:?}", title.kind)
+    };
+    assert_eq!(fill.0, "#4F81BD", "the theme accent");
+    assert_eq!(text.as_ref().map(|t| t.text.as_str()), Some("Contents"));
+}
+
+#[test]
+fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules() {
+    // An empty `fillColor` is no fill, and `Custom` edges draw nothing in the
+    // published player: only the solid bottom rule shows.
+    let custom = |side: &str| {
+        format!(
+            r#"<{side} dashType="Custom" weight="1"><themeColor><srgbClr val="000000" /></themeColor></{side}>"#
+        )
+    };
+    let cell = format!(
+        r#"<tableCell rowSpan="1" columnSpan="1" verticalMerge="false" horizontalMerge="false" text=""><style verticalAlign="Bottom"><background isUserAppliedStyle="false"><fillColor /></background><bottomBorder dashType="Solid" weight="1"><themeColor><srgbClr val="000000" /></themeColor></bottomBorder>{}{}{}</style></tableCell>"#,
+        custom("leftBorder"),
+        custom("rightBorder"),
+        custom("topBorder")
+    );
+    let shapes = format!(
+        r#"<table g="tbl" name="Table 0"><loc l="100" t="200" r="700" b="300" /><table bandedRows="true" headerRow="true"><columns><tableColumn width="600" /></columns><rows><tableRow height="100"><cells>{cell}</cells></tableRow></rows></table></table>"#
+    );
+    let c = import_story(&one_slide("", &shapes), "T").unwrap().course;
+    let ObjectKind::Table {
+        rows,
+        header_row,
+        banded_rows,
+        ..
+    } = &c.scenes[0].slides[0].objects[0].kind
+    else {
+        panic!("a table");
+    };
+    // The cells carry their look; CourseCraft's header look would add bold text.
+    assert!(!*header_row && !*banded_rows);
+    let cell = &rows[0].cells[0];
+    assert_eq!(cell.fill.as_ref().map(|f| f.0.as_str()), Some("#00000000"));
+    assert!(cell.borders.top.is_none() && cell.borders.left.is_none());
+    assert!(cell.borders.right.is_none());
+    assert_eq!(
+        cell.borders.bottom.as_ref().map(|b| b.color.0.as_str()),
+        Some("#000000")
+    );
 }
