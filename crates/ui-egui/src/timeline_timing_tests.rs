@@ -140,6 +140,12 @@ fn m100_50_animate_inspector_paragraph_starts_typing_one_char_per_frame() {
         .unwrap();
     h.editor.selection.set_many(["bullets"]);
     h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
+    // Paragraph start times are Entrance › More… rows.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::AnimEntrance, true);
     h.idle_frame();
     h.idle_frame();
     let field = h
@@ -221,6 +227,12 @@ fn m100_50_animate_inspector_hides_paragraph_starts_for_non_text_and_blank_text(
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "slide".into();
     h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
+    // Paragraph start times are Entrance › More… rows.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::AnimEntrance, true);
     h.idle_frame();
 
     for id in ["img", "bare_shape", "blank_text"] {
@@ -235,20 +247,6 @@ fn m100_50_animate_inspector_hides_paragraph_starts_for_non_text_and_blank_text(
             h.find_text("Reset to even spacing").is_none(),
             "{id} should hide Reset to even spacing in Animate inspector"
         );
-
-        crate::panels::open_at(&mut h.editor, crate::dock::Panel::Animation, None);
-        h.idle_frame();
-        h.idle_frame();
-        assert!(
-            h.find_text("Paragraph start times").is_none(),
-            "{id} should hide Paragraph start times in Animation panel"
-        );
-        assert!(
-            h.find_text("Reset to even spacing").is_none(),
-            "{id} should hide Reset to even spacing in Animation panel"
-        );
-        crate::panels::close(&mut h.editor, crate::dock::Panel::Animation);
-        h.idle_frame();
     }
 
     h.editor.selection.set_many(["shape_text"]);

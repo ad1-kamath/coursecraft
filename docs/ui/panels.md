@@ -80,13 +80,20 @@ split of the "as Format today" sections is left to the builder.
 
 Entrance, Emphasis, Exit and Motion paths (for the selected object), then Transition (for the
 slide). The Animate inspector's cards are the common rows. The Animation and Transition panels'
-extras are More….
+extras are More…: Entrance › More… holds the paragraph start times of a by-paragraph entrance,
+Transition › More… holds Apply to All; on a slide master the Transition section says "Slide masters have no transition." Emphasis and Motion paths have no More…. Animations ›
+Entrance and Advanced ↘ open Entrance; Exit, Emphasis and Motion Paths ↘ open their own section;
+Transitions › Timing ↘ opens Transition.
 
 ### Slide tab
 
 Slide (title, master or layout, duration, advance, revisit, hide from navigation), Background,
 Player on this slide, Draw, Question, Accessibility (focus order, contrast check) and Notes (only
-while the Notes panel is closed, as today). Slide Properties' extras are More….
+while the Notes panel is closed, as today). Slide Properties' extras are More…: General › More…
+holds Use the title on the slide (for a slide whose title box or question can name it),
+Background › More… holds Hide background graphics. Player on this slide has no More…: Swipe
+Previous and Swipe Next are common rows there. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›
+Background ↘ open Background. The Slide tab's own ↘ to the Slide Properties panel is gone.
 
 ### Course tab
 
@@ -297,7 +304,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired (`properties/course.rs`, `player_preview.rs`) | ✅ |
 | 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |
-| 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs | ⛔ |
+| 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs (`properties/slide.rs`; the panels draw nothing until step 10) | ✅ |
 | 9 | Accessibility into Object and Slide (`a11y_panel.rs`, `alt_text.rs`, `focus_order.rs`) | ⛔ |
 | 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts | ⛔ |
 
