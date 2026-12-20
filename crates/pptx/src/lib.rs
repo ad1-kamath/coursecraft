@@ -53,13 +53,18 @@ use master_layout::{
 };
 use shapes::{PendingConnector, resolve_connector_glues};
 use tables_charts::{TableStyleSet, parse_table_styles};
-use text::{drop_links_to_unimported_slides, extract_notes_body};
+use text::{
+    collect_run_languages, drop_links_to_unimported_slides, extract_notes_body,
+    most_common_language,
+};
 use theme::ThemePalette;
 
 #[cfg(test)]
 mod bughunt_m26_a13_pptx;
 #[cfg(test)]
 mod m100_52_theme_slots_tests;
+#[cfg(test)]
+mod m104_s7_tests;
 #[cfg(test)]
 mod m26_fidelity_tests;
 #[cfg(test)]
@@ -697,6 +702,7 @@ pub fn import_pptx_with_limits(
         })
         .collect();
 
+    let mut language_counts: HashMap<String, usize> = HashMap::new();
     let mut resolver = PlaceholderResolver::new(limits.max_xml_depth);
     let mut chain = master_chain::MasterChain::default();
     let mut imported_theme_palette: Option<ThemePalette> = None;
@@ -727,6 +733,7 @@ pub fn import_pptx_with_limits(
             })?;
 
         let slide_tree = parse_xml_tree(slide_xml_str, &sld_ref.part_path, limits.max_xml_depth)?;
+        collect_run_languages(&slide_tree, &mut language_counts);
 
         if slide_tree
             .attr("show")
@@ -991,6 +998,9 @@ pub fn import_pptx_with_limits(
     if let Some(palette) = &imported_theme_palette {
         palette.apply_to_theme(&mut imported_theme);
     }
+    // A freshly imported course has no language, so suggest the deck's most
+    // common run language (from `a:rPr`/`a:endParaRPr` `lang` attributes).
+    let suggested_language = most_common_language(&language_counts);
     let course = Course {
         schema_version: SCHEMA_VERSION,
         build_id: None,
@@ -1013,7 +1023,7 @@ pub fn import_pptx_with_limits(
         tracking: Default::default(),
         player: coursecraft_course::PlayerSettings::default(),
         theme: imported_theme,
-        language: None,
+        language: suggested_language,
         strings: std::collections::BTreeMap::new(),
         fonts: embedded_fonts,
         background_audio: None,

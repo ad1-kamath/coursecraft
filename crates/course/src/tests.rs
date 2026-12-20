@@ -3230,20 +3230,17 @@ fn m43_s2_validate_warns_when_override_drops_placeholder() {
 }
 
 #[test]
-fn unsupported_scripts_are_warned_once_per_slide() {
+fn m104_s7_arabic_and_japanese_text_validate_without_script_warning() {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];
-    slide.title = "こんにちは".to_owned();
-    let warnings: Vec<_> = course
-        .validate()
-        .into_iter()
-        .filter(|issue| {
-            issue.path == "/scenes/0/slides/0" && issue.severity == crate::Severity::Warning
-        })
-        .collect();
-    assert_eq!(warnings.len(), 1);
-    assert!(crate::script_unsupported('漢'));
-    assert!(!crate::script_unsupported('Ω'));
+    slide.title = "مرحبا بالعالم こんにちは".to_owned();
+    let issues = course.validate();
+    assert!(
+        !issues.iter().any(|issue| {
+            issue.message.contains("complex shaping") || issue.message.contains("no glyphs for")
+        }),
+        "plain validation must not warn about scripts: {issues:?}"
+    );
 }
 
 #[test]

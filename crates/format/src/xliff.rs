@@ -172,7 +172,9 @@ pub struct ImportReport {
     pub unknown_ids: Vec<String>,
     /// Units skipped because `%var%` or `{name}` placeholders changed.
     pub placeholder_mismatch: Vec<String>,
-    /// Applied units whose text uses a script the bundled font lacks.
+    /// Retained for compatibility with older reports. Text in any script
+    /// (including right-to-left and complex shaping) is applied normally,
+    /// so this is now always empty.
     pub unsupported_script: Vec<String>,
 }
 
@@ -1063,13 +1065,23 @@ pub fn parse_xliff(bytes: &[u8]) -> Result<XliffDocument, XliffError> {
                             }
                             version = Some(v);
                         }
+                        if let Some(v) = language_attribute(&reader, &start, &["srcLang"])? {
+                            source_language = v;
+                        }
+                        if let Some(v) = language_attribute(&reader, &start, &["trgLang"])? {
+                            target_language = v;
+                        }
                     }
                     "file" => {
                         seen_file = true;
-                        if let Some(v) = attribute(&reader, &start, "source-language")? {
+                        if let Some(v) =
+                            language_attribute(&reader, &start, &["source-language", "srcLang"])?
+                        {
                             source_language = v;
                         }
-                        if let Some(v) = attribute(&reader, &start, "target-language")? {
+                        if let Some(v) =
+                            language_attribute(&reader, &start, &["target-language", "trgLang"])?
+                        {
                             target_language = v;
                         }
                     }
@@ -1107,12 +1119,22 @@ pub fn parse_xliff(bytes: &[u8]) -> Result<XliffDocument, XliffError> {
                             }
                             version = Some(v);
                         }
-                    }
-                    "file" => {
-                        if let Some(v) = attribute(&reader, &start, "source-language")? {
+                        if let Some(v) = language_attribute(&reader, &start, &["srcLang"])? {
                             source_language = v;
                         }
-                        if let Some(v) = attribute(&reader, &start, "target-language")? {
+                        if let Some(v) = language_attribute(&reader, &start, &["trgLang"])? {
+                            target_language = v;
+                        }
+                    }
+                    "file" => {
+                        if let Some(v) =
+                            language_attribute(&reader, &start, &["source-language", "srcLang"])?
+                        {
+                            source_language = v;
+                        }
+                        if let Some(v) =
+                            language_attribute(&reader, &start, &["target-language", "trgLang"])?
+                        {
                             target_language = v;
                         }
                     }
@@ -1226,6 +1248,19 @@ fn resolve_reference(reference: &quick_xml::events::BytesRef<'_>) -> Result<Stri
         "quot" => Ok("\"".to_owned()),
         other => Err(XliffError::Xml(format!("unknown entity &{other};"))),
     }
+}
+
+fn language_attribute<B: std::io::BufRead>(
+    reader: &Reader<B>,
+    start: &BytesStart<'_>,
+    names: &[&str],
+) -> Result<Option<String>, XliffError> {
+    for name in names {
+        if let Some(value) = attribute(reader, start, name)? {
+            return Ok(Some(value));
+        }
+    }
+    Ok(None)
 }
 
 fn attribute<B: std::io::BufRead>(
@@ -1355,7 +1390,11 @@ pub fn apply_xliff(course: &Course, doc: &XliffDocument) -> (Course, ImportRepor
     for unit in &doc.units {
         apply_unit(&mut out, unit, &mut report);
     }
-    if !doc.target_language.is_empty() {
+    // The file's target language is the language the translator chose, so
+    // importing into it updates the course language (there is no separate
+    // "update course language" option in the import command). Only a valid
+    // BCP 47 tag is taken; anything else leaves the language alone.
+    if coursecraft_course::is_language_tag_valid(&doc.target_language) {
         out.language = Some(doc.target_language.clone());
     }
     (out, report)
@@ -1474,12 +1513,6 @@ fn apply_unit(course: &mut Course, unit: &XliffUnit, report: &mut ImportReport) 
         return;
     }
     report.applied = report.applied.saturating_add(1);
-    if target_text
-        .chars()
-        .any(coursecraft_course::script_unsupported)
-    {
-        report.unsupported_script.push(unit.id.clone());
-    }
 }
 
 fn current_text(course: &Course, id: &str) -> Option<String> {

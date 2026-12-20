@@ -973,7 +973,7 @@ fn fuzz_500_extras_and_5000_point_path_extra_return_bounded_validation_errors() 
 }
 
 #[test]
-fn unsupported_script_in_state_runs_or_extra_text_is_flagged_by_validate() {
+fn m104_s7_arabic_in_state_extra_text_is_not_flagged_by_validate() {
     let course_extra_text = course_with_slide_object(serde_json::json!({
         "id": "btn-1",
         "name": "Button 1",
@@ -990,10 +990,10 @@ fn unsupported_script_in_state_runs_or_extra_text_is_flagged_by_validate() {
     }));
     let issues = course_extra_text.validate();
     assert!(
-        issues
+        !issues
             .iter()
             .any(|i| i.severity == Severity::Warning && i.message.contains("no glyphs for")),
-        "expected unsupported script warning for state extra text: {issues:?}"
+        "state extra Arabic text must not raise a script warning: {issues:?}"
     );
 
     let course_extra_shape = course_with_slide_object(serde_json::json!({
@@ -1017,10 +1017,10 @@ fn unsupported_script_in_state_runs_or_extra_text_is_flagged_by_validate() {
     }));
     let issues_shape = course_extra_shape.validate();
     assert!(
-        issues_shape
+        !issues_shape
             .iter()
             .any(|i| i.severity == Severity::Warning && i.message.contains("no glyphs for")),
-        "expected unsupported script warning for state extra shape text: {issues_shape:?}"
+        "state extra Hebrew shape text must not raise a script warning: {issues_shape:?}"
     );
 }
 

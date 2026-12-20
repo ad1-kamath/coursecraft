@@ -1127,9 +1127,9 @@ The player's own learner-facing text comes from `CHROME_STRINGS` in `coursecraft
 
 `course.language` (BCP 47) sets the web player's `<html lang>`; a missing tag means `en`. The editor writes values in `course.json`, and XLIFF import sets the language from `target-language`.
 
-XLIFF 1.2 export uses the stable ids documented in `docs/spec/course-model.md`; text runs become `<g id="rN">` groups so each run keeps its formatting through a reorder. Import applies only units whose `<source>` still matches the course, refuses `%var%` or chrome `{name}` placeholder changes, and reports missing targets, changed sources, unknown ids and unsupported scripts. The whole import is one engine command, so one undo reverts it.
+XLIFF 1.2 export uses the stable ids documented in `docs/spec/course-model.md`; text runs become `<g id="rN">` groups so each run keeps its formatting through a reorder. Import applies only units whose `<source>` still matches the course, refuses `%var%` or chrome `{name}` placeholder changes, and reports missing targets, changed sources and unknown ids. The whole import is one engine command, so one undo reverts it.
 
-**Limits.** The bundled font covers Latin, Greek and Cyrillic only. CJK, Arabic, Hebrew, Indic and similar scripts are reported by validation and still applied; right-to-left layout and complex shaping are not supported. String variables are not exported because triggers may compare them.
+**Limits.** Import keeps target text byte for byte in any script, including Arabic, Hebrew, Hindi, Japanese, Chinese, Korean and Thai, with combining marks intact. String variables are not exported because triggers may compare them.
 
 ## Tracking
 

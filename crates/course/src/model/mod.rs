@@ -84,7 +84,6 @@ pub use types::{
     SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings, Transition, TransitionEffect,
     VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, chrome_string_default, fill,
     is_auto_builtin_state, is_language_tag_valid, is_valid_trigger_key, placeholders,
-    script_unsupported,
 };
 pub use web_url::{
     VideoHost, embed_referrer_policy, normalize_web_url, video_host, video_watch_url,

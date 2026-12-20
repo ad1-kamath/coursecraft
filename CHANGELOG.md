@@ -11,6 +11,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - In the desktop editor, text in a script the course font cannot draw (such as Arabic, Hindi, Chinese, Japanese, Korean or Thai) now automatically uses an installed font that has those characters, with the new glyphs sitting on the same baseline as the rest of the text, instead of showing empty boxes.
 - Publishing now carries those fallback fonts into the package too, subset to just the characters the course uses (embedded whole, with a warning in the publish report, when subsetting would break joined text such as Arabic or Hindi), so a published course in Arabic, Japanese or another script draws its text in the web player without relying on fonts installed on the learner's computer.
 - Editing text on the canvas now works in every script: in right-to-left and mixed-direction text the caret and selection follow what is on screen, word jumps and double-click select whole words in Thai, Lao, Khmer and Burmese, Japanese, Chinese and Korean input shows its candidate window by the caret, and pasting or typing past the text limit never splits a character, an emoji or a joined-up cluster (the too-long warning now counts characters).
+- Courses in Arabic, Hebrew, Hindi, Japanese, Chinese, Korean, Thai and other scripts no longer draw a validation warning just for using those scripts; translation files (XLIFF) carry those languages losslessly, and importing a PowerPoint deck keeps right-to-left paragraphs right to left and suggests the deck's language for the course.
 
 ## 0.17.1
 

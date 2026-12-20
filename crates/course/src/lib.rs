@@ -166,11 +166,11 @@ pub use model::{
     is_timer_remaining_variable_on, is_valid_link_url, is_valid_trigger_key, is_valid_web_entry,
     is_valid_web_folder_path, is_valid_web_url, language_uses_decimal_comma, nearest_weight,
     normalize_rotation, normalize_table_fractions, normalize_web_url, normalize_weight,
-    path_frame_and_points, placeholders, run_weight, safe_clamp, safe_clamp_ord,
-    script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
-    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
-    timer_remaining_seconds, timer_remaining_variable, video_host, video_watch_url,
-    web_folder_within_caps, word_bank_blanks_of, word_bank_segments, youtube_embed_id,
+    path_frame_and_points, placeholders, run_weight, safe_clamp, safe_clamp_ord, snap_to_step,
+    sort_and_repair_cues, table_cell_is_visible, table_cell_owners, table_fraction_offsets,
+    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable, video_host,
+    video_watch_url, web_folder_within_caps, word_bank_blanks_of, word_bank_segments,
+    youtube_embed_id,
 };
 pub use off_slide::{OffSlideObject, off_slide_summary, off_slide_unreachable_objects};
 pub use outline::{

@@ -487,7 +487,7 @@ fn lost_chrome_brace_placeholder_is_refused() {
 }
 
 #[test]
-fn unsupported_script_is_applied_and_reported() {
+fn m104_s7_japanese_target_is_applied_without_script_report() {
     let course = showcase();
     let doc = XliffDocument {
         source_language: "en".to_owned(),
@@ -510,7 +510,7 @@ fn unsupported_script_is_applied_and_reported() {
     };
     let (translated, report) = apply_xliff(&course, &doc);
     assert_eq!(report.applied, 1);
-    assert_eq!(report.unsupported_script, vec!["course/title"]);
+    assert!(report.unsupported_script.is_empty());
     assert_eq!(translated.title, "コース");
     assert!(translated.language.as_deref() == Some("ja"));
 }
@@ -1606,4 +1606,58 @@ fn m91_t1_hotspot_xliff_round_trip() {
         panic!("expected Hotspot object");
     };
     assert_eq!(label, "Ouvrir le plan");
+}
+
+#[test]
+fn m104_s7_xliff_round_trip_per_script_is_lossless() {
+    let cases: [(&str, &str); 7] = [
+        ("ar", "مرحبا بالعالم"),
+        ("he", "שלום עולם"),
+        ("hi", "नमस्ते दुनिया"),
+        ("ja", "こんにちは世界。"),
+        ("zh", "你好，世界。"),
+        ("ko", "안녕하세요 세계"),
+        ("th", "สวัสดีชาวโลก"),
+    ];
+    for (language, target) in cases {
+        let course = run_course();
+        let mut targets = std::collections::BTreeMap::new();
+        targets.insert("course/title".to_owned(), target.to_owned());
+        let xml = fill_xliff(&course, language, &targets).expect("fill xliff");
+        assert!(
+            xml.contains("source-language=\"en\""),
+            "export must write the course language: {xml}"
+        );
+        let doc = parse_xliff(xml.as_bytes()).expect("parse filled xliff");
+        assert_eq!(doc.target_language, language);
+        let unit = doc
+            .units
+            .iter()
+            .find(|unit| unit.id == "course/title")
+            .expect("title unit");
+        assert_eq!(
+            unit.target.as_ref().map(ParsedText::text),
+            Some(target.to_owned()),
+            "target text must survive the XML round trip byte for byte"
+        );
+        let (translated, report) = apply_xliff(&course, &doc);
+        assert_eq!(report.applied, 1);
+        assert!(report.unsupported_script.is_empty());
+        assert_eq!(translated.title, target);
+        assert_eq!(translated.language.as_deref(), Some(language));
+    }
+}
+
+#[test]
+fn m104_s7_xliff_import_keeps_decomposed_combining_marks() {
+    // e + combining acute must not be normalised into a single code point.
+    let decomposed = "Cafe\u{301} مرحبا";
+    let course = run_course();
+    let mut targets = std::collections::BTreeMap::new();
+    targets.insert("course/title".to_owned(), decomposed.to_owned());
+    let xml = fill_xliff(&course, "ar", &targets).expect("fill xliff");
+    let doc = parse_xliff(xml.as_bytes()).expect("parse filled xliff");
+    let (translated, _) = apply_xliff(&course, &doc);
+    assert_eq!(translated.title, decomposed);
+    assert_eq!(translated.language.as_deref(), Some("ar"));
 }
