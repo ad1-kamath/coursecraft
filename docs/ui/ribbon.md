@@ -282,7 +282,7 @@ Changing an entrance effect, duration or easing preserves custom paragraph start
 | Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | the new path starts on the timeline at the playhead (at the object's start when the playhead is outside its time on screen) and shows as a violet strip on its bar |
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in the Animate panel; no ribbon control yet |
 | | Path Options | LS | `object.update_motion_path` | ✅ | ▾ with four checked rows (Relative, Orient to Path, Reverse, Play Back to Start; `ribbon/path_options.rs`); with several paths on the object the rows act on the first one, as listed in the Animate panel; off with "Select an object with a motion path" |
-| Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
+| Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(Properties, ObjectSize)` | ✅ | the button and ↘ open Properties › Object › Size and Position with More… open (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
 | Publish | Preview | LS | | ✅ | |
 
 For an entrance with **By paragraph** selected, expand the object's row in the [Timeline](panels.md) to edit or align paragraph starts to cues. Enter offsets in seconds or choose **Reset to even spacing** in Properties › Animations.

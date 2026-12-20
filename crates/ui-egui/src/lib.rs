@@ -387,6 +387,8 @@ mod m101_layout_scoped_tests;
 #[cfg(test)]
 mod m101_properties_tests;
 #[cfg(test)]
+mod m101_size_tests;
+#[cfg(test)]
 mod m42_anim_panels_tests;
 #[cfg(test)]
 mod m42_course_map_tests;

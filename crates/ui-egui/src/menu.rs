@@ -1885,8 +1885,8 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         );
         ui.close();
     }
