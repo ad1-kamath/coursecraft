@@ -78,7 +78,6 @@ mod scroll_audit;
 pub(crate) mod selection_group;
 pub(crate) mod shape_effects;
 pub mod size_panel;
-pub mod table_panel;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
@@ -389,6 +388,8 @@ mod m101_media_tests;
 mod m101_properties_tests;
 #[cfg(test)]
 mod m101_size_tests;
+#[cfg(test)]
+mod m101_table_tests;
 #[cfg(test)]
 mod m42_anim_panels_tests;
 #[cfg(test)]

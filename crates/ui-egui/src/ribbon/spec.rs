@@ -3829,8 +3829,8 @@ const TABLE_DESIGN: &[Group] = &[
         id: "table_style_options",
         label: "Table Style Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableStyle),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             helped(
@@ -3859,8 +3859,8 @@ const TABLE_DESIGN: &[Group] = &[
         id: "table_styles",
         label: "Table Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableStyle),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             helped(
@@ -3905,8 +3905,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_rows_columns",
         label: "Rows & Columns",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -3957,8 +3957,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_merge",
         label: "Merge",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -3984,8 +3984,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_cell_size",
         label: "Cell Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -4028,8 +4028,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_alignment",
         label: "Alignment",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
