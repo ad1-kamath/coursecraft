@@ -1097,140 +1097,146 @@ fn line_callout_tail(w: f32, h: f32, kind: ShapeKind, adjust: &[f32]) -> Vec<Pt>
     }
 }
 
-fn right_arrow_polygon(w: f32, h: f32, start: f32) -> Vec<Pt> {
-    let d = detail(w, h);
+/// One box with a right-pointing block arrow fused to its right side, drawn
+/// as a single closed silhouette so no outline cuts across the join.
+fn arrow_callout_right(w: f32, h: f32) -> Vec<Pt> {
+    let body = w * 0.62;
     let mid = h * 0.5;
-    let shaft = d * 0.2;
-    let head_half = d * 0.24;
-    let start = coursecraft_course::safe_clamp(start, 0.0, w * 0.95);
-    let head = (w * 0.18)
-        .max(d * 0.1)
-        .min((w - start) * 0.5)
-        .max((w - start) * 0.15);
-    let head_start = w - head;
-    // Start at the head base, outside the callout body, so the even-odd
-    // nesting check sees this as a second outer contour rather than a hole.
+    let shaft = h * 0.12;
+    let head_half = h * 0.27;
+    let head_start = w - (w - body) * 0.55;
     vec![
-        (head_start, mid - shaft * 0.5),
+        (0.0, 0.0),
+        (body, 0.0),
+        (body, mid - shaft),
+        (head_start, mid - shaft),
         (head_start, mid - head_half),
         (w, mid),
         (head_start, mid + head_half),
-        (head_start, mid + shaft * 0.5),
-        (start, mid + shaft * 0.5),
-        (start, mid - shaft * 0.5),
+        (head_start, mid + shaft),
+        (body, mid + shaft),
+        (body, h),
+        (0.0, h),
+    ]
+}
+
+/// The same fused box-and-arrow pointing down.
+fn arrow_callout_down(w: f32, h: f32) -> Vec<Pt> {
+    let body = h * 0.62;
+    let mid = w * 0.5;
+    let shaft = w * 0.12;
+    let head_half = w * 0.27;
+    let head_start = h - (h - body) * 0.55;
+    vec![
+        (0.0, 0.0),
+        (w, 0.0),
+        (w, body),
+        (mid + shaft, body),
+        (mid + shaft, head_start),
+        (mid + head_half, head_start),
+        (mid, h),
+        (mid - head_half, head_start),
+        (mid - shaft, head_start),
+        (mid - shaft, body),
+        (0.0, body),
     ]
 }
 
 fn arrow_callout(w: f32, h: f32, kind: ShapeKind) -> Vec<Vec<Pt>> {
-    let body = w * 0.65;
-    let parts = || {
-        vec![
-            rect_at(0.0, 0.0, body, h),
-            right_arrow_polygon(w, h, body * 0.9),
-        ]
-    };
     match kind {
-        ShapeKind::CalloutRightArrow => parts(),
-        ShapeKind::CalloutLeftArrow => parts()
-            .into_iter()
-            .map(|contour| map_points(&contour, |(x, y)| (w - x, y)))
-            .collect(),
-        ShapeKind::CalloutDownArrow => {
-            let source = {
-                let body = h * 0.65;
-                vec![
-                    rect_at(0.0, 0.0, body, w),
-                    right_arrow_polygon(h, w, body * 0.9),
-                ]
-            };
-            source
-                .into_iter()
-                .map(|contour| map_points(&contour, |(x, y)| (w - y, x)))
-                .collect()
+        ShapeKind::CalloutRightArrow => vec![arrow_callout_right(w, h)],
+        ShapeKind::CalloutLeftArrow => {
+            vec![map_points(&arrow_callout_right(w, h), |(x, y)| (w - x, y))]
         }
+        ShapeKind::CalloutDownArrow => vec![arrow_callout_down(w, h)],
         ShapeKind::CalloutUpArrow => {
-            let source = {
-                let body = h * 0.65;
-                vec![
-                    rect_at(0.0, 0.0, body, w),
-                    right_arrow_polygon(h, w, body * 0.9),
-                ]
-            };
-            source
-                .into_iter()
-                .map(|contour| map_points(&contour, |(x, y)| (y, h - x)))
-                .collect()
+            vec![map_points(&arrow_callout_down(w, h), |(x, y)| (x, h - y))]
         }
         _ => vec![arrow_quad(w, h)],
     }
 }
 
 fn arrow_callout_left_right(w: f32, h: f32) -> Vec<Vec<Pt>> {
-    let box_left = w * 0.32;
-    let box_right = w * 0.68;
-    let right_arrow = right_arrow_polygon(w, h, box_right * 0.9);
-    let left_arrow = map_points(
-        &right_arrow_polygon(w, h, (w - box_left) * 0.9),
-        |(x, y)| (w - x, y),
-    );
-    vec![
-        rect_at(box_left, 0.0, box_right, h),
-        right_arrow,
-        left_arrow,
-    ]
+    let box_left = w * 0.30;
+    let box_right = w * 0.70;
+    let mid = h * 0.5;
+    let shaft = h * 0.12;
+    let head_half = h * 0.27;
+    let right_head_start = w - (w - box_right) * 0.55;
+    let left_head_start = box_left * 0.55;
+    vec![vec![
+        (box_left, 0.0),
+        (box_right, 0.0),
+        (box_right, mid - shaft),
+        (right_head_start, mid - shaft),
+        (right_head_start, mid - head_half),
+        (w, mid),
+        (right_head_start, mid + head_half),
+        (right_head_start, mid + shaft),
+        (box_right, mid + shaft),
+        (box_right, h),
+        (box_left, h),
+        (box_left, mid + shaft),
+        (left_head_start, mid + shaft),
+        (left_head_start, mid + head_half),
+        (0.0, mid),
+        (left_head_start, mid - head_half),
+        (left_head_start, mid - shaft),
+        (box_left, mid - shaft),
+    ]]
 }
 
+/// A central box with a block arrow fused to each side, as one silhouette.
 fn arrow_callout_quad(w: f32, h: f32) -> Vec<Vec<Pt>> {
-    let d = detail(w, h);
-    let side = (d * 0.40).min(w * 0.8).min(h * 0.8).max(0.01);
-    let left = (w - side) * 0.5;
-    let right = left + side;
-    let top = (h - side) * 0.5;
-    let bottom = top + side;
+    let left = w * 0.28;
+    let right = w * 0.72;
+    let top = h * 0.28;
+    let bottom = h * 0.72;
     let mx = w * 0.5;
     let my = h * 0.5;
-    let shaft = (d * 0.05).max(0.01);
-    let head_half = (d * 0.10).max(shaft);
-    let head_len = (d * 0.15).max(shaft);
-    let right_start = (w - head_len).max(right);
-    let down_start = (h - head_len).max(bottom);
-    let up_start = head_len.min(top);
-
-    let right_arrow = vec![
-        (right_start, my - shaft * 0.5),
-        (right_start, my - head_half),
-        (w, my),
-        (right_start, my + head_half),
-        (right_start, my + shaft * 0.5),
-        (right, my + shaft * 0.5),
-        (right, my - shaft * 0.5),
-    ];
-    let left_arrow = map_points(&right_arrow, |(x, y)| (w - x, y));
-    let down_arrow = vec![
-        (mx - shaft * 0.5, down_start),
-        (mx - head_half, down_start),
-        (mx, h),
-        (mx + head_half, down_start),
-        (mx + shaft * 0.5, down_start),
-        (mx + shaft * 0.5, bottom),
-        (mx - shaft * 0.5, bottom),
-    ];
-    let up_arrow = vec![
-        (mx + shaft * 0.5, up_start),
-        (mx + head_half, up_start),
+    let shaft_x = w * 0.085;
+    let shaft_y = h * 0.085;
+    let head_x = w * 0.20;
+    let head_y = h * 0.20;
+    // Each head base sits partway between its box edge and the frame edge.
+    let up_base = top * 0.45;
+    let down_base = h - (h - bottom) * 0.45;
+    let right_base = w - (w - right) * 0.45;
+    let left_base = left * 0.45;
+    vec![vec![
+        (left, top),
+        (mx - shaft_x, top),
+        (mx - shaft_x, up_base),
+        (mx - head_x, up_base),
         (mx, 0.0),
-        (mx - head_half, up_start),
-        (mx - shaft * 0.5, up_start),
-        (mx - shaft * 0.5, top),
-        (mx + shaft * 0.5, top),
-    ];
-    vec![
-        rect_at(left, top, right, bottom),
-        right_arrow,
-        left_arrow,
-        down_arrow,
-        up_arrow,
-    ]
+        (mx + head_x, up_base),
+        (mx + shaft_x, up_base),
+        (mx + shaft_x, top),
+        (right, top),
+        (right, my - shaft_y),
+        (right_base, my - shaft_y),
+        (right_base, my - head_y),
+        (w, my),
+        (right_base, my + head_y),
+        (right_base, my + shaft_y),
+        (right, my + shaft_y),
+        (right, bottom),
+        (mx + shaft_x, bottom),
+        (mx + shaft_x, down_base),
+        (mx + head_x, down_base),
+        (mx, h),
+        (mx - head_x, down_base),
+        (mx - shaft_x, down_base),
+        (mx - shaft_x, bottom),
+        (left, bottom),
+        (left, my + shaft_y),
+        (left_base, my + shaft_y),
+        (left_base, my + head_y),
+        (0.0, my),
+        (left_base, my - head_y),
+        (left_base, my - shaft_y),
+        (left, my - shaft_y),
+    ]]
 }
 
 fn arrow_points(direction: ArrowDirection, w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
@@ -1287,8 +1293,11 @@ fn arrow_right_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
 fn arrow_left_right_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
     let d = w.min(h);
     let mid = h * 0.5;
-    let tail = (d * value(adjust, 1, 0.25)).min(h * 0.45);
-    let head = (d * value(adjust, 0, 0.5)).min(w * 0.4);
+    // Keep the shaft half-thickness at most 80% of the head half-height
+    // (`h * 0.5`), so a visible step always remains at each head base
+    // instead of the shaft swelling past the head into thin fins.
+    let tail = (d * value(adjust, 1, 0.25)).min(h * 0.40).max(0.0);
+    let head = (d * value(adjust, 0, 0.5)).min(w * 0.4).max(0.0);
     let hh = h * 0.5;
     vec![
         (0.0, mid),
@@ -1544,7 +1553,9 @@ fn striped_right_arrow(w: f32, h: f32) -> Vec<Vec<Pt>> {
     let mid = h * 0.5;
     let tail = (d * 0.25).min(h * 0.45);
     let bar = (d * 0.05).max(0.0);
-    let gap = (d * 0.04).max(0.0);
+    // Wide enough that a thick outline on the neighbouring bars does not
+    // bridge the gap and fuse the stripes into one block.
+    let gap = (d * 0.08).max(0.0);
     let start = (bar * 2.0 + gap * 2.0).min(w * 0.45);
     if bar <= 0.0 || gap <= 0.0 || tail <= 0.0 {
         return vec![arrow_right(w, h)];
@@ -2338,7 +2349,195 @@ fn burst(w: f32, h: f32, table: &[(f32, f32)]) -> Vec<Pt> {
 }
 
 fn callout_line_thickness(w: f32, h: f32) -> f32 {
-    (3.0_f32).min(detail(w, h) * 0.5).max(0.01)
+    // A leader reads as a drawn line, not a band: keep it only a couple of
+    // pixels thick at any frame size so a normal outline covers its fill
+    // instead of leaving a hollow tube between two outline strokes. The
+    // thickness stays proportional at tiny frames so the band never spills
+    // outside a hostile-size frame.
+    (detail(w, h) * 0.015).clamp(0.01, 2.5)
+}
+
+fn segments_cross_properly(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
+    let orient = |p: Pt, q: Pt, r: Pt| {
+        (f64::from(q.0) - f64::from(p.0)) * (f64::from(r.1) - f64::from(p.1))
+            - (f64::from(q.1) - f64::from(p.1)) * (f64::from(r.0) - f64::from(p.0))
+    };
+    let o1 = orient(a, b, c);
+    let o2 = orient(a, b, d);
+    let o3 = orient(c, d, a);
+    let o4 = orient(c, d, b);
+    ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
+        && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
+}
+
+fn contour_crosses_itself(contour: &[Pt]) -> bool {
+    let n = contour.len();
+    if n < 4 {
+        return false;
+    }
+    for i in 0..n {
+        let Some(&a) = contour.get(i) else {
+            continue;
+        };
+        let Some(&b) = contour.get((i + 1) % n) else {
+            continue;
+        };
+        for j in (i + 2)..n {
+            if i == 0 && j + 1 == n {
+                continue;
+            }
+            let Some(&c) = contour.get(j) else {
+                continue;
+            };
+            let Some(&d) = contour.get((j + 1) % n) else {
+                continue;
+            };
+            if segments_cross_properly(a, b, c, d) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// One rectangular band quad along a single straight segment.
+fn line_segment_quad(a: Pt, b: Pt, half: f32) -> Vec<Pt> {
+    match normalize(sub(b, a)) {
+        Some(unit) => {
+            let normal = (-unit.1, unit.0);
+            let offset = mul(normal, half);
+            vec![
+                add(a, offset),
+                add(b, offset),
+                sub(b, offset),
+                sub(a, offset),
+            ]
+        }
+        None => vec![
+            (a.0 - half, a.1 - half),
+            (a.0 + half, a.1 - half),
+            (a.0 + half, a.1 + half),
+            (a.0 - half, a.1 + half),
+        ],
+    }
+}
+
+/// Bands for a line-callout leader: one clean miter-joined band for ordinary
+/// bends, and one quad per segment when the polyline folds back on itself,
+/// turns too sharply, or has a segment too short for a joined band. Coincident
+/// points are dropped first, so equal adjustments still draw the segment from
+/// the box to that shared point instead of vanishing.
+fn line_callout_bands(raw: &[Pt], thickness: f32) -> Vec<Vec<Pt>> {
+    if !finite(thickness) || thickness <= 0.0 {
+        return Vec::new();
+    }
+    let half = thickness * 0.5;
+    let mut points: Vec<Pt> = Vec::with_capacity(raw.len());
+    for &point in raw {
+        if finite(point.0)
+            && finite(point.1)
+            && points
+                .last()
+                .is_none_or(|last: &Pt| distance(*last, point) > 1e-6)
+        {
+            points.push(point);
+        }
+    }
+    if points.len() < 2 {
+        let Some(&start) = points.first().or_else(|| raw.first()) else {
+            return Vec::new();
+        };
+        if !finite(start.0) || !finite(start.1) {
+            return Vec::new();
+        }
+        let tip = (start.0, start.1 + thickness * 4.0);
+        return vec![line_segment_quad(start, tip, half)];
+    }
+    let mut use_band = true;
+    for pair in points.windows(2) {
+        if let [a, b] = pair
+            && distance(*a, *b) < thickness * 1.5
+        {
+            use_band = false;
+        }
+    }
+    for triple in points.windows(3) {
+        if let [a, b, c] = triple
+            && let (Some(first_dir), Some(second_dir)) =
+                (normalize(sub(*b, *a)), normalize(sub(*c, *b)))
+            && dot(first_dir, second_dir) < -0.35
+        {
+            use_band = false;
+        }
+    }
+    if use_band {
+        let mut left: Vec<Pt> = Vec::with_capacity(points.len() * 2);
+        let mut right: Vec<Pt> = Vec::with_capacity(points.len() * 2);
+        let mut built = true;
+        for (index, &point) in points.iter().enumerate() {
+            if index == 0 || index + 1 == points.len() {
+                let direction = if index == 0 {
+                    points.get(1).and_then(|&next| normalize(sub(next, point)))
+                } else {
+                    points
+                        .get(index - 1)
+                        .and_then(|&previous| normalize(sub(point, previous)))
+                };
+                match direction {
+                    Some(unit) => {
+                        let offset = mul((-unit.1, unit.0), half);
+                        left.push(add(point, offset));
+                        right.push(sub(point, offset));
+                    }
+                    None => built = false,
+                }
+            } else {
+                let before = points.get(index - 1).copied();
+                let after = points.get(index + 1).copied();
+                match (
+                    before.and_then(|other| normalize(sub(point, other))),
+                    after.and_then(|other| normalize(sub(other, point))),
+                ) {
+                    (Some(incoming), Some(outgoing)) => {
+                        // Miter join: both offset lines meet at one point on
+                        // each side. A bevel on the inside of a bend would
+                        // overshoot and cross the neighbouring segment.
+                        let denom = 1.0 + dot(incoming, outgoing);
+                        if denom <= 0.2 {
+                            built = false;
+                        } else {
+                            let in_normal = (-incoming.1, incoming.0);
+                            let out_normal = (-outgoing.1, outgoing.0);
+                            let miter = mul(add(in_normal, out_normal), half / denom);
+                            left.push(add(point, miter));
+                            right.push(sub(point, miter));
+                        }
+                    }
+                    _ => built = false,
+                }
+            }
+        }
+        if built && left.len() >= 2 && right.len() == left.len() {
+            right.reverse();
+            left.extend(right);
+            if !contour_crosses_itself(&left) {
+                return vec![left];
+            }
+        }
+    }
+    let mut out: Vec<Vec<Pt>> = Vec::new();
+    for pair in points.windows(2) {
+        if let [a, b] = pair {
+            out.push(line_segment_quad(*a, *b, half));
+        }
+    }
+    if out.is_empty()
+        && let Some(&start) = points.first()
+    {
+        let tip = (start.0, start.1 + thickness * 4.0);
+        out.push(line_segment_quad(start, tip, half));
+    }
+    out
 }
 
 fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
@@ -2371,10 +2570,12 @@ fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Ve
         }
         ShapeKind::CalloutLine | ShapeKind::CalloutLineBent | ShapeKind::CalloutLineDoubleBent => {
             let t = callout_line_thickness(w, h);
-            vec![
-                rect_at(0.0, 0.0, w, h * 0.7),
-                stroke_polyline(&line_callout_tail(w, h, kind, adjust), t),
-            ]
+            let mut contours = vec![rect_at(0.0, 0.0, w, h * 0.7)];
+            contours.extend(line_callout_bands(
+                &line_callout_tail(w, h, kind, adjust),
+                t,
+            ));
+            contours
         }
         _ => Vec::new(),
     }
@@ -3120,6 +3321,13 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         ShapeKind::CalloutLine | ShapeKind::CalloutLineBent | ShapeKind::CalloutLineDoubleBent => {
             set(0.06, 0.05, 0.88, 0.6)
         }
+        // Arrow callouts: text sits in the box, not out on the arrowhead.
+        ShapeKind::CalloutRightArrow => set(0.06, 0.08, 0.50, 0.84),
+        ShapeKind::CalloutLeftArrow => set(0.44, 0.08, 0.50, 0.84),
+        ShapeKind::CalloutDownArrow => set(0.08, 0.06, 0.84, 0.50),
+        ShapeKind::CalloutUpArrow => set(0.08, 0.44, 0.84, 0.50),
+        ShapeKind::CalloutLeftRightArrow => set(0.325, 0.08, 0.35, 0.84),
+        ShapeKind::CalloutQuadArrow => set(0.34, 0.34, 0.32, 0.32),
         ShapeKind::ArrowRight | ShapeKind::ArrowStripedRight | ShapeKind::ArrowNotchedRight => {
             set(0.05, 0.28, 0.65, 0.44);
         }
@@ -4327,8 +4535,8 @@ mod tests {
 
     #[test]
     fn m31_11_hostile_geometry_bounds_do_not_panic() {
-        let _ = right_arrow_polygon(-10.0, -5.0, f32::NAN);
-        let _ = right_arrow_polygon(f32::NAN, 10.0, 5.0);
+        let _ = arrow_callout_right(-10.0, -5.0);
+        let _ = arrow_callout_right(f32::NAN, 10.0);
         let _ = arrow_right_from(-10.0, -5.0, f32::NAN, 0.5, 0.25);
         let _ = shape_text_rect(ShapeKind::CalloutRightArrow, -10.0, -5.0, &[]);
         let _ = shape_text_rect(ShapeKind::Rectangle, f32::NAN, -5.0, &[f32::NAN]);
@@ -4738,6 +4946,245 @@ mod tests {
                 let ch = centre.iter().map(|p| p.1).fold(f32::MIN, f32::max)
                     - centre.iter().map(|p| p.1).fold(f32::MAX, f32::min);
                 assert!(cw > 0.0 && ch > 0.0, "{w}x{h} {adj:?}: centre collapsed");
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f2_arrow_callouts_are_single_silhouettes() {
+        let sizes = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        for (kind, tips) in [
+            (ShapeKind::CalloutRightArrow, vec![(1.0, 0.5)]),
+            (ShapeKind::CalloutLeftArrow, vec![(0.0, 0.5)]),
+            (ShapeKind::CalloutDownArrow, vec![(0.5, 1.0)]),
+            (ShapeKind::CalloutUpArrow, vec![(0.5, 0.0)]),
+            (
+                ShapeKind::CalloutLeftRightArrow,
+                vec![(0.0, 0.5), (1.0, 0.5)],
+            ),
+            (
+                ShapeKind::CalloutQuadArrow,
+                vec![(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)],
+            ),
+        ] {
+            for (w, h) in sizes {
+                let contours = shape_contours(kind, w, h);
+                assert_eq!(contours.len(), 1, "{kind:?} {w}x{h}: not one silhouette");
+                let contour = &contours[0];
+                assert!(
+                    shapefix_f1_area(contour) > 0.0,
+                    "{kind:?} {w}x{h}: zero area"
+                );
+                assert!(
+                    !shapefix_f1_has_crossing(contour),
+                    "{kind:?} {w}x{h}: crossed"
+                );
+                assert!(
+                    !shapefix_f1_flat_run(contour, h),
+                    "{kind:?} {w}x{h}: flattened end"
+                );
+                for &(x, y) in contour {
+                    assert!(
+                        x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                        "{kind:?} {w}x{h}: outside ({x},{y})"
+                    );
+                }
+                for &(fx, fy) in &tips {
+                    assert!(
+                        contour.contains(&(w * fx, h * fy)),
+                        "{kind:?} {w}x{h}: tip ({fx},{fy}) missing"
+                    );
+                }
+                // The text rectangle sits inside the box at every size.
+                let (tx, ty, tw, th) = shape_text_rect(kind, w, h, &[]);
+                assert!(tw > 0.0 && th > 0.0, "{kind:?} {w}x{h}: empty text rect");
+                let inset = 2.0_f32.min(tw * 0.25).min(th * 0.25);
+                for corner in [
+                    (tx + inset, ty + inset),
+                    (tx + tw - inset, ty + inset),
+                    (tx + tw - inset, ty + th - inset),
+                    (tx + inset, ty + th - inset),
+                    (tx + tw * 0.5, ty + th * 0.5),
+                ] {
+                    assert!(
+                        shapefix_f1_inside(&contours, corner),
+                        "{kind:?} {w}x{h}: text point {corner:?} outside the box"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f2_line_callouts_never_cross_or_vanish() {
+        let sizes = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        assert!(
+            callout_line_thickness(140.0, 140.0) <= 2.5,
+            "leader band is too thick to read as a line"
+        );
+        for kind in [
+            ShapeKind::CalloutLine,
+            ShapeKind::CalloutLineBent,
+            ShapeKind::CalloutLineDoubleBent,
+        ] {
+            let spec = adjust_spec(kind);
+            let mut cases: Vec<Vec<f32>> = vec![Vec::new(), spec.min.to_vec(), spec.max.to_vec()];
+            for value in [-2.0_f32, 3.0_f32, 0.5] {
+                cases.push(vec![value; spec.count()]);
+            }
+            for i in 0..spec.count() {
+                let mut at_min = spec.defaults.to_vec();
+                at_min[i] = spec.min[i];
+                cases.push(at_min);
+                let mut at_max = spec.defaults.to_vec();
+                at_max[i] = spec.max[i];
+                cases.push(at_max);
+            }
+            for (w, h) in sizes {
+                for adj in &cases {
+                    let contours = shape_contours_adjusted(kind, w, h, adj);
+                    assert!(
+                        contours.len() >= 2,
+                        "{kind:?} {w}x{h} {adj:?}: leader vanished ({contours:?})"
+                    );
+                    let total: f32 = contours.iter().map(|c| shapefix_f1_area(c)).sum();
+                    let box_area = w * h * 0.7;
+                    assert!(
+                        total > box_area,
+                        "{kind:?} {w}x{h} {adj:?}: leader adds no area"
+                    );
+                    for contour in &contours {
+                        assert!(
+                            shapefix_f1_area(contour) > 0.0,
+                            "{kind:?} {w}x{h} {adj:?}: zero-area contour"
+                        );
+                        assert!(
+                            !shapefix_f1_has_crossing(contour),
+                            "{kind:?} {w}x{h} {adj:?}: crossed contour {contour:?}"
+                        );
+                        assert!(
+                            !shapefix_f1_flat_run(contour, h),
+                            "{kind:?} {w}x{h} {adj:?}: flattened contour"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f2_double_arrow_shaft_stays_inside_the_head() {
+        let sizes = [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ];
+        for kind in [ShapeKind::ArrowLeftRight, ShapeKind::ArrowUpDown] {
+            let spec = adjust_spec(kind);
+            let mut cases: Vec<Vec<f32>> = vec![Vec::new(), spec.min.to_vec(), spec.max.to_vec()];
+            for i in 0..spec.count() {
+                let mut at_max = spec.defaults.to_vec();
+                at_max[i] = spec.max[i];
+                cases.push(at_max);
+            }
+            // The report's fin case: longest head together with thickest shaft.
+            cases.push(vec![spec.max[0], spec.max[1]]);
+            for (w, h) in sizes {
+                for adj in &cases {
+                    let contours = shape_contours_adjusted(kind, w, h, adj);
+                    assert_eq!(contours.len(), 1, "{kind:?} {w}x{h} {adj:?}");
+                    let contour = &contours[0];
+                    assert!(shapefix_f1_area(contour) > 0.0, "{kind:?} {w}x{h} {adj:?}");
+                    assert!(
+                        !shapefix_f1_has_crossing(contour),
+                        "{kind:?} {w}x{h} {adj:?}: crossed"
+                    );
+                    if kind == ShapeKind::ArrowLeftRight {
+                        let widest_shaft = contour
+                            .iter()
+                            .filter(|&&(x, y)| x > 0.01 && x < w - 0.01 && y > 0.01 && y < h - 0.01)
+                            .map(|&(_, y)| (y - h * 0.5).abs())
+                            .fold(0.0_f32, f32::max);
+                        assert!(
+                            widest_shaft <= h * 0.40 + 0.01,
+                            "{kind:?} {w}x{h} {adj:?}: shaft half {widest_shaft} swells past head"
+                        );
+                        let head_bases: Vec<f32> = contour
+                            .iter()
+                            .filter(|&&(_, y)| y == 0.0)
+                            .map(|&(x, _)| x)
+                            .collect();
+                        assert_eq!(head_bases.len(), 2, "{kind:?} {w}x{h} {adj:?}");
+                        let gap = head_bases.iter().copied().fold(f32::MIN, f32::max)
+                            - head_bases.iter().copied().fold(f32::MAX, f32::min);
+                        assert!(
+                            gap >= w * 0.19,
+                            "{kind:?} {w}x{h} {adj:?}: heads nearly collide (gap {gap})"
+                        );
+                    } else {
+                        let widest_shaft = contour
+                            .iter()
+                            .filter(|&&(x, y)| y > 0.01 && y < h - 0.01 && x > 0.01 && x < w - 0.01)
+                            .map(|&(x, _)| (x - w * 0.5).abs())
+                            .fold(0.0_f32, f32::max);
+                        assert!(
+                            widest_shaft <= w * 0.40 + 0.01,
+                            "{kind:?} {w}x{h} {adj:?}: shaft half {widest_shaft} swells past head"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f2_striped_arrow_gaps_stay_open() {
+        for (w, h) in [
+            (200.0, 160.0),
+            (100.0, 100.0),
+            (60.0, 180.0),
+            (300.0, 80.0),
+            (24.0, 24.0),
+            (1000.0, 40.0),
+        ] {
+            let contours = shape_contours(ShapeKind::ArrowStripedRight, w, h);
+            assert_eq!(contours.len(), 3, "{w}x{h}");
+            let mut spans: Vec<(f32, f32)> = contours
+                .iter()
+                .map(|contour| {
+                    let min_x = contour.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+                    let max_x = contour.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+                    (min_x, max_x)
+                })
+                .collect();
+            spans.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let d = w.min(h);
+            for pair in spans.windows(2) {
+                if let [first, second] = pair {
+                    let gap = second.0 - first.1;
+                    assert!(gap >= d * 0.06, "{w}x{h}: stripe gap {gap} too narrow");
+                }
+            }
+            for contour in &contours {
+                assert!(shapefix_f1_area(contour) > 0.0, "{w}x{h}");
+                assert!(!shapefix_f1_has_crossing(contour), "{w}x{h}");
             }
         }
     }

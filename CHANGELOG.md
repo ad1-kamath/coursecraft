@@ -15,6 +15,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The pie, chord, arc and block arc shapes stay visible and uncrossed at every angle setting, and the block arc's bottom is no longer flattened; pie text now sits inside the filled wedge.
 - The can shape's lid and body no longer cross at maximum adjustment, and the lid stays visible at the minimum.
 - The bevel shape's four edge bands now meet cleanly at the corners instead of leaving diagonal gaps, and its centre panel no longer collapses at maximum adjustment.
+- The right, down, left, up, left-right and quad arrow callout shapes each draw as one clean silhouette with the arrow fused to its box, instead of the arrow outline cutting through the box; their text now sits inside the box.
+- The line, bent line and double-bent line callout shapes draw their leader as a thin solid line to the tip instead of a stubby hollow band, and the leader no longer crosses itself or vanishes when its points are set equal.
+- The left-right and up-down arrow shapes no longer leave thin fins sticking out at the arrowhead bases when the shaft is set thick.
+- The striped right arrow's stripes now have wider gaps, so a thick outline no longer fuses them into a single dark block.
 
 ## 0.17.1
 
