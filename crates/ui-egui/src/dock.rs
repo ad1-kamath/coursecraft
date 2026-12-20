@@ -159,9 +159,11 @@ impl Panel {
         }
     }
 
-    /// The bottom tab this panel draws, if it is one. Docked, only Timeline and
-    /// States are bottom tabs; Triggers, Variables and Question sit in the right
-    /// column. With docking off all five are tabs of the fixed bottom area.
+    /// The bottom tab this panel draws, if it is one.
+    ///
+    /// Docked, only Timeline and States are bottom tabs; Triggers, Variables
+    /// and Question sit in the right column. With docking off all five are
+    /// tabs of the fixed bottom area.
     #[must_use]
     pub fn bottom_tab(self, docked: bool) -> Option<BottomTab> {
         match self {
@@ -1242,6 +1244,7 @@ pub fn reveal_bottom_tab(editor: &mut Editor) {
 /// the shortcuts that act on one tab (C adds a cue point on the timeline)
 /// follow the user's choice.
 fn follow_activated_bottom_tab(editor: &mut Editor, actions: &[Action<Panel>]) {
+    // `bottom_tab(false)`: Triggers, Variables and Question also set the current tab when docked.
     for action in actions {
         if let Action::Activate { panel } = action
             && let Some(tab) = panel.bottom_tab(false)

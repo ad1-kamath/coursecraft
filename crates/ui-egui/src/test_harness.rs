@@ -376,29 +376,28 @@ impl TestHarness {
     }
 
     /// Close Triggers so the inspectors and the settings panels beside them take
-    /// the whole right column (tests that read far down one of them).
+    /// the whole right column. Only for tests of editing behaviour that do not depend
+    /// on how much of a panel is in view; layout and reachability tests use the
+    /// default layout.
     pub fn inspectors_take_the_right_column(&mut self) {
         crate::dock::set_open(&mut self.editor, crate::dock::Panel::Triggers, false);
     }
 
-    /// Give Triggers and the panels beside it (Variables, Question) nearly the
-    /// whole right column, and a width of what the old bottom group had: the
-    /// window less the slides panel (220), the inspector (320) and Slide Layers
-    /// (260). For tests of tables that need a wider panel than the column.
-    pub fn triggers_take_the_right_column(&mut self) {
+    /// Widen the right column to what the old bottom group had: the window less the
+    /// slides panel (220), the inspector (320) and Slide Layers (260). For tests of
+    /// tables tuned to a wide panel; the default layout is tested without it.
+    ///
+    /// The split path is hard-coded to today's default layout (root, then the
+    /// centre/right split); Task 2 of the Properties panel plan changes the layout and
+    /// must update it.
+    pub fn widen_right_column(&mut self) {
         let width = (self.screen_rect.width() - 800.0).max(320.0);
         crate::dock::apply(
             &mut self.editor,
-            vec![
-                craft_ui::docking::Action::ResizeSplit {
-                    path: vec![true, true],
-                    size: craft_ui::layout::SplitSize::Ratio(0.05),
-                },
-                craft_ui::docking::Action::ResizeSplit {
-                    path: vec![true],
-                    size: craft_ui::layout::SplitSize::FixedSecond(width),
-                },
-            ],
+            vec![craft_ui::docking::Action::ResizeSplit {
+                path: vec![true],
+                size: craft_ui::layout::SplitSize::FixedSecond(width),
+            }],
         );
     }
 

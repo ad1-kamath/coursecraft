@@ -2188,7 +2188,6 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
     let course = media_harness().editor.session.course;
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
-        h.inspectors_take_the_right_column();
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         h.editor.selection = crate::Selection::new("sl1");
@@ -2224,6 +2223,7 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
                 .rect(Panel::Media)
                 .expect("Media panel drawn");
             for label in labels {
+                scroll_label_into_view(&mut h, panel_rect, label);
                 let (pos, clip) = find_text_clipped_in(&mut h, label, panel_rect)
                     .unwrap_or_else(|| panic!("{label} missing for {obj_id} at {w}x{h_px}"));
                 assert!(
@@ -3813,6 +3813,19 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     );
 }
 
+/// Scroll the panel at `rect` (down, then back up) until `label` is drawn well inside it,
+/// its whole row in view and not cut by the panel's edge.
+fn scroll_label_into_view(h: &mut TestHarness, rect: egui::Rect, label: &str) {
+    for dy in std::iter::repeat_n(-40.0, 40).chain(std::iter::repeat_n(40.0, 80)) {
+        if h.find_text_in(label, rect.shrink2(egui::vec2(0.0, 24.0)))
+            .is_some()
+        {
+            return;
+        }
+        h.scroll_over(rect.center(), dy);
+    }
+}
+
 fn assert_panel_controls_reachable(
     h: &mut TestHarness,
     panel: Panel,
@@ -3863,6 +3876,14 @@ fn assert_panel_controls_reachable(
         );
     }
     for label in labels {
+        // The panel is a scroll area: a control is reachable when scrolling brings it in.
+        scroll_label_into_view(h, rect, label);
+        let interactive_in_panel: Vec<(egui::accesskit::Role, Option<String>, egui::Rect)> = h
+            .last_widgets
+            .iter()
+            .filter(|widget| is_interactive(widget.role) && rect.contains(widget.bounds.center()))
+            .map(|widget| (widget.role, widget.label.clone(), widget.bounds))
+            .collect();
         let shapes = h.frame_shapes(Vec::new());
         let mut matches = Vec::new();
         fn collect_text(
@@ -4663,7 +4684,6 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
     let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
-        h.inspectors_take_the_right_column();
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         select_title(&mut h);
@@ -4681,6 +4701,7 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
         frames(&mut h, 4);
         assert_panel_controls_reachable(&mut h, Panel::Text, &["Caps", "Underline"], w, h_px);
         let font_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        scroll_label_into_view(&mut h, font_rect, "Reset");
         let reset_pos = h
             .find_text_in("Reset", font_rect)
             .expect("Underline Reset visible inside Panel::Text");
@@ -4700,6 +4721,7 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
         );
         let para_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
         for btn in ["×", "+ Add"] {
+            scroll_label_into_view(&mut h, para_rect, btn);
             let pos = h
                 .find_text_in(btn, para_rect)
                 .unwrap_or_else(|| panic!("{btn:?} must be inside Panel::Text at {w}x{h_px}"));

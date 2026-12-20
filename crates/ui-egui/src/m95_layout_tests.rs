@@ -161,7 +161,6 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                 h.editor
                     .set_layout_prefs(&crate::dock::LayoutPrefs::default());
                 crate::dock::reveal(&mut h.editor, crate::dock::Panel::Triggers);
-                h.triggers_take_the_right_column();
             } else {
                 h.editor.ui.bottom_tab = BottomTab::Triggers;
                 h.editor.ui.dock.collapsed.bottom = false;
@@ -214,9 +213,29 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                 "Group by event",
                 &ctx,
             );
-            // Docked, Triggers sits in the narrow right column, where the controls may wrap
-            // onto a second row; each one stays reachable (asserted above).
-            if !docked {
+            if docked {
+                // The default right column is narrow: the header may wrap onto a second
+                // row, but every control stays inside the panel and unclipped (asserted
+                // above) and the wrap is at most one extra row.
+                assert!(panel_rect.width() < 340.0, "default column width ({ctx})");
+                for (label, pos) in [
+                    ("Filter triggers", filter_pos),
+                    ("Group by object", gbo_pos),
+                    ("Group by event", gbe_pos),
+                ] {
+                    assert!(
+                        panel_rect.contains(pos),
+                        "{label} at {pos:?} inside the panel {panel_rect:?} ({ctx})"
+                    );
+                }
+                let rows = [filter_pos.y, gbo_pos.y, gbe_pos.y];
+                let top = rows.iter().copied().fold(f32::MAX, f32::min);
+                let bottom = rows.iter().copied().fold(f32::MIN, f32::max);
+                assert!(
+                    bottom - top < 60.0,
+                    "header wraps onto at most two rows ({ctx})"
+                );
+            } else {
                 assert!(
                     (filter_pos.y - gbo_pos.y).abs() < 4.0
                         && (filter_pos.y - gbe_pos.y).abs() < 4.0,
@@ -237,7 +256,13 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                     .get(&idx)
                     .copied()
                     .expect("trigger row rect");
-                assert_reachable(row_rect, list_bounds, &format!("trigger row {idx}"), &ctx);
+                // Half a point of slack: the list's scroll area rounds its top edge.
+                assert_reachable(
+                    row_rect,
+                    list_bounds.expand(0.5),
+                    &format!("trigger row {idx}"),
+                    &ctx,
+                );
             }
 
             assert!(

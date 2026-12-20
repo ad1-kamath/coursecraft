@@ -276,6 +276,15 @@ const FULL_ACTIONS_MIN_AVAIL: f32 = MIN_COURSE_NAME
     + COURSE_ACTIONS_FULL_WIDTH
     + 4.0 * COL_SPACING;
 
+/// Below this width the Variables table cannot show every column, and sideways scroll
+/// would hide the row actions: they move to the first column, where they stay in view.
+const NARROW_TABLE_MIN_AVAIL: f32 = MIN_COURSE_NAME
+    + COURSE_KIND_WIDTH
+    + MIN_COURSE_INITIAL
+    + COURSE_USES_WIDTH
+    + COURSE_ACTIONS_COMPACT_WIDTH
+    + 4.0 * COL_SPACING;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CourseCols {
     name: f32,
@@ -284,6 +293,8 @@ struct CourseCols {
     uses: f32,
     actions: f32,
     compact_actions: bool,
+    /// The ⋯ menu leads the row (see [`NARROW_TABLE_MIN_AVAIL`]).
+    actions_first: bool,
 }
 
 fn compute_course_cols(avail_w: f32) -> CourseCols {
@@ -309,11 +320,15 @@ fn compute_course_cols(avail_w: f32) -> CourseCols {
         uses: COURSE_USES_WIDTH,
         actions,
         compact_actions,
+        actions_first: avail_w < NARROW_TABLE_MIN_AVAIL,
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct BuiltinCols {
+    /// The copy button leads the row: the table is too narrow to show every column, and
+    /// sideways scroll would hide it.
+    copy_first: bool,
     name: f32,
     kind: f32,
     uses: f32,
@@ -337,6 +352,7 @@ fn compute_builtin_cols(avail_w: f32) -> BuiltinCols {
     let name = (MIN_NAME + extra * 0.25).min(200.0);
     let description = (avail_w - fixed - name).max(MIN_DESC);
     BuiltinCols {
+        copy_first: avail_w < MIN_NAME + KIND + USES + MIN_DESC + COPY + 4.0 * COL_SPACING,
         name,
         kind: KIND,
         uses: USES,
@@ -491,6 +507,9 @@ fn show_course_variables(
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
+                    if cols.actions_first {
+                        ui.label("");
+                    }
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
                     ui.label(RichText::new(tl!("Initial value")).strong());
@@ -498,14 +517,16 @@ fn show_course_variables(
                         .on_hover_text(tl!(
                             "How many triggers, conditions, objects and %references% in text use it"
                         ));
-                    ui.label(
-                        RichText::new(if cols.compact_actions {
-                            ""
-                        } else {
-                            tl!("Actions")
-                        })
-                        .strong(),
-                    );
+                    if !cols.actions_first {
+                        ui.label(
+                            RichText::new(if cols.compact_actions {
+                                ""
+                            } else {
+                                tl!("Actions")
+                            })
+                            .strong(),
+                        );
+                    }
                     ui.end_row();
 
                     for var in shown {
@@ -526,6 +547,10 @@ fn course_variable_row(
 ) {
     let field_uses = editor.ui.variables.field_uses_of(&var.name);
     let uses = editor.ui.variables.uses_of(&var.name);
+
+    if cols.actions_first {
+        course_variable_actions(ui, actions, &var.name, field_uses, cols);
+    }
 
     // Name, renamed in place.
     ui.allocate_ui_with_layout(
@@ -696,7 +721,9 @@ fn course_variable_row(
         },
     );
 
-    course_variable_actions(ui, actions, &var.name, field_uses, cols);
+    if !cols.actions_first {
+        course_variable_actions(ui, actions, &var.name, field_uses, cols);
+    }
 }
 
 fn course_variable_actions(
@@ -783,6 +810,14 @@ fn copy_reference_button(ui: &mut Ui, name: &str) {
     }
 }
 
+fn builtin_copy_cell(ui: &mut Ui, cols: BuiltinCols, name: &str) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(cols.copy, coursecraft_render::CONTROL_COMPACT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| copy_reference_button(ui, name),
+    );
+}
+
 fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
     let state = &editor.ui.variables;
     let intro = if editor.ui.master_view {
@@ -807,11 +842,16 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
+                    if cols.copy_first {
+                        ui.label("");
+                    }
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
                     ui.label(RichText::new(tl!("Uses")).strong());
                     ui.label(RichText::new(tl!("Description")).strong());
-                    ui.label("");
+                    if !cols.copy_first {
+                        ui.label("");
+                    }
                     ui.end_row();
                     for group in BuiltinGroup::ALL {
                         let members: Vec<Builtin> = BUILTINS
@@ -821,6 +861,9 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                             .collect();
                         if members.is_empty() {
                             continue;
+                        }
+                        if cols.copy_first {
+                            ui.label("");
                         }
                         ui.allocate_ui_with_layout(
                             egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
@@ -839,6 +882,9 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                         ui.end_row();
                         for b in members {
                             rendered += 1;
+                            if cols.copy_first {
+                                builtin_copy_cell(ui, cols, b.name());
+                            }
                             ui.allocate_ui_with_layout(
                                 egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
                                 egui::Layout::left_to_right(egui::Align::Center),
@@ -877,13 +923,9 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                                     .on_hover_text(description);
                                 },
                             );
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(cols.copy, coursecraft_render::CONTROL_COMPACT),
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    copy_reference_button(ui, b.name());
-                                },
-                            );
+                            if !cols.copy_first {
+                                builtin_copy_cell(ui, cols, b.name());
+                            }
                             ui.end_row();
                         }
                     }

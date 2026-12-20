@@ -109,7 +109,13 @@ fn docking_off_keeps_triggers_as_bottom_tab() {
     assert_eq!(Panel::Question.bottom_tab(true), None);
     assert_eq!(Panel::Timeline.bottom_tab(true), Some(BottomTab::Timeline));
     assert_eq!(Panel::States.bottom_tab(true), Some(BottomTab::States));
-    assert!(h.find_text("Triggers").is_some());
+    let bottom = h
+        .editor
+        .ui
+        .timeline
+        .panel_rect
+        .expect("the fixed bottom area is drawn");
+    assert!(h.find_text_in("Triggers", bottom).is_some());
 }
 
 #[test]
@@ -117,4 +123,21 @@ fn grid_and_ai_are_tools_family() {
     assert_eq!(panels::family(Panel::GridGuides), Family::Tools);
     assert_eq!(panels::family(Panel::Ai), Family::Tools);
     assert_eq!(Family::Tools.label(), "Tools");
+}
+
+#[test]
+fn triggers_request_re_expands_a_collapsed_right_edge() {
+    let mut h = harness(true);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    frames(&mut h, 2);
+    assert!(!dock::is_open(&h.editor, Panel::Triggers));
+    dock::request_bottom_tab(&mut h.editor, BottomTab::Triggers);
+    frames(&mut h, 2);
+    assert!(!h.editor.ui.dock.collapsed.right, "the right edge expands");
+    assert!(dock::is_open(&h.editor, Panel::Triggers));
+    assert!(h.editor.ui.dock.rect(Panel::Triggers).is_some());
+    assert!(
+        !dock::is_open(&h.editor, Panel::Variables),
+        "Variables stays closed"
+    );
 }
