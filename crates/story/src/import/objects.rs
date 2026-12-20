@@ -1110,12 +1110,18 @@ fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 
 /// Whether a text box keeps each paragraph on one line, as the published player
 /// draws it: `wrap="false"`, or `wrap="none"` unless the box grows to fit its
-/// text (`autoFit="resize"`). Shapes always wrap.
-fn no_wrap(el: &Item) -> bool {
+/// text (`autoFit="resize"`). `autoFit="def"` takes its layout placeholder's: a
+/// body placeholder set to resize wraps.
+/// Shapes always wrap.
+fn no_wrap(el: &Item, ph: Option<&Item>) -> bool {
+    let auto_fit = || match el.attr("autoFit") {
+        Some("def") | None => ph.and_then(|p| p.attr("autoFit")),
+        own => own,
+    };
     el.local() == "textBox"
         && match el.attr("wrap") {
             Some("false") => true,
-            Some("none") => el.attr("autoFit") != Some("resize"),
+            Some("none") => auto_fit() != Some("resize"),
             _ => false,
         }
 }
@@ -1132,7 +1138,7 @@ pub(crate) fn styled(mut t: RichText, el: &Item, ph: Option<&Item>) -> Map<Strin
     if let Some(i) = text_insets(el) {
         t.style.insert("insets".into(), i);
     }
-    if no_wrap(el) {
+    if no_wrap(el, ph) {
         t.style.insert("wrap".into(), json!(false));
     }
     let mut m = Map::new();
@@ -1418,8 +1424,14 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
     });
     // A shape that sets its line but no fill at all draws as an outline: the
     // published player leaves it unfilled.
+    // So does one that only turns its line off (`noLine`): a rectangle holding
+    // text with no box drawn.
     let outline_only = picture.is_none()
-        && bg.is_some_and(|b| b.child("solidLine").is_some() || b.child("gradLine").is_some());
+        && bg.is_some_and(|b| {
+            b.child("solidLine").is_some()
+                || b.child("gradLine").is_some()
+                || b.child("noLine").is_some()
+        });
     let fill = match fill(bg, scx.palette) {
         Some(Some(c)) => to_hex(c),
         Some(None) => "#00000000".to_string(),
@@ -2205,7 +2217,7 @@ mod tests {
         let ins = text_insets(&el).unwrap();
         assert_eq!(ins["left"], 35.0);
         assert_eq!(ins["right"], 10.0);
-        assert!(!no_wrap(&el), "shapes always wrap");
+        assert!(!no_wrap(&el, None), "shapes always wrap");
     }
 
     #[test]
@@ -2236,10 +2248,25 @@ mod tests {
     #[test]
     fn text_boxes_stay_on_one_line_as_the_player_draws_them() {
         let box_with = |attrs: &str| parse(format!("<textBox {attrs} />").as_bytes()).unwrap();
-        assert!(no_wrap(&box_with(r#"wrap="false" autoFit="resize""#)));
-        assert!(no_wrap(&box_with(r#"wrap="none" autoFit="def""#)));
-        assert!(!no_wrap(&box_with(r#"wrap="none" autoFit="resize""#)));
-        assert!(!no_wrap(&box_with(r#"wrap="true""#)));
+        assert!(no_wrap(&box_with(r#"wrap="false" autoFit="resize""#), None));
+        assert!(no_wrap(&box_with(r#"wrap="none" autoFit="def""#), None));
+        assert!(!no_wrap(&box_with(r#"wrap="none" autoFit="resize""#), None));
+        assert!(!no_wrap(&box_with(r#"wrap="true""#), None));
+        // `def` takes the layout placeholder's: a body placeholder set to resize wraps.
+        let resize = box_with(r#"wrap="none" autoFit="resize""#);
+        let fixed = box_with(r#"wrap="none" autoFit="def""#);
+        assert!(!no_wrap(
+            &box_with(r#"wrap="none" autoFit="def""#),
+            Some(&resize)
+        ));
+        assert!(no_wrap(
+            &box_with(r#"wrap="none" autoFit="def""#),
+            Some(&fixed)
+        ));
+        assert!(no_wrap(
+            &box_with(r#"wrap="none" autoFit="none""#),
+            Some(&resize)
+        ));
     }
 
     #[test]

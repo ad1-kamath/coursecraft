@@ -3369,6 +3369,20 @@ fn a_mirrored_and_turned_shape_turns_the_other_way_and_a_line_only_shape_is_unfi
 }
 
 #[test]
+fn a_shape_that_only_turns_its_line_off_and_sets_no_fill_is_unfilled() {
+    // A rectangle holding text, `bG` with `<noLine />` and no fill element: the
+    // published player draws no box.
+    let shapes = r#"<rect g="r1" name="Holder"><loc l="10" t="10" r="300" b="200" /><bG><noLine /></bG><plain>Text</plain></rect>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let rect = s.objects.iter().find(|o| o.name == "Holder").expect("rect");
+    let ObjectKind::Shape { fill, .. } = &rect.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(fill.0, "#00000000");
+}
+
+#[test]
 fn a_title_sets_no_fill_takes_its_layout_placeholders_box() {
     // The layout's title placeholder fills its box with the theme default
     // (`<clr />`); the slide's title sets no fill of its own and keeps the box.
