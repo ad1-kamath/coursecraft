@@ -7347,24 +7347,28 @@ fn show_object_properties(
                         ));
                     }
                 });
-                inspector_row(ui, "Accessible name", |ui| {
-                    let rem_w = ui.available_width().max(30.0);
-                    let r = ui.add_sized(
-                        [rem_w, coursecraft_render::CONTROL_COMPACT],
-                        TextEdit::singleline(&mut props.hotspot_label)
-                            .id_salt("prop_hotspot_label"),
-                    );
-                    if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
-                        action_to_run = Some((
-                            "object.set_hotspot",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "label": props.hotspot_label,
-                            }),
-                        ));
-                    }
-                });
+                ui.add_enabled_ui(state_ctx_ref.is_none(), |ui| {
+                    inspector_row(ui, "Accessible name", |ui| {
+                        let rem_w = ui.available_width().max(30.0);
+                        let r = ui.add_sized(
+                            [rem_w, coursecraft_render::CONTROL_COMPACT],
+                            TextEdit::singleline(&mut props.hotspot_label)
+                                .id_salt("prop_hotspot_label"),
+                        );
+                        if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
+                            action_to_run = Some((
+                                "object.set_hotspot",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "label": props.hotspot_label,
+                                }),
+                            ));
+                        }
+                    });
+                })
+                .response
+                .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
                 let p = coursecraft_render::palette(ui.ctx());
                 ui.label(
                     RichText::new(tl!(

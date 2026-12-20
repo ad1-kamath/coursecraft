@@ -88,8 +88,8 @@ Transitions › Timing ↘ opens Transition.
 ### Slide tab
 
 Slide (title, master or layout, duration, advance, revisit, hide from navigation), Background,
-Player on this slide, Draw, Question, Accessibility (focus order, contrast check) and Notes (only
-while the Notes panel is closed, as today). Slide Properties' extras are More…: General › More…
+Player on this slide, Draw, Question, Notes (only while the Notes panel is closed, as today) and
+Accessibility (focus order, contrast check). Slide Properties' extras are More…: General › More…
 holds Use the title on the slide (for a slide whose title box or question can name it),
 Background › More… holds Hide background graphics. Player on this slide has no More…: Swipe
 Previous and Swipe Next are common rows there. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›

@@ -424,3 +424,133 @@ fn a11y_sections_reachable_on_laptop_sizes() {
         }
     }
 }
+
+fn make_hotspot(id: &str, label: &str, y: f32) -> Object {
+    make_obj(
+        id,
+        "Hotspot 1",
+        ObjectKind::Hotspot {
+            shape: coursecraft_course::HotspotObjectShape::Rect,
+            points: Vec::new(),
+            label: label.to_owned(),
+        },
+        y,
+    )
+}
+
+fn hotspot_label(h: &TestHarness, slide: &str) -> String {
+    match &object(h, slide, "hs1").kind {
+        ObjectKind::Hotspot { label, .. } => label.clone(),
+        other => panic!("expected hotspot, got {other:?}"),
+    }
+}
+
+struct InputInfo {
+    disabled: bool,
+    center: egui::Pos2,
+}
+
+/// The text input on the row of `label` inside Properties.
+fn input_on_row(h: &mut TestHarness, label: &str) -> InputInfo {
+    let panel = properties_rect(h);
+    let row = h
+        .scroll_right_panel_to(label)
+        .unwrap_or_else(|| panic!("{label} row"));
+    h.last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::TextInput
+                && panel.contains(w.bounds.center())
+                && (w.bounds.center().y - row.y).abs() < 16.0
+        })
+        .map(|w| InputInfo {
+            disabled: w.disabled,
+            center: w.bounds.center(),
+        })
+        .unwrap_or_else(|| panic!("{label} text input"))
+}
+
+#[test]
+fn hotspot_name_and_image_alt_state_lock_and_context_menu_launcher() {
+    let mut img = make_image("img1", "Original alt", 40.0);
+    img.states.push(coursecraft_course::StateDef {
+        name: "hover".to_owned(),
+        ..Default::default()
+    });
+    let mut hs = make_hotspot("hs1", "Old area", 140.0);
+    hs.states.push(coursecraft_course::StateDef {
+        name: "hover".to_owned(),
+        ..Default::default()
+    });
+    let (mut h, slide_id) = harness(vec![img, hs], "hs1");
+
+    // Edit the hotspot's accessible name in Properties, and undo.
+    let field = input_on_row(&mut h, "Accessible name");
+    assert!(!field.disabled);
+    h.type_field_then_enter(field.center, "Door trigger");
+    h.idle_frame();
+    assert_eq!(hotspot_label(&h, &slide_id), "Door trigger");
+
+    // Edit-state mode locks the hotspot's Accessible name.
+    h.editor.enter_edit_state(&slide_id, "hs1", "hover");
+    frames(&mut h, 3);
+    let field = input_on_row(&mut h, "Accessible name");
+    assert!(
+        field.disabled,
+        "Hotspot Accessible name must be disabled during state editing"
+    );
+    h.type_field_then_enter(field.center, "Should not apply");
+    h.idle_frame();
+    assert_eq!(hotspot_label(&h, &slide_id), "Door trigger");
+
+    h.editor.exit_edit_state();
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    h.idle_frame();
+    assert_eq!(hotspot_label(&h, &slide_id), "Old area");
+
+    // ... and the image's Alt text and Suggest.
+    h.editor.selection.object = Some("img1".to_owned());
+    h.editor.enter_edit_state(&slide_id, "img1", "hover");
+    frames(&mut h, 3);
+    let alt = input_on_row(&mut h, "Alt");
+    assert!(
+        alt.disabled,
+        "Image Alt text input must be disabled during state editing"
+    );
+    let panel = properties_rect(&h);
+    let suggest = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::Button
+                && w.label.as_deref() == Some("Suggest")
+                && panel.contains(w.bounds.center())
+        })
+        .expect("Suggest button widget");
+    assert!(
+        suggest.disabled,
+        "Image Suggest button must be disabled during state editing"
+    );
+    h.editor.exit_edit_state();
+
+    // The timeline row's Accessibility… reopens Properties at Object › Accessibility.
+    frames(&mut h, 2);
+    panels::close(&mut h.editor, Panel::Properties);
+    frames(&mut h, 2);
+    assert!(!panels::is_shown(&h.editor, Panel::Properties));
+    dock::reveal(&mut h.editor, Panel::Timeline);
+    h.idle_frame();
+    let timeline_rect = h.editor.ui.dock.rect(Panel::Timeline).expect("Timeline");
+    let row_pos = h
+        .find_text_in("Picture", timeline_rect)
+        .expect("Picture row in timeline");
+    h.right_click_at(row_pos);
+    h.idle_frame();
+    let item = h
+        .find_text_last("Accessibility…")
+        .expect("Accessibility… context menu item");
+    h.click_at(item);
+    frames(&mut h, 3);
+    assert!(panels::is_shown(&h.editor, Panel::Properties));
+    assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
+}
