@@ -1,5 +1,5 @@
 //! Issue #43. Keep input and commit in separate frames to catch lost drafts.
-use crate::{properties::InspectorTab, test_harness::TestHarness};
+use crate::{properties::PropertiesTab, test_harness::TestHarness};
 use coursecraft_course::{Course, ObjectKind};
 use egui::{Key, Modifiers, Pos2};
 use serde_json::json;
@@ -18,7 +18,7 @@ fn selected(kind: serde_json::Value) -> (TestHarness, Pos2) {
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["title"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
     let field = h

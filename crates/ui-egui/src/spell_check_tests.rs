@@ -155,7 +155,7 @@ fn inspector_text_box_receives_misspellings_for_its_buffer() {
     let mut harness = TestHarness::new(course_with_typos());
     harness.editor.selection.slide = "s2".to_owned();
     harness.editor.selection.object = Some("t2".to_owned());
-    harness.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    harness.editor.ui.properties_tab = crate::PropertiesTab::Object;
     harness.idle_frame();
     assert_eq!(harness.editor.ui.properties.text_body, "teh");
     assert!(

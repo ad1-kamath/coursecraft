@@ -2,7 +2,7 @@
 //! ("Fly out", "Fade out", "Zoom out", "Wipe out", "Float out") everywhere in
 //! the UI while keeping stored `AnimEffect` ids unchanged.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{AnimEffect, Animation, Course, Direction, Easing};
 
@@ -18,7 +18,7 @@ fn hello() -> Course {
 fn select_button_animate(harness: &mut TestHarness) {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.set_many(["btn-start"]);
-    harness.editor.ui.inspector_tab = InspectorTab::Animate;
+    harness.editor.ui.properties_tab = PropertiesTab::Animations;
     harness.idle_frame();
     harness.idle_frame();
 }
@@ -194,7 +194,7 @@ fn multi_selection_shows_entrance_and_exit_names_and_undo_redo() {
         .collect();
     assert_eq!(ids.len(), 2, "need at least 2 objects on s-intro");
     harness.editor.selection.set_many(ids.clone());
-    harness.editor.ui.inspector_tab = InspectorTab::Animate;
+    harness.editor.ui.properties_tab = PropertiesTab::Animations;
     harness.idle_frame();
     harness.idle_frame();
 

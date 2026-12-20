@@ -3,7 +3,7 @@
 //! Provides the 52 px toolbar panel below the menu row:
 //! - Left: Add Slide (with caret dropdown for New slide/scene/layer) and Preview;
 //! - Centre: Text, Shape (dropdown), Image, Media (dropdown), Button, Question, Trigger;
-//! - Right: Undo, Redo, thin separator, and Inspector toggles (Format, Animate, Slide, Course).
+//! - Right: Undo, Redo, thin separator, and Properties tab toggles (Object, Animations, Slide, Course).
 //!
 //! Shares actions with the menu bar and navigator.
 
@@ -13,7 +13,7 @@ use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2, vec2};
 
 use crate::menu::tooltip_with_shortcut;
 use crate::shortcuts::{ShortcutAction, shortcut_for_action, shortcut_for_command};
-use crate::{DrawTool, Editor, EditorRequest, InspectorTab, PlacementTool, widgets};
+use crate::{DrawTool, Editor, EditorRequest, PlacementTool, PropertiesTab, widgets};
 
 pub const TOOLBAR_HEIGHT: f32 = 52.0;
 
@@ -695,7 +695,7 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     );
     format_painter_clicked(editor, &painter_resp);
 
-    // 2. Right group: Undo, Redo, separator, and inspector toggles (Format, Animate, Slide, Course)
+    // 2. Right group: Undo, Redo, separator, and Properties tab toggles (Object, Animations, Slide, Course)
     let mut right_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(right_rect)
@@ -704,59 +704,59 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     right_ui.spacing_mut().item_spacing.x = 6.0;
 
     // Course tab toggle
-    let course_active = editor.ui.inspector_tab == InspectorTab::Course;
+    let course_active = editor.ui.properties_tab == PropertiesTab::Course;
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::GraduationCap,
         "Course",
         course_active,
-        "Course inspector",
+        "Course properties",
     )
     .clicked()
     {
-        crate::dock::request_inspector_tab(editor, InspectorTab::Course);
+        crate::dock::request_properties_tab(editor, PropertiesTab::Course);
     }
 
     // Slide tab toggle
-    let slide_active = editor.ui.inspector_tab == InspectorTab::Slide;
+    let slide_active = editor.ui.properties_tab == PropertiesTab::Slide;
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::Presentation,
         "Slide",
         slide_active,
-        "Slide inspector",
+        "Slide properties",
     )
     .clicked()
     {
-        crate::dock::request_inspector_tab(editor, InspectorTab::Slide);
+        crate::dock::request_properties_tab(editor, PropertiesTab::Slide);
     }
 
-    // Animate tab toggle
-    let anim_active = editor.ui.inspector_tab == InspectorTab::Animate;
+    // Animations tab toggle
+    let anim_active = editor.ui.properties_tab == PropertiesTab::Animations;
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::Sparkle,
-        "Animate",
+        "Animations",
         anim_active,
-        "Animate inspector",
+        "Animation properties",
     )
     .clicked()
     {
-        crate::dock::request_inspector_tab(editor, InspectorTab::Animate);
+        crate::dock::request_properties_tab(editor, PropertiesTab::Animations);
     }
 
-    // Format tab toggle
-    let fmt_active = editor.ui.inspector_tab == InspectorTab::Format;
+    // Object tab toggle
+    let fmt_active = editor.ui.properties_tab == PropertiesTab::Object;
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::SlidersHorizontal,
-        "Format",
+        "Object",
         fmt_active,
-        "Format inspector",
+        "Object properties",
     )
     .clicked()
     {
-        crate::dock::request_inspector_tab(editor, InspectorTab::Format);
+        crate::dock::request_properties_tab(editor, PropertiesTab::Object);
     }
 
     // Thin vertical separator

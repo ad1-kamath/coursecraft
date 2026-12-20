@@ -1,6 +1,6 @@
 //! Headless tests for Step h7: clickable video in preview and revisit warning in Check Course.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use coursecraft_logic::MediaPlaybackState;
@@ -184,7 +184,7 @@ fn preview_video_click_plays_pauses_fires_cues_keyboard_starts_and_no_placeholde
 #[test]
 fn check_course_revisit_warning_navigates_to_slide_tab() {
     let mut harness = TestHarness::new(video_cue_course("auto"));
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.editor.ui.show_validation_window = true;
     harness.idle_frame();
 
@@ -195,5 +195,5 @@ fn check_course_revisit_warning_navigates_to_slide_tab() {
     harness.idle_frame();
 
     assert_eq!(harness.editor.selection.slide, "s1");
-    assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Slide);
+    assert_eq!(harness.editor.ui.properties_tab, PropertiesTab::Slide);
 }

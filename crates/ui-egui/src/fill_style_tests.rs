@@ -1,7 +1,7 @@
 //! Headless tests for the Format panel's fill type, gradient colours and
 //! picture fill, from a tester's report on the hello course.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, FillStyle, ObjectKind};
 
@@ -17,7 +17,7 @@ fn hello() -> Course {
 fn select_start_button(harness: &mut TestHarness) {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("btn-start".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 }
@@ -52,7 +52,9 @@ fn png() -> Vec<u8> {
 /// layer's content showed over the slide and the inspector jumped to Slide.
 #[test]
 fn radial_gradient_menu_over_the_layers_panel_keeps_the_selection() {
-    let mut harness = TestHarness::new_with_size(hello(), (1100.0, 700.0));
+    // Short enough that the Style section's fill type menu runs past the inspector's
+    // bottom edge, over the panel below it.
+    let mut harness = TestHarness::new_with_size(hello(), (1100.0, 620.0));
     select_start_button(&mut harness);
     let combo = harness
         .find_text_in("Solid", harness.right_panel_rect())
@@ -78,7 +80,7 @@ fn radial_gradient_menu_over_the_layers_panel_keeps_the_selection() {
         harness.editor.selection.object.as_deref(),
         Some("btn-start")
     );
-    assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Format);
+    assert_eq!(harness.editor.ui.properties_tab, PropertiesTab::Object);
     assert!(matches!(
         fill_style(&start_button_kind(&harness)),
         Some(FillStyle::Radial { .. })
@@ -276,7 +278,7 @@ fn format_panel_controls_stay_inside_the_panel_for_every_object_type() {
             harness.editor.selection.slide = slide;
             harness.editor.selection.layer = layer;
             harness.editor.selection.set_many([object.as_str()]);
-            harness.editor.ui.inspector_tab = InspectorTab::Format;
+            harness.editor.ui.properties_tab = PropertiesTab::Object;
             for _ in 0..8 {
                 let report = harness.layout_report(3);
                 problems.extend(
@@ -333,7 +335,7 @@ fn clicking_away_from_an_open_menu_does_not_click_the_layer_underneath() {
         harness.editor.selection.object.as_deref(),
         Some("btn-start")
     );
-    assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Format);
+    assert_eq!(harness.editor.ui.properties_tab, PropertiesTab::Object);
 
     harness.click_at(row);
     harness.idle_frame();
@@ -354,7 +356,7 @@ fn select_about_panel(harness: &mut TestHarness) {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.layer = Some("about".into());
     harness.editor.selection.object = Some("about-panel".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 }

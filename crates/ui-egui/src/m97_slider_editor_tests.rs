@@ -1,7 +1,7 @@
 //! M97 T2: slider handle size in the editor inspector panel.
 
 use crate::Selection;
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, ObjectKind};
 use coursecraft_render::{Hit, Visual};
@@ -44,7 +44,7 @@ fn setup_slider(size: (f32, f32)) -> TestHarness {
     let mut h = TestHarness::new_with_size(slider_course(), size);
     h.editor.selection = Selection::new("s1");
     h.editor.selection.object = Some("slider_1".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
     h

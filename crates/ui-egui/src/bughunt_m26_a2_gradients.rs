@@ -2,7 +2,7 @@
 //!
 //! Ordered P1 -> P2 -> P3.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{
     Color, Course, FillStyle, GradientStop, Object, ObjectKind, Rect, ShapeKind,
@@ -30,7 +30,7 @@ fn select_object(h: &mut TestHarness, slide: &str, obj: &str) {
     h.editor.selection.slide = slide.into();
     h.editor.selection.layer = None;
     h.editor.selection.set_many([obj]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 }
@@ -713,7 +713,7 @@ fn a2_9_multi_select_preserves_gradient_stops() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["grad1", "solid2"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

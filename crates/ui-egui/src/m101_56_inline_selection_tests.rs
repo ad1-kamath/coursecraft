@@ -586,8 +586,13 @@ fn m101_56_inspector_and_text_panel_apply_font_weight_and_bullets_to_selected_li
         Some(crate::panels::Section::Paragraph),
     );
     h.idle_frame();
+    h.idle_frame();
+    // Properties › Object (the right column) draws a Bullet… button too: take the Text
+    // panel's.
     let bullet_more = h
-        .find_text_containing("Bullet…")
+        .find_texts("Bullet…")
+        .into_iter()
+        .find(|p| p.x < right.min.x)
         .expect("Bullet… button in Panel::Text");
     h.click_at(bullet_more);
     h.idle_frame();

@@ -3,7 +3,7 @@
 use crate::snapshot::{SnapshotSelect, WINDOWS};
 use crate::test_harness::TestHarness;
 use crate::uiux_allowlist::match_allowlist;
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::{Course, Value, VariableDef};
 use coursecraft_render::ThemeMode;
 use std::collections::BTreeMap;
@@ -82,15 +82,15 @@ fn base_select() -> SnapshotSelect {
 fn all_surfaces() -> Vec<SurfaceCase> {
     let mut cases = Vec::new();
     for (name, tab) in [
-        ("inspector-format", InspectorTab::Format),
-        ("inspector-animate", InspectorTab::Animate),
-        ("inspector-slide", InspectorTab::Slide),
-        ("inspector-course", InspectorTab::Course),
+        ("inspector-format", PropertiesTab::Object),
+        ("inspector-animate", PropertiesTab::Animations),
+        ("inspector-slide", PropertiesTab::Slide),
+        ("inspector-course", PropertiesTab::Course),
     ] {
         cases.push(SurfaceCase {
             label: name.to_owned(),
             select: SnapshotSelect {
-                inspector_tab: Some(tab),
+                properties_tab: Some(tab),
                 ..base_select()
             },
             shows: None,
@@ -219,7 +219,7 @@ fn all_surfaces() -> Vec<SurfaceCase> {
     cases.push(SurfaceCase {
         label: "edit-state-mode".to_owned(),
         select: SnapshotSelect {
-            inspector_tab: Some(InspectorTab::Format),
+            properties_tab: Some(PropertiesTab::Object),
             bottom_tab: Some(BottomTab::States),
             ..base_select()
         },
@@ -241,7 +241,7 @@ fn all_surfaces() -> Vec<SurfaceCase> {
     cases.push(SurfaceCase {
         label: "edit-state-mode-extra".to_owned(),
         select: SnapshotSelect {
-            inspector_tab: Some(InspectorTab::Format),
+            properties_tab: Some(PropertiesTab::Object),
             bottom_tab: Some(BottomTab::States),
             ..base_select()
         },
@@ -863,7 +863,7 @@ fn setup_m37_harness(
     SnapshotSelect {
         slide: Some(fx.slide_id.clone()),
         object: (!select_group).then(|| fx.point_text_id.clone()),
-        inspector_tab: Some(InspectorTab::Format),
+        properties_tab: Some(PropertiesTab::Object),
         bottom_tab: Some(bottom_tab),
         ..Default::default()
     }
@@ -1198,7 +1198,7 @@ fn audit_tr_18_surface_frame(
     case.select.apply(&mut h.editor);
     if case.label == "inspector-course" {
         h.editor.selection.clear_objects();
-        h.editor.ui.inspector_tab = InspectorTab::Course;
+        h.editor.ui.properties_tab = PropertiesTab::Course;
     }
     if let Some(setup) = case.extra_setup {
         setup(&mut h.editor);
@@ -1571,7 +1571,7 @@ fn m67_s10_open_font_picker_popup_rows_have_accessible_names_and_targets() {
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
     h.editor.selection.slide = "slide1".to_owned();
     h.editor.selection.object = Some("t1".to_owned());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

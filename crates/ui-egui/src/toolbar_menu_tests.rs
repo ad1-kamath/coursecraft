@@ -94,10 +94,10 @@ fn desktop_toolbar_fits_without_overlap_when_publish_is_visible() {
             let right_bounds: Vec<_> = [
                 "Undo",
                 "Redo",
-                "Format inspector",
-                "Animate inspector",
-                "Slide inspector",
-                "Course inspector",
+                "Object properties",
+                "Animation properties",
+                "Slide properties",
+                "Course properties",
             ]
             .iter()
             .filter_map(|needle| {
@@ -1428,6 +1428,8 @@ fn disabled_controls_show_explanatory_hover_reasons() {
     let mut h_mc =
         TestHarness::new_with_config(mc_course, (1280.0, 960.0), ThemeMode::Dark, 1.0, true);
     h_mc.editor.ui.bottom_tab = crate::BottomTab::Question;
+    // Properties › Slide draws the question too: its Question section at the top.
+    h_mc.collapse_sections_except(&[crate::panels::Section::SlideQuestion]);
     h_mc.idle_frame();
     h_mc.idle_frame();
 
@@ -1462,7 +1464,9 @@ fn disabled_controls_show_explanatory_hover_reasons() {
     let dd_course = Course::from_json(&dd_json.to_string()).expect("valid dd course");
     let mut h_dd =
         TestHarness::new_with_config(dd_course, (1280.0, 1200.0), ThemeMode::Dark, 1.0, true);
-    h_dd.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h_dd.editor.ui.properties_tab = crate::PropertiesTab::Slide;
+    // The Question section at the top of Properties › Slide.
+    h_dd.collapse_sections_except(&[crate::panels::Section::SlideQuestion]);
     h_dd.idle_frame();
     h_dd.idle_frame();
 
@@ -1613,7 +1617,7 @@ fn disabled_controls_show_explanatory_hover_reasons() {
     );
     h_one.editor.selection.set_many(["drag1"]);
     h_one.editor.enter_edit_state("s1", "drag1", "hover");
-    h_one.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h_one.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h_one.idle_frame();
     h_one.idle_frame();
     let right_rect = h_one.right_panel_rect();

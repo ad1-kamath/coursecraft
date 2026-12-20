@@ -170,7 +170,7 @@ fn the_effects_menu_sets_a_shadow() {
         .expect("Picture Effects button");
     h.click_at(button);
     frames(&mut h, 2);
-    let shadow = h.find_text("Shadow").expect("Shadow entry");
+    let shadow = h.find_text_last("Shadow").expect("Shadow entry");
     h.click_at(shadow);
     frames(&mut h, 2);
     let soft = h.find_text("Soft").expect("Soft preset");

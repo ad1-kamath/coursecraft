@@ -191,7 +191,7 @@ fn m94_t4_shortcuts_ignored_while_typing_in_inline_text_or_text_field() {
     h.press(Key::Escape, Modifiers::NONE);
     assert!(h.editor.ui.inline_edit.is_none());
 
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     let title_field = h
         .find_text("Slide title")

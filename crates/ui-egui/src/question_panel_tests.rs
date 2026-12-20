@@ -22,18 +22,13 @@ fn right_panel_shows_question_editor_for_question_slide_and_edits_prompt() {
 
     let panel = harness.right_panel_rect();
     assert!(
-        harness.find_text_in("Question", panel).is_some(),
+        harness.scroll_right_panel_to("Question").is_some(),
         "right panel should show a Question section on a question slide"
     );
     let prompt_pos = harness
-        .find_text_in(
-            "You see a spill in the corridor. What do you do first?",
-            panel,
-        )
+        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
         .expect("question prompt field should be visible in the right panel");
-    let click_away = harness
-        .find_text_in("Question", panel)
-        .expect("Question header");
+    let click_away = harness.find_text_in("Prompt", panel).expect("Prompt label");
     harness.set_multiline_field(prompt_pos, "Updated spill prompt", click_away);
 
     let prompt = harness
@@ -81,33 +76,14 @@ fn right_panel_shows_question_editor_for_question_object_and_hides_otherwise() {
     harness.idle_frame();
 
     let panel = harness.right_panel_rect();
-    for _ in 0..8 {
-        if harness.find_text_in("Question", panel).is_some()
-            && harness
-                .find_text_in(
-                    "You see a spill in the corridor. What do you do first?",
-                    panel,
-                )
-                .is_some()
-        {
-            break;
-        }
-        harness.scroll_over(panel.center(), -250.0);
-        harness.idle_frame();
-    }
     assert!(
-        harness.find_text_in("Question", panel).is_some(),
+        harness.scroll_right_panel_to("Question").is_some(),
         "question-related object should show Question section in Format tab"
     );
     let prompt_pos = harness
-        .find_text_in(
-            "You see a spill in the corridor. What do you do first?",
-            panel,
-        )
+        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
         .expect("question prompt field should be visible in Format tab");
-    let click_away = harness
-        .find_text_in("Question", panel)
-        .expect("Question header");
+    let click_away = harness.find_text_in("Prompt", panel).expect("Prompt label");
     harness.set_multiline_field(prompt_pos, "Edited from submit button", click_away);
 
     let prompt = harness
@@ -133,14 +109,11 @@ fn bottom_question_tab_and_right_panel_both_work_together_and_undo_redo() {
     // Edit in the right panel while the bottom Question tab is also open.
     let right_panel = harness.right_panel_rect();
     let right_prompt = harness
-        .find_text_in(
-            "You see a spill in the corridor. What do you do first?",
-            right_panel,
-        )
+        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
         .expect("prompt in right panel");
     let right_away = harness
-        .find_text_in("Question", right_panel)
-        .expect("Question header in right panel");
+        .find_text_in("Prompt", right_panel)
+        .expect("Prompt label in right panel");
     harness.set_multiline_field(right_prompt, "Edited in right panel", right_away);
 
     assert_eq!(

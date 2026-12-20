@@ -3,7 +3,7 @@
 
 use crate::BottomTab;
 use crate::dock::{self, Panel};
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use craft_ui::docking::Action as DockAction;
@@ -77,7 +77,7 @@ fn question_and_states_course() -> Course {
 #[test]
 fn m52_b03_question_prompt_preserved_when_switching_slides() {
     let mut h = TestHarness::new(question_and_states_course());
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.selection.slide = "s1".to_owned();
     h.frame(vec![]);
 
@@ -134,7 +134,7 @@ fn m52_b03_states_buffer_preserved_when_selecting_another_object() {
 #[test]
 fn m52_b03_dock_tab_switch_flushes_dirty_notes_and_question() {
     let mut h = TestHarness::new(question_and_states_course());
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.selection.slide = "s1".to_owned();
     h.frame(vec![]);
 
@@ -219,7 +219,7 @@ fn m52_b03_states_rename_flush_preserves_edit_buffer_fill_and_text() {
 #[test]
 fn m52_b03_question_and_states_undo_does_not_recommit_stale_buffers() {
     let mut h = TestHarness::new(question_and_states_course());
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.ui.bottom_tab = BottomTab::States;
     dock::request_bottom_tab(&mut h.editor, BottomTab::States);
     h.editor.selection.slide = "s1".to_owned();

@@ -31,7 +31,7 @@ fn m78_more_panels_reopens_a_closed_panel() {
     h.click_at(pos);
     h.idle_frame();
     // Every family heading and every panel (but the canvas) is listed.
-    for heading in ["Workspace", "Inspectors", "Settings"] {
+    for heading in ["Workspace", "Properties", "Settings"] {
         assert!(h.find_text(heading).is_some(), "heading {heading}");
     }
     for panel in Panel::ALL {

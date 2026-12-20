@@ -859,11 +859,10 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
 }
 
 fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
-    let right_rect = h.right_panel_rect();
     let pos_label = h
-        .find_text_in("Position", right_rect)
+        .scroll_right_panel_to("Position")
         .expect("Position row in Format tab");
     let pos_tip = h.probe_tooltip(pos_label + egui::vec2(80.0, 0.0));
     assert_ne!(
@@ -872,7 +871,7 @@ fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
         "Position controls must remain unlocked while editing Normal"
     );
     let name_label = h
-        .find_text_in("Name", right_rect)
+        .scroll_right_panel_to("Name")
         .expect("Name row in Format tab");
     let name_field = name_label + egui::vec2(110.0, 0.0);
     let name_tip = h.probe_tooltip(name_field);
@@ -895,13 +894,13 @@ fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
             .is_some(),
         "banner must reflect base object rename made via inspector"
     );
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
     assert!(
         h.find_text_containing("Shared across all states").is_none(),
         "Animate tab must not be locked while editing Normal"
     );
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
 }
 
@@ -2595,6 +2594,7 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.enter_edit_state("s1", "btn1", "hover");
@@ -2738,6 +2738,7 @@ fn m93_t4_state_menu_reset_size_and_position_clears_state_frame() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.ui.bottom_tab = crate::BottomTab::States;
@@ -2840,6 +2841,7 @@ fn m93_t4_preview_and_canvas_agree_on_state_frame_and_text_formatting() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.ui.preview_state = Some("hover".to_owned());

@@ -295,7 +295,7 @@ fn a10_5_question_slide_while_editing_feedback_layer() {
         h.click_at(base);
         h.idle_frame();
     }
-    assert!(h.find_text_in("Question", h.right_panel_rect()).is_some());
+    assert!(h.scroll_right_panel_to("Question").is_some());
 }
 
 #[test]
@@ -330,13 +330,13 @@ fn a10_6_question_bank_slide_vs_draw_slide_in_right_panel() {
     h.editor.selection.object = None;
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text_in("Question", h.right_panel_rect()).is_some());
+    assert!(h.scroll_right_panel_to("Question").is_some());
 
     h.editor.selection.slide = did;
     h.editor.selection.object = None;
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text_in("Draw", h.right_panel_rect()).is_some());
+    assert!(h.scroll_right_panel_to("Draw").is_some());
     assert!(h.find_text_in("Question", h.right_panel_rect()).is_none());
 }
 
@@ -357,7 +357,7 @@ fn a10_8_deleting_and_inserting_question_updates_right_panel_immediately() {
         )
         .expect("question.insert");
     h.idle_frame();
-    assert!(h.find_text_in("Question", h.right_panel_rect()).is_some());
+    assert!(h.scroll_right_panel_to("Question").is_some());
 
     h.editor
         .session
@@ -399,12 +399,8 @@ fn a10_10_switching_directly_between_two_question_slides_no_bleed() {
     h.idle_frame();
     h.idle_frame();
 
-    let panel = h.right_panel_rect();
     let prompt_pos = h
-        .find_text_in(
-            "You see a spill in the corridor. What do you do first?",
-            panel,
-        )
+        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
         .expect("s-quiz prompt");
     h.click_at(prompt_pos);
     h.idle_frame();

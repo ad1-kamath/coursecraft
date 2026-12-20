@@ -1113,7 +1113,7 @@ impl Editor {
             self.flush_pending_edits();
             self.ui.story_view = !self.ui.story_view;
             if self.ui.story_view {
-                crate::dock::request_inspector_tab(self, crate::InspectorTab::Slide);
+                crate::dock::request_properties_tab(self, crate::PropertiesTab::Slide);
             }
         }
 

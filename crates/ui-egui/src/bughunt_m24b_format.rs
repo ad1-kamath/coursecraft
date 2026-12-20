@@ -1,6 +1,6 @@
 //! Bug hunt (2026-11-20, M24, second pass): Format panel with a mixed multi-selection.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::Pos2;
@@ -56,7 +56,7 @@ fn mixed_selection_opacity_is_one_undo_step_and_undo_restores_every_object() {
         "mix-card".to_owned(),
         "mix-pic".to_owned(),
     ]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

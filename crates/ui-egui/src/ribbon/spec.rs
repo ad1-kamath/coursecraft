@@ -699,8 +699,8 @@ pub enum UiMenu {
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
-pub const WIRING_FORMAT: &str = "ribbon wiring (use the Format inspector)";
-const WIRING_SLIDE: &str = "ribbon wiring (use the Slide inspector)";
+pub const WIRING_FORMAT: &str = "ribbon wiring (use Properties › Object)";
+const WIRING_SLIDE: &str = "ribbon wiring (use Properties › Slide)";
 const WIRING_BANKS: &str = "ribbon wiring (use Question banks in the slides panel)";
 
 const fn item(
@@ -2144,32 +2144,11 @@ const VIEW: &[Group] = &[
                 Ui(UiAction::Panel(crate::dock::Panel::Timeline)),
             ),
             item(
-                "view.panel_format",
-                "Format",
+                "view.panel_properties",
+                "Properties",
                 Icon::SlidersHorizontal,
                 Small,
-                Ui(UiAction::Panel(crate::dock::Panel::Format)),
-            ),
-            item(
-                "view.panel_animate",
-                "Animate",
-                Icon::Sparkle,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::Animate)),
-            ),
-            item(
-                "view.panel_slide",
-                "Slide",
-                Icon::Presentation,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::SlideInspector)),
-            ),
-            item(
-                "view.panel_course",
-                "Course",
-                Icon::GraduationCap,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::CourseInspector)),
+                Ui(UiAction::Panel(crate::dock::Panel::Properties)),
             ),
             helped(
                 item(
@@ -2336,10 +2315,7 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.to_this_slide",
         label: "Transition to This Slide",
-        launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideInspector,
-            None,
-        ))),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Properties, None))),
         items: &[
             helped(
                 item(
@@ -2777,8 +2753,8 @@ const HELP: &[Group] = &[
 // Contextual tabs (contextual-tabs.md)
 // ---------------------------------------------------------------------------
 
-/// Why a contextual control whose feature exists is still in the Format panel.
-const WIRING_MEDIA: &str = "ribbon wiring (use the Format inspector's media rows)";
+/// Why a contextual control whose feature exists is still only in Properties › Object.
+const WIRING_MEDIA: &str = "ribbon wiring (use the media rows in Properties › Object)";
 
 const fn ctx(op: ContextOp) -> Action {
     Ui(UiAction::Context(op))
@@ -2994,7 +2970,10 @@ const BUTTON_FORMAT: &[Group] = &[
                     "Selection Group",
                     Icon::RadioButton,
                     LargeSplit,
-                    Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectKind),
+                    )),
                     Menu::Ui(UiMenu::SelectionGroup),
                 ),
                 "Make the selected buttons a group where choosing one deselects the others.",
@@ -3025,7 +3004,10 @@ const BUTTON_FORMAT: &[Group] = &[
                 "Icon Colour",
                 Icon::Palette,
                 Small,
-                Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                Ui(UiAction::PanelAt(
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectKind),
+                )),
             ),
             item(
                 "button_fmt.icon_remove",
@@ -3138,7 +3120,10 @@ const ICON_FORMAT: &[Group] = &[
     Group {
         id: "icon_styles",
         label: "Icon Styles",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectKind),
+        ))),
         items: &[
             helped(
                 item(
@@ -3146,9 +3131,12 @@ const ICON_FORMAT: &[Group] = &[
                     "Icon Colours",
                     Icon::Palette,
                     Large,
-                    Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectKind),
+                    )),
                 ),
-                "Set the icon's fill, outline and background colours in the Format panel.",
+                "Set the icon's fill, outline and background colours in Properties › Object.",
             ),
             item(
                 "icon_fmt.no_background",

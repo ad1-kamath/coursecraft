@@ -396,10 +396,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     ("view.panel_slides", "Show or hide the Scenes panel."),
     ("view.panel_timeline", "Show or hide the Timeline panel."),
-    ("view.panel_format", "Show or hide the Format inspector."),
-    ("view.panel_animate", "Show or hide the Animate inspector."),
-    ("view.panel_slide", "Show or hide the Slide inspector."),
-    ("view.panel_course", "Show or hide the Course inspector."),
+    (
+        "view.panel_properties",
+        "Show or hide the Properties panel: object, animation, slide and course settings.",
+    ),
     ("view.light", "Use the light editor appearance."),
     ("view.dark", "Use the dark editor appearance."),
     (

@@ -33,7 +33,7 @@ use coursecraft_render::Icon;
 use egui::{Align2, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::{Editor, EditorRequest};
 use coursecraft_render::ThemePref;
 use spec::{Action, Group, Item, Kind, Menu, Tab, TabWhen, UiAction, UiMenu};
@@ -946,7 +946,7 @@ fn run_ui(
         UiAction::AiQuestion => crate::ai_assess::open_question(editor),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
-            crate::dock::request_inspector_tab(editor, InspectorTab::Format)
+            crate::dock::request_properties_tab(editor, PropertiesTab::Object)
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
@@ -1055,7 +1055,7 @@ fn run_ui(
         UiAction::CourseMap => {
             editor.flush_pending_edits();
             editor.ui.story_view = true;
-            crate::dock::request_inspector_tab(editor, crate::InspectorTab::Slide);
+            crate::dock::request_properties_tab(editor, crate::PropertiesTab::Slide);
         }
         UiAction::SlideView => {
             editor.ui.story_view = false;
@@ -1105,9 +1105,11 @@ fn run_ui(
             Some(crate::panels::Section::ThemeColors),
         ),
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
-        UiAction::SlideInspector => crate::dock::request_inspector_tab(editor, InspectorTab::Slide),
+        UiAction::SlideInspector => {
+            crate::dock::request_properties_tab(editor, PropertiesTab::Slide)
+        }
         UiAction::AnimateInspector => {
-            crate::dock::request_inspector_tab(editor, InspectorTab::Animate)
+            crate::dock::request_properties_tab(editor, PropertiesTab::Animations)
         }
         UiAction::AddMotionPath => {
             if let Some(object) = editor.selection.object.clone() {
@@ -1127,7 +1129,7 @@ fn run_ui(
                     "object.add_motion_path",
                     json!({ "slide": slide, "object": object, "start_ms": start_ms }),
                 );
-                crate::dock::request_inspector_tab(editor, InspectorTab::Animate);
+                crate::dock::request_properties_tab(editor, PropertiesTab::Animations);
             }
         }
         UiAction::Guide => crate::report::open_link(ctx, GUIDE_URL),

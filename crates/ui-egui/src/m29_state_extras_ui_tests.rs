@@ -451,7 +451,7 @@ fn u16_items_in_this_state_list_selects_reorders_and_deletes_extras() {
 
     let mut h = TestHarness::new(course);
     h.editor.enter_edit_state("s1", "btn1", "hover");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
 
     assert!(
@@ -515,7 +515,7 @@ fn u16_inspector_routes_selected_extra_to_state_update_extra() {
     if let Some(session) = h.editor.ui.editing_state.as_mut() {
         session.selected_extra = Some("extra_1".to_owned());
     }
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
 
     assert!(

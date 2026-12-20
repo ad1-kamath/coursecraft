@@ -1,6 +1,6 @@
 //! Reproduction and regression tests for Aurelie A1: text size and spacing fields.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, ObjectKind};
 use egui::{Modifiers, Pos2, pos2, vec2};
@@ -17,7 +17,7 @@ fn hello() -> Course {
 fn select_title(h: &mut TestHarness) {
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("title".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 }
@@ -47,7 +47,7 @@ fn title_size_and_spacing(h: &TestHarness) -> (f32, f32, f32) {
 fn field_next_to_label(h: &mut TestHarness, label: &str) -> Pos2 {
     let panel = h.right_panel_rect();
     let label_pos = h
-        .find_text_in(label, panel)
+        .scroll_right_panel_to(label)
         .unwrap_or_else(|| panic!("label '{label}' not found in right panel"));
     // LABEL_COL_WIDTH is 100.0, control starts to the right of the label column.
     pos2(panel.min.x + 150.0, label_pos.y)
@@ -170,7 +170,7 @@ fn multi_select_text_size_type_and_enter_updates_both() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["title", "subtitle"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -201,9 +201,9 @@ fn multi_select_text_size_type_and_enter_updates_both() {
 fn line_spacing_custom_drag_updates_course() {
     let mut h = TestHarness::new(hello());
     select_title(&mut h);
-    let panel = h.right_panel_rect();
-    h.scroll_over(panel.center(), -2000.0);
-    let combo = h.find_text_in("1.00x", panel).expect("line spacing combo");
+    let combo = h
+        .scroll_right_panel_to("1.00x")
+        .expect("line spacing combo");
     h.click_at(combo);
     h.idle_frame();
     let custom = h
@@ -269,7 +269,7 @@ fn shape_text_font_size_and_spacing_drag_updates_course() {
     let mut h = TestHarness::new_with_size(course, (1280.0, 1400.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("badge".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

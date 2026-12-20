@@ -11,7 +11,7 @@ Top to bottom:
 2. **Tab strip** (File + tabs + contextual tabs; help `?` at the far right).
 3. **Ribbon** (one row of groups, about 95 px; can be collapsed to the tab strip).
 4. **View tabs row**: Course Map tab, pinned slide tabs (closable ×), at most one italic preview tab for the currently selected slide (pinned on double-click or edit, not undo/redo or new/duplicated slides), horizontal scroll with ‹ › buttons on overflow, and breadcrumb tabs for sub-editors. Right side: preview device toggles and a settings gear.
-5. **Work area** (layout built by step 1 of [panels.md](panels.md), inspectors still separate until step 2): Slides panel (left), canvas (centre), Properties above Triggers (right column, about 60 % and 40 %), Timeline, States and Notes with Slide Layers at their right (bottom of centre). The canvas has a work area around the slide:
+5. **Work area** (layout built by steps 1 and 2 of [panels.md](panels.md)): Slides panel (left), canvas (centre), Properties above Triggers (right column, about 60 % and 40 %), Timeline, States and Notes with Slide Layers at their right (bottom of centre). The canvas has a work area around the slide:
    objects outside the slide draw and edit there, View › Show objects off the slide hides them,
    and learners, Preview, thumbnails and exports stay clipped to the slide.
 6. **Status bar**.
@@ -21,7 +21,7 @@ Top to bottom:
 | QAT: Save, Undo, Redo, Customize ▾ | Save, Undo, Redo, Undo History, pinned ribbon buttons, and Customize ▾ left of the ribbon tab strip (`ribbon/mod.rs`): right-click ribbon buttons to Add/Remove, right-click QAT buttons to Remove, Customize ▾ menu with Reset, persisted in prefs | ✅ | |
 | Title `name* - App` | window title | 🟡 | add the `*` |
 | Menu bar | drawn only when Preferences › Interface › Ribbon is off; with the ribbon, File is the File page and every other item has a ribbon home (ribbon.md › Where the menu bar went) | — | delete the code with the flat toolbar (step 4) |
-| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; the Format, Animate, Slide and Course inspectors become the tabs of the Properties panel (a tab row in the fixed Inspector when docking is off); delete the code with the menu bar (step 4) |
+| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; its Object, Animations, Slide and Course toggles pick the tab of the Properties panel (which draws its own tab row whenever the ribbon is on or docking is on); delete the code with the menu bar (step 4) |
 | Collapse ribbon (Ctrl+F1, double-click a tab) | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | |
 | File page = start screen (left action column, Recent with thumbnails, news) | `file_page.rs` from the File tab and on launch (accent column with 2 px active indicator bar and pressed/selected-hover states, Start with the welcome screen's content, Recent with first-slide thumbnails, Import, Export, Translation, Fonts) | 🟡 | news |
 | Tooltips: name, shortcut, one sentence | `ribbon/mod.rs`, `ribbon/help.rs`: every visible ribbon control, split menu item, gallery and group `↘` launcher shows name, shortcut (shortcuts table and engine registry) and one sentence | ✅ | |
@@ -51,16 +51,16 @@ Top to bottom:
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
 zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
-slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses the Slide tab of Properties in the right panel (today `InspectorTab::Slide`, planned `PropertiesTab::Slide`):
+slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses the Slide tab of Properties in the right panel (`PropertiesTab::Slide`):
 
 | Field | Values | Action | Status |
 |---|---|---|---|
 | Slide advances | By user / Automatically | `slide.update` `{advance}` | ✅ |
 | When revisiting | Automatically decide / Resume saved state / Reset to initial state | `slide.update` `{revisit}` | ✅ |
 | Hide slide from navigation | checkbox | `slide.update` `{hide_from_menu}` | ✅ |
-| Mouse cursor | current cursor + Change… (opens the Mouse dialog: built-ins, picture from media or import, hotspot picker) | `slide.update` `{cursor}` | ✅ Slide inspector row; editor canvas keeps the authoring cursor, Preview shows the slide's |
+| Mouse cursor | current cursor + Change… (opens the Mouse dialog: built-ins, picture from media or import, hotspot picker) | `slide.update` `{cursor}` | ✅ Properties › Slide row; editor canvas keeps the authoring cursor, Preview shows the slide's |
 | Buttons: Prev, Next, Submit | checkboxes | `slide.set_player_overrides` | ✅ |
-| Swipe: Prev, Next | checkboxes (Course default / On / Off, like the other player rows) | `slide.set_player_overrides` | ✅ Slide inspector, "Player on this slide" rows |
+| Swipe: Prev, Next | checkboxes (Course default / On / Off, like the other player rows) | `slide.set_player_overrides` | ✅ Properties › Slide, "Player on this slide" rows |
 | Player features | Player defaults / Custom | `slide.set_player_overrides` | ✅ |
 
 ### Timeline / States / Notes (bottom)
@@ -91,12 +91,12 @@ States tab: leading `Edit state` / `Done` toggle at the start of the header (alo
 
 | Feature | Status | Notes |
 |---|---|---|
-| Panel tabs: Slide, Comments, AI | 🟡 | Slide ✅ (inspector; becomes a tab of Properties), Comments 🚫 (review workflow not planned), AI ⛔ (chat with the connected agent) |
+| Panel tabs: Slide, Comments, AI | 🟡 | Slide ✅ (a tab of Properties), Comments 🚫 (review workflow not planned), AI ⛔ (chat with the connected agent) |
 | Triggers (below Properties in the planned right column; today a bottom tab): toolbar New, Edit, Copy, Paste, Delete, Up, Down; Group; Variables. The selected object (or interactive group) highlights its rows: rows whose event object it is get an accent tint and a 3 px accent bar, rows whose actions or conditions name it get a lighter tint, and in Group by object its group header is highlighted. The list scrolls the first highlighted row into view once per selection change, only when the Triggers panel is already visible; the panel is never opened or switched to | ✅ | `triggers.rs`, `variables.rs`; check Copy/Paste |
 | Sections Object / Slide / Layer / Player triggers, sentence rows with inline links | ✅ | |
 | Variables: Course (n) and Built-in (n) views with one search box. Course: add bar, then Name (double-click or ✎ renames everywhere), Type (locked with the reason while triggers, conditions or objects use it), Initial value, Uses, and Duplicate, Copy `%Name%`, Delete (disabled with the reason while used). Built-in: grouped by Course, Scene, Slide, Menu, Question, Quiz, Learner, Player with type, uses, description and Copy `%Name%`. In Master View the panel stays and shows the Built-in view only (Course is disabled with the reason): masters use built-ins such as `%Slide.Reference%`, filled per slide. Every variable picker in the trigger editor lists the course's variables, then the built-ins under their group headings with descriptions as tooltips | ✅ | `variables.rs` (`variable_choices` is the shared picker) |
 | Slide Layers: base last, eye, New, Duplicate, Delete, Dim, properties ⚙. Selecting a layer shows only that layer and the base slide (dimmed by Dim); every other layer is hidden. An eye is off by default and is manual: turning it on draws that layer beside the focused one with the Dim fade. The focused layer's eye is always on. The eyes clear when the slide changes; the base view never shows layers | ✅ | `layers.rs` |
-| Properties (tabs Object, Animations, Slide, Course) above Triggers | CourseCraft extra | ⛔ planned replacement of the Format / Animate / Slide / Course inspectors and the settings panels (Text, Shape Style, Size and Position, Media, Table, Accessibility, Animation, Transition, Slide Properties, Theme, Course and Player); every ↘ reveals a section of Properties instead of opening a dialog or a panel. Until steps 1 and 2 of [panels.md](panels.md) › Order of work land, the inspectors are dock panels of their own (✅), every ↘ opens a settings panel, and Triggers is a tab of the bottom group. The text font picker (expandable, searchable weight rows) and the paragraph entrance times (edit, preview, reset to even spacing) move with their sections. |
+| Properties (tabs Object, Animations, Slide, Course) above Triggers | CourseCraft extra | 🟡 One dock panel `properties` (title Properties) with the tab row Object, Animations, Slide, Course (✅, step 2) replaces the Format / Animate / Slide / Course inspectors. Each tab is a list of sections that collapse (chevron header) and remember it per section across selections and sessions (layout prefs); a section that does not apply to the selection is not drawn, and a launcher aimed at one shows a hint instead ("Select a picture to change its style"). Object: name with the kind's icon and opacity first, then Style, Text, Size and Position, Picture / Video / Audio, Table, Behaviour, Question, States, Accessibility, Advanced (ID last); the align icon bar is gone (Arrange holds it). Animations: Entrance, Emphasis, Exit, Motion paths, Transition. Slide: General, Background, Player on this slide, Draw, Question, Notes. Course: General, Quiz. Tab names are always whole (smaller type, then a second row, at narrow widths). A layout saved before step 2 is reset once to the default, with a status message. ⛔ still to come (steps 3 to 9): the settings panels (Text, Shape Style, Size and Position, Media, Table, Accessibility, Animation, Transition, Slide Properties, Theme, Course and Player) fold into these sections as More… rows; until then each ↘ opens its settings panel. The text font picker (expandable, searchable weight rows) and the paragraph entrance times (edit, preview, reset to even spacing) move with their sections. |
 
 ## Context menus
 

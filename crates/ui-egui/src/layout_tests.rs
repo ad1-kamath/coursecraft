@@ -7,7 +7,7 @@
 
 use crate::snapshot::{SnapshotSelect, WINDOWS};
 use crate::test_harness::{LayoutReport, TestHarness, capture_layers, check_layout, check_windows};
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::Course;
 use coursecraft_render::ThemeMode;
 use egui::epaint::{ClippedShape, Shape};
@@ -40,15 +40,15 @@ fn base_select() -> SnapshotSelect {
 fn cases() -> Vec<Case> {
     let mut cases = Vec::new();
     for (name, tab) in [
-        ("format", InspectorTab::Format),
-        ("animate", InspectorTab::Animate),
-        ("slide", InspectorTab::Slide),
-        ("course", InspectorTab::Course),
+        ("format", PropertiesTab::Object),
+        ("animate", PropertiesTab::Animations),
+        ("slide", PropertiesTab::Slide),
+        ("course", PropertiesTab::Course),
     ] {
         cases.push(Case {
             label: format!("inspector-{name}"),
             select: SnapshotSelect {
-                inspector_tab: Some(tab),
+                properties_tab: Some(tab),
                 ..base_select()
             },
             shows: None,

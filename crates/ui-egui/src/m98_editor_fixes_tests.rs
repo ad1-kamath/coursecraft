@@ -1,4 +1,4 @@
-use crate::{EditorRequest, properties::InspectorTab, test_harness::TestHarness};
+use crate::{EditorRequest, properties::PropertiesTab, test_harness::TestHarness};
 use coursecraft_course::{Course, ObjectKind};
 use egui::{Key, Modifiers, Pos2};
 use serde_json::json;
@@ -8,7 +8,7 @@ fn hello_harness() -> TestHarness {
         .expect("hello course");
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
     h
@@ -146,7 +146,7 @@ fn m98_m17_valid_hex_draft_commits_when_clicking_another_object() {
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["title"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -233,7 +233,7 @@ fn m98_m17_valid_hex_draft_commits_when_clicking_another_object() {
     let mut h2 = TestHarness::new_with_size(course2, (1440.0, 1500.0));
     h2.editor.selection.slide = "s-intro".into();
     h2.editor.selection.set_many(["title"]);
-    h2.editor.ui.inspector_tab = InspectorTab::Format;
+    h2.editor.ui.properties_tab = PropertiesTab::Object;
     h2.idle_frame();
     h2.idle_frame();
 
@@ -276,7 +276,7 @@ fn m98_m17_unchecking_outline_cancels_pending_hex_draft() {
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["title"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -352,7 +352,7 @@ fn m98_m17_edit_state_mode_valid_hex_draft_commits_to_state() {
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.enter_edit_state("s-intro", "title", "hover");
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -430,7 +430,7 @@ fn m98_l8_empty_shape_hex_sets_text_colour() {
     let mut h = TestHarness::new_with_size(course, (1440.0, 1500.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["title"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

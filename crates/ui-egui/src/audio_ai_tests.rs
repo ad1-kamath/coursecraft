@@ -346,9 +346,9 @@ fn narrate_fills_the_window_from_the_slide_notes() {
     let mut h = harness();
     h.editor.selection.slide = "s-one".to_string();
     h.editor.selection.object = None;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
-    let narrate = h.find_text("Narrate…").expect("Narrate button");
+    let narrate = h.scroll_right_panel_to("Narrate…").expect("Narrate button");
     h.click_at(narrate);
     h.idle_frame();
 

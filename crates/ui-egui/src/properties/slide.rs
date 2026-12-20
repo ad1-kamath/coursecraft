@@ -1,9 +1,10 @@
 use super::{
-    PropertiesState, configure_duration_drag, duration_ms_drag_sized, finish, inspector_row,
-    inspector_section_header, inspector_separator, is_committed, prepare, secs_to_clamped_ms,
-    show_color_field, show_paired_committed_row,
+    PropertiesState, begin_section, configure_duration_drag, duration_ms_drag_sized, finish,
+    inspector_row, inspector_section_header, inspector_separator, is_committed, prepare,
+    secs_to_clamped_ms, section_applies, show_color_field, show_paired_committed_row,
 };
 use crate::Editor;
+use crate::panels::{PanelsState, Section};
 use coursecraft_course::{AnimEffect, Easing, MotionPathRestart, RevisitMode};
 use egui::{CornerRadius, RichText, Stroke, TextEdit, Ui, vec2};
 use serde_json::Value as Json;
@@ -13,7 +14,7 @@ use serde_json::Value as Json;
 #[allow(clippy::too_many_arguments)]
 fn show_anim_row(
     ui: &mut Ui,
-    title: &str,
+    (panels, section): (&mut PanelsState, Section),
     which: &'static str,
     effect_str: &mut String,
     fx: &mut AnimEffect,
@@ -26,7 +27,9 @@ fn show_anim_row(
     pv: &mut crate::anim_preview::PreviewState,
     preview: &mut Option<crate::anim_panel::PanelPreview>,
 ) {
-    inspector_section_header(ui, title);
+    if !begin_section(panels, ui, section) {
+        return;
+    }
     let changed = crate::anim_panel::show_card(
         ui,
         which,
@@ -314,7 +317,7 @@ fn show_animate_cards(
             let (mut entrance_preview, mut exit_preview) = (None, None);
             show_anim_row(
                 ui,
-                "Entrance animation",
+                (&mut editor.ui.panels, Section::AnimEntrance),
                 "entrance",
                 &mut props.entrance_effect,
                 &mut props.entrance_fx,
@@ -327,10 +330,9 @@ fn show_animate_cards(
                 pv,
                 &mut entrance_preview,
             );
-            inspector_separator(ui);
             show_anim_row(
                 ui,
-                "Exit animation",
+                (&mut editor.ui.panels, Section::AnimExit),
                 "exit",
                 &mut props.exit_effect,
                 &mut props.exit_fx,
@@ -392,15 +394,15 @@ fn show_animate_cards(
             });
         }
 
-        if with_transition && !editor.ui.master_view {
-            inspector_separator(ui);
-            inspector_section_header(ui, "Transition");
-            if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
-                let mut action = None;
-                show_transition_section(&mut editor.ui.properties, slide, ui, &mut action);
-                if let Some(act) = action {
-                    actions_to_run.push(act);
-                }
+        if with_transition
+            && !editor.ui.master_view
+            && begin_section(&mut editor.ui.panels, ui, Section::Transition)
+            && let Some(slide) = editor.session.course.slide(&editor.selection.slide)
+        {
+            let mut action = None;
+            show_transition_section(&mut editor.ui.properties, slide, ui, &mut action);
+            if let Some(act) = action {
+                actions_to_run.push(act);
             }
         }
     })
@@ -533,6 +535,7 @@ fn show_slide_properties_panel_inner(
                 slide,
                 &mut narrate_requested,
                 52.0,
+                true,
             )
         {
             actions_to_run.push(act);
@@ -692,30 +695,71 @@ pub(super) fn show_slide_tab(
         ui.add_space(4.0);
     }
 
-    if !is_master {
-        show_master_picker_row(editor, ui, &slide_id, actions_to_run);
-        inspector_separator(ui);
+    let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
+    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    let mut narrate_requested = false;
+    let mut mouse_requested = false;
+
+    // General: master, title, duration, advance, revisit, navigation, swipes, cursor.
+    if begin_section(&mut editor.ui.panels, ui, Section::SlideGeneral) {
+        if !is_master {
+            show_master_picker_row(editor, ui, &slide_id, actions_to_run);
+        }
+        if let Some(slide) = editor.session.course.slide(&slide_id) {
+            let title_placeholder_follow = (!is_master
+                && editor.session.course.slide_has_title_source(slide))
+            .then(|| editor.session.course.slide_follows_title_box(slide));
+            if let Some(act) = show_slide_options_controls(
+                &mut editor.ui.properties,
+                slide,
+                ui,
+                is_master,
+                title_placeholder_follow,
+            ) {
+                actions_to_run.push(act);
+            }
+            if !is_master {
+                show_slide_swipe_controls(slide, ui, actions_to_run);
+                show_slide_cursor_row(slide, ui, &mut mouse_requested);
+            }
+        }
     }
 
-    let has_question = editor
+    // Background.
+    if let Some(slide) = editor.session.course.slide(&slide_id)
+        && begin_section(&mut editor.ui.panels, ui, Section::SlideBackground)
+    {
+        let has_master = slide
+            .master
+            .as_deref()
+            .is_some_and(|id| editor.session.course.master(id).is_some());
+        if let Some(act) = show_slide_background_controls(
+            &mut editor.ui.properties,
+            slide,
+            ui,
+            is_master,
+            has_master,
+        ) {
+            actions_to_run.push(act);
+        }
+    }
+
+    // The player on this slide.
+    if !is_master
+        && let Some(slide) = editor.session.course.slide(&slide_id)
+        && begin_section(&mut editor.ui.panels, ui, Section::SlidePlayer)
+    {
+        show_slide_player_chrome_controls(slide, ui, &bool_names, actions_to_run);
+    }
+
+    // A draw slide edits its bank and count here (through draw.update).
+    if let Some(draw) = editor
         .session
         .course
         .slide(&slide_id)
-        .is_some_and(|slide| slide.question.is_some());
-    if has_question {
-        inspector_section_header(ui, "Question");
-        crate::question::show_question_section(editor, ui, actions_to_run);
-        inspector_separator(ui);
-    }
-
-    let Some(slide) = editor.session.course.slide(&slide_id) else {
-        ui.label("No slide selected");
-        return;
-    };
-
-    // A draw slide edits its bank and count here (through draw.update).
-    if let Some(draw) = slide.draw.clone() {
-        inspector_section_header(ui, "Draw");
+        .and_then(|slide| slide.draw.clone())
+        && begin_section(&mut editor.ui.panels, ui, Section::SlideDraw)
+    {
         let banks = editor.session.course.banks.clone();
         let current_label = banks
             .iter()
@@ -768,35 +812,31 @@ pub(super) fn show_slide_tab(
         if let Some(rect) = count_rect {
             editor.ui.properties.draw_count_rect = Some(rect);
         }
-        inspector_separator(ui);
     }
 
-    // The pinned inspector header already reads "Slide"; don't repeat it as a caption.
-    let mut narrate_requested = false;
-    let mut mouse_requested = false;
-    let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
-    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
-    let has_master = slide
-        .master
-        .as_deref()
-        .is_some_and(|id| editor.session.course.master(id).is_some());
-    let title_placeholder_follow = (!is_master
-        && editor.session.course.slide_has_title_source(slide))
-    .then(|| editor.session.course.slide_follows_title_box(slide));
-    if let Some(act) = show_slide_properties(
-        &mut editor.ui.properties,
-        slide,
-        ui,
-        is_master,
-        has_master,
-        title_placeholder_follow,
-        &mut narrate_requested,
-        &mut mouse_requested,
-        &bool_names,
-        show_notes,
-    ) {
+    if section_applies(editor, Section::SlideQuestion)
+        && begin_section(&mut editor.ui.panels, ui, Section::SlideQuestion)
+    {
+        crate::question::show_question_section(editor, ui, actions_to_run);
+    }
+
+    // With the Notes panel open the notes live there instead of duplicating them here.
+    if !is_master
+        && show_notes
+        && let Some(slide) = editor.session.course.slide(&slide_id)
+        && begin_section(&mut editor.ui.panels, ui, Section::SlideNotes)
+        && let Some(act) = notes_editor(
+            ui,
+            &mut editor.ui.properties,
+            slide,
+            &mut narrate_requested,
+            52.0,
+            false,
+        )
+    {
         actions_to_run.push(act);
     }
+
     if narrate_requested {
         editor.open_narration_from_notes(&slide_id);
     }
@@ -810,10 +850,39 @@ pub(super) fn show_course_tab(
     ui: &mut Ui,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
-    // The pinned inspector header already reads "Course"; don't repeat it as a caption.
+    super::show_section(
+        editor,
+        ui,
+        Section::CourseGeneral,
+        false,
+        |editor, ui, _| {
+            show_course_general_rows(editor, ui, actions_to_run);
+        },
+    );
+    super::show_section(editor, ui, Section::CourseQuiz, false, |editor, ui, _| {
+        if let Some(q) = editor.session.course.quiz {
+            inspector_row(ui, "Pass mark", |ui| {
+                ui.label(format!("{}%", q.passing_percent));
+            });
+        }
+        inspector_row(ui, tl!("Tracking"), |ui| {
+            ui.add(
+                egui::Label::new(crate::tracking_ui::tracking_summary(&editor.session.course))
+                    .wrap(),
+            );
+        });
+    });
+}
+
+/// The Course tab's General rows: title, slide count, slide size, and the buttons that
+/// open the Course and Player and Theme panels.
+fn show_course_general_rows(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
     let title = editor.session.course.title.clone();
     let slide_count = editor.session.course.slides().count();
-    let quiz = editor.session.course.quiz;
 
     inspector_row(ui, "Title", |ui| {
         let rem_w = ui.available_width().max(30.0);
@@ -844,18 +913,7 @@ pub(super) fn show_course_tab(
             }
         });
     });
-    if let Some(q) = quiz {
-        inspector_row(ui, "Pass mark", |ui| {
-            ui.label(format!("{}%", q.passing_percent));
-        });
-    }
-    inspector_row(ui, tl!("Tracking"), |ui| {
-        ui.add(
-            egui::Label::new(crate::tracking_ui::tracking_summary(&editor.session.course)).wrap(),
-        );
-    });
-
-    inspector_separator(ui);
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         if ui.button("Course settings…").clicked() {
             editor.ui.course_settings.open_resources = false;
@@ -1215,50 +1273,6 @@ fn show_slide_swipe_controls(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn show_slide_properties(
-    props: &mut PropertiesState,
-    slide: &coursecraft_course::Slide,
-    ui: &mut Ui,
-    is_master: bool,
-    has_master: bool,
-    title_placeholder_follow: Option<bool>,
-    narrate_requested: &mut bool,
-    mouse_requested: &mut bool,
-    bool_names: &[String],
-    show_notes: bool,
-) -> Option<(&'static str, Json)> {
-    let mut action_to_run = None;
-    if let Some(act) =
-        show_slide_options_controls(props, slide, ui, is_master, title_placeholder_follow)
-    {
-        action_to_run = Some(act);
-    }
-    if let Some(act) = show_slide_background_controls(props, slide, ui, is_master, has_master) {
-        action_to_run = Some(act);
-    }
-    if !is_master {
-        let mut player_actions = Vec::new();
-        show_slide_player_chrome_controls(slide, ui, bool_names, &mut player_actions);
-        if let Some(act) = player_actions.into_iter().next() {
-            action_to_run = Some(act);
-        }
-        // With the Notes panel open the notes live there instead of duplicating them here.
-        if show_notes && let Some(act) = notes_editor(ui, props, slide, narrate_requested, 52.0) {
-            action_to_run = Some(act);
-        }
-        // The swipe switches and Mouse cursor sit below the notes so the notes
-        // (and its Narrate button) stay in the first screenful of the inspector.
-        let mut swipe_actions = Vec::new();
-        show_slide_swipe_controls(slide, ui, &mut swipe_actions);
-        if let Some(act) = swipe_actions.into_iter().next() {
-            action_to_run = Some(act);
-        }
-        show_slide_cursor_row(slide, ui, mouse_requested);
-    }
-    action_to_run
-}
-
 /// The slide's notes, full width: a "Notes" caption with Narrate…, then the
 /// text, at least `height` tall. Shared by the Slide inspector and the Notes panel.
 fn notes_editor(
@@ -1267,10 +1281,14 @@ fn notes_editor(
     slide: &coursecraft_course::Slide,
     narrate_requested: &mut bool,
     height: f32,
+    // Off inside the Notes section, whose header already names it.
+    with_label: bool,
 ) -> Option<(&'static str, Json)> {
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::body(tl!("Notes")).color(p.text_secondary));
+        if with_label {
+            ui.label(coursecraft_render::body(tl!("Notes")).color(p.text_secondary));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if crate::quiet_button(ui, tl!("Narrate…"), crate::QuietTone::Accent, true).clicked()
             {
@@ -1316,6 +1334,7 @@ pub fn show_notes_panel(editor: &mut Editor, ui: &mut Ui) {
                 slide,
                 &mut narrate_requested,
                 height,
+                true,
             ) {
                 actions_to_run.push(act);
             }
@@ -1528,7 +1547,7 @@ pub fn show_animations_section(
 
     show_anim_row(
         ui,
-        "Entrance animation",
+        (&mut editor.ui.panels, Section::AnimEntrance),
         "entrance",
         &mut props.entrance_effect,
         &mut props.entrance_fx,
@@ -1571,10 +1590,8 @@ pub fn show_animations_section(
             }
         }
     }
-    inspector_separator(ui);
     let mut emphasis_requests = Vec::new();
-    if !spotlight {
-        inspector_section_header(ui, "Emphasis");
+    if !spotlight && begin_section(&mut editor.ui.panels, ui, Section::AnimEmphasis) {
         let playhead = editor_playhead;
         let emphasis_start = if playhead >= obj.timing.start_ms
             && obj.timing.end_ms.is_none_or(|end| playhead < end)
@@ -1589,11 +1606,10 @@ pub fn show_animations_section(
             emphasis_start,
             &mut emphasis_requests,
         );
-        inspector_separator(ui);
     }
     show_anim_row(
         ui,
-        "Exit animation",
+        (&mut editor.ui.panels, Section::AnimExit),
         "exit",
         &mut props.exit_effect,
         &mut props.exit_fx,
@@ -1606,9 +1622,10 @@ pub fn show_animations_section(
         pv,
         &mut exit_preview,
     );
-    if !editor.ui.master_view && !spotlight {
-        inspector_separator(ui);
-        inspector_section_header(ui, "Motion paths");
+    if !editor.ui.master_view
+        && !spotlight
+        && begin_section(&mut editor.ui.panels, ui, Section::AnimMotionPaths)
+    {
         if crate::quiet_button(ui, "+ Add motion path", crate::QuietTone::Accent, true).clicked() {
             // It plays by itself at the playhead (or when the object appears); untick
             // "On timeline" to start it only from a trigger.
@@ -2020,7 +2037,7 @@ pub(super) fn show_group_animations_section(
 
     show_anim_row(
         ui,
-        "Entrance animation",
+        (&mut editor.ui.panels, Section::AnimEntrance),
         "entrance",
         &mut props.entrance_effect,
         &mut props.entrance_fx,
@@ -2033,19 +2050,18 @@ pub(super) fn show_group_animations_section(
         pv,
         &mut entrance_preview,
     );
-    inspector_separator(ui);
-    inspector_section_header(ui, "Emphasis");
     let mut emphasis_requests = Vec::new();
-    crate::anim_panel::show_emphasis_card(
-        ui,
-        &group_emphasis,
-        emphasis_start,
-        &mut emphasis_requests,
-    );
-    inspector_separator(ui);
+    if begin_section(&mut editor.ui.panels, ui, Section::AnimEmphasis) {
+        crate::anim_panel::show_emphasis_card(
+            ui,
+            &group_emphasis,
+            emphasis_start,
+            &mut emphasis_requests,
+        );
+    }
     show_anim_row(
         ui,
-        "Exit animation",
+        (&mut editor.ui.panels, Section::AnimExit),
         "exit",
         &mut props.exit_effect,
         &mut props.exit_fx,

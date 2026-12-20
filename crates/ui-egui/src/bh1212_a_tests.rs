@@ -1,7 +1,7 @@
 //! Bug hunt Part A (States, Layers, Gradients) — editor UI proofs.
 
 use crate::test_harness::TestHarness;
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::Course;
 use coursecraft_render::{Visual, compose_object_items};
 use egui::{Event, Key, Modifiers, pos2};
@@ -348,7 +348,7 @@ fn edit_state_inspector_shows_normal_gradient_when_state_draws_solid_fill() {
 fn typing_into_gradient_stop_hex_field_is_immediately_erased_next_frame() {
     let mut h = TestHarness::new_with_size(gradient_shape_course(), SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
 
     // Locate the first stop row by its painted "Colour 1" label (same approach as
@@ -616,7 +616,7 @@ fn shape_with_transparent_solid_fill_and_gradient_hides_gradient_controls() {
 
     let mut h = TestHarness::new_with_size(course, SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
 
     assert!(
@@ -654,7 +654,7 @@ fn slide_inspector_hides_use_theme_for_gradient_only_background() {
     .expect("valid course");
 
     let mut h = TestHarness::new_with_size(course, SIZE);
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.idle_frame();
 
     let has_use_theme = h

@@ -450,7 +450,9 @@ fn m50_s5_reset_to_style_clears_inline_run_overrides() {
         h.scroll_over(pos2(h.screen_rect.max.x - 100.0, 300.0), -400.0);
         h.idle_frame();
     }
-    let style_label_pos = h.find_text("Text style").expect("Text style row");
+    let style_label_pos = h
+        .scroll_right_panel_to("Text style")
+        .expect("Text style row");
     let dots = h
         .find_icon_last(coursecraft_render::Icon::DotsThree)
         .filter(|p| (p.y - style_label_pos.y).abs() < 24.0)

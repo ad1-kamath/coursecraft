@@ -1,7 +1,7 @@
 //! Step u8 regression tests: inspector combos, numeric units, States, Animate,
 //! Slide, Course tabs, and Shape Outline Corners (`Outline.join`).
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::{TestHarness, capture_layers, check_layout};
 use coursecraft_course::{Course, LineJoin, ObjectKind};
 use coursecraft_render::ThemeMode;
@@ -199,7 +199,7 @@ fn narrow_inspector_260px_has_zero_layout_errors_across_all_18_object_kinds() {
     ];
     for theme in [ThemeMode::Dark, ThemeMode::Light] {
         let mut h = TestHarness::new_with_theme(inspector_test_course(), (1024.0, 600.0), theme);
-        h.editor.ui.inspector_tab = InspectorTab::Format;
+        h.editor.ui.properties_tab = PropertiesTab::Object;
         h.idle_frame();
         // Drag the right panel divider left so the inspector hits its 260px minimum width.
         #[allow(deprecated)]
@@ -240,7 +240,7 @@ fn narrow_inspector_260px_has_zero_layout_errors_across_all_18_object_kinds() {
 #[test]
 fn inspector_and_states_combos_have_sufficient_width_and_tall_popup() {
     let mut h = TestHarness::new_with_size(inspector_test_course(), (1280.0, 2600.0));
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
 
@@ -304,7 +304,7 @@ fn inspector_and_states_combos_have_sufficient_width_and_tall_popup() {
     );
 
     // Animate tab: Animation effect, Easing
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
     for combo_label in ["Fade in", "Ease in and out"] {
@@ -316,7 +316,7 @@ fn inspector_and_states_combos_have_sufficient_width_and_tall_popup() {
     }
 
     // Slide tab: Slide Master, Transition, When revisiting
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.idle_frame();
     for combo_label in ["None", "Automatic"] {
         let findings = h.audit_combo(combo_label);
@@ -330,7 +330,7 @@ fn inspector_and_states_combos_have_sufficient_width_and_tall_popup() {
 #[test]
 fn numeric_drag_values_display_units_and_undo_in_one_step() {
     let mut h = TestHarness::new(inspector_test_course());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["obj_shape"]);
     h.idle_frame();
 
@@ -451,7 +451,7 @@ fn states_disabled_controls_explain_why_and_in_use_delete_shows_reason() {
 #[test]
 fn animate_panel_empty_state_and_motion_path_undo() {
     let mut h = TestHarness::new(inspector_test_course());
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.object = None;
     h.editor.selection.also.clear();
     h.idle_frame();
@@ -501,8 +501,8 @@ fn slide_and_course_tabs_fit_at_scale_1_5_without_clipping() {
             1.5,
             true,
         );
-        for tab in [InspectorTab::Slide, InspectorTab::Course] {
-            h.editor.ui.inspector_tab = tab;
+        for tab in [PropertiesTab::Slide, PropertiesTab::Course] {
+            h.editor.ui.properties_tab = tab;
             h.idle_frame();
             let layers = capture_layers(&h.ctx);
             let findings = check_layout(&layers, h.screen_rect, &[], &[]).findings;
@@ -525,7 +525,7 @@ fn slide_and_course_tabs_fit_at_scale_1_5_without_clipping() {
 #[test]
 fn shape_outline_corners_control_updates_join_and_undoes_in_one_step() {
     let mut h = TestHarness::new(inspector_test_course());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["obj_shape"]);
     h.idle_frame();
     for _ in 0..5 {
@@ -563,7 +563,7 @@ fn shape_outline_corners_control_updates_join_and_undoes_in_one_step() {
 #[test]
 fn animate_panel_toggles_path_options() {
     let mut h = TestHarness::new(inspector_test_course());
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
     for (label, key) in [
@@ -647,7 +647,7 @@ fn m92b_t3_animate_inspector_restart_row_picks_and_undoes() {
     use coursecraft_course::MotionPathRestart;
 
     let mut h = TestHarness::new(inspector_test_course());
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
 
@@ -708,7 +708,7 @@ fn m92b_t3_animate_inspector_legacy_continue_shows_note_and_cannot_be_picked() {
         .motion_paths[0]
         .restart = MotionPathRestart::Continue;
     let mut h = TestHarness::new(course);
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
 
@@ -771,7 +771,7 @@ fn m92b_t3_animate_inspector_legacy_continue_shows_note_and_cannot_be_picked() {
 fn m92b_t3_animate_inspector_restart_reachable_at_laptop_sizes() {
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(inspector_test_course(), (w, h_px));
-        h.editor.ui.inspector_tab = InspectorTab::Animate;
+        h.editor.ui.properties_tab = PropertiesTab::Animations;
         h.editor.selection.set_many(["obj_text"]);
         h.idle_frame();
 

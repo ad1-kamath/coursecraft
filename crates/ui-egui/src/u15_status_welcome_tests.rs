@@ -858,17 +858,17 @@ fn m90_t6_status_bar_mode_labels_feedback_master_bank_and_empty() {
 #[test]
 fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
     let mut h = TestHarness::new_with_size(three_slide_course(), (1280.0, 800.0));
-    crate::dock::request_inspector_tab(&mut h.editor, crate::InspectorTab::Format);
+    crate::dock::request_properties_tab(&mut h.editor, crate::PropertiesTab::Object);
     h.idle_frame();
     h.idle_frame();
-    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Format);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Object);
 
     crate::doc_tabs::open_map(&mut h.editor);
     h.idle_frame();
     h.idle_frame();
     assert_eq!(
-        h.editor.ui.inspector_tab,
-        crate::InspectorTab::Slide,
+        h.editor.ui.properties_tab,
+        crate::PropertiesTab::Slide,
         "entering Course Map should focus Slide Properties"
     );
 
@@ -880,7 +880,7 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
     h.idle_frame();
 
     assert_eq!(h.editor.selection.slide, "s2");
-    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Slide);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Slide);
     let right = h.right_panel_rect();
     assert!(
         h.find_text_in("Slide Two", right).is_some(),

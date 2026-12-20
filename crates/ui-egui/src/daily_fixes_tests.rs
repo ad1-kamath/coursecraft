@@ -1,6 +1,6 @@
 //! Headless tests for M24 step 7 daily fixes.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::timeline::BottomTab;
 use coursecraft_course::{Course, ObjectKind, Value};
@@ -144,19 +144,23 @@ fn autofit_is_in_format_text_section() {
     let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("title".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
+    let autofit_pos = harness
+        .scroll_right_panel_to("Autofit")
+        .expect("Autofit row in Properties › Object");
     let font_pos = harness
         .find_text_in("Font", harness.right_panel_rect())
-        .expect("Font row in Format panel");
-    let autofit_pos = harness
-        .find_text_in("Autofit", harness.right_panel_rect())
-        .expect("Autofit row in Format panel");
+        .expect("Font row in Properties › Object");
+    // "Style" is also the Style section's header, above the Text section: take the row
+    // below Font.
     let style_pos = harness
-        .find_text_in("Style", harness.right_panel_rect())
-        .expect("Style row in Format panel");
+        .find_texts("Style")
+        .into_iter()
+        .find(|p| harness.right_panel_rect().contains(*p) && p.y > font_pos.y)
+        .expect("Style row in Properties › Object");
 
     assert!(
         autofit_pos.y > font_pos.y && autofit_pos.y < style_pos.y,

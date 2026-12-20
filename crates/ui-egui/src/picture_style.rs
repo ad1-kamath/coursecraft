@@ -122,11 +122,15 @@ fn set_adjust(editor: &mut Editor, t: &Target, adjust: &PictureAdjust) {
     set_style(editor, t, json!({ "adjust": adjust_json(adjust) }));
 }
 
-/// Open the Format panel, where the sliders and exact values are.
+/// Open Properties at Object › Style, where the sliders and exact values are.
 fn options_entry(editor: &mut Editor, ui: &mut Ui) {
     ui.separator();
     if ui.button(tl!("Options…")).clicked() {
-        crate::panels::open_at(editor, crate::dock::Panel::Format, None);
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
+        );
         ui.close();
     }
 }

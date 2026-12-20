@@ -1,10 +1,11 @@
 # Panels: one Properties panel and a scoped dock layout
 
-> Part of [the ribbon plan](README.md). **Status:** planned (steps 0 done, 1 to 10 ⛔). Marks as in README.
+> Part of [the ribbon plan](README.md). **Status:** in progress (steps 0 to 2 done, 3 to 10 ⛔). Marks as in README.
 > **Written:** 2026-11-23. **Rewritten:** 2026-12-20 from the approved design
 > [`docs/superpowers/specs/2026-12-20-properties-panel-design.md`](../superpowers/specs/2026-12-20-properties-panel-design.md).
-> Everything below describes the model the plan builds. Until a step lands, the code still has the
-> four inspectors and the settings panels; the [Order of work](#order-of-work) table says which.
+> Everything below describes the model the plan builds. Since step 2 the four inspectors are one
+> Properties panel; until steps 3 to 9 land, the settings panels stay and their ↘ still open them; the
+> [Order of work](#order-of-work) table says which.
 
 Every setting has **one predictable home**, and the screen is laid out by scope: structure on the
 left, what the selection is and does on the right, time and the slide's working tabs at the bottom.
@@ -286,7 +287,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 |---|---|---|
 | 0 | Spec: this file, [shell-panels-dialogs.md](shell-panels-dialogs.md) window layout and right panel | ✅ |
 | 1 | Scoped dock layout: new default layout, Triggers, Variables and Question out of the docked bottom group, Tools family (`dock.rs`, `panels.rs`, `timeline.rs`, `triggers.rs`, `variables.rs`) | ✅ |
-| 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ⛔ |
+| 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ✅ |
 | 3 | Size and Position into Object (`size_panel.rs`) | ⛔ |
 | 4 | Media into Object: Picture, Video, Audio (`media_panel.rs`) | ⛔ |
 | 5 | Table into Object (`table_panel.rs`) | ⛔ |

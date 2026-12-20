@@ -346,7 +346,7 @@ fn m50_s1_rough_edges_valign_base_slide_custom_size_welcome_and_shortcuts() {
     let timer_id = timer_res["id"].as_str().expect("timer id").to_owned();
     h.editor.selection.set_many([timer_id.as_str()]);
     h.idle_frame();
-    assert!(h.find_text("Vertical align").is_some());
+    assert!(h.scroll_right_panel_to("Vertical align").is_some());
     assert!(h.find_text("Valign").is_none());
 
     // 2. Layer bar uses "Base slide" without colon

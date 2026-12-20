@@ -564,7 +564,7 @@ fn style_buttons_have_tooltips_and_accessible_names_everywhere() {
         ("U", underline_tip.as_str()),
     ] {
         let pos = harness
-            .find_text_in(btn_text, panel)
+            .scroll_right_panel_to(btn_text)
             .unwrap_or_else(|| panic!("missing timer button {btn_text}"));
         let tip = harness.probe_tooltip(pos).unwrap_or_default();
         assert!(

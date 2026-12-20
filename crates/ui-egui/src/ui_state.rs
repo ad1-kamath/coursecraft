@@ -9,7 +9,7 @@
 use crate::{
     AiAssessState, AiPanelState, AiSettingsState, AiWriteState, AltTextState, CaptionsState,
     CourseMapState, CourseSettingsState, DocumentDialogState, ElevenLabsState, ExportJobView,
-    InspectorTab, LayerSettingsState, LayersState, PropertiesState, PublishState, QuestionState,
+    LayerSettingsState, LayersState, PropertiesState, PropertiesTab, PublishState, QuestionState,
     ReviewFormat, ReviewOptionsView, SpeechSource, SpeechState, StatesState, ThemeDialogState,
     TimelineState, TranslateState, TriggerFormState, TriggersState, VariablesState, anim_preview,
     audio_editor, canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page,
@@ -1027,7 +1027,7 @@ pub struct UiState {
     pub(crate) inline_edit_measured_size: Option<(String, (f32, f32))>,
     /// Last observed `(slide, object, selection_range, cursor_pos)` from inline edit.
     pub inline_edit_selection: Option<InlineEditSelection>,
-    pub inspector_tab: InspectorTab,
+    pub properties_tab: PropertiesTab,
     /// Navigator and canvas show slide masters instead of scenes and slides.
     pub master_view: bool,
     /// Master View is showing the feedback layouts (only with `master_view`).
@@ -1102,7 +1102,7 @@ impl Default for UiState {
             inline_edit_live_rect: None,
             inline_edit_measured_size: None,
             inline_edit_selection: None,
-            inspector_tab: InspectorTab::Slide,
+            properties_tab: PropertiesTab::Slide,
             master_view: false,
             feedback_layouts_view: false,
             path_edit: None,
@@ -1136,7 +1136,7 @@ impl UiState {
         self.inline_edit_live_rect = None;
         self.inline_edit_measured_size = None;
         self.inline_edit_selection = None;
-        self.inspector_tab = InspectorTab::Slide;
+        self.properties_tab = PropertiesTab::Slide;
         self.master_view = false;
         self.feedback_layouts_view = false;
         self.feedback_layout_kind = coursecraft_course::FeedbackKind::Correct;

@@ -1437,7 +1437,7 @@ fn select_single_slide(editor: &mut Editor, slide_id: &str) {
     editor.selection.also_slides.clear();
     editor.selection.layer = None;
     editor.selection.clear_objects();
-    crate::dock::request_inspector_tab(editor, crate::InspectorTab::Slide);
+    crate::dock::request_properties_tab(editor, crate::PropertiesTab::Slide);
 }
 
 fn has_open_modal_or_preview(editor: &Editor) -> bool {

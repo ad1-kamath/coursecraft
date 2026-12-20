@@ -1601,6 +1601,7 @@ fn properties_editing_label_updates_object_and_canvas() {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("btn-start".into());
     harness.idle_frame();
+    harness.scroll_right_panel_to("Label");
 
     let rev_before = harness.editor.session.revision;
 
@@ -1712,14 +1713,7 @@ fn changing_frame_x_through_drag_value_commits_once() {
     harness.editor.selection.object = Some("btn-start".into());
     harness.idle_frame();
 
-    let panel = harness.right_panel_rect();
-    for _ in 0..4 {
-        if harness.find_text_in("Position", panel).is_some() {
-            break;
-        }
-        harness.scroll_over(panel.center(), -150.0);
-        harness.idle_frame();
-    }
+    harness.scroll_right_panel_to("Position");
     let rev_before = harness.editor.session.revision;
     let fx_rect = harness
         .editor
@@ -6328,14 +6322,10 @@ fn text_toolbar_applies_bullets_then_a_link() {
     state.store(&harness.ctx, text_edit_id);
     harness.idle_frame();
 
-    // Paragraph controls are at the bottom of the object inspector.
-    let panel = harness.right_panel_rect();
-    for _ in 0..8 {
-        harness.scroll_over(panel.center(), -120.0);
-        harness.idle_frame();
-    }
-
-    let bullets = harness.find_text("Bullets").expect("Bullets button");
+    // Paragraph controls are at the bottom of the object inspector's Text section.
+    let bullets = harness
+        .scroll_right_panel_to("Bullets")
+        .expect("Bullets button");
     harness.click_at(bullets);
     harness.idle_frame();
 
@@ -6350,11 +6340,7 @@ fn text_toolbar_applies_bullets_then_a_link() {
         "the selected paragraph becomes a bullet"
     );
 
-    for _ in 0..2 {
-        harness.scroll_over(panel.center(), -120.0);
-        harness.idle_frame();
-    }
-    let link_button = harness.find_text("Link…").expect("Link button");
+    let link_button = harness.scroll_right_panel_to("Link…").expect("Link button");
     harness.click_at(link_button);
     harness.idle_frame();
     harness.editor.ui.properties.link_url = "https://example.com".into();
@@ -7430,10 +7416,11 @@ fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     assert_eq!(q.word_bank_distractors, ["ran", "slept"]);
     assert!(!q.word_bank_reuse);
     assert!(
-        harness.find_text("Sentence").is_some(),
+        harness.find_text("Sentence").is_some()
+            || harness.scroll_right_panel_to("Sentence").is_some(),
         "sentence editor shows"
     );
-    assert!(harness.find_text("Insert blank").is_some());
+    assert!(harness.scroll_right_panel_to("Insert blank").is_some());
     assert!(harness.find_text("Blank 1: sat").is_some());
     assert!(harness.find_text("Extra bank words").is_some());
     assert!(harness.find_text("+ Add word").is_some());
@@ -7466,7 +7453,7 @@ fn insert_blank_is_disabled_when_the_word_bank_is_full() {
     assert_eq!(q.word_bank_distractors.len(), 39);
 
     let insert = harness
-        .find_text("Insert blank")
+        .scroll_right_panel_to("Insert blank")
         .expect("Insert blank button painted");
     let before = quiz_question(&harness).word_bank_text;
     harness.click_at(insert);
@@ -8199,15 +8186,21 @@ fn toolbar_normal_width_labels_and_actions() {
     assert_eq!(harness.editor.ui.placement_tool, None);
 
     // Clicking Inspector toggles switches tab
-    let format_pos = harness.find_text("Format").expect("Format button");
+    let format_pos = harness.find_text("Object").expect("Object button");
     harness.click_at(format_pos);
     harness.idle_frame();
-    assert_eq!(harness.editor.ui.inspector_tab, crate::InspectorTab::Format);
+    assert_eq!(
+        harness.editor.ui.properties_tab,
+        crate::PropertiesTab::Object
+    );
 
     let course_pos = harness.find_text("Course").expect("Course button");
     harness.click_at(course_pos);
     harness.idle_frame();
-    assert_eq!(harness.editor.ui.inspector_tab, crate::InspectorTab::Course);
+    assert_eq!(
+        harness.editor.ui.properties_tab,
+        crate::PropertiesTab::Course
+    );
 
     // Clicking Preview dispatches preview request (find_text_last skips the top-level Preview menu)
     let preview_pos = harness.find_text_last("Preview").expect("Preview button");
@@ -8417,7 +8410,7 @@ fn test_empty_states_single_primary_action() {
     // 1. Blank course: slide has no layers
     let blank_course = coursecraft_engine::Session::blank("Blank").course;
     let mut harness = TestHarness::new(blank_course);
-    harness.editor.ui.inspector_tab = InspectorTab::Slide;
+    harness.editor.ui.properties_tab = PropertiesTab::Slide;
     harness.idle_frame();
     // Exactly one "+ New layer" primary action, beside the empty-state sentence.
     assert_eq!(count_exact_text(&mut harness, "+ New layer"), 1);
@@ -11154,7 +11147,7 @@ fn slides_list_empty_space_menu_adds_a_slide() {
 fn course_inspector_title_commits_through_course_update() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
-    harness.editor.ui.inspector_tab = InspectorTab::Course;
+    harness.editor.ui.properties_tab = PropertiesTab::Course;
     harness.idle_frame();
     let title_pos = harness
         .find_text_in("Title", harness.right_panel_rect())
@@ -12992,7 +12985,7 @@ fn entering_and_leaving_master_view_restores_the_slide_and_hides_tabs() {
     harness.idle_frame();
     assert!(harness.editor.ui.master_view);
     assert_eq!(harness.editor.selection.slide, master);
-    assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Slide);
+    assert_eq!(harness.editor.ui.properties_tab, PropertiesTab::Slide);
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Timeline);
     // Masters carry states and triggers since M76.
     assert!(
@@ -13071,7 +13064,7 @@ fn the_master_dropdown_applies_a_master_to_the_slide() {
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.clear_objects();
-    harness.editor.ui.inspector_tab = InspectorTab::Slide;
+    harness.editor.ui.properties_tab = PropertiesTab::Slide;
     let master = add_master(&mut harness, "Brand");
     harness.idle_frame();
 
@@ -14066,7 +14059,7 @@ fn inspector_switches_a_shape_to_a_linear_gradient_and_adds_a_stop() {
         harness.editor.selection.object.as_deref(),
         Some("about-panel")
     );
-    assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Format);
+    assert_eq!(harness.editor.ui.properties_tab, PropertiesTab::Object);
 
     let add_stop = {
         let mut found = None;
@@ -14251,7 +14244,7 @@ fn slide_revisit_dropdown_sends_slide_update() {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.layer = None;
     harness.editor.selection.object = None;
-    harness.editor.ui.inspector_tab = InspectorTab::Slide;
+    harness.editor.ui.properties_tab = PropertiesTab::Slide;
     harness.idle_frame();
 
     let automatic = harness.find_text("Automatic").expect("revisit dropdown");
@@ -15453,7 +15446,12 @@ fn marker_layout_harness(size: (f32, f32)) -> TestHarness {
     })).expect("marker course");
     let mut h = TestHarness::new_with_size(course, size);
     h.editor.selection.set_many(["first".to_owned()]);
+    // The marker's rows (Behaviour section) at the top: the sections above are collapsed,
+    // and the panel is scrolled down past the header.
+    h.collapse_sections_except(&[crate::panels::Section::ObjectKind]);
     h.idle_frame();
+    let panel = h.right_panel_rect();
+    h.scroll_over(panel.center(), -150.0);
     h.idle_frame();
     h
 }
@@ -15795,6 +15793,11 @@ fn marker_and_panel_inspectors_are_wired() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".into();
+    // The kind's rows (Behaviour section) at the top: the sections above are collapsed.
+    harness.collapse_sections_except(&[
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
 
     crate::interaction_insert::insert_scroll_panel(&mut harness.editor);
     harness.idle_frame();
@@ -15834,6 +15837,7 @@ fn marker_and_panel_inspectors_are_wired() {
         "any object gets the Inside panel picker"
     );
 
+    harness.scroll_right_panel_to("Icon");
     let star = harness.editor.ui.properties.marker_icon_rects[3];
     harness.click_at(star.center());
     harness.idle_frame();
@@ -15894,6 +15898,11 @@ fn input_inspector_variable_picker_and_radio_options_are_wired() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".into();
+    // The kind's rows (Behaviour section) at the top: the sections above are collapsed.
+    harness.collapse_sections_except(&[
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
     crate::input_insert::insert_radio_group(&mut harness.editor);
     harness.idle_frame();
 
@@ -16126,7 +16135,7 @@ fn inspector_reset_clears_the_crop_and_grows_the_frame() {
     );
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some(id.clone());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     for _ in 0..3 {
         harness.idle_frame();
     }
@@ -16384,6 +16393,11 @@ fn timer_and_meter_insert_and_inspectors_are_wired() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".into();
+    // The kind's rows (Behaviour section) at the top: the sections above are collapsed.
+    harness.collapse_sections_except(&[
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
 
     // Insert a timer through the Interaction menu path.
     crate::interaction_insert::insert_timer(&mut harness.editor);
@@ -16404,8 +16418,8 @@ fn timer_and_meter_insert_and_inspectors_are_wired() {
             .is_some_and(|rect| rect.width() > 0.0),
         "the inspector tracks its duration field"
     );
-    assert!(harness.find_text("Duration").is_some());
-    assert!(harness.find_text("Autostart").is_some());
+    assert!(harness.scroll_right_panel_to("Duration").is_some());
+    assert!(harness.scroll_right_panel_to("Autostart").is_some());
 
     // Change the duration through the inspector field.
     let field = harness
@@ -16667,7 +16681,7 @@ fn inspector_pause_point_button_adds_a_pausing_cue_and_add_cue_does_not() {
         cues.iter().map(|c| c.id.clone()).collect()
     };
     let pause = harness
-        .find_text("Add pause point")
+        .scroll_right_panel_to("Add pause point")
         .expect("add pause point button");
     harness.click_at(pause);
     harness.idle_frame();
@@ -16694,7 +16708,7 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
-    assert!(harness.find_text("Cues").is_some());
+    assert!(harness.scroll_right_panel_to("Cues").is_some());
     let panel = harness.right_panel_rect();
     for _ in 0..8 {
         if let Some(pos) = harness.find_text_in("Add cue", panel)
@@ -17681,8 +17695,12 @@ fn draw_from_bank_inserts_draw_slide_and_inspector_edits_it() {
     // Adding the other bank's questions selected one of them; go back to the draw slide.
     harness.editor.selection.slide = draw_slide.clone();
     harness.idle_frame();
+    // The slide title can carry the bank's name too: take the combo on the Bank row.
+    let bank_row = harness.scroll_right_panel_to("Bank").expect("Bank row");
     let combo = harness
-        .find_text_in(&combo_label, harness.right_panel_rect())
+        .find_texts(&combo_label)
+        .into_iter()
+        .find(|p| (p.y - bank_row.y).abs() < 12.0 && p.x > bank_row.x)
         .expect("draw bank combo");
     harness.click_at(combo);
     harness.idle_frame();
@@ -17920,7 +17938,7 @@ fn media_kind(harness: &TestHarness, object: &str) -> ObjectKind {
 #[test]
 fn media_inspector_volume_slider_commits_half_volume() {
     let mut harness = media_inspector_harness("aud");
-    assert!(harness.find_text("Volume").is_some());
+    assert!(harness.scroll_right_panel_to("Volume").is_some());
     let rect = harness
         .editor
         .ui
@@ -17946,6 +17964,7 @@ fn media_inspector_volume_slider_commits_half_volume() {
 #[test]
 fn media_inspector_trim_text_commits_and_reset_clears_it() {
     let mut harness = media_inspector_harness("aud");
+    harness.scroll_right_panel_to("Trim end");
     let start_rect = harness
         .editor
         .ui
@@ -19769,7 +19788,7 @@ fn slide_size_dialog_opens_from_all_five_entry_points() {
     h.idle_frame();
 
     // 3. Course Inspector "Change…"
-    h.editor.ui.inspector_tab = crate::InspectorTab::Course;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
     h.idle_frame();
     let change = h.find_text("Change…").expect("Course inspector Change…");
     h.click_at(change);
@@ -19782,7 +19801,7 @@ fn slide_size_dialog_opens_from_all_five_entry_points() {
     h.idle_frame();
 
     // 4. Course Settings "Change…"
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.editor.ui.show_course_settings_window = true;
     h.idle_frame();
     h.idle_frame();
@@ -22717,7 +22736,7 @@ fn gb_13_interactive_group_authoring_ui_end_to_end() {
     let course = Course::from_json(COURSE_JSON).expect("hello course");
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
 
     // 1. Place 3 objects (rect + shape + text), add a custom state on one member,
     //    add an existing click trigger on one member, and group them.
@@ -23198,7 +23217,7 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
 
     // 2. Course Inspector reflects the exact same live state.
     h.editor.ui.show_course_settings_window = false;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Course;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
     h.idle_frame();
     assert!(
         h.find_text("Slides viewed (5), Quiz result, Triggers")
@@ -24022,7 +24041,7 @@ fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
     // Slide 1 has no title placeholder -> checkbox hidden.
     h.editor.selection.slide = "slide1".into();
     h.editor.selection.object = None;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     assert!(
         h.editor.ui.properties.slide_title_from_slide_rect.is_none(),
@@ -24099,7 +24118,7 @@ fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
     // Redo, then hand-rename in Slide Properties -> stops following.
     h.editor.session.redo().unwrap();
     h.editor.selection.object = None;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     let title_rect = h
         .editor
@@ -24161,7 +24180,7 @@ fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
 
     // Ticking "Use the title on the slide" immediately takes "Updated Box Text" in one undo step.
     h.editor.selection.object = None;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     let cb_rect = h
         .editor

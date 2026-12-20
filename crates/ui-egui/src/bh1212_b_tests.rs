@@ -308,6 +308,7 @@ fn size_panel_disables_position_size_and_flip_for_locked_object() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     select_single(&mut h, "locked_box");
     panels::open_at(
@@ -365,6 +366,7 @@ fn size_panel_lock_aspect_ratio_clamps_tall_object_instead_of_failing() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     select_single(&mut h, "tall");
     panels::open_at(

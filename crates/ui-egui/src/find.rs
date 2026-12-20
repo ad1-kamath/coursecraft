@@ -16,7 +16,7 @@ use egui::{Button, FontId, Id, Key, Modifiers, RichText, ScrollArea, TextEdit};
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::status::navigate_to_audit_finding;
 
 /// Longest search or replacement the engine accepts (the engine's text limit).
@@ -464,7 +464,7 @@ pub(crate) fn go_to(editor: &mut Editor, hit: &Hit) {
         editor.ui.show_course_settings_window = true;
         editor.ui.course_settings.open_resources = true;
     } else {
-        crate::dock::request_inspector_tab(editor, InspectorTab::Course);
+        crate::dock::request_properties_tab(editor, PropertiesTab::Course);
     }
 
     if hit.field.starts_with("question/") {

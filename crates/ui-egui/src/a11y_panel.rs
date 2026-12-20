@@ -667,7 +667,7 @@ mod tests {
             .editor
             .ui
             .dock
-            .rect(Panel::Format)
+            .rect(Panel::Properties)
             .expect("Format panel visible");
         // Scroll Format inspector to the bottom so the Accessibility section header is visible.
         h.frame(vec![egui::Event::PointerMoved(format_rect.center())]);

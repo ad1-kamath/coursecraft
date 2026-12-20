@@ -1,7 +1,7 @@
 //! Real-UI-path tests for Step f22: positive Fill/Outline toggles and
 //! adjustable dash spacing.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, DashStyle, ObjectKind};
 use egui::pos2;
@@ -46,7 +46,7 @@ fn select_object(harness: &mut TestHarness, id: &str) {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.clear_objects();
     harness.editor.selection.object = Some(id.into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 }
@@ -175,7 +175,7 @@ fn multi_selection_mixed_fill_and_outline_toggles_both() {
     add_shape(&mut harness, "s-b", "#00000000", None);
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.set_many(["s-a", "s-b"]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
@@ -371,7 +371,7 @@ fn multi_select_fill_toggle_restores_each_objects_previous_colour() {
     add_shape(&mut harness, "s-green", "#10B981", None);
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.set_many(["s-orange", "s-green"]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 

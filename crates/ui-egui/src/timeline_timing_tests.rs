@@ -139,7 +139,7 @@ fn m100_50_animate_inspector_paragraph_starts_typing_one_char_per_frame() {
         )
         .unwrap();
     h.editor.selection.set_many(["bullets"]);
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
     h.idle_frame();
     let field = h
@@ -220,7 +220,7 @@ fn m100_50_animate_inspector_hides_paragraph_starts_for_non_text_and_blank_text(
 
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "slide".into();
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
 
     for id in ["img", "bare_shape", "blank_text"] {

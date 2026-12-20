@@ -3,7 +3,7 @@
 //! (Item 37), and Step S12 Part B UI/UX polish fixes (Item 40).
 
 use crate::properties::{
-    InspectorTab, format_duration_secs, parse_duration_secs, secs_to_clamped_ms,
+    PropertiesTab, format_duration_secs, parse_duration_secs, secs_to_clamped_ms,
 };
 use crate::test_harness::{TestHarness, capture_layers, check_layout};
 use coursecraft_course::Course;
@@ -60,7 +60,7 @@ fn s12_course() -> Course {
 fn shrink_inspector_to_260(h: &mut TestHarness) -> Rect {
     use craft_ui::docking::Node;
     use craft_ui::layout::SplitSize;
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.ui.dock.enabled = true;
     let mut layout = crate::dock::default_layout();
     if let Some(Node::Split { second, .. }) = layout.root.as_mut()
@@ -167,6 +167,12 @@ fn inspector_at_260px_keeps_media_url_error_trim_and_timer_inside_clip_rect() {
         panel_rect.width()
     );
 
+    // The media, web and timer rows: the sections above them are collapsed.
+    h.collapse_sections_except(&[
+        crate::panels::Section::ObjectVideo,
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
     // 1. Video with empty src -> "Required" on indented row, plus Trim start / Trim end.
     h.editor.selection.set_many(["obj_video"]);
     h.idle_frame();
@@ -210,7 +216,7 @@ fn inspector_at_260px_keeps_media_url_error_trim_and_timer_inside_clip_rect() {
 #[test]
 fn slide_and_layer_durations_display_in_seconds() {
     let mut h = TestHarness::new_with_size(s12_course(), (1280.0, 800.0));
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.idle_frame();
     let panel_rect = h.right_panel_rect();
     assert!(
@@ -483,7 +489,8 @@ fn table_inspector_no_cell_disables_row_col_controls_and_hides_3_of_3() {
     let course: Course = serde_json::from_value(raw).expect("valid table course");
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
     h.editor.selection.set_many(["obj_table"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
+    h.collapse_sections_except(&[crate::panels::Section::ObjectTable]);
     h.idle_frame();
 
     let panel_rect = h.right_panel_rect();

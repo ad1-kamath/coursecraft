@@ -220,7 +220,7 @@ mod tests {
         h.editor.set_text_unit(unit);
         h.editor.selection.slide = "s-intro".into();
         h.editor.selection.object = Some("tu".into());
-        h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+        h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
         h.idle_frame();
         h.idle_frame();
         h
@@ -365,11 +365,12 @@ mod tests {
         h.editor.set_text_unit(TextUnit::Points);
         h.editor.selection.slide = "s-intro".into();
         h.editor.selection.object = Some("tm".into());
-        h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+        h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
         h.idle_frame();
         h.idle_frame();
-        let panel = h.right_panel_rect();
-        let field = h.find_text_in("12.8 pt", panel).expect("timer size field");
+        let field = h
+            .scroll_right_panel_to("12.8 pt")
+            .expect("timer size field");
         let rev = h.editor.session.revision;
         blur(&mut h, field);
         let (obj, _) = h

@@ -359,6 +359,13 @@ pub struct Prefs {
     /// Pinned ribbon item ids on the Quick Access Toolbar.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quick_access: Vec<String>,
+    /// The layout generation `panel_layout` was saved by; 0 (absent) counts as 1. A layout
+    /// older than the editor's generation is replaced by the default once.
+    #[serde(default)]
+    pub layout_generation: u32,
+    /// Collapsed Properties sections and open More… links.
+    #[serde(default)]
+    pub properties_sections: coursecraft_ui_egui::properties::SectionPrefs,
 }
 
 fn default_language() -> String {
@@ -546,6 +553,8 @@ impl Default for Prefs {
             panel_layout: None,
             collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges::default(),
             quick_access: Vec::new(),
+            layout_generation: 0,
+            properties_sections: coursecraft_ui_egui::properties::SectionPrefs::default(),
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
@@ -568,6 +577,8 @@ impl Prefs {
             workspace: self.panel_layout.clone(),
             collapsed: self.collapsed_panels.clone(),
             quick_access: self.quick_access.clone(),
+            layout_generation: self.layout_generation,
+            sections: self.properties_sections.clone(),
         }
     }
 
@@ -578,6 +589,8 @@ impl Prefs {
         self.panel_layout = layout.workspace;
         self.collapsed_panels = layout.collapsed;
         self.quick_access = layout.quick_access;
+        self.layout_generation = layout.layout_generation;
+        self.properties_sections = layout.sections;
     }
 }
 

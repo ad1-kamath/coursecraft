@@ -1,7 +1,7 @@
 //! Bug hunt (2026-11-20): dropdowns in the Format panel, and menus opened over
 //! other panels, on the healthy-habits course.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::Pos2;
@@ -15,11 +15,11 @@ fn healthy() -> Course {
     Course::from_json(&json).expect("valid course")
 }
 
-fn select_object(h: &mut TestHarness, slide: &str, object: &str, tab: InspectorTab) {
+fn select_object(h: &mut TestHarness, slide: &str, object: &str, tab: PropertiesTab) {
     h.editor.selection.slide = slide.into();
     h.editor.selection.layer = None;
     h.editor.selection.set_many([object]);
-    h.editor.ui.inspector_tab = tab;
+    h.editor.ui.properties_tab = tab;
     h.idle_frame();
     h.idle_frame();
 }
@@ -32,7 +32,7 @@ fn every_fill_type_item_keeps_selection_and_undoes_cleanly() {
     for item in ["Solid", "Linear gradient", "Radial gradient"] {
         let start = healthy();
         let mut h = TestHarness::new_with_size(start.clone(), (1280.0, 800.0));
-        select_object(&mut h, "welcome", "w_start", InspectorTab::Format);
+        select_object(&mut h, "welcome", "w_start", PropertiesTab::Object);
         if item == "Solid" {
             // Switch away first so picking Solid is a real change.
             h.pick_combo("Solid", "Linear gradient");
@@ -51,10 +51,10 @@ fn every_fill_type_item_keeps_selection_and_undoes_cleanly() {
                 h.editor.selection.object
             ));
         }
-        if h.editor.ui.inspector_tab != InspectorTab::Format {
+        if h.editor.ui.properties_tab != PropertiesTab::Object {
             problems.push(format!(
                 "{item}: inspector tab changed to {:?}",
-                h.editor.ui.inspector_tab
+                h.editor.ui.properties_tab
             ));
         }
         if h.editor.session.course == before {
@@ -97,7 +97,7 @@ fn clicking_away_from_fill_menu_over_each_panel_changes_nothing() {
     let mut problems = Vec::new();
     for (name, spot) in spots {
         let mut h = TestHarness::new_with_size(healthy(), (1100.0, 700.0));
-        select_object(&mut h, "welcome", "w_start", InspectorTab::Format);
+        select_object(&mut h, "welcome", "w_start", PropertiesTab::Object);
         let before = h.editor.session.course.clone();
         let combo = h
             .find_text_in("Solid", h.right_panel_rect())
@@ -116,7 +116,7 @@ fn clicking_away_from_fill_menu_over_each_panel_changes_nothing() {
                 h.editor.selection.object
             ));
         }
-        if h.editor.ui.inspector_tab != InspectorTab::Format {
+        if h.editor.ui.properties_tab != PropertiesTab::Object {
             problems.push(format!("{name}: inspector tab changed"));
         }
     }
@@ -129,7 +129,7 @@ fn clicking_away_from_fill_menu_over_each_panel_changes_nothing() {
 #[test]
 fn clicking_away_from_fill_menu_over_the_slide_list_changes_nothing() {
     let mut h = TestHarness::new_with_size(healthy(), (1100.0, 700.0));
-    select_object(&mut h, "welcome", "w_start", InspectorTab::Format);
+    select_object(&mut h, "welcome", "w_start", PropertiesTab::Object);
     let combo = h
         .find_text_in("Solid", h.right_panel_rect())
         .expect("fill combo");
@@ -149,7 +149,7 @@ fn clicking_away_from_fill_menu_over_the_slide_list_changes_nothing() {
         "the slide did not switch"
     );
     assert_eq!(h.editor.selection.object.as_deref(), Some("w_start"));
-    assert_eq!(h.editor.ui.inspector_tab, InspectorTab::Format);
+    assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
 }
 
 /// With the menu open over the slide list, picking a menu item must change only the
@@ -157,7 +157,7 @@ fn clicking_away_from_fill_menu_over_the_slide_list_changes_nothing() {
 #[test]
 fn clicking_a_menu_item_over_the_slide_list_does_not_switch_slide() {
     let mut h = TestHarness::new_with_size(healthy(), (1100.0, 700.0));
-    select_object(&mut h, "welcome", "w_start", InspectorTab::Format);
+    select_object(&mut h, "welcome", "w_start", PropertiesTab::Object);
     let combo = h
         .find_text_in("Solid", h.right_panel_rect())
         .expect("fill combo");

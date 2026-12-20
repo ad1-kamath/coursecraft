@@ -89,7 +89,14 @@ fn every_panel_has_a_family_and_settings_panels_have_sections() {
                     assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
                 }
             }
-            Family::Workspace | Family::Inspectors => {
+            Family::Inspectors => {
+                assert!(!sections.is_empty(), "{panel:?} has sections");
+                for section in sections {
+                    assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
+                    assert!(section.tab().is_some(), "{section:?} is drawn in a tab");
+                }
+            }
+            Family::Workspace => {
                 assert!(sections.is_empty(), "{panel:?} has no sections");
             }
         }
@@ -171,7 +178,7 @@ fn a_launcher_opens_the_text_panel_beside_the_inspectors_and_scrolls_to_its_sect
         "drawn in front"
     );
     assert!(
-        group_of(&h, Panel::Text).contains(&Panel::Format),
+        group_of(&h, Panel::Text).contains(&Panel::Properties),
         "a tab of the inspectors' group: {:?}",
         group_of(&h, Panel::Text)
     );
@@ -318,7 +325,7 @@ fn a_layout_naming_a_panel_this_build_does_not_know_still_loads() {
             !loaded.layout.contains(&Panel::Slides),
             "not reset to the default: {value}"
         );
-        assert!(loaded.layout.contains(&Panel::Format));
+        assert!(loaded.layout.contains(&Panel::Properties));
     }
 }
 
@@ -432,9 +439,9 @@ fn the_notes_panel_edits_the_slides_notes_and_the_slide_inspector_leaves_them_to
         .map(|s| s.notes.clone())
         .unwrap_or_default();
     assert!(notes.contains("Say hello"), "notes: {notes:?}");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     frames(&mut h, 2);
-    let inspector = h.editor.ui.dock.rect(Panel::SlideInspector).expect("drawn");
+    let inspector = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
     assert!(
         h.find_text_in("Narrate…", inspector).is_none(),
         "the Slide inspector leaves the notes to the Notes panel"
@@ -635,7 +642,7 @@ fn the_timeline_can_take_the_whole_width_at_the_bottom() {
         .dock
         .rects
         .iter()
-        .find(|(p, _)| p.inspector().is_some())
+        .find(|(p, _)| *p == Panel::Properties)
         .map(|(_, r)| *r)
         .expect("inspector drawn");
     // What a drop on the window's bottom edge band asks for.
@@ -1030,14 +1037,14 @@ fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
 
     let fmt_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
     for label in [
         "Font",
@@ -1088,10 +1095,11 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
 
-    // 1. Edit Label
+    // 1. Edit Label (in the Text section, below the Style section)
+    h.scroll_right_panel_to("Label");
     let label_rect = h
         .editor
         .ui
@@ -1106,9 +1114,10 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
-    let fill_label = h.find_text_in("Fill", fmt_rect).expect("Fill label");
+    let fill_label = h.scroll_right_panel_to("Fill").expect("Fill label");
+    assert!(fmt_rect.contains(fill_label), "Fill row inside Properties");
     let color_rect = h.editor.ui.properties.color_rect.expect("color_rect");
     let fill_checkbox = egui::pos2(color_rect.min.x - 32.0, fill_label.y);
     h.click_at(fill_checkbox);
@@ -1167,13 +1176,13 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     });
 
     // Format inspector disables button text controls
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
     let fmt_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
     let fmt_bold = h
         .find_text_in("B", fmt_rect)
@@ -3278,19 +3287,19 @@ fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked
     // 1. Docked mode: Slide inspector header ↘ launcher opens Panel::SlideProperties at SlideBackground.
     let mut h = harness(true);
     h.editor.selection = crate::Selection::new("s-intro");
-    dock::reveal(&mut h.editor, Panel::SlideInspector);
+    dock::reveal(&mut h.editor, Panel::Properties);
     frames(&mut h, 4);
     let slide_insp = h
         .editor
         .ui
         .dock
-        .rect(Panel::SlideInspector)
+        .rect(Panel::Properties)
         .expect("SlideInspector drawn");
-    // Header has right-to-left [Collapse CaretRight (24px), Launcher (24px)].
+    // The pinned header: the tab row, then (on the Slide tab) the ↘ launcher at the right.
     let mut launcher_pos = None;
-    let header_y = slide_insp.min.y + 20.0;
-    for step in 1..=8 {
-        let candidate = egui::pos2(slide_insp.max.x - 12.0 * step as f32, header_y);
+    let tabs_y = h.find_text_in("Slide", slide_insp).expect("Slide tab").y;
+    for row_dy in [24.0, 28.0, 32.0, 36.0] {
+        let candidate = egui::pos2(slide_insp.max.x - 24.0, tabs_y + row_dy);
         if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
             launcher_pos = Some(candidate);
             break;
@@ -3307,7 +3316,7 @@ fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked
     // 2. Undocked-ribbon mode: Slide inspector header ↘ launcher opens floating SlideProperties.
     let mut h = harness(false);
     h.editor.selection = crate::Selection::new("s-intro");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     frames(&mut h, 4);
     let right = h.right_panel_rect();
     let slide_tab = h
@@ -3745,7 +3754,7 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         .rect(Panel::ShapeStyle)
         .expect("ShapeStyle open for Shape");
     assert!(
-        h.editor.ui.dock.rect(Panel::Format).is_none(),
+        h.editor.ui.dock.rect(Panel::Properties).is_none(),
         "ShapeStyle must cover Format in docked mode"
     );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
@@ -3777,7 +3786,7 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     );
     frames(&mut h, 2);
     assert!(
-        h.editor.ui.dock.rect(Panel::Format).is_none(),
+        h.editor.ui.dock.rect(Panel::Properties).is_none(),
         "Format still covered by ShapeStyle"
     );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
@@ -4221,7 +4230,7 @@ fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format panel rect");
     let text_hdr = h
         .find_text_in("Text", prop_rect)

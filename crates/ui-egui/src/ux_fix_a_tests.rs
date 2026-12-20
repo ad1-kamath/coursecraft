@@ -308,7 +308,7 @@ fn elided_texts(shape: &egui::Shape, out: &mut Vec<String>) {
 }
 
 #[test]
-fn inspector_tab_names_are_never_cut_to_three_letters() {
+fn properties_tab_names_are_never_cut_to_three_letters() {
     // Tabs that do not fit at their natural width shrink to a common width. A name cut to
     // "Ani…" is unreadable, so the tabs that do not fit go to the overflow menu instead.
     for column in (200..=420).step_by(10) {

@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use crate::SystemFontChoice;
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::{Key, Modifiers, Popup, Rect, epaint::Shape};
@@ -438,7 +438,7 @@ fn m101_58_aptos_display_appears_in_ribbon_inspector_theme_fonts_and_search() {
     harness.editor.ui.ribbon.visible = true;
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
     assert!(harness.find_text("Aptos Display").is_none());
@@ -573,7 +573,7 @@ fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {
 fn open_font_picker(harness: &mut TestHarness, current_label: &str) {
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
     let panel = harness.right_panel_rect();
@@ -703,13 +703,13 @@ fn font_picker_has_one_scroll_area_and_large_fixed_popup() {
     );
     small.editor.selection.slide = "slide1".into();
     small.editor.selection.object = Some("t1".into());
-    small.editor.ui.inspector_tab = InspectorTab::Format;
+    small.editor.ui.properties_tab = PropertiesTab::Object;
     small.idle_frame();
     small.idle_frame();
     small.scroll_over(small.right_panel_rect().center(), -150.0);
     small.idle_frame();
     let combo = small
-        .find_text_in("Inter", small.right_panel_rect())
+        .scroll_right_panel_to("Inter")
         .expect("font picker button in Format panel");
     small.click_at(combo);
     small.idle_frame();
@@ -1072,7 +1072,7 @@ fn font_picker_shows_twelve_rows_and_clamps_to_small_viewports() {
     );
     small.editor.selection.slide = "slide1".into();
     small.editor.selection.object = Some("t1".into());
-    small.editor.ui.inspector_tab = InspectorTab::Format;
+    small.editor.ui.properties_tab = PropertiesTab::Object;
     small.idle_frame();
     small.idle_frame();
     let small_panel = small.right_panel_rect();
@@ -1173,7 +1173,7 @@ fn multi_select_and_timer_open_unified_font_picker() {
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
     harness.editor.selection.also = vec!["t2".into()];
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
     let panel = harness.right_panel_rect();
@@ -1194,9 +1194,8 @@ fn multi_select_and_timer_open_unified_font_picker() {
     harness.editor.selection.also.clear();
     harness.idle_frame();
     harness.idle_frame();
-    let panel = harness.right_panel_rect();
     let combo = harness
-        .find_text_in("Inter", panel)
+        .scroll_right_panel_to("Inter")
         .expect("timer font picker button");
     harness.click_at(combo);
     harness.idle_frame();
@@ -1362,7 +1361,7 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
     harness.editor.ui.dock.enabled = true;
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
 
     for (family, weight, expected, weight_label) in [
         ("Inter", Some(400), "Inter", "Regular (400)"),
@@ -1405,8 +1404,8 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
                 }),
             )
             .expect("update theme");
-        harness.editor.ui.inspector_tab = InspectorTab::Format;
-        crate::panels::open_at(&mut harness.editor, crate::dock::Panel::Format, None);
+        harness.editor.ui.properties_tab = PropertiesTab::Object;
+        crate::panels::open_at(&mut harness.editor, crate::dock::Panel::Properties, None);
         for _ in 0..3 {
             harness.idle_frame();
         }
@@ -1425,12 +1424,13 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
             "ribbon should display {expected}"
         );
 
-        // 2. Format Inspector + separate Weight combo.
+        // 2. Properties › Object (its Text section) + separate Weight combo.
+        harness.scroll_right_panel_to(weight_label);
         let panel = harness
             .editor
             .ui
             .dock
-            .rect(crate::dock::Panel::Format)
+            .rect(crate::dock::Panel::Properties)
             .expect("Format panel visible");
         assert!(
             harness.find_text_in(expected, panel).is_some(),
@@ -1535,7 +1535,7 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
     harness.editor.ui.dock.enabled = true;
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness
         .editor
         .run(
@@ -1593,7 +1593,9 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
         "ribbon tooltip {ribbon_tip:?} must contain {full_label:?}"
     );
 
-    // 2. Format Inspector font picker stays within panel bounds, elides, and shows full name on hover.
+    // 2. Properties › Object font picker stays within panel bounds, elides, and shows full name
+    // on hover.
+    harness.scroll_right_panel_to("Weight");
     let panel = harness.right_panel_rect();
     let expected_combo = format!("Font {full_label}");
     let inspector_combo = harness

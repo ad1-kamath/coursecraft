@@ -285,7 +285,7 @@ fn ribbon_group_button_toggles_interactive_group_and_uses_tl() {
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::Format)
+        .rect(crate::dock::Panel::Properties)
         .expect("Format panel");
     assert!(
         h.find_text_in("Act as one button", format_rect).is_some(),

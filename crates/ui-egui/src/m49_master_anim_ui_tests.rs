@@ -4,7 +4,7 @@ use coursecraft_render::Hit;
 use crate::anim_preview::{PreviewState, Slot};
 use crate::canvas::timeline_animated_items;
 use crate::dock::{self, Panel};
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::ribbon::gallery;
 use crate::ribbon::spec::{Gallery, UiAction};
 use crate::ribbon::ui_available;
@@ -119,7 +119,7 @@ fn m49_s5_animate_inspector_works_in_master_view_without_transition_or_motion_pa
     h.editor.selection.slide = "m1".into();
     h.editor.selection.object = Some("m_rect".into());
     h.editor.selection.also.clear();
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.idle_frame();
 
     assert!(h.find_text("Entrance animation").is_some());
@@ -376,7 +376,7 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
     // Animate inspector on a master group shows Group animation and hides Transition.
     h.editor.selection.slide = "m1".into();
     h.editor.selection.set_many(["m_a", "m_b"]);
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.idle_frame();
     assert!(h.find_text("Group animation").is_some());
     assert!(h.find_text("Transition").is_none());

@@ -6,8 +6,8 @@
 > `CONTEXT_TABS` in `crates/ui-egui/src/ribbon/spec.rs`; `ribbon/contextual.rs` decides which ones
 > the selection shows and runs the controls that act on the selected object. The coloured caption
 > sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
-> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use the Format inspector)" or "(use the Format inspector's media rows)"; the ↘
-> launchers open the matching settings panel or the Format inspector. **Slide Master mode is
+> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use Properties › Object)" or "(use the media rows in Properties › Object)"; the ↘
+> launchers open the matching settings panel or Properties › Object. **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
 > closing Master View goes back to Home. **Feedback Layouts is built** the same way
@@ -58,7 +58,7 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | drawn disabled while a state is being edited (Edit-State Mode: these effects belong to the base object); the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Format inspector's Effects section has the exact values |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | drawn disabled while a state is being edited (Edit-State Mode: these effects belong to the base object); the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Object tab's Effects section has the exact values |
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup/Regroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup`, `object.regroup` | ✅ | |
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |
@@ -74,12 +74,12 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Action | On Click | L | `trigger.add` (on click) | ✅ | opens the trigger editor with the click event and this button pre-filled |
 | | Selection Group | LS | `object.set_button_set` | ✅ | opens Selection Group ▾ (`selection_group.rs`): Create (type a name, Enter or Create puts the selected buttons in that group), Add to ▸ (the groups already on the selection's layer), Remove from group; one undo step. Also in the object right-click menu as Selection group. Disabled with the reason when the selection spans layers (a group belongs to one layer). Joining a selection group automatically adds a theme-derived `Selected` state to any member that lacks one |
 | Button Icons | Icons | L | `ContextOp::ButtonIconPick`, then `button.set_icon` `{name, style}` | ✅ | opens the icon window on this button; the pick adds the icon or swaps the glyph |
-| | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Format inspector's Icon section has a position list |
-| | Icon Colour | S | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section: colour field, "Follow label colour" |
+| | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Object tab's Icon section has a position list |
+| | Icon Colour | S | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour: colour field, "Follow label colour" |
 | | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
 | Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Shape Style at Fill (button fills incl. picture fills, outline and effects, state edits included) |
 | | Button Fill | SS | `UiAction::PanelAt(ShapeStyle, Fill)` | ✅ | opens Shape Style at Fill |
-| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Shape Style at Outline or Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Format inspector's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
+| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Shape Style at Outline or Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | |
@@ -95,16 +95,16 @@ Disabled swallows clicks, Hidden does not draw) and returns to the initial state
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens the Media panel at Picture ✅; menu of five preview tiles (-40 % … +40 %) and Options… (the Format inspector has the exact percent) |
+| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens the Media panel at Picture ✅; menu of five preview tiles (-40 % … +40 %) and Options… (Properties › Object has the exact percent) |
 | | Contrast | SS | `image.set_style` `{adjust}` | ✅ | as Brightness (`contrast` in code is the accessibility checker) |
-| | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from the Format inspector (`course.recolor`) |
+| | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from Properties › Object (`course.recolor`) |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
 | | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust, reflection, soft_edge, frame: null}` | ✅ | clears the crop, the adjustments, the reflection, the soft edge and any designer frame, back to the picture's own size; one undo step |
 | | Save as Picture | S | `ui:media.export` | ✅ | saves the picture file to disk (a download on the web) |
 | Picture Styles ↘ | style gallery | LS | `image.set_style` | ✅ | Designer row (18 vector frames) and Classic row (12 primitive combinations), plus Frame colour, Accent colour, Thickness and Remove style; ↘ opens Shape Style at Fill (picture frame, shape, adjustments, border and effects) |
 | | Picture Shape | SS | `image.set_style` `{shape}` | ✅ | the closed shapes of the shape gallery as a mask; "Rectangle (no shape)" removes it |
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
-| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge, effect_3d}` | ✅ | Shadow, Glow, Reflection (five presets), Soft Edges (five widths), 3-D Rotation (nine presets: Swing Left/Right, Lean Back/Forward, Corner Left/Right, Isometric Left/Right, Table Top), Bevel (Soft Round, Deep Round, Chiselled, Stepped) and Depth (Shallow, Medium, Deep), each pick merged into the picture's current 3-D look, and Options… (the Format inspector has the exact values) |
+| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge, effect_3d}` | ✅ | Shadow, Glow, Reflection (five presets), Soft Edges (five widths), 3-D Rotation (nine presets: Swing Left/Right, Lean Back/Forward, Corner Left/Right, Isometric Left/Right, Table Top), Bevel (Soft Round, Deep Round, Chiselled, Stepped) and Depth (Shallow, Medium, Deep), each pick merged into the picture's current 3-D look, and Options… (Properties › Object has the exact values) |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |
@@ -123,7 +123,7 @@ Mirrors Audio Tools plus video specifics.
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
-| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the media rows in Properties › Object |
 | | Video Controls: None / On hover / Always | SS | `object.set_media` `{controls}` | ✅ wired (None, On hover, Always) |
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions (L), Import / Export ▾ / Delete (S) | | `object.set_captions` | ✅ wired (Captions Editor, WebVTT or SRT import & export, delete) |
@@ -163,7 +163,7 @@ A new table starts with the Medium 2 style in the theme accent, a header row and
 
 ## Icon Tools › Format
 
-Shown for a library icon (Insert › Icons, course-model.md › Icons). The Format inspector has the
+Shown for a library icon (Insert › Icons, course-model.md › Icons). Properties › Object has the
 matching **Icon** section (`icon_ui::inspector_section`): Icon name, Style, Fill, Outline (with
 Outline Colour and Outline Width), Background (None, Circle, Square, Rounded Square) with Background
 Colour, Padding and Background Border. Every edit there is one `icon.set`.
@@ -172,7 +172,7 @@ Colour, Padding and Background Border. Every edit there is one `icon.set`.
 |---|---|---|---|---|---|
 | Icon | Change Icon | L | `ContextOp::IconChange`, then `icon.set` `{name}` | ✅ | opens the Icons window on this icon; size, colours and triggers stay |
 | | Filled, Outlined, Round, Sharp | S | `icon.set` `{style}` | ✅ | on for the selected icons' style; disabled when an icon lacks the style |
-| Icon Styles ↘ | Icon Colours | L | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section (fill, outline, background colours) |
+| Icon Styles ↘ | Icon Colours | L | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour (fill, outline, background colours) |
 | | No Background, Circle, Square, Rounded Square | S | `icon.set` `{background}` | ✅ | keeps the background colour; a new background is white with 20% padding |
 | Arrange and Align | as Drawing Tools | | | ✅ | Rotate holds the flips (`object.set_rotation`, `object.flip`) |
 | Size ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | ↘ opens the Size and Position panel |

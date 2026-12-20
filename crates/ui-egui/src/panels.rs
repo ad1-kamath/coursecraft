@@ -9,6 +9,7 @@
 
 use crate::Editor;
 use crate::dock::Panel;
+use crate::properties::{PropertiesTab, SectionPrefs};
 
 /// The kinds of panel, in View › Panels order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,7 +17,8 @@ pub enum Family {
     /// Where the course is built: slides, canvas, the timeline and the bottom
     /// tabs beside it (states, triggers, variables, question).
     Workspace,
-    /// Quick settings for the selection: Format, Animate, Slide, Course.
+    /// The selection's settings: the Properties panel (Object, Animations,
+    /// Slide, Course).
     Inspectors,
     /// Panels for working aids: Grid and Guides, AI.
     Tools,
@@ -44,14 +46,15 @@ impl Family {
     pub fn label(self) -> &'static str {
         match self {
             Family::Workspace => "Workspace",
-            Family::Inspectors => "Inspectors",
+            Family::Inspectors => "Properties",
             Family::Tools => "Tools",
             Family::Settings => "Settings",
         }
     }
 }
 
-/// A part of a settings panel a launcher can open it at.
+/// A part of a panel a launcher can open it at: a section of a settings panel
+/// or of a Properties tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Font,
@@ -86,6 +89,36 @@ pub enum Section {
     CoursePlayer,
     CourseLabels,
     CourseQuiz,
+    // The Properties panel's sections (`docs/ui/panels.md`). Transition,
+    // SlideBackground, SlidePlayer, CourseGeneral, CourseLabels and CourseQuiz
+    // above are also Properties sections once their category moves there.
+    ObjectStyle,
+    ObjectText,
+    ObjectSize,
+    ObjectPicture,
+    ObjectVideo,
+    ObjectAudio,
+    ObjectTable,
+    ObjectKind,
+    ObjectQuestion,
+    ObjectStates,
+    ObjectA11y,
+    ObjectAdvanced,
+    AnimEntrance,
+    AnimEmphasis,
+    AnimExit,
+    AnimMotionPaths,
+    SlideGeneral,
+    SlideDraw,
+    SlideQuestion,
+    SlideA11y,
+    SlideNotes,
+    CourseTheme,
+    CoursePlayerFeatures,
+    CourseMenu,
+    CourseResources,
+    CourseGlossary,
+    CoursePlayerColours,
 }
 
 impl Section {
@@ -125,8 +158,268 @@ impl Section {
             Section::CoursePlayer => "Player",
             Section::CourseLabels => "Text labels",
             Section::CourseQuiz => "Quiz & tracking",
+            Section::ObjectStyle => "Style",
+            Section::ObjectText => "Text",
+            Section::ObjectSize => "Size and Position",
+            Section::ObjectPicture => "Picture",
+            Section::ObjectVideo => "Video",
+            Section::ObjectAudio => "Audio",
+            Section::ObjectTable => "Table",
+            Section::ObjectKind => "Behaviour",
+            Section::ObjectQuestion => "Question",
+            Section::ObjectStates => "States",
+            Section::ObjectA11y => "Accessibility",
+            Section::ObjectAdvanced => "Advanced",
+            Section::AnimEntrance => "Entrance animation",
+            Section::AnimEmphasis => "Emphasis",
+            Section::AnimExit => "Exit animation",
+            Section::AnimMotionPaths => "Motion paths",
+            Section::SlideGeneral => "General",
+            Section::SlideDraw => "Draw",
+            Section::SlideQuestion => "Question",
+            Section::SlideA11y => "Accessibility",
+            Section::SlideNotes => "Notes",
+            Section::CourseTheme => "Theme",
+            Section::CoursePlayerFeatures => "Player features",
+            Section::CourseMenu => "Menu",
+            Section::CourseResources => "Resources",
+            Section::CourseGlossary => "Glossary",
+            Section::CoursePlayerColours => "Player colours and effects",
         }
     }
+
+    /// Stable snake_case id, saved in the preferences (collapsed and More… state).
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Section::Font => "font",
+            Section::Paragraph => "paragraph",
+            Section::TextBox => "text_box",
+            Section::Grid => "grid",
+            Section::Guides => "guides",
+            Section::Rulers => "rulers",
+            Section::Size => "size",
+            Section::Rotate => "rotate",
+            Section::Position => "position",
+            Section::Fill => "fill",
+            Section::Outline => "outline",
+            Section::Animations => "animations",
+            Section::Transition => "transition",
+            Section::MediaPicture => "media_picture",
+            Section::MediaVideo => "media_video",
+            Section::MediaAudio => "media_audio",
+            Section::TableStyle => "table_style",
+            Section::TableLayout => "table_layout",
+            Section::TableBorders => "table_borders",
+            Section::AiChat => "ai_chat",
+            Section::A11yObject => "a11y_object",
+            Section::A11yFocusOrder => "a11y_focus_order",
+            Section::A11yContrast => "a11y_contrast",
+            Section::SlideBackground => "slide_background",
+            Section::SlideOptions => "slide_options",
+            Section::SlidePlayer => "slide_player",
+            Section::ThemeColors => "theme_colors",
+            Section::ThemeFonts => "theme_fonts",
+            Section::CourseGeneral => "course_general",
+            Section::CoursePlayer => "course_player",
+            Section::CourseLabels => "course_labels",
+            Section::CourseQuiz => "course_quiz",
+            Section::ObjectStyle => "object_style",
+            Section::ObjectText => "object_text",
+            Section::ObjectSize => "object_size",
+            Section::ObjectPicture => "object_picture",
+            Section::ObjectVideo => "object_video",
+            Section::ObjectAudio => "object_audio",
+            Section::ObjectTable => "object_table",
+            Section::ObjectKind => "object_kind",
+            Section::ObjectQuestion => "object_question",
+            Section::ObjectStates => "object_states",
+            Section::ObjectA11y => "object_a11y",
+            Section::ObjectAdvanced => "object_advanced",
+            Section::AnimEntrance => "anim_entrance",
+            Section::AnimEmphasis => "anim_emphasis",
+            Section::AnimExit => "anim_exit",
+            Section::AnimMotionPaths => "anim_motion_paths",
+            Section::SlideGeneral => "slide_general",
+            Section::SlideDraw => "slide_draw",
+            Section::SlideQuestion => "slide_question",
+            Section::SlideA11y => "slide_a11y",
+            Section::SlideNotes => "slide_notes",
+            Section::CourseTheme => "course_theme",
+            Section::CoursePlayerFeatures => "course_player_features",
+            Section::CourseMenu => "course_menu",
+            Section::CourseResources => "course_resources",
+            Section::CourseGlossary => "course_glossary",
+            Section::CoursePlayerColours => "course_player_colours",
+        }
+    }
+
+    /// The Properties tab the section is drawn in; `None` for the sections of
+    /// settings and Tools panels.
+    #[must_use]
+    pub fn tab(self) -> Option<PropertiesTab> {
+        match self {
+            Section::ObjectStyle
+            | Section::ObjectText
+            | Section::ObjectSize
+            | Section::ObjectPicture
+            | Section::ObjectVideo
+            | Section::ObjectAudio
+            | Section::ObjectTable
+            | Section::ObjectKind
+            | Section::ObjectQuestion
+            | Section::ObjectStates
+            | Section::ObjectA11y
+            | Section::ObjectAdvanced => Some(PropertiesTab::Object),
+            Section::AnimEntrance
+            | Section::AnimEmphasis
+            | Section::AnimExit
+            | Section::AnimMotionPaths => Some(PropertiesTab::Animations),
+            Section::SlideGeneral
+            | Section::SlideDraw
+            | Section::SlideQuestion
+            | Section::SlideA11y
+            | Section::SlideNotes => Some(PropertiesTab::Slide),
+            Section::CourseTheme
+            | Section::CoursePlayerFeatures
+            | Section::CourseMenu
+            | Section::CourseResources
+            | Section::CourseGlossary
+            | Section::CoursePlayerColours => Some(PropertiesTab::Course),
+            Section::Font
+            | Section::Paragraph
+            | Section::TextBox
+            | Section::Grid
+            | Section::Guides
+            | Section::Rulers
+            | Section::Size
+            | Section::Rotate
+            | Section::Position
+            | Section::Fill
+            | Section::Outline
+            | Section::Animations
+            | Section::Transition
+            | Section::MediaPicture
+            | Section::MediaVideo
+            | Section::MediaAudio
+            | Section::TableStyle
+            | Section::TableLayout
+            | Section::TableBorders
+            | Section::AiChat
+            | Section::A11yObject
+            | Section::A11yFocusOrder
+            | Section::A11yContrast
+            | Section::SlideBackground
+            | Section::SlideOptions
+            | Section::SlidePlayer
+            | Section::ThemeColors
+            | Section::ThemeFonts
+            | Section::CourseGeneral
+            | Section::CoursePlayer
+            | Section::CourseLabels
+            | Section::CourseQuiz => None,
+        }
+    }
+
+    /// The one-line hint a launcher shows when the section does not apply to the
+    /// selection, so it is not drawn.
+    #[must_use]
+    pub fn hint(self) -> &'static str {
+        match self {
+            Section::ObjectStyle => "Select an object to change its style",
+            Section::ObjectText => "Select a text box, button or shape to change its text",
+            Section::ObjectSize => "Select an object to change its size and position",
+            Section::ObjectPicture | Section::MediaPicture => {
+                "Select a picture to change its settings"
+            }
+            Section::ObjectVideo | Section::MediaVideo => "Select a video to change its settings",
+            Section::ObjectAudio | Section::MediaAudio => {
+                "Select an audio clip to change its settings"
+            }
+            Section::ObjectTable
+            | Section::TableStyle
+            | Section::TableLayout
+            | Section::TableBorders => "Select a table to change its settings",
+            Section::ObjectQuestion => "Select a question's object to change the question",
+            Section::ObjectStates => "Select an object to change its states",
+            Section::ObjectA11y | Section::A11yObject => {
+                "Select an object to change its accessibility"
+            }
+            Section::AnimEntrance
+            | Section::AnimEmphasis
+            | Section::AnimExit
+            | Section::AnimMotionPaths
+            | Section::Animations => "Select an object to animate it",
+            Section::SlideDraw => "Select a draw slide to change its bank and count",
+            Section::SlideQuestion => "Select a question slide to change its question",
+            Section::SlideNotes => "Open the slide's notes in the Notes panel",
+            Section::Transition
+            | Section::SlideGeneral
+            | Section::SlideA11y
+            | Section::SlideBackground
+            | Section::SlideOptions
+            | Section::SlidePlayer
+            | Section::A11yFocusOrder
+            | Section::A11yContrast => "Select a slide to change its settings",
+            Section::ObjectKind
+            | Section::ObjectAdvanced
+            | Section::Font
+            | Section::Paragraph
+            | Section::TextBox
+            | Section::Size
+            | Section::Rotate
+            | Section::Position
+            | Section::Fill
+            | Section::Outline => "Select an object to change its settings",
+            Section::Grid
+            | Section::Guides
+            | Section::Rulers
+            | Section::AiChat
+            | Section::ThemeColors
+            | Section::ThemeFonts
+            | Section::CourseGeneral
+            | Section::CoursePlayer
+            | Section::CourseLabels
+            | Section::CourseQuiz
+            | Section::CourseTheme
+            | Section::CoursePlayerFeatures
+            | Section::CourseMenu
+            | Section::CourseResources
+            | Section::CourseGlossary
+            | Section::CoursePlayerColours => "This section is not available here yet",
+        }
+    }
+
+    /// The Properties panel's own sections, tab by tab, top to bottom.
+    pub const PROPERTIES: [Section; 27] = [
+        Section::ObjectStyle,
+        Section::ObjectText,
+        Section::ObjectSize,
+        Section::ObjectPicture,
+        Section::ObjectVideo,
+        Section::ObjectAudio,
+        Section::ObjectTable,
+        Section::ObjectKind,
+        Section::ObjectQuestion,
+        Section::ObjectStates,
+        Section::ObjectA11y,
+        Section::ObjectAdvanced,
+        Section::AnimEntrance,
+        Section::AnimEmphasis,
+        Section::AnimExit,
+        Section::AnimMotionPaths,
+        Section::SlideGeneral,
+        Section::SlideDraw,
+        Section::SlideQuestion,
+        Section::SlideA11y,
+        Section::SlideNotes,
+        Section::CourseTheme,
+        Section::CoursePlayerFeatures,
+        Section::CourseMenu,
+        Section::CourseResources,
+        Section::CourseGlossary,
+        Section::CoursePlayerColours,
+    ];
 
     /// The panel the section belongs to.
     #[must_use]
@@ -152,6 +445,33 @@ impl Section {
             | Section::CoursePlayer
             | Section::CourseLabels
             | Section::CourseQuiz => Panel::CoursePlayer,
+            Section::ObjectStyle
+            | Section::ObjectText
+            | Section::ObjectSize
+            | Section::ObjectPicture
+            | Section::ObjectVideo
+            | Section::ObjectAudio
+            | Section::ObjectTable
+            | Section::ObjectKind
+            | Section::ObjectQuestion
+            | Section::ObjectStates
+            | Section::ObjectA11y
+            | Section::ObjectAdvanced
+            | Section::AnimEntrance
+            | Section::AnimEmphasis
+            | Section::AnimExit
+            | Section::AnimMotionPaths
+            | Section::SlideGeneral
+            | Section::SlideDraw
+            | Section::SlideQuestion
+            | Section::SlideA11y
+            | Section::SlideNotes
+            | Section::CourseTheme
+            | Section::CoursePlayerFeatures
+            | Section::CourseMenu
+            | Section::CourseResources
+            | Section::CourseGlossary
+            | Section::CoursePlayerColours => Panel::Properties,
         }
     }
 }
@@ -169,9 +489,7 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes => Family::Workspace,
-        Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
-            Family::Inspectors
-        }
+        Panel::Properties => Family::Inspectors,
         Panel::GridGuides | Panel::Ai => Family::Tools,
         Panel::Text
         | Panel::SizePosition
@@ -187,7 +505,8 @@ pub fn family(panel: Panel) -> Family {
     }
 }
 
-/// The sections of a settings panel, top to bottom; empty for other panels.
+/// The sections of a settings panel or of the Properties panel, top to bottom;
+/// empty for other panels.
 #[must_use]
 pub fn sections(panel: Panel) -> &'static [Section] {
     match panel {
@@ -225,6 +544,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::CourseLabels,
             Section::CourseQuiz,
         ],
+        Panel::Properties => &Section::PROPERTIES,
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -233,11 +553,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         | Panel::Variables
         | Panel::Question
         | Panel::Layers
-        | Panel::Notes
-        | Panel::Format
-        | Panel::Animate
-        | Panel::SlideInspector
-        | Panel::CourseInspector => &[],
+        | Panel::Notes => &[],
     }
 }
 
@@ -252,14 +568,33 @@ pub struct PanelsState {
     pub wanted: Option<Panel>,
     /// With docking off, the settings panels shown as floating windows.
     pub floating: Vec<Panel>,
+    /// Which Properties sections are collapsed and which have More… open, saved
+    /// in the preferences.
+    pub sections: SectionPrefs,
+    /// The section a launcher asked for that does not apply to the selection:
+    /// its tab shows the section's hint at the top instead.
+    pub hint: Option<Section>,
+    /// The next section header drawn is the first of its tab (no separator above).
+    pub first_section: bool,
+    /// The section header a launcher brought into view, highlighted until the time
+    /// given (egui input time, seconds).
+    pub flash: Option<(Section, f64)>,
 }
 
 /// Open `panel`, bring it forward and scroll it to `section`. A closed panel
 /// comes back where it was closed, else as a tab beside an open inspector.
 /// Launchers only reveal: an open panel stays open.
 pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
-    if let Some(tab) = panel.inspector() {
-        editor.ui.inspector_tab = tab;
+    if panel == Panel::Properties
+        && let Some(section) = section
+    {
+        if let Some(tab) = section.tab() {
+            editor.ui.properties_tab = tab;
+        }
+        // Reveal the section: expanded, its More… open, a hint if it does not apply.
+        editor.ui.panels.sections.set_collapsed(section, false);
+        editor.ui.panels.sections.set_more_open(section, true);
+        editor.ui.panels.hint = Some(section);
     }
     if let Some(tab) = panel.bottom_tab(false) {
         editor.ui.bottom_tab = tab;
@@ -378,10 +713,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
-        | Panel::Format
-        | Panel::Animate
-        | Panel::SlideInspector
-        | Panel::CourseInspector => {}
+        | Panel::Properties => {}
     }
 }
 

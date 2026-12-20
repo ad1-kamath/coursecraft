@@ -1034,7 +1034,11 @@ fn show_prompt_and_choices(
             .desired_width(f32::INFINITY)
             .id_salt("question_prompt_edit"),
     );
-    editor.ui.question.prompt_edit_rect = Some(pr.rect);
+    // Both the Question tab and Properties › Slide draw this editor; one scrolled out of
+    // view does not take the tracked rect from the one on screen.
+    if ui.is_rect_visible(pr.rect) || editor.ui.question.prompt_edit_rect.is_none() {
+        editor.ui.question.prompt_edit_rect = Some(pr.rect);
+    }
     let enter =
         pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
     if (pr.lost_focus() || enter)
@@ -1673,9 +1677,9 @@ pub(crate) fn show_numeric(
         }
     });
 
-    editor.ui.question.numeric_value_rects.clear();
-    editor.ui.question.numeric_upper_rects.clear();
-    editor.ui.question.numeric_remove_rects.clear();
+    let mut value_rects = Vec::with_capacity(n);
+    let mut upper_rects = Vec::with_capacity(n);
+    let mut remove_rects = Vec::with_capacity(n);
     let mut remove = None;
     for idx in 0..n {
         let saved = slide
@@ -1768,13 +1772,21 @@ pub(crate) fn show_numeric(
                 remove = Some(idx);
             }
         });
-        editor.ui.question.numeric_value_rects.push(value_rect);
-        editor.ui.question.numeric_upper_rects.push(upper_rect);
-        editor.ui.question.numeric_remove_rects.push(remove_rect);
+        value_rects.push(value_rect);
+        upper_rects.push(upper_rect);
+        remove_rects.push(remove_rect);
         let current = editor.ui.question.numeric_answers.get(idx).copied();
         if changed && current != saved {
             *committed = true;
         }
+    }
+    // Both the Question tab and Properties › Slide draw this editor; one scrolled out of
+    // view does not take the tracked rects from the one on screen.
+    let on_screen = value_rects.iter().flatten().any(|r| ui.is_rect_visible(*r));
+    if on_screen || value_rects.is_empty() || editor.ui.question.numeric_value_rects.is_empty() {
+        editor.ui.question.numeric_value_rects = value_rects;
+        editor.ui.question.numeric_upper_rects = upper_rects;
+        editor.ui.question.numeric_remove_rects = remove_rects;
     }
     if let Some(index) = remove {
         structural.push((

@@ -92,7 +92,7 @@ fn draw_count_keeps_typed_text_until_enter() {
     let draw = draw_slide(&mut h);
     h.editor.selection.slide = draw.clone();
     h.editor.selection.object = None;
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     h.idle_frame();
     let field = field_next_to_label(&mut h, "Count");
@@ -421,7 +421,7 @@ fn motion_path_duration_keeps_typed_text_until_enter() {
             restart: Default::default(),
         });
     selected(&mut h, "title");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
     let _ = field_next_to_label(&mut h, "Duration");
     let panel = h.right_panel_rect();
@@ -465,7 +465,7 @@ fn motion_path_harness(points: Vec<(f32, f32)>) -> TestHarness {
             restart: Default::default(),
         });
     selected(&mut h, "title");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
     h.idle_frame();
     h

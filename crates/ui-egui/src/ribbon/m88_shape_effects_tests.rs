@@ -57,7 +57,7 @@ fn the_shape_effects_menu_sets_reflection_and_soft_edges_in_one_undo_step_each()
     let button = h.find_text("Shape Effect").expect("Shape Effect button");
     h.click_at(button);
     frames(&mut h, 2);
-    let entry = h.find_text("Reflection").expect("Reflection entry");
+    let entry = h.find_text_last("Reflection").expect("Reflection entry");
     h.click_at(entry);
     frames(&mut h, 2);
     let preset = h.find_text("Short reflection").expect("preset");
@@ -69,7 +69,7 @@ fn the_shape_effects_menu_sets_reflection_and_soft_edges_in_one_undo_step_each()
     let button = h.find_text("Shape Effect").expect("button");
     h.click_at(button);
     frames(&mut h, 2);
-    let entry = h.find_text("Soft Edges").expect("Soft Edges entry");
+    let entry = h.find_text_last("Soft Edges").expect("Soft Edges entry");
     h.click_at(entry);
     frames(&mut h, 2);
     let preset = h.find_text("Soft edge 20 px").expect("preset");
@@ -89,7 +89,7 @@ fn the_shape_effects_menu_sets_a_shadow() {
     let button = h.find_text("Shape Effect").expect("button");
     h.click_at(button);
     frames(&mut h, 2);
-    let entry = h.find_text("Shadow").expect("Shadow entry");
+    let entry = h.find_text_last("Shadow").expect("Shadow entry");
     h.click_at(entry);
     frames(&mut h, 2);
     let soft = h.find_text("Soft").expect("Soft preset");
@@ -110,7 +110,7 @@ fn the_ribbon_menu_shares_its_pick_across_a_shape_and_a_text_box() {
     let button = h.find_text("Shape Effect").expect("Shape Effect button");
     h.click_at(button);
     frames(&mut h, 2);
-    let entry = h.find_text("Shadow").expect("Shadow entry");
+    let entry = h.find_text_last("Shadow").expect("Shadow entry");
     h.click_at(entry);
     frames(&mut h, 2);
     let soft = h.find_text("Soft").expect("Soft preset");
@@ -120,7 +120,7 @@ fn the_ribbon_menu_shares_its_pick_across_a_shape_and_a_text_box() {
     let button = h.find_text("Shape Effect").expect("Shape Effect button");
     h.click_at(button);
     frames(&mut h, 2);
-    let entry = h.find_text("Soft Edges").expect("Soft Edges entry");
+    let entry = h.find_text_last("Soft Edges").expect("Soft Edges entry");
     h.click_at(entry);
     frames(&mut h, 2);
     let preset = h.find_text("Soft edge 20 px").expect("preset");

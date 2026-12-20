@@ -113,7 +113,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     h.editor.set_language("pseudo");
 
     // 1. Course Settings + Course Inspector
-    h.editor.ui.inspector_tab = crate::InspectorTab::Course;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
     h.editor.ui.show_course_settings_window = true;
     h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
     for _ in 0..3 {

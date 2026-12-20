@@ -4829,13 +4829,20 @@ pub(super) fn show_effect_controls(
     base_shadow_some: bool,
     base_glow_some: bool,
     hidden_reason: EffectsHiddenReason,
+    // A separator above the Effects caption (the Shape Style panel); else only the caption
+    // (inside the Properties panel's Style section).
+    separator: bool,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     let mut shadow_changed = false;
     let mut glow_changed = false;
     let mut shadow_preview_id: Option<egui::Id> = None;
     let mut glow_preview_id: Option<egui::Id> = None;
-    inspector_separator(ui);
+    if separator {
+        inspector_separator(ui);
+    } else {
+        ui.add_space(4.0);
+    }
     inspector_section_header(ui, "Effects");
 
     let shadow_overridden =
@@ -5393,7 +5400,7 @@ fn shape_style_sections(
             section_header(focus, ui, Section::Fill);
             ui.label(
                 RichText::new(tl!(
-                    "Fill and outline are for shapes, buttons and pictures; the Format panel styles this object."
+                    "Fill and outline are for shapes, buttons and pictures; Properties › Object styles this object."
                 ))
                 .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
@@ -5409,6 +5416,7 @@ fn shape_style_sections(
         obj.shadow.is_some(),
         obj.glow.is_some(),
         effects_hidden_reason(obj, state_ctx_ref),
+        true,
         actions_to_run,
     );
     shape_style_extra_effects(ui, &slide.id, &obj.id, obj, state_ctx_ref, actions_to_run);

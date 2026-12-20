@@ -18,7 +18,7 @@ use craft_ui::layout::{SplitAxis, SplitSize};
 use egui::{Rect, Ui, vec2};
 use serde::{Deserialize, Serialize};
 
-use crate::{BottomTab, Editor, InspectorTab};
+use crate::{BottomTab, Editor, PropertiesTab};
 
 /// One dockable part of the editor window. Stable ids, saved in the preferences.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -27,14 +27,9 @@ pub enum Panel {
     Slides,
     Canvas,
     Timeline,
-    /// The four inspectors, each a panel of its own (they start as tabs of one
-    /// group where the single Inspector used to be).
-    Format,
-    Animate,
-    #[serde(rename = "slide_inspector")]
-    SlideInspector,
-    #[serde(rename = "course_inspector")]
-    CourseInspector,
+    /// The Properties panel: the selection's settings in four tabs (Object,
+    /// Animations, Slide, Course), at the top of the right column.
+    Properties,
     /// Settings panels (`crate::panels`): opened by a ↘ launcher or by the
     /// work that needs them, not part of the default layout.
     Text,
@@ -68,7 +63,7 @@ pub enum Panel {
     Table,
     /// The dockable AI chat panel (AI › Agents › AI Panel).
     Ai,
-    /// The Accessibility settings panel (context menu Accessibility…, Format › Accessibility ↘).
+    /// The Accessibility settings panel (context menu Accessibility…, Properties › Object › Accessibility ↘).
     Accessibility,
     /// The Slide Properties settings panel (Design › Background ↘, Slides › Slide ↘).
     #[serde(rename = "slide_properties")]
@@ -81,7 +76,7 @@ pub enum Panel {
 }
 
 impl Panel {
-    pub const ALL: [Panel; 26] = [
+    pub const ALL: [Panel; 23] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -91,10 +86,7 @@ impl Panel {
         Panel::Question,
         Panel::Notes,
         Panel::Layers,
-        Panel::Format,
-        Panel::Animate,
-        Panel::SlideInspector,
-        Panel::CourseInspector,
+        Panel::Properties,
         Panel::Text,
         Panel::SizePosition,
         Panel::ShapeStyle,
@@ -114,50 +106,12 @@ impl Panel {
     /// follows them in the default layout).
     pub const BOTTOM: [Panel; 2] = [Panel::Timeline, Panel::States];
 
-    /// The panels of the right column below the inspectors. Triggers is open by
+    /// The panels of the right column below Properties. Triggers is open by
     /// default; Variables and Question open beside it.
     pub const TRIGGERS_COLUMN: [Panel; 3] = [Panel::Triggers, Panel::Variables, Panel::Question];
 
-    /// The inspector panels, in their tab order.
-    pub const INSPECTORS: [Panel; 4] = [
-        Panel::Format,
-        Panel::Animate,
-        Panel::SlideInspector,
-        Panel::CourseInspector,
-    ];
-
-    /// The inspector this panel draws, if it is one.
-    #[must_use]
-    pub fn inspector(self) -> Option<InspectorTab> {
-        match self {
-            Panel::Format => Some(InspectorTab::Format),
-            Panel::Animate => Some(InspectorTab::Animate),
-            Panel::SlideInspector => Some(InspectorTab::Slide),
-            Panel::CourseInspector => Some(InspectorTab::Course),
-            Panel::Slides
-            | Panel::Canvas
-            | Panel::Timeline
-            | Panel::Text
-            | Panel::States
-            | Panel::Triggers
-            | Panel::Variables
-            | Panel::Question
-            | Panel::Layers
-            | Panel::Notes
-            | Panel::GridGuides
-            | Panel::SizePosition
-            | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
-            | Panel::Media
-            | Panel::Table
-            | Panel::Ai
-            | Panel::Accessibility
-            | Panel::SlideProperties
-            | Panel::Theme
-            | Panel::CoursePlayer => None,
-        }
-    }
+    /// The panels of the Inspectors family (View › Panels › Properties).
+    pub const INSPECTORS: [Panel; 1] = [Panel::Properties];
 
     /// The bottom tab this panel draws, if it is one.
     ///
@@ -175,10 +129,7 @@ impl Panel {
             Panel::Triggers | Panel::Variables | Panel::Question => None,
             Panel::Slides
             | Panel::Canvas
-            | Panel::Format
-            | Panel::Animate
-            | Panel::SlideInspector
-            | Panel::CourseInspector
+            | Panel::Properties
             | Panel::Text
             | Panel::Layers
             | Panel::Notes
@@ -209,17 +160,6 @@ impl Panel {
         }
     }
 
-    /// The panel that draws `tab`.
-    #[must_use]
-    pub fn for_inspector(tab: InspectorTab) -> Panel {
-        match tab {
-            InspectorTab::Format => Panel::Format,
-            InspectorTab::Animate => Panel::Animate,
-            InspectorTab::Slide => Panel::SlideInspector,
-            InspectorTab::Course => Panel::CourseInspector,
-        }
-    }
-
     /// English tab label, looked up through `tl!` when drawn.
     #[must_use]
     pub fn label(self) -> &'static str {
@@ -227,10 +167,7 @@ impl Panel {
             Panel::Slides => "Slides",
             Panel::Canvas => "Canvas",
             Panel::Timeline => "Timeline",
-            Panel::Format => "Format",
-            Panel::Animate => "Animate",
-            Panel::SlideInspector => "Slide",
-            Panel::CourseInspector => "Course",
+            Panel::Properties => "Properties",
             Panel::Text => "Text",
             Panel::States => "States",
             Panel::Triggers => "Triggers",
@@ -264,10 +201,7 @@ impl Panel {
             // View › Panels reopens them.
             Panel::Slides
             | Panel::Timeline
-            | Panel::Format
-            | Panel::Animate
-            | Panel::SlideInspector
-            | Panel::CourseInspector
+            | Panel::Properties
             | Panel::Text
             | Panel::States
             | Panel::Triggers
@@ -301,10 +235,7 @@ impl Panel {
             | Panel::Question
             | Panel::Notes => vec2(320.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
             Panel::Layers => vec2(160.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
-            Panel::Format
-            | Panel::Animate
-            | Panel::SlideInspector
-            | Panel::CourseInspector
+            Panel::Properties
             | Panel::Text
             | Panel::GridGuides
             | Panel::SizePosition
@@ -374,10 +305,10 @@ pub struct DockState {
     pub workspace: Workspace<Panel>,
     /// Where each panel's body was drawn last frame.
     pub rects: Vec<(Panel, Rect)>,
-    /// The inspector last brought forward: when `ui.inspector_tab` moves away
+    /// The inspector last brought forward: when `ui.properties_tab` moves away
     /// from it (a ribbon button, a new selection), that panel is opened and
     /// activated.
-    pub shown_inspector: InspectorTab,
+    pub shown_inspector: PropertiesTab,
     /// The bottom tab last brought forward, as `shown_inspector` for
     /// `ui.bottom_tab`.
     pub shown_bottom: BottomTab,
@@ -398,7 +329,7 @@ impl Default for DockState {
             enabled: true,
             workspace: Workspace::new(default_layout()),
             rects: Vec::new(),
-            shown_inspector: InspectorTab::default(),
+            shown_inspector: PropertiesTab::default(),
             shown_bottom: BottomTab::default(),
             forwarded: Vec::new(),
             collapsed: CollapsedEdges::default(),
@@ -419,13 +350,10 @@ impl DockState {
             .map(|(_, r)| *r)
     }
 
-    /// Where the first drawn inspector panel was drawn last frame.
+    /// Where the Properties panel was drawn last frame.
     #[must_use]
     pub fn inspector_rect(&self) -> Option<Rect> {
-        self.rects
-            .iter()
-            .find(|(p, _)| p.inspector().is_some())
-            .map(|(_, r)| *r)
+        self.rect(Panel::Properties)
     }
 }
 
@@ -442,6 +370,11 @@ pub struct LayoutPrefs {
     pub collapsed: CollapsedEdges,
     /// Pinned ribbon item ids on the Quick Access Toolbar (empty = built-in defaults only).
     pub quick_access: Vec<String>,
+    /// The layout generation `workspace` was saved by (0 when absent, which counts as 1).
+    /// A layout saved below [`LAYOUT_GENERATION`] is replaced by the default once.
+    pub layout_generation: u32,
+    /// Collapsed Properties sections and open More… links.
+    pub sections: crate::properties::SectionPrefs,
 }
 
 impl Default for LayoutPrefs {
@@ -452,7 +385,33 @@ impl Default for LayoutPrefs {
             workspace: None,
             collapsed: CollapsedEdges::default(),
             quick_access: Vec::new(),
+            layout_generation: LAYOUT_GENERATION,
+            sections: crate::properties::SectionPrefs::default(),
         }
+    }
+}
+
+/// The layout generation this build saves. Generation 2 brought the Properties panel and
+/// the scoped layout; a layout saved by an older build is replaced by the default once.
+pub const LAYOUT_GENERATION: u32 = 2;
+
+/// The status message shown once when an older saved layout is replaced by the default.
+pub const LAYOUT_RESET_TOAST: &str =
+    "Panel layout updated to the new arrangement. View › Reset Panel Layout restores it any time.";
+
+/// A saved workspace and the generation it was saved by, fitted to today's panels. Returns
+/// the workspace and whether a saved layout older than [`LAYOUT_GENERATION`] was replaced
+/// by the default (rule 9's one-time exception).
+#[must_use]
+pub fn load_saved_workspace(
+    saved: Option<&serde_json::Value>,
+    generation: u32,
+) -> (Workspace<Panel>, bool) {
+    match saved {
+        Some(_) if generation.max(1) < LAYOUT_GENERATION => {
+            (Workspace::new(default_layout()), true)
+        }
+        _ => (load_workspace(saved), false),
     }
 }
 
@@ -578,8 +537,8 @@ fn style(ui: &Ui) -> DockStyle {
     }
     style.side_edge_zones = true;
     style.new_dock_zones = false;
-    // craft-ui shrinks tabs that do not fit to a common width and cuts their names ("Ani…").
-    // No tab narrower than the longest inspector name: the tabs that still do not fit go to
+    // craft-ui shrinks tabs that do not fit to a common width and cuts their names ("Pro…").
+    // No tab narrower than the Properties panel's name: the tabs that still do not fit go to
     // craft-ui's "…" overflow menu, where every name is whole.
     let widest = Panel::INSPECTORS
         .iter()
@@ -667,11 +626,8 @@ pub fn is_open(editor: &Editor, panel: Panel) -> bool {
 const BOTTOM_EDGE_PANELS: [Panel; 4] =
     [Panel::Timeline, Panel::States, Panel::Notes, Panel::Layers];
 
-const RIGHT_EDGE_PANELS: [Panel; 7] = [
-    Panel::Format,
-    Panel::Animate,
-    Panel::SlideInspector,
-    Panel::CourseInspector,
+const RIGHT_EDGE_PANELS: [Panel; 4] = [
+    Panel::Properties,
     Panel::Triggers,
     Panel::Variables,
     Panel::Question,
@@ -691,13 +647,7 @@ fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
 fn edge_defaults(edge: CollapseEdge) -> &'static [Panel] {
     match edge {
         CollapseEdge::Left => &[Panel::Slides],
-        CollapseEdge::Right => &[
-            Panel::Format,
-            Panel::Animate,
-            Panel::SlideInspector,
-            Panel::CourseInspector,
-            Panel::Triggers,
-        ],
+        CollapseEdge::Right => &[Panel::Properties, Panel::Triggers],
         CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
     }
 }
@@ -705,13 +655,9 @@ fn edge_defaults(edge: CollapseEdge) -> &'static [Panel] {
 fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
     match panel {
         Panel::Slides => Some(CollapseEdge::Left),
-        Panel::Format
-        | Panel::Animate
-        | Panel::SlideInspector
-        | Panel::CourseInspector
-        | Panel::Triggers
-        | Panel::Variables
-        | Panel::Question => Some(CollapseEdge::Right),
+        Panel::Properties | Panel::Triggers | Panel::Variables | Panel::Question => {
+            Some(CollapseEdge::Right)
+        }
         Panel::Timeline | Panel::States | Panel::Notes | Panel::Layers => {
             Some(CollapseEdge::Bottom)
         }
@@ -773,9 +719,13 @@ pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bo
         }
         match edge {
             CollapseEdge::Right => {
-                let active = Panel::for_inspector(editor.ui.inspector_tab);
-                if is_open(editor, active) {
-                    apply(editor, vec![Action::Activate { panel: active }]);
+                if is_open(editor, Panel::Properties) {
+                    apply(
+                        editor,
+                        vec![Action::Activate {
+                            panel: Panel::Properties,
+                        }],
+                    );
                 }
             }
             CollapseEdge::Bottom => {
@@ -835,7 +785,7 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
 }
 
 /// Where a panel with no recorded place opens: Variables and Question join
-/// Triggers' group, a settings or tools panel joins the first open inspector's
+/// Triggers' group, a settings or tools panel joins the Properties panel's
 /// group as a tab, any other panel goes beside the canvas.
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
     if matches!(panel, Panel::Variables | Panel::Question) {
@@ -880,7 +830,7 @@ pub fn reset(editor: &mut Editor) {
     editor.ui.dock.collapsed_bottom_panels.clear();
 }
 
-/// Today's arrangement: slides at the left, the inspectors over Triggers at the
+/// Today's arrangement: slides at the left, Properties over Triggers at the
 /// right, the canvas over Timeline, States and Notes (with Slide Layers beside
 /// them) between them. Variables and Question start closed. Every part is a plain split (no
 /// dock columns), so a panel dropped on an outer edge of the window takes
@@ -892,7 +842,7 @@ pub fn default_layout() -> Layout<Panel> {
         active: 0,
     };
     let inspectors = Node::Tabs {
-        panels: Panel::INSPECTORS.to_vec(),
+        panels: vec![Panel::Properties],
         active: 0,
     };
     let right = Node::Split {
@@ -987,11 +937,7 @@ impl DockContent<Panel> for Content<'_> {
         match panel {
             Panel::Slides => self.editor.slides_body(ui),
             Panel::Canvas => self.editor.canvas_body(ui),
-            Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
-                if let Some(tab) = panel.inspector() {
-                    self.editor.inspector_body(ui, Some(tab));
-                }
-            }
+            Panel::Properties => self.editor.inspector_body(ui, true),
             Panel::Text
             | Panel::GridGuides
             | Panel::SizePosition
@@ -1084,7 +1030,6 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     {
         editor.flush_pending_edits();
     }
-    follow_activated_inspector(editor, &output.actions);
     follow_activated_bottom_tab(editor, &output.actions);
     apply(editor, output.actions);
     if let Some(err) = output.error {
@@ -1159,10 +1104,10 @@ fn record_timeline(editor: &mut Editor, ui: &Ui) {
     }
 }
 
-/// Bring the inspector `ui.inspector_tab` names forward when it changed since
+/// Bring the Properties panel forward when `ui.properties_tab` changed since
 /// the last frame: opened if closed, then made the active tab of its group.
 pub fn reveal_inspector(editor: &mut Editor) {
-    let tab = editor.ui.inspector_tab;
+    let tab = editor.ui.properties_tab;
     if editor.ui.dock.shown_inspector == tab {
         return;
     }
@@ -1170,7 +1115,7 @@ pub fn reveal_inspector(editor: &mut Editor) {
         set_edge_collapsed(editor, CollapseEdge::Right, false);
     }
     editor.ui.dock.shown_inspector = tab;
-    let panel = Panel::for_inspector(tab);
+    let panel = Panel::Properties;
     if !is_open(editor, panel) {
         set_open(editor, panel, true);
     }
@@ -1181,22 +1126,22 @@ pub fn reveal_inspector(editor: &mut Editor) {
 /// at the start of the next frame even when it was already current but closed or behind
 /// another panel's tab (`N98`). The reveal waits for the next frame, as the panels are being
 /// drawn now.
-pub fn request_inspector_tab(editor: &mut Editor, tab: InspectorTab) {
+pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
     if editor.ui.dock.collapsed.right {
         set_edge_collapsed(editor, CollapseEdge::Right, false);
     }
-    editor.ui.inspector_tab = tab;
+    editor.ui.properties_tab = tab;
     if editor.ui.dock.shown_inspector == tab {
         // Forget what was brought forward, so that `reveal_inspector` acts again.
-        editor.ui.dock.shown_inspector = if tab == InspectorTab::Slide {
-            InspectorTab::Course
+        editor.ui.dock.shown_inspector = if tab == PropertiesTab::Slide {
+            PropertiesTab::Course
         } else {
-            InspectorTab::Slide
+            PropertiesTab::Slide
         };
     }
 }
 
-/// Ask for the bottom `tab`: as [`request_inspector_tab`], for the bottom panels (`N98`).
+/// Ask for the bottom `tab`: as [`request_properties_tab`], for the bottom panels (`N98`).
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
     // Docked, Triggers, Variables and Question live in the right column.
     let edge = edge_for_panel(Panel::for_bottom_tab(tab)).unwrap_or(CollapseEdge::Bottom);
@@ -1212,19 +1157,6 @@ pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
         } else {
             BottomTab::Timeline
         };
-    }
-}
-
-/// A click on an inspector's dock tab makes it the current inspector, so the
-/// ribbon and the selection follow the user's choice.
-fn follow_activated_inspector(editor: &mut Editor, actions: &[Action<Panel>]) {
-    for action in actions {
-        if let Action::Activate { panel } = action
-            && let Some(tab) = panel.inspector()
-        {
-            editor.ui.inspector_tab = tab;
-            editor.ui.dock.shown_inspector = tab;
-        }
     }
 }
 
@@ -1330,7 +1262,7 @@ pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
                     if editor.ui.dock.enabled {
                         reveal(editor, Panel::Notes);
                     } else {
-                        request_inspector_tab(editor, InspectorTab::Slide);
+                        request_properties_tab(editor, PropertiesTab::Slide);
                     }
                 }
                 if !editor.ui.master_view {
@@ -1401,7 +1333,7 @@ pub fn show_collapsed_left_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
         .rect
 }
 
-/// Draw the collapsed right slim rail with an expand chevron and inspector tab buttons.
+/// Draw the collapsed right slim rail with an expand chevron and Properties tab buttons.
 pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
     let p = coursecraft_render::palette(ui.ctx());
     egui::Panel::right("editor_collapsed_right")
@@ -1419,7 +1351,7 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                 if crate::widgets::icon_button(
                     ui,
                     coursecraft_render::Icon::CaretLeft,
-                    tl!("Expand Inspector panel"),
+                    tl!("Expand Properties panel"),
                 )
                 .clicked()
                 {
@@ -1428,21 +1360,22 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                 ui.add_space(4.0);
                 let tabs = [
                     (
-                        InspectorTab::Format,
+                        PropertiesTab::Object,
                         coursecraft_render::Icon::SlidersHorizontal,
                     ),
-                    (InspectorTab::Animate, coursecraft_render::Icon::Sparkle),
-                    (InspectorTab::Slide, coursecraft_render::Icon::Presentation),
+                    (PropertiesTab::Animations, coursecraft_render::Icon::Sparkle),
+                    (PropertiesTab::Slide, coursecraft_render::Icon::Presentation),
                     (
-                        InspectorTab::Course,
+                        PropertiesTab::Course,
                         coursecraft_render::Icon::GraduationCap,
                     ),
                 ];
                 for (tab, icon) in tabs {
-                    let tip = craft_i18n::fmt(tl!("{tab} inspector"), &[("tab", tl!(tab.name()))]);
+                    let tip =
+                        craft_i18n::fmt(tl!("Properties › {tab}"), &[("tab", tl!(tab.name()))]);
                     if crate::widgets::icon_button(ui, icon, &tip).clicked() {
                         set_edge_collapsed(editor, CollapseEdge::Right, false);
-                        request_inspector_tab(editor, tab);
+                        request_properties_tab(editor, tab);
                     }
                 }
             });
