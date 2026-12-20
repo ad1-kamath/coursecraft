@@ -2,13 +2,56 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.17.1
+
+A fix release. Every bug from a deliberate attempt to break 0.17.0 (4 high, 20 medium, 4 low) is fixed, each with a regression test. Built in one milestone (M103).
 
 ### Fixes
+- A model download now refuses a symbolic link planted in its staging folder instead of writing through it to a file outside the models folder.
+- Cohere and Parakeet models now stop loading when their weights exceed that model's own expected size, instead of using far more memory than the model needs.
+- Transcribing with `--vtt` now writes captions for a very long word instead of refusing it, and the transcript is saved even if writing the captions file fails.
+- Preview this scene keeps drawn questions within the selected scene, including on replay and quiz retry.
+- Preview this scene starts and replays on the scene's designated start slide when one is set.
+- With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.
+- With the Transcribe window, the model download prompt, or the remove-model confirmation open, Delete and the other editor shortcuts no longer change objects behind them; and a transcription that finishes after its clip was deleted no longer saves a transcript sidecar for the deleted clip.
+- Typing a name that starts with C into a Timeline object rename during playback now puts the C in the name instead of adding a cue point at the playhead.
+- Pressing C during playback near the end of a short layer now adds the cue at the layer's end, and pressing C on a slide with no length adds no cue and shows no error.
+- Dragging a numbered ruler cue badge or a video cue marker from near its edge now moves the cue by exactly how far the pointer travels, with no jump at the start of the drag.
+- The vertical snap guide now shows only when a dragged object or cue actually lands on the cue or word it snapped to, not when the slide edge stopped it short.
+- Numbered cue badges at the very start and end of the ruler now sit fully inside the ruler with their numbers readable, and still respond to clicks and drags where they are drawn.
+- Right-clicking a transcript word no longer moves a locked object: Start here, End here and Start this bullet here are disabled for locked objects with a reason, Sync to narration shows locked rows unchecked and leaves them out on Apply, and the sync command itself skips locked objects.
+- Sync to narration now moves a group's emphasis animation with the group, so it plays at the right time after the group is retimed.
+- Captions from transcript now shortens or omits captions at the 100-hour limit and shows a note in the editor.
+- In Question Form View, very long feedback text now scrolls inside its field instead of stretching the form thousands of pixels tall.
+- Feedback text longer than 4096 bytes now shows a note in Question Form View and saves within the limit instead of being refused and lost.
+- At the minimum 1024×600 window (and narrower), the Question Form View columns now shrink or stack instead of clipping off the right edge.
+- Paragraph commands such as Bullets, Numbering and alignment now include an empty paragraph at the end of the selection.
+- Pressing Escape to cancel an IME candidate in a new text box no longer saves the unfinished composition as the box's text.
+- A new text box left blank is now discarded even when it only received paragraph formatting such as an empty bullet, and its formatting steps go away with it.
+- A new blank text box open while another command runs (such as New Slide) is now discarded instead of being left behind on the old slide.
+- Renaming a slide or scene in the Course Map now ends when the rename field scrolls out of view, so Escape, F2 and the arrow keys work again.
+- Pasted line breaks in a Course Map slide title become spaces.
+- Picture Styles' Frame colour, Accent colour and Thickness are now enabled when any selected picture has a frame, not only the first selected one.
+- Cancelling or closing the Publish dialog now discards an edited course title even after pressing Enter. The title is saved only when you publish.
+- The Publish dialog's Title field now turns pasted line breaks and tabs into spaces and removes other control characters, and a title made only of such characters is refused as empty.
+- A course title longer than 4096 bytes now shows an error beside the Title field in the Publish dialog and disables Publish until the title is shortened.
+
+## 0.17.0
+
+### Added
+- Word-timed narration, offline on desktop: download a transcription model once (Whisper Tiny through Large v3 Turbo, Parakeet TDT 0.6B v2, Cohere Transcribe 2 and Nano, plus the wav2vec2 word-timing helper) and transcribe a clip to a word-timed transcript saved beside it. The Timeline shows a word strip under transcribed clips with snapping; right-clicking a word starts or ends objects, bullets and cues there; Sync to narration matches slide text to the spoken words; and Captions from transcript fills the Captions Editor. Kokoro narration now keeps its own exact word times, attaching them automatically when the audio is added to a slide.
+
+### Fixes
+- Dragging a picture's crop handles now shows a live `W × H` size pill that updates as you drag and disappears when you let go; and the Publish dialog's course title is now editable there (it saves on Enter, on leaving the field, or when you publish, in one undo step, and an empty title is refused with a message instead of publishing).
+- While the Timeline is playing, pressing C now adds a cue point at the playhead even when the Timeline panel is not focused (it still does nothing while you are typing in a text field); ruler cues now show sequential numbers, and dragging onto a cue point or a transcript word shows a vertical snap guide across the tracks until you hold Shift or let go.
+- Placing a sound or video longer than a slide layer now lengthens that layer to fit it in the same undo step, leaving the base slide's length unchanged; and a new text box left blank when you click away (or press Escape) is discarded with no undo step.
+- In Course Map, double-clicking a slide's title now renames it in place (as does pressing F2 with the slide selected) without leaving the map, while double-clicking the thumbnail still opens the slide; the Preview menu also gains **Preview this scene**, which previews only the current slide's scene.
+- Picture Styles, Brightness, Contrast, Recolour, Picture Shape, Picture Border, Picture Effects and Zoom Picture now work on every selected picture at once when two or more pictures are selected, in one undo step; Crop and Reset Picture still act on one picture at a time.
 - Selected text stays selected when you open the font list or another ribbon or panel control, so font, weight, colour, highlight, case, spacing, bullets and numbering change only the selected text or lines, in one undo step (#56). Thanks to nexariusol.
 - In the question form view, choice, feedback, alt text and answer fields use the available width, and **Add ▾** and other buttons no longer wrap (#57). Thanks to nexariusol.
 - Fonts such as Aptos Display and Aptos Narrow now appear under their own names, with all their weights, in every font list, Theme Fonts and published courses, next to plain Aptos (#58). Thanks to nexariusol.
 - Font boxes in the ribbon, the Format and Text panels and Theme Fonts show the weight with the name, such as Inter SemiBold. Long names are shortened, with the full name on hover (#59). Thanks to nexariusol.
+- The thought balloon caption shape keeps its trailing circles round instead of cutting off the smallest one at the bottom (#60). Thanks to nexariusol.
 
 ## 0.16.0
 

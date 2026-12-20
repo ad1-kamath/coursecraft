@@ -1316,11 +1316,11 @@ pub(crate) fn show_preview_menu_items(
 
     let can_preview_current = !master_view && !on_bank_slide && !slide_empty;
     let current_disabled_reason = if master_view {
-        "Not available in slide masters"
+        crate::tl!("Not available in slide masters")
     } else if on_bank_slide {
-        "Question bank slides can't be previewed directly"
+        crate::tl!("Question bank slides can't be previewed directly")
     } else {
-        "Select a slide first"
+        crate::tl!("Select a slide first")
     };
 
     if menu_button(
@@ -1334,6 +1334,29 @@ pub(crate) fn show_preview_menu_items(
     {
         editor.flush_pending_edits();
         crate::toolbar::preview_slide(editor, requests);
+        ui.close();
+    }
+
+    let can_preview_scene = can_preview_current
+        && editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .any(|scene| scene.slides.iter().any(|slide| slide.id == slide_id));
+    if menu_button(
+        ui,
+        crate::tl!("Preview this scene"),
+        None,
+        can_preview_scene,
+        Some(current_disabled_reason),
+    )
+    .clicked()
+    {
+        editor.flush_pending_edits();
+        if let Some(first) = editor.open_preview_scene(&slide_id) {
+            requests.push(EditorRequest::Preview { slide: first });
+        }
         ui.close();
     }
 

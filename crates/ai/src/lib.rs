@@ -227,6 +227,14 @@ pub enum AiReply {
     Captions(String),
     /// A speech answer, checked to look like MP3 audio.
     Speech(Vec<u8>),
+    /// Speech made locally (Kokoro) with exact word timings: the audio
+    /// bytes plus the serialized transcript sidecar for them.
+    TimedSpeech {
+        /// The audio file bytes (a WAV from the local voice).
+        audio: Vec<u8>,
+        /// The `<audio>.transcript.json` contents for `audio`.
+        transcript_json: Vec<u8>,
+    },
     /// One page of ElevenLabs voices.
     ElevenLabsVoices(elevenlabs::ElevenLabsVoicesPage),
     /// One ElevenLabs voice lookup.

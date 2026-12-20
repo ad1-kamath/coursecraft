@@ -496,7 +496,7 @@ impl AiClient {
         progress[1].store(0, Ordering::Relaxed);
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = crate::kokoro_speech::synthesize_wav(
+            let result = crate::kokoro_speech::synthesize_wav_timed(
                 &model_dir,
                 &text,
                 &voice,
@@ -508,7 +508,10 @@ impl AiClient {
                     repaint();
                 },
             )
-            .map(AiReply::Speech);
+            .map(|out| AiReply::TimedSpeech {
+                audio: out.wav,
+                transcript_json: out.transcript_json,
+            });
             let _ = tx.send(result);
         });
         self.pending = Some(Pending {

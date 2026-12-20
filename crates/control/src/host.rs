@@ -398,7 +398,8 @@ impl HeadlessHost {
 
         // An open font's licence is kept with its faces when the media hold it.
         let licences = coursecraft_course::font_licence_keys(&self.session.course);
-        for key in files.into_iter().chain(licences) {
+        let sidecars = coursecraft_course::transcript_sidecar_keys(&self.session.course);
+        for key in files.into_iter().chain(licences).chain(sidecars) {
             if let MediaFetch::Ready(bytes) = self.media_source.get(&key)
                 && seen.insert(key.clone())
             {

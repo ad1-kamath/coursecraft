@@ -139,6 +139,10 @@ pub trait MediaSource {
     fn video_frame(&self, _object: &str) -> Option<Arc<coursecraft_playback::VideoFrame>> {
         None
     }
+    /// The painter shows `object` `shown_px` physical pixels wide, so a host
+    /// that decodes video can decode later frames no wider. Default does
+    /// nothing.
+    fn request_video_width(&self, _object: &str, _shown_px: f32) {}
     /// Plain-language error message if video preview decoding failed or timed out.
     fn video_error(&self, _object: &str) -> Option<&str> {
         None

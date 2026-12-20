@@ -50,7 +50,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
-zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click a scene title to rename it ✅, double-click a slide's title to rename it inline in the map ✅ (the same inline rename starts with `F2` while a slide is selected), double-click a slide's thumbnail opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses the Slide tab of Properties in the right panel (`PropertiesTab::Slide`):
 
 | Field | Values | Action | Status |
@@ -76,9 +76,10 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Bars show the object's kind icon and text preview | ✅ |
 | Horizontal scrollbar under the track | ✅ |
 | Expand ▸ for paragraph build steps | ✅ (collapsed objects show start ticks; expanded rows have draggable, keyboard-adjustable starts and a cue alignment menu) |
-| Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused. Cue edits preserve playback.) |
+| Cue points: **C** while playing, snap, Add Cue Point at Playhead | ✅ (`slide.add_cue`; `C` works during playback even when the Timeline is not focused, provided no text field or modal has focus, and also with the timeline focused while paused. Ruler cues display sequential numbers (1, 2, 3, …), and snapping to a cue or transcript word draws a vertical snap guide across the tracks. Cue edits preserve playback.) |
+| Timed word strip under transcribed audio/video clips | ✅ (`timeline_transcript.rs`: a **Transcript** row directly below each clip with a transcript sidecar; three zoom levels — single words at ≥80 px/s, whole sentences at 25–80 px/s, and the first 2–3 words of each sentence below 25 px/s; clicking a word seeks the playhead there without changing the selection; dragging an object start/end, a bullet start, or a slide/layer or video cue within snap distance lands exactly on a word start, and holding Shift disables word snapping; right-clicking a word — or `Shift+F10` on a focused word — opens the word menu below without changing the selection or the focused bullet) |
 | Header: Play/Pause and duration | ✅ |
-| Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
+| Stop button, zoom control | 🟡 (Stop button built in `timeline.rs`; zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
 
 Notes tab: per-slide text, background follows the player colours, optional learner-facing tab
@@ -144,12 +145,18 @@ Cut, Copy, Paste, Paste Special… ✅ · Rename ✅ · Show in Media Library…
 Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on
+the web editor or when the clip file is missing; opens the Transcribe dialog, `transcription.rs`) ·
 Accessibility… ✅.
 
 | Menu entry | Availability |
 |---|---|
 | Align bullets to cues | On an object with a by-paragraph entrance and cues at or after its timeline start. Assigns those cues to paragraphs in time order. |
 | Set to playhead, Align to cue ▸, Reset to even spacing | On an expanded paragraph row. Reset restores even spacing for the whole object. |
+| Start "<object>" here / Start selected objects here | Right-click (or `Shift+F10`) a word on the Transcript row with one (named in the entry) or more objects selected. Starts the selection at the word's start in one undo step; disabled with "Select an object first" when nothing is selected or a custom state is being edited. |
+| End here | Same menu. Ends the selection at the word's end in one undo step, growing the slide or layer first when needed; disabled with "Word ends before the selected object starts" when the word would make a bar shorter than the minimum. |
+| Start this bullet here | Same menu, when a by-paragraph bullet row is focused. Starts that bullet at the word in one undo step; disabled with "Focus a bullet row first" or "Word is before the object starts". |
+| Add cue here | Same menu. Adds a cue point at the word's start on the slide (or layer being edited) in one undo step. |
 
 ### Scenes panel / Course Map
 
@@ -162,6 +169,10 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Dialog | Opened from | CourseCraft | Status |
 |---|---|---|---|
 | Slide Size | Design › Slide Size | `slide_size_dialog.rs` | ✅ Lock aspect ratio, Current Default Size (Use as default for new courses), and Scale existing content (Scale to fit, Fill, Keep) are built; the preview shows layer objects |
+| Preferences › Transcription | Preferences (desktop only) | `preferences.rs`, `transcription.rs` | ✅ model manager: every offline model grouped (Whisper, Parakeet, Cohere, Word-timing helper) with size, licence, CC-BY-4.0 credit where required, model-page link, speed note, Download/Resume/Cancel/Remove and a Default model radio; the download confirmation shows the combined Whisper + helper size or the optional helper offer |
+| Transcribe… | Timeline clip right-click menu, Media › Audio/Video Transcript row | `transcription.rs` | ✅ dialog: installed-model picker (or a jump to Preferences › Transcription when none is installed), optional script alignment (Audio only / Align to slide text / Align to slide notes), progress (`Part {done} of {total}`) and Cancel while running |
+| Sync to narration | Timeline right-click menu on a transcribed clip or on selected text/shape objects (when the slide/layer has a transcribed clip), or **Sync…** in the Media › Audio/Video Transcript row | `sync_narration.rs` | ✅ modal matching the selected text boxes and bullets (all text on the slide/layer when none of the selection has text) against the clip's transcript, tolerating slightly different wording; each row shows its match (or an amber **Not matched** badge, unchecked for manual entry) and an editable start time committed on blur/Enter; **Apply** writes object starts and by-paragraph bullet starts in one `slide.sync_to_transcript` undo step. A clip picker appears when the slide/layer has more than one transcribed clip |
+| Captions from transcript | Timeline right-click menu on a transcribed clip, **Captions…** in the Media › Audio/Video Transcript row, or **Fill from transcript** in the Captions Editor toolbar | `captions_editor.rs` | ✅ opens the Captions Editor pre-filled with WebVTT cue rows generated from the clip's word timings (84 characters / 6 s per cue); nothing is written until **Save**, which stores the `.vtt` via one `object.set_captions` undo step |
 | Theme colours | Design › Theme Options › Colours | `theme_dialog.rs` | ✅ Text, Background, Secondary text, Secondary background, Accent 1–6, Link, and Visited link. Each offers a swatch, hex field, and eyedropper. Optional slots can reset to automatic. The recolour toggle shows matching course uses. |
 | Theme | `--window theme` (snapshots); Design › Themes ↘, Design › Theme Options ↘ and the status bar pill open Properties › Course › Theme instead | `theme_dialog.rs` | ✅ scrollable Theme dialog with the grouped slots above the free palette, player chrome presets, shared font picker, Theme fonts…, and **Reset to defaults** (asks first). The dialog’s **Go to palette** button scrolls to the palette. The dockable Theme panel is retired: its rows are Properties › Course › Theme and Player colours and effects ([panels.md](panels.md), step 6). |
 | Version History | File › Version History… | `version_history.rs` | ✅ Open as copy; **Delete** asks first, because a deleted version cannot be restored |
@@ -172,7 +183,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `slides::show_new_slide_popup`, `interaction_gallery.rs` | ✅ unified dialog with category filters (All, Layouts, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
 | Insert Question | New Slide ▾ / Question ▾ | `insert_slide_dialog.rs`, `toolbar::insert_question` | ✅ opens the same unified dialog focused on Graded or Survey questions, with question tiles and use-count badges |
 | Player Properties | Home › Player | `properties/course.rs`, `player_preview.rs` | ✅ retired (step 6): Home › Player opens Properties › Course › Player features; the seven tabs are Course sections and the live preview sits at the top of Player features ([panels.md](panels.md) › Course tab) |
-| Publish | Home › Publish | `publish.rs` | ✅ left list: Share for Review 🚫 (hidden), Web, Video (MP4), Word (.docx), PDF, LMS (SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI 1.3); Tracking controls (`tracking_ui.rs`); SCORM 1.2 Report status as, six choices with a hint for the two Automatic ones; Logic Guard warnings and **Test course** (Course Autopilot) pre-flight check; progress while publishing (step: Preparing, Re-encoding media, Writing package; bar with percentage; file N of M and the current file) with **Cancel** (stops the job, writes nothing, shows a neutral "Publish cancelled" note), desktop and web alike; Properties section with clickable Player and Quality links and inline Publish scope selector |
+| Publish | Home › Publish | `publish.rs` | ✅ left list: Share for Review 🚫 (hidden), Web, Video (MP4), Word (.docx), PDF, LMS (SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI 1.3); editable course **Title** field (commits on blur, Enter, and before Publish/Export as one `course.update` undo step; an empty title is rejected inline and blocks publishing); Tracking controls (`tracking_ui.rs`); SCORM 1.2 Report status as, six choices with a hint for the two Automatic ones; Logic Guard warnings and **Test course** (Course Autopilot) pre-flight check; progress while publishing (step: Preparing, Re-encoding media, Writing package; bar with percentage; file N of M and the current file) with **Cancel** (stops the job, writes nothing, shows a neutral "Publish cancelled" note), desktop and web alike; Properties section with clickable Player and Quality links and inline Publish scope selector |
 | Font, Paragraph | ↘ launchers, editing text | Properties › Object › Text (`properties/shape_text.rs`) | ✅ font, weight, size, style, colour, alignment and the text, with Character (character spacing, shadow and highlight, caps, underline styles), Paragraph (lists, indents, spacing, space before and after, link, tab stops) and Text Box (autofit, margins, wrap, columns) behind More…; the Text settings panel is retired (step 7, [panels.md](panels.md)) |
 | Size and Position | ↘ launchers, Animations button, context menu | Properties › Object › Size and Position | ✅ X, Y, W, H, rotation and timing, with scale %, the aspect lock, position from, flips, state scale and lock behind More… |
 | Find and Replace | Home › Find / Replace | `find.rs` | ✅ |

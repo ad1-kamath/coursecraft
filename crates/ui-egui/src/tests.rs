@@ -1535,7 +1535,7 @@ fn dragging_a_text_tool_still_enters_inline_edit() {
         .inline_edit
         .as_ref()
         .expect("inline edit after dragging a text box");
-    assert_eq!(edit.buffer, "Text");
+    assert_eq!(edit.buffer, "");
     let slide = harness
         .editor
         .session
@@ -10008,7 +10008,7 @@ fn placing_a_text_box_enters_inline_edit_and_selects_the_placeholder() {
         .inline_edit
         .as_ref()
         .expect("inline edit after placing text");
-    assert_eq!(edit.buffer, "Text");
+    assert_eq!(edit.buffer, "");
     harness.type_text("Typed");
     harness.press(Key::Enter, Modifiers::COMMAND);
     harness.idle_frame();
@@ -16711,7 +16711,6 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
-    assert!(harness.scroll_right_panel_to("Cues").is_some());
     let panel = harness.right_panel_rect();
     for _ in 0..8 {
         if let Some(pos) = harness.find_text_in("Add cue", panel)
@@ -16721,6 +16720,7 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
         }
         harness.scroll_over(panel.center(), -120.0);
     }
+    assert!(harness.find_text_in("Cues", panel).is_some());
     let add = harness
         .find_text_in("Add cue", panel)
         .expect("add cue button");
@@ -23786,6 +23786,65 @@ fn used_media_keeps_the_licence_beside_an_open_font() {
             .missing_media()
             .iter()
             .any(|m| m.ends_with("OFL.txt"))
+    );
+}
+
+#[test]
+fn m101_t1a_sidecar_preserved_in_format_and_excluded_from_publish() {
+    // Editor half (format/publish halves live in their own crates, same name):
+    // used_media and slide_media keep an audio sidecar, and a missing sidecar
+    // is never missing media.
+    let course = Course::from_json(
+        r#"{"schema_version":1,"id":"c1","title":"T","slide_size":{"w":1280,"h":720},
+        "scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"S1","objects":[
+            {"id":"a1","kind":{"type":"audio","src":"n.wav"},"frame":{"x":0,"y":0,"w":10,"h":10}}
+        ]}]}]}"#,
+    )
+    .expect("course");
+    let slide = course.scenes[0].slides[0].clone();
+    let course_clone = course.clone();
+    let mut editor = Editor::new(course);
+    editor.set_media(vec![
+        ("n.wav".to_owned(), std::sync::Arc::from(&b"W"[..])),
+        (
+            "n.wav.transcript.json".to_owned(),
+            std::sync::Arc::from(&b"{}"[..]),
+        ),
+        (
+            "other.wav.transcript.json".to_owned(),
+            std::sync::Arc::from(&b"{}"[..]),
+        ),
+    ]);
+    let kept: Vec<String> = editor.used_media().into_iter().map(|(k, _)| k).collect();
+    assert!(
+        kept.contains(&"n.wav.transcript.json".to_owned()),
+        "{kept:?}"
+    );
+    assert!(
+        !kept.contains(&"other.wav.transcript.json".to_owned()),
+        "{kept:?}"
+    );
+    let slide_kept: Vec<String> = editor
+        .slide_media(&slide)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
+    assert!(
+        slide_kept.contains(&"n.wav.transcript.json".to_owned()),
+        "{slide_kept:?}"
+    );
+    assert!(
+        editor.missing_media().is_empty(),
+        "{:?}",
+        editor.missing_media()
+    );
+
+    let mut editor2 = Editor::new(course_clone);
+    editor2.set_media(vec![("n.wav".to_owned(), std::sync::Arc::from(&b"W"[..]))]);
+    assert!(
+        editor2.missing_media().is_empty(),
+        "missing sidecar is optional: {:?}",
+        editor2.missing_media()
     );
 }
 

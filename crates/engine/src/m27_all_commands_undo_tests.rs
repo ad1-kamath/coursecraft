@@ -1399,6 +1399,13 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "ms": 8000 }),
         ),
         (
+            "slide.sync_to_transcript",
+            json!({
+                "slide": "slide1",
+                "entries": [{ "object": "obj_text", "start_ms": 1000, "end_ms": 4000 }]
+            }),
+        ),
+        (
             "slide.set_background",
             json!({ "slide": "slide1", "background": "#EFEFEF" }),
         ),

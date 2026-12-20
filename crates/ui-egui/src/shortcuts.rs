@@ -567,6 +567,7 @@ impl Editor {
             || ui.audio_editor.open
             || ui.video_editor.open
             || ui.captions_editor.open
+            || self.narration_dialog_open()
             || ui.translate.open
             || ui.document.open
             || ui.prefs.open
@@ -598,6 +599,13 @@ impl Editor {
             || ui.replace_crop.is_some()
             || ui.insert_slide_dialog.open
             || ui.states.pending_builtin_rename.is_some()
+    }
+
+    fn narration_dialog_open(&self) -> bool {
+        self.ui.sync_narration.open
+            || self.transcription.transcribe_dialog.is_some()
+            || self.transcription.download_dialog.is_some()
+            || (self.ui.prefs.open && self.transcription.confirm_remove.is_some())
     }
 
     /// The one guard for editor keys that change the course or the selection:
@@ -973,7 +981,7 @@ impl Editor {
             self.ui.save_after_commit = true;
             ui.ctx().request_repaint();
         }
-        if file_shortcuts_allowed {
+        if file_shortcuts_allowed && !self.narration_dialog_open() {
             if self.file_ops_available && !self.ui.show_welcome {
                 if let Some(sc) = menu::parse_shortcut("Ctrl+Shift+S")
                     && ui.input_mut(|i| i.consume_shortcut(&sc))
@@ -1052,12 +1060,14 @@ impl Editor {
         if !preview_has_focus && !text_focus {
             self.consume_format_painter_escape(ui.ctx());
             self.handle_format_painter_shortcuts(ui.ctx());
-            if ui.ctx().input_mut(|i| {
-                i.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND,
-                    egui::Key::Comma,
-                ))
-            }) {
+            if !self.narration_dialog_open()
+                && ui.ctx().input_mut(|i| {
+                    i.consume_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND,
+                        egui::Key::Comma,
+                    ))
+                })
+            {
                 self.open_preferences();
             }
         }
@@ -1258,13 +1268,52 @@ impl Editor {
                     self.delete_selection();
                 }
             }
-            if self.timeline_visible()
-                && self.ui.timeline.focused
+            // A rename owns the keyboard from the frame it opens, before its
+            // text field has taken egui focus, so the rename state itself must
+            // block the C shortcut (the first typed letter belongs to the name).
+            let rename_owns_keyboard = self.ui.inline_edit.is_some()
+                || self.ui.timeline.object_rename.is_some()
+                || self.ui.timeline.cue_rename.is_some()
+                || self.ui.timeline.slide_cue_rename.is_some()
+                || self.ui.scene_rename.is_some()
+                || self.ui.slide_rename.is_some()
+                || self.ui.master_rename.is_some()
+                || self.ui.bank_rename.is_some()
+                || self.ui.layers.rename.is_some()
+                || self.ui.course_map.rename.is_some()
+                || self.ui.course_map.slide_rename.is_some()
+                || self.ui.states.renaming_state.is_some();
+            // The cue lands on the selected layer's (or the slide's) timeline,
+            // whose length can be shorter than the slide the playhead ticks
+            // against, so clamp to the owner: past its end the cue sits at the
+            // end, and a zero-length owner adds no cue at all.
+            let cue_at_ms = self
+                .session
+                .course
+                .slide(&self.selection.slide)
+                .and_then(|slide| {
+                    let owner_ms = match &self.selection.layer {
+                        Some(lid) => slide
+                            .layer(lid)
+                            .map_or(slide.duration_ms, |layer| layer.duration_ms),
+                        None => slide.duration_ms,
+                    };
+                    (owner_ms > 0).then(|| self.ui.timeline.playhead_ms.min(owner_ms))
+                });
+            if !keys_blocked
+                && self.preview.is_none()
+                && !rename_owns_keyboard
+                && self.timeline_visible()
+                && self.ui.timeline.timing_dialog.is_none()
+                && self.ui.timeline.pending_clear_cues.is_none()
+                && self.ui.timeline.pending_delete_cue.is_none()
+                && (self.ui.timeline.focused || self.timeline_playback.is_playing())
+                && cue_at_ms.is_some()
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C))
             {
                 let mut params = serde_json::json!({
                     "slide": self.selection.slide,
-                    "at_ms": self.ui.timeline.playhead_ms,
+                    "at_ms": cue_at_ms.unwrap_or_default(),
                 });
                 if let Some(ref lid) = self.selection.layer {
                     params["layer"] = serde_json::json!(lid);

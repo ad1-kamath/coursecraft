@@ -500,6 +500,71 @@ fn shift_emphasis_with_start(obj: &mut Object, new_start: u32) {
     shift_emphasis_slice(&mut obj.emphasis, obj.timing.start_ms, new_start);
 }
 
+/// One group's emphasis-anchor: its minimum member start before a timing
+/// change, captured so the group's own emphasis can follow the move.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct GroupEmphasisAnchor {
+    group_id: String,
+    owner: Option<String>,
+    old_min_ms: u32,
+}
+
+/// Capture emphasis anchors for every distinct group (with emphasis) that
+/// any of `object_ids` belongs to, before their timings change.
+pub(super) fn group_emphasis_anchors(
+    slide: &Slide,
+    object_ids: &[String],
+) -> Vec<GroupEmphasisAnchor> {
+    let mut anchors: Vec<GroupEmphasisAnchor> = Vec::new();
+    for oid in object_ids {
+        let Some((group, owner)) = slide.group_of_object(oid) else {
+            continue;
+        };
+        if group.emphasis.is_empty() {
+            continue;
+        }
+        let owner_owned = owner.map(str::to_owned);
+        if anchors
+            .iter()
+            .any(|a| a.group_id == group.id && a.owner == owner_owned)
+        {
+            continue;
+        }
+        if let Some(old_min) = slide.group_timing(&group.id, owner).map(|t| t.start_ms) {
+            anchors.push(GroupEmphasisAnchor {
+                group_id: group.id.clone(),
+                owner: owner_owned,
+                old_min_ms: old_min,
+            });
+        }
+    }
+    anchors
+}
+
+/// After a timing change, shift each anchored group's emphasis by however
+/// much its minimum member start moved.
+pub(super) fn shift_group_emphasis(
+    slide: &mut Slide,
+    anchors: &[GroupEmphasisAnchor],
+) -> Result<()> {
+    for anchor in anchors {
+        let Some(new_min) = slide
+            .group_timing(&anchor.group_id, anchor.owner.as_deref())
+            .map(|t| t.start_ms)
+        else {
+            continue;
+        };
+        if new_min == anchor.old_min_ms {
+            continue;
+        }
+        let groups = groups_vec_mut(slide, anchor.owner.as_deref())?;
+        if let Some(group) = groups.iter_mut().find(|g| g.id == anchor.group_id) {
+            shift_emphasis_slice(&mut group.emphasis, anchor.old_min_ms, new_min);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.update";
     let was_valid = s.is_playable();
@@ -537,17 +602,10 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
         None => None,
     };
     let spotlight_kind = matches!(kind, Some(ObjectKind::Spotlight { .. }));
-    let group_old_start = if timing.is_some() {
-        slide
-            .group_of_object(&oid)
-            .filter(|(g, _)| !g.emphasis.is_empty())
-            .and_then(|(g, owner)| {
-                let owner_owned = owner.map(str::to_owned);
-                let old_min = slide.group_timing(&g.id, owner)?.start_ms;
-                Some((g.id.clone(), owner_owned, old_min))
-            })
+    let group_anchors = if timing.is_some() {
+        group_emphasis_anchors(slide, std::slice::from_ref(&oid))
     } else {
-        None
+        Vec::new()
     };
     let obj = find_object_mut(slide, &oid)?;
     if let Some(n) = name {
@@ -618,17 +676,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some((name, theme)) = button_set {
         apply_button_set(obj, &name, &theme);
     }
-    if let Some((gid, owner, old_min)) = group_old_start
-        && let Some(new_min) = slide
-            .group_timing(&gid, owner.as_deref())
-            .map(|t| t.start_ms)
-        && new_min != old_min
-    {
-        let groups = groups_vec_mut(slide, owner.as_deref())?;
-        if let Some(g) = groups.iter_mut().find(|g| g.id == gid) {
-            shift_emphasis_slice(&mut g.emphasis, old_min, new_min);
-        }
-    }
+    shift_group_emphasis(slide, &group_anchors)?;
     if spotlight_kind {
         super::spotlight::sync_frames(slide);
     }

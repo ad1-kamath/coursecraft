@@ -412,6 +412,45 @@ pub enum EditorRequest {
     SetRecentCommands(Vec<String>),
     /// Persist the selected preview device viewport.
     SetPreviewDevice(crate::PreviewDevice),
+    /// Ask the desktop host to check which offline transcription models are installed.
+    TranscribeCheckModels,
+    /// Download an offline transcription model (desktop only). `include_aligner`
+    /// also downloads the wav2vec2 word-timing helper.
+    TranscribeDownloadModel {
+        /// The registry model id.
+        model_id: String,
+        /// Whether to also download `wav2vec2-base-960h`.
+        include_aligner: bool,
+    },
+    /// Stop downloading the model; partial files stay so the next click resumes.
+    TranscribeCancelDownload {
+        /// The registry model id being downloaded.
+        model_id: String,
+    },
+    /// Delete an installed offline transcription model from this computer.
+    TranscribeRemoveModel {
+        /// The registry model id to remove.
+        model_id: String,
+    },
+    /// Remember the default offline transcription model.
+    SetDefaultTranscribeModel(String),
+    /// Transcribe one clip with an installed offline model (desktop only).
+    TranscribeClip {
+        /// The slide that owns the clip object.
+        slide: String,
+        /// The audio or video object to transcribe.
+        object: String,
+        /// The media key of the clip in the media store.
+        media_src: String,
+        /// The registry model id to run.
+        model_id: String,
+        /// The script to align word times to, when the author chose one.
+        script_hint: Option<String>,
+        /// The clip's bytes as they are.
+        bytes: std::sync::Arc<[u8]>,
+    },
+    /// Stop the running clip transcription; its late answer is ignored.
+    CancelTranscribeClip,
 }
 
 /// What the next picked file is for, if not inserting a new object on the canvas.

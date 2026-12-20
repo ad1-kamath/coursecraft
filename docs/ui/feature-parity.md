@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 23 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
-| Media | 17 | 0 | 1 | 1 |
+| Media | 20 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 29 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **243** | **7** | **4** | **12** |
+| **Total** | **246** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -77,7 +77,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Properties › Object › Text › More… › Text Box converts to area text) | ✅ | — |
+| Text boxes, point text, placeholders, autofit | `object.add`, `object.set_autofit`, `text.set_paragraph` `{wrap}` (click places point text; Wrap Text in Home › Paragraph and Properties › Object › Text › More… › Text Box converts to area text); a newly placed text box starts empty, and one clicked away (or escaped) while blank or only whitespace is discarded with no undo step, like a click-filled placeholder | ✅ | — |
 | Font family and size, grow/shrink | `text.style_range`; Home › Font through `text_format.rs`; sizes shown in points (default) or px per Preferences › Interface › Text size unit | ✅ | — |
 | Bold, italic, underline, strikethrough | `text.style_range` | ✅ | — |
 | Font weight (Thin 100 … Black 900) | `TextStyle.weight`, `TextRun.weight`, `text.style_range {font, weight}`. The font index resolves unusual stored weights from standard face names. The font picker in the ribbon and Properties › Object › Text exposes weight rows through expansion and search. A weight pick sets both fields in one undo step. Weight ▾ lists the family's weights separately. Bold clears a chosen weight. Course fonts and auto-embedding keep each face's weight. | ✅ | M100 |
@@ -117,7 +117,7 @@ Counted from the tables below; recount when a row changes.
 | X, Y, width, height | `object.update` | ✅ | — |
 | Smart guides, grid, guides, rulers | `snap.rs`, `rulers.rs`; the Grid and Guides panel (`grid_panel.rs`) sets the grid spacing and lists the guides | ✅ | — |
 | Lock and hide in editor (hidden objects also start hidden in the player; hidden media stay silent) | `object.lock`, `object.hide_in_editor` | ✅ | — |
-| Pictures: insert, replace, crop | a picture, sound, video or animation you insert from a file or drop on the window goes straight onto the slide, selected, centred or where you dropped it, files of one drop cascading 20 px (`Editor::place_imported_media`, GitHub #39); `object.set_crop`, `crop.rs`; a picture over the decode limits (8192 px a side, 64 MiB decoded) is scaled down on import (`coursecraft_media::shrink_to_limits`), a tiny one is placed at least 48 px; replacing with a picture of another shape offers Crop to fit or Keep picture's shape (`replace_crop.rs`) | ✅ | — |
+| Pictures: insert, replace, crop | a picture, sound, video or animation you insert from a file or drop on the window goes straight onto the slide, selected, centred or where you dropped it, files of one drop cascading 20 px (`Editor::place_imported_media`, GitHub #39); `object.set_crop`, `crop.rs`; a live cropped `W × H` pixel readout pill updates while dragging crop handles and disappears on release; a picture over the decode limits (8192 px a side, 64 MiB decoded) is scaled down on import (`coursecraft_media::shrink_to_limits`), a tiny one is placed at least 48 px; replacing with a picture of another shape offers Crop to fit or Keep picture's shape (`replace_crop.rs`) | ✅ | M102 |
 | EMF and WMF clip art, kept as vectors | `coursecraft_media::metafile` converts to SVG on insert, media library import and PowerPoint import | ✅ | — |
 | Picture border | `object.update` | ✅ | — |
 | States (built-in and custom, items inside states) | M29, M96; automatic built-in states (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over`) show an `Auto` badge and confirm before renaming away (renaming to a built-in name shows a non-blocking notice); hovering a state card outside Edit-State Mode previews that state on the canvas without changing selection or undo history; Edit-State Mode banner includes a session-remembered **Dim other objects** toggle (eyedropper always samples undimmed colours); **Add states from pictures…** imports multiple pictures onto an image object as states in one undo step | ✅ | — |
@@ -131,7 +131,7 @@ Counted from the tables below; recount when a row changes.
 | Change shape (keep format) | Shape Format › Change Shape and object right-click menu › Change Shape ▸ (`shape.change_kind`, single or multi-selection) | ✅ | — |
 | Size and Position dialog | Properties › Object › Size and Position (`properties/size.rs`): X, Y, width and height, rotation and timing, with the aspect lock, position from the top left or the centre, flips, Scale width and height (a percentage of the picture's original size, or of the size the object had when selected), the edited state's scale and the lock behind More… | ✅ | — |
 | Brightness, contrast | Picture Tools › Brightness, Contrast and Properties › Object (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
-| Picture styles (frames, bevels) | Picture Tools › Picture Styles gallery: 18 designer vector frames (with frame colour, accent colour and thickness) and 12 Classic looks (`image.set_style`) | ✅ | — |
+| Picture styles (frames, bevels) | Picture Tools › Picture Styles gallery: 18 designer vector frames (with frame colour, accent colour and thickness) and 12 Classic looks (`image.set_style`); Brightness, Contrast, Recolour, Picture Shape, Picture Border, Picture Effects and Zoom Picture also apply to one or more selected pictures in one undo step | ✅ | — |
 | Crop to shape | Picture Tools › Picture Shape (`image.set_style` `{shape}`) | ✅ | — |
 | Zoom picture (learner enlarges) | Picture Tools › Format › Zoom Picture toggle (`image.set_style` `{zoomable}`): click, Enter or Space opens the picture at 90 % of the slide over a dimmed backdrop; × button, backdrop click or Escape closes; focus trap, dialog announcement | ✅ | M83 |
 | Button icons (gallery, align, colour, remove) | Button Tools › Button Icons: Icons (picker), Align Icon, Icon Colour, Remove Icon (`button.set_icon`); Properties › Object › Icon section (`docs/spec/course-model.md` › Button icons) | ✅ | M83 |
@@ -147,9 +147,9 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Audio from file | `object.add` | ✅ | — |
+| Audio from file | `object.add`; placing a sound or video longer than the slide layer it goes on automatically lengthens that layer (not the base slide) in the same undo step | ✅ | — |
 | Record microphone | `record_narration.rs` | ✅ | — |
-| Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only) |
+| Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only). Kokoro narration automatically attaches its exact predicted word timings as `<src>.transcript.json` when added to a slide — no transcription step — so the Timeline word strip, word right-click actions, Sync to narration and Captions from transcript work immediately (M101 t10) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs`; files `.mp4`, `.webm`, `.mov` and `.m4v` (the last two stored as `.mp4`), up to 512 MiB | ✅ | — |
 | Video play options, controls, volume | `object.set_media`, Video Tools › Volume & Video Controls split buttons, Properties › Object › Video, Properties › Object: per-video control bar (`None`, `On hover`, `Always`) with play/pause, seek bar (with elapsed/total time), mute, accessible focus/DOM mirror, and `CHROME_STRINGS` labels | ✅ | M92 |
@@ -159,6 +159,9 @@ Counted from the tables below; recount when a row changes.
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
+| Offline transcription / word-timed narration | `transcription.rs`, `transcribe_runtime.rs`, `coursecraft-transcribe`: Preferences › Transcription model manager (size, licence, credit, model page, Download/Resume/Cancel/Remove, default model), **Transcribe…** in the timeline clip menu and the Transcript row in Media › Audio/Video inspectors, offline downloads and inference on desktop (Whisper Tiny through Large v3 Turbo, Parakeet TDT 0.6B v2, Cohere Transcribe 2 and Nano, wav2vec2 word-timing helper), transcript saved as `<src>.transcript.json` beside the clip. The Timeline shows a timed word strip under each transcribed clip (`timeline_transcript.rs`): words, sentences, or sentence starts by zoom, click a word to seek (selection unchanged), object/bullet/cue drags snap to word starts (Shift bypasses). Right-clicking a word (or `Shift+F10`) opens a word menu (`timeline_menu.rs::show_word_menu`) — **Start "<object>" here**, **End here**, **Start this bullet here**, **Add cue here** — each in one undo step with the selection and focused bullet preserved. Sync to narration and Captions from transcript (separate rows below) consume the same sidecar; Kokoro narration writes that sidecar itself from its predicted word timings on insert, needing no transcription | ✅ | M101 |
+| Sync to narration | `sync_narration.rs`: **Sync to narration…** in the timeline menus and **Sync…** in the Transcript row match selected text boxes and bullets to a transcribed clip's wording (clip trim offset honoured, clip picker when several clips are transcribed), flag unmatched items for manual entry with editable proposed times, and **Apply** writes them in one `slide.sync_to_transcript` undo step | ✅ | M101 |
+| Captions from transcript | `captions_editor.rs`: **Captions from transcript…** in the timeline clip menu, **Captions…** in the Transcript row, and **Fill from transcript** in the Captions Editor toolbar fill the Captions Editor from a clip's word timings; Save writes the WebVTT via one `object.set_captions` undo step | ✅ | M101 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | Properties › Object › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
@@ -207,7 +210,7 @@ Counted from the tables below; recount when a row changes.
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
 | Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters); dragging one bar of a multi-selection moves every selected bar by the same amount in one undo step, stopping when any of them reaches the start or end of the timeline (a member of one selected group still moves on its own) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
-| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback. | ✅ | M100 |
+| Cue points, snapping | `slide.add_cue`, `slide.set_cue`, `slide.remove_cue`; slide and layer cue edits preserve Timeline playback and audio. Press C to add cues during playback, even when the Timeline is not focused (provided no text field or modal has focus). Ruler cues show sequential numbers (1, 2, 3, …). Dragging an object bar, a bullet start, or a cue onto a cue point or transcript word start draws a vertical snap guide across all timeline tracks; holding Shift bypasses snapping and hides the guide. Cue drags (and object and bullet start drags) also snap to transcript word starts when a transcribed clip is on the slide | ✅ | M100, M101, M102 |
 | Slide duration | `slide.set_duration` | ✅ | — |
 | Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips; while editing a layer, a Base layer objects section offers per-object hide toggles) | ✅ | M95 |
@@ -229,7 +232,7 @@ Counted from the tables below; recount when a row changes.
 | Timeline: fit to longest, reset, align to playhead/cue | `timeline_timing.rs`, `timeline_menu.rs`: the row menu has Align to Playhead, Align to Cue Point ▸ and Reset Timing; the empty track menu has Fit to Longest (slide or layer duration = end of the longest object or trimmed media, never before the last cue point); each one undo step through `object.update`, `slide.update` or `layer.update` | ✅ | — |
 | Timing dialog | `timeline_timing.rs`: Timing… in the row menu or a double-click on a bar; start, duration and Until end / Always / Custom for the selected objects (mixed values show empty), clamped to the slide, with an option to make the slide longer; one undo step | ✅ | — |
 | Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
-| C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
+| C key adds a cue point while playing | `shortcuts.rs`: `C` runs `slide.add_cue` at the playhead during playback even when the Timeline is not focused (provided no text field or modal has focus), and while paused when the Timeline is focused | ✅ | M102 |
 | Timeline row context menu complete | `timeline_menu.rs`: Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
 
 ## Questions and quizzes
@@ -269,7 +272,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Navigation modes (free, restricted, locked) | `course.set_player` (Course settings › Menu access) | ✅ | — |
 | Caption look: author defaults (font, size as a share of the slide height, text and box colour, box opacity, top or bottom) and a learner menu (Aa button: Small to Extra large, box Course default, Solid or None; kept per course in the browser, or in the desktop player's prefs file; while the menu is open Left, Right and M are held back and a screen reader hears the highlighted row) | `course.set_player {caption_style}` (Course settings › Player › Captions); player `Aa` button and menu in `player_frame/caption_menu.rs` | ✅ | M88 |
 | Slides that override a course player setting, named under it, with Use on all slides | Course settings; `course.clear_slide_player_overrides` | ✅ | — |
-| Preview slide, scene, selected slides, course | preview popup | ✅ | — |
+| Preview slide, scene, selected slides, course | `menu.rs` (`show_preview_menu_items`): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course | ✅ | M102 |
 | Publish web | `publish.rs` | ✅ | — |
 | Publish LMS: SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI | `publish.rs` | ✅ | — |
 | Tracking by slides viewed / quiz | `course.set_tracking` (Course settings & Publish dialog); SCORM 1.2 Report status as offers Automatic (quiz result wins) and Automatic (completion stays) | ✅ | — |
@@ -277,7 +280,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Notes as learner transcript | player | ✅ | — |
 | Text labels (edit the player's own strings) | `course.set_strings` (Course settings › Text labels) | ✅ | M43 |
 | Player properties with a live preview | Properties › Course (`properties/course.rs`): Player features (live preview from `player_preview.rs`, layout, controls, Seekbar, Next unlocks), Menu, Resources, Glossary, Player colours and effects, Text labels; Home › Player opens it at Player features (the Player Properties dialog is retired) | ✅ | M90, M101 |
-| Publish dialog: list on the left, property links | `publish.rs` | ✅ | M90 |
+| Publish dialog: list on the left, property links, editable course title | `publish.rs`: the course **Title** field is editable (commits on blur, Enter, and before Publish/Export via `course.update` in one undo step; an empty title is rejected inline and blocks publishing) | ✅ | M102 |
 | Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |
 | Save player / import player | `course.export_player`, `course.import_player` (`course_settings.rs`) | ✅ | M43 |
 | Preview device sizes (desktop, tablet, phone; both orientations) | `preview.rs`, `player_frame.rs` (`PreviewDevice`, Rotate, responsive sidebar/classic fallback) | ✅ | M43 |

@@ -137,6 +137,23 @@ through the base family and the weight suffix.
 
 A state `src` is trimmed of leading and trailing spaces everywhere it is read (drawing, publishing, save, the media list); a blank one is the same as none. Saving a course writes only the media the course references (objects, masters, templates, banks, states, resources, fonts, background audio, the player logo and cover, slide cursor pictures, and web folders); other files are not written. `verify_project_report` reports referenced media missing from a `.ccraft` as `VerifyReport.missing_media`; `verify_project` does not check it, so a save never fails for it.
 
+A word-timed transcript may sit beside an audio or video file as a sidecar named `<media_src>.transcript.json` (for example `narration.wav.transcript.json`) in the same `media/` folder. It is never inside `course.json` and is never included in a published package; saving (editor, control/MCP, and `.ccraft` / `.ccraft-folder` projects) keeps an existing sidecar beside its audio/video file, loading reads an existing sibling sidecar, and a missing sidecar is optional and never reported as missing media (`coursecraft_course::transcript_sidecar_keys`). The sidecar is pretty JSON with 2-space indent and a trailing newline:
+
+```json
+{
+  "schema_version": 1,
+  "model": "whisper-small-en",
+  "aligner": "wav2vec2-base-960h",
+  "language": "en",
+  "duration_ms": 12480,
+  "words": [
+    { "text": "Welcome", "start_ms": 120, "end_ms": 540, "confidence": 0.96 }
+  ]
+}
+```
+
+`schema_version` must be `1`. `model` may be empty, `language` is omitted when empty, `aligner` is omitted when unset, and each word's `confidence` is omitted when unknown. Parsing caps apply: at most 4 MiB (`MAX_TRANSCRIPT_BYTES`), at most 100000 words (`MAX_TRANSCRIPT_WORDS`), and each word is trimmed and truncated to at most 128 characters (`MAX_WORD_CHARS`); blank words are dropped, a non-finite `confidence` is dropped and a finite one is clamped to `0.0..=1.0`, `end_ms` is clamped to at least `start_ms`, and words are sorted stably by `start_ms`. The writer rejects transcripts exceeding the byte or word caps, or an unsupported schema version. Templates and clipboard pastes keep the recording and optional sidecar together, and Media Library protects sidecars of referenced recordings. Helpers in `coursecraft-course` (`sentence_spans`, `words_to_webvtt_cues`, and the fuzzy `plan_sync` matcher) derive sentence spans, caption cues, and narration-sync proposals from these words; sync results are applied through the `slide.sync_to_transcript` engine command (see `docs/cli.md`).
+
 Audio and video may set `captions` to a WebVTT file path relative to `media/` (the editor converts an imported SRT file to WebVTT first), for example `"captions": "intro.vtt"`. The path follows the same safe-relative-path rule as `src` and must end in `.vtt` (case-insensitive); validation rejects anything else and names the object. The field is omitted when unset, so existing courses stay byte-identical. Captions are presentational: they are never part of `coursecraft-logic` state and never send inputs.
 
 ### Trim and volume

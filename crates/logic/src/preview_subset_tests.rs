@@ -462,9 +462,11 @@ fn course_with_two_draws() -> Course {
         nav_button("btn_draw", 100),
         nav_button("btn_scene", 160),
         nav_button("btn_lb", 220),
+        nav_button("retry", 280),
     ]
     .join(",");
     let triggers = [
+        nav_trigger("retry", r#"{ "action": "retry_quiz" }"#),
         nav_trigger(
             "btn_draw",
             r#"{ "action": "jump_to_slide", "target": { "id": "draw1" } }"#,
@@ -504,6 +506,37 @@ fn course_with_two_draws() -> Course {
         bq2 = bank_question("bq2"),
     );
     Course::from_json(&json).expect("valid course with two draws")
+}
+
+#[test]
+fn retry_redraws_the_authored_subset_and_resumes_it() {
+    let course = course_with_two_draws();
+    let subset = ["s1".to_owned(), "draw1".to_owned()];
+    for seed in 0..64 {
+        let mut player = Player::with_preview_subset(&course, seed, &subset).unwrap();
+        let plan = player.play_plan();
+        let old = player.play_order()[1].id.clone();
+        player.handle(&Input::Start);
+        player.handle(&Input::Click {
+            object: "retry".into(),
+        });
+        let expected = Player::with_draw_seed(&course, player.state().draw_seed).unwrap();
+        let replacement = &expected.play_order()[2].id;
+        if replacement == &old {
+            continue;
+        }
+        assert!(!player.take_preview_boundary());
+        let resumed = Player::resume_trusted(&course, player.state().clone(), &plan).unwrap();
+        for p in [&player, &resumed] {
+            assert!(p.is_partial_preview());
+            assert_eq!(p.play_order().len(), 2);
+            assert_eq!(p.play_order()[0].id, "s1");
+            assert_eq!(&p.current_slide().unwrap().id, replacement);
+            assert_eq!(p.slide_position("draw1"), Some(1));
+        }
+        return;
+    }
+    panic!("expected a replacement question");
 }
 
 /// The bank slides that `draw1` and `draw2` drew for seed 0.
@@ -580,4 +613,91 @@ fn m69_draw_in_preview_subset_lands_on_the_exact_drawn_slide() {
         player.play_order().get(1).map(|s| s.id.clone()),
         Some(first)
     );
+}
+
+#[test]
+fn m103_s3_subset_naming_a_draw_slide_holds_its_drawn_questions() {
+    let course = course_with_two_draws();
+    let (first, second) = drawn_ids(&course);
+
+    // The draw slide alone: only the question it drew, as a partial preview.
+    let mut player =
+        Player::with_preview_subset(&course, 0, &["draw2".to_owned()]).expect("subset");
+    assert!(player.is_partial_preview());
+    let order: Vec<&str> = player.play_order().iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(order, vec![second.as_str()]);
+    player.handle(&Input::Start);
+    assert_eq!(
+        player.current_slide().map(|s| s.id.clone()),
+        Some(second.clone())
+    );
+
+    // Mixed with a normal slide: the normal slide, then the drawn question.
+    let player = Player::with_preview_subset(&course, 0, &["s1".to_owned(), "draw1".to_owned()])
+        .expect("subset");
+    let order: Vec<&str> = player.play_order().iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(order, vec!["s1", first.as_str()]);
+}
+
+#[test]
+fn m103_s3_subset_from_starts_and_restarts_on_the_named_slide() {
+    let course = three_slide_course();
+    let subset = ["s1".to_owned(), "s2".to_owned(), "s3".to_owned()];
+    let mut player =
+        Player::with_preview_subset_from(&course, 0, &subset, "s2").expect("subset from s2");
+    assert!(player.is_partial_preview());
+    assert_eq!(player.state().slide, 1);
+    player.handle(&Input::Start);
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s2"));
+}
+
+#[test]
+fn m103_s3_restart_in_subset_from_returns_to_the_named_start() {
+    let json = r#"{
+        "schema_version": 1,
+        "id": "subset-from-restart",
+        "title": "Subset From Restart",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "sc1", "title": "Scene 1", "slides": [
+            { "id": "s1", "title": "S1", "duration_ms": 5000 },
+            { "id": "s2", "title": "S2", "duration_ms": 5000,
+              "objects": [
+                  { "id": "btn_restart", "kind": { "type": "button", "label": "Restart" },
+                    "frame": { "x": 100, "y": 100, "w": 120, "h": 40 } }
+              ],
+              "triggers": [
+                  { "when": { "event": "click", "object": "btn_restart" },
+                    "action": { "action": "restart_course" } }
+              ] },
+            { "id": "s3", "title": "S3", "duration_ms": 5000 }
+        ] }]
+    }"#;
+    let course = Course::from_json(json).expect("valid course");
+    let subset = ["s1".to_owned(), "s2".to_owned(), "s3".to_owned()];
+    let mut player =
+        Player::with_preview_subset_from(&course, 0, &subset, "s2").expect("subset from s2");
+    player.handle(&Input::Start);
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s2"));
+    player.handle(&Input::Next);
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s3"));
+    player.handle(&Input::Previous);
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s2"));
+    let fx = player.handle(&Input::Click {
+        object: "btn_restart".into(),
+    });
+    assert!(fx.contains(&Effect::Restarted), "{fx:?}");
+    assert_eq!(player.current_slide().map(|s| s.id.as_str()), Some("s2"));
+    assert_eq!(player.state().slide, 1);
+}
+
+#[test]
+fn m103_s3_subset_from_a_draw_slide_start_lands_on_its_first_drawn_question() {
+    let course = course_with_two_draws();
+    let (first, _) = drawn_ids(&course);
+    let subset = ["s1".to_owned(), "draw1".to_owned()];
+    let mut player =
+        Player::with_preview_subset_from(&course, 0, &subset, "draw1").expect("subset from draw");
+    assert_eq!(player.state().slide, 1);
+    player.handle(&Input::Start);
+    assert_eq!(player.current_slide().map(|s| s.id.clone()), Some(first));
 }

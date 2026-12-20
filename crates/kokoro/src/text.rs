@@ -122,6 +122,149 @@ pub fn split_long(tokens: &[i64], limit: usize) -> Vec<Vec<i64>> {
     pieces
 }
 
+/// One synthesis chunk with the exact token span of each display word.
+///
+/// `word_spans` entries are `(text, tok_start, tok_end)` where the token
+/// range is half-open (`tok_start..tok_end`) inside [`ChunkPlan::tokens`].
+/// A zero-token word (for example punctuation that phonemizes to nothing)
+/// has `tok_start == tok_end`. Display text keeps its punctuation.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ChunkPlan {
+    /// Phoneme token ids for this chunk (at most [`MAX_CHUNK_TOKENS`]).
+    pub tokens: Vec<i64>,
+    /// `(display word, tok_start, tok_end)` for each word in this chunk.
+    pub word_spans: Vec<(String, usize, usize)>,
+}
+
+/// Pack per-sentence display words (each with its phoneme token ids) into
+/// chunks of at most [`MAX_CHUNK_TOKENS`] tokens, aiming for `target` tokens
+/// per chunk while preserving sentence boundaries.
+///
+/// Mirrors [`pack_chunks`]: consecutive sentences of at most
+/// [`MAX_CHUNK_TOKENS`] tokens are bundled into a chunk while they stay
+/// within `target` and flushed *before* a sentence that would exceed `target`,
+/// so inter-chunk pauses never land mid-sentence. A single sentence up to
+/// [`MAX_CHUNK_TOKENS`] stays unbroken in one chunk; only a sentence longer
+/// than [`MAX_CHUNK_TOKENS`] is split across chunks on word boundaries (and a
+/// single word longer than [`MAX_CHUNK_TOKENS`] is split across chunks, with
+/// only its first piece carrying the display word). Inside a chunk,
+/// consecutive non-empty words are separated by one [`SPACE_TOKEN`], which
+/// belongs to no word span. Zero-token words are recorded at the current
+/// position without forcing a new chunk, and a chunk holding only zero-token
+/// words is dropped (it would make no audio).
+#[must_use]
+pub fn pack_word_chunks(sentences: &[Vec<(String, Vec<i64>)>], target: usize) -> Vec<ChunkPlan> {
+    let target = target.clamp(1, MAX_CHUNK_TOKENS);
+    let mut chunks: Vec<ChunkPlan> = Vec::new();
+    let mut current = ChunkPlan::default();
+    for sentence in sentences {
+        let mut sentence_tokens: usize = 0;
+        let mut non_empty_words: usize = 0;
+        for (_, word_tokens) in sentence {
+            if !word_tokens.is_empty() {
+                if non_empty_words > 0 {
+                    sentence_tokens = sentence_tokens.saturating_add(1);
+                }
+                sentence_tokens = sentence_tokens.saturating_add(word_tokens.len());
+                non_empty_words += 1;
+            }
+        }
+        if sentence_tokens == 0 {
+            let at = current.tokens.len();
+            for (word_text, _) in sentence {
+                current.word_spans.push((word_text.clone(), at, at));
+            }
+            continue;
+        }
+        if sentence_tokens <= MAX_CHUNK_TOKENS {
+            if !current.tokens.is_empty()
+                && current
+                    .tokens
+                    .len()
+                    .saturating_add(1)
+                    .saturating_add(sentence_tokens)
+                    > target
+            {
+                chunks.push(std::mem::take(&mut current));
+            }
+            for (word_text, word_tokens) in sentence {
+                if word_tokens.is_empty() {
+                    let at = current.tokens.len();
+                    current.word_spans.push((word_text.clone(), at, at));
+                    continue;
+                }
+                if !current.tokens.is_empty() {
+                    current.tokens.push(SPACE_TOKEN);
+                }
+                let start = current.tokens.len();
+                current.tokens.extend_from_slice(word_tokens);
+                let end = current.tokens.len();
+                current.word_spans.push((word_text.clone(), start, end));
+            }
+            continue;
+        }
+        // Sentence exceeds MAX_CHUNK_TOKENS: flush any prior chunk, then split
+        // this overlong sentence across chunks on word boundaries.
+        if !current.tokens.is_empty() {
+            chunks.push(std::mem::take(&mut current));
+        }
+        for (word_text, word_tokens) in sentence {
+            if word_tokens.is_empty() {
+                let at = current.tokens.len();
+                current.word_spans.push((word_text.clone(), at, at));
+                continue;
+            }
+            if word_tokens.len() > MAX_CHUNK_TOKENS {
+                // Flush what we have (zero-token spans ride along in it).
+                if !current.tokens.is_empty() {
+                    chunks.push(std::mem::take(&mut current));
+                }
+                // Pending zero-token spans sit at position 0 of the next chunk.
+                let pending = std::mem::take(&mut current.word_spans);
+                let pieces: Vec<&[i64]> = word_tokens.chunks(MAX_CHUNK_TOKENS).collect();
+                let piece_count = pieces.len();
+                for (index, piece) in pieces.into_iter().enumerate() {
+                    let mut plan = ChunkPlan {
+                        tokens: piece.to_vec(),
+                        word_spans: Vec::new(),
+                    };
+                    if index == 0 {
+                        plan.word_spans.extend(pending.iter().cloned());
+                        plan.word_spans.push((word_text.clone(), 0, piece.len()));
+                    }
+                    if index + 1 == piece_count {
+                        current = plan;
+                    } else {
+                        chunks.push(plan);
+                    }
+                }
+                continue;
+            }
+            if !current.tokens.is_empty()
+                && current
+                    .tokens
+                    .len()
+                    .saturating_add(1)
+                    .saturating_add(word_tokens.len())
+                    > target
+            {
+                chunks.push(std::mem::take(&mut current));
+            }
+            if !current.tokens.is_empty() {
+                current.tokens.push(SPACE_TOKEN);
+            }
+            let start = current.tokens.len();
+            current.tokens.extend_from_slice(word_tokens);
+            let end = current.tokens.len();
+            current.word_spans.push((word_text.clone(), start, end));
+        }
+    }
+    if !current.tokens.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
 /// Pack per-sentence token runs into chunks: consecutive sentences are joined
 /// with a space token while the chunk stays within `target`; a sentence longer
 /// than [`MAX_CHUNK_TOKENS`] is cut with [`split_long`]. Empty runs are skipped.
@@ -192,6 +335,124 @@ mod tests {
         // Every cut that lands on a space drops it; there is one space token.
         let kept: usize = pieces.iter().map(Vec::len).sum();
         total - kept
+    }
+
+    #[test]
+    fn m101_t10_kokoro_word_chunk_packing_preserves_word_spans() {
+        // Three sentences of display words, each word with its own token run
+        // (ids deliberately never the space token 16).
+        let word = |text: &str, tokens: usize, seed: i64| (text.to_string(), vec![seed; tokens]);
+        let sentences = vec![
+            vec![word("Hello", 3, 1), word("world.", 4, 2)],
+            vec![
+                ("—".to_string(), Vec::new()),
+                word("This", 2, 3),
+                word("is", 1, 4),
+                word("a", 1, 5),
+                word("test!", 3, 6),
+            ],
+            (0..40)
+                .map(|i| word(&format!("w{i}"), 12, 7))
+                .collect::<Vec<_>>(),
+        ];
+        let expected: Vec<String> = sentences
+            .iter()
+            .flat_map(|s| s.iter().map(|(t, _)| t.clone()))
+            .collect();
+        let token_len: std::collections::HashMap<&str, usize> = sentences
+            .iter()
+            .flat_map(|s| s.iter())
+            .map(|(t, toks)| (t.as_str(), toks.len()))
+            .collect();
+
+        let chunks = pack_word_chunks(&sentences, TARGET_CHUNK_TOKENS);
+        assert!(chunks.len() > 1, "long input splits into several chunks");
+        let mut seen: Vec<String> = Vec::new();
+        for chunk in &chunks {
+            assert!(!chunk.tokens.is_empty());
+            assert!(
+                chunk.tokens.len() <= MAX_CHUNK_TOKENS,
+                "chunk of {} tokens exceeds the limit",
+                chunk.tokens.len()
+            );
+            for (text, tok_start, tok_end) in &chunk.word_spans {
+                assert!(*tok_start <= *tok_end);
+                // Display words keep punctuation and stay in order.
+                seen.push(text.clone());
+                // The span covers exactly this word's tokens (the zero-token
+                // punctuation word covers none its neighbours own).
+                if text != "\u{2014}" {
+                    assert_eq!(
+                        tok_end - tok_start,
+                        token_len.get(text.as_str()).copied().unwrap_or(usize::MAX),
+                        "span for {text}"
+                    );
+                } else {
+                    assert_eq!(tok_start, tok_end);
+                }
+            }
+        }
+        assert_eq!(seen, expected, "every display word kept, in order");
+
+        // A single word longer than the limit is split across chunks, still
+        // within the limit, and only its first piece carries the word.
+        let huge = vec![vec![(
+            "supercalifragilistic".to_string(),
+            vec![9_i64; 1_200],
+        )]];
+        let chunks = pack_word_chunks(&huge, TARGET_CHUNK_TOKENS);
+        assert!(chunks.iter().all(|c| c.tokens.len() <= MAX_CHUNK_TOKENS));
+        let named: Vec<_> = chunks
+            .iter()
+            .flat_map(|c| c.word_spans.iter())
+            .filter(|(t, _, _)| t == "supercalifragilistic")
+            .collect();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].1, 0);
+        assert!(pack_word_chunks(&[], TARGET_CHUNK_TOKENS).is_empty());
+        assert!(pack_word_chunks(&[Vec::new()], TARGET_CHUNK_TOKENS).is_empty());
+    }
+
+    #[test]
+    fn m101_t10_kokoro_word_chunk_packing_preserves_sentence_boundaries() {
+        let word = |text: &str, tokens: usize, seed: i64| (text.to_string(), vec![seed; tokens]);
+
+        // Two ~150-token sentences (each 15 words * 9 tokens + 14 spaces = 149)
+        // exceed TARGET_CHUNK_TOKENS (220) together, so they must split strictly
+        // at the sentence boundary with no words from sentence 2 in chunk 0.
+        let s1: Vec<_> = (0..15).map(|i| word(&format!("s1_{i}"), 9, 1)).collect();
+        let s2: Vec<_> = (0..15).map(|i| word(&format!("s2_{i}"), 9, 2)).collect();
+        let chunks = pack_word_chunks(&[s1, s2], TARGET_CHUNK_TOKENS);
+        assert_eq!(chunks.len(), 2, "splits strictly at sentence boundary");
+        assert!(
+            chunks[0]
+                .word_spans
+                .iter()
+                .all(|(t, _, _)| t.starts_with("s1_")),
+            "chunk 0 must contain only sentence 1 words"
+        );
+        assert_eq!(chunks[0].word_spans.len(), 15);
+        assert!(
+            chunks[1]
+                .word_spans
+                .iter()
+                .all(|(t, _, _)| t.starts_with("s2_")),
+            "chunk 1 must contain only sentence 2 words"
+        );
+        assert_eq!(chunks[1].word_spans.len(), 15);
+
+        // One ~300-token sentence (30 words * 9 tokens + 29 spaces = 299) is
+        // above TARGET_CHUNK_TOKENS (220) but within MAX_CHUNK_TOKENS (510),
+        // so it must remain in a single unbroken chunk.
+        let long_sentence: Vec<_> = (0..30).map(|i| word(&format!("w{i}"), 9, 3)).collect();
+        let chunks = pack_word_chunks(&[long_sentence], TARGET_CHUNK_TOKENS);
+        assert_eq!(
+            chunks.len(),
+            1,
+            "single sentence <= MAX_CHUNK_TOKENS stays unbroken"
+        );
+        assert_eq!(chunks[0].tokens.len(), 299);
+        assert_eq!(chunks[0].word_spans.len(), 30);
     }
 
     #[test]

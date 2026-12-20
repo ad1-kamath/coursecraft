@@ -156,7 +156,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         .media_refs_cache
         .ensure(editor.session.revision, &editor.session.course);
     let references = std::sync::Arc::clone(&editor.ui.media_refs_cache.references);
-    let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+    let licences = protected_sidecars(editor);
     let mut action = None;
     let has_slide = !editor.ui.master_view
         && editor
@@ -304,7 +304,12 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         .map(|src| {
             references
                 .iter()
-                .filter(|reference| reference_matches(&reference.src, src))
+                .filter(|reference| {
+                    reference_matches(&reference.src, src)
+                        || (licences.contains(src)
+                            && src.strip_suffix(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX)
+                                == Some(reference.src.as_str()))
+                })
                 .cloned()
                 .collect()
         })
@@ -469,7 +474,18 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
     ui.add_space(4.0);
     if editor.ui.media_library.selected.is_some() {
         if selected_places.is_empty() {
-            ui.label(RichText::new("Nothing uses this file yet.").color(p.text_secondary));
+            let label = if editor
+                .ui
+                .media_library
+                .selected
+                .as_ref()
+                .is_some_and(|src| licences.contains(src))
+            {
+                tl!("This file is kept with its media asset.")
+            } else {
+                tl!("Nothing uses this file yet.")
+            };
+            ui.label(RichText::new(label).color(p.text_secondary));
         } else {
             ui.label(RichText::new("Places using this file").strong());
             ScrollArea::vertical()
@@ -532,7 +548,7 @@ fn apply(editor: &mut Editor, action: Option<Action>) {
         Action::Export(src) => editor.request(EditorRequest::ExportMedia { src }),
         Action::DeleteSelected(src) => {
             let references = media_references(&editor.session.course);
-            let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+            let licences = protected_sidecars(editor);
             if editor.media.contains(&src) && used_count(&references, &licences, &src) == 0 {
                 editor.ui.media_library.confirm = Some(DeleteTarget::Selected(src));
             } else {
@@ -556,7 +572,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
     let to_delete = match &target {
         DeleteTarget::Selected(src) => {
             let references = media_references(&editor.session.course);
-            let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+            let licences = protected_sidecars(editor);
             if editor.media.contains(src) && used_count(&references, &licences, src) == 0 {
                 vec![src.clone()]
             } else {
@@ -598,6 +614,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
             .media
             .retain(|(src, _)| !to_delete.iter().any(|deleted| deleted == src));
         editor.media_cache = coursecraft_render::MediaCache::new();
+        editor.clear_transcript_cache();
         if editor
             .ui
             .media_library
@@ -686,18 +703,14 @@ fn insert_on_slide(editor: &mut Editor, src: &str) {
     if let Some(layer) = &editor.selection.layer {
         params["layer"] = serde_json::json!(layer);
     }
-    let fit_media_kind = if editor.selection.layer.is_none() {
-        match kind {
-            MediaKindFilter::Audio => Some(coursecraft_playback::MediaKind::Audio),
-            MediaKindFilter::Video => Some(coursecraft_playback::MediaKind::Video),
-            _ => None,
-        }
-    } else {
-        None
+    let fit_media_kind = match kind {
+        MediaKindFilter::Audio => Some(coursecraft_playback::MediaKind::Audio),
+        MediaKindFilter::Video => Some(coursecraft_playback::MediaKind::Video),
+        _ => None,
     };
     let fitted = fit_media_kind.and_then(|mk| {
         editor
-            .media_fit_step(&slide_id, mk, src)
+            .media_fit_step(&slide_id, editor.selection.layer.as_deref(), mk, src)
             .map(|(step, ms)| (mk, step, ms))
     });
     let result = if let Some((_, fit_step, _)) = &fitted {
@@ -716,7 +729,7 @@ fn insert_on_slide(editor: &mut Editor, src: &str) {
     }
     if result.is_some() {
         if let Some((mk, _, duration_ms)) = fitted {
-            editor.note_slide_fitted(mk, duration_ms);
+            editor.note_timeline_fitted(editor.selection.layer.is_some(), mk, duration_ms);
         } else {
             editor.set_status(format!("Inserted “{src}”."));
         }
@@ -836,9 +849,14 @@ fn reference_matches(reference: &str, src: &str) -> bool {
     reference == src || (reference.ends_with('/') && src.starts_with(reference))
 }
 
-/// How many things use `src`. An open font's licence (`fonts/<dir>/OFL.txt`, see
-/// [`coursecraft_course::font_licence_keys`]) counts as used by its font, so "Delete
-/// unused" never strips a licence the save keeps beside the font.
+/// Optional font licences and transcripts belong to referenced media.
+fn protected_sidecars(editor: &Editor) -> std::collections::BTreeSet<String> {
+    let course = &editor.session.course;
+    let mut keys = coursecraft_course::font_licence_keys(course);
+    keys.extend(coursecraft_course::transcript_sidecar_keys(course));
+    keys
+}
+
 fn used_count(
     references: &[MediaReference],
     licences: &std::collections::BTreeSet<String>,
@@ -853,7 +871,7 @@ fn used_count(
 
 pub(crate) fn unused_srcs(editor: &Editor) -> Vec<String> {
     let references = media_references(&editor.session.course);
-    let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+    let licences = protected_sidecars(editor);
     editor
         .media
         .iter()

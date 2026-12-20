@@ -935,13 +935,45 @@ fn fill_text_placeholder_and_edit(editor: &mut Editor, slide_id: &str, placehold
     editor.ui.fresh_placeholder = Some((
         slide_id.to_owned(),
         placeholder.to_owned(),
-        editor.session.undo_len(),
+        editor.session.undo_position(),
     ));
+    editor.ui.fresh_placeholder_touched = false;
     super::inline_edit::start_inline_edit(editor, placeholder);
 }
 
-/// Once typing in a click-filled placeholder ends: if it is still empty and nothing was
-/// done since, undo the fill and forget it, so the slide is as it was and the prompt shows.
+/// Whether the fresh placeholder's object is still blank text. Paragraph
+/// formatting alone (an empty bullet, say) does not count as content.
+fn fresh_object_is_blank(editor: &Editor, slide_id: &str, object_id: &str) -> bool {
+    editor
+        .session
+        .course
+        .slide(slide_id)
+        .and_then(|slide| slide.object(object_id))
+        .is_some_and(|(object, _)| {
+            matches!(&object.kind, ObjectKind::Text { text, runs, .. } if text.trim().is_empty() && runs.iter().all(|r| r.text.trim().is_empty()))
+        })
+}
+
+/// Discard the fresh placeholder's own undo steps: any formatting steps taken
+/// on it after it was placed, then the placement step itself. `undo_len` is
+/// the undo position right after placement, so this leaves no trace of the box.
+fn discard_fresh_steps(editor: &mut Editor, undo_len: usize) -> bool {
+    if editor.session.undo_position() < undo_len
+        || editor.session.undo_position() - undo_len >= editor.session.undo_len()
+    {
+        return false;
+    }
+    while editor.session.undo_position() > undo_len {
+        if editor.session.undo_discard().is_err() {
+            return false;
+        }
+    }
+    editor.session.undo_discard().is_ok()
+}
+
+/// Once typing in a click-filled placeholder ends: if it is still empty,
+/// undo the fill (and any formatting steps taken on the box meanwhile) and
+/// forget it, so the slide is as it was and the prompt shows.
 pub(crate) fn settle_fresh_placeholder(editor: &mut Editor) {
     let Some((slide_id, object_id, undo_len)) = editor.ui.fresh_placeholder.clone() else {
         return;
@@ -955,15 +987,104 @@ pub(crate) fn settle_fresh_placeholder(editor: &mut Editor) {
         return;
     }
     editor.ui.fresh_placeholder = None;
-    let still_empty = editor
-        .session
-        .course
-        .slide(&slide_id)
-        .and_then(|slide| slide.object(&object_id))
-        .is_some_and(|(object, _)| {
-            matches!(&object.kind, ObjectKind::Text { text, runs, .. } if text.is_empty() && runs.iter().all(|r| r.text.is_empty()))
-        });
-    if still_empty && editor.session.undo_len() == undo_len && editor.session.undo_discard().is_ok()
+    let touched = editor.ui.fresh_placeholder_touched;
+    editor.ui.fresh_placeholder_touched = false;
+    if !touched
+        && fresh_object_is_blank(editor, &slide_id, &object_id)
+        && discard_fresh_steps(editor, undo_len)
+    {
+        editor.selection.clear_objects();
+    }
+}
+
+/// Before a command runs: a still-blank fresh text box is discarded first
+/// when the command does not act on that box itself, so it is not left
+/// behind on the old slide (New Slide, switching slides, and similar).
+/// Commands that format the box itself may run; their steps are discarded
+/// with the box when editing ends ([`settle_fresh_placeholder`]).
+pub(crate) fn discard_blank_fresh_before_commands(
+    editor: &mut Editor,
+    steps: &[(String, serde_json::Value)],
+) {
+    let Some((slide_id, object_id, undo_len)) = editor.ui.fresh_placeholder.clone() else {
+        return;
+    };
+    if !fresh_object_is_blank(editor, &slide_id, &object_id) {
+        return;
+    }
+    if editor.ui.inline_edit.as_ref().is_some_and(|edit| {
+        edit.slide == slide_id && edit.object == object_id && !edit.buffer.trim().is_empty()
+    }) {
+        return;
+    }
+    let targets_fresh = |params: &serde_json::Value| {
+        let slide_ok = params
+            .get("slide")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(|slide| slide == slide_id);
+        slide_ok
+            && (params.get("object").and_then(serde_json::Value::as_str)
+                == Some(object_id.as_str())
+                || params
+                    .get("objects")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|objects| {
+                        objects.len() == 1
+                            && objects
+                                .first()
+                                .and_then(serde_json::Value::as_str)
+                                .is_some_and(|object| object == object_id)
+                    }))
+    };
+    if steps
+        .iter()
+        .any(|(id, _)| matches!(id.as_str(), "edit.undo" | "edit.redo"))
+    {
+        return;
+    }
+    let mutating = |id: &str| {
+        coursecraft_engine::registry()
+            .iter()
+            .any(|cmd| cmd.id == id && cmd.mutates)
+    };
+    let any_mutating = steps.iter().any(|(id, _)| mutating(id));
+    let all_target_fresh = any_mutating
+        && steps
+            .iter()
+            .all(|(id, params)| !mutating(id) || targets_fresh(params));
+    if !any_mutating || all_target_fresh {
+        // Work beyond text formatting done to the box itself (an
+        // animation, say) keeps it: only a box that got nothing but
+        // text or paragraph formatting is discarded while blank.
+        if all_target_fresh
+            && steps
+                .iter()
+                .any(|(id, _)| mutating(id) && !id.starts_with("text."))
+        {
+            editor.ui.fresh_placeholder_touched = true;
+        }
+        return;
+    }
+    if editor.ui.fresh_placeholder_touched {
+        return;
+    }
+    if editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .is_some_and(|edit| edit.slide == slide_id && edit.object == object_id)
+    {
+        editor.ui.inline_edit = None;
+        editor.ui.inline_edit_measured_size = None;
+        editor.ui.inline_edit_live_rect = None;
+        editor.ui.inline_edit_ime_active = false;
+        editor.ui.inline_edit_ime_before.clear();
+        editor.ui.inline_edit_ime_target = None;
+    }
+    editor.ui.fresh_placeholder = None;
+    editor.ui.fresh_placeholder_touched = false;
+    if discard_fresh_steps(editor, undo_len)
+        && editor.selection.object.as_deref() == Some(object_id.as_str())
     {
         editor.selection.clear_objects();
     }

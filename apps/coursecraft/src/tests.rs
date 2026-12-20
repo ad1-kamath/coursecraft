@@ -1067,7 +1067,9 @@ fn every_example_embeds_exactly_the_media_it_uses() {
         }
         for name in &names {
             assert!(
-                referenced.contains(*name) || name.ends_with(".vtt"),
+                referenced.contains(*name)
+                    || name.ends_with(".vtt")
+                    || name.ends_with(".transcript.json"),
                 "{}: {name} is embedded but never used",
                 id.name()
             );

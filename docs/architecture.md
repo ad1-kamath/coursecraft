@@ -27,6 +27,7 @@ A crate may depend only on lower layers. `cargo xtask layers` enforces this.
 | L5 | `coursecraft-engine` | Session, undo, command registry |
 | L6 | `coursecraft-ui-egui`, `coursecraft-control` | Editor UI; control channel (JSON-RPC protocol, TCP server, client) |
 | L6 | `coursecraft-kokoro` | **Standalone**, desktop only, never built for wasm: the optional Kokoro-82M offline voice (text cleaning and chunking, `loqui-g2p` phonemes, the vendored `voice-kokoro` network on candle, WAV writer). It loads a model folder it is given; the download and its SHA-256 checks live in the `coursecraft` app, the only place with network access |
+| L6 | `coursecraft-transcribe` | Desktop only, never built for wasm: offline speech-to-text on candle (Whisper, the wav2vec2 word-timing helper, Parakeet and Cohere models plug in behind its traits), 16 kHz audio preparation, silence-aware chunking, pure-Rust mel spectrograms, the pinned model registry, and a transport-agnostic resumable SHA-256 downloader. It has no HTTP client; the desktop app supplies one. It depends only on lower layers (`coursecraft-codecs`, `coursecraft-course`) |
 | apps | `coursecraft-cli`, `coursecraft-mcp`, `coursecraft-player`, `coursecraft` | Binaries (exempt) |
 
 The editor UI in L6 is specified in `docs/ui/`: a tabbed ribbon drawn from one declarative spec,

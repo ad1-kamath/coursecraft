@@ -1246,3 +1246,64 @@ fn picture_size_reads_png_and_jpeg_headers() {
     assert_eq!(picture_size(b"not a picture"), None);
     assert_eq!(picture_size(&wide[..20]), None, "a cut header");
 }
+
+#[test]
+fn hunt0170_c_font_info_absurd_family_names_never_panic() {
+    let rtl = "فونت نمایش";
+    let long = "A".repeat(500);
+    for name in ["", "   ", "\t\n", long.as_str(), rtl, "Bad\u{0007}Name"] {
+        let bytes = test_font::weighted_font(400, &[(1, name), (2, "Regular")]);
+        match font_info(&bytes) {
+            Ok(info) => {
+                assert!(!info.family.is_empty(), "empty family for {name:?}");
+                assert!(
+                    info.family.chars().count() <= 64,
+                    "family not capped: {}",
+                    info.family.len()
+                );
+                assert!(!info.family.chars().any(char::is_control));
+                if name == rtl {
+                    assert_eq!(info.family, rtl);
+                }
+                if name == long.as_str() {
+                    assert_eq!(info.family.chars().count(), 64);
+                }
+                if name == "Bad\u{0007}Name" {
+                    assert_eq!(info.family, "BadName");
+                }
+            }
+            Err(err) => {
+                assert!(
+                    name.trim().is_empty(),
+                    "valid name {name:?} rejected: {err}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn hunt0170_c_font_index_handles_many_weights_and_duplicate_family_spellings() {
+    let folder = test_font::FontFixtureFolder::new(env!("CARGO_MANIFEST_DIR"));
+    // 50 faces across the weight range with mixed case family spellings.
+    for i in 0..50u16 {
+        let weight = 100 + (i % 9) * 100;
+        let family = if i % 2 == 0 {
+            "Brand Font"
+        } else {
+            "brand font"
+        };
+        let bytes = test_font::weighted_font(weight, &[(1, family), (2, "Regular"), (16, family)]);
+        std::fs::write(folder.0.join(format!("Brand-{i}.ttf")), bytes).unwrap();
+    }
+    let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&folder.0));
+    let families = index.families();
+    assert_eq!(
+        families.len(),
+        1,
+        "mixed-case spellings should merge: {families:?}"
+    );
+    let weights = index.weights(families[0].name.as_str(), false);
+    assert_eq!(weights.len(), 9, "weights: {weights:?}");
+}

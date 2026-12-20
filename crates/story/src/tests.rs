@@ -1412,6 +1412,50 @@ fn picture_backgrounds_shadows_corner_cuts_and_flips_import() {
 }
 
 #[test]
+fn lines_and_arrow_connectors_import_as_paths_with_width_and_heads() {
+    use coursecraft_course::LineEnd;
+    let shapes = r#"
+  <line g="l1" name="Rule"><loc l="100" t="50" r="300" b="50" />
+    <bG><solidLine><clr><srgbClr val="333333" /></clr></solidLine>
+      <lineStyle w="2" dash="sld"><arrow scale="1"><begin type="none" /><end type="none" /></arrow></lineStyle></bG></line>
+  <arrow g="a1" name="Down"><loc l="200" t="60" r="200" b="120" />
+    <bG><solidLine><clr><srgbClr val="333333" /></clr></solidLine>
+      <lineStyle w="3" dash="sld"><arrow scale="0.5"><begin type="oval" /><end type="triangle" sz="size9" /></arrow></lineStyle></bG></arrow>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+
+    let ObjectKind::Path { path: rule } = &by_name("Rule").kind else {
+        panic!("a line is a path")
+    };
+    assert_eq!(rule.points.len(), 2);
+    assert!((rule.points[0].y - 0.5).abs() < 1e-6 && (rule.points[1].x - 1.0).abs() < 1e-6);
+    assert!(
+        (rule.outline.width - 2.0).abs() < 1e-6,
+        "lineStyle@w is the width"
+    );
+    assert_eq!(rule.outline.color.0, "#333333");
+    assert_eq!(
+        (rule.start_end, rule.end_end),
+        (LineEnd::None, LineEnd::None)
+    );
+
+    let down = by_name("Down");
+    let ObjectKind::Path { path: arrow } = &down.kind else {
+        panic!("an arrow connector is a path")
+    };
+    assert!((arrow.points[0].x - 0.5).abs() < 1e-6 && arrow.points[1].y > arrow.points[0].y);
+    assert!((arrow.outline.width - 3.0).abs() < 1e-6);
+    assert_eq!(arrow.start_end, LineEnd::Dot);
+    assert_eq!(arrow.end_end, LineEnd::Arrow);
+    assert!((down.frame.h - 60.0).abs() < 1e-3);
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("arrow object"),
+        "arrows are no longer reported as left out"
+    );
+}
+
+#[test]
 fn block_arc_sweep_and_drawn_shape_text_defaults_import() {
     use coursecraft_course::{Align, ShapeKind};
     let plain = esc(

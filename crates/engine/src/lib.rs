@@ -222,6 +222,7 @@ pub struct Session {
     skip_undo: bool,
     /// Set once older undo steps are dropped to stay within [`MAX_HISTORY`].
     history_truncated: bool,
+    evicted_steps: usize,
     /// Last known `course.is_playable()` result for a given `revision`.
     valid_at_revision: Option<(u64, bool)>,
     /// Set by `keep_valid` when the mutated course passed validation.
@@ -254,6 +255,7 @@ impl Session {
             playback_revision: 0,
             skip_undo: false,
             history_truncated: false,
+            evicted_steps: 0,
             valid_at_revision: None,
             validated_in_cmd: false,
             active_single_slide: None,
@@ -363,6 +365,12 @@ impl Session {
         !self.undo.is_empty()
     }
 
+    /// Undo position including steps evicted by the history limit.
+    #[must_use]
+    pub fn undo_position(&self) -> usize {
+        self.evicted_steps.saturating_add(self.undo.len())
+    }
+
     /// Number of undo steps currently recorded (used by editor tests).
     #[must_use]
     pub fn undo_len(&self) -> usize {
@@ -441,6 +449,7 @@ impl Session {
         self.undo.push_back((delta, label));
         if self.undo.len() > MAX_HISTORY {
             self.undo.pop_front();
+            self.evicted_steps = self.evicted_steps.saturating_add(1);
             self.history_truncated = true;
         }
         self.redo.clear();

@@ -57,6 +57,8 @@ mod bughunt_m26_render;
 #[cfg(test)]
 mod github_38_tests;
 #[cfg(test)]
+mod hunt0170_e_shape_tests;
+#[cfg(test)]
 mod icon_render_tests;
 #[cfg(test)]
 mod issue45_button_label_tests;

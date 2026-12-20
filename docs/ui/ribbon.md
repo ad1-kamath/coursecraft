@@ -124,7 +124,7 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
 | Publish | Player | L | `ui:player.properties` | ✅ | opens Properties › Course › Player features with its More… open (`properties/course.rs`): the live preview of the player chrome (`player_preview.rs`) at the top, then the player sections Menu, Resources, Glossary, Player colours and effects and Text labels below it, reusing the Course settings rows (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`). The Player Properties dialog is retired |
-| | Preview | LS | `ui:preview.*` | ✅ | ▾ This Slide, This Scene, Selected Slides, Entire Course, Publish… (`toolbar` preview popup); preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
+| | Preview | LS | `ui:preview.*` | ✅ | ▾ menu (`menu.rs` `show_preview_menu_items`, shared by the top-level Preview menu and this popup): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course; preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
 | | Publish | L | `ui:publish` | ✅ | two-pane Publish dialog (`publish.rs`): left output list (Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with Properties links (Player, Quality, Publish scope), LMS/Web standards, Tracking, External LRS, Logic Guard pre-flight, and Test course |
 
 **New Slide ▾** (shared by every tab that has New Slide):

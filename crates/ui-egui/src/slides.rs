@@ -2792,18 +2792,19 @@ pub(crate) fn apply_slide_menu_action(editor: &mut Editor, action: SlideMenuActi
             editor.request(crate::EditorRequest::Preview { slide: id });
         }
         SlideMenuAction::PreviewScene(scene_id) => {
-            let scene_slides: Vec<String> = editor
+            let scene_first: String = editor
                 .session
                 .course
                 .scenes
                 .iter()
                 .find(|sc| sc.id == scene_id)
-                .map(|sc| sc.slides.iter().map(|s| s.id.clone()).collect())
+                .and_then(|sc| sc.slides.first())
+                .map(|slide| slide.id.clone())
                 .unwrap_or_default();
-            let first = scene_slides.first().cloned().unwrap_or_default();
             editor.flush_pending_edits();
-            editor.open_preview_subset(&scene_slides);
-            editor.request(crate::EditorRequest::Preview { slide: first });
+            if let Some(start) = editor.open_preview_scene(&scene_first) {
+                editor.request(crate::EditorRequest::Preview { slide: start });
+            }
         }
         SlideMenuAction::PreviewSelected => {
             editor.flush_pending_edits();

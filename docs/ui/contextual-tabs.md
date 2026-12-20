@@ -85,13 +85,20 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.update` | ✅ | ↘ opens Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
-Built-in button states (checked in M88): a button has Normal as its own look and the States tab
-adds Hover, Down, Selected, Visited and Disabled on request (`+ Hover` and so on; a new button has
-none yet, so it draws and behaves like a plain button until one is added). Each draws its own fill,
+Built-in button states (checked in M88, M93 & M96): a button has Normal as its own look, and a
+newly inserted button starts with theme-derived Hover, Down, Visited and Disabled states
+(`coursecraft_course::default_button_states`); the Submit and Finish buttons the editor adds for
+questions and results start without states. The States tab adds any further state on request
+(`+ Hover` and so on). Each state draws its own fill,
 border, text and opacity, switches as `docs/spec/triggers.md` says (Selected toggles, Visited sticks,
 Disabled swallows clicks, Hidden does not draw) and returns to the initial state on a slide reset.
 
 ## Picture Tools › Format
+
+Brightness, Contrast, Recolour, Picture Styles, Picture Shape, Picture Border, Picture Effects
+and Zoom Picture work on one or more selected pictures in one undo step, as long as every
+selected object is a picture; they are disabled with "Select one or more pictures" otherwise.
+Crop and Reset Picture act on one picture only.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|

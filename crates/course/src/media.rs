@@ -314,6 +314,22 @@ pub fn font_licence_keys(course: &Course) -> BTreeSet<String> {
     out
 }
 
+/// Optional transcript sidecar keys for every audio/video reference:
+/// `<src>.transcript.json` when [`crate::transcript_sidecar_src`] accepts `src`.
+/// Callers keep a sidecar only when the media hold it and never report it missing.
+#[must_use]
+pub fn transcript_sidecar_keys(course: &Course) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    visit_course_media(course, MediaScope::AllIncludingTemplates, &mut |r| {
+        if matches!(r.role, MediaRole::Audio | MediaRole::Video)
+            && let Some(key) = crate::transcript_sidecar_src(r.src)
+        {
+            out.insert(key);
+        }
+    });
+    out
+}
+
 /// Visit every media reference on a single `slide` (its picture background, base
 /// objects, then each layer's objects) with [`SlideContainer::Detached`] and `slide: Some(slide)`.
 pub fn visit_slide_media<'a>(slide: &'a Slide, visit: &mut dyn FnMut(MediaRef<'a>)) {

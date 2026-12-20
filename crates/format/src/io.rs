@@ -297,6 +297,12 @@ pub fn read_sibling_media(
         }
     }
 
+    for key in coursecraft_course::transcript_sidecar_keys(course) {
+        if is_safe_relative_path(&key) {
+            files.insert(key);
+        }
+    }
+
     let max_entry_bytes = Limits::default().max_entry_bytes;
     let mut media: Vec<(String, Vec<u8>)> = files
         .into_iter()
@@ -619,6 +625,82 @@ mod tests {
                 assert!(matches!(res, Err(OpenCcraftError::Io(_))));
             }
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m101_t1a_sidecar_preserved_in_format_and_excluded_from_publish() {
+        // Format half (publish half lives in coursecraft-publish, same test name):
+        // .ccraft and .ccraft-folder keep the sidecar when it is in the media list,
+        // read_sibling_media picks up an existing sibling, and a missing sidecar is
+        // never reported missing.
+        let dir = temp_dir("sidecar");
+        let mut course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+                .expect("hello");
+        let obj: coursecraft_course::Object = serde_json::from_str(
+            r#"{"id":"aud1","kind":{"type":"audio","src":"n.wav"},"frame":{"x":0,"y":0,"w":10,"h":10}}"#,
+        )
+        .expect("audio object");
+        if let Some(slide) = course
+            .scenes
+            .first_mut()
+            .and_then(|sc| sc.slides.first_mut())
+        {
+            slide.objects.push(obj);
+        }
+        let sidecar_key = "n.wav.transcript.json";
+        let media = vec![
+            ("n.wav".to_owned(), b"WAV".to_vec()),
+            (sidecar_key.to_owned(), b"{\"schema_version\":1}".to_vec()),
+        ];
+
+        let ccraft_path = dir.join("proj.ccraft");
+        save_ccraft_atomic(&ccraft_path, &course, &media).expect("save ccraft");
+        let opened = open_any_project(&ccraft_path).expect("open ccraft");
+        assert!(
+            opened.media.iter().any(|(k, _)| k == sidecar_key),
+            "{:?}",
+            opened.media.iter().map(|(k, _)| k).collect::<Vec<_>>()
+        );
+        // Verify: archive holds audio but no sidecar -> sidecar not missing.
+        let no_sidecar_bytes =
+            crate::save_project(&course, &[("n.wav".to_owned(), b"WAV".to_vec())])
+                .expect("save no sidecar");
+        let report =
+            crate::verify_project_report(std::io::Cursor::new(no_sidecar_bytes)).expect("verify");
+        assert!(
+            !report
+                .missing_media
+                .iter()
+                .any(|m| m.contains(".transcript.json")),
+            "{:?}",
+            report.missing_media
+        );
+        assert!(
+            !report.missing_media.contains(&"n.wav".to_owned()),
+            "audio present: {:?}",
+            report.missing_media
+        );
+
+        // Folder save/load.
+        let folder_path = dir.join("proj.ccraft-folder");
+        let mut record = FolderRecord::new();
+        crate::save_project_folder(&folder_path, &course, &media, &mut record)
+            .expect("save folder");
+        let opened_folder = open_any_project(&folder_path).expect("open folder");
+        assert!(opened_folder.media.iter().any(|(k, _)| k == sidecar_key));
+
+        // read_sibling_media on a bare json with sibling sidecar on disk.
+        let bare_dir = dir.join("bare");
+        let bare_json = bare_dir.join("custom.json");
+        write_course_json_atomic(&bare_json, &course, &media).expect("write bare");
+        let siblings = read_sibling_media(&bare_json, &course).expect("siblings");
+        assert!(
+            siblings.iter().any(|(k, _)| k == sidecar_key),
+            "{siblings:?}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

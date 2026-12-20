@@ -1149,6 +1149,76 @@ mod worker_tests {
         tx.send(WorkerCmd::Stop).unwrap();
         handle.join().unwrap();
     }
+
+    #[test]
+    fn the_worker_decodes_no_wider_than_the_painter_shows_the_video() {
+        struct WidthDecoder {
+            inner: FakeDecoder,
+            widths: Arc<std::sync::Mutex<Vec<u32>>>,
+        }
+        impl VideoDecoder for WidthDecoder {
+            fn duration_ms(&self) -> u64 {
+                self.inner.duration_ms()
+            }
+            fn seek(&mut self, ms: u64) -> Result<(), String> {
+                self.inner.seek(ms)
+            }
+            fn next_frame(&mut self) -> Result<Option<VideoFrame>, String> {
+                self.inner.next_frame()
+            }
+            fn set_max_width(&mut self, max_width: u32) {
+                self.widths.lock().unwrap().push(max_width);
+            }
+        }
+
+        let widths = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let shared = Arc::new(std::sync::Mutex::new(WorkerState {
+            max_width: crate::video_decode_width(601.5),
+            ..WorkerState::default()
+        }));
+        let shared_worker = Arc::clone(&shared);
+        let widths_worker = Arc::clone(&widths);
+        let handle = std::thread::spawn(move || {
+            let decoder = WidthDecoder {
+                inner: FakeDecoder {
+                    frames: vec![0, 100, 200],
+                    index: 0,
+                    duration_ms: 300,
+                    seeks: Vec::new(),
+                    audio: None,
+                    clock_now: None,
+                    decode_cost_ms: 0,
+                    hiccup_index: None,
+                    hiccup_ms: 0,
+                },
+                widths: widths_worker,
+            };
+            run_video_worker(decoder, rx, shared_worker, fake_clock());
+        });
+        tx.send(WorkerCmd::Play).unwrap();
+        for _ in 0..50 {
+            if shared.lock().unwrap().ended {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        tx.send(WorkerCmd::Stop).unwrap();
+        handle.join().unwrap();
+        // 601.5 px rounds up to the next 320 px step, applied once.
+        assert_eq!(*widths.lock().unwrap(), vec![640]);
+    }
+
+    #[test]
+    fn the_decode_width_rounds_up_to_a_step_and_refuses_nonsense() {
+        assert_eq!(crate::video_decode_width(1.0), Some(320));
+        assert_eq!(crate::video_decode_width(320.0), Some(320));
+        assert_eq!(crate::video_decode_width(1351.0), Some(1600));
+        assert_eq!(crate::video_decode_width(1e9), Some(8320));
+        assert_eq!(crate::video_decode_width(0.0), None);
+        assert_eq!(crate::video_decode_width(f32::NAN), None);
+        assert_eq!(crate::video_decode_width(-5.0), None);
+    }
 }
 
 /// 16-bit mono PCM WAV, 8 kHz, `ms` long, a quiet square wave.

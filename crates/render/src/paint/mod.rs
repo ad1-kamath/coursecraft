@@ -2435,6 +2435,12 @@ fn paint_single_item(
                         Hit::Object(id) => Some(id.clone()),
                         _ => None,
                     };
+                    if let Some(object) = &object {
+                        source.request_video_width(
+                            object,
+                            screen_rect.width() * painter.pixels_per_point(),
+                        );
+                    }
                     if let Some(object) = object
                         && let Some(frame) = source.video_frame(&object)
                         && let Some(view) = cache.video_texture(painter.ctx(), &object, &frame)

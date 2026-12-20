@@ -89,6 +89,9 @@ fn insert_text_box(h: &mut TestHarness) {
     h.click_at(c);
     h.idle_frame();
     if h.editor.ui.inline_edit.is_some() {
+        // A new text box starts empty and one escaped while blank is
+        // discarded, so type before dismissing the inline edit.
+        h.type_text("Inserted");
         key(h, Key::Escape, Modifiers::NONE);
     }
 }
@@ -141,8 +144,41 @@ fn undo_redo_after_common_object_actions() {
         ("duplicate with Cmd+D", duplicate),
         ("copy and paste", copy_paste),
         ("group with Cmd+G", group),
-        ("insert text box", insert_text_box),
     ]);
+}
+
+/// Inserting a text box and typing into it is the placement plus the typed
+/// text (two undo steps); undoing both restores the course exactly, and
+/// redoing both reapplies it.
+#[test]
+fn undo_redo_after_inserting_a_typed_text_box() {
+    let start = healthy();
+    let mut h = TestHarness::new_with_size(start.clone(), (1280.0, 800.0));
+    select_welcome(&mut h, &[]);
+    let steps_before = h.editor.undo_len_for_test();
+    insert_text_box(&mut h);
+    let after = h.editor.session.course.clone();
+    assert_ne!(
+        after, start,
+        "inserting a typed text box changes the course"
+    );
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        steps_before + 2,
+        "placement and typed text are one undo step each"
+    );
+    key(&mut h, Key::Z, Modifiers::COMMAND);
+    key(&mut h, Key::Z, Modifiers::COMMAND);
+    assert_eq!(
+        h.editor.session.course, start,
+        "two undos restore the course exactly"
+    );
+    key(&mut h, Key::Y, Modifiers::COMMAND);
+    key(&mut h, Key::Y, Modifiers::COMMAND);
+    assert_eq!(
+        h.editor.session.course, after,
+        "two redos reapply the insertion exactly"
+    );
 }
 
 #[test]
@@ -190,7 +226,6 @@ fn cmd_shift_z_redoes_after_common_actions() {
     for (name, act) in [
         ("nudge with arrow key", nudge as Action),
         ("delete with Delete key", delete as Action),
-        ("insert text box", insert_text_box as Action),
     ] {
         let mut h = TestHarness::new_with_size(start.clone(), (1280.0, 800.0));
         select_welcome(&mut h, &[]);

@@ -1,0 +1,31 @@
+[package]
+name = "coursecraft-transcribe"
+description = "CourseCraft offline transcription (L6, desktop only, never built for wasm): 16 kHz audio prep, chunking, mel features, the pinned model registry and a resumable verified downloader on candle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+coursecraft-course.workspace = true
+coursecraft-codecs.workspace = true
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11.1"
+safetensors = "0.8"
+tokenizers = { version = "0.23", default-features = false }
+ring = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { version = "0.11", features = ["metal"] }
+candle-nn = { version = "0.11", features = ["metal"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[lints]
+workspace = true

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask", "xtask/strict-lms-wasm"]
 default-members = ["crates/*", "apps/coursecraft-cli", "apps/coursecraft-mcp"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.17.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.99"
@@ -39,6 +39,7 @@ coursecraft-strict-lms = { path = "crates/strict-lms" }
 coursecraft-icons = { path = "crates/icons" }
 coursecraft-codecs = { path = "crates/codecs" }
 coursecraft-kokoro = { path = "crates/kokoro" }
+coursecraft-transcribe = { path = "crates/transcribe" }
 coursecraft-open-fonts = { path = "crates/open-fonts" }
 
 # external

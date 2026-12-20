@@ -791,7 +791,9 @@ impl<'a> FramePainter<'a> {
             FrameKind::Neon => {
                 let outer = o.shrink(0.04 * u);
                 let inner = o.shrink(0.055 * u);
-                let w = (0.008 * u).max(1.5 / self.ppp);
+                // Stroke widths read true since the feather straddles the edge, so the
+                // glow lines are a pixel wider than their old minimum to look the same.
+                let w = (0.008 * u).max(2.5 / self.ppp);
                 self.stroke(
                     &[rrect(outer, [0.03 * u; 4], self.ppp)],
                     lighten(self.accent, 0.50),

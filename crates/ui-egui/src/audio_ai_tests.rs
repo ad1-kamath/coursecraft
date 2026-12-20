@@ -675,6 +675,113 @@ fn pasted_voice_lookup_warns_but_generate_still_works() {
 }
 
 #[test]
+fn m101_t10_timed_speech_reply_writes_sidecar_and_shows_word_strip() {
+    let mut h = harness();
+    open_speech(&mut h);
+    h.editor.ui.speech.text = "Welcome to the lesson.".to_string();
+    h.idle_frame();
+    let generate = h.find_text("Generate").expect("Generate button");
+    let requests = click_for_requests(&mut h, generate);
+    let purpose = requests
+        .into_iter()
+        .find_map(|request| match request {
+            EditorRequest::AiSpeech { purpose, .. } => Some(purpose),
+            _ => None,
+        })
+        .expect("speech request");
+
+    // What the desktop Kokoro path hands back: audio plus its exact timings.
+    let transcript = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "kokoro-82m".to_string(),
+        aligner: None,
+        language: "en".to_string(),
+        duration_ms: 1600,
+        words: vec![
+            coursecraft_course::TranscriptWord {
+                text: "Welcome".to_string(),
+                start_ms: 0,
+                end_ms: 400,
+                confidence: Some(1.0),
+            },
+            coursecraft_course::TranscriptWord {
+                text: "to".to_string(),
+                start_ms: 400,
+                end_ms: 800,
+                confidence: Some(1.0),
+            },
+            coursecraft_course::TranscriptWord {
+                text: "the".to_string(),
+                start_ms: 800,
+                end_ms: 1100,
+                confidence: Some(1.0),
+            },
+            coursecraft_course::TranscriptWord {
+                text: "lesson.".to_string(),
+                start_ms: 1100,
+                end_ms: 1600,
+                confidence: Some(1.0),
+            },
+        ],
+    };
+    let transcript_json =
+        coursecraft_course::to_transcript_json(&transcript).expect("transcript json");
+    h.editor.set_audio_result(
+        purpose,
+        Ok(AiReply::TimedSpeech {
+            audio: MP3.to_vec(),
+            transcript_json,
+        }),
+    );
+    h.idle_frame();
+    assert!(
+        h.editor.ui.speech.transcript_json.is_some(),
+        "timed speech keeps its transcript until Add to slide"
+    );
+
+    let add = h.find_text("Add to slide").expect("Add to slide button");
+    h.click_at(add);
+    h.idle_frame();
+    h.idle_frame();
+
+    let sidecar = "narration.mp3.transcript.json";
+    assert!(
+        h.editor.media().iter().any(|(name, _)| name == sidecar),
+        "sidecar written beside the narration on insert"
+    );
+    let loaded = h
+        .editor
+        .transcript_for("narration.mp3")
+        .expect("transcript loads with no transcription step");
+    assert_eq!(
+        loaded
+            .words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Welcome", "to", "the", "lesson."]
+    );
+    assert_eq!(loaded.model, "kokoro-82m");
+    assert!(
+        h.editor
+            .used_media()
+            .iter()
+            .any(|(name, _)| name == sidecar),
+        "used_media keeps the sidecar for saving"
+    );
+
+    // The Timeline word strip is there immediately.
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.editor.ui.timeline.panel_height = 420.0;
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        !h.editor.ui.timeline.word_chip_rects.is_empty(),
+        "Kokoro narration shows word chips with no transcription step"
+    );
+}
+
+#[test]
 fn no_audio_error_shown_to_the_author_does_not_contain_the_key() {
     let mut h = harness();
     open_captions(&mut h);
