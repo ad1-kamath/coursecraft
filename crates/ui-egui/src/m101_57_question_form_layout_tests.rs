@@ -608,3 +608,253 @@ fn assert_other_question_kind_widths(
         "{kind}: answer field overflows 320px inspector: {narrow_max_right:.1}"
     );
 }
+
+#[test]
+#[ignore = "M103 s5: hunt bug, fixed in step s5"]
+fn hunt0170_c_question_form_clips_columns_at_minimum_window_1024x600() {
+    for size in [(1024.0, 600.0), (800.0, 600.0)] {
+        for kind in ["multiple_choice", "multiple_response", "likert", "matching"] {
+            let h = form_harness(kind, size);
+            let form = &h.editor.ui.question_form;
+            let prompt = form.prompt_rect.expect("prompt_rect drawn");
+            let edge = prompt.max.x;
+            let tag = format!("{kind} at {}x{}", size.0, size.1);
+            if let Some(grid) = form.choices_grid_rect {
+                assert!(
+                    grid.max.x <= edge + 2.0,
+                    "{tag}: choices grid clips right edge: {:.1} > {edge:.1}",
+                    grid.max.x
+                );
+            }
+            if let Some(grid) = form.feedback_grid_rect {
+                assert!(
+                    grid.max.x <= edge + 2.0,
+                    "{tag}: feedback grid clips right edge: {:.1} > {edge:.1}",
+                    grid.max.x
+                );
+            }
+            for (what, rects) in [
+                ("choice text", &form.choice_text_rects),
+                ("feedback text", &form.feedback_text_rects),
+                ("choice picture add", &form.choice_picture_add_rects),
+                ("feedback media menu", &form.feedback_media_menu_rects),
+            ] {
+                for (i, r) in rects.iter().enumerate() {
+                    assert!(
+                        r.max.x <= edge + 2.0,
+                        "{tag}: {what} {i} clips right edge: {:.1} > {edge:.1}",
+                        r.max.x
+                    );
+                    assert!(
+                        r.height() <= 34.0,
+                        "{tag}: {what} {i} wrapped: height {:.1}",
+                        r.height()
+                    );
+                }
+            }
+            for (what, rect) in [
+                ("media menu", form.media_menu_rect),
+                ("audio menu", form.audio_menu_rect),
+            ] {
+                if let Some(r) = rect {
+                    assert!(
+                        r.max.x <= edge + 2.0,
+                        "{tag}: {what} clips right edge: {:.1} > {edge:.1}",
+                        r.max.x
+                    );
+                    assert!(
+                        r.height() <= 34.0,
+                        "{tag}: {what} wrapped: height {:.1}",
+                        r.height()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn hunt0170_c_question_form_200_choices_and_10k_feedback_show_without_clipping() {
+    let mut s = Session::blank("Hunt200");
+    s.execute(
+        "question.insert",
+        &json!({ "slide": "slide1", "kind": "multiple_choice" }),
+    )
+    .expect("question.insert");
+    let mut q = s.course.slide("slide1").unwrap().question.clone().unwrap();
+    q.choices = (0..200)
+        .map(|i| coursecraft_course::Choice {
+            id: format!("c{i}"),
+            text: format!("Choice number {i}"),
+            correct: i == 0,
+            points: 0,
+            feedback_layer: None,
+            picture: None,
+            frame: None,
+            object: None,
+        })
+        .collect();
+    s.execute("question.set", &json!({ "slide": "slide1", "question": q }))
+        .expect("question.set 200 choices");
+
+    let long_feedback = "F".repeat(10_000);
+    {
+        let slide = s.course.slide("slide1").unwrap();
+        let layer_id = slide
+            .question
+            .as_ref()
+            .unwrap()
+            .incorrect_layer
+            .clone()
+            .expect("incorrect layer");
+        let _ = slide;
+        let slide = s.course.slide_mut("slide1").unwrap();
+        let layer = slide
+            .layers
+            .iter_mut()
+            .find(|l| l.id == layer_id)
+            .expect("layer");
+        let obj = layer
+            .objects
+            .iter_mut()
+            .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+            .expect("feedback text object");
+        if let coursecraft_course::ObjectKind::Text {
+            text,
+            runs,
+            paragraphs,
+            ..
+        } = &mut obj.kind
+        {
+            *text = long_feedback.clone();
+            runs.clear();
+            paragraphs.clear();
+        }
+    }
+
+    let mut h = TestHarness::new_with_size(s.course.clone(), (1280.0, 720.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection.slide = "slide1".into();
+    h.editor.ui.question_form_view = true;
+    h.idle_frame();
+    h.idle_frame();
+    let form = &h.editor.ui.question_form;
+    assert_eq!(
+        form.choice_text_rects.len(),
+        200,
+        "all 200 choice fields drawn"
+    );
+    let prompt = form.prompt_rect.expect("prompt_rect");
+    let grid = form.choices_grid_rect.expect("choices_grid_rect");
+    assert!(
+        grid.max.x <= prompt.max.x + 2.0,
+        "200-choice grid clips right edge: {:.1} > {:.1}",
+        grid.max.x,
+        prompt.max.x
+    );
+}
+
+fn hunt_long_feedback_harness() -> (TestHarness, String) {
+    let mut s = Session::blank("HuntLongFeedback");
+    s.execute(
+        "question.insert",
+        &json!({ "slide": "slide1", "kind": "multiple_choice" }),
+    )
+    .expect("question.insert");
+    let long_feedback = "F".repeat(10_000);
+    let layer_id = {
+        let slide = s.course.slide("slide1").unwrap();
+        let q = slide.question.as_ref().unwrap();
+        let layer_id = q.incorrect_layer.clone().expect("incorrect layer");
+        let slide = s.course.slide_mut("slide1").unwrap();
+        let layer = slide
+            .layers
+            .iter_mut()
+            .find(|l| l.id == layer_id)
+            .expect("layer");
+        let body_id = coursecraft_course::feedback_body_object_id(layer)
+            .expect("feedback body id")
+            .to_owned();
+        let obj = layer
+            .objects
+            .iter_mut()
+            .find(|o| o.id == body_id)
+            .expect("feedback text object");
+        if let coursecraft_course::ObjectKind::Text {
+            text,
+            runs,
+            paragraphs,
+            ..
+        } = &mut obj.kind
+        {
+            *text = long_feedback.clone();
+            runs.clear();
+            paragraphs.clear();
+        }
+        layer_id
+    };
+    let mut h = TestHarness::new_with_size(s.course.clone(), (1280.0, 1600.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection.slide = "slide1".into();
+    h.editor.ui.question_form_view = true;
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.ui.question_form.feedback_text_rects.len() >= 2,
+        "expected Correct and Incorrect feedback fields, got {:?}",
+        h.editor.ui.question_form.feedback_text_rects
+    );
+    (h, layer_id)
+}
+
+#[test]
+#[ignore = "M103 s5: hunt bug, fixed in step s5"]
+fn hunt0170_c_question_form_10k_feedback_field_grows_thousands_of_px() {
+    let (h, _) = hunt_long_feedback_harness();
+    let field = h.editor.ui.question_form.feedback_text_rects[1];
+    let central = h.central_panel_rect();
+    assert!(
+        field.height() <= 200.0,
+        "10k-char Feedback text grows the single-row field to {:.1} px tall (rect {field:?}, central {central:?})",
+        field.height()
+    );
+}
+
+#[test]
+#[ignore = "M103 s5: hunt bug, fixed in step s5"]
+fn hunt0170_c_question_form_cannot_save_a_10k_feedback_edit() {
+    let (mut h, layer_id) = hunt_long_feedback_harness();
+    let field = h.editor.ui.question_form.feedback_text_rects[1];
+    let prompt = h.editor.ui.question_form.prompt_rect.expect("prompt_rect");
+    h.click_at(egui::pos2(field.left() + 10.0, field.top() + 10.0));
+    h.idle_frame();
+    let focused = h.ctx.memory(|m| m.focused());
+    assert!(
+        focused.is_some(),
+        "clicking the top of the feedback field focuses it"
+    );
+    h.type_text("Z");
+    h.idle_frame();
+    // Blur the feedback field by clicking the prompt.
+    h.click_at(prompt.center());
+    h.idle_frame();
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("slide1").unwrap();
+    let layer = slide.layer(&layer_id).expect("layer");
+    let body_id = coursecraft_course::feedback_body_object_id(layer).expect("body id");
+    let stored = layer
+        .objects
+        .iter()
+        .find(|o| o.id == body_id)
+        .and_then(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .expect("text");
+    assert!(
+        stored.contains('Z') || stored.len() != 10_000,
+        "typing into a 10k-char feedback field did not save to the course (stored len {}); last_error={:?}",
+        stored.len(),
+        h.editor.ui.last_error
+    );
+}

@@ -813,3 +813,376 @@ fn m101_final_partial_sync_keeps_implicit_starts_and_exact_milliseconds() {
         "reject conflicting checked starts"
     );
 }
+
+#[test]
+#[ignore = "M103 s1: hunt bug, fixed in step s1"]
+fn hunt0170_sync_narration_modal_blocks_delete() {
+    let mut h = TestHarness::new_with_size(sync_course(), (1280.0, 900.0));
+    seed_transcript_media(&mut h);
+    h.editor.selection.set_many(["txt1"]);
+    h.editor.open_sync_to_narration(Some("aud1"));
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.editor.ui.sync_narration.open);
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    let exists = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("txt1"))
+        .is_some();
+    assert!(
+        exists,
+        "Delete must not delete the selected object behind the modal Sync to narration dialog"
+    );
+}
+
+#[test]
+#[ignore = "M103 s1: hunt bug, fixed in step s1"]
+fn hunt0170_transcribe_modal_blocks_delete() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor.selection.set_many(["aud1"]);
+    h.editor
+        .open_transcribe_dialog("s1", "aud1", "narration.wav");
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.editor.transcription.transcribe_dialog.is_some());
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    let exists = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("aud1"))
+        .is_some();
+    assert!(
+        exists,
+        "Delete must not delete the clip behind the Transcribe dialog"
+    );
+}
+
+#[test]
+#[ignore = "M103 s2: hunt bug, fixed in step s2"]
+fn hunt0170_slide_cue_drag_from_badge_edge_uses_pointer_travel() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "hunt-cue-drag",
+            "title": "Cue Drag Grab",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene-1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 10000,
+                    "cue_points": [{ "id": "c1", "name": "One", "at_ms": 2000 }],
+                    "objects": [{
+                        "id": "txt1",
+                        "name": "Title text",
+                        "kind": { "type": "text", "text": "Hello title" },
+                        "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 }
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("cue drag course");
+    let mut h = TestHarness::new(course);
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.editor.ui.timeline.panel_height = 420.0;
+    h.idle_frame();
+    h.idle_frame();
+
+    let marker = *h
+        .editor
+        .ui
+        .timeline
+        .slide_cue_rects
+        .get("c1")
+        .expect("numbered cue marker");
+    let bar = *h
+        .editor
+        .ui
+        .timeline
+        .object_bar_rects
+        .get("txt1")
+        .expect("object bar");
+    let px_per_ms = bar.width() / 10_000.0;
+    // Grab the badge near its left edge (inside the 16 px numbered badge).
+    let start = egui::pos2(marker.min.x + 1.0, marker.center().y);
+    h.drag_by(
+        start,
+        egui::vec2(1500.0 * px_per_ms, 0.0),
+        6,
+        Modifiers::NONE,
+    );
+    h.idle_frame();
+    let at = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .cue_points
+        .iter()
+        .find(|c| c.id == "c1")
+        .unwrap()
+        .at_ms;
+    assert_eq!(
+        at, 3500,
+        "dragging a numbered cue from its left edge must travel with the pointer, not jump by the centre offset"
+    );
+}
+
+#[test]
+#[ignore = "M103 s4: hunt bug, fixed in step s4"]
+fn hunt0170_captions_from_transcript_hostile_long_time_is_saveable() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor
+        .media
+        .push("narration.wav".to_owned(), vec![7_u8; 2048].into());
+    let transcript = Transcript {
+        schema_version: 1,
+        model: "m".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 400_001_000,
+        words: vec![
+            TranscriptWord {
+                text: "Hello".to_owned(),
+                start_ms: 400_000_000,
+                end_ms: 400_000_400,
+                confidence: None,
+            },
+            TranscriptWord {
+                text: "world.".to_owned(),
+                start_ms: 400_000_400,
+                end_ms: 400_000_800,
+                confidence: None,
+            },
+        ],
+    };
+    let bytes = to_transcript_json(&transcript).expect("transcript json");
+    h.editor
+        .media
+        .push("narration.wav.transcript.json".to_owned(), bytes.into());
+    h.editor.open_captions_editor_from_transcript("s1", "aud1");
+    h.idle_frame();
+    assert!(h.editor.ui.captions_editor.open);
+    assert!(
+        h.editor.ui.captions_editor.error.is_none(),
+        "unexpected load error: {:?}",
+        h.editor.ui.captions_editor.error
+    );
+    let built = h.editor.ui.captions_editor.build_cues();
+    assert!(
+        built.is_ok(),
+        "cues pre-filled from a transcript must be saveable without manual repair: {:?}",
+        built.err()
+    );
+}
+
+#[test]
+#[ignore = "M103 s4: hunt bug, fixed in step s4"]
+fn hunt0170_word_menu_start_does_not_move_locked_object() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "hunt-locked-word",
+            "title": "Locked Word Menu",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene-1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 10000,
+                    "objects": [
+                        {
+                            "id": "aud1",
+                            "name": "Narration clip",
+                            "kind": { "type": "audio", "src": "narration.wav", "autoplay": false },
+                            "frame": { "x": 80.0, "y": 200.0, "w": 48.0, "h": 48.0 },
+                            "timing": { "start_ms": 1000, "end_ms": 9000 }
+                        },
+                        {
+                            "id": "txt1",
+                            "name": "Headline",
+                            "kind": { "type": "text", "text": "Headline" },
+                            "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 },
+                            "locked": true
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("locked course");
+    let transcript = Transcript {
+        schema_version: 1,
+        model: "test".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 3100,
+        words: vec![
+            TranscriptWord {
+                text: "Welcome".to_owned(),
+                start_ms: 0,
+                end_ms: 400,
+                confidence: None,
+            },
+            TranscriptWord {
+                text: "to".to_owned(),
+                start_ms: 400,
+                end_ms: 800,
+                confidence: None,
+            },
+            TranscriptWord {
+                text: "the".to_owned(),
+                start_ms: 800,
+                end_ms: 1100,
+                confidence: None,
+            },
+            TranscriptWord {
+                text: "safety".to_owned(),
+                start_ms: 1400,
+                end_ms: 1800,
+                confidence: None,
+            },
+            TranscriptWord {
+                text: "lesson.".to_owned(),
+                start_ms: 1800,
+                end_ms: 2200,
+                confidence: None,
+            },
+        ],
+    };
+    let bytes = to_transcript_json(&transcript).expect("transcript json");
+    let mut h = TestHarness::new(course);
+    h.editor.set_media(vec![
+        ("narration.wav".into(), vec![3u8; 64].into()),
+        ("narration.wav.transcript.json".into(), bytes.into()),
+    ]);
+    h.editor.selection.set_many(["txt1"]);
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    h.editor.ui.timeline.panel_height = 420.0;
+    h.idle_frame();
+    h.idle_frame();
+    let chip = h
+        .editor
+        .ui
+        .timeline
+        .word_chip_rects
+        .iter()
+        .find(|(_, index, _)| *index == 3)
+        .expect("safety chip")
+        .2;
+    h.right_click_at(chip.center());
+    h.idle_frame();
+    let item = h
+        .find_text("Start \"Headline\" here")
+        .expect("word menu start entry");
+    h.click_at(item);
+    h.idle_frame();
+    let start = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("txt1")
+        .unwrap()
+        .0
+        .timing
+        .start_ms;
+    assert_eq!(
+        start, 0,
+        "word menu Start here must not move a locked object"
+    );
+}
+
+#[test]
+#[ignore = "M103 s4: hunt bug, fixed in step s4"]
+fn hunt0170_sync_command_shifts_group_emphasis_like_timing_updates() {
+    let course = course_with(json!([
+        {
+            "id": "a",
+            "group": "g1",
+            "name": "A",
+            "kind": { "type": "text", "text": "Alpha" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 200.0, "h": 60.0 }
+        },
+        {
+            "id": "b",
+            "group": "g1",
+            "name": "B",
+            "kind": { "type": "text", "text": "Beta" },
+            "frame": { "x": 80.0, "y": 160.0, "w": 200.0, "h": 60.0 }
+        },
+        {
+            "id": "src",
+            "name": "Source",
+            "kind": { "type": "text", "text": "Source" },
+            "frame": { "x": 80.0, "y": 240.0, "w": 200.0, "h": 60.0 }
+        }
+    ]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    let gid = h
+        .editor
+        .run(
+            "object.group",
+            json!({ "slide": "s1", "objects": ["a", "b"] }),
+        )
+        .and_then(|v| {
+            v.get("group")
+                .and_then(|g| g.as_str())
+                .map(ToOwned::to_owned)
+        })
+        .expect("group created");
+    assert!(
+        h.editor
+            .run(
+                "object.add_emphasis",
+                json!({ "slide": "s1", "object": "src", "effect": "pulse", "start_ms": 2000, "duration_ms": 400 })
+            )
+            .is_some()
+    );
+    assert!(
+        h.editor
+            .run(
+                "object.copy_animation",
+                json!({ "slide": "s1", "from": "src", "objects": [gid] })
+            )
+            .is_some()
+    );
+    assert!(
+        h.editor
+            .run(
+                "slide.sync_to_transcript",
+                json!({
+                    "slide": "s1",
+                    "entries": [
+                        { "object": "a", "start_ms": 4000 },
+                        { "object": "b", "start_ms": 4000 }
+                    ]
+                })
+            )
+            .is_some()
+    );
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    let group = slide.groups.iter().find(|g| g.id == gid).expect("group");
+    assert_eq!(
+        group.emphasis[0].start_ms, 6000,
+        "moving the whole group from 0 to 4000 with slide.sync_to_transcript must shift its group emphasis by +4000"
+    );
+}

@@ -307,6 +307,10 @@ mod h7_video_revisit_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod hunt0170_d_tests;
+#[cfg(test)]
+mod hunt0170_e_tests;
+#[cfg(test)]
 mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;

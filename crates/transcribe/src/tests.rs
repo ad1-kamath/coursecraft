@@ -4114,3 +4114,259 @@ fn m101_t5b_cohere_real_model_transcribes() {
     }
     assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].end_ms));
 }
+
+// ---------------------------------------------------------------- hunt 0.17.0 (area A)
+
+#[cfg(unix)]
+#[test]
+#[ignore = "M103 s8: hunt bug, fixed in step s8"]
+fn hunt0170_a_download_staging_symlink_overwrites_outside_file() {
+    // A symlink planted in the staging folder as a `.part` file must never be
+    // followed: the downloader must stay inside the model folder.
+    let body: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+    let (spec, files) = test_spec(&body);
+    let root = temp_root("hunt-staging-symlink");
+    let paths = ModelPaths::for_spec(&root, &spec);
+    std::fs::create_dir_all(paths.staging.join("weights")).expect("staging dir");
+    let sentinel = root.join("sentinel.txt");
+    std::fs::write(&sentinel, b"safe").expect("sentinel");
+    std::os::unix::fs::symlink(&sentinel, paths.staging.join("weights/model.bin.part"))
+        .expect("symlink");
+    let fetch = mem_fetch(body.clone(), false, 0, None);
+    let result = download_files(
+        spec.repo,
+        spec.revision,
+        files,
+        &paths,
+        &fetch,
+        &Progress::default(),
+        &|| {},
+    );
+    let sentinel_after = std::fs::read(&sentinel).expect("read sentinel");
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(
+        sentinel_after, b"safe",
+        "download wrote through a staging symlink into an outside file (result={result:?})"
+    );
+}
+
+#[test]
+#[ignore = "M103 s8: hunt bug, fixed in step s8"]
+fn hunt0170_a_parakeet_uses_registered_resident_weight_limit() {
+    // The Parakeet loader must bound resident weights by the selected model's
+    // registry size (about 4.94 GB), not by the generic 10 GB global ceiling.
+    let dir = temp_root("hunt-parakeet-limit");
+    let config = serde_json::json!({
+        "sample_rate": 16000, "n_mels": 8, "n_fft": 512,
+        "win_length": 400, "hop_length": 160, "preemph": 0.97,
+        "d_model": 8, "n_layers": 1, "n_heads": 2,
+        "ff_expansion_factor": 2, "conv_kernel_size": 3,
+        "subsampling_factor": 8, "subsampling_conv_channels": 4,
+        "xscaling": false, "pred_hidden": 8, "pred_layers": 1,
+        "joint_hidden": 8, "vocab_size": 8, "durations": [0, 1, 2, 3, 4],
+    });
+    std::fs::write(dir.join("config.json"), config.to_string()).expect("config");
+    std::fs::write(dir.join("vocab.txt"), "p0\np1\np2\np3\np4\np5\np6\np7\n").expect("vocab");
+    // 20 U8 tensors of 64 MiB each become 20 F32 tensors of 256 MiB resident
+    // (5.0 GiB > Parakeet's ~4.94 GB registered bound, below the 10 GB global
+    // cap). A final malformed entry makes validation fail after the resident
+    // accounting without reading any tensor bytes.
+    let chunk: u64 = 64 * 1024 * 1024;
+    let mut entries = serde_json::Map::new();
+    for i in 0..20u64 {
+        entries.insert(
+            format!("t{i:02}"),
+            serde_json::json!({
+                "dtype": "U8",
+                "shape": [chunk],
+                "data_offsets": [i * chunk, (i + 1) * chunk],
+            }),
+        );
+    }
+    let total = 20 * chunk;
+    entries.insert(
+        "zz_bad".to_owned(),
+        serde_json::json!({
+            "dtype": "U8",
+            "shape": [0],
+            "data_offsets": [total, total],
+        }),
+    );
+    let header = serde_json::Value::Object(entries).to_string();
+    let prefix = {
+        let mut p = Vec::new();
+        p.extend_from_slice(&(header.len() as u64).to_le_bytes());
+        p.extend_from_slice(header.as_bytes());
+        p
+    };
+    let weights = dir.join("model.safetensors");
+    {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&weights).expect("sparse weights");
+        file.write_all(&prefix).expect("write header");
+        file.set_len(prefix.len() as u64 + total)
+            .expect("sparse length");
+    }
+    let result = load_transcriber(ModelId::ParakeetTdt06bV2, &dir, false);
+    let _ = std::fs::remove_dir_all(&dir);
+    let message = match result {
+        Err(TranscribeError::Model(m)) => m,
+        Err(other) => panic!("expected a model error, got {other:?}"),
+        Ok(_) => panic!("expected a model error, got Ok"),
+    };
+    assert!(
+        message.contains("too large"),
+        "Parakeet accepted more resident weights than its registered bound: {message}"
+    );
+}
+
+fn probe_wav(fmt: u16, channels: u16, rate: u32, bits: u16, declared: u32, data: &[u8]) -> Vec<u8> {
+    let block_align = u32::from(channels.max(1)) * u32::from((bits / 8).max(1));
+    let byte_rate = rate.saturating_mul(block_align);
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36u32.saturating_add(declared)).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&fmt.to_le_bytes());
+    out.extend_from_slice(&channels.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&(block_align as u16).to_le_bytes());
+    out.extend_from_slice(&bits.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&declared.to_le_bytes());
+    out.extend_from_slice(data);
+    out
+}
+
+#[test]
+fn probe0170_a_hostile_audio_inputs_are_clean_errors_or_sanitized() {
+    use crate::audio::decode_to_16k_mono;
+    // Non-finite samples are sanitized and a NaN-only recording is silence.
+    let nan_only = vec![f32::NAN; 1000];
+    let transcript = transcribe_samples(
+        &nan_only,
+        None,
+        None,
+        &TranscribeOptions::default(),
+        &AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .expect("NaN audio short-circuits as silence");
+    assert!(transcript.words.is_empty());
+    let mixed = vec![f32::NAN, f32::INFINITY, -f32::INFINITY, 1e30, -1e30];
+    let sanitized = crate::audio::sanitize_samples(&mixed);
+    assert!(
+        sanitized
+            .iter()
+            .all(|v| v.is_finite() && (-1.0..=1.0).contains(v))
+    );
+
+    for (i, bytes) in [
+        Vec::new(),
+        b"not audio at all".to_vec(),
+        b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00".to_vec(),
+        probe_wav(1, 1, 0, 16, 4, &[0, 0, 0, 0]),
+        probe_wav(1, 1, 1_000_000_000, 16, 4, &[0, 0, 0, 0]),
+        probe_wav(1, 32, 16_000, 16, 64, &[0; 64]),
+        probe_wav(1, 0, 16_000, 16, 4, &[0; 4]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let result = decode_to_16k_mono(&bytes, Some("wav"));
+        assert!(
+            result.is_err(),
+            "hostile WAV case {i} should be refused: {result:?}"
+        );
+    }
+    // A 10-hour declared header with only two bytes of data must never
+    // allocate the declared length; decoding the tiny tail or refusing are
+    // both safe.
+    if let Ok(samples) = decode_to_16k_mono(
+        &probe_wav(1, 1, 16_000, 16, 1_152_000_000, &[0, 0]),
+        Some("wav"),
+    ) {
+        assert!(
+            samples.len() <= 8,
+            "declared 10 hours allocated {} samples",
+            samples.len()
+        );
+        assert!(samples.iter().all(|v| v.is_finite()));
+    }
+    // A single sample is accepted and finite.
+    for bytes in [
+        probe_wav(1, 1, 16_000, 16, 2, &[0, 0]),
+        probe_wav(1, 1, 16_000, 16, 2, &[0x00, 0x40]),
+        probe_wav(3, 1, 16_000, 32, 4, &[0x00, 0x00, 0xC0, 0x7F]),
+    ] {
+        let samples = decode_to_16k_mono(&bytes, Some("wav")).expect("tiny WAV decodes");
+        assert!(!samples.is_empty());
+        assert!(
+            samples
+                .iter()
+                .all(|v| v.is_finite() && (-1.0..=1.0).contains(v))
+        );
+    }
+}
+
+#[test]
+fn probe0170_a_installed_dir_hostile_markers_and_sizes() {
+    let body: Vec<u8> = (0..500u32).map(|i| (i % 251) as u8).collect();
+    let (spec, files) = test_spec(&body);
+    let root = temp_root("probe-installed");
+    let paths = ModelPaths::for_spec(&root, &spec);
+    std::fs::create_dir_all(paths.install.join("weights")).expect("install dir");
+    let marker = paths.install.join("installed.json");
+    std::fs::write(&marker, "not json").expect("bad json");
+    assert!(installed_dir(&spec, &paths).is_none());
+    std::fs::write(&marker, serde_json::json!({"revision":"wrong"}).to_string())
+        .expect("wrong rev");
+    assert!(installed_dir(&spec, &paths).is_none());
+    std::fs::write(
+        &marker,
+        serde_json::json!({"revision": spec.revision}).to_string(),
+    )
+    .expect("right rev");
+    assert!(installed_dir(&spec, &paths).is_none(), "missing file");
+    std::fs::write(
+        paths.install.join("weights/model.bin"),
+        &body[..body.len() - 1],
+    )
+    .expect("short file");
+    assert!(installed_dir(&spec, &paths).is_none(), "short file");
+    std::fs::write(paths.install.join("weights/model.bin"), &body).expect("exact file");
+    assert_eq!(installed_dir(&spec, &paths), Some(paths.install.clone()));
+    let _ = files;
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn probe0170_a_safetensors_hostile_dtypes_do_not_panic() {
+    use crate::safetensors_safe::load_sharded_or_single;
+    use candle_core::{DType, Device};
+    let root = temp_root("probe-dtypes");
+    for (i, dtype) in [
+        "BOOL", "U8", "I8", "F8_E4M3", "F8_E5M2", "I16", "U16", "F16", "BF16", "I32", "U32", "F32",
+        "I64", "U64", "F64",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let dir = root.join(format!("d{i}"));
+        std::fs::create_dir_all(&dir).expect("dir");
+        // Give 8 bytes of data and declare only the dtype's size for one
+        // element (or no valid combination); the loader must return.
+        let header = serde_json::json!({
+            "t": {"dtype": dtype, "shape": [1], "data_offsets": [0, 8]}
+        })
+        .to_string();
+        let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+        bytes.extend_from_slice(header.as_bytes());
+        bytes.extend_from_slice(&[0u8; 8]);
+        std::fs::write(dir.join("model.safetensors"), &bytes).expect("weights");
+        let _ = load_sharded_or_single(&dir, DType::F32, &Device::Cpu);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -947,6 +947,10 @@ CourseCraft fixes selection, Question Form View and font controls (#56–#59) an
 
 Plan: `docs/testing/m102-plan.md`; report: `docs/testing/m102-report.md`. Five steps cover eight of the nine fixes found in beginner tutorials (the ninth, a Continue button on feedback, was already done in M100): picture styles on several pictures at once, Course Map rename in place and Preview this scene, layers that grow to fit their media, blank text boxes discarded, C adds cues while playing with numbered ruler cues and a snap guide, a live crop size pill, and an editable course title in Publish. Also the thought balloon fix (#60). Released in 0.17.0.
 
+## M103 Fixes for the 0.17.0 break-it hunt (in progress)
+
+Plan: `docs/testing/m103-plan.md`. Fixes all 28 bugs from `docs/bug-hunt/2026-12-20-break-it-0.17.0.md` (4 high, 20 medium, 4 low) in eight steps, built by Muse Ember 1.1 (high) with one batch review after steps 1–4 and one after steps 5–8.
+
 ### Languages and scripts (owner, 2026-12-17, still planned)
 
 Hindi and other Indic scripts, Arabic, Hebrew, Chinese, Japanese, Korean and similar: shaping, right-to-left text and layout, fonts, editing, publishing, translation.

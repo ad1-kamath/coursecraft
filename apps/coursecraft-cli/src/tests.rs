@@ -3916,3 +3916,29 @@ fn m101_final_cli_store_refuses_unreadable_transcripts_and_unsafe_implicit_paths
     }
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+#[ignore = "M103 s8: hunt bug, fixed in step s8"]
+fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
+    // A word of 100 chars is accepted by the transcript reader/writer
+    // (MAX_WORD_CHARS is 128) and can come from a script, yet --vtt refuses
+    // the whole cue because it exceeds the 84-char grouping target.
+    let transcript = coursecraft_course::Transcript {
+        schema_version: 1,
+        model: "wav2vec2-base-960h".to_owned(),
+        aligner: Some("wav2vec2-base-960h".to_owned()),
+        language: "en".to_owned(),
+        duration_ms: 500,
+        words: vec![coursecraft_course::TranscriptWord {
+            text: "a".repeat(100),
+            start_ms: 0,
+            end_ms: 400,
+            confidence: None,
+        }],
+    };
+    let vtt = crate::transcribe_vtt(&transcript);
+    assert!(
+        vtt.is_ok(),
+        "valid transcript word should still produce WebVTT captions: {vtt:?}"
+    );
+}
