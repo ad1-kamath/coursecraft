@@ -99,6 +99,11 @@ pub struct Question {
     /// Freeform questions grade by this condition. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correct_when: Option<Condition>,
+    /// Freeform only: feedback by choice. When the question is submitted, the
+    /// first entry whose object is in its `selected` state shows its layer in
+    /// place of the correct or incorrect layer. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object_feedback: Vec<ObjectFeedback>,
     /// The part of the slide the prompt and the answer rows are laid out in. Omitted when
     /// unset: the prompt and rows then use the whole slide width, as before frames existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -468,7 +473,9 @@ impl Question {
     /// choice, a correct, incorrect or try again layer is by question, otherwise none.
     #[must_use]
     pub fn feedback_mode(&self) -> FeedbackMode {
-        if self.choices.iter().any(|c| c.feedback_layer.is_some()) {
+        if self.choices.iter().any(|c| c.feedback_layer.is_some())
+            || !self.object_feedback.is_empty()
+        {
             FeedbackMode::ByChoice
         } else if self.correct_layer.is_some()
             || self.incorrect_layer.is_some()
@@ -512,11 +519,13 @@ impl Question {
                 for c in &mut self.choices {
                     c.feedback_layer = None;
                 }
+                self.object_feedback.clear();
             }
             FeedbackMode::None => {
                 for c in &mut self.choices {
                     c.feedback_layer = None;
                 }
+                self.object_feedback.clear();
                 self.correct_layer = None;
                 self.incorrect_layer = None;
                 self.try_again_layer = None;
@@ -770,6 +779,15 @@ impl HotspotRegion {
     pub fn center(&self) -> (f32, f32) {
         (self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
+}
+
+/// A freeform question's feedback for one picked object: `layer` shows when the
+/// question is submitted with `object` in its `selected` state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectFeedback {
+    pub object: String,
+    pub layer: String,
 }
 
 /// A drag item and the drop target that grades as correct.

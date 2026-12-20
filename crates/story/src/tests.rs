@@ -3099,3 +3099,151 @@ fn a_by_paragraph_entrance_keeps_each_paragraphs_start() {
         "in reading order, from the object's start"
     );
 }
+
+/// A one-slide package whose slide names no layout, with one master and layout
+/// that a feedback layer can name by the layout's `internalG`.
+fn feedback_layout_package(master: &str, layout: &str, slide: &str) -> Vec<u8> {
+    let rels = |body: &str| {
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>"#
+        )
+        .into_bytes()
+    };
+    zip(&[
+        (
+            "_rels/.rels",
+            rels(r#"<Relationship Type="main" Target="/story/story.xml" Id="R1" />"#),
+        ),
+        (
+            "story/story.xml",
+            br#"<story id="p"><sceneLst><scene g="s1" name="S"><sldIdLst><sldId>Rs</sldId></sldIdLst></scene></sceneLst></story>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            rels(
+                r#"<Relationship Type="slide" Target="/story/slides/slide.xml" Id="Rs" /><Relationship Type="theme" Target="/story/theme/theme.xml" Id="Rt" />"#,
+            ),
+        ),
+        ("story/theme/theme.xml", b"<theme />".to_vec()),
+        (
+            "story/theme/_rels/theme.xml.rels",
+            rels(r#"<Relationship Type="slideMaster" Target="/story/slideMasters/slideMaster.xml" Id="Rm" />"#),
+        ),
+        ("story/slideMasters/slideMaster.xml", master.as_bytes().to_vec()),
+        (
+            "story/slideMasters/_rels/slideMaster.xml.rels",
+            rels(r#"<Relationship Type="slideLayout" Target="/story/slideLayouts/slideLayout.xml" Id="Rl" />"#),
+        ),
+        ("story/slideLayouts/slideLayout.xml", layout.as_bytes().to_vec()),
+        ("story/slides/slide.xml", slide.as_bytes().to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ])
+}
+
+#[test]
+fn a_pick_one_with_feedback_by_choice_shows_each_choices_layer_on_its_feedback_master() {
+    use coursecraft_course::{LineJoin, QuestionKind};
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><solidFill><clr><srgbClr val="FFFFFF" /><alpha val="71000" /></clr></solidFill></bg><shapeLst><rect g="box" name="Box"><loc l="100" t="80" r="600" b="320" /><bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Correct Feedback"><shapeLst><freeForm g="tick" name="Tick"><loc l="340" t="110" r="380" b="140" /><bG><noFill /><solidLine><clr><srgbClr val="FFFFFF" /></clr></solidLine><lineStyle w="5" join="rnd" /></bG><pts><pt x="0" y="0.5" /><pt x="0.3" y="1" /><pt x="1" y="0" /></pts></freeForm></shapeLst></layout>"#;
+    let choice = |g: &str, left: u32| {
+        format!(
+            r#"<rect g="{g}" name="Choice {g}"><loc l="{left}" t="100" r="{}" b="200" /><bG><solidFill><clr><srgbClr val="D31145" /></clr></solidFill></bG><plain>Choice {g}</plain><stateLst><state name="Selected"><shapeLst><rect><loc l="0" t="0" r="100" b="100" /><bG><solidFill><clr><srgbClr val="333D47" /></clr></solidFill></bG></rect></shapeLst></state></stateLst></rect>"#,
+            left + 100
+        )
+    };
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" name="Test"><shapeLst><freePickOneIntr g="q"><loc l="0" t="0" r="10" b="10" /><intrProps feedbk="choice" attempts="unlimited" corPts="1" /><choices><intrFreeChoice shpG="c1"><scoringData correct="false" feedBkG="fbA" /></intrFreeChoice><intrFreeChoice shpG="c2"><scoringData correct="true" feedBkG="fbB" /></intrFreeChoice></choices></freePickOneIntr>{}{}</shapeLst><sldLayerLst><feedBackLayer g="fbA" layoutG="66666666-0000-0000-0000-000000000002" defaultName="Incorrect"><shapeLst><btn g="b1" name="Button" style="def"><loc l="0" t="0" r="185" b="30" /><plain>PLEASE TRY AGAIN!</plain></btn></shapeLst></feedBackLayer><feedBackLayer g="fbB" defaultName="Correct"><shapeLst /></feedBackLayer></sldLayerLst></sld>"#,
+        choice("c1", 30),
+        choice("c2", 200)
+    );
+    let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let q = s.question.as_ref().expect("a question");
+    assert_eq!(q.kind, QuestionKind::Freeform);
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+    let feedback: Vec<(&str, &str)> = q
+        .object_feedback
+        .iter()
+        .map(|f| (f.object.as_str(), f.layer.as_str()))
+        .collect();
+    assert_eq!(
+        feedback,
+        vec![
+            (by_name("Choice c1").id.as_str(), s.layers[0].id.as_str()),
+            (by_name("Choice c2").id.as_str(), s.layers[1].id.as_str()),
+        ]
+    );
+
+    // The layer on the feedback layout: the master's wash and box, the layout's
+    // tick, then its own button at the published 11 pt.
+    let names: Vec<&str> = s.layers[0]
+        .objects
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(names, ["Layer background", "Box", "Tick", "Button"]);
+    let ObjectKind::Shape { fill, .. } = &s.layers[0].objects[0].kind else {
+        panic!("the wash is a rectangle")
+    };
+    assert_eq!(fill.0, "#FFFFFFB5");
+    let ObjectKind::Path { path: tick } = &s.layers[0].objects[2].kind else {
+        panic!("the tick is a path")
+    };
+    assert_eq!(tick.points.len(), 3);
+    assert!(!tick.closed);
+    assert!((tick.outline.width - 5.0).abs() < 1e-6);
+    assert_eq!(tick.outline.join, LineJoin::Round);
+    let ObjectKind::Shape {
+        text: Some(label), ..
+    } = &s.layers[0].objects[3].kind
+    else {
+        panic!("the button carries its label")
+    };
+    assert!(
+        (label.style.size - 14.7).abs() < 0.05,
+        "{}",
+        label.style.size
+    );
+    // A layer without a layout of its own draws only its own objects.
+    assert!(s.layers[1].objects.is_empty());
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("freeform shape"),
+        "a straight-segment freeform is imported"
+    );
+}
+
+#[test]
+fn a_state_copy_of_a_stale_size_keeps_the_objects_text_area() {
+    // The object's own `bounds` are left from an earlier 150 x 150 size; its
+    // Normal copy (the current size) gives the real text area, and the Selected
+    // copy (stale size) must not shrink the text to the old bounds.
+    let doc = |size: u32| {
+        esc(&format!(
+            r#"<Document><Content><Block><Span Text="The BU Business Continuity Coordinator."><Style FontSize="{size}" /></Span></Block></Content></Document>"#
+        ))
+    };
+    let shapes = format!(
+        r#"<rect g="r1" name="Choice"><loc l="30" t="131" r="190" b="307" /><textMargin l="-1" t="-1" r="-1" b="-1" /><bounds l="10" t="5" r="140" b="145" /><margins l="0" t="0" r="0" b="0" /><text>{n}</text><stateLst><state name="Normal"><shapeLst><rect><loc l="0" t="0" r="160" b="176" /><textMargin l="4" t="-1" r="4" b="-1" /><bounds l="4" t="5" r="156" b="171" /><margins l="0" t="0" r="0" b="0" /><text>{n}</text></rect></shapeLst></state><state name="Selected"><shapeLst><rect><loc l="0" t="0" r="159" b="159" /><textMargin l="-1" t="-1" r="-1" b="-1" /><bounds l="4" t="5" r="156" b="171" /><margins l="0" t="0" r="0" b="0" /><bG><solidFill><clr><srgbClr val="333D47" /></clr></solidFill></bG><text>{s}</text></rect></shapeLst></state></stateLst></rect>"#,
+        n = doc(11),
+        s = doc(12)
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape {
+        text: Some(base), ..
+    } = &o.kind
+    else {
+        panic!("a shape with text")
+    };
+    let base_insets = base.style.insets;
+    let selected = o
+        .states
+        .iter()
+        .find(|st| st.name == "selected")
+        .expect("selected");
+    let style = selected.text_style.as_ref().expect("its own text look");
+    assert_eq!(
+        style.insets, base_insets,
+        "the text area stays the object's"
+    );
+}

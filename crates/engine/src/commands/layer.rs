@@ -217,6 +217,7 @@ pub(super) fn layer_delete(s: &mut Session, p: &Json) -> Result<Json> {
                 *feedback = None;
             }
         }
+        question.object_feedback.retain(|entry| entry.layer != lid);
     }
     // Triggers that show, hide or start from the layer (or reference objects on it) go with it.
     let mut gone = super::object_states::GoneRefs::default();

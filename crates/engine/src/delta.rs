@@ -3910,6 +3910,7 @@ mod tests {
                 return_if_wrong: false,
                 one_per_target: true,
                 drop_states_on_submit: false,
+                object_feedback: Vec::new(),
                 correct_when: None,
                 frame: None,
                 prompt_object: None,

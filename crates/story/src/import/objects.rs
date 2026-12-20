@@ -956,6 +956,11 @@ fn rich_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Option<RichText> {
     {
         base.insert("color".into(), json!(to_hex(c)));
     }
+    // A button whose text, placeholder and defaults set no size draws it at
+    // 11 pt in the published player, not at Normal Text's size.
+    if is_button(el) && !base.contains_key("size") {
+        base.insert("size".into(), json!(BUTTON_TEXT_PX));
+    }
     // Normal Text's spacing reaches text boxes and placeholders, not drawn shapes.
     let normal = matches!(el.local(), "textBox" | "ph" | "intrTitleTextBox");
     let own = el
@@ -1034,6 +1039,9 @@ fn is_button(el: &Item) -> bool {
     matches!(el.local(), "btn" | "btnPh" | "feedBackBtn" | "rsltBtn")
 }
 
+/// Text size of a button that sets none anywhere: 11 pt in slide px.
+const BUTTON_TEXT_PX: f64 = 14.7;
+
 /// Longest plain-only text kept from one object.
 const MAX_PLAIN_TEXT: usize = 10_000;
 
@@ -1061,8 +1069,14 @@ fn valign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 }
 
 /// The element's own horizontal alignment, used when its paragraphs set none.
+/// Unset on both (`not`), the placeholder's default (`defHorzAlign`) applies: a
+/// feedback title left unset is centred like its layout's title.
 fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
-    match own_or_placeholder(el, ph, "horzAlign")? {
+    let placeholder_default = || {
+        ph.and_then(|p| p.attr("defHorzAlign"))
+            .filter(|v| !v.is_empty() && *v != "not")
+    };
+    match own_or_placeholder(el, ph, "horzAlign").or_else(placeholder_default)? {
         "l" => Some("left"),
         "c" | "ctr" => Some("center"),
         "r" => Some("right"),
@@ -1345,6 +1359,10 @@ pub(crate) fn outline(bg: Option<&Item>, palette: &Palette) -> Option<Value> {
     };
     if let Some(dash) = dash {
         line["dash"] = json!(dash);
+    }
+    // `rnd` joins corners round; `mtr` and `def` keep the default miter.
+    if style.and_then(|l| l.attr("join")) == Some("rnd") {
+        line["join"] = json!("round");
     }
     Some(line)
 }
@@ -1791,6 +1809,9 @@ struct Figure {
 /// the first figure is the outline and the rest its `subpaths`, filled with the
 /// even-odd rule so holes stay open. The curves' bounds are fitted to the frame.
 pub(crate) fn vector_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
+    if el.child("points").is_none() {
+        return polyline_kind(scx, el);
+    }
     let pts: Vec<(f32, f32)> = el
         .child("points")?
         .children("point")
@@ -1838,6 +1859,39 @@ pub(crate) fn vector_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
     }
     if !subpaths.is_empty() {
         m.insert("subpaths".into(), Value::Array(subpaths));
+    }
+    let outline =
+        outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));
+    m.insert("outline".into(), outline);
+    Some(Value::Object(m))
+}
+
+/// A freeform drawn as straight segments (`pts/pt`, each point a `0..=1` fraction
+/// of the object's frame), such as a feedback layout's check mark. Open unless it
+/// has a fill; the line style gives the outline.
+fn polyline_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
+    let points: Vec<Value> = el
+        .child("pts")?
+        .children("pt")
+        .take(20_000)
+        .filter_map(|p| Some((num_f32(p, "x")?, num_f32(p, "y")?)))
+        .filter(|(x, y)| x.is_finite() && y.is_finite())
+        .map(|(x, y)| json!({ "x": x.clamp(0.0, 1.0), "y": y.clamp(0.0, 1.0) }))
+        .collect();
+    if points.len() < 2 {
+        return None;
+    }
+    let bg = el.child("bG");
+    let fill = match fill(bg, scx.palette) {
+        Some(Some(c)) => Some(to_hex(c)),
+        _ => None,
+    };
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert("points".into(), Value::Array(points));
+    if let Some(f) = fill {
+        m.insert("closed".into(), json!(true));
+        m.insert("fill".into(), json!(f));
     }
     let outline =
         outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));

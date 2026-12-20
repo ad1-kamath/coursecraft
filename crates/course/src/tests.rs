@@ -2195,6 +2195,70 @@ fn freeform_validation_requires_a_slide_condition_and_no_other_payload() {
     );
 }
 
+#[test]
+fn freeform_object_feedback_names_slide_objects_and_layers_once_and_only_on_freeform() {
+    let cond =
+        serde_json::json!({ "compare": { "variable": "tabs_seen", "op": "ge", "value": 0 } });
+    let freeform = |feedback: serde_json::Value| {
+        serde_json::json!({
+            "kind": "freeform",
+            "prompt": "Pick.",
+            "choices": [],
+            "correct_when": cond,
+            "object_feedback": feedback
+        })
+    };
+    let good = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" }
+    ])));
+    assert!(good.is_empty(), "{good:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "nowhere", "layer": "correct" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("object_feedback/0")), "{e:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" },
+        { "object": "btn-submit", "layer": "incorrect" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("listed twice")), "{e:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "gone" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("gone")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Q?",
+        "choices": [
+            { "id": "a", "text": "A", "correct": true },
+            { "id": "b", "text": "B" }
+        ],
+        "object_feedback": [{ "object": "btn-submit", "layer": "correct" }]
+    }));
+    assert!(
+        e.iter()
+            .any(|m| m.contains("object_feedback is only allowed on freeform")),
+        "{e:?}"
+    );
+
+    // Omitted when empty, kept when set.
+    let q: crate::Question = serde_json::from_value(freeform(serde_json::json!([]))).unwrap();
+    assert!(
+        !serde_json::to_string(&q)
+            .unwrap()
+            .contains("object_feedback")
+    );
+    assert_eq!(q.feedback_mode(), crate::FeedbackMode::None);
+    let q: crate::Question = serde_json::from_value(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" }
+    ])))
+    .unwrap();
+    assert_eq!(q.feedback_mode(), crate::FeedbackMode::ByChoice);
+}
+
 fn quiz_with_objects(objects: serde_json::Value, question: serde_json::Value) -> Vec<String> {
     mutate(|c| {
         let slide = c.slide_mut("s-quiz").unwrap();

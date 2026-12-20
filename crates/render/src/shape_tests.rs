@@ -1763,6 +1763,7 @@ fn custom_dash_pattern_renders_on_rounded_corners_and_curves() {
             join: crate::StrokeJoin::default(),
             fill: None,
             pixels_per_point: 1.0,
+            slide_scale: 1.0,
         },
     );
     assert!(!curved_mesh.is_empty());

@@ -107,6 +107,33 @@ fn background_picture(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, root: &Item) -> O
     Some(obj)
 }
 
+/// The see-through colour a layer's own layout master lays over the slide (a
+/// feedback master's white wash, `bg › solidFill` with an alpha), as a locked
+/// full-slide rectangle under the layer's objects. `None` when the layer fills
+/// its own background, or the master's is opaque, missing or clear.
+fn layer_wash(cx: &Ctx<'_>, scx: &mut SlideCx<'_>, layer: &Item, master: &Item) -> Option<Value> {
+    if objects::fill(layer.child("bg"), scx.palette).is_some() {
+        return None;
+    }
+    let color = objects::fill(master.child("bg"), scx.palette)??;
+    if color.a == 0 || color.a == 255 {
+        return None;
+    }
+    let (w, h) = cx.slide_size;
+    Some(json!({
+        "id": scx.new_id("obj", None),
+        "name": "Layer background",
+        "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": super::colors::to_hex(color),
+        },
+        "frame": { "x": 0, "y": 0, "w": w, "h": h },
+        "timing": { "start_ms": 0 },
+        "locked": true,
+    }))
+}
+
 /// Whether an object is the slide's picture background from [`background_picture`].
 pub(crate) fn is_background(o: &Value) -> bool {
     o.get("id")
@@ -177,14 +204,27 @@ pub(crate) fn convert<'a>(
     let slide_layout = guid(root, "layoutG");
     for (i, l) in layer_els.iter().enumerate() {
         // A layer on a layout of its own (a feedback layer, say) draws that layout's
-        // objects under its own, and its placeholders shape the layer's text.
+        // master's objects (a feedback master's box and badge), then the layout's,
+        // under its own, and its placeholders shape the layer's text.
         let own_layout = guid(l, "layoutG")
             .filter(|g| Some(*g) != slide_layout)
             .and_then(layout_of);
         let mut objs = Vec::new();
         let saved = own_layout.map(|(master, lay)| {
             scx.skip_placeholders = true;
-            objs = objects::surface(cx, &mut scx, lay.child("shapeLst"), Some(i));
+            objs.extend(layer_wash(cx, &mut scx, l, master));
+            objs.extend(objects::surface(
+                cx,
+                &mut scx,
+                master.child("shapeLst"),
+                Some(i),
+            ));
+            objs.extend(objects::surface(
+                cx,
+                &mut scx,
+                lay.child("shapeLst"),
+                Some(i),
+            ));
             scx.skip_placeholders = false;
             scx.master_placeholders = placeholders_by_kind(master);
             std::mem::replace(&mut scx.placeholders, placeholders_of(lay))

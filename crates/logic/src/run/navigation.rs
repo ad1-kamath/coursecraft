@@ -447,7 +447,8 @@ impl<'c> Player<'c> {
                 .st
                 .review_answers
                 .get(&slide.id)
-                .and_then(|a| choice_feedback(question, &a.selected));
+                .and_then(|a| choice_feedback(question, &a.selected))
+                .or_else(|| self.object_feedback_layer(question));
             let outcome = by_choice
                 .or_else(|| {
                     if answer.correct {

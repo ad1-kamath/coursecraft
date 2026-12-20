@@ -117,6 +117,7 @@ pub struct QuestionState {
     pub one_per_target: bool,
     pub drop_states_on_submit: bool,
     pub correct_when: Option<Condition>,
+    pub object_feedback: Vec<coursecraft_course::ObjectFeedback>,
     /// The question's own frame, kept as authored; the panel does not edit it.
     pub frame: Option<coursecraft_course::Rect>,
     /// The object that shows the prompt, kept as authored; the panel does not edit it.
@@ -193,6 +194,7 @@ impl Default for QuestionState {
             one_per_target: true,
             drop_states_on_submit: false,
             correct_when: None,
+            object_feedback: Vec::new(),
             frame: None,
             prompt_object: None,
             input_object: None,
@@ -273,6 +275,7 @@ impl QuestionState {
             self.one_per_target = q.one_per_target;
             self.drop_states_on_submit = q.drop_states_on_submit;
             self.correct_when = q.correct_when.clone();
+            self.object_feedback = q.object_feedback.clone();
             self.frame = q.frame;
             self.prompt_object.clone_from(&q.prompt_object);
             self.input_object.clone_from(&q.input_object);
@@ -326,6 +329,7 @@ impl QuestionState {
             self.one_per_target = true;
             self.drop_states_on_submit = false;
             self.correct_when = None;
+            self.object_feedback.clear();
             self.frame = None;
             self.prompt_object = None;
             self.input_object = None;
@@ -374,6 +378,7 @@ impl QuestionState {
             one_per_target: self.one_per_target,
             drop_states_on_submit: self.drop_states_on_submit,
             correct_when: self.correct_when.clone(),
+            object_feedback: self.object_feedback.clone(),
             frame: self.frame,
             prompt_object: self.prompt_object.clone(),
             input_object: self.input_object.clone(),

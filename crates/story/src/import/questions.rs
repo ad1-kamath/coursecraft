@@ -231,9 +231,13 @@ pub(super) fn scoring(scx: &SlideCx<'_>, props: Option<&IntrProps>, q: &mut Map<
 /// objects on the slide (radio buttons, check boxes) listed in `choices/intrFreeChoice`
 /// by `shpG`, each marked correct or not. It becomes a `freeform` question graded by
 /// the objects' Selected state: every correct choice selected and, for pick many,
-/// no other. The objects draw themselves, so the question has no prompt of its own.
+/// no other. With feedback by choice (`intrProps@feedbk="choice"`) each choice's
+/// `scoringData@feedBkG` layer becomes an `object_feedback` entry. The objects draw
+/// themselves, so the question has no prompt of its own.
 fn freeform_pick(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, intr: &Item) -> Option<Value> {
     let pick_many = intr.local() == "freePickManyIntr";
+    let by_choice = intr.first::<IntrProps>().and_then(|p| raw(&p.feedbk)) == Some("choice");
+    let mut feedback = Vec::new();
     let mut terms = Vec::new();
     let mut any_correct = false;
     let mut missing = false;
@@ -253,6 +257,17 @@ fn freeform_pick(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, intr: &Item) -> Option<Val
             continue;
         };
         any_correct |= correct;
+        // Feedback by choice: each choice names its own feedback layer.
+        if by_choice
+            && let Some(layer) = choice
+                .child("scoringData")
+                .and_then(|d| d.attr("feedBkG"))
+                .and_then(|g| scx.ids.get(g))
+                .filter(|layer| layer.starts_with("layer"))
+            && !feedback.iter().any(|f: &Value| f["object"] == json!(id))
+        {
+            feedback.push(json!({ "object": id, "layer": layer }));
+        }
         if correct || pick_many {
             terms.push(
                 json!({ "object_state": { "object": id, "state": "selected", "is": correct } }),
@@ -277,6 +292,9 @@ fn freeform_pick(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, intr: &Item) -> Option<Val
     q.insert("prompt".into(), json!(""));
     q.insert("choices".into(), json!([]));
     q.insert("correct_when".into(), correct_when);
+    if !feedback.is_empty() {
+        q.insert("object_feedback".into(), Value::Array(feedback));
+    }
     scoring(scx, intr.first::<IntrProps>(), &mut q);
     Some(Value::Object(q))
 }

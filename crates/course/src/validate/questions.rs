@@ -431,6 +431,22 @@ fn check_freeform(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Q
     if q.scoring != Scoring::AllOrNothing {
         cx.err("freeform scoring must be all_or_nothing");
     }
+    let mut seen = BTreeSet::new();
+    for (i, entry) in q.object_feedback.iter().enumerate() {
+        if slide.object(&entry.object).is_none() && slide.interactive_group(&entry.object).is_none()
+        {
+            cx.err(format!(
+                "object_feedback/{i} object {:?} is not on slide {:?}",
+                entry.object, slide.id
+            ));
+        }
+        if !seen.insert(entry.object.as_str()) {
+            cx.err(format!(
+                "object_feedback/{i} object {:?} is listed twice",
+                entry.object
+            ));
+        }
+    }
 }
 
 /// Fields only one kind may carry: `correct_when` (freeform),
@@ -439,6 +455,9 @@ fn check_freeform(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Q
 fn check_kind_only_fields(cx: &mut Ctx<'_>, q: &crate::Question) {
     if q.kind != QuestionKind::Freeform && q.correct_when.is_some() {
         cx.err("correct_when is only allowed on freeform questions");
+    }
+    if q.kind != QuestionKind::Freeform && !q.object_feedback.is_empty() {
+        cx.err("object_feedback is only allowed on freeform questions");
     }
     if q.kind != QuestionKind::FillIn && q.input_object.is_some() {
         cx.err("input_object is only allowed on fill_in questions");
@@ -758,7 +777,11 @@ fn check_question_layout(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &c
 }
 
 fn check_question_layers(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
-    let by_choice = q.choices.iter().filter_map(|c| c.feedback_layer.as_ref());
+    let by_choice = q
+        .choices
+        .iter()
+        .filter_map(|c| c.feedback_layer.as_ref())
+        .chain(q.object_feedback.iter().map(|f| &f.layer));
     for l in [&q.correct_layer, &q.incorrect_layer]
         .into_iter()
         .flatten()

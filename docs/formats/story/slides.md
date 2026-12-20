@@ -74,7 +74,7 @@ The element name is the object kind; `typeName` refines it (empty for most).
 | `textBox` | text box | ✅ |
 | `ph` | placeholder (on masters, layouts and slides); `ph@type` = `title`, `body`, `text`, `cstm`, with `subType`. A layout's placeholders are not drawn on its slides ✅ | 🟡 |
 | `btn`, `btnPh` | button; button placeholder | ✅ |
-| `rect`, `roundRect`, `oval`, `line`, `freeForm`, `checkMark`, `multiply`, … | preset shapes; geometry in `prstGeom` › `<preset name>` | 🟡 |
+| `rect`, `roundRect`, `oval`, `line`, `freeForm`, `checkMark`, `multiply`, … | preset shapes; geometry in `prstGeom` › `<preset name>`; a `freeForm` may instead carry `pts › pt@x,y` (fractions of `loc`, straight segments) | 🟡 |
 | more presets | `triangle`, `star`, `pie`, `arc`, `chevron`, `pentagonArrow`, `parallelogram`, `trapezoid`, `rectCallout`, `roundRectCallout`, `origRoundRectCallout`, … (the element name is the preset) | 🟡 |
 | `importedVector` | vector graphic (an icon when `typeName="Icon"`): `points/point@x,y` and a base64 `types` byte per point, GDI+ path style (0 starts a figure, 1 line, 3 cubic Bézier in threes, flag 0x80 closes the figure); points are in their own space and fill the object's frame | ✅ |
 | `group` | group record: members are **siblings** in the same `shapeLst`, carry `parentG` → the group and keep absolute `loc`; the group lists them in `childLst › g` | ✅ |

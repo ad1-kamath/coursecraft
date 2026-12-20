@@ -54,9 +54,9 @@ pub use objects::{
 };
 pub use questions::{
     CHOICE_PICTURE_MAX_ALT, Choice, ChoicePicture, DragItem, FeedbackMode, HotspotRegion,
-    HotspotShape, MatchPair, NumericAnswer, NumericCondition, Question, QuestionKind, Scoring,
-    WordBankSegment, format_numeric_value, language_uses_decimal_comma, word_bank_blanks_of,
-    word_bank_segments,
+    HotspotShape, MatchPair, NumericAnswer, NumericCondition, ObjectFeedback, Question,
+    QuestionKind, Scoring, WordBankSegment, format_numeric_value, language_uses_decimal_comma,
+    word_bank_blanks_of, word_bank_segments,
 };
 pub use scope::PublishScope;
 pub use theme::{

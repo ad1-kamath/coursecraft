@@ -20815,3 +20815,68 @@ fn m100_s15a_answer_required_clears_on_lightbox_open_and_close() {
         "closing a lightbox must clear answer_required triggered inside the lightbox"
     );
 }
+
+#[test]
+fn freeform_feedback_by_choice_shows_the_picked_objects_layer() {
+    // Two plain rectangles are the choices; a click selects one. Grading is the
+    // condition (b selected), but each pick shows its own layer: a's is the
+    // "correct" layer even though the answer is wrong, so the layer comes from
+    // the pick and not from the grade.
+    let mut c = quiz_with(serde_json::json!({
+        "kind": "freeform",
+        "prompt": "",
+        "choices": [],
+        "attempts": 0,
+        "correct_when": { "object_state": { "object": "b", "state": "selected", "is": true } },
+        "object_feedback": [
+            { "object": "a", "layer": "correct" },
+            { "object": "b", "layer": "incorrect" }
+        ]
+    }));
+    add_objects(
+        &mut c,
+        serde_json::json!([
+            { "id": "a", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 10, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] },
+            { "id": "b", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 200, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] }
+        ]),
+    );
+    let slide = c.slide_mut("s-quiz").unwrap();
+    for id in ["a", "b"] {
+        slide.triggers.push(Trigger {
+            action: Action::ChangeState {
+                object: id.into(),
+                state: "selected".into(),
+            },
+            when: Event::Click { object: id.into() },
+            condition: None,
+            disabled: false,
+        });
+    }
+    let mut p = open_quiz(&c);
+    p.handle(&Input::Click { object: "a".into() });
+    let fx = p.handle(&Input::Click {
+        object: "btn-submit".into(),
+    });
+    assert!(
+        has(
+            &fx,
+            &Effect::LayerShown {
+                layer: "correct".into()
+            }
+        ),
+        "{fx:?}"
+    );
+    assert!(
+        !has(
+            &fx,
+            &Effect::LayerShown {
+                layer: "incorrect".into()
+            }
+        ),
+        "{fx:?}"
+    );
+}
