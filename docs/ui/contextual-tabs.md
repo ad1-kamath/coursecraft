@@ -62,9 +62,9 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup/Regroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup`, `object.regroup` | ✅ | |
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |
-| | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens the Size and Position panel at Rotate |
+| | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens Properties › Object › Size and Position |
 | | align grid (9) | S | `object.align`, `object.distribute`, `object.match_size` | ✅ | in the Arrange ▾ menu; Align to Slide toggle |
-| Size and Position ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens the Size and Position panel. The Lock box locks the object: its size, position, rotation and flip are disabled there (only Lock stays on), and it can't be text-edited or deleted until unlocked, and Lock aspect ratio shrinks both sides to stay under the size limit |
+| Size and Position ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens Properties › Object › Size and Position. The Lock box (behind More…) locks the object: its size, position, rotation and flip are disabled there (only Lock stays on), and it can't be text-edited or deleted until unlocked, and Lock aspect ratio shrinks both sides to stay under the size limit |
 | Publish | Preview | LS | | ✅ | |
 
 ## Button Tools › Format
@@ -82,7 +82,7 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Shape Style at Outline or Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
-| Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | |
+| Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | ↘ opens Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 Built-in button states (checked in M88): a button has Normal as its own look and the States tab
@@ -175,7 +175,7 @@ Colour, Padding and Background Border. Every edit there is one `icon.set`.
 | Icon Styles ↘ | Icon Colours | L | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour (fill, outline, background colours) |
 | | No Background, Circle, Square, Rounded Square | S | `icon.set` `{background}` | ✅ | keeps the background colour; a new background is white with 20% padding |
 | Arrange and Align | as Drawing Tools | | | ✅ | Rotate holds the flips (`object.set_rotation`, `object.flip`) |
-| Size ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | ↘ opens the Size and Position panel |
+| Size ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | ↘ opens Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 ## Spotlight Tools › Format

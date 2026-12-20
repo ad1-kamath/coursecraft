@@ -352,21 +352,33 @@ fn multi_selection_object_tab_draws_and_more_toggles() {
             .count(),
         1
     );
-    // Every More… link drawn toggles in place without drawing a row twice.
+    // Size and Position has a More… on a multi-selection: it opens in place and no row is
+    // drawn twice.
     let more: Vec<egui::Pos2> = texts_in(&mut h, rect)
         .into_iter()
         .filter(|(t, _)| t == "More…")
         .map(|(_, p)| p)
         .collect();
-    for pos in more {
-        h.click_at(pos);
-        frames(&mut h, 2);
+    assert!(!more.is_empty(), "the Size and Position More… is drawn");
+    let more_open = |h: &TestHarness| {
+        h.editor
+            .ui
+            .panels
+            .sections
+            .is_more_open(Section::ObjectSize)
+    };
+    let was_open = more_open(&h);
+    h.click_at(more[0]);
+    frames(&mut h, 2);
+    assert_ne!(more_open(&h), was_open, "More… toggled");
+    for text in [label, "Rotation"] {
         assert_eq!(
             texts_in(&mut h, rect)
                 .iter()
-                .filter(|(t, _)| t == label)
+                .filter(|(t, _)| t == text)
                 .count(),
-            1
+            1,
+            "{text} drawn once"
         );
     }
 }

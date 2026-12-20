@@ -236,15 +236,16 @@ fn empty_states_for_builtin_vars_media_library_spell_and_effect_log() {
 
 #[test]
 fn selected_states_for_flip_zoom_spell_and_table_margins() {
-    // 1. Flip H/V selected state in Size panel
+    // 1. Flip H/V selected state in Properties › Size and Position
     let mut h = TestHarness::new_with_size(course_with_button_layer_and_table(), (1280.0, 800.0));
     h.editor.selection.set_many(["btn1".to_owned()]);
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
+    h.scroll_right_panel_to("Flip").expect("Flip row");
     let flip_h_nodes: Vec<_> = h
         .last_widgets
         .iter()
@@ -514,10 +515,11 @@ fn multi_select_flipped_objects_marks_flip_horizontal_selected() {
         .set_many(["btn1".to_owned(), "btn2".to_owned()]);
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
+    h.scroll_right_panel_to("Flip").expect("Flip row");
 
     let flip_h_nodes: Vec<_> = h
         .last_widgets

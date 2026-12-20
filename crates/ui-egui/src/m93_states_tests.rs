@@ -2601,26 +2601,27 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
     h.inspectors_take_the_right_column();
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
+    h.scroll_right_panel_to("Position").expect("Position row");
 
     let panel_rect = h
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::SizePosition)
-        .expect("SizePosition panel drawn");
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties panel drawn");
     let width_pos = h
         .find_text_containing("260")
         .filter(|p| panel_rect.contains(*p))
-        .expect("hover width 260 shown in Size panel");
+        .expect("hover width 260 shown in Properties");
     assert!(
         h.find_text_containing("150")
             .is_some_and(|p| panel_rect.contains(p)),
-        "hover x 150 shown in Size panel"
+        "hover x 150 shown in Properties"
     );
 
     h.set_field(width_pos, "310");
@@ -2670,11 +2671,12 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
     h.editor.enter_edit_state("s1", "btn1", "normal");
     h.idle_frame();
     h.idle_frame();
+    h.scroll_right_panel_to("Position").expect("Position row");
 
     let normal_width_pos = h
         .find_text_containing("200")
         .filter(|p| panel_rect.contains(*p))
-        .expect("normal width 200 shown in Size panel");
+        .expect("normal width 200 shown in Properties");
     h.set_field(normal_width_pos, "240");
     h.idle_frame();
 

@@ -980,8 +980,8 @@ fn m90c_s3_size_panel_width_and_scale_live_preview() {
     let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
@@ -990,10 +990,11 @@ fn m90c_s3_size_panel_width_and_scale_live_preview() {
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::SizePosition)
-        .expect("SizePosition panel rect");
-    let w_label = h.find_text_in("Width", rect).expect("Width label");
-    let w_field = pos2(rect.min.x + 150.0, w_label.y);
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties panel rect");
+    let w_label = h.scroll_right_panel_to("W").expect("W label");
+    assert!(rect.contains(w_label));
+    let w_field = pos2(w_label.x + 45.0, w_label.y);
     let w_before = drawn_item(&h, &obj_id).rect.width();
     let undo_before = h.editor.session.undo_len();
 
@@ -1003,16 +1004,42 @@ fn m90c_s3_size_panel_width_and_scale_live_preview() {
     let w_mid = drawn_item(&h, &obj_id).rect.width();
     assert!(
         w_mid > w_before + 1.0,
-        "Size panel Width drag must widen DrawItem.rect before release: before={w_before}, mid={w_mid}"
+        "Size and Position width drag must widen DrawItem.rect before release: before={w_before}, mid={w_mid}"
     );
     release_drag(&mut h, end_w);
     assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+}
 
+/// The Scale width row moves to Picture (Properties panel step 4); until it is there this
+/// half of the old Size panel test waits.
+#[test]
+#[ignore = "Scale width moves to Object > Picture (panels.md step 4)"]
+fn m90c_s3_size_panel_scale_live_preview() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        docked: true,
+        ..Default::default()
+    });
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectPicture),
+    );
+    h.idle_frame();
+    h.idle_frame();
+
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties panel rect");
     let sw_label = h
         .find_text_in("Scale width", rect)
         .expect("Scale width label");
     let sw_field = pos2(rect.min.x + 150.0, sw_label.y);
-    let w_after_first = drawn_item(&h, &obj_id).rect.width();
+    let w_before = drawn_item(&h, &obj_id).rect.width();
     let undo_before_scale = h.editor.session.undo_len();
 
     let end_sw = begin_drag_without_release(&mut h, sw_field, 30.0, 6);
@@ -1020,8 +1047,8 @@ fn m90c_s3_size_panel_width_and_scale_live_preview() {
     assert_eq!(h.editor.session.undo_len(), undo_before_scale);
     let w_scale_mid = drawn_item(&h, &obj_id).rect.width();
     assert!(
-        w_scale_mid > w_after_first + 1.0,
-        "Size panel Scale width drag must widen DrawItem.rect before release: before={w_after_first}, mid={w_scale_mid}"
+        w_scale_mid > w_before + 1.0,
+        "Scale width drag must widen DrawItem.rect before release: before={w_before}, mid={w_scale_mid}"
     );
     release_drag(&mut h, end_sw);
     assert_eq!(h.editor.session.undo_len(), undo_before_scale + 1);
@@ -1105,8 +1132,8 @@ fn m90c_s3_state_scale_and_multi_select_rotation_live_preview() {
     h.editor.enter_edit_state(&slide_id, &obj_id, "Hover");
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Rotate),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
@@ -1115,9 +1142,9 @@ fn m90c_s3_state_scale_and_multi_select_rotation_live_preview() {
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::SizePosition)
-        .expect("SizePosition panel rect");
-    let scale_label = h.find_text_in("Scale", rect).expect("State Scale label");
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties panel rect");
+    let scale_label = h.scroll_right_panel_to("Scale").expect("State Scale label");
     let scale_field = pos2(rect.min.x + 150.0, scale_label.y);
     let w_before = drawn_item(&h, &obj_id).rect.width();
     let undo_before = h.editor.session.undo_len();

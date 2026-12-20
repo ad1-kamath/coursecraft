@@ -120,7 +120,7 @@ fn set_multiline_text(harness: &mut TestHarness, label_pos: Pos2, text: &str) {
         },
         Event::Text(text.into()),
     ]);
-    let frame_label = scroll_to_label(harness, "Frame");
+    let frame_label = scroll_to_label(harness, "Position");
     harness.click_at(frame_label);
     harness.idle_frame();
 }

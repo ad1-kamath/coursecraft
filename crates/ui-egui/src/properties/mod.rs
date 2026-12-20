@@ -4,6 +4,7 @@
 mod inputs;
 pub(crate) mod media;
 mod sections;
+mod size;
 pub use sections::{SectionPrefs, SectionRows, show_section};
 pub(crate) use sections::{begin_section, begin_section_with_launcher};
 mod shape_text;
@@ -43,7 +44,7 @@ pub use slide::{show_animations_section, show_notes_panel};
 use crate::Editor;
 use coursecraft_course::{
     Align, AnimEffect, Color, Course, Easing, Glow, ObjectKind, RevisitMode, Shadow, ShapeKind,
-    TextStyle, TimerFormat, Timing, VAlign,
+    TextStyle, TimerFormat, VAlign,
 };
 use coursecraft_render::parse_color;
 use egui::{
@@ -3827,10 +3828,21 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
     let kind = single.map(|object| &object.kind);
     match section {
         Section::ObjectStyle
-        | Section::ObjectSize
         | Section::ObjectKind
         | Section::ObjectA11y
         | Section::ObjectAdvanced => single.is_some(),
+        // A group of selected objects has the frame, rotation, flips and lock rows too.
+        Section::ObjectSize => {
+            single.is_some()
+                || slide.is_some_and(|s| {
+                    editor.selection.is_multi()
+                        && editor
+                            .selection
+                            .ids()
+                            .iter()
+                            .any(|id| s.object(id).is_some())
+                })
+        }
         Section::ObjectStates => single.is_some() && !editor.ui.master_view,
         Section::ObjectText => kind.is_some_and(|kind| section_applies_to(section, kind)),
         Section::ObjectPicture
@@ -4616,101 +4628,14 @@ fn show_multi_properties(
 
     show_multi_marker_section(ui, props, &slide.id, &group_ids, actions_to_run);
 
-    inspector_separator(ui);
-    inspector_section_header(ui, "Frame");
-
-    let mut set_x: Option<f32> = None;
-    let mut set_y: Option<f32> = None;
-    let mut set_w: Option<f32> = None;
-    let mut set_h: Option<f32> = None;
-
-    inspector_row(ui, "Position", |ui| {
-        ui.label(RichText::new("X").color(p.text_secondary));
-        let mut r = ui.add_sized(
-            [44.0, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.multi_x)
-                .id_salt("prop_multi_x")
-                .hint_text(if props.multi_x_mixed { "–" } else { "" }),
-        );
-        if props.multi_x_mixed {
-            r = r.on_hover_text(tl!("Mixed values"));
-        }
-        props.multi_x_rect = Some(r.rect);
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.lost_focus() || enter {
-            set_x = parse_finite(&props.multi_x);
-        }
-        ui.label(RichText::new("Y").color(p.text_secondary));
-        let mut r = ui.add_sized(
-            [44.0, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.multi_y)
-                .id_salt("prop_multi_y")
-                .hint_text(if props.multi_y_mixed { "–" } else { "" }),
-        );
-        if props.multi_y_mixed {
-            r = r.on_hover_text(tl!("Mixed values"));
-        }
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.lost_focus() || enter {
-            set_y = parse_finite(&props.multi_y);
-        }
-    });
-
-    inspector_row(ui, "Size", |ui| {
-        ui.label(RichText::new("W").color(p.text_secondary));
-        let mut r = ui.add_sized(
-            [44.0, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.multi_w)
-                .id_salt("prop_multi_w")
-                .hint_text(if props.multi_w_mixed { "–" } else { "" }),
-        );
-        if props.multi_w_mixed {
-            r = r.on_hover_text(tl!("Mixed values"));
-        }
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.lost_focus() || enter {
-            set_w = parse_finite(&props.multi_w).map(|value| value.max(4.0));
-        }
-        ui.label(RichText::new("H").color(p.text_secondary));
-        let mut r = ui.add_sized(
-            [44.0, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.multi_h)
-                .id_salt("prop_multi_h")
-                .hint_text(if props.multi_h_mixed { "–" } else { "" }),
-        );
-        if props.multi_h_mixed {
-            r = r.on_hover_text(tl!("Mixed values"));
-        }
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.lost_focus() || enter {
-            set_h = parse_finite(&props.multi_h).map(|value| value.max(4.0));
-        }
-    });
-
-    if set_x.is_some() || set_y.is_some() || set_w.is_some() || set_h.is_some() {
-        for object in &objects {
-            let frame = coursecraft_course::Rect {
-                x: set_x.unwrap_or(object.frame.x),
-                y: set_y.unwrap_or(object.frame.y),
-                w: set_w.unwrap_or(object.frame.w),
-                h: set_h.unwrap_or(object.frame.h),
-            };
-            if [frame.x, frame.y, frame.w, frame.h]
-                .iter()
-                .all(|value| value.is_finite())
-                && frame != object.frame
-            {
-                actions_to_run.push((
-                    "object.set_frame",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "object": object.id,
-                        "frame": { "x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h },
-                    }),
-                ));
-            }
-        }
-    }
+    size::show_multi(
+        ui,
+        &mut editor.ui.panels,
+        props,
+        &slide.id,
+        &objects,
+        actions_to_run,
+    );
 
     if props.multi_text {
         inspector_separator(ui);
@@ -5385,90 +5310,6 @@ fn show_multi_properties(
         }
     });
 
-    inspector_separator(ui);
-    inspector_section_header(ui, "Rotate");
-    inspector_row(ui, "Rotation", |ui| {
-        let orig_rot = objects.first().map_or(props.rotation, |o| {
-            coursecraft_course::normalize_rotation(o.rotation)
-        });
-        let rem_w = ui.available_width().max(30.0);
-        let r = add_drag_left(
-            ui,
-            [rem_w, coursecraft_render::CONTROL_COMPACT],
-            DragValue::new(&mut props.rotation)
-                .speed(1.0)
-                .range(0.0..=360.0)
-                .suffix("°"),
-        );
-        let valid = props.rotation.is_finite() && {
-            let rotation = coursecraft_course::normalize_rotation(props.rotation);
-            objects.iter().any(|o| {
-                (rotation - coursecraft_course::normalize_rotation(o.rotation)).abs() > 0.001
-            })
-        };
-        let mut rot_val = props.rotation;
-        let mut commit_cmd = None;
-        let phase = crate::drag_preview::handle_drag(
-            ui,
-            &r,
-            &mut rot_val,
-            orig_rot,
-            valid,
-            &slide.id,
-            |v| {
-                let rotation = coursecraft_course::normalize_rotation(v);
-                let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
-                (
-                    "object.set_rotation",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "objects": ids,
-                        "degrees": rotation,
-                    }),
-                )
-            },
-            &mut commit_cmd,
-        );
-        props.rotation = if phase == crate::drag_preview::DragPhase::Commit {
-            coursecraft_course::normalize_rotation(rot_val)
-        } else {
-            rot_val
-        };
-        if let Some(cmd) = commit_cmd {
-            actions_to_run.push(cmd);
-        }
-    });
-
-    inspector_row(ui, "Flip", |ui| {
-        let all_flip_h = !objects.is_empty() && objects.iter().all(|o| o.flip_h);
-        let all_flip_v = !objects.is_empty() && objects.iter().all(|o| o.flip_v);
-        for (icon, label, axis, active) in [
-            (
-                coursecraft_render::Icon::ArrowsOut,
-                tl!("Flip horizontal"),
-                "horizontal",
-                all_flip_h,
-            ),
-            (
-                coursecraft_render::Icon::ArrowsDownUp,
-                tl!("Flip vertical"),
-                "vertical",
-                all_flip_v,
-            ),
-        ] {
-            if crate::widgets::icon_toggle(ui, icon, active, label).clicked() {
-                let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
-                actions_to_run.push((
-                    "object.flip",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "objects": ids,
-                        "axis": axis,
-                    }),
-                ));
-            }
-        }
-    });
     editor.pending_requests.append(&mut font_requests);
     if let Some(group_id) = open_trigger_for_group {
         let slide_clone = slide.clone();
@@ -7100,326 +6941,20 @@ fn show_object_properties(
         }
     }
 
-    // Size and Position: frame, timing, rotation and flips.
-    if begin_section(&mut editor.ui.panels, ui, Section::ObjectSize) {
-        // 4. Frame x, y, w, h
-        inspector_section_header(ui, "Frame");
-        let mut frame_committed = false;
-        let mut frame_preview_id: Option<egui::Id> = None;
-        let eff_frame = state_ctx_ref.map_or(obj.frame, |ctx| obj.resolved_frame(ctx.state_name));
-        let frame_locked = obj.locked || (state_edit_locked && state_ctx_ref.is_none());
-        let frame_lock_tip = if obj.locked {
-            crate::size_panel::LOCKED_TOOLTIP
-        } else {
-            crate::STATE_LOCK_TOOLTIP
-        };
-
-        ui.add_enabled_ui(!frame_locked, |ui| {
-            let ((rx, _enter_x), (ry, _enter_y)) = show_paired_numeric_row(
-                ui,
-                "Position",
-                "X",
-                &mut props.frame_x,
-                1.0,
-                "Y",
-                &mut props.frame_y,
-                1.0,
-            );
-            props.frame_x_rect = Some(rx.rect);
-            match crate::drag_preview::track_drag_value(ui, &rx, &mut props.frame_x, eff_frame.x) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rx.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
-            }
-            match crate::drag_preview::track_drag_value(ui, &ry, &mut props.frame_y, eff_frame.y) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(ry.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
-            }
-
-            let ((rw, _enter_w), (rh, _enter_h)) = show_paired_numeric_row(
-                ui,
-                "Size",
-                "W",
-                &mut props.frame_w,
-                1.0,
-                "H",
-                &mut props.frame_h,
-                1.0,
-            );
-            match crate::drag_preview::track_drag_value(ui, &rw, &mut props.frame_w, eff_frame.w) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rw.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
-            }
-            match crate::drag_preview::track_drag_value(ui, &rh, &mut props.frame_h, eff_frame.h) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rh.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
-            }
-        })
-        .response
-        .on_disabled_hover_text(tl!(frame_lock_tip));
-
-        let fx = props.frame_x.round();
-        let fy = props.frame_y.round();
-        let fw = props.frame_w.round().max(4.0);
-        let fh = props.frame_h.round().max(4.0);
-        let frame_valid_changed = fx.is_finite()
-            && fy.is_finite()
-            && fw.is_finite()
-            && fh.is_finite()
-            && (fx != eff_frame.x || fy != eff_frame.y || fw != eff_frame.w || fh != eff_frame.h);
-        let build_frame_cmd = || {
-            let frame_json = serde_json::json!({ "x": fx, "y": fy, "w": fw, "h": fh });
-            match state_ctx_ref {
-                Some(ctx) => patch_state_action(ctx, serde_json::json!({ "frame": frame_json })),
-                None => (
-                    "object.set_frame",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "object": obj.id,
-                        "frame": frame_json,
-                    }),
-                ),
-            }
-        };
-        if let Some(wid) = frame_preview_id {
-            if frame_valid_changed {
-                crate::drag_preview::submit_preview(
-                    ui.ctx(),
-                    wid,
-                    &slide.id,
-                    vec![build_frame_cmd()],
-                );
-            } else {
-                crate::drag_preview::clear_preview_for(ui.ctx(), wid);
-            }
-        }
-        if frame_committed && frame_valid_changed {
-            action_to_run = Some(build_frame_cmd());
-        }
-
-        inspector_separator(ui);
-
-        // 5. Timing
-        inspector_section_header(ui, "Timing");
-        let mut timing_committed = false;
-        let mut timing_preview_id: Option<egui::Id> = None;
-
-        ui.add_enabled_ui(!state_edit_locked, |ui| {
-            inspector_row(ui, "Start (ms)", |ui| {
-                let rem_w = ui.available_width().max(30.0);
-                let r = add_drag_left(
-                    ui,
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    DragValue::new(&mut props.start_ms)
-                        .speed(10.0)
-                        .suffix(" ms"),
-                );
-                match crate::drag_preview::track_drag_value(
-                    ui,
-                    &r,
-                    &mut props.start_ms,
-                    obj.timing.start_ms,
-                ) {
-                    crate::drag_preview::DragPhase::Preview => timing_preview_id = Some(r.id),
-                    crate::drag_preview::DragPhase::Commit => timing_committed = true,
-                    _ => {}
-                }
-            });
-
-            inspector_row(ui, "End", |ui| {
-                if ui
-                    .checkbox(&mut props.until_end, tl!("Until slide end"))
-                    .changed()
-                {
-                    timing_committed = true;
-                }
-            });
-
-            if !props.until_end {
-                inspector_row(ui, "End (ms)", |ui| {
-                    let rem_w = ui.available_width().max(30.0);
-                    let orig_end = obj.timing.end_ms.unwrap_or(props.end_ms);
-                    let r = add_drag_left(
-                        ui,
-                        [rem_w, coursecraft_render::CONTROL_COMPACT],
-                        DragValue::new(&mut props.end_ms).speed(10.0).suffix(" ms"),
-                    );
-                    match crate::drag_preview::track_drag_value(ui, &r, &mut props.end_ms, orig_end)
-                    {
-                        crate::drag_preview::DragPhase::Preview => timing_preview_id = Some(r.id),
-                        crate::drag_preview::DragPhase::Commit => timing_committed = true,
-                        _ => {}
-                    }
-                });
-            }
-        })
-        .response
-        .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
-
-        let new_timing = Timing {
-            start_ms: props.start_ms,
-            end_ms: if props.until_end {
-                None
-            } else {
-                Some(props.end_ms)
-            },
-        };
-        if let Some(wid) = timing_preview_id {
-            if new_timing != obj.timing {
-                crate::drag_preview::submit_preview(
-                    ui.ctx(),
-                    wid,
-                    &slide.id,
-                    vec![(
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "timing": new_timing,
-                        }),
-                    )],
-                );
-            } else {
-                crate::drag_preview::clear_preview_for(ui.ctx(), wid);
-            }
-        }
-        if timing_committed && new_timing != obj.timing {
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "timing": new_timing,
-                }),
-            ));
-        }
-
-        inspector_separator(ui);
-
-        // 6. Rotation and flips
-        inspector_section_header(ui, "Rotate");
-        let rotation_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.rotation.is_some());
-        inspector_row_state(
-            ui,
-            "Rotation",
-            state_ctx_ref,
-            rotation_overridden,
-            "Rotation",
-            serde_json::json!({ "rotation": null }),
-            actions_to_run,
-            |ui| {
-                let rem_w = ui.available_width().max(30.0);
-                let r = add_drag_left(
-                    ui,
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    DragValue::new(&mut props.rotation)
-                        .speed(1.0)
-                        .range(0.0..=360.0)
-                        .suffix("°"),
-                );
-                props.rotation_rect = Some(r.rect);
-                let curr = state_ctx_ref
-                    .and_then(|ctx| ctx.state.rotation)
-                    .unwrap_or(obj.rotation);
-                let mut rot_val = props.rotation;
-                let rotation = coursecraft_course::normalize_rotation(rot_val);
-                let valid = rot_val.is_finite()
-                    && ((rotation - coursecraft_course::normalize_rotation(curr)).abs() > 0.001
-                        || state_ctx_ref.is_some());
-                let phase = crate::drag_preview::handle_drag(
-                    ui,
-                    &r,
-                    &mut rot_val,
-                    curr,
-                    valid,
-                    &slide.id,
-                    |v| {
-                        let deg = coursecraft_course::normalize_rotation(v);
-                        if let Some(ctx) = state_ctx_ref {
-                            patch_state_action(ctx, serde_json::json!({ "rotation": deg }))
-                        } else {
-                            (
-                                "object.set_rotation",
-                                serde_json::json!({
-                                    "slide": slide.id,
-                                    "object": obj.id,
-                                    "degrees": deg,
-                                }),
-                            )
-                        }
-                    },
-                    &mut action_to_run,
-                );
-                props.rotation = if phase == crate::drag_preview::DragPhase::Commit {
-                    coursecraft_course::normalize_rotation(rot_val)
-                } else {
-                    rot_val
-                };
-            },
-        );
-
-        let flip_overridden = state_ctx_ref
-            .is_some_and(|ctx| ctx.state.flip_h.is_some() || ctx.state.flip_v.is_some());
-        inspector_row_state(
-            ui,
-            "Flip",
-            state_ctx_ref,
-            flip_overridden,
-            "Flip",
-            serde_json::json!({ "flip_h": null, "flip_v": null }),
-            actions_to_run,
-            |ui| {
-                let eff_flip_h = state_ctx_ref
-                    .and_then(|ctx| ctx.state.flip_h)
-                    .unwrap_or(obj.flip_h);
-                let eff_flip_v = state_ctx_ref
-                    .and_then(|ctx| ctx.state.flip_v)
-                    .unwrap_or(obj.flip_v);
-                for (icon, label, axis, active, next_val) in [
-                    (
-                        coursecraft_render::Icon::ArrowsOut,
-                        tl!("Flip horizontal"),
-                        "horizontal",
-                        eff_flip_h,
-                        !eff_flip_h,
-                    ),
-                    (
-                        coursecraft_render::Icon::ArrowsDownUp,
-                        tl!("Flip vertical"),
-                        "vertical",
-                        eff_flip_v,
-                        !eff_flip_v,
-                    ),
-                ] {
-                    if crate::widgets::icon_toggle(ui, icon, active, label).clicked() {
-                        if let Some(ctx) = state_ctx_ref {
-                            let key = if axis == "horizontal" {
-                                "flip_h"
-                            } else {
-                                "flip_v"
-                            };
-                            action_to_run = Some(patch_state_action(
-                                ctx,
-                                serde_json::json!({ (key): next_val }),
-                            ));
-                        } else {
-                            action_to_run = Some((
-                                "object.flip",
-                                serde_json::json!({
-                                    "slide": slide.id,
-                                    "object": obj.id,
-                                    "axis": axis,
-                                }),
-                            ));
-                        }
-                    }
-                }
-            },
-        );
-    }
+    // Size and Position: frame, rotation, timing; the flips, lock and aspect behind More….
+    size::show_single(
+        ui,
+        &mut editor.ui.panels,
+        props,
+        &size::SingleTarget {
+            slide_id: &slide.id,
+            object: obj,
+            state: state_ctx_ref,
+            state_edit_locked,
+        },
+        actions_to_run,
+        &mut action_to_run,
+    );
 
     // Picture, Video, Audio.
     match &obj.kind {

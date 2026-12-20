@@ -455,7 +455,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "animations.size_position",
-        "Open the Size and Position settings panel.",
+        "Open Size and Position in the Properties panel.",
     ),
     // AI tab
     (

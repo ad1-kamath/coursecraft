@@ -2492,8 +2492,8 @@ const ANIMATIONS: &[Group] = &[
         id: "animations.size",
         label: "Size and Position",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[item(
             "animations.size_position",
@@ -2501,8 +2501,8 @@ const ANIMATIONS: &[Group] = &[
             Icon::CornersOut,
             Large,
             Ui(UiAction::PanelAt(
-                crate::dock::Panel::SizePosition,
-                Some(crate::panels::Section::Size),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::ObjectSize),
             )),
         )],
     },
@@ -2823,8 +2823,8 @@ const ARRANGE_AND_ALIGN: Group = Group {
             Icon::ArrowClockwise,
             Small,
             Ui(UiAction::PanelAt(
-                crate::dock::Panel::SizePosition,
-                Some(crate::panels::Section::Rotate),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::ObjectSize),
             )),
         ),
     ],
@@ -2834,8 +2834,8 @@ const SIZE_AND_POSITION: Group = Group {
     id: "ctx_size",
     label: "Size and Position",
     launcher: Some(Ui(UiAction::PanelAt(
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     ))),
     items: &[
         number("ctx.x", "X", FrameField::X),
@@ -3179,8 +3179,8 @@ const ICON_FORMAT: &[Group] = &[
         id: "icon_size",
         label: "Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[
             number("icon_fmt.x", "X", FrameField::X),
@@ -3513,8 +3513,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_size",
         label: "Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[
             item(

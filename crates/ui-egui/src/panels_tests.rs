@@ -547,20 +547,21 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
         .and_then(|t| t.groups.iter().find(|g| g.id == "animations.size"))
         .expect("group");
     let opens = crate::ribbon::spec::Action::Ui(crate::ribbon::spec::UiAction::PanelAt(
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     ));
     assert_eq!(spec.launcher, Some(opens));
     assert_eq!(spec.items[0].action, opens);
     panels::open_at(
         &mut h.editor,
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     );
     frames(&mut h, 3);
-    let rect = h.editor.ui.dock.rect(Panel::SizePosition).expect("drawn");
-    let lock = h.find_text_in("Lock aspect ratio", rect).expect("lock");
+    let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
+    let lock = h.scroll_right_panel_to("Lock aspect ratio").expect("lock");
     h.click_at(lock);
+    h.scroll_right_panel_to("Position").expect("position");
     let width = h
         .find_text_containing("200")
         .filter(|p| rect.contains(*p))
@@ -570,11 +571,17 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
     let frame = shape(&h).frame;
     assert!((frame.w - 400.0).abs() < 0.01, "{frame:?}");
     assert!((frame.h - 240.0).abs() < 0.01, "height follows: {frame:?}");
-    let flip = h.find_text_in("Flip horizontal", rect).expect("flip");
+    h.scroll_right_panel_to("Flip").expect("flip row");
+    let flip = h
+        .last_widgets
+        .iter()
+        .find(|n| n.label.as_deref() == Some("Flip horizontal"))
+        .map(|n| n.bounds.center())
+        .expect("flip");
     h.click_at(flip);
     frames(&mut h, 2);
     assert!(shape(&h).flip_h);
-    let locked = h.find_text_in("Lock", rect).expect("lock");
+    let locked = h.scroll_right_panel_to("Lock").expect("lock");
     h.click_at(locked);
     frames(&mut h, 2);
     assert!(shape(&h).locked);
@@ -3497,10 +3504,10 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
     assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
     h.editor.exit_edit_state();
 
-    // 5. Object row context menu "Size and Position…" opens Panel::SizePosition.
-    panels::close(&mut h.editor, Panel::SizePosition);
+    // 5. Object row context menu "Size and Position…" opens Panel::Properties.
+    panels::close(&mut h.editor, Panel::Properties);
     frames(&mut h, 2);
-    assert!(!panels::is_shown(&h.editor, Panel::SizePosition));
+    assert!(!panels::is_shown(&h.editor, Panel::Properties));
     panels::open_at(&mut h.editor, Panel::Timeline, None);
     frames(&mut h, 3);
     let timeline_rect = h
@@ -3519,8 +3526,8 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
         .expect("Size and Position… item in object row menu");
     h.click_at(size_item);
     frames(&mut h, 3);
-    assert!(panels::is_shown(&h.editor, Panel::SizePosition));
-    assert!(h.editor.ui.dock.rect(Panel::SizePosition).is_some());
+    assert!(panels::is_shown(&h.editor, Panel::Properties));
+    assert!(h.editor.ui.dock.rect(Panel::Properties).is_some());
 }
 
 #[test]
@@ -3988,21 +3995,21 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
 
         h.editor.selection = crate::Selection::new("s-intro");
         h.editor.selection.object = Some("s-shape".into());
-        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Size));
+        panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectSize));
         frames(&mut h, 4);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::SizePosition,
-            &["Width", "Height", "Rotation"],
+            Panel::Properties,
+            &["Position", "Size", "Rotation"],
             w,
             h_px,
         );
-        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Position));
+        panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectSize));
         frames(&mut h, 6);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::SizePosition,
-            &["From", "Horizontal", "Vertical"],
+            Panel::Properties,
+            &["Lock aspect ratio", "From", "Flip"],
             w,
             h_px,
         );

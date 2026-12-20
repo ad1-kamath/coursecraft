@@ -693,7 +693,6 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
     match panel {
         Panel::Text => crate::properties::show_text_panel(editor, ui),
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
-        Panel::SizePosition => crate::size_panel::show(editor, ui),
         Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
         Panel::Animation => crate::properties::show_animation_panel(editor, ui),
         Panel::Transition => crate::properties::show_transition_panel(editor, ui),
@@ -713,6 +712,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
+        | Panel::SizePosition
         | Panel::Properties => {}
     }
 }
