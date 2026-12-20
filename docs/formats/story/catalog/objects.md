@@ -2484,7 +2484,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@editCtx` | 19 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 19 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@handCur` | 19 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
-| `@headerRow` | 19 (2) | bool | First row is a header; its look is already stored in every cell's `style`, and CourseCraft's `header_row` would add bold text and an accent wash, so it is not kept | 🟡 | ignored |
+| `@headerRow` | 19 (2) | bool | First row is a header → `header_row` with `plain_header`: its look is already stored in every cell's `style`, so the header keeps its meaning for screen readers without CourseCraft's default bold text and accent wash | ✅ | mapped |
 | `@horzAlign` | 19 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 19 (2) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 19 (2) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |

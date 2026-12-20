@@ -1031,6 +1031,7 @@ fn a_table_keeps_its_grid_cell_looks_and_merges() {
         rows,
         banded_rows,
         header_row,
+        plain_header,
         style,
         ..
     } = &table.kind
@@ -1041,7 +1042,7 @@ fn a_table_keeps_its_grid_cell_looks_and_merges() {
     assert!((columns[0] - 1.0 / 3.0).abs() < 0.001);
     assert!((rows[0].height - 0.75).abs() < 0.001);
     assert!(
-        !*banded_rows && !*header_row && style.is_none(),
+        !*banded_rows && !*header_row && !*plain_header && style.is_none(),
         "the cells carry the look"
     );
     let head = &rows[0].cells[0];
@@ -3406,14 +3407,16 @@ fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules()
     let ObjectKind::Table {
         rows,
         header_row,
+        plain_header,
         banded_rows,
         ..
     } = &c.scenes[0].slides[0].objects[0].kind
     else {
         panic!("a table");
     };
-    // The cells carry their look; CourseCraft's header look would add bold text.
-    assert!(!*header_row && !*banded_rows);
+    // The header row keeps its meaning; the cells carry their look, so the
+    // header stays plain (no default bold text or wash) and bands are dropped.
+    assert!(*header_row && *plain_header && !*banded_rows);
     let cell = &rows[0].cells[0];
     assert_eq!(cell.fill.as_ref().map(|f| f.0.as_str()), Some("#00000000"));
     assert!(cell.borders.top.is_none() && cell.borders.left.is_none());

@@ -561,12 +561,17 @@ fn table_style_banding_and_merged_cells_import() {
     let bytes = build_pptx(&[slide_xml], &[]);
     let imported = import_pptx(&bytes, "Table").unwrap();
     let ObjectKind::Table {
-        rows, header_row, ..
+        rows,
+        header_row,
+        plain_header,
+        ..
     } = &imported.course.scenes[0].slides[0].objects[0].kind
     else {
         panic!("expected table");
     };
     assert!(*header_row);
+    // The table style gave the header cells their look, so no default look is added.
+    assert!(*plain_header);
     assert!(rows[0].cells[0].fill.is_some());
     assert_eq!(rows[1].cells[0].col_span, 2);
     assert_eq!(rows[1].cells[2].text, "Last");

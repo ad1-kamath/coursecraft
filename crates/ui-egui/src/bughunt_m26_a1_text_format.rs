@@ -169,6 +169,7 @@ fn a1_2_table_cell_font_size_letter_spacing_and_line_spacing() {
             ],
             borders: TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,

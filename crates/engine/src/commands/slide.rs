@@ -2837,6 +2837,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             ObjectKind::Table {
                 borders,
                 header_row,
+                plain_header,
                 total_row,
                 first_column,
                 last_column,
@@ -2848,6 +2849,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             ObjectKind::Table {
                 borders: m_borders,
                 header_row: m_header,
+                plain_header: m_plain,
                 total_row: m_total,
                 first_column: m_first_col,
                 last_column: m_last_col,
@@ -2859,6 +2861,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
         ) => {
             borders.clone_from(m_borders);
             *header_row = *m_header;
+            *plain_header = *m_plain;
             *total_row = *m_total;
             *first_column = *m_first_col;
             *last_column = *m_last_col;

@@ -8364,9 +8364,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         hand_cur: Flag = "handCur",
-        /// `@headerRow`: First row is a header; its look is already stored in every cell's `style`, and CourseCraft's `header_row` would add bold text and an accent wash, so it is not kept.
+        /// `@headerRow`: First row is a header → `header_row` with `plain_header`: its look is already stored in every cell's `style`, so the header keeps its meaning for screen readers without CourseCraft's default bold text and accent wash.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// ✅ Import: mapped. Seen as: bool.
         header_row: Flag = "headerRow",
         /// `@horzAlign`: Text alignment used when the paragraphs set none.
         ///

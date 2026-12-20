@@ -16,6 +16,7 @@ struct TableMut<'a> {
     rows: &'a mut Vec<TableRow>,
     borders: &'a mut TableBorders,
     header_row: &'a mut bool,
+    plain_header: &'a mut bool,
     total_row: &'a mut bool,
     first_column: &'a mut bool,
     last_column: &'a mut bool,
@@ -33,6 +34,7 @@ fn table_mut<'a>(s: &'a mut Session, sid: &str, oid: &str, cmd: &str) -> Result<
             rows,
             borders,
             header_row,
+            plain_header,
             total_row,
             first_column,
             last_column,
@@ -44,6 +46,7 @@ fn table_mut<'a>(s: &'a mut Session, sid: &str, oid: &str, cmd: &str) -> Result<
             rows,
             borders,
             header_row,
+            plain_header,
             total_row,
             first_column,
             last_column,
@@ -474,6 +477,7 @@ pub(super) fn table_set_options(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let oid: String = req(C, p, "object")?;
     let header: Option<bool> = opt(C, p, "header_row")?;
+    let plain: Option<bool> = opt(C, p, "plain_header")?;
     let total: Option<bool> = opt(C, p, "total_row")?;
     let first_col: Option<bool> = opt(C, p, "first_column")?;
     let last_col: Option<bool> = opt(C, p, "last_column")?;
@@ -482,6 +486,9 @@ pub(super) fn table_set_options(s: &mut Session, p: &Json) -> Result<Json> {
     let t = table_mut(s, &sid, &oid, C)?;
     if let Some(value) = header {
         *t.header_row = value;
+    }
+    if let Some(value) = plain {
+        *t.plain_header = value;
     }
     if let Some(value) = total {
         *t.total_row = value;

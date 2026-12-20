@@ -142,6 +142,7 @@ pub fn insert_table(editor: &mut Editor) {
         rows,
         borders: coursecraft_course::TableBorders::default(),
         header_row: true,
+        plain_header: false,
         total_row: false,
         first_column: false,
         last_column: false,

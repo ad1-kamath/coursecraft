@@ -15441,6 +15441,7 @@ fn m92_t3_table_object(
             rows,
             borders: coursecraft_course::TableBorders::default(),
             header_row,
+            plain_header: false,
             total_row,
             first_column,
             last_column,

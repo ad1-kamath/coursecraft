@@ -1387,6 +1387,8 @@ fn resolve_glow(glow: &coursecraft_course::Glow) -> Option<ResolvedGlow> {
 /// A table's options as stored on the object.
 pub(crate) struct TableLook<'a> {
     pub header_row: bool,
+    /// The header row keeps its cells' own look (no default bold or wash).
+    pub plain_header: bool,
     pub total_row: bool,
     pub first_column: bool,
     pub last_column: bool,
@@ -1406,7 +1408,7 @@ fn cell_margin(value: f32) -> f32 {
 
 /// Resolve a table. With a style, cells without a fill or edge of their own
 /// take the style's; without one the header row is bold and unfilled header
-/// cells get a faint accent wash.
+/// cells get a faint accent wash, unless the table keeps a plain header.
 fn resolve_table(
     columns: &[f32],
     rows: &[coursecraft_course::TableRow],
@@ -1437,6 +1439,8 @@ fn resolve_table(
         .enumerate()
         .map(|(row_index, row)| {
             let header = header_row && row_index == 0;
+            // The default header look, for tables without a style or a plain header.
+            let auto_header = header && !look.plain_header;
             let col_count = columns.len().max(row.cells.len());
             let cells = row
                 .cells
@@ -1465,7 +1469,7 @@ fn resolve_table(
                         theme,
                         visited_links,
                     );
-                    let bold = styled.as_ref().map_or(header, |l| l.bold);
+                    let bold = styled.as_ref().map_or(auto_header, |l| l.bold);
                     if bold {
                         for (index, run) in runs.iter_mut().enumerate() {
                             run.bold = true;
@@ -1490,7 +1494,7 @@ fn resolve_table(
                         .and_then(parse_color)
                         .or(style_fill)
                         .or_else(|| {
-                            (header && styled.is_none()).then(|| {
+                            (auto_header && styled.is_none()).then(|| {
                                 egui::Color32::from_rgba_unmultiplied(
                                     accent.r(),
                                     accent.g(),
@@ -3192,6 +3196,7 @@ fn compose_object_opts(
             rows,
             borders,
             header_row,
+            plain_header,
             total_row,
             first_column,
             last_column,
@@ -3204,6 +3209,7 @@ fn compose_object_opts(
             borders,
             &TableLook {
                 header_row: *header_row,
+                plain_header: *plain_header,
                 total_row: *total_row,
                 first_column: *first_column,
                 last_column: *last_column,

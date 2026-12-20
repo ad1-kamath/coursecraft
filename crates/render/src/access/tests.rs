@@ -1334,6 +1334,37 @@ fn table_content_is_a_table_with_rows_and_header_cells() {
     assert_eq!(cells, vec!["Ada", "10"]);
 }
 
+#[test]
+fn a_plain_header_row_is_not_bold_or_washed_but_is_still_a_header() {
+    let mut table = table_object("scores");
+    table["kind"]["plain_header"] = json!(true);
+    let course = course(json!([{ "id": "s1", "title": "Slide", "objects": [table] }]));
+    let slide = course.play_slide("s1").expect("slide");
+    let (object, _) = slide.object("scores").expect("table");
+    let item = crate::compose_object_with_theme(object, "normal", Some(&course.theme))
+        .expect("composed table");
+    let crate::Visual::Table(resolved) = item.visual else {
+        panic!("expected a table");
+    };
+    assert!(resolved.header_row);
+    for cell in &resolved.rows[0].cells {
+        assert!(
+            cell.text.runs.iter().all(|run| !run.bold),
+            "a plain header keeps its cells' own weight"
+        );
+        assert_eq!(cell.fill, None, "a plain header gets no accent wash");
+    }
+    let player = player(&course);
+    let tree = tree_for(&player, false, false);
+    let headers: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|node| node.role == AccessRole::ColumnHeader)
+        .map(|node| node.label.as_str())
+        .collect();
+    assert_eq!(headers, vec!["Name", "Score"], "{:?}", tree.nodes);
+}
+
 fn input_access_course(kind: Value, variable: Value) -> Course {
     Course::from_json(
         &json!({

@@ -78,9 +78,15 @@ pub(crate) fn table_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item) -> Opti
     kind.insert("type".into(), json!("table"));
     kind.insert("columns".into(), json!(fractions(&widths)));
     kind.insert("rows".into(), Value::Array(out_rows));
-    // `headerRow` and `bandedRows` are not kept: every cell already stores the
-    // look they gave it, and CourseCraft's header row would add its own bold
-    // text and accent wash on top (the published player draws neither).
+    // Every cell already stores the look `headerRow` and `bandedRows` gave it.
+    // The header row keeps its meaning for screen readers but stays plain:
+    // CourseCraft's default header look (bold text, accent wash) is left off,
+    // as the published player draws neither. `bandedRows` means nothing
+    // without a style, so it is not kept.
+    if flag(grid, "headerRow") == Some(true) {
+        kind.insert("header_row".into(), json!(true));
+        kind.insert("plain_header".into(), json!(true));
+    }
     Some(Value::Object(kind))
 }
 

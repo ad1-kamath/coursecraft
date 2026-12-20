@@ -14638,10 +14638,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 39_440, "registry golden table byte length");
+    assert_eq!(table.len(), 39_463, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        9_793_558_471_681_608_889,
+        15_774_115_482_309_593_802,
         "registry golden table FNV-1a hash"
     );
 }
@@ -20935,6 +20935,15 @@ fn m92_t3_table_set_options_four_flags_and_undo() {
                 k,
                 coursecraft_course::ObjectKind::Table {
                     banded_columns: true,
+                    ..
+                }
+            )
+        }),
+        ("plain_header", |k| {
+            matches!(
+                k,
+                coursecraft_course::ObjectKind::Table {
+                    plain_header: true,
                     ..
                 }
             )

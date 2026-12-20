@@ -3000,6 +3000,10 @@ pub enum ObjectKind {
         borders: TableBorders,
         #[serde(default, skip_serializing_if = "is_false")]
         header_row: bool,
+        /// The header row keeps its cells' own look: no default bold text or accent wash.
+        /// Meaning for assistive technology is unchanged. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        plain_header: bool,
         /// The last row is styled as a total row. Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
         total_row: bool,

@@ -237,6 +237,7 @@ fn make_table_obj(id: &str) -> Object {
             ],
             borders: TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
