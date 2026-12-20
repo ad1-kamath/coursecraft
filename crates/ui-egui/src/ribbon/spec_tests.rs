@@ -311,8 +311,13 @@ fn hide_background_graphics_toggle_needs_a_master_and_flips_the_slide_flag() {
         spec::UiAction::HideMasterGraphics
     ));
 
-    // The Slide inspector carries the same choice as a checkbox.
+    // Properties › Slide › Background › More… carries the same choice as a checkbox.
     h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::SlideBackground, true);
     h.idle_frame();
     assert!(
         h.scroll_right_panel_to("Hide background graphics")

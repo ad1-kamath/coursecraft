@@ -274,8 +274,11 @@ impl Section {
             Section::AnimEntrance
             | Section::AnimEmphasis
             | Section::AnimExit
-            | Section::AnimMotionPaths => Some(PropertiesTab::Animations),
+            | Section::AnimMotionPaths
+            | Section::Transition => Some(PropertiesTab::Animations),
             Section::SlideGeneral
+            | Section::SlideBackground
+            | Section::SlidePlayer
             | Section::SlideDraw
             | Section::SlideQuestion
             | Section::SlideA11y
@@ -301,7 +304,6 @@ impl Section {
             | Section::Fill
             | Section::Outline
             | Section::Animations
-            | Section::Transition
             | Section::MediaPicture
             | Section::MediaVideo
             | Section::MediaAudio
@@ -312,9 +314,7 @@ impl Section {
             | Section::A11yObject
             | Section::A11yFocusOrder
             | Section::A11yContrast
-            | Section::SlideBackground
             | Section::SlideOptions
-            | Section::SlidePlayer
             | Section::ThemeColors
             | Section::ThemeFonts
             | Section::CoursePlayer => None,
@@ -391,7 +391,7 @@ impl Section {
     }
 
     /// The Properties panel's own sections, tab by tab, top to bottom.
-    pub const PROPERTIES: [Section; 30] = [
+    pub const PROPERTIES: [Section; 33] = [
         Section::ObjectStyle,
         Section::ObjectText,
         Section::ObjectSize,
@@ -408,7 +408,10 @@ impl Section {
         Section::AnimEmphasis,
         Section::AnimExit,
         Section::AnimMotionPaths,
+        Section::Transition,
         Section::SlideGeneral,
+        Section::SlideBackground,
+        Section::SlidePlayer,
         Section::SlideDraw,
         Section::SlideQuestion,
         Section::SlideA11y,
@@ -433,16 +436,13 @@ impl Section {
             Section::Size | Section::Rotate | Section::Position => Panel::SizePosition,
             Section::Fill | Section::Outline => Panel::ShapeStyle,
             Section::Animations => Panel::Animation,
-            Section::Transition => Panel::Transition,
             Section::MediaPicture | Section::MediaVideo | Section::MediaAudio => Panel::Media,
             Section::TableStyle | Section::TableLayout | Section::TableBorders => Panel::Table,
             Section::AiChat => Panel::Ai,
             Section::A11yObject | Section::A11yFocusOrder | Section::A11yContrast => {
                 Panel::Accessibility
             }
-            Section::SlideBackground | Section::SlideOptions | Section::SlidePlayer => {
-                Panel::SlideProperties
-            }
+            Section::SlideOptions => Panel::SlideProperties,
             Section::ThemeColors | Section::ThemeFonts => Panel::Theme,
             Section::CoursePlayer => Panel::CoursePlayer,
             Section::ObjectStyle
@@ -461,7 +461,10 @@ impl Section {
             | Section::AnimEmphasis
             | Section::AnimExit
             | Section::AnimMotionPaths
+            | Section::Transition
             | Section::SlideGeneral
+            | Section::SlideBackground
+            | Section::SlidePlayer
             | Section::SlideDraw
             | Section::SlideQuestion
             | Section::SlideA11y
@@ -518,7 +521,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         Panel::SizePosition => &[Section::Size, Section::Rotate, Section::Position],
         Panel::ShapeStyle => &[Section::Fill, Section::Outline],
         Panel::Animation => &[Section::Animations],
-        Panel::Transition => &[Section::Transition],
+        Panel::Transition => &[],
         Panel::Media => &[
             Section::MediaPicture,
             Section::MediaVideo,
@@ -535,11 +538,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::A11yFocusOrder,
             Section::A11yContrast,
         ],
-        Panel::SlideProperties => &[
-            Section::SlideBackground,
-            Section::SlideOptions,
-            Section::SlidePlayer,
-        ],
+        Panel::SlideProperties => &[Section::SlideOptions],
         Panel::Theme => &[Section::ThemeColors, Section::ThemeFonts],
         Panel::CoursePlayer => &[Section::CoursePlayer],
         Panel::Properties => &Section::PROPERTIES,
@@ -590,9 +589,10 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
             editor.ui.properties_tab = tab;
         }
         // Reveal the section: expanded, its More… open, a hint if it does not apply.
+        // Only a section drawn in a Properties tab can leave a hint there.
         editor.ui.panels.sections.set_collapsed(section, false);
         editor.ui.panels.sections.set_more_open(section, true);
-        editor.ui.panels.hint = Some(section);
+        editor.ui.panels.hint = section.tab().map(|_| section);
     }
     if let Some(tab) = panel.bottom_tab(false) {
         editor.ui.bottom_tab = tab;
@@ -620,12 +620,9 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::GridGuides
             | Panel::SizePosition
             | Panel::ShapeStyle
-            | Panel::Animation
-            | Panel::Transition
             | Panel::Media
             | Panel::Ai
             | Panel::Accessibility
-            | Panel::SlideProperties
     )
 }
 
@@ -689,11 +686,8 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Text => crate::properties::show_text_panel(editor, ui),
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
         Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
-        Panel::Animation => crate::properties::show_animation_panel(editor, ui),
-        Panel::Transition => crate::properties::show_transition_panel(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Accessibility => crate::a11y_panel::show(editor, ui),
-        Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -709,7 +703,11 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Properties
         // Retired: their rows are sections of Properties › Course (removed in step 10).
         | Panel::Theme
-        | Panel::CoursePlayer => {}
+        | Panel::CoursePlayer
+        // Retired: their rows are sections of Properties › Animations and Slide (step 10).
+        | Panel::Animation
+        | Panel::Transition
+        | Panel::SlideProperties => {}
     }
 }
 

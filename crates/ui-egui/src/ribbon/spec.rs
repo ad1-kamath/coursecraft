@@ -1884,8 +1884,8 @@ const SLIDES: &[Group] = &[
         id: "slides.slide",
         label: "Slide",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
-            Some(crate::panels::Section::SlideOptions),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::SlideGeneral),
         ))),
         items: &[
             Item {
@@ -2284,7 +2284,7 @@ const DESIGN: &[Group] = &[
         id: "design.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
@@ -2340,7 +2340,10 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.timing",
         label: "Timing",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Transition, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::Transition),
+        ))),
         items: &[
             item(
                 "transitions.duration",
@@ -2372,7 +2375,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.advanced",
         label: "Advanced",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEntrance),
+        ))),
         items: &[item(
             "animations.painter",
             "Animation Painter",
@@ -2384,7 +2390,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.entrance",
         label: "Entrance Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEntrance),
+        ))),
         items: &[
             helped(
                 item(
@@ -2416,7 +2425,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.exit",
         label: "Exit Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimExit),
+        ))),
         items: &[
             helped(
                 item(
@@ -2448,7 +2460,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.emphasis",
         label: "Emphasis Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEmphasis),
+        ))),
         items: &[helped(
             item(
                 "animations.emphasis",
@@ -2463,7 +2478,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.motion",
         label: "Motion Paths",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimMotionPaths),
+        ))),
         items: &[
             helped(
                 item(
@@ -4339,7 +4357,7 @@ const SLIDE_MASTER: &[Group] = &[
         id: "master.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[

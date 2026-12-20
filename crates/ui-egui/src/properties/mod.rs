@@ -30,7 +30,6 @@ use self::shape_text::{
     show_line_end_combo, show_paragraph_controls, show_state_extra_properties,
     show_state_extras_list, show_text_controls, sync_dash_fields,
 };
-pub(crate) use self::slide::show_slide_properties_panel;
 use self::slide::{show_animate_tab, show_slide_tab};
 pub(crate) use inputs::input_patch;
 pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
@@ -3715,88 +3714,28 @@ pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
     selection_changed
 }
 
-/// The Animation settings panel (`docs/ui/panels.md`): the selection's entrance, exit, emphasis
-/// and motion paths, through the Animate inspector's own cards.
-pub fn show_animation_panel(editor: &mut Editor, ui: &mut Ui) {
-    settings_scroll(
-        editor,
-        ui,
-        "animation_panel_scroll",
-        crate::panels::Section::Animations,
-        slide::show_animation_cards,
-    );
-}
-
-/// The Transition settings panel: the slide's transition, with Apply to All.
-pub fn show_transition_panel(editor: &mut Editor, ui: &mut Ui) {
-    settings_scroll(
-        editor,
-        ui,
-        "transition_panel_scroll",
-        crate::panels::Section::Transition,
-        slide::show_transition_cards,
-    );
-}
-
-type SettingsActions = Vec<(&'static str, Json)>;
-
-/// A settings panel's scrolling body, with its heading and the commands the cards asked for.
-fn settings_scroll(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    salt: &str,
-    section: crate::panels::Section,
-    body: impl FnOnce(&mut Editor, &mut Ui, &mut SettingsActions),
-) {
-    prepare(editor, ui);
-    let mut actions_to_run: SettingsActions = Vec::new();
-    let avail_w = ui.available_width();
-    egui::ScrollArea::vertical()
-        .id_salt(salt)
-        .max_width(avail_w)
-        .max_height(ui.available_height())
-        .animated(false)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            egui::Frame::NONE
-                .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
-                .show(ui, |ui| {
-                    let mut state = std::mem::take(&mut editor.ui.panels);
-                    crate::panels::section_header(&mut state, ui, section);
-                    editor.ui.panels = state;
-                    body(editor, ui, &mut actions_to_run);
-                });
-        });
-    finish(editor, actions_to_run);
-}
-
-fn slide_inspector_launcher(editor: &mut Editor, ui: &mut Ui) {
-    let title = tl!("Open Slide Properties panel");
-    let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
-    if crate::ribbon::widgets::launcher(ui, rect, title, true)
-        .on_hover_text(title)
-        .clicked()
-    {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::SlideProperties,
-            Some(crate::panels::Section::SlideBackground),
-        );
-    }
-}
-
 /// The hint a launcher left when its section does not apply to the selection, at the
 /// top of the section's tab: "Select a picture to change its settings".
 fn show_launcher_hint(editor: &mut Editor, ui: &mut Ui, tab: PropertiesTab) {
     let Some(section) = editor.ui.panels.hint else {
         return;
     };
-    if section.tab() != Some(tab) || section_applies(editor, section) {
+    if !launcher_hint_shown(editor, tab) {
         return;
     }
     let p = coursecraft_render::palette(ui.ctx());
     ui.label(RichText::new(tl!(section.hint())).color(p.text_secondary));
     ui.add_space(8.0);
+}
+
+/// Whether `tab` shows a launcher's hint at its top, so the tab's own "select something"
+/// line would repeat it.
+pub(crate) fn launcher_hint_shown(editor: &Editor, tab: PropertiesTab) -> bool {
+    editor
+        .ui
+        .panels
+        .hint
+        .is_some_and(|section| section.tab() == Some(tab) && !section_applies(editor, section))
 }
 
 /// Whether an object section that depends only on the object's kind applies to `kind`.
@@ -3859,7 +3798,10 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
         | Section::AnimEmphasis
         | Section::AnimExit
         | Section::AnimMotionPaths => editor.selection.object.is_some(),
-        Section::SlideGeneral => slide.is_some(),
+        // A slide master has no transition.
+        Section::Transition => slide.is_some() && !editor.ui.master_view,
+        Section::SlideGeneral | Section::SlideBackground => slide.is_some(),
+        Section::SlidePlayer => slide.is_some_and(|s| course.master(&s.id).is_none()),
         Section::SlideDraw => slide.is_some_and(|s| s.draw.is_some()),
         Section::SlideQuestion => slide.is_some_and(|s| s.question.is_some()),
         Section::SlideNotes => {
@@ -3896,14 +3838,6 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
         .show(ui, |ui| {
             if docked || editor.ui.ribbon.visible {
                 properties_tabs(editor, ui);
-                if editor.ui.properties_tab == PropertiesTab::Slide {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            slide_inspector_launcher(editor, ui);
-                        });
-                    });
-                }
                 return;
             }
             ui.horizontal(|ui| {
@@ -3924,9 +3858,6 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
                             crate::dock::CollapseEdge::Right,
                             true,
                         );
-                    }
-                    if editor.ui.properties_tab == PropertiesTab::Slide {
-                        slide_inspector_launcher(editor, ui);
                     }
                 });
             });

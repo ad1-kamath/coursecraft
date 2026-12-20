@@ -23924,8 +23924,8 @@ fn m100_s15b_ui_no_second_empty_title_and_properties_checkbox() {
     let open_options = |h: &mut TestHarness| {
         crate::panels::open_at(
             &mut h.editor,
-            crate::dock::Panel::SlideProperties,
-            Some(crate::panels::Section::SlideOptions),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::SlideGeneral),
         );
         for _ in 0..4 {
             h.idle_frame();
@@ -23933,7 +23933,10 @@ fn m100_s15b_ui_no_second_empty_title_and_properties_checkbox() {
     };
     h.idle_frame();
     open_options(&mut h);
-    assert!(h.find_text("Use the title on the slide").is_some());
+    assert!(
+        h.scroll_right_panel_to("Use the title on the slide")
+            .is_some()
+    );
     assert!(
         h.find_text("Click to add title").is_none()
             && h.find_text("Click to add content").is_none()
@@ -23956,6 +23959,7 @@ fn m100_s15b_ui_no_second_empty_title_and_properties_checkbox() {
         .unwrap();
     open_options(&mut h);
     let before = h.editor.session.course.clone();
+    h.scroll_right_panel_to("Use the title on the slide");
     let check = h.editor.ui.properties.slide_title_from_slide_rect.unwrap();
     h.click_at(check.center());
     h.idle_frame();
@@ -24054,6 +24058,12 @@ fn m100_54_ui_course_map_slide_list_and_properties_checkbox() {
     h.editor.selection.slide = "slide1".into();
     h.editor.selection.object = None;
     h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
+    // "Use the title on the slide" is a General › More… row.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::SlideGeneral, true);
     h.idle_frame();
     assert!(
         h.editor.ui.properties.slide_title_from_slide_rect.is_none(),

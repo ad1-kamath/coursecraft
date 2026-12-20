@@ -84,7 +84,12 @@ fn every_panel_has_a_family_and_settings_panels_have_sections() {
         let sections = panels::sections(panel);
         match panels::family(panel) {
             Family::Settings | Family::Tools => {
-                assert!(!sections.is_empty(), "{panel:?} has sections");
+                // Transition's only section moved into Properties › Animations; the
+                // retired panel goes in step 10.
+                assert!(
+                    !sections.is_empty() || panel == Panel::Transition,
+                    "{panel:?} has sections"
+                );
                 for section in sections {
                     assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
                 }
@@ -1341,7 +1346,7 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
     h.editor.selection = crate::Selection::new("s-intro");
     frames(&mut h, 2);
 
-    // 1. Slide Properties: edit Background colour and undo cleanly.
+    // 1. Properties › Slide › Background: edit Background colour and undo cleanly.
     let orig_bg = h
         .editor
         .session
@@ -1350,9 +1355,11 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .expect("slide")
         .background
         .clone();
+    // As the old panel opened at one section: the others closed.
+    h.collapse_sections_except(&[]);
     panels::open_at(
         &mut h.editor,
-        Panel::SlideProperties,
+        Panel::Properties,
         Some(Section::SlideBackground),
     );
     frames(&mut h, 4);
@@ -1360,8 +1367,8 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .editor
         .ui
         .dock
-        .rect(Panel::SlideProperties)
-        .expect("SlideProperties panel drawn");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
     let bg_header = h
         .find_text_in("Background", slide_rect)
         .expect("Background section header");
@@ -1396,6 +1403,8 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
             .background,
         orig_bg,
     );
+
+    h.collapse_sections_except(&Section::PROPERTIES);
 
     // 2. Properties › Course › Player colours: switch the chrome to Light and undo cleanly.
     let orig_mode = h.editor.session.course.theme.player.mode;
@@ -1487,17 +1496,17 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
 
         let checks: [(Panel, Section, &[&str]); 9] = [
             (
-                Panel::SlideProperties,
+                Panel::Properties,
                 Section::SlideBackground,
                 &["Background", "Hide background graphics"],
             ),
             (
-                Panel::SlideProperties,
-                Section::SlideOptions,
+                Panel::Properties,
+                Section::SlideGeneral,
                 &["Slide title", "Duration"],
             ),
             (
-                Panel::SlideProperties,
+                Panel::Properties,
                 Section::SlidePlayer,
                 &["Next unlocks", "Player bar"],
             ),
@@ -1607,63 +1616,8 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
 // The Theme panel's Reset to defaults confirmation moved with its rows: see
 // `m101_course_tests::course_theme_reset_asks_first_and_leaving_the_tab_clears_it`.
 
-#[test]
-fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked_ribbon() {
-    // 1. Docked mode: Slide inspector header ↘ launcher opens Panel::SlideProperties at SlideBackground.
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    dock::reveal(&mut h.editor, Panel::Properties);
-    frames(&mut h, 4);
-    let slide_insp = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Properties)
-        .expect("SlideInspector drawn");
-    // The pinned header: the tab row, then (on the Slide tab) the ↘ launcher at the right.
-    let mut launcher_pos = None;
-    let tabs_y = h.find_text_in("Slide", slide_insp).expect("Slide tab").y;
-    for row_dy in [24.0, 28.0, 32.0, 36.0] {
-        let candidate = egui::pos2(slide_insp.max.x - 24.0, tabs_y + row_dy);
-        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
-            launcher_pos = Some(candidate);
-            break;
-        }
-    }
-    let pos = launcher_pos.expect("docked Slide inspector header must show ↘ launcher tooltip");
-    h.click_at(pos);
-    frames(&mut h, 4);
-    assert!(
-        panels::is_shown(&h.editor, Panel::SlideProperties),
-        "clicking docked Slide inspector ↘ launcher opens SlideProperties"
-    );
-
-    // 2. Undocked-ribbon mode: Slide inspector header ↘ launcher opens floating SlideProperties.
-    let mut h = harness(false);
-    h.editor.selection = crate::Selection::new("s-intro");
-    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
-    frames(&mut h, 4);
-    let right = h.right_panel_rect();
-    let slide_tab = h
-        .find_text_in("Slide", right)
-        .expect("Slide inspector tab in undocked-ribbon mode");
-    let mut launcher_pos = None;
-    for row_dy in [24.0, 28.0, 32.0, 36.0] {
-        let candidate = egui::pos2(right.max.x - 24.0, slide_tab.y + row_dy);
-        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
-            launcher_pos = Some(candidate);
-            break;
-        }
-    }
-    let pos =
-        launcher_pos.expect("undocked-ribbon Slide inspector header must show ↘ launcher tooltip");
-    h.click_at(pos);
-    frames(&mut h, 4);
-    assert!(
-        panels::is_shown(&h.editor, Panel::SlideProperties),
-        "clicking undocked-ribbon Slide inspector ↘ launcher opens SlideProperties"
-    );
-}
+// The Slide tab's "Open Slide Properties panel" launcher is gone with the panel: its rows
+// are the Slide tab's sections (`m101_anim_slide_tests`).
 
 fn assert_s10_ribbon_launchers() {
     let find_group = |id: &str| {
