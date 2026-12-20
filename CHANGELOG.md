@@ -7,6 +7,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ### New
 - Course text now lays out knowing the course language, so the editor, preview and published player handle Arabic, Hebrew, Hindi, Japanese, Chinese, Korean and Thai text with the right language rules, and a published course page declares its language and reading direction (right to left where it applies) from the first moment it loads.
 - Each paragraph can now read left to right or right to left (Home › Paragraph › Reading Direction, or the Text inspector): Auto follows the paragraph's own script, and bullets, indents and alignment mirror on the right for right-to-left text such as Arabic and Hebrew.
+- Course text now wraps at the right places in every script: Thai breaks between words even where there are no spaces, Japanese and Chinese punctuation stays off the start of a line, Korean breaks at spaces, and a word too wide for its box breaks between whole characters. English and other left-to-right text wraps exactly as before.
 
 ## 0.17.1
 

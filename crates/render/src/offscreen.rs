@@ -1175,6 +1175,7 @@ pub(crate) fn render_group_to_rgba(
                 );
             });
             crate::text_layout::set_text_language(ctx, outer_language.as_deref());
+            crate::font::install_line_breaker(ctx);
             if let Some(defs) = &font_defs {
                 crate::font::set_fonts_and_track(ctx, (**defs).clone(), "inter_regular");
             } else {

@@ -583,11 +583,34 @@ fn first_weighted_try(ctx: &egui::Context, key: (String, u16, bool)) -> bool {
     })
 }
 
-/// Install the bundled Inter and Phosphor font families into an [`egui::Context`].
+/// `ctx.data` key holding whether [`install_line_breaker`] already ran on `ctx`.
+const LINE_BREAKER_INSTALLED_ID: &str = "coursecraft-line-breaker-installed";
+
+/// Install the shared line breaker ([`crate::CourseLineBreaker`]) on `ctx`, once.
+///
+/// The breaker gives Thai, Japanese, Korean and the other scripts covered in
+/// M104 their word and kinsoku breaks, and leaves plain Latin text wrapping
+/// exactly as the default breaker did. Safe to call every frame: after the
+/// first call it is a single `ctx.data` lookup. Contexts created away from
+/// [`install_fonts`] (an offscreen sub-context that only receives font
+/// definitions, say) call this directly.
+pub fn install_line_breaker(ctx: &egui::Context) {
+    let id = egui::Id::unique(LINE_BREAKER_INSTALLED_ID);
+    let installed = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
+    if installed {
+        return;
+    }
+    ctx.set_line_breaker(crate::line_breaking::course_line_breaker());
+    ctx.data_mut(|data| data.insert_temp(id, true));
+}
+
+/// Install the bundled Inter and Phosphor font families into an [`egui::Context`],
+/// with the shared line breaker from [`install_line_breaker`].
 ///
 /// Calling this again never resets the font atlas, and it leaves any custom
 /// course faces installed by [`install_course_fonts`] in place.
 pub fn install_fonts(ctx: &egui::Context) {
+    install_line_breaker(ctx);
     if installed_course_font_key(ctx).is_some() {
         return;
     }
@@ -705,6 +728,7 @@ pub fn is_legacy_default_font(name: &str) -> bool {
 /// Safe to call every frame: the font atlas is only reset when the set of
 /// faces, their sources or their loaded sizes change.
 pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn MediaSource) {
+    install_line_breaker(ctx);
     note_course_fonts(course);
     if course.fonts.is_empty() {
         if installed_course_font_key(ctx) != Some((0, 0)) {

@@ -27,6 +27,7 @@ pub mod font;
 pub mod frame_layout;
 pub mod icons;
 pub mod layout;
+pub mod line_breaking;
 pub mod lottie;
 pub mod media;
 pub mod media_driver;
@@ -84,6 +85,8 @@ mod m100_s17d_lottie_tests;
 mod m104_s1_tests;
 #[cfg(test)]
 mod m104_s2_tests;
+#[cfg(test)]
+mod m104_s3_tests;
 #[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
@@ -236,9 +239,10 @@ pub use font::IndexFontProvider;
 pub use font::{
     SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift, course_face_family,
     course_has_font_weight, course_has_open_sans_faces, course_weight_family, font_epoch,
-    font_weights, install_course_fonts, install_fonts, is_legacy_default_font,
-    set_system_font_provider, slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
-    slide_font_weighted_loaded, system_face_family, system_weight_family, undrawable_chars,
+    font_weights, install_course_fonts, install_fonts, install_line_breaker,
+    is_legacy_default_font, set_system_font_provider, slide_font, slide_font_named,
+    slide_font_styled, slide_font_weighted, slide_font_weighted_loaded, system_face_family,
+    system_weight_family, undrawable_chars,
 };
 pub use frame_layout::{
     FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,
@@ -246,6 +250,7 @@ pub use frame_layout::{
 };
 pub use icons::{Icon, icon, icon_fill, icon_text};
 pub use layout::SlideTransform;
+pub use line_breaking::{CourseLineBreaker, course_line_breaker};
 pub use lottie::{LottieInfo, MAX_LOTTIE_BYTES, frame_at, info_of, parse_composition, parse_info};
 #[cfg(debug_assertions)]
 pub use media::test_counts;
