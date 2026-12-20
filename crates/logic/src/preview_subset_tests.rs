@@ -462,9 +462,11 @@ fn course_with_two_draws() -> Course {
         nav_button("btn_draw", 100),
         nav_button("btn_scene", 160),
         nav_button("btn_lb", 220),
+        nav_button("retry", 280),
     ]
     .join(",");
     let triggers = [
+        nav_trigger("retry", r#"{ "action": "retry_quiz" }"#),
         nav_trigger(
             "btn_draw",
             r#"{ "action": "jump_to_slide", "target": { "id": "draw1" } }"#,
@@ -504,6 +506,37 @@ fn course_with_two_draws() -> Course {
         bq2 = bank_question("bq2"),
     );
     Course::from_json(&json).expect("valid course with two draws")
+}
+
+#[test]
+fn retry_redraws_the_authored_subset_and_resumes_it() {
+    let course = course_with_two_draws();
+    let subset = ["s1".to_owned(), "draw1".to_owned()];
+    for seed in 0..64 {
+        let mut player = Player::with_preview_subset(&course, seed, &subset).unwrap();
+        let plan = player.play_plan();
+        let old = player.play_order()[1].id.clone();
+        player.handle(&Input::Start);
+        player.handle(&Input::Click {
+            object: "retry".into(),
+        });
+        let expected = Player::with_draw_seed(&course, player.state().draw_seed).unwrap();
+        let replacement = &expected.play_order()[2].id;
+        if replacement == &old {
+            continue;
+        }
+        assert!(!player.take_preview_boundary());
+        let resumed = Player::resume_trusted(&course, player.state().clone(), &plan).unwrap();
+        for p in [&player, &resumed] {
+            assert!(p.is_partial_preview());
+            assert_eq!(p.play_order().len(), 2);
+            assert_eq!(p.play_order()[0].id, "s1");
+            assert_eq!(&p.current_slide().unwrap().id, replacement);
+            assert_eq!(p.slide_position("draw1"), Some(1));
+        }
+        return;
+    }
+    panic!("expected a replacement question");
 }
 
 /// The bank slides that `draw1` and `draw2` drew for seed 0.

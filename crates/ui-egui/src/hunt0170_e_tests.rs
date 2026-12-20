@@ -506,7 +506,20 @@ fn hunt0170_e_c_key_blocked_on_first_frame_of_timeline_object_rename_during_play
         .iter()
         .map(|c| c.at_ms)
         .collect();
-    h.press(Key::C, Modifiers::NONE);
+    h.frame(vec![
+        egui::Event::Key {
+            key: Key::C,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        },
+        egui::Event::Text("c".into()),
+    ]);
+    h.type_text("at");
+    h.press(Key::Enter, Modifiers::NONE);
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert_eq!(slide.object("txt1").unwrap().0.name, "cat");
     let after: Vec<u32> = h
         .editor
         .session

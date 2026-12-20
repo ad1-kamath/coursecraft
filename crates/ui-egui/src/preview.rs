@@ -437,6 +437,8 @@ pub struct Preview {
     play_plan: Option<PlayPlan>,
     /// Optional subset of slide IDs when running "Preview this slide" or "Preview selected slides".
     preview_subset: Option<Vec<String>>,
+    // Replay needs the authored draw IDs even after their questions change.
+    authored_subset: Option<Vec<String>>,
     /// Whether the "This is the end of the preview" popup is currently visible.
     pub end_of_preview_popup: bool,
     /// Selected device viewport size/orientation for preview.
@@ -885,7 +887,6 @@ impl Preview {
         start_slide: Option<&str>,
     ) -> Self {
         let course_start = course.start_slide.clone();
-        let initial_start_slide = course.start_slide.clone();
         // Errors are the authored course's; the preview plays the resolved one, with master
         // triggers and playing master objects in each slide (M76).
         let errors: Vec<Issue> = course
@@ -902,6 +903,11 @@ impl Preview {
                 Some(filtered)
             }
         });
+        let initial_start_slide = if subset_owned.is_some() {
+            start_slide.map(str::to_owned)
+        } else {
+            course_start.clone()
+        };
         let referenced_vars =
             referenced_variables_in_course_subset(&course_clone, subset_owned.as_deref());
         let lms_standard = default_lms_standard(&course_clone);
@@ -946,6 +952,7 @@ impl Preview {
                 #[cfg(not(target_arch = "wasm32"))]
                 last_ctx: None,
                 play_plan: None,
+                authored_subset: subset_owned.clone(),
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
                 device: PreviewDevice::Desktop,
@@ -1040,6 +1047,7 @@ impl Preview {
                     #[cfg(not(target_arch = "wasm32"))]
                     last_ctx: None,
                     play_plan: Some(plan),
+                    authored_subset: subset_owned,
                     preview_subset: actual_subset,
                     end_of_preview_popup,
                     device: PreviewDevice::Desktop,
@@ -1086,6 +1094,7 @@ impl Preview {
                 #[cfg(not(target_arch = "wasm32"))]
                 last_ctx: None,
                 play_plan: None,
+                authored_subset: subset_owned.clone(),
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
                 device: PreviewDevice::Desktop,
@@ -1152,8 +1161,7 @@ impl Preview {
 
     /// Restart playback from the slide this preview was opened on (or the first slide of the subset).
     pub fn restart(&mut self) {
-        let start = self.initial_start_slide.clone();
-        self.restart_with_start(start, None);
+        self.restart_with_start(self.initial_start_slide.clone(), clock_seed());
     }
 
     /// Restart playback according to `scope` while preserving any active preview subset.
@@ -1174,39 +1182,45 @@ impl Preview {
             self.preview_subset.as_deref(),
             scope,
         );
-        let start = match scope {
-            ReplayScope::Course => self.course_start.clone(),
-            ReplayScope::Slide | ReplayScope::Scene => {
-                target.clone().or_else(|| self.course_start.clone())
+        let mut seed = clock_seed();
+        let start = if self.authored_subset.is_some() {
+            match scope {
+                ReplayScope::Slide => {
+                    // The current bank question must still be in the draw.
+                    if let Some(state) = &self.state {
+                        seed = state.draw_seed;
+                    }
+                    target
+                }
+                ReplayScope::Scene => self.initial_start_slide.clone().or(target),
+                ReplayScope::Course => self.initial_start_slide.clone(),
+            }
+        } else {
+            match scope {
+                ReplayScope::Course => self.course_start.clone(),
+                _ => target.or_else(|| self.course_start.clone()),
             }
         };
-        self.restart_with_start(start, target);
+        self.restart_with_start(start, seed);
     }
 
-    fn restart_with_start(&mut self, start_slide: Option<String>, target: Option<String>) {
+    fn restart_with_start(&mut self, start_slide: Option<String>, seed: u32) {
         self.media.stop_all();
         self.end_of_preview_popup = false;
         if !self.errors.is_empty() {
             return;
         }
-        self.course.start_slide = start_slide;
-        let player_res = match self.preview_subset.as_deref() {
-            Some(ids) => Player::with_preview_subset(&self.course, clock_seed(), ids),
-            None => Player::with_draw_seed(&self.course, clock_seed()),
+        let player_res = match self.authored_subset.as_deref() {
+            Some(ids) => match start_slide.as_deref() {
+                Some(id) => Player::with_preview_subset_from(&self.course, seed, ids, id),
+                None => Player::with_preview_subset(&self.course, seed, ids),
+            },
+            None => {
+                self.course.start_slide = start_slide;
+                Player::with_draw_seed(&self.course, seed)
+            }
         };
         if let Ok(mut player) = player_res {
-            if self.preview_subset.is_some()
-                && let Some(ref target_id) = target
-                && let Some(idx) = player.play_order().iter().position(|s| s.id == *target_id)
-                && idx != player.state().slide
-            {
-                let plan = player.play_plan();
-                let mut st = player.state().clone();
-                st.slide = idx;
-                if let Ok(resumed) = Player::resume_trusted(&self.course, st, &plan) {
-                    player = resumed;
-                }
-            }
             self.log.clear();
             self.why_entries.clear();
             self.requests.clear();
@@ -1236,6 +1250,9 @@ impl Preview {
             if player.take_preview_boundary() {
                 self.end_of_preview_popup = true;
             }
+            self.preview_subset = player
+                .is_partial_preview()
+                .then(|| player.play_order().iter().map(|s| s.id.clone()).collect());
             self.play_plan = Some(player.play_plan());
             self.lms_elapsed_ms = 0;
             self.lms_last_resume = None;
@@ -1267,6 +1284,7 @@ impl Preview {
         let Some(state) = self.state.take() else {
             return Vec::new();
         };
+        let previous_seed = state.draw_seed;
         let Ok(mut player) = resume_with_plan(&self.course, state, self.play_plan.as_ref()) else {
             return Vec::new();
         };
@@ -1331,6 +1349,9 @@ impl Preview {
             self.lms_session = None;
             self.lms_last_resume = None;
             self.lms_elapsed_ms = 0;
+        }
+        if player.is_partial_preview() && player.state().draw_seed != previous_seed {
+            self.preview_subset = Some(player.play_order().iter().map(|s| s.id.clone()).collect());
         }
         self.play_plan = Some(player.play_plan());
         self.state = Some(player.into_state());
@@ -2760,6 +2781,40 @@ fn handle_resize_grips(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn replay_redraws_only_the_previewed_scene() {
+        let course = crate::hunt0170_d_tests::draw_scene_course();
+        let mut preview = Preview::new_subset_from(&course, Some(&["s2".into()]), Some("s2"));
+        let mut seen = HashSet::new();
+        for seed in 0..32 {
+            preview.restart_with_start(preview.initial_start_slide.clone(), seed);
+            let player = resume_with_plan(
+                &preview.course,
+                preview.state.clone().unwrap(),
+                preview.play_plan.as_ref(),
+            )
+            .unwrap();
+            assert!(player.is_partial_preview());
+            let order = preview.preview_play_order_for_test().unwrap();
+            assert_eq!(order.len(), 2);
+            assert!(order.iter().all(|id| id.starts_with("bq")));
+            assert!(player.play_order().iter().map(|s| &s.id).eq(order));
+            assert_eq!(player.current_slide().unwrap().id, order[0]);
+            seen.extend(order.iter().cloned());
+        }
+        assert_eq!(seen.len(), 3);
+        preview.restart();
+        let player = resume_with_plan(
+            &preview.course,
+            preview.state.clone().unwrap(),
+            preview.play_plan.as_ref(),
+        )
+        .unwrap();
+        assert!(player.is_partial_preview());
+        assert_eq!(player.play_order().len(), 2);
+        assert!(player.slide_position("s1").is_none());
+    }
+
     #[test]
     fn m100_s16d_preview_drops_old_end_before_exit() {
         struct Ready;

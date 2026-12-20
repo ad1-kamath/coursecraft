@@ -481,6 +481,38 @@ pub fn format_timeline_readout(playhead_ms: u32, duration_ms: u32) -> String {
     )
 }
 
+// Snap the moving cue centre, even when the badge was grabbed off-centre.
+fn dragged_cue_time(
+    original: f64,
+    travel: f32,
+    width: f32,
+    duration: u32,
+    words: &[u32],
+    shift: bool,
+) -> (f64, Option<u32>) {
+    let raw = original + f64::from(travel / width.max(1.0) * duration as f32);
+    let x = raw as f32 / duration.max(100) as f32 * width;
+    let word = if shift {
+        None
+    } else {
+        nearest_cue_ms(x, 0.0, width, duration, words)
+    };
+    let snapped = match word {
+        Some(ms) => f64::from(ms),
+        None if shift => raw,
+        None => (raw / 100.0).round() * 100.0,
+    };
+    (snapped.clamp(0.0, f64::from(duration)), word)
+}
+
+#[test]
+fn cue_word_snap_uses_travel_from_badge_edge() {
+    let travel = 343.0 - (200.0 - 7.0);
+    let drag = |word| dragged_cue_time(2000.0, travel, 1000.0, 10000, &[word], false);
+    assert_eq!(drag(3430), (3500.0, None));
+    assert_eq!(drag(3500), (3500.0, Some(3500)));
+}
+
 /// Nearest cue time in `cue_ms` within [`PLAYHEAD_SNAP_PX`] points of `pointer_x`.
 #[must_use]
 pub fn nearest_cue_ms(
@@ -2805,29 +2837,15 @@ fn render_object_rows(
                 && drag.object_id == *oid
                 && drag.cue_id == cue.id
             {
-                let delta_x = pos.x - drag.start_pointer_x;
-                let raw = drag.orig_at_ms
-                    + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-                let shift_held = ui.input(|i| i.modifiers.shift);
-                let word_snap = if shift_held {
-                    None
-                } else {
-                    nearest_cue_ms(
-                        pos.x,
-                        track_rect.min.x,
-                        track_width,
-                        duration_ms,
-                        &word_snap_ms,
-                    )
-                };
-                let snapped = if let Some(word_ms) = word_snap {
-                    f64::from(word_ms)
-                } else if shift_held {
-                    raw
-                } else {
-                    (raw / 100.0).round() * 100.0
-                };
-                drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms));
+                let (snapped, word_snap) = dragged_cue_time(
+                    drag.orig_at_ms,
+                    pos.x - drag.start_pointer_x,
+                    track_width,
+                    duration_ms,
+                    &word_snap_ms,
+                    ui.input(|i| i.modifiers.shift),
+                );
+                drag.current_at_ms = snapped;
                 // The guide only claims a snap the clamped drag actually reached.
                 if word_snap
                     .is_some_and(|word_ms| (drag.current_at_ms - f64::from(word_ms)).abs() < 0.5)
@@ -4064,28 +4082,26 @@ fn show_object_rename_editor(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
+    if rename.just_entered {
+        ui.memory_mut(|m| m.request_focus(edit_id));
+        let mut state = egui::text_edit::TextEditState::default();
+        state
+            .cursor
+            .set_char_range(Some(egui::text_selection::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(buffer.chars().count()),
+            )));
+        state.store(ui.ctx(), edit_id);
+        if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
+            state.just_entered = false;
+        }
+    }
+    let output = TextEdit::singleline(&mut buffer)
         .id(edit_id)
         .font(FontId::proportional(13.0))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
         .show(&mut child);
-
-    if rename.just_entered {
-        output.response.request_focus();
-        let chars = buffer.chars().count();
-        output
-            .state
-            .cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::two(
-                egui::text::CCursor::new(0),
-                egui::text::CCursor::new(chars),
-            )));
-        output.state.store(ui.ctx(), output.response.id);
-        if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
-            state.just_entered = false;
-        }
-    }
     if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
         state.buffer = buffer.clone();
     }
@@ -4552,29 +4568,15 @@ fn render_slide_cue_markers(
             && &drag.layer == *selected_layer_id
             && drag.cue_id == cue.id
         {
-            let delta_x = pos.x - drag.start_pointer_x;
-            let raw = f64::from(drag.orig_at_ms)
-                + f64::from(delta_x / track_width.max(1.0) * duration_ms as f32);
-            let shift_held = ui.input(|i| i.modifiers.shift);
-            let word_snap = if shift_held {
-                None
-            } else {
-                nearest_cue_ms(
-                    pos.x,
-                    track_rect.min.x,
-                    track_width,
-                    duration_ms,
-                    word_snap_ms,
-                )
-            };
-            let snapped = if let Some(word_ms) = word_snap {
-                f64::from(word_ms)
-            } else if shift_held {
-                raw
-            } else {
-                (raw / 100.0).round() * 100.0
-            };
-            drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms)).round() as u32;
+            let (snapped, word_snap) = dragged_cue_time(
+                f64::from(drag.orig_at_ms),
+                pos.x - drag.start_pointer_x,
+                track_width,
+                duration_ms,
+                word_snap_ms,
+                ui.input(|i| i.modifiers.shift),
+            );
+            drag.current_at_ms = snapped.round() as u32;
             // The guide only claims a snap the clamped drag actually reached.
             if word_snap == Some(drag.current_at_ms) {
                 editor.ui.timeline.active_snap_ms = word_snap;

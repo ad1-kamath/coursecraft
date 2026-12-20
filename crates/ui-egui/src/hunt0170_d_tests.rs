@@ -74,7 +74,7 @@ fn text_object(h: &TestHarness, id: &str) -> Option<String> {
 // s2: Preview this scene with a draw-from-bank slide
 // ---------------------------------------------------------------------------
 
-fn draw_scene_course() -> Course {
+pub(crate) fn draw_scene_course() -> Course {
     let bank_question = |id: &str, prompt: &str| {
         serde_json::json!({
             "id": id,
@@ -318,6 +318,9 @@ fn hunt0170_d_preview_scene_starts_at_scene_start_slide() {
         Some(1),
         "Preview this scene must start on the scene's start slide (s2), not the scene's first row"
     );
+    let preview = h.editor.preview.as_mut().unwrap();
+    preview.restart();
+    assert_eq!(preview.state.as_ref().unwrap().slide, 1);
 }
 
 // ---------------------------------------------------------------------------

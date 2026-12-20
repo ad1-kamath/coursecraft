@@ -409,6 +409,7 @@ pub fn show_preferences_window(
     }
     if !open || close {
         editor.ui.prefs.open = false;
+        editor.transcription.confirm_remove = None;
     }
 }
 

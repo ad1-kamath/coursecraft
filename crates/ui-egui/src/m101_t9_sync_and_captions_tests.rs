@@ -839,6 +839,7 @@ fn hunt0170_sync_narration_modal_blocks_delete() {
         exists,
         "Delete must not delete the selected object behind the modal Sync to narration dialog"
     );
+    check_dialog_shortcuts(&mut h);
 }
 
 #[test]
@@ -864,14 +865,11 @@ fn hunt0170_transcribe_modal_blocks_delete() {
         exists,
         "Delete must not delete the clip behind the Transcribe dialog"
     );
+    check_dialog_shortcuts(&mut h);
 }
 
-#[test]
-fn m103_s1_model_download_dialog_blocks_delete() {
-    let course = course_with(json!([audio_object("aud1", None)]));
-    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-    h.editor.selection.set_many(["aud1"]);
-    h.editor.transcription.models = vec![TranscribeModelInfo {
+fn tiny_model(install: TranscribeModelInstall) -> TranscribeModelInfo {
+    TranscribeModelInfo {
         id: "whisper-tiny-en".to_owned(),
         display_name: "Whisper Tiny (English)".to_owned(),
         family_label: "Whisper".to_owned(),
@@ -882,8 +880,63 @@ fn m103_s1_model_download_dialog_blocks_delete() {
         credit: String::new(),
         model_page_url: String::new(),
         speed_accuracy_note: String::new(),
-        install: TranscribeModelInstall::Missing { partial: 0 },
-    }];
+        install,
+    }
+}
+
+fn check_dialog_shortcuts(h: &mut TestHarness) {
+    h.editor.set_file_ops_available(true);
+    for blocked in [true, false] {
+        assert_eq!(h.editor.modal_dialog_open(), blocked);
+        for shift in [false, true] {
+            assert!(h.ctx.memory(|m| m.focused()).is_none());
+            let modifiers = Modifiers {
+                shift,
+                ..Modifiers::COMMAND
+            };
+            let key = |pressed| egui::Event::Key {
+                key: Key::S,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            };
+            let requests = h.frame(vec![egui::Event::ModifiersChanged(modifiers), key(true)]);
+            h.frame(vec![
+                key(false),
+                egui::Event::ModifiersChanged(Modifiers::NONE),
+            ]);
+            assert_eq!(
+                requests
+                    .iter()
+                    .any(|r| matches!(r, crate::EditorRequest::Save)),
+                !blocked && !shift
+            );
+            assert_eq!(
+                requests
+                    .iter()
+                    .any(|r| matches!(r, crate::EditorRequest::SaveAs)),
+                !blocked && shift
+            );
+        }
+        h.press(Key::Comma, Modifiers::COMMAND);
+        assert_eq!(h.editor.ui.prefs.open, !blocked);
+        if blocked {
+            h.editor.ui.sync_narration.open = false;
+            h.editor.transcription.transcribe_dialog = None;
+            h.editor.transcription.download_dialog = None;
+            h.idle_frame();
+        }
+    }
+}
+
+#[test]
+fn m103_s1_model_download_dialog_blocks_delete() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor.selection.set_many(["aud1"]);
+    h.editor.transcription.models =
+        vec![tiny_model(TranscribeModelInstall::Missing { partial: 0 })];
     h.editor.transcription.download_dialog = Some(DownloadPromptState {
         model_id: "whisper-tiny-en".to_owned(),
         include_aligner: false,
@@ -911,6 +964,7 @@ fn m103_s1_model_download_dialog_blocks_delete() {
         exists,
         "Delete must not delete the selected object behind the model download prompt"
     );
+    check_dialog_shortcuts(&mut h);
 }
 
 #[test]
@@ -918,7 +972,18 @@ fn m103_s1_remove_model_confirm_blocks_delete() {
     let course = course_with(json!([audio_object("aud1", None)]));
     let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
     h.editor.selection.set_many(["aud1"]);
-    h.editor.transcription.confirm_remove = Some("whisper-tiny-en".to_owned());
+    h.editor.set_transcription_available(true);
+    h.editor
+        .set_transcribe_models(vec![tiny_model(TranscribeModelInstall::Ready)]);
+    h.editor.open_transcription_preferences();
+    h.idle_frame();
+    h.idle_frame();
+    let remove = h.find_text("Remove").unwrap();
+    h.click_at(remove);
+    assert!(
+        h.find_text_containing("Delete the downloaded model files?")
+            .is_some()
+    );
     h.idle_frame();
     assert!(
         h.editor.modal_dialog_open(),
@@ -937,6 +1002,15 @@ fn m103_s1_remove_model_confirm_blocks_delete() {
         exists,
         "Delete must not delete the selected object behind the remove-model confirmation"
     );
+    let close = h.find_text_last("Close").unwrap();
+    h.click_at(close);
+    h.idle_frame();
+    assert!(!h.editor.ui.prefs.open);
+    assert!(h.editor.transcription.confirm_remove.is_none());
+    assert!(!h.editor.modal_dialog_open());
+    h.press(Key::Delete, Modifiers::NONE);
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert!(slide.object("aud1").is_none());
 }
 
 #[test]
@@ -1095,12 +1169,29 @@ fn hunt0170_captions_from_transcript_hostile_long_time_is_saveable() {
         "unexpected load error: {:?}",
         h.editor.ui.captions_editor.error
     );
+    assert!(h.editor.ui.captions_editor.note.is_some());
+    assert!(h.editor.ui.captions_editor.cues.is_empty());
     let built = h.editor.ui.captions_editor.build_cues();
     assert!(
         built.is_ok(),
         "cues pre-filled from a transcript must be saveable without manual repair: {:?}",
         built.err()
     );
+}
+
+#[test]
+fn caption_crossing_limit_is_shortened_with_a_note() {
+    let mut transcript = transcript();
+    transcript.duration_ms = 360_000_500;
+    transcript.words.truncate(1);
+    transcript.words[0].start_ms = 359_999_500;
+    transcript.words[0].end_ms = transcript.duration_ms;
+    let mut state = crate::captions_editor::CaptionsEditorState::default();
+    crate::captions_editor::fill_state_from_transcript(&mut state, &transcript);
+    let cues = state.build_cues().unwrap();
+    assert_eq!(cues.len(), 1);
+    assert_eq!(cues[0].end_ms, 360_000_000);
+    assert!(state.note.is_some());
 }
 
 #[test]

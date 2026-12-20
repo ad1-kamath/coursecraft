@@ -1686,7 +1686,6 @@ impl<'c> Player<'c> {
                 let start_pos = draw::expanded_start(course, &full_slides, seed);
                 (full_slides, None, None, start_pos)
             } else {
-                let normalized: Vec<String> = filtered.iter().map(|s| s.id.clone()).collect();
                 let start_pos = start
                     .and_then(|id| {
                         filtered_with_origin.iter().position(|(slide, origin)| {
@@ -1696,7 +1695,7 @@ impl<'c> Player<'c> {
                     .unwrap_or(0);
                 (
                     filtered,
-                    Some(normalized),
+                    Some(ids.to_vec()),
                     start.map(ToOwned::to_owned),
                     start_pos,
                 )
@@ -1829,10 +1828,7 @@ impl<'c> Player<'c> {
                 (None, None)
             } else {
                 slides = filtered;
-                (
-                    Some(slides.iter().map(|s| s.id.clone()).collect()),
-                    preview_start_slide,
-                )
+                (Some(ids.to_vec()), preview_start_slide)
             }
         } else {
             (None, None)

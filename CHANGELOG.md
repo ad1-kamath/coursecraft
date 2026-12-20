@@ -5,7 +5,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
-- Preview this scene on a scene with a Draw from bank slide now previews just that scene with its drawn questions, and starts on the scene's start slide when one is set.
+- Preview this scene keeps drawn questions within the selected scene, including on replay and quiz retry.
+- Preview this scene starts and replays on the scene's designated start slide when one is set.
 - With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.
 - With the Transcribe window, the model download prompt, or the remove-model confirmation open, Delete and the other editor shortcuts no longer change objects behind them; and a transcription that finishes after its clip was deleted no longer saves a transcript sidecar for the deleted clip.
 - Typing a name that starts with C into a Timeline object rename during playback now puts the C in the name instead of adding a cue point at the playhead.
@@ -15,7 +16,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Numbered cue badges at the very start and end of the ruler now sit fully inside the ruler with their numbers readable, and still respond to clicks and drags where they are drawn.
 - Right-clicking a transcript word no longer moves a locked object: Start here, End here and Start this bullet here are disabled for locked objects with a reason, Sync to narration shows locked rows unchecked and leaves them out on Apply, and the sync command itself skips locked objects.
 - Sync to narration now moves a group's emphasis animation with the group, so it plays at the right time after the group is retimed.
-- Captions from transcript now leaves out captions past the 100-hour caption limit (with a note in the editor) instead of filling rows that could never be saved.
+- Captions from transcript now shortens or omits captions at the 100-hour limit and shows a note in the editor.
 
 ## 0.17.0
 

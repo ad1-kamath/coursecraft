@@ -381,17 +381,18 @@ pub(crate) fn fill_state_from_transcript(
     // The editor only accepts times up to MAX_CUE_MS (100 hours); a hostile
     // transcript can carry word times past it. Drop cues that start at or
     // past the limit and clamp ends to it, so the filled rows always save.
-    let mut dropped = 0usize;
+    let mut limited = false;
     state.cues = cues
         .into_iter()
         .filter_map(|cue| {
             if cue.start_ms >= MAX_CUE_MS {
-                dropped += 1;
+                limited = true;
                 return None;
             }
             let end_ms = cue.end_ms.min(MAX_CUE_MS);
+            limited |= end_ms != cue.end_ms;
             if end_ms <= cue.start_ms {
-                dropped += 1;
+                limited = true;
                 return None;
             }
             Some(CaptionRow {
@@ -401,8 +402,8 @@ pub(crate) fn fill_state_from_transcript(
             })
         })
         .collect();
-    state.note = (dropped > 0).then(|| {
-        tl!("Some transcript captions were left out because they are past the 100-hour caption limit.")
+    state.note = limited.then(|| {
+        tl!("Some transcript captions were shortened or left out at the 100-hour caption limit.")
             .to_owned()
     });
     state.error = None;

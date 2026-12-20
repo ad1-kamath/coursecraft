@@ -567,7 +567,7 @@ impl Editor {
             || ui.audio_editor.open
             || ui.video_editor.open
             || ui.captions_editor.open
-            || ui.sync_narration.open
+            || self.narration_dialog_open()
             || ui.translate.open
             || ui.document.open
             || ui.prefs.open
@@ -600,9 +600,13 @@ impl Editor {
             || ui.replace_crop.is_some()
             || ui.insert_slide_dialog.open
             || ui.states.pending_builtin_rename.is_some()
+    }
+
+    fn narration_dialog_open(&self) -> bool {
+        self.ui.sync_narration.open
             || self.transcription.transcribe_dialog.is_some()
             || self.transcription.download_dialog.is_some()
-            || self.transcription.confirm_remove.is_some()
+            || (self.ui.prefs.open && self.transcription.confirm_remove.is_some())
     }
 
     /// The one guard for editor keys that change the course or the selection:
@@ -978,7 +982,7 @@ impl Editor {
             self.ui.save_after_commit = true;
             ui.ctx().request_repaint();
         }
-        if file_shortcuts_allowed {
+        if file_shortcuts_allowed && !self.narration_dialog_open() {
             if self.file_ops_available && !self.ui.show_welcome {
                 if let Some(sc) = menu::parse_shortcut("Ctrl+Shift+S")
                     && ui.input_mut(|i| i.consume_shortcut(&sc))
@@ -1057,12 +1061,14 @@ impl Editor {
         if !preview_has_focus && !text_focus {
             self.consume_format_painter_escape(ui.ctx());
             self.handle_format_painter_shortcuts(ui.ctx());
-            if ui.ctx().input_mut(|i| {
-                i.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND,
-                    egui::Key::Comma,
-                ))
-            }) {
+            if !self.narration_dialog_open()
+                && ui.ctx().input_mut(|i| {
+                    i.consume_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND,
+                        egui::Key::Comma,
+                    ))
+                })
+            {
                 self.open_preferences();
             }
         }
