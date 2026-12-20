@@ -1126,7 +1126,7 @@ The published player and the editor preview share one chrome widget (`crates/ren
 
 The player's own learner-facing text comes from `CHROME_STRINGS` in `coursecraft-course`, with per-course overrides in `course.strings`. That covers the navigation and drawer tooltips, the completion card, the exit-full-screen tooltip (`exitFullScreen`), the loading label, the fill-in and matching placeholders, the lost-reporting notice and its dismiss button, every screen-reader label and hint, and every live-region announcement. `{name}` placeholders are filled by `coursecraft_course::fill`; a translation must keep the same placeholder set.
 
-`course.language` (BCP 47) sets the web player's `<html lang>`; a missing tag means `en`. The editor writes values in `course.json`, and XLIFF import sets the language from `target-language`.
+`course.language` (BCP 47) sets the web player's `<html lang>`; a missing tag means `en`. The editor writes values in `course.json`, and XLIFF import keeps `target-language` as document metadata and preserves the course language.
 
 XLIFF 1.2 export uses the stable ids documented in `docs/spec/course-model.md`; text runs become `<g id="rN">` groups so each run keeps its formatting through a reorder. Import applies only units whose `<source>` still matches the course, refuses `%var%` or chrome `{name}` placeholder changes, and reports missing targets, changed sources and unknown ids. The whole import is one engine command, so one undo reverts it.
 

@@ -28,6 +28,10 @@ use crate::icons::Icon;
 use crate::media::{MediaCache, MediaSource};
 use crate::view::SlideView;
 
+#[cfg(test)]
+#[path = "m104_s8_tests.rs"]
+mod m104_s8_tests;
+
 mod caption_menu;
 pub use caption_menu::{
     CaptionMenuView, caption_menu_choice_keys, caption_menu_header_keys, is_choice_index_selected,
@@ -2863,6 +2867,7 @@ fn paint_truncated_text(
     painter: &egui::Painter,
     pos: Pos2,
     align: Align2,
+    rtl: bool,
     text: &str,
     font: FontId,
     color: Color32,
@@ -2874,8 +2879,7 @@ fn paint_truncated_text(
         egui::TextFormat::simple(font, color),
     );
     job.language = crate::text_layout::text_language(painter.ctx());
-    if align == Align2::RIGHT_CENTER {
-        // Right-aligned chrome text belongs to a right-to-left course.
+    if rtl {
         job.direction = egui::epaint::text::TextDirection::RightToLeft;
     }
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
@@ -3609,6 +3613,7 @@ fn draw_secondary_controls(
             &painter,
             pos,
             align,
+            layout.rtl,
             &layout.title_text,
             FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
             text,
@@ -4107,12 +4112,13 @@ fn draw_start_gate(
         );
     }
     let label_color = Color32::from_rgb(0xF2, 0xF2, 0xF5);
-    let label_galley = crate::text_layout::layout_with_text_language(
+    let label_galley = crate::text_layout::layout_with_text_language_rtl(
         &painter,
         course.chrome_string("startCourse").to_owned(),
         FontId::new(SIZE_TITLE, FontFamily::Name("inter-bold".into())),
         label_color,
         (rect.width() - 32.0).max(60.0),
+        crate::chrome::course_is_rtl(course),
     );
     let diameter = START_BUTTON
         .min(rect.width() * 0.5)
@@ -4187,29 +4193,32 @@ fn draw_ended(
         Color32::from_rgba_unmultiplied(0, 0, 0, 140),
     );
 
-    let heading_galley = crate::text_layout::layout_with_text_language(
+    let heading_galley = crate::text_layout::layout_with_text_language_rtl(
         &painter,
         course.chrome_string("courseComplete").to_owned(),
         FontId::new(SIZE_HEADING, FontFamily::Name("inter-bold".into())),
         pal.drawer_text,
         f32::INFINITY,
+        crate::chrome::course_is_rtl(course),
     );
     let small_color = Color32::from_rgba_unmultiplied(255, 255, 255, 179);
-    let small_galley = crate::text_layout::layout_with_text_language(
+    let small_galley = crate::text_layout::layout_with_text_language_rtl(
         &painter,
         course.chrome_string("closeWindow").to_owned(),
         FontId::new(SIZE_SMALL, FontFamily::Name("inter".into())),
         small_color,
         f32::INFINITY,
+        crate::chrome::course_is_rtl(course),
     );
     let btn_fg = contrasting_fg(accent);
     let start_over_galley = can_restart.then(|| {
-        crate::text_layout::layout_with_text_language(
+        crate::text_layout::layout_with_text_language_rtl(
             &painter,
             course.chrome_string("startOver").to_owned(),
             FontId::new(SIZE_BODY, FontFamily::Name("inter-bold".into())),
             btn_fg,
             f32::INFINITY,
+            crate::chrome::course_is_rtl(course),
         )
     });
 
@@ -4563,6 +4572,7 @@ fn draw_drawer(
                         &painter,
                         Pos2::new(scene_rect.right(), scene_rect.center().y),
                         Align2::RIGHT_CENTER,
+                        rtl,
                         &scene_title,
                         small_font.clone(),
                         pal.drawer_secondary,
@@ -4685,6 +4695,7 @@ fn draw_drawer(
                         &painter,
                         title_pos,
                         title_align,
+                        rtl,
                         &title,
                         body_font.clone(),
                         if current {
@@ -4776,7 +4787,8 @@ fn draw_tab_row(
     // Right-to-left courses read the tab row from the right, so Menu (first
     // in the list) sits rightmost.
     let mut ordered: Vec<DrawerTab> = tabs.to_vec();
-    if player_is_rtl(player) {
+    let rtl = player_is_rtl(player);
+    if rtl {
         ordered.reverse();
     }
     ui.horizontal(|ui| {
@@ -4804,10 +4816,16 @@ fn draw_tab_row(
                     .rect_filled(rect, CornerRadius::same(6), pal.wash(0x1A));
             }
             focus.paint_chrome(ui, rect, &kind, accent, pal.drawer_bg);
+            let (pos, align) = if rtl {
+                (rect.right_center() - vec2(4.0, 0.0), Align2::RIGHT_CENTER)
+            } else {
+                (rect.center(), Align2::CENTER_CENTER)
+            };
             paint_truncated_text(
                 ui.painter(),
-                rect.center(),
-                Align2::CENTER_CENTER,
+                pos,
+                align,
+                rtl,
                 player.course().chrome_string(tab.label_key()),
                 font.clone(),
                 if selected {
@@ -4931,6 +4949,7 @@ fn draw_content_tab(
                             ui.painter(),
                             res_pos,
                             res_align,
+                            rtl,
                             &resource.title,
                             body_font.clone(),
                             pal.drawer_text,
@@ -5006,6 +5025,7 @@ fn draw_content_tab(
                             ui.painter(),
                             term_pos,
                             term_align,
+                            rtl,
                             &entry.term,
                             body_font.clone(),
                             pal.drawer_text,

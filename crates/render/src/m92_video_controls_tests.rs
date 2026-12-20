@@ -1220,3 +1220,56 @@ fn m92_t4_authoring_canvas_draws_faint_bar_only_when_always() {
     assert_eq!(counts[0].1, counts[1].1);
     assert!(counts[2].1 > counts[0].1);
 }
+
+#[test]
+fn m104_s8_authoring_play_and_thumb_match_interactive_video() {
+    for language in ["he", "en"] {
+        let ctx = egui::Context::default();
+        crate::install_fonts(&ctx);
+        let mut course = video_course("always", "", 1.0);
+        course.language = Some(language.into());
+        let items = compose_authoring(&course, &course.scenes[0].slides[0], None);
+        let t = SlideTransform::fit(
+            Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0)),
+            course.slide_size,
+        )
+        .expect("transform");
+        let full = ctx.run_ui(egui::RawInput::default(), |ui| {
+            crate::set_text_language(ui.ctx(), course.language.as_deref());
+            paint(
+                ui.painter(),
+                &t,
+                &items,
+                Highlight::default(),
+                None,
+                None,
+                None,
+            );
+        });
+        let rtl = language == "he";
+        let item = items
+            .iter()
+            .find(|i| matches!(i.visual, Visual::Video { .. }))
+            .expect("video");
+        let layout = crate::video_controls::video_controls_layout_rtl(
+            t.to_screen_rect(item.rect),
+            t.scale(),
+            rtl,
+        )
+        .expect("layout");
+        let seek = layout.seek_rect.expect("track");
+        let x = if rtl {
+            seek.right() - 4.0 * t.scale()
+        } else {
+            seek.left() + 4.0 * t.scale()
+        };
+        assert!(full.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Circle(c) if c.center.distance(pos2(x, seek.center().y)) < 1.0
+        )));
+        assert!(full.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text() == crate::icons::Icon::Play.codepoint().to_string()
+                && layout.play_rect.contains(t.pos + t.galley.size() * 0.5)
+        )));
+        full.drop_without_applying_deltas();
+    }
+}

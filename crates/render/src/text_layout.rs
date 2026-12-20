@@ -437,6 +437,7 @@ pub fn selection_rects(
     if sel_start >= sel_end {
         return rects;
     }
+    let galley_pos = galley_pos - egui::vec2(galley.rect.left(), 0.0);
     let mut row_start = 0usize;
     for placed in &galley.rows {
         let char_count = placed.row.char_count_excluding_newline().0;

@@ -1000,7 +1000,7 @@ fn cli_export_xliff_writes_ids_and_leaves_the_input_untouched() {
 }
 
 #[test]
-fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
+fn cli_import_xliff_writes_a_copy_and_preserves_the_language() {
     let dir = scratch_dir("cli-import-xliff");
     let course = hello_path();
     let before = std::fs::read_to_string(&course).expect("read input");
@@ -1023,7 +1023,8 @@ fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
     );
     let translated = Course::from_json(&std::fs::read_to_string(&out).expect("read output"))
         .expect("valid translated course");
-    assert_eq!(translated.language.as_deref(), Some("fr"));
+    let original = Course::from_json(&before).expect("valid source course");
+    assert_eq!(translated.language, original.language);
     assert_eq!(translated.title, "Les bases de la sécurité au travail");
     assert_eq!(
         translated

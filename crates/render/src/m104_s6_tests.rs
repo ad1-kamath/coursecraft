@@ -113,35 +113,40 @@ fn m104_s6_rtl_right_arrow_moves_caret_one_grapheme_visually_right() {
 #[test]
 fn m104_s6_selection_rects_cover_only_the_arabic_word_in_mixed_text() {
     let ctx = text_ctx();
-    let galley = galley_of(&ctx, MIXED, 320.0);
+    for align in [Align::Left, Align::Center, Align::Right] {
+        let job = crate::text_layout::inline_edit_layout_job(
+            &ctx,
+            1.0,
+            1.0,
+            &[run(MIXED)],
+            &[Paragraph::default()],
+            align,
+            320.0,
+            true,
+        );
+        let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        check_arabic_selection(&galley);
+    }
+}
+
+fn check_arabic_selection(galley: &egui::Galley) {
+    let pos = pos2(50.0, 30.0);
+    let origin = pos.x - galley.rect.left();
     // "Hello " is 6 chars; مرحبا is the next 5.
     let start = 6usize;
     let end = start + "مرحبا".chars().count();
     let row = galley.rows.first().expect("one row");
-    let glyph_left = |index: usize| {
-        row.glyphs
-            .get(index)
-            .map(|g| row.pos.x + g.pos.x + g.advance_width)
-            .unwrap_or(f32::NAN)
-    };
-    let glyph_right = |index: usize| {
-        row.glyphs
-            .get(index)
-            .map(|g| row.pos.x + g.pos.x)
-            .unwrap_or(f32::NAN)
-    };
     // The Arabic run's on-screen span: min over its glyphs.
     let mut arabic_left = f32::INFINITY;
     let mut arabic_right = f32::NEG_INFINITY;
     for index in start..end {
         let glyph = &row.glyphs[index];
-        arabic_left = arabic_left.min(row.pos.x + glyph.pos.x);
-        arabic_right = arabic_right.max(row.pos.x + glyph.pos.x + glyph.advance_width);
+        arabic_left = arabic_left.min(origin + row.pos.x + glyph.pos.x);
+        arabic_right = arabic_right.max(origin + row.pos.x + glyph.pos.x + glyph.advance_width);
     }
     assert!(arabic_right > arabic_left, "Arabic glyphs have a span");
-    let _ = (glyph_left(start), glyph_right(end - 1));
 
-    let rects = crate::text_layout::selection_rects(&galley, pos2(0.0, 0.0), start, end);
+    let rects = crate::text_layout::selection_rects(galley, pos, start, end);
     assert!(!rects.is_empty(), "selection must paint something");
     let mut covered_left = f32::INFINITY;
     let mut covered_right = f32::NEG_INFINITY;
@@ -160,8 +165,7 @@ fn m104_s6_selection_rects_cover_only_the_arabic_word_in_mixed_text() {
          vs [{arabic_left}, {arabic_right}]"
     );
     // Whole-text selection covers at least as much as the word alone.
-    let all =
-        crate::text_layout::selection_rects(&galley, pos2(0.0, 0.0), 0, MIXED.chars().count());
+    let all = crate::text_layout::selection_rects(galley, pos, 0, MIXED.chars().count());
     let all_right = all
         .iter()
         .map(|r| r.max.x)

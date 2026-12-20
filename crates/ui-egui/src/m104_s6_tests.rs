@@ -146,17 +146,100 @@ fn m104_s6_thai_option_arrow_moves_one_dictionary_word() {
     );
 }
 
+fn option_right() -> egui::Event {
+    egui::Event::Key {
+        key: Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    }
+}
+
+#[test]
+fn m104_s6_dictionary_moves_and_typing_in_one_frame() {
+    let mut h = TestHarness::new_with_size(single_text_course(THAI), SIZE);
+    open_inline_edit(&mut h);
+    set_caret(&mut h, 0);
+    h.frame(vec![option_right(), option_right()]);
+    assert_eq!(recorded_caret(&h), "สวัสดีชาว".chars().count());
+
+    set_caret(&mut h, 0);
+    h.frame(vec![option_right(), egui::Event::Text("!".into())]);
+    assert_eq!(
+        h.editor.ui.inline_edit.as_ref().unwrap().buffer,
+        THAI.replacen("สวัสดี", "สวัสดี!", 1)
+    );
+    assert_eq!(recorded_caret(&h), "สวัสดี!".chars().count());
+}
+
+#[test]
+fn m104_s6_inspector_arrow_leaves_inline_caret_alone() {
+    let mut h = TestHarness::new_with_size(single_text_course(THAI), SIZE);
+    open_inline_edit(&mut h);
+    set_caret(&mut h, 0);
+    let panel = h.right_panel_rect();
+    let field = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            panel.contains(w.bounds.center())
+                && !w.disabled
+                && w.role == egui::accesskit::Role::TextInput
+        })
+        .expect("inspector text field")
+        .id;
+    h.editor.ui.inline_edit_yielded_to_panel = true;
+    h.frame(vec![egui::Event::AccessKitActionRequest(
+        egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            target_node: field,
+            data: None,
+        },
+    )]);
+    let focused = h.ctx.memory(|m| m.focused()).expect("inspector focus");
+    assert_eq!(focused.accesskit_id(), field);
+    h.frame(vec![option_right()]);
+    assert!(h.editor.ui.inline_edit.is_some());
+    let state = egui::TextEdit::load_state(&h.ctx, edit_id()).unwrap();
+    assert_eq!(state.cursor.char_range().unwrap().primary.index.0, 0);
+}
+
 #[test]
 fn m104_s6_ime_caret_rect_is_inside_the_text_box() {
     let mut h = TestHarness::new_with_size(single_text_course(JAPANESE), SIZE);
     open_inline_edit(&mut h);
     set_caret(&mut h, 2);
-    h.idle_frame();
-    let ime_rect = h
-        .editor
-        .ui
-        .inline_edit_ime_rect
-        .expect("IME caret rect recorded for the inline editor");
+    #[allow(deprecated)]
+    h.frame(vec![egui::Event::Ime(egui::ImeEvent::Enabled)]);
+    let raw = h.next_raw_input(vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+        text: "にほん".into(),
+        active_range_chars: None,
+    })]);
+    let output = h.ctx.run_ui(raw, |ui| {
+        let _ = h.editor.show(ui);
+    });
+    let ime = output.platform_output.ime.as_ref().expect("platform IME");
+    assert_eq!(ime.owner, edit_id());
+    let ime_rect = ime.cursor_rect;
+    let composed = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "こんにほんにちは世界。" => {
+                Some(t)
+            }
+            _ => None,
+        })
+        .expect("preedit painted at the caret");
+    let state = egui::TextEdit::load_state(&h.ctx, edit_id()).unwrap();
+    let caret = composed
+        .galley
+        .pos_from_cursor(state.cursor.char_range().unwrap().primary)
+        .translate(composed.pos.to_vec2());
+    assert!(ime_rect.center().distance(caret.center()) < 1.0);
+    output.drop_without_applying_deltas();
     // The text input widget's screen bounds on the canvas.
     let central = h.central_panel_rect();
     let widget = h

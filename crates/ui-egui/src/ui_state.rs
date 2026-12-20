@@ -1036,9 +1036,6 @@ pub struct UiState {
     pub inline_edit_selection: Option<InlineEditSelection>,
     /// Whether an IME composition is active in the current inline edit.
     pub(crate) inline_edit_ime_active: bool,
-    /// Screen-space caret rect of the current inline edit, for the OS input
-    /// method's candidate window (M104 s6).
-    pub(crate) inline_edit_ime_rect: Option<egui::Rect>,
     /// The inline-edit buffer from before the active IME composition started.
     pub(crate) inline_edit_ime_before: String,
     /// The `(slide, object)` the IME composition tracking above belongs to.
@@ -1119,7 +1116,6 @@ impl Default for UiState {
             inline_edit_measured_size: None,
             inline_edit_selection: None,
             inline_edit_ime_active: false,
-            inline_edit_ime_rect: None,
             inline_edit_ime_before: String::new(),
             inline_edit_ime_target: None,
             inspector_tab: InspectorTab::Slide,
@@ -1157,7 +1153,6 @@ impl UiState {
         self.inline_edit_measured_size = None;
         self.inline_edit_selection = None;
         self.inline_edit_ime_active = false;
-        self.inline_edit_ime_rect = None;
         self.inline_edit_ime_before.clear();
         self.inline_edit_ime_target = None;
         self.inspector_tab = InspectorTab::Slide;

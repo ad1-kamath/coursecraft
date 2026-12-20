@@ -2,8 +2,8 @@
 //!
 //! The course is never changed from here. A run asks the endpoint for batches
 //! of strings, the author reviews and edits them, and `Apply` builds an XLIFF
-//! that goes through `course.import_xliff`, so the checks, the report, the
-//! language change and the single undo step are the importer's.
+//! that goes through `course.import_xliff`, so the checks, the report and
+//! the single undo step are the importer's.
 
 use crate::dialog::Dialog;
 use std::collections::BTreeMap;

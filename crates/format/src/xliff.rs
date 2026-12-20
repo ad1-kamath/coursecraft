@@ -1390,13 +1390,7 @@ pub fn apply_xliff(course: &Course, doc: &XliffDocument) -> (Course, ImportRepor
     for unit in &doc.units {
         apply_unit(&mut out, unit, &mut report);
     }
-    // The file's target language is the language the translator chose, so
-    // importing into it updates the course language (there is no separate
-    // "update course language" option in the import command). Only a valid
-    // BCP 47 tag is taken; anything else leaves the language alone.
-    if coursecraft_course::is_language_tag_valid(&doc.target_language) {
-        out.language = Some(doc.target_language.clone());
-    }
+    // target_language stays document metadata. Import has no language opt-in.
     (out, report)
 }
 

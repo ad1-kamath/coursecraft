@@ -258,13 +258,79 @@ fn m104_s8_rtl_arrow_right_still_means_next() {
 
 #[test]
 fn m104_s8_rtl_chrome_language_reaches_text_layout() {
-    let player = player_with_language(Some("ar"));
-    let mut harness = Harness::new(1280.0, 720.0);
-    harness.run(&player, Vec::new());
-    assert_eq!(
-        crate::text_layout::text_language(&harness.ctx).as_deref(),
-        Some("ar")
-    );
+    use crate::drawer::{DrawerTab, DrawerView};
+    use egui::Color32;
+
+    let mut course = Course::from_json(HELLO_JSON).expect("course");
+    course.language = Some("he".into());
+    let keys = [
+        "startCourse",
+        "courseComplete",
+        "closeWindow",
+        "startOver",
+        DrawerTab::Menu.label_key(),
+        "captionSize",
+        "captionBackground",
+        super::caption_menu_choice_keys()[0],
+    ];
+    for (i, key) in keys.iter().enumerate() {
+        course.strings.insert((*key).into(), format!("Go {i} שלום"));
+    }
+    let player = player_with(course);
+    let ctx = Harness::new(1280.0, 720.0).ctx;
+    let rect = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+    let mut tabs = Vec::new();
+    let full = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::set_text_language(ui.ctx(), Some("he"));
+        let accent = Color32::BLUE;
+        super::draw_start_gate(ui, rect, rect, None, accent, player.course());
+        super::draw_ended(ui, rect, accent, player.course(), true);
+        super::draw_tab_row(
+            ui,
+            &player,
+            &[DrawerTab::Menu],
+            DrawerTab::Menu,
+            &mut DrawerView::default(),
+            &crate::focus::FocusManager::new(),
+            &mut tabs,
+            accent,
+            true,
+        );
+        super::caption_menu::draw_caption_menu(
+            ui,
+            &player,
+            rect,
+            rect,
+            &mut Default::default(),
+            &mut true,
+            &mut 0,
+            false,
+            Color32::WHITE,
+            accent,
+            Color32::BLACK,
+        );
+    });
+    for key in keys {
+        let label = player.course().chrome_string(key);
+        let text = full
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {key}"));
+        assert_eq!(text.galley.job.language.as_deref(), Some("he"), "{key}");
+        assert_eq!(
+            text.galley.job.direction,
+            egui::epaint::text::TextDirection::RightToLeft,
+            "{key}"
+        );
+        if key == DrawerTab::Menu.label_key() {
+            assert!((text.pos.x + text.galley.size().x - tabs[0].1.right() + 4.0).abs() < 1.0);
+        }
+    }
+    full.drop_without_applying_deltas();
     // A non-RTL course leaves the chrome exactly as before.
     let ltr = player_with_language(Some("ja"));
     assert!(!crate::chrome::player_is_rtl(&ltr));

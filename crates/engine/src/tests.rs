@@ -268,7 +268,7 @@ fn xliff_import_is_one_undo_step() {
     );
     assert_eq!(report["applied"], json!(2));
     assert_eq!(s.course.title, "Traduit");
-    assert_eq!(s.course.language.as_deref(), Some("fr"));
+    assert_eq!(s.course.language, before.language);
     assert_eq!(
         s.course.slide("slide1").map(|slide| slide.title.as_str()),
         Some("Diapositive")

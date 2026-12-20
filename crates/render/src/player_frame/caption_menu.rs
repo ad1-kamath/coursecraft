@@ -253,12 +253,16 @@ pub(super) fn draw_caption_menu(
         } else {
             (header.left_center(), Align2::LEFT_CENTER)
         };
-        painter.text(
+        super::paint_truncated_text(
+            &painter,
             pos,
             align,
+            rtl,
             course.chrome_string(key),
             FontId::new(SIZE_SMALL, FontFamily::Name("inter-bold".into())),
             text.gamma_multiply(0.75),
+            header.width(),
+            None,
         );
     }
     let mut chosen = None;
@@ -287,9 +291,11 @@ pub(super) fn draw_caption_menu(
             );
         }
         let key = choice_label_key(choice);
-        painter.text(
+        super::paint_truncated_text(
+            &painter,
             row.center(),
             Align2::CENTER_CENTER,
+            rtl,
             course.chrome_string(key),
             FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
             if selected {
@@ -297,6 +303,8 @@ pub(super) fn draw_caption_menu(
             } else {
                 text
             },
+            row.width(),
+            Some(&resp),
         );
         if resp.clicked() {
             chosen = Some(choice);
