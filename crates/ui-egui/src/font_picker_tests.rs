@@ -1468,17 +1468,20 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
         // 4. Theme Panel.
         crate::panels::open_at(
             &mut harness.editor,
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeFonts),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         );
         for _ in 0..3 {
             harness.idle_frame();
         }
+        harness
+            .scroll_right_panel_to("Font name")
+            .expect("Font name row");
         let theme_panel = harness
             .editor
             .ui
             .dock
-            .rect(crate::dock::Panel::Theme)
+            .rect(crate::dock::Panel::Properties)
             .expect("Theme panel visible");
         assert!(
             harness.find_text_in(expected, theme_panel).is_some(),
@@ -1637,17 +1640,21 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
     // 3. Theme Panel font picker stays within panel bounds, elides, and shows full name on hover.
     crate::panels::open_at(
         &mut harness.editor,
-        crate::dock::Panel::Theme,
-        Some(crate::panels::Section::ThemeFonts),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::CourseTheme),
     );
     for _ in 0..3 {
         harness.idle_frame();
     }
+    // Properties › Course › Theme: the body font row may sit below the fold.
+    harness
+        .scroll_right_panel_to("Font name")
+        .expect("Font name row");
     let theme_panel = harness
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::Theme)
+        .rect(crate::dock::Panel::Properties)
         .expect("Theme panel visible");
     let theme_combo = harness
         .last_widgets

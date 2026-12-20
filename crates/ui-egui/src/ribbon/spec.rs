@@ -2223,7 +2223,7 @@ const DESIGN: &[Group] = &[
         id: "design.setup",
         label: "Setup",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::CoursePlayer,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::CourseGeneral),
         ))),
         items: &[helped(
@@ -2241,8 +2241,8 @@ const DESIGN: &[Group] = &[
         id: "design.themes",
         label: "Themes",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ))),
         items: &[helped(
             item(
@@ -2259,8 +2259,8 @@ const DESIGN: &[Group] = &[
         id: "design.options",
         label: "Theme Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ))),
         items: &[
             item(

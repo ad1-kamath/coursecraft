@@ -1151,8 +1151,8 @@ fn show_status_right_strip(
     ) {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         );
     }
 

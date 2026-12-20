@@ -634,14 +634,18 @@ fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
         .find_text_in("CourseCraft", status_rect)
         .expect("status bar should show active theme name");
 
-    // Clicking the theme pill opens the Theme settings panel.
+    // Clicking the theme pill opens Properties › Course › Theme.
     h.click_at(theme_pos);
     h.idle_frame();
     assert!(
-        crate::panels::is_shown(&h.editor, crate::dock::Panel::Theme),
-        "clicking theme pill should open theme settings"
+        h.editor.ui.properties_tab == crate::PropertiesTab::Course
+            && h.editor
+                .ui
+                .panels
+                .sections
+                .is_more_open(crate::panels::Section::CourseTheme),
+        "clicking theme pill should open Properties › Course › Theme"
     );
-    crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
 
     // Non-preset theme colors fall back to "Custom".
     h.editor.session.course.theme.accent = coursecraft_course::Color("#123456".to_owned());

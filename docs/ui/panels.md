@@ -1,6 +1,6 @@
 # Panels: one Properties panel and a scoped dock layout
 
-> Part of [the ribbon plan](README.md). **Status:** in progress (steps 0 to 2 done, 3 to 10 ⛔). Marks as in README.
+> Part of [the ribbon plan](README.md). **Status:** in progress (steps 0 to 2 and 6 done; 3 to 5 and 7 to 10 ⛔). Marks as in README.
 > **Written:** 2026-11-23. **Rewritten:** 2026-12-20 from the approved design
 > [`docs/superpowers/specs/2026-12-20-properties-panel-design.md`](../superpowers/specs/2026-12-20-properties-panel-design.md).
 > Everything below describes the model the plan builds. Since step 2 the four inspectors are one
@@ -90,25 +90,29 @@ while the Notes panel is closed, as today). Slide Properties' extras are More…
 
 ### Course tab
 
-One collapsible section per former Player Properties tab, each with its own More… and its own
-preferences entry:
+One collapsible section per former Player Properties tab, plus General, Theme and Quiz. Every
+section applies whatever is selected, so a Course launcher never shows a hint. Sections with a
+More… open it under their common rows; Resources and Glossary are one list each and have none.
 
-| Section | Holds |
-|---|---|
-| General | title, ID, language, slide size, cover image, background audio, output quality |
-| Theme | colours and fonts (from the Theme panel) |
-| Player features | the live player preview at the top, then layout and player features, Seekbar, Next unlocks |
-| Menu | menu access and layout |
-| Resources | resources |
-| Glossary | glossary |
-| Player colours and effects | player chrome colours and effects |
-| Text labels | player text labels |
-| Quiz & tracking | quiz and tracking settings |
+| Section | Common rows | More… |
+|---|---|---|
+| General | Title, slide count, Slide size (Change…) | Course ID, Language, Cover image, Background audio, Output quality |
+| Theme | Font name (body font), Theme fonts… (opens the Create New Theme Fonts window, which stays a window) | the named colour slots with Recolour matching uses, the free palette, Reset to defaults (asks first) |
+| Player features | the live player preview (drawer tabs, Start screen), the layout cards, Player bar, Show navigation, Swipe to navigate, Show slide menu, Show seekbar | playback speed, full screen, transcript, Title / Volume / Captions, Logo, Seekbar, Next unlocks, Save Player…, Import Player… |
+| Menu | Menu access | the slides shown in the player menu |
+| Resources | the resources list | none |
+| Glossary | the glossary | none |
+| Player colours and effects | Chrome mode (Dark, Light), Bar fill, Bar text, Accent colour | Captions (font, size, colours, opacity, position) |
+| Text labels | search, Reset All, live sample | the label grid |
+| Quiz & tracking | quiz grading, Passing score, a tracking summary (while More… is closed) | the Tracking controls, with the Add Finish button fix |
 
-The Player Properties dialog's **Other** tab rows (Seekbar, Next unlocks, Cover image) already exist
-in Course and Player. They are kept once: Seekbar and Next unlocks in Player features, Cover image
-in General. The Player Properties dialog is **retired**. Home › Player opens Course at Player
-features.
+The Player Properties dialog's **Other** tab rows are kept once: Seekbar and Next unlocks in Player
+features, Cover image in General. The player chrome rows that the Theme panel and Player
+Properties both had live once, in Player colours and effects. The Player Properties dialog and
+the Course inspector's **Theme…** and **Course settings…** buttons are **retired**. Home › Player
+(and the Publish dialog's Player link, which closes the dialog) opens Course at Player features.
+The rows are the Course settings window's (File › Course Info…), shared through
+`course_settings.rs`, so both apply the same commands.
 
 ## Launchers (↘)
 
@@ -291,7 +295,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 3 | Size and Position into Object (`properties/size.rs`, which also holds the Scale maths; `size_panel.rs` removed) | ✅ |
 | 4 | Media into Object: Picture, Video, Audio (`properties/media.rs`; `media_panel.rs` retired) | ✅ |
 | 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
-| 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired | ⛔ |
+| 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired (`properties/course.rs`, `player_preview.rs`) | ✅ |
 | 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs | ⛔ |
 | 9 | Accessibility into Object and Slide (`a11y_panel.rs`, `alt_text.rs`, `focus_order.rs`) | ⛔ |

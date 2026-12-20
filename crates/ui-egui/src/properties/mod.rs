@@ -1,6 +1,7 @@
 //! The Properties panel (`docs/ui/panels.md`): the selection's settings in four
 //! tabs (Object, Animations, Slide, Course), each a stack of collapsible sections.
 
+mod course;
 mod inputs;
 pub(crate) mod media;
 mod sections;
@@ -12,6 +13,8 @@ mod slide;
 pub(crate) use slide::path_start_at;
 pub(crate) mod table_chart;
 
+pub(crate) use self::course::course_tab_shown;
+use self::course::show_course_tab;
 use self::inputs::{
     show_drag_controls, show_input_controls, show_marker_controls, show_meter_controls,
     show_panel_picker, show_scroll_panel_controls, show_timer_controls,
@@ -28,7 +31,7 @@ use self::shape_text::{
     show_state_extras_list, show_text_controls, sync_dash_fields,
 };
 pub(crate) use self::slide::show_slide_properties_panel;
-use self::slide::{show_animate_tab, show_course_tab, show_slide_tab};
+use self::slide::{show_animate_tab, show_slide_tab};
 pub(crate) use inputs::input_patch;
 pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
 pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
@@ -3863,7 +3866,15 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
             slide.is_some_and(|s| course.master(&s.id).is_none())
                 && !crate::panels::is_shown(editor, crate::dock::Panel::Notes)
         }
-        Section::CourseGeneral | Section::CourseQuiz => true,
+        Section::CourseGeneral
+        | Section::CourseTheme
+        | Section::CoursePlayerFeatures
+        | Section::CourseMenu
+        | Section::CourseResources
+        | Section::CourseGlossary
+        | Section::CoursePlayerColours
+        | Section::CourseLabels
+        | Section::CourseQuiz => true,
         // Drawn by the settings panels until their category moves into Properties.
         _ => false,
     }
