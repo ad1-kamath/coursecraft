@@ -169,6 +169,8 @@ mod question_frame_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
+mod shape_qa_tests;
+#[cfg(test)]
 mod shape_tests;
 #[cfg(test)]
 mod shaped_picture_tests;
