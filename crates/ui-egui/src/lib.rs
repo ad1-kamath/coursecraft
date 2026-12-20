@@ -61,7 +61,6 @@ pub mod slide_flow;
 pub mod system_voice;
 #[macro_use]
 pub mod i18n;
-pub mod a11y_panel;
 pub(crate) mod button_border;
 pub mod doc_tabs;
 pub mod dock;
@@ -379,6 +378,8 @@ mod m89_t2_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
 
+#[cfg(test)]
+mod m101_a11y_tests;
 #[cfg(test)]
 mod m101_anim_slide_tests;
 #[cfg(test)]

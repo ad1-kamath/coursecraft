@@ -1893,8 +1893,8 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     if menu_button(ui, tl!("Accessibility…"), None, true, None).clicked() {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::Accessibility,
-            Some(crate::panels::Section::A11yObject),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectA11y),
         );
         ui.close();
     }

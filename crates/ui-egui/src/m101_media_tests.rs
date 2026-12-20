@@ -140,7 +140,7 @@ fn find_text_clipped_in(
 
 fn scroll_label_into_view(h: &mut TestHarness, rect: egui::Rect, label: &str) {
     for dy in std::iter::repeat_n(-40.0, 40).chain(std::iter::repeat_n(40.0, 80)) {
-        if h.find_text_in(label, rect.shrink2(egui::vec2(0.0, 24.0)))
+        if h.find_text_in(label, rect.shrink2(egui::vec2(0.0, 64.0)))
             .is_some()
         {
             return;
