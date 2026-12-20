@@ -968,7 +968,6 @@ fn m101_56_tab_stops_targets_inline_selection_over_stale_inspector_caret() {
 }
 
 #[test]
-#[ignore = "M103 s5: hunt bug, fixed in step s5"]
 fn hunt0170_c_paragraph_command_skips_trailing_empty_paragraph_in_selection() {
     let mut h = harness();
     let buffer = "Line 1\n\nLine 3";

@@ -17,6 +17,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Right-clicking a transcript word no longer moves a locked object: Start here, End here and Start this bullet here are disabled for locked objects with a reason, Sync to narration shows locked rows unchecked and leaves them out on Apply, and the sync command itself skips locked objects.
 - Sync to narration now moves a group's emphasis animation with the group, so it plays at the right time after the group is retimed.
 - Captions from transcript now shortens or omits captions at the 100-hour limit and shows a note in the editor.
+- In Question Form View, very long feedback text now scrolls inside its field instead of stretching the form thousands of pixels tall.
+- Feedback text longer than 4096 bytes now shows a note in Question Form View and saves within the limit instead of being refused and lost.
+- At the minimum 1024×600 window (and narrower), the Question Form View columns now shrink or stack instead of clipping off the right edge.
+- Paragraph commands such as Bullets, Numbering and alignment now include an empty paragraph at the end of the selection.
 
 ## 0.17.0
 

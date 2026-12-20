@@ -610,7 +610,6 @@ fn assert_other_question_kind_widths(
 }
 
 #[test]
-#[ignore = "M103 s5: hunt bug, fixed in step s5"]
 fn hunt0170_c_question_form_clips_columns_at_minimum_window_1024x600() {
     for size in [(1024.0, 600.0), (800.0, 600.0)] {
         for kind in ["multiple_choice", "multiple_response", "likert", "matching"] {
@@ -808,7 +807,6 @@ fn hunt_long_feedback_harness() -> (TestHarness, String) {
 }
 
 #[test]
-#[ignore = "M103 s5: hunt bug, fixed in step s5"]
 fn hunt0170_c_question_form_10k_feedback_field_grows_thousands_of_px() {
     let (h, _) = hunt_long_feedback_harness();
     let field = h.editor.ui.question_form.feedback_text_rects[1];
@@ -821,7 +819,6 @@ fn hunt0170_c_question_form_10k_feedback_field_grows_thousands_of_px() {
 }
 
 #[test]
-#[ignore = "M103 s5: hunt bug, fixed in step s5"]
 fn hunt0170_c_question_form_cannot_save_a_10k_feedback_edit() {
     let (mut h, layer_id) = hunt_long_feedback_harness();
     let field = h.editor.ui.question_form.feedback_text_rects[1];

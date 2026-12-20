@@ -119,10 +119,15 @@ pub(crate) fn collect_pending_edits(
             && current_object == *object_id
             && current_text != *buf
         {
-            commands.push((
-                "text.set",
-                json!({ "slide": slide_id, "object": object_id, "text": buf }),
-            ));
+            // An edited feedback over the engine limit is kept within it so
+            // the save succeeds instead of being refused and lost.
+            let capped = feedback_text_capped(buf);
+            if capped != current_text {
+                commands.push((
+                    "text.set",
+                    json!({ "slide": slide_id, "object": object_id, "text": capped }),
+                ));
+            }
         }
     }
     if let Some(q) = &slide.question {
@@ -387,6 +392,58 @@ fn letter(index: usize) -> String {
 
 /// Fixed width for compact attached-media cells inside the choices and feedback grids.
 const COMPACT_MEDIA_W: f32 = 140.0;
+
+/// The engine's `text.set` byte limit for feedback text (`MAX_TEXT` in
+/// `coursecraft-engine`): a longer text is refused on save.
+const FEEDBACK_MAX_BYTES: usize = 4096;
+
+/// The tallest a feedback field grows before it scrolls inside its own box
+/// (about three rows), so a long feedback cannot push the form down thousands
+/// of pixels.
+const FEEDBACK_FIELD_MAX_HEIGHT: f32 = 72.0;
+
+/// How tall a feedback field needs to be for its text at `width`, capped at
+/// [`FEEDBACK_FIELD_MAX_HEIGHT`]: a short feedback stays one row tall and a
+/// long one scrolls inside the cap instead of growing the form.
+fn feedback_field_height(ui: &Ui, text: &str, width: f32) -> f32 {
+    if text.chars().count() > 1024 {
+        return if width < 160.0 {
+            34.0
+        } else {
+            FEEDBACK_FIELD_MAX_HEIGHT
+        };
+    }
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = (width - 16.0).max(20.0);
+    job.append(
+        text,
+        0.0,
+        egui::text::TextFormat::simple(font, egui::Color32::WHITE),
+    );
+    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    // A narrow field stays one row tall and scrolls inside; a wide one
+    // shows up to the full cap.
+    let cap = if width < 160.0 {
+        34.0
+    } else {
+        FEEDBACK_FIELD_MAX_HEIGHT
+    };
+    (galley.size().y + 12.0).clamp(24.0, cap)
+}
+
+/// The feedback text that fits the engine limit: the text itself when it is
+/// within 4096 bytes, otherwise its first 4096 bytes cut at a char boundary.
+fn feedback_text_capped(text: &str) -> String {
+    if text.len() <= FEEDBACK_MAX_BYTES {
+        return text.to_owned();
+    }
+    let mut end = FEEDBACK_MAX_BYTES;
+    while end > 0 && !text.is_char_boundary(end) {
+        end = end.saturating_sub(1);
+    }
+    text.get(..end).unwrap_or_default().to_owned()
+}
 
 /// Keep button and menu labels on one line even inside narrow grid columns.
 fn no_wrap_scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -662,7 +719,10 @@ fn choices_grid(
         + usize::from(by_choice)
         + usize::from(with_points)
         + usize::from(list_edit);
-    let layer_combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let mut layer_combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    if avail_w < 560.0 {
+        layer_combo_w = 72.0;
+    }
     let letter_w = 22.0_f32;
     let correct_w = if marks {
         label_width(ui, crate::tl!("Correct")).max(48.0)
@@ -673,19 +733,27 @@ fn choices_grid(
     let any_by_object = saved.choices.iter().any(|c| c.object.is_some());
     let add_pic_w = button_width(ui, crate::tl!("Add picture…"));
     let picture_w = if any_picture {
-        152.0_f32.max(add_pic_w)
+        COMPACT_MEDIA_W.max(add_pic_w)
     } else if any_by_object {
         126.0_f32.max(add_pic_w)
     } else {
         add_pic_w.max(96.0)
     };
     let layer_w = if by_choice {
-        layer_combo_w.max(label_width(ui, crate::tl!("Feedback layer")))
+        if avail_w < 560.0 {
+            layer_combo_w
+        } else {
+            layer_combo_w.max(label_width(ui, crate::tl!("Feedback layer")))
+        }
     } else {
         0.0
     };
     let points_w = if with_points {
-        label_width(ui, crate::tl!("Points")).max(74.0)
+        if avail_w < 560.0 {
+            56.0
+        } else {
+            label_width(ui, crate::tl!("Points")).max(74.0)
+        }
     } else {
         0.0
     };
@@ -696,7 +764,13 @@ fn choices_grid(
     };
     let gaps_w = gap * col_count.saturating_sub(1) as f32;
     let other_w = letter_w + correct_w + picture_w + layer_w + points_w + actions_w + gaps_w + 16.0;
-    let choice_text_w = (avail_w - other_w).max(180.0);
+    // At a narrow width the text column shrinks below its usual floor so
+    // the grid fits the form instead of clipping its right edge.
+    let choice_text_w = if avail_w < 560.0 {
+        (avail_w - other_w).max(48.0)
+    } else {
+        (avail_w - other_w).max(180.0)
+    };
 
     let grid = egui::Grid::new("question_form_choices")
         .num_columns(col_count)
@@ -704,20 +778,43 @@ fn choices_grid(
         .spacing([gap, 6.0])
         .striped(true)
         .show(ui, |ui| {
-            ui.label("");
+            // Headers are kept to their column widths so a shrunk column's
+            // header wraps instead of widening the grid past the form.
+            ui.vertical(|ui| {
+                ui.set_width(letter_w);
+                ui.label("");
+            });
             if marks {
-                ui.label(RichText::new(crate::tl!("Correct")).strong());
+                ui.vertical(|ui| {
+                    ui.set_width(correct_w);
+                    ui.label(RichText::new(crate::tl!("Correct")).strong());
+                });
             }
-            ui.label(RichText::new(crate::tl!("Choice text")).strong());
-            ui.label(RichText::new(crate::tl!("Picture")).strong());
+            ui.vertical(|ui| {
+                ui.set_width(choice_text_w);
+                ui.label(RichText::new(crate::tl!("Choice text")).strong());
+            });
+            ui.vertical(|ui| {
+                ui.set_width(picture_w);
+                ui.label(RichText::new(crate::tl!("Picture")).strong());
+            });
             if by_choice {
-                ui.label(RichText::new(crate::tl!("Feedback layer")).strong());
+                ui.vertical(|ui| {
+                    ui.set_width(layer_w);
+                    ui.label(RichText::new(crate::tl!("Feedback layer")).strong());
+                });
             }
             if with_points {
-                ui.label(RichText::new(crate::tl!("Points")).strong());
+                ui.vertical(|ui| {
+                    ui.set_width(points_w);
+                    ui.label(RichText::new(crate::tl!("Points")).strong());
+                });
             }
             if list_edit {
-                ui.label("");
+                ui.vertical(|ui| {
+                    ui.set_width(actions_w);
+                    ui.label("");
+                });
             }
             ui.end_row();
 
@@ -832,12 +929,16 @@ fn choices_grid(
                 let mut points_rect = None;
                 if with_points && let Some(c) = editor.ui.question.choices.get_mut(idx) {
                     let r = ui
-                        .add(
-                            DragValue::new(&mut c.points)
-                                .speed(1.0)
-                                .range(-1000..=1000)
-                                .suffix(" pts"),
-                        )
+                        .vertical(|ui| {
+                            ui.set_width(points_w);
+                            ui.add(
+                                DragValue::new(&mut c.points)
+                                    .speed(1.0)
+                                    .range(-1000..=1000)
+                                    .suffix(" pts"),
+                            )
+                        })
+                        .inner
                         .on_hover_text(crate::tl!("Points for this answer"));
                     points_rect = Some(r.rect);
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -1026,20 +1127,19 @@ fn feedback_grid(
     }
     let avail_w = ui.available_width();
     let gap = 10.0_f32;
-    let combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
+    let mut combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
     let add_btn_w = button_width(ui, &format!("{} ▾", crate::tl!("Add")));
     let any_media = rows.iter().any(|row| {
         row.layer
             .as_deref()
             .is_some_and(|id| !question_media::listed_media(slide, Some(id)).is_empty())
     });
-    let for_w = rows
+    let mut for_w = rows
         .iter()
         .map(|row| label_width(ui, &row.label))
         .fold(label_width(ui, crate::tl!("Feedback for")), f32::max)
         .max(64.0);
-    let layer_w = combo_w.max(label_width(ui, crate::tl!("Layer")));
-    let goto_w = combo_w.max(label_width(ui, crate::tl!("Go to")));
+    let mut points_w = button_width(ui, crate::tl!("Points")).max(64.0);
     let media_w = if any_media {
         152.0_f32.max(add_btn_w)
     } else {
@@ -1047,9 +1147,60 @@ fn feedback_grid(
             .max(label_width(ui, crate::tl!("Media")))
             .max(48.0)
     };
-    let points_w = button_width(ui, crate::tl!("Points")).max(64.0);
-    let other_w = for_w + layer_w + media_w + goto_w + points_w + gap * 5.0 + 16.0;
-    let feedback_text_w = (avail_w - other_w).max(160.0);
+    let gaps_w = gap * 5.0 + 16.0;
+    let column_w = |for_w: f32, combo_w: f32, points_w: f32, ui: &Ui| {
+        let layer_w = combo_w.max(label_width(ui, crate::tl!("Layer")));
+        let goto_w = combo_w.max(label_width(ui, crate::tl!("Go to")));
+        for_w + layer_w + media_w + goto_w + points_w + gaps_w
+    };
+    let mut feedback_text_w = avail_w - column_w(for_w, combo_w, points_w, ui);
+    if feedback_text_w < 160.0 {
+        // Narrow form: shrink the fixed columns (their labels wrap or
+        // truncate) so the grid still fits instead of clipping its right
+        // edge, keeping the feedback text as wide as the room left.
+        combo_w = 72.0;
+        for_w = for_w.min(72.0);
+        points_w = points_w.min(56.0);
+        feedback_text_w = (avail_w - column_w(for_w, combo_w, points_w, ui)).max(72.0);
+    }
+    let layer_w = combo_w.max(label_width(ui, crate::tl!("Layer")));
+    let goto_w = combo_w.max(label_width(ui, crate::tl!("Go to")));
+
+    if avail_w < 430.0 {
+        // Too narrow for six columns: stack each row on its own lines
+        // inside the form width (the pickers side by side, then the text,
+        // then Media and Points).
+        let inner_w = (avail_w - 16.0).max(120.0);
+        let stacked_combo_w = ((inner_w - gap) / 2.0).clamp(72.0, 120.0);
+        let block = ui.vertical(|ui| {
+            for (n, row) in rows.iter().enumerate() {
+                ui.label(RichText::new(row.label.clone()).strong());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(stacked_combo_w);
+                        ui.label(crate::tl!("Layer"));
+                        layer_cell(editor, ui, slide, row, n, stacked_combo_w, committed);
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(stacked_combo_w);
+                        ui.label(crate::tl!("Go to"));
+                        goto_cell(editor, ui, slide, row, n, stacked_combo_w, later);
+                    });
+                });
+                text_cell(editor, ui, row, n, inner_w, later);
+                ui.horizontal(|ui| {
+                    feedback_media_cell(editor, ui, slide, row, n, COMPACT_MEDIA_W, later);
+                    ui.vertical(|ui| {
+                        ui.label(crate::tl!("Points"));
+                        feedback_points_cell(editor, ui, row, saved, committed, 96.0);
+                    });
+                });
+                ui.add_space(8.0);
+            }
+        });
+        editor.ui.question_form.feedback_grid_rect = Some(block.response.rect);
+        return;
+    }
 
     let grid = egui::Grid::new("question_form_feedback")
         .num_columns(6)
@@ -1057,46 +1208,71 @@ fn feedback_grid(
         .spacing([gap, 6.0])
         .striped(true)
         .show(ui, |ui| {
-            for head in [
+            for (head, head_w) in [
                 "Feedback for",
                 "Layer",
                 "Feedback text",
                 "Media",
                 "Go to",
                 "Points",
-            ] {
-                ui.label(RichText::new(crate::tl!(head)).strong());
+            ]
+            .iter()
+            .zip([for_w, layer_w, feedback_text_w, media_w, goto_w, points_w])
+            {
+                ui.vertical(|ui| {
+                    ui.set_width(head_w);
+                    ui.label(RichText::new(crate::tl!(head)).strong());
+                });
             }
             ui.end_row();
             for (n, row) in rows.iter().enumerate() {
-                ui.label(&row.label);
+                ui.vertical(|ui| {
+                    ui.set_width(for_w);
+                    ui.label(&row.label);
+                });
                 layer_cell(editor, ui, slide, row, n, combo_w, committed);
                 text_cell(editor, ui, row, n, feedback_text_w, later);
-                feedback_media_cell(editor, ui, slide, row, n, later);
+                feedback_media_cell(editor, ui, slide, row, n, media_w, later);
                 goto_cell(editor, ui, slide, row, n, combo_w, later);
-                match &row.points {
-                    PointsCell::Question => {
-                        let r = ui.add(
-                            DragValue::new(&mut editor.ui.question.points)
-                                .speed(1.0)
-                                .range(0..=1000)
-                                .suffix(" pts"),
-                        );
-                        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if (r.drag_stopped() || r.lost_focus() || enter)
-                            && editor.ui.question.points != saved.points
-                        {
-                            *committed = true;
-                        }
-                    }
-                    PointsCell::Shown(text) => {
-                        ui.label(text);
-                    }
-                }
+                feedback_points_cell(editor, ui, row, saved, committed, points_w);
                 ui.end_row();
             }
         });
     editor.ui.question_form.feedback_grid_rect = Some(grid.response.rect);
+}
+
+/// The Points cell of a feedback row, kept to `width` so a narrow grid's
+/// last column stays inside the form.
+fn feedback_points_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    row: &FeedbackRow,
+    saved: &coursecraft_course::Question,
+    committed: &mut bool,
+    width: f32,
+) {
+    match &row.points {
+        PointsCell::Question => {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                let r = ui.add(
+                    DragValue::new(&mut editor.ui.question.points)
+                        .speed(1.0)
+                        .range(0..=1000)
+                        .suffix(" pts"),
+                );
+                let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (r.drag_stopped() || r.lost_focus() || enter)
+                    && editor.ui.question.points != saved.points
+                {
+                    *committed = true;
+                }
+            });
+        }
+        PointsCell::Shown(text) => {
+            ui.label(text);
+        }
+    }
 }
 
 fn layer_cell(
@@ -1154,46 +1330,85 @@ fn text_cell(
         ui.label("—");
         return;
     };
+    let stored_text = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .and_then(|s| s.layers.iter().find(|l| l.id == layer))
+        .and_then(main_text)
+        .map(|(_, t)| t);
+    let stored_len = stored_text.as_ref().map_or(0, String::len);
     let Some((object, buf)) = editor.ui.question_form.text_bufs.get_mut(layer) else {
         ui.label("—")
             .on_hover_text(crate::tl!("This layer has no text box"));
         return;
     };
+    let width = width.max(40.0);
+    // A stored text already over the engine limit stays editable so the
+    // author can shorten it; the field only refuses new text at the limit
+    // when it is within it. Either way the save below is capped to the limit.
+    let overlong = stored_len > FEEDBACK_MAX_BYTES || buf.len() > FEEDBACK_MAX_BYTES;
+    let field_height = feedback_field_height(ui, buf, width);
+    let p = coursecraft_render::palette(ui.ctx());
     // A Grid initially sizes this column to its short header. Reserve the
-    // computed width so feedback text uses the available room.
-    let r = ui
+    // computed width so feedback text uses the available room. The field
+    // sits in its own scroll area capped to a few rows, so a very long
+    // feedback scrolls inside the field instead of growing the form.
+    let (r, visible_rect) = ui
         .vertical(|ui| {
             ui.set_width(width);
-            ui.add(
-                TextEdit::multiline(buf)
-                    .desired_rows(1)
-                    .desired_width(width)
-                    .id_salt(("question_form_feedback_text", n, layer)),
-            )
+            let char_limit = if overlong {
+                usize::MAX
+            } else {
+                FEEDBACK_MAX_BYTES
+            };
+            let out = ScrollArea::vertical()
+                .id_salt(("question_form_feedback_scroll", n, layer))
+                .max_width(width)
+                .max_height(field_height)
+                .min_scrolled_height(field_height)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.add(
+                        TextEdit::multiline(&mut *buf)
+                            .desired_rows(1)
+                            .desired_width(width)
+                            .char_limit(char_limit)
+                            .id_salt(("question_form_feedback_text", n, layer)),
+                    )
+                });
+            (out.inner, out.inner_rect)
         })
         .inner;
-    let (object, text) = (object.clone(), buf.clone());
-    editor.ui.question_form.feedback_text_rects.push(r.rect);
-    if r.lost_focus() {
-        let current = editor
-            .session
-            .course
-            .slide(&slide_id)
-            .and_then(|s| s.layers.iter().find(|l| l.id == layer))
-            .and_then(main_text)
-            .map(|(_, t)| t);
-        if current.as_deref() != Some(text.as_str())
-            && !later.iter().any(|(command, params)| {
-                *command == "text.set"
-                    && params.get("object").and_then(Json::as_str) == Some(object.as_str())
-            })
-        {
-            later.push((
-                "text.set",
-                json!({ "slide": slide_id, "object": object, "text": text }),
-            ));
-        }
+    if overlong {
+        ui.label(
+            coursecraft_render::caption(crate::tl!(
+                "This text is longer than 4096 bytes and can't be saved in full. Leaving the field keeps the first 4096 bytes."
+            ))
+            .color(p.warning),
+        );
     }
+    let (object, text) = (object.clone(), buf.clone());
+    if r.lost_focus()
+        && stored_text.as_deref() != Some(text.as_str())
+        && !later.iter().any(|(command, params)| {
+            *command == "text.set"
+                && params.get("object").and_then(Json::as_str) == Some(object.as_str())
+        })
+    {
+        let capped = feedback_text_capped(&text);
+        *buf = capped.clone();
+        later.push((
+            "text.set",
+            json!({ "slide": slide_id, "object": object, "text": capped }),
+        ));
+    }
+    editor
+        .ui
+        .question_form
+        .feedback_text_rects
+        .push(visible_rect);
 }
 
 fn goto_cell(
@@ -1628,6 +1843,7 @@ fn feedback_media_cell(
     slide: &Slide,
     row: &FeedbackRow,
     n: usize,
+    width: f32,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let Some(layer) = row
@@ -1639,6 +1855,7 @@ fn feedback_media_cell(
         return;
     };
     ui.vertical(|ui| {
+        ui.set_width(width);
         media_list(editor, ui, slide, Some(layer), Some(n), later);
         insert_menus(editor, ui, slide, Some(layer), true);
     });
