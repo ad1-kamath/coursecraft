@@ -1034,7 +1034,7 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         editor.ui.fresh_placeholder = Some((
             editor.selection.slide.clone(),
             id.clone(),
-            editor.session.undo_len(),
+            editor.session.undo_position(),
         ));
         editor.ui.fresh_placeholder_touched = false;
         start_inline_edit(editor, &id);

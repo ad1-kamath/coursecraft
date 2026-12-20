@@ -117,17 +117,12 @@ pub(crate) fn collect_pending_edits(
             .and_then(main_text);
         if let Some((current_object, current_text)) = current
             && current_object == *object_id
-            && current_text != *buf
+            && feedback_draft(&current_text) != buf
         {
-            // An edited feedback over the engine limit is kept within it so
-            // the save succeeds instead of being refused and lost.
-            let capped = feedback_text_capped(buf);
-            if capped != current_text {
-                commands.push((
-                    "text.set",
-                    json!({ "slide": slide_id, "object": object_id, "text": capped }),
-                ));
-            }
+            commands.push((
+                "text.set",
+                json!({ "slide": slide_id, "object": object_id, "text": buf }),
+            ));
         }
     }
     if let Some(q) = &slide.question {
@@ -344,7 +339,9 @@ fn refresh_buffers(editor: &mut crate::Editor, slide: &Slide) {
     editor.ui.question_form.text_bufs = slide
         .layers
         .iter()
-        .filter_map(|l| main_text(l).map(|t| (l.id.clone(), t)))
+        .filter_map(|l| {
+            main_text(l).map(|(id, text)| (l.id.clone(), (id, feedback_draft(&text).to_owned())))
+        })
         .collect();
     editor.ui.question_form.choice_alt_bufs = slide
         .question
@@ -432,17 +429,39 @@ fn feedback_field_height(ui: &Ui, text: &str, width: f32) -> f32 {
     (galley.size().y + 12.0).clamp(24.0, cap)
 }
 
-/// The feedback text that fits the engine limit: the text itself when it is
-/// within 4096 bytes, otherwise its first 4096 bytes cut at a char boundary.
-fn feedback_text_capped(text: &str) -> String {
+// Leave room for one Unicode scalar when editing an oversized import.
+fn feedback_draft(text: &str) -> &str {
     if text.len() <= FEEDBACK_MAX_BYTES {
-        return text.to_owned();
+        return text;
     }
-    let mut end = FEEDBACK_MAX_BYTES;
-    while end > 0 && !text.is_char_boundary(end) {
-        end = end.saturating_sub(1);
+    &text[..text.floor_char_boundary(FEEDBACK_MAX_BYTES - 4)]
+}
+
+struct FeedbackBuffer(String);
+
+impl egui::TextBuffer for FeedbackBuffer {
+    fn is_mutable(&self) -> bool {
+        true
     }
-    text.get(..end).unwrap_or_default().to_owned()
+
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn type_id(&self) -> std::any::TypeId {
+        std::any::TypeId::of::<Self>()
+    }
+
+    fn insert_text(&mut self, text: &str, index: egui::text::CharIndex) -> usize {
+        // TextEdit deletes the selection before inserting its replacement.
+        let room = FEEDBACK_MAX_BYTES.saturating_sub(self.0.len());
+        self.0
+            .insert_text(&text[..text.floor_char_boundary(room)], index)
+    }
+
+    fn delete_char_range(&mut self, range: std::ops::Range<egui::text::CharIndex>) {
+        self.0.delete_char_range(range);
+    }
 }
 
 /// Keep button and menu labels on one line even inside narrow grid columns.
@@ -1344,10 +1363,7 @@ fn text_cell(
         return;
     };
     let width = width.max(40.0);
-    // A stored text already over the engine limit stays editable so the
-    // author can shorten it; the field only refuses new text at the limit
-    // when it is within it. Either way the save below is capped to the limit.
-    let overlong = stored_len > FEEDBACK_MAX_BYTES || buf.len() > FEEDBACK_MAX_BYTES;
+    let overlong = stored_len > FEEDBACK_MAX_BYTES;
     let field_height = feedback_field_height(ui, buf, width);
     let p = coursecraft_render::palette(ui.ctx());
     // A Grid initially sizes this column to its short header. Reserve the
@@ -1357,11 +1373,7 @@ fn text_cell(
     let (r, visible_rect) = ui
         .vertical(|ui| {
             ui.set_width(width);
-            let char_limit = if overlong {
-                usize::MAX
-            } else {
-                FEEDBACK_MAX_BYTES
-            };
+            let mut draft = FeedbackBuffer(std::mem::take(buf));
             let out = ScrollArea::vertical()
                 .id_salt(("question_form_feedback_scroll", n, layer))
                 .max_width(width)
@@ -1371,37 +1383,32 @@ fn text_cell(
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.add(
-                        TextEdit::multiline(&mut *buf)
+                        TextEdit::multiline(&mut draft)
                             .desired_rows(1)
                             .desired_width(width)
-                            .char_limit(char_limit)
                             .id_salt(("question_form_feedback_text", n, layer)),
                     )
                 });
+            *buf = draft.0;
+            if overlong {
+                ui.add(egui::Label::new(coursecraft_render::caption(crate::tl!(
+                    "Only the beginning is shown. Editing this feedback replaces the original with up to 4096 bytes."
+                )).color(p.warning)).wrap());
+            }
             (out.inner, out.inner_rect)
         })
         .inner;
-    if overlong {
-        ui.label(
-            coursecraft_render::caption(crate::tl!(
-                "This text is longer than 4096 bytes and can't be saved in full. Leaving the field keeps the first 4096 bytes."
-            ))
-            .color(p.warning),
-        );
-    }
     let (object, text) = (object.clone(), buf.clone());
     if r.lost_focus()
-        && stored_text.as_deref() != Some(text.as_str())
+        && stored_text.as_deref().map(feedback_draft) != Some(text.as_str())
         && !later.iter().any(|(command, params)| {
             *command == "text.set"
                 && params.get("object").and_then(Json::as_str) == Some(object.as_str())
         })
     {
-        let capped = feedback_text_capped(&text);
-        *buf = capped.clone();
         later.push((
             "text.set",
-            json!({ "slide": slide_id, "object": object, "text": capped }),
+            json!({ "slide": slide_id, "object": object, "text": text }),
         ));
     }
     editor

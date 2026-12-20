@@ -82,6 +82,7 @@ fn hunt0170_e_publish_cancel_after_title_edit_does_not_commit_title() {
 
     let undo_before = h.editor.session.undo_len();
     replace_title(&mut h, "Cancelled Draft Title");
+    h.press(Key::Enter, Modifiers::NONE);
     assert_eq!(h.editor.ui.publish.title_buf, "Cancelled Draft Title");
 
     let cancel = h.find_text_last("Cancel").expect("Cancel button");
@@ -110,6 +111,7 @@ fn hunt0170_e_publish_title_x_close_does_not_commit_title() {
 
     let undo_before = h.editor.session.undo_len();
     replace_title(&mut h, "Closed Draft Title");
+    h.press(Key::Enter, Modifiers::NONE);
     assert_eq!(h.editor.ui.publish.title_buf, "Closed Draft Title");
 
     // Clicking outside the dialog / onto the dialog scrim closes it via open=false in dialog.
@@ -157,6 +159,13 @@ fn hunt0170_e_publish_long_title_blocks_publish_with_inline_feedback() {
     open_publish(&mut h);
 
     replace_title(&mut h, &"A".repeat(5000));
+    h.editor
+        .run(
+            "course.set_publish_settings",
+            serde_json::json!({"lms_status": "passed_failed"}),
+        )
+        .unwrap();
+    h.idle_frame();
     assert_eq!(h.editor.ui.publish.title_buf.len(), 5000);
 
     let publish = h.find_text_last("Publish").expect("Publish button");
@@ -855,4 +864,42 @@ fn hunt0170_e_numbered_ruler_cue_at_start_and_end_is_not_clipped() {
             "cue {cue_id} number {number} is clipped by the ruler clip: marker {marker:?}, text {text_rect:?}, clip {clip:?}"
         );
     }
+}
+
+#[test]
+fn publish_keeps_draft_across_status_change() {
+    let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
+    open_publish(&mut h);
+    replace_title(&mut h, "Draft");
+    h.press(Key::Enter, Modifiers::NONE);
+    h.editor
+        .run(
+            "course.set_publish_settings",
+            serde_json::json!({"lms_status": "passed_failed"}),
+        )
+        .unwrap();
+    h.idle_frame();
+    let publish = h.find_text_last("Publish").unwrap();
+    let _ = click_for_requests(&mut h, publish);
+    assert_eq!(h.editor.session.course.title, "Draft");
+}
+
+#[test]
+fn disabled_publish_is_localized() {
+    let mut h = TestHarness::new_with_size(title_course(), (1280.0, 1200.0));
+    h.editor.set_language("pseudo");
+    h.editor.open_publish_dialog();
+    h.editor.set_publish_available(false);
+    h.idle_frame();
+    h.idle_frame();
+    let button = h
+        .last_widgets
+        .iter()
+        .find(|w| w.disabled && w.label.as_deref() == Some("⟦Publish⟧"))
+        .unwrap();
+    let pos = button.bounds.center();
+    assert_eq!(
+        h.probe_tooltip(pos).as_deref(),
+        Some("⟦Player bundle is not available in this build⟧")
+    );
 }

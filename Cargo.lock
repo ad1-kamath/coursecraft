@@ -1706,6 +1706,7 @@ dependencies = [
  "coursecraft-codecs",
  "coursecraft-course",
  "ring",
+ "rustix 1.1.6",
  "safetensors",
  "serde",
  "serde_json",

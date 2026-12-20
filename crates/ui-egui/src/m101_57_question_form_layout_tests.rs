@@ -855,3 +855,63 @@ fn hunt0170_c_question_form_cannot_save_a_10k_feedback_edit() {
         h.editor.ui.last_error
     );
 }
+
+#[test]
+fn feedback_import_and_byte_budget() {
+    let (h, layer) = hunt_long_feedback_harness();
+    let mut small = TestHarness::new_with_size(h.editor.session.course.clone(), (1024.0, 600.0));
+    small.editor.ui.question_form_view = true;
+    for _ in 0..5 {
+        small.idle_frame();
+    }
+    let form = &small.editor.ui.question_form;
+    assert!(form.feedback_grid_rect.unwrap().right() <= 1024.0);
+    let menus = &form.feedback_media_menu_rects;
+    assert!((menus[0].left() - menus[1].left()).abs() < 1.0);
+    for pending in [false, true] {
+        for front in [false, true] {
+            let (mut h, _) = hunt_long_feedback_harness();
+            let field = h.editor.ui.question_form.feedback_text_rects[1];
+            let prompt = h.editor.ui.question_form.prompt_rect.unwrap();
+            let original = h.editor.session.course.clone();
+            h.click_at(field.left_top() + egui::vec2(8.0, 8.0));
+            h.editor.flush_pending_edits();
+            h.click_at(prompt.center());
+            assert_eq!(h.editor.session.course, original);
+            h.click_at(field.left_top() + egui::vec2(8.0, 8.0));
+            h.press(egui::Key::A, egui::Modifiers::COMMAND);
+            h.type_text(&"x".repeat(4094));
+            if front {
+                h.press(egui::Key::A, egui::Modifiers::COMMAND);
+                h.press(egui::Key::ArrowLeft, egui::Modifiers::NONE);
+            }
+            h.frame(vec![egui::Event::Paste("é😀".into())]);
+            if pending {
+                h.editor.flush_pending_edits();
+            } else {
+                h.click_at(prompt.center());
+                h.idle_frame();
+            }
+            let layer = h
+                .editor
+                .session
+                .course
+                .slide("slide1")
+                .unwrap()
+                .layer(&layer)
+                .unwrap();
+            let id = coursecraft_course::feedback_body_object_id(layer).unwrap();
+            let obj = layer.objects.iter().find(|o| o.id == id).unwrap();
+            let expected = if front {
+                format!("é{}", "x".repeat(4094))
+            } else {
+                format!("{}é", "x".repeat(4094))
+            };
+            assert!(
+                matches!(&obj.kind, coursecraft_course::ObjectKind::Text { text, .. } if text == &expected),
+                "front={front} pending={pending} {:?}",
+                obj.kind
+            );
+        }
+    }
+}

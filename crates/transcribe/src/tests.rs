@@ -4368,3 +4368,55 @@ fn probe0170_a_safetensors_hostile_dtypes_do_not_panic() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[cfg(unix)]
+#[test]
+fn download_rejects_linked_root_and_swapped_parent() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    struct Swap(PathBuf, PathBuf);
+    impl Fetch for Swap {
+        fn open(&self, url: &str, offset: u64) -> Result<Opened, String> {
+            fs::remove_dir(&self.0).unwrap();
+            symlink(&self.1, &self.0).unwrap();
+            mem_fetch(b"payload".to_vec(), false, 0, None).open(url, offset)
+        }
+    }
+
+    let root = temp_root("root-link");
+    let outside = root.join("outside");
+    let (spec, files) = test_spec(b"payload");
+    let install = |paths: &ModelPaths, fetch: &dyn Fetch| {
+        download_files(
+            spec.repo,
+            spec.revision,
+            files,
+            paths,
+            fetch,
+            &Progress::default(),
+            &|| {},
+        )
+    };
+    let fetch = mem_fetch(b"payload".to_vec(), false, 0, None);
+    let real = ModelPaths::for_spec(&outside, &spec);
+    install(&real, &fetch).unwrap();
+    let sentinel = real.install.join("keep");
+    fs::write(&sentinel, b"safe").unwrap();
+    let link = root.join("linked");
+    symlink(&outside, &link).unwrap();
+    let linked = ModelPaths::for_spec(&link, &spec);
+    assert!(installed_dir(&spec, &linked).is_none());
+    assert!(install(&linked, &fetch).is_err());
+    assert!(remove(&linked).is_err());
+    assert_eq!(fs::read(sentinel).unwrap(), b"safe");
+
+    let paths = ModelPaths::for_spec(&root, &spec);
+    let part = outside.join("model.bin.part");
+    fs::write(&part, b"safe").unwrap();
+    let swap = Swap(paths.staging.join("weights"), outside);
+    assert!(install(&paths, &swap).is_err());
+    assert_eq!(partial_bytes(&spec, &paths), 0);
+    assert_eq!(fs::read(part).unwrap(), b"safe");
+    fs::remove_dir_all(root).unwrap();
+}

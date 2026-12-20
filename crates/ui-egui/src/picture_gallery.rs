@@ -356,7 +356,11 @@ pub(crate) fn frame_picker_row(
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
 }
 
-fn set_frame_property(editor: &mut Editor, t: &Target, change: impl Fn(&mut PictureFrame)) {
+pub(crate) fn set_frame_property(
+    editor: &mut Editor,
+    t: &Target,
+    change: impl Fn(&mut PictureFrame),
+) {
     if !t.any_frame {
         return;
     }

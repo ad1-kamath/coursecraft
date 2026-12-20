@@ -282,6 +282,7 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
         fallback_scroll_slide = Some(target_id);
     }
 
+    editor.ui.course_map.rename_edit_rect = None;
     let out = scroll_area.show(ui, |ui| {
         let p = coursecraft_render::palette(ui.ctx());
         if map.scenes.is_empty() {
@@ -500,6 +501,16 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.course_map.view.scroll_offset = clamped_offset;
     }
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), out.inner_rect);
+    if editor.ui.course_map.rename_edit_rect.is_none()
+        && editor
+            .ui
+            .course_map
+            .rename
+            .as_ref()
+            .is_some_and(|r| !r.just_entered)
+    {
+        commit_map_scene_rename(editor);
+    }
     // A rename whose editor was culled offscreen this frame ends here
     // (committed like a click away), so it cannot keep the keyboard hostage.
     if editor.ui.course_map.slide_rename_edit_rect.is_none()
@@ -985,7 +996,6 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let Some(rename) = editor.ui.course_map.rename.clone() else {
         return;
     };
-    editor.ui.course_map.rename_edit_rect = Some(rect);
     let mut buffer = rename.buffer.clone();
     let edit_id = Id::unique(("map_scene_rename", &rename.scene));
     let mut child = ui.new_child(
@@ -1003,6 +1013,9 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
         .show(&mut child);
+    editor.ui.course_map.rename_edit_rect = ui
+        .is_rect_visible(output.response.rect)
+        .then_some(output.response.rect);
     if rename.just_entered {
         output.response.request_focus();
         let chars = buffer.chars().count();
@@ -1028,15 +1041,21 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         editor.ui.course_map.rename = None;
         editor.ui.course_map.rename_edit_rect = None;
     } else if enter || lost {
-        let title = single_line_title(&buffer);
-        if !title.is_empty() && title != rename.original {
-            editor.run(
-                "scene.update",
-                serde_json::json!({ "scene": rename.scene, "title": title }),
-            );
-        }
-        editor.ui.course_map.rename = None;
-        editor.ui.course_map.rename_edit_rect = None;
+        commit_map_scene_rename(editor);
+    }
+}
+
+fn commit_map_scene_rename(editor: &mut Editor) {
+    let Some(rename) = editor.ui.course_map.rename.take() else {
+        return;
+    };
+    editor.ui.course_map.rename_edit_rect = None;
+    let title = single_line_title(&rename.buffer);
+    if !title.is_empty() && title != rename.original {
+        editor.run(
+            "scene.update",
+            serde_json::json!({ "scene": rename.scene, "title": title }),
+        );
     }
 }
 
@@ -1112,7 +1131,9 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .min_size(rect.size())
         .margin(egui::Margin::same(1))
         .show(&mut child);
-    editor.ui.course_map.slide_rename_edit_rect = Some(output.response.rect);
+    editor.ui.course_map.slide_rename_edit_rect = ui
+        .is_rect_visible(output.response.rect)
+        .then_some(output.response.rect);
     if rename.just_entered {
         output.response.request_focus();
         let chars = buffer.chars().count();

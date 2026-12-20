@@ -336,13 +336,18 @@ fn m102_s5_publish_dialog_rejects_empty_title_and_accepts_character_by_character
     h.idle_frame();
 
     assert_eq!(
-        h.editor.session.course.title, "Module 1",
-        "Enter commits the typed title"
+        h.editor.session.course.title, "Original Title",
+        "Enter accepts the draft without saving"
     );
     assert!(
         h.editor.ui.publish.title_error.is_none(),
-        "the error clears once a valid title is committed"
+        "the error clears once a valid title is accepted"
     );
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let publish = h.find_text_last("Publish").unwrap();
+    let _ = click_for_requests(&mut h, publish);
+    assert_eq!(h.editor.session.course.title, "Module 1");
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
 }
 
 #[test]

@@ -934,7 +934,7 @@ fn fill_text_placeholder_and_edit(editor: &mut Editor, slide_id: &str, placehold
     editor.ui.fresh_placeholder = Some((
         slide_id.to_owned(),
         placeholder.to_owned(),
-        editor.session.undo_len(),
+        editor.session.undo_position(),
     ));
     editor.ui.fresh_placeholder_touched = false;
     super::inline_edit::start_inline_edit(editor, placeholder);
@@ -955,12 +955,14 @@ fn fresh_object_is_blank(editor: &Editor, slide_id: &str, object_id: &str) -> bo
 
 /// Discard the fresh placeholder's own undo steps: any formatting steps taken
 /// on it after it was placed, then the placement step itself. `undo_len` is
-/// the undo depth right after placement, so this leaves no trace of the box.
+/// the undo position right after placement, so this leaves no trace of the box.
 fn discard_fresh_steps(editor: &mut Editor, undo_len: usize) -> bool {
-    if editor.session.undo_len() < undo_len {
+    if editor.session.undo_position() < undo_len
+        || editor.session.undo_position() - undo_len >= editor.session.undo_len()
+    {
         return false;
     }
-    while editor.session.undo_len() > undo_len {
+    while editor.session.undo_position() > undo_len {
         if editor.session.undo_discard().is_err() {
             return false;
         }

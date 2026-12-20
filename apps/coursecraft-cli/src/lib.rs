@@ -2880,31 +2880,24 @@ fn transcribe_vtt(transcript: &coursecraft_course::Transcript) -> Res<String> {
     Ok(coursecraft_media::to_webvtt(&cues))
 }
 
-/// Break cue text longer than `max_chars` into pieces of at most
-/// `max_chars` characters (on a character boundary, preferring a space),
-/// sharing the cue's time span in proportion to each piece's length.
-/// Shorter cues pass through unchanged.
+/// Divide oversized words into bounded pieces with equal shares of the time.
 fn split_long_cue_groups(
     groups: Vec<(u64, u64, String)>,
     max_chars: usize,
 ) -> Vec<(u64, u64, String)> {
     let mut adjusted = Vec::with_capacity(groups.len());
     for (start, end, text) in groups {
-        let pieces = split_cue_text(&text, max_chars);
-        if pieces.len() <= 1 {
-            adjusted.push((start, end, text));
-            continue;
-        }
         let start = start.min(u64::MAX - 1);
         let end = end.max(start + 1);
-        let total_chars: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
-        let mut consumed = 0_usize;
-        for piece in &pieces {
-            let piece_chars = piece.chars().count();
-            let piece_start = share_of_span(start, end, consumed, total_chars);
-            consumed = consumed.saturating_add(piece_chars);
-            let piece_end = share_of_span(start, end, consumed, total_chars).max(piece_start + 1);
-            adjusted.push((piece_start, piece_end, piece.clone()));
+        let needed = usize::try_from((end - start).div_ceil(6000)).unwrap_or(usize::MAX);
+        let width = (text.chars().count() / needed).max(1);
+        let pieces = split_cue_text(&text, max_chars.min(width));
+        let count = pieces.len();
+        for (i, piece) in pieces.into_iter().enumerate() {
+            let from = share_of_span(start, end, i, count);
+            let to =
+                share_of_span(start, end, i + 1, count).clamp(from + 1, from.saturating_add(6000));
+            adjusted.push((from, to, piece));
         }
     }
     adjusted
@@ -3060,13 +3053,16 @@ fn read_transcribe_input(path: &Path, cap: u64) -> Res<Vec<u8>> {
     Ok(bytes)
 }
 
-fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
+struct Transcription {
+    input: PathBuf,
+    archive: Option<TranscribeArchive>,
+    folder_course_json: Option<PathBuf>,
+    default_out: PathBuf,
+    transcript: coursecraft_course::Transcript,
+}
+
+fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcription> {
     use coursecraft_transcribe::registry;
-    let models_dir = default_transcribe_models_dir(args.models_dir.clone());
-    if args.list_models {
-        print!("{}", transcribe_list_output(&models_dir, args.json)?);
-        return Ok(ExitCode::SUCCESS);
-    }
     let Some(input) = args.input.clone() else {
         return Err("transcribe needs an input file (or --list-models)".to_owned());
     };
@@ -3090,7 +3086,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         let Some(spec) = aligner_spec else {
             return Err("Word-timing helper model is missing from the registry.".to_owned());
         };
-        if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
+        if !coursecraft_transcribe::download::is_installed(models_dir, spec) {
             return Err(format!(
                 "The {} ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
                 spec.display_name,
@@ -3121,7 +3117,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
                 id.as_str()
             ));
         }
-        if !coursecraft_transcribe::download::is_installed(&models_dir, spec) {
+        if !coursecraft_transcribe::download::is_installed(models_dir, spec) {
             return Err(format!(
                 "The {} model ({}) is not downloaded in {}. Download it in CourseCraft under Preferences, Transcription, then try again.",
                 spec.display_name,
@@ -3131,7 +3127,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         }
         if id.is_whisper()
             && !aligner_spec.is_some_and(|helper| {
-                coursecraft_transcribe::download::is_installed(&models_dir, helper)
+                coursecraft_transcribe::download::is_installed(models_dir, helper)
             })
         {
             return Err("Whisper needs the word-timing helper. Download it in CourseCraft under Preferences, Transcription.".to_owned());
@@ -3199,7 +3195,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
 
     let (transcriber, aligner) = if let Some((id, spec)) = chosen_transcriber {
         let model_dir =
-            coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
+            coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
         let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
             .map_err(|e| e.to_string())?;
         let aligner = if id.is_whisper() {
@@ -3207,7 +3203,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
                 "Word-timing helper model is missing from the registry.".to_owned()
             })?;
             let dir =
-                coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, helper).install;
+                coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, helper).install;
             Some(coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?)
         } else {
             None
@@ -3217,7 +3213,7 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         let Some(spec) = aligner_spec else {
             return Err("Word-timing helper model is missing from the registry.".to_owned());
         };
-        let dir = coursecraft_transcribe::download::ModelPaths::for_spec(&models_dir, spec).install;
+        let dir = coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
         let aligner =
             coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?;
         (None, Some(aligner))
@@ -3246,17 +3242,38 @@ fn run_transcribe(args: TranscribeArgs) -> Res<ExitCode> {
         &mut progress,
     )
     .map_err(|e| e.to_string())?;
-    let vtt = args.vtt.as_ref().map(|_| transcribe_vtt(&transcript));
-    // The transcript is written (and reported) first, so a VTT failure can
-    // never discard a finished transcription.
+    Ok(Transcription {
+        input,
+        archive,
+        folder_course_json,
+        default_out,
+        transcript,
+    })
+}
+
+fn run_transcribe(
+    args: TranscribeArgs,
+    infer: impl FnOnce(&TranscribeArgs, &Path) -> Res<Transcription>,
+) -> Res<ExitCode> {
+    let models_dir = default_transcribe_models_dir(args.models_dir.clone());
+    if args.list_models {
+        print!("{}", transcribe_list_output(&models_dir, args.json)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let result = infer(&args, &models_dir)?;
+    // Persist the transcript before attempting optional caption output.
     let (wrote, json_bytes) = store_transcript(
         &args,
-        &input,
-        archive,
-        folder_course_json.as_deref(),
-        default_out,
-        &transcript,
+        &result.input,
+        result.archive,
+        result.folder_course_json.as_deref(),
+        result.default_out,
+        &result.transcript,
     )?;
+    let vtt = args
+        .vtt
+        .as_ref()
+        .map(|_| transcribe_vtt(&result.transcript));
     let mut vtt_error: Option<String> = None;
     if let (Some(vtt_path), Some(vtt_result)) = (&args.vtt, vtt) {
         match vtt_result {
@@ -3531,17 +3548,20 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             vtt,
             json,
-        } => run_transcribe(TranscribeArgs {
-            input,
-            list_models,
-            media,
-            model,
-            models_dir,
-            script,
-            out,
-            vtt,
-            json,
-        }),
+        } => run_transcribe(
+            TranscribeArgs {
+                input,
+                list_models,
+                media,
+                model,
+                models_dir,
+                script,
+                out,
+                vtt,
+                json,
+            },
+            transcribe_input,
+        ),
     }
 }
 

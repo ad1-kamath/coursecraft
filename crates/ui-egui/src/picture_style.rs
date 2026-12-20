@@ -182,6 +182,7 @@ pub(crate) fn set_property(editor: &mut Editor, t: &Target, patch: impl Fn(&Obje
         patches.push(patch(&object.kind));
     }
     if let Some(first) = patches.first()
+        && first.as_object().is_some_and(|p| !p.is_empty())
         && patches.iter().all(|p| p == first)
     {
         set_style(editor, t, first.clone());
@@ -191,6 +192,7 @@ pub(crate) fn set_property(editor: &mut Editor, t: &Target, patch: impl Fn(&Obje
         .ids
         .iter()
         .zip(patches)
+        .filter(|(_, patch)| patch.as_object().is_some_and(|p| !p.is_empty()))
         .map(|(id, mut params)| {
             params["slide"] = json!(t.slide);
             params["object"] = json!(id);

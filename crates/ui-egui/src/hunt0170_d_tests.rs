@@ -337,7 +337,25 @@ fn ribbon_harness() -> TestHarness {
 
 #[test]
 fn hunt0170_d_blank_text_box_with_empty_bullet_is_discarded() {
+    check_blank_bullets(0);
+    check_blank_bullets(199);
+}
+
+fn with_history(count: usize) -> TestHarness {
     let mut h = ribbon_harness();
+    for i in 0..count {
+        h.editor
+            .run(
+                "course.update",
+                serde_json::json!({"title": format!("Title {i}")}),
+            )
+            .unwrap();
+    }
+    h
+}
+
+fn check_blank_bullets(count: usize) {
+    let mut h = with_history(count);
     let undo_before = h.editor.session.undo_len();
     let id = place_text_by_click(&mut h);
     // Placing a box auto-opens Drawing Tools › Format; Bullets lives on Home.
@@ -381,7 +399,7 @@ fn hunt0170_d_blank_text_box_with_empty_bullet_is_discarded() {
         "a new text box left blank with an empty bullet must be discarded"
     );
     assert_eq!(
-        h.editor.session.undo_len(),
+        h.editor.session.undo_position(),
         undo_before,
         "discarding it must leave no undo step"
     );
@@ -389,7 +407,12 @@ fn hunt0170_d_blank_text_box_with_empty_bullet_is_discarded() {
 
 #[test]
 fn hunt0170_d_blank_text_box_not_discarded_after_ribbon_new_slide() {
-    let mut h = ribbon_harness();
+    check_new_slide(0);
+    check_new_slide(199);
+}
+
+fn check_new_slide(count: usize) {
+    let mut h = with_history(count);
     let undo_before = h.editor.session.undo_len();
     let id = place_text_by_click(&mut h);
     // Placing a box auto-opens Drawing Tools › Format; New Slide lives on Home.
@@ -427,6 +450,8 @@ fn hunt0170_d_blank_text_box_not_discarded_after_ribbon_new_slide() {
         undo_before + 1,
         "only the new slide may add an undo step; the discarded text box must leave none"
     );
+    h.editor.session.undo().unwrap();
+    assert!(text_object(&h, &id).is_none());
 }
 
 // ---------------------------------------------------------------------------
@@ -498,9 +523,10 @@ fn hunt0170_d_map_rename_scrolled_offscreen_stays_stuck() {
         "rename editor should start visible"
     );
 
+    h.type_text("Changed slide");
     let viewport = h.editor.ui.course_map.view.viewport_rect;
-    for _ in 0..40 {
-        h.scroll_over(viewport.center(), 80.0);
+    for _ in 0..60 {
+        h.scroll_over(viewport.center(), 20.0);
         if h.editor.ui.course_map.slide_rename_edit_rect.is_none() {
             break;
         }
@@ -510,12 +536,28 @@ fn hunt0170_d_map_rename_scrolled_offscreen_stays_stuck() {
         "scrolling up should cull the rename editor offscreen"
     );
 
+    let thumb = h
+        .editor
+        .ui
+        .course_map
+        .thumb_rects
+        .iter()
+        .find(|(id, _)| id == "s12")
+        .unwrap()
+        .1;
+    assert!(viewport.intersects(thumb));
+    assert_eq!(slide_title(&h, "s12"), "Changed slide");
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();
     assert!(
         h.editor.ui.course_map.slide_rename.is_none(),
         "Escape must still cancel a Course Map rename whose editor is scrolled offscreen"
     );
+    frames(&mut h, 3);
+    h.press(Key::ArrowUp, Modifiers::NONE);
+    assert_eq!(h.editor.selection.slide, "s11");
+    h.press(Key::F2, Modifiers::NONE);
+    assert!(h.editor.ui.course_map.slide_rename.is_some());
 }
 
 // ---------------------------------------------------------------------------
@@ -574,4 +616,52 @@ fn hunt0170_d_picture_styles_frame_submenus_when_second_picture_is_framed() {
         !thickness.disabled,
         "Thickness must be enabled for a multi-picture selection when one selected picture is framed"
     );
+
+    for ids in [["pic1", "pic2"], ["pic2", "pic1"]] {
+        h.editor.selection.set_many(ids);
+        for property in 0..3 {
+            let before = h.editor.session.course.clone();
+            let target = crate::picture_style::target(&h.editor).unwrap();
+            crate::picture_gallery::set_frame_property(&mut h.editor, &target, |frame| {
+                let color = Some(coursecraft_course::Color("#123456".into()));
+                match property {
+                    0 => frame.color = color,
+                    1 => frame.accent = color,
+                    _ => frame.thickness = 2.0,
+                }
+            });
+            let slide = h.editor.session.course.slide("sl1").unwrap();
+            let old = before.slide("sl1").unwrap();
+            assert_eq!(slide.object("pic1"), old.object("pic1"));
+            assert_ne!(slide.object("pic2"), old.object("pic2"));
+            h.editor.session.undo().unwrap();
+            assert_eq!(h.editor.session.course, before);
+        }
+    }
+}
+
+#[test]
+fn hidden_scene_rename_releases_map_keys() {
+    let mut h = TestHarness::new_with_size(long_scene_course(12), (1280.0, 720.0));
+    h.editor.ui.story_view = true;
+    h.editor.selection.slide = "s1".into();
+    frames(&mut h, 3);
+    let header = h.editor.ui.course_map.scene_header_rects[0].1;
+    h.double_click_at(header.center());
+    frames(&mut h, 2);
+    assert!(h.editor.ui.course_map.rename.is_some());
+    h.type_text("Changed scene");
+    let viewport = h.editor.ui.course_map.view.viewport_rect;
+    for _ in 0..20 {
+        h.scroll_over(viewport.center(), -80.0);
+        if h.editor.ui.course_map.rename.is_none() {
+            break;
+        }
+    }
+    assert_eq!(h.editor.session.course.scenes[0].title, "Changed scene");
+    frames(&mut h, 3);
+    h.press(Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(h.editor.selection.slide, "s2");
+    h.press(Key::F2, Modifiers::NONE);
+    assert!(h.editor.ui.course_map.slide_rename.is_some());
 }

@@ -3636,7 +3636,8 @@ fn m100_s17c_cli_validate_warns_for_missing_svg_font_in_folder_and_ccraft() {
 
 #[test]
 fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
-    use crate::{TranscribeArgs, run_transcribe, transcribe_list_output};
+    use crate::{TranscribeArgs, transcribe_list_output};
+    let run_transcribe = |args| crate::run_transcribe(args, crate::transcribe_input);
 
     let dir = scratch_dir("m101-t1b-transcribe");
     std::fs::create_dir_all(&dir).expect("scratch dir");
@@ -3940,4 +3941,50 @@ fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
         vtt.is_ok(),
         "valid transcript word should still produce WebVTT captions: {vtt:?}"
     );
+    let mut long = transcript;
+    long.duration_ms = 8000;
+    long.words[0].end_ms = 8000;
+    let vtt = crate::transcribe_vtt(&long).unwrap();
+    let cues = coursecraft_media::parse_webvtt(vtt.as_bytes()).unwrap();
+    assert_eq!(cues.first().unwrap().start_ms, 0);
+    assert_eq!(cues.last().unwrap().end_ms, 8000);
+    assert!(
+        cues.iter()
+            .all(|c| c.end_ms - c.start_ms <= 6000 && c.text.len() <= 84)
+    );
+    assert_eq!(
+        cues.iter().map(|c| c.text.as_str()).collect::<String>(),
+        long.words[0].text
+    );
+
+    let dir = scratch_dir("vtt-error");
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("transcript.json");
+    let args = crate::TranscribeArgs {
+        input: None,
+        list_models: false,
+        media: None,
+        model: None,
+        models_dir: None,
+        script: None,
+        out: Some(out.clone()),
+        vtt: Some(dir.clone()),
+        json: false,
+    };
+    let error = crate::run_transcribe(args, |_, _| {
+        Ok(crate::Transcription {
+            input: dir.join("sample.wav"),
+            archive: None,
+            folder_course_json: None,
+            default_out: out.clone(),
+            transcript: long.clone(),
+        })
+    })
+    .unwrap_err();
+    assert!(error.contains(&dir.display().to_string()));
+    assert_eq!(
+        std::fs::read(out).unwrap(),
+        coursecraft_course::to_transcript_json(&long).unwrap()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
 }

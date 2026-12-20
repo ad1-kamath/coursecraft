@@ -623,7 +623,6 @@ pub fn show_publish_dialog(
                             sync_title_buffer(editor);
                             let mut title_escape = false;
                             let mut title_focus_id = None;
-                            let mut title_commit = false;
                             let mut title_blurred = false;
                             ui.horizontal(|ui| {
                                 ui.label(small(tl!("Title")).color(p.text_secondary));
@@ -646,12 +645,6 @@ pub fn show_publish_dialog(
                                     })
                                 {
                                     title_escape = true;
-                                } else if (resp.has_focus() || resp.lost_focus())
-                                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                {
-                                    // Enter in a single-line field also drops
-                                    // focus, so lost_focus counts here too.
-                                    title_commit = true;
                                 } else if resp.lost_focus() {
                                     title_blurred = true;
                                 }
@@ -677,12 +670,8 @@ pub fn show_publish_dialog(
                                 if let Some(id) = title_focus_id {
                                     ui.ctx().memory_mut(|m| m.surrender_focus(id));
                                 }
-                            } else if title_commit {
-                                commit_publish_title_if_changed(editor);
                             } else if title_blurred {
-                                // Leaving the field only checks the draft; it does
-                                // not save it. Only Enter or Publish saves the
-                                // title, so Cancel can still discard it.
+                                // Enter also blurs the field. Only Publish saves the draft.
                                 let trimmed = editor.ui.publish.title_buf.trim().to_owned();
                                 if trimmed.is_empty() {
                                     editor.ui.publish.title_error =
@@ -1278,15 +1267,15 @@ fn show_idle_footer(
                     let reason = if title_too_long {
                         publish_title_too_long_message()
                     } else if validation_errors > 0 {
-                        "Fix validation problems before publishing".to_owned()
+                        tl!("Fix validation problems before publishing").to_owned()
                     } else if !missing_media.is_empty() {
-                        "Restore missing media files before publishing".to_owned()
+                        tl!("Restore missing media files before publishing").to_owned()
                     } else {
-                        "Player bundle is not available in this build".to_owned()
+                        tl!("Player bundle is not available in this build").to_owned()
                     };
-                    ui.add_enabled(false, egui::Button::new("Publish"))
+                    ui.add_enabled(false, egui::Button::new(tl!("Publish")))
                         .on_disabled_hover_text(reason);
-                } else if publish_button(ui, "Publish").clicked()
+                } else if publish_button(ui, tl!("Publish")).clicked()
                     && commit_publish_title_if_changed(editor)
                 {
                     let enabled = editor
@@ -1599,7 +1588,7 @@ fn publish_title_is_too_long(editor: &Editor) -> bool {
 }
 
 fn sync_title_buffer(editor: &mut Editor) {
-    if editor.ui.publish.title_synced_rev != Some(editor.session.revision) {
+    if editor.ui.publish.title_synced_rev.is_none() {
         editor.ui.publish.title_buf = editor.session.course.title.clone();
         editor.ui.publish.title_synced_rev = Some(editor.session.revision);
         editor.ui.publish.title_error = None;
