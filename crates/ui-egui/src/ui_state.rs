@@ -1054,8 +1054,12 @@ pub struct UiState {
     pub(crate) properties_lists: PropertiesListCache,
     pub show_course_settings_window: bool,
     pub show_theme_window: bool,
-    /// The table cell selected in the inspector and by a canvas click.
+    /// The table cell selected in the inspector and by a canvas click. With
+    /// [`Self::table_cell_focus`] it is the anchor corner of a range of cells.
     pub table_cell: Option<(usize, usize)>,
+    /// The other corner of a range of table cells (Shift+click, a drag across
+    /// cells or Shift+Arrow); `None` selects [`Self::table_cell`] alone.
+    pub table_cell_focus: Option<(usize, usize)>,
     pub timeline: TimelineState,
     pub trigger_form: Option<TriggerFormState>,
     /// A Replace Picture waiting for the author to crop or keep the new shape.
@@ -1129,12 +1133,106 @@ impl Default for UiState {
             show_course_settings_window: false,
             show_theme_window: false,
             table_cell: None,
+            table_cell_focus: None,
             timeline: TimelineState::default(),
             trigger_form: None,
             replace_crop: None,
             last_shrunk_note: None,
         }
     }
+}
+
+impl UiState {
+    /// Select one table cell (or none), dropping any range of cells.
+    pub fn set_table_cell(&mut self, cell: Option<(usize, usize)>) {
+        self.table_cell = cell;
+        self.table_cell_focus = None;
+    }
+
+    /// The selected range of cells of the table `object`, as
+    /// `(row, column, rows, columns)`, grown to cover every merged cell it
+    /// partly overlaps. `None` when no cell of it is selected.
+    #[must_use]
+    pub fn table_range(
+        &self,
+        object: &coursecraft_course::Object,
+    ) -> Option<(usize, usize, usize, usize)> {
+        let coursecraft_course::ObjectKind::Table { columns, rows, .. } = &object.kind else {
+            return None;
+        };
+        table_cell_range(rows, columns.len(), self.table_cell?, self.table_cell_focus)
+    }
+}
+
+/// The rectangle of cells from `anchor` to `focus` (or `anchor` alone), as
+/// `(row, column, rows, columns)`, grown until it covers every merged cell it
+/// partly overlaps. `None` when `anchor` lies outside the table.
+#[must_use]
+pub fn table_cell_range(
+    rows: &[coursecraft_course::TableRow],
+    columns: usize,
+    anchor: (usize, usize),
+    focus: Option<(usize, usize)>,
+) -> Option<(usize, usize, usize, usize)> {
+    if anchor.0 >= rows.len() || anchor.1 >= columns {
+        return None;
+    }
+    let focus = focus.map_or(anchor, |(r, c)| {
+        (
+            r.min(rows.len().saturating_sub(1)),
+            c.min(columns.saturating_sub(1)),
+        )
+    });
+    let owners = coursecraft_course::table_cell_owners(rows, columns);
+    let (mut r0, mut r1) = (anchor.0.min(focus.0), anchor.0.max(focus.0));
+    let (mut c0, mut c1) = (anchor.1.min(focus.1), anchor.1.max(focus.1));
+    // Each pass only grows the rectangle, which is bounded by the table.
+    loop {
+        let (mut n_r0, mut n_r1, mut n_c0, mut n_c1) = (r0, r1, c0, c1);
+        for r in r0..=r1 {
+            for c in c0..=c1 {
+                let Some((or, oc)) = owners
+                    .get(r)
+                    .and_then(|line| line.get(c))
+                    .copied()
+                    .flatten()
+                else {
+                    continue;
+                };
+                let (sr, sc) =
+                    rows.get(or)
+                        .and_then(|line| line.cells.get(oc))
+                        .map_or((1, 1), |cell| {
+                            (
+                                usize::from(cell.row_span.max(1)),
+                                usize::from(cell.col_span.max(1)),
+                            )
+                        });
+                let end_r = or
+                    .saturating_add(sr)
+                    .saturating_sub(1)
+                    .min(rows.len().saturating_sub(1));
+                let end_c = oc
+                    .saturating_add(sc)
+                    .saturating_sub(1)
+                    .min(columns.saturating_sub(1));
+                n_r0 = n_r0.min(or);
+                n_c0 = n_c0.min(oc);
+                n_r1 = n_r1.max(end_r);
+                n_c1 = n_c1.max(end_c);
+            }
+        }
+        if (n_r0, n_r1, n_c0, n_c1) == (r0, r1, c0, c1) {
+            break;
+        }
+        (r0, r1, c0, c1) = (n_r0, n_r1, n_c0, n_c1);
+    }
+    Some((
+        r0,
+        c0,
+        r1.saturating_sub(r0).saturating_add(1),
+        c1.saturating_sub(c0).saturating_add(1),
+    ))
 }
 
 impl UiState {
@@ -1172,6 +1270,7 @@ impl UiState {
         self.show_course_settings_window = false;
         self.show_theme_window = false;
         self.table_cell = None;
+        self.table_cell_focus = None;
         self.timeline = TimelineState::default();
         self.trigger_form = None;
     }

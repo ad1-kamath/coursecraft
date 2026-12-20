@@ -170,7 +170,7 @@ pub fn insert_table(editor: &mut Editor) {
         .and_then(serde_json::Value::as_str)
     {
         editor.selection.set_many([id.to_owned()]);
-        editor.ui.table_cell = Some((0, 0));
+        editor.ui.set_table_cell(Some((0, 0)));
     }
 }
 

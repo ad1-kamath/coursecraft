@@ -566,6 +566,8 @@ pub enum ContextOp {
     TableInsertRight,
     TableDeleteRow,
     TableDeleteColumn,
+    /// Merge the selected range of cells into one.
+    TableMerge,
     TableSplit,
     /// Open the icon picker to swap the selected icon's glyph.
     IconChange,
@@ -4003,12 +4005,15 @@ const TABLE_LAYOUT: &[Group] = &[
             Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
-            item(
-                "table_layout.merge",
-                "Merge Cells",
-                Icon::CornersIn,
-                Small,
-                NotYet("selecting a range of table cells"),
+            helped(
+                item(
+                    "table_layout.merge",
+                    "Merge Cells",
+                    Icon::CornersIn,
+                    Small,
+                    ctx(ContextOp::TableMerge),
+                ),
+                "Merge the selected cells into one. Shift+click or drag across cells to select them.",
             ),
             helped(
                 item(
