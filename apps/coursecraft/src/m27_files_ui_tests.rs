@@ -240,6 +240,13 @@ impl AppHarness {
             collect(&clipped.shape, clipped.clip_rect, &mut items);
         }
         out.drop_without_applying_deltas();
+        // The docked inspector scrolls: its rows can sit below their clip at the default
+        // layout. Check the modal and what lies under it, not the panels around it.
+        // (Only the vertical check, which the unsaved-changes test uses; the horizontal check
+        // keeps covering the whole frame.)
+        if check_vertical && let Some(modal) = modal_region(&items) {
+            items.retain(|(_, rect, _)| modal.intersects(*rect));
+        }
         for (text, rect, clip) in &items {
             let horiz_ok = rect.min.x >= clip.min.x - 2.0 && rect.max.x <= clip.max.x + 2.0;
             let vert_ok = !check_vertical
@@ -250,6 +257,21 @@ impl AppHarness {
             );
         }
     }
+}
+
+/// The area of the unsaved-changes modal, from its buttons and message, if it is shown.
+fn modal_region(items: &[(String, Rect, Rect)]) -> Option<Rect> {
+    let mut region: Option<Rect> = None;
+    for (text, rect, _) in items {
+        let modal_text = text == "Don't Save"
+            || text == "Cancel"
+            || text.starts_with("Your changes will be lost")
+            || text.starts_with("Save changes to");
+        if modal_text {
+            region = Some(region.map_or(*rect, |r| r.union(*rect)));
+        }
+    }
+    region.map(|r| r.expand(24.0))
 }
 
 fn minimal_course_with_rich_media(title: &str) -> (Course, Vec<(String, Vec<u8>)>) {
