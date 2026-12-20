@@ -3247,3 +3247,23 @@ fn a_state_copy_of_a_stale_size_keeps_the_objects_text_area() {
         "the text area stays the object's"
     );
 }
+
+#[test]
+fn a_layer_on_a_feedback_masters_blank_layout_draws_neither_the_master_nor_its_wash() {
+    // The Blank layout of a feedback master sets `showMasterSp="true"` and a
+    // `noFill` background: the published layer (a music track) shows nothing of
+    // the master's box or its white wash.
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><solidFill><clr><srgbClr val="FFFFFF" /><alpha val="71000" /></clr></solidFill></bg><shapeLst><rect g="box" name="Box"><loc l="100" t="80" r="600" b="320" /><bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Blank" role="Blank" showMasterSp="true"><bg><noFill /></bg><shapeLst /></layout>"#;
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" name="Test"><shapeLst><rect g="r1" name="Base"><loc l="0" t="0" r="100" b="100" /></rect></shapeLst><sldLayerLst><sldLayer g="mus" name="music" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst><rect g="r2" name="Own"><loc l="0" t="0" r="10" b="10" /></rect></shapeLst></sldLayer></sldLayerLst></sld>"#
+    );
+    let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let names: Vec<&str> = s.layers[0]
+        .objects
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(names, ["Own"]);
+}

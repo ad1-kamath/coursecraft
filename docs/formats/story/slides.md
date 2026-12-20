@@ -18,7 +18,7 @@ shape list and triggers. Objects inside reuse most of the same children.
 `g`, `verG`, `id` (small integer index within its parent), `name`, `role` (empty for content; for
 masters and layouts: `Content`, `Feedback`, `Correct`, `Incorrect`, `TryAgain`, `Review`, `Blank`,
 `ThankYou`…), `layoutG` (→ layout), `layoutType` (`Content`, `Quiz Questions`, `Quiz Review`),
-`showMasterSp` (named for drawing master objects, but the published player draws the master's and the layout's objects on every slide made from the layout while it is `false` on the slide, the layout and the master ✅; a slide that hides them is not yet seen 🟡), `resetMode` (`auto` = resume state on revisit 🟡), `state`
+`showMasterSp` (named for drawing master objects, but the published player draws the master's and the layout's objects on every slide made from the layout while it is `false` on the slide, the layout and the master ✅; a slide that hides them is not yet seen 🟡; a layer on a feedback master's Blank layout, the one layout set to `true`, publishes none of the master's objects 🟡), `resetMode` (`auto` = resume state on revisit 🟡), `state`
 (a bit field ❓), `clrScheme`, `backVis`, `hideToc`, `advMode` (`user` = advance by user, ❓ `auto`),
 `linkType`, `showInReview`, `includeInSlideCounts`, `useNextTrans`, `zoomTransDur`.
 

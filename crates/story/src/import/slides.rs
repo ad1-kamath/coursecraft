@@ -109,10 +109,20 @@ fn background_picture(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, root: &Item) -> O
 
 /// The see-through colour a layer's own layout master lays over the slide (a
 /// feedback master's white wash, `bg › solidFill` with an alpha), as a locked
-/// full-slide rectangle under the layer's objects. `None` when the layer fills
-/// its own background, or the master's is opaque, missing or clear.
-fn layer_wash(cx: &Ctx<'_>, scx: &mut SlideCx<'_>, layer: &Item, master: &Item) -> Option<Value> {
-    if objects::fill(layer.child("bg"), scx.palette).is_some() {
+/// full-slide rectangle under the layer's objects. `None` when the layer or its
+/// layout sets a background of its own (`noFill` included), or the master's is
+/// opaque, missing or clear.
+fn layer_wash(
+    cx: &Ctx<'_>,
+    scx: &mut SlideCx<'_>,
+    layer: &Item,
+    layout: &Item,
+    master: &Item,
+) -> Option<Value> {
+    if [layer, layout]
+        .into_iter()
+        .any(|e| objects::fill(e.child("bg"), scx.palette).is_some())
+    {
         return None;
     }
     let color = objects::fill(master.child("bg"), scx.palette)??;
@@ -212,13 +222,18 @@ pub(crate) fn convert<'a>(
         let mut objs = Vec::new();
         let saved = own_layout.map(|(master, lay)| {
             scx.skip_placeholders = true;
-            objs.extend(layer_wash(cx, &mut scx, l, master));
-            objs.extend(objects::surface(
-                cx,
-                &mut scx,
-                master.child("shapeLst"),
-                Some(i),
-            ));
+            objs.extend(layer_wash(cx, &mut scx, l, lay, master));
+            // A layout that sets `showMasterSp="true"` (a feedback master's Blank
+            // layout) publishes none of the master's objects on its layers; the
+            // feedback layouts, all `false`, publish them.
+            if lay.attr("showMasterSp") != Some("true") {
+                objs.extend(objects::surface(
+                    cx,
+                    &mut scx,
+                    master.child("shapeLst"),
+                    Some(i),
+                ));
+            }
             objs.extend(objects::surface(
                 cx,
                 &mut scx,

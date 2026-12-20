@@ -94,7 +94,7 @@ a complete map, and they come before new import features:
 | Imported vector geometry: `points/point@x,y` plus base64 `types` bytes (0 start, 1 line, 3 Bézier, 0x80 close), like a GDI+ path | ✅ | K2 | — |
 | Freeform shape geometry: `pts › pt@x,y`, fractions of `loc`, straight segments | 🟡 | K2 | sample: a freeform with curves |
 | Button text with no size set anywhere publishes at 11 pt | 🟡 | K2 | sample: a button in another theme |
-| A layer on its own layout draws the layout's master objects; a see-through master `bg` washes the slide below | 🟡 | K2 | sample: a custom feedback master with an opaque `bg` |
+| A layer on its own layout draws the layout's master objects, except on a layout with `showMasterSp="true"` (Blank); a see-through master `bg` washes the slide below unless the layer or layout sets a `bg` | 🟡 | K2 | sample: a custom feedback master with an opaque `bg`; a Blank layout with `showMasterSp="false"` |
 | Freeform `intrProps@feedbk="choice"`: each `intrFreeChoice › scoringData@feedBkG` names the choice's feedback layer | 🟡 | K2 | sample: a pick many with feedback by choice |
 | `horzAlign="not"` falls back to the placeholder's `defHorzAlign`; `lineStyle@join="rnd"` is a round join | 🟡 | K2 | — |
 | EMF pictures (the vector clip-art format) | ✅ imported as SVG with vectors kept (`coursecraft_media::metafile_to_svg`) | K2 | — |
