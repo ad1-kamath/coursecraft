@@ -1263,21 +1263,52 @@ impl Editor {
                     self.delete_selection();
                 }
             }
+            // A rename owns the keyboard from the frame it opens, before its
+            // text field has taken egui focus, so the rename state itself must
+            // block the C shortcut (the first typed letter belongs to the name).
+            let rename_owns_keyboard = self.ui.inline_edit.is_some()
+                || self.ui.timeline.object_rename.is_some()
+                || self.ui.timeline.cue_rename.is_some()
+                || self.ui.timeline.slide_cue_rename.is_some()
+                || self.ui.scene_rename.is_some()
+                || self.ui.slide_rename.is_some()
+                || self.ui.master_rename.is_some()
+                || self.ui.bank_rename.is_some()
+                || self.ui.layers.rename.is_some()
+                || self.ui.course_map.rename.is_some()
+                || self.ui.course_map.slide_rename.is_some()
+                || self.ui.states.renaming_state.is_some();
+            // The cue lands on the selected layer's (or the slide's) timeline,
+            // whose length can be shorter than the slide the playhead ticks
+            // against, so clamp to the owner: past its end the cue sits at the
+            // end, and a zero-length owner adds no cue at all.
+            let cue_at_ms = self
+                .session
+                .course
+                .slide(&self.selection.slide)
+                .and_then(|slide| {
+                    let owner_ms = match &self.selection.layer {
+                        Some(lid) => slide
+                            .layer(lid)
+                            .map_or(slide.duration_ms, |layer| layer.duration_ms),
+                        None => slide.duration_ms,
+                    };
+                    (owner_ms > 0).then(|| self.ui.timeline.playhead_ms.min(owner_ms))
+                });
             if !keys_blocked
                 && self.preview.is_none()
-                && self.ui.inline_edit.is_none()
+                && !rename_owns_keyboard
                 && self.timeline_visible()
                 && self.ui.timeline.timing_dialog.is_none()
                 && self.ui.timeline.pending_clear_cues.is_none()
                 && self.ui.timeline.pending_delete_cue.is_none()
-                && self.ui.timeline.cue_rename.is_none()
-                && self.ui.timeline.slide_cue_rename.is_none()
                 && (self.ui.timeline.focused || self.timeline_playback.is_playing())
+                && cue_at_ms.is_some()
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C))
             {
                 let mut params = serde_json::json!({
                     "slide": self.selection.slide,
-                    "at_ms": self.ui.timeline.playhead_ms,
+                    "at_ms": cue_at_ms.unwrap_or_default(),
                 });
                 if let Some(ref lid) = self.selection.layer {
                     params["layer"] = serde_json::json!(lid);

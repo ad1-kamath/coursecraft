@@ -1174,13 +1174,14 @@ fn handle_active_drag(
                         &snap_targets,
                     )
                 };
-                if let Some(cue) = snapped_cue {
-                    editor.ui.timeline.active_snap_ms = Some(cue);
-                }
                 let new_start = snapped_cue
                     .map(i64::from)
                     .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                 drag.current_start_ms = new_start.clamp(0, max_start as i64) as u32;
+                // The guide only claims a snap the clamped edge actually reached.
+                if snapped_cue == Some(drag.current_start_ms) {
+                    editor.ui.timeline.active_snap_ms = snapped_cue;
+                }
                 drag.current_end_ms = drag.orig_end_ms;
             }
             TimelineDragOp::ResizeEnd => {
@@ -1199,15 +1200,16 @@ fn handle_active_drag(
                         &snap_targets,
                     )
                 };
-                if let Some(cue) = snapped_cue {
-                    editor.ui.timeline.active_snap_ms = Some(cue);
-                }
                 let raw_end = snapped_cue
                     .map(i64::from)
                     .unwrap_or(eff_end as i64 + delta_ms);
                 let new_end =
                     coursecraft_course::safe_clamp_ord(raw_end, min_end as i64, max_end as i64)
                         as u32;
+                // The guide only claims a snap the clamped edge actually reached.
+                if snapped_cue == Some(new_end) {
+                    editor.ui.timeline.active_snap_ms = snapped_cue;
+                }
                 drag.current_start_ms = drag.orig_start_ms;
                 drag.current_end_ms = Some(new_end);
             }
@@ -1240,16 +1242,18 @@ fn handle_active_drag(
                             &snap_targets,
                         )
                     };
-                    if let Some(cue) = snapped_start_cue {
-                        editor.ui.timeline.active_snap_ms = Some(cue);
-                    } else if let Some(cue) = snapped_end_cue {
-                        editor.ui.timeline.active_snap_ms = Some(cue);
-                    }
                     let snapped_start = snapped_start_cue
                         .map(i64::from)
                         .or_else(|| snapped_end_cue.map(|cue| i64::from(cue.saturating_sub(len))));
                     let raw_start = snapped_start.unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
+                    // The guide only claims a snap an edge actually landed on:
+                    // clamping to the slide can put both edges off the cue.
+                    if snapped_start_cue == Some(new_start) {
+                        editor.ui.timeline.active_snap_ms = snapped_start_cue;
+                    } else if snapped_end_cue == Some(new_start + len) {
+                        editor.ui.timeline.active_snap_ms = snapped_end_cue;
+                    }
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = Some(new_start + len);
                 } else {
@@ -1266,13 +1270,14 @@ fn handle_active_drag(
                             &snap_targets,
                         )
                     };
-                    if let Some(cue) = snapped_cue {
-                        editor.ui.timeline.active_snap_ms = Some(cue);
-                    }
                     let raw_start = snapped_cue
                         .map(i64::from)
                         .unwrap_or(drag.orig_start_ms as i64 + delta_ms);
                     let new_start = raw_start.clamp(0, max_start as i64) as u32;
+                    // The guide only claims a snap the clamped edge actually reached.
+                    if snapped_cue == Some(new_start) {
+                        editor.ui.timeline.active_snap_ms = snapped_cue;
+                    }
                     drag.current_start_ms = new_start;
                     drag.current_end_ms = None;
                 }
@@ -2779,12 +2784,18 @@ fn render_object_rows(
                 }
             });
             if response.drag_started() {
+                // Travel is measured from where the pointer actually pressed,
+                // not the marker centre, so grabbing near an edge does not jump.
+                let start_pointer_x = ui
+                    .input(|i| i.pointer.press_origin())
+                    .or_else(|| response.interact_pointer_pos())
+                    .map_or(rect.center().x, |pos| pos.x);
                 editor.ui.timeline.cue_drag = Some(CueDrag {
                     object_id: oid.clone(),
                     cue_id: cue.id.clone(),
                     orig_at_ms: cue.at_ms,
                     current_at_ms: cue.at_ms,
-                    start_pointer_x: rect.center().x,
+                    start_pointer_x,
                     duration_ms,
                 });
             }
@@ -2809,9 +2820,6 @@ fn render_object_rows(
                         &word_snap_ms,
                     )
                 };
-                if let Some(word_ms) = word_snap {
-                    editor.ui.timeline.active_snap_ms = Some(word_ms);
-                }
                 let snapped = if let Some(word_ms) = word_snap {
                     f64::from(word_ms)
                 } else if shift_held {
@@ -2820,6 +2828,12 @@ fn render_object_rows(
                     (raw / 100.0).round() * 100.0
                 };
                 drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms));
+                // The guide only claims a snap the clamped drag actually reached.
+                if word_snap
+                    .is_some_and(|word_ms| (drag.current_at_ms - f64::from(word_ms)).abs() < 0.5)
+                {
+                    editor.ui.timeline.active_snap_ms = word_snap;
+                }
             }
             if response.drag_stopped()
                 && let Some(drag) = editor.ui.timeline.cue_drag.take()
@@ -4392,9 +4406,20 @@ fn render_slide_cue_markers(
         let cx =
             track_rect.min.x + (at_ms.min(duration_ms) as f32 / duration_ms as f32) * track_width;
         let number = idx + 1;
+        let badge_width = numbered_cue_badge_width(number);
+        // Shift edge badges inward so the whole badge (and its number) stays
+        // inside the ruler instead of being clipped at the track ends. The
+        // shifted rect is what is drawn and hit-tested below.
+        let min_cx = visible_track.min.x + badge_width / 2.0;
+        let max_cx = visible_track.max.x - badge_width / 2.0;
+        let drawn_cx = if max_cx >= min_cx {
+            cx.clamp(min_cx, max_cx)
+        } else {
+            visible_track.center().x
+        };
         let rect = Rect::from_center_size(
-            pos2(cx, ruler_rect.max.y - 8.5),
-            vec2(numbered_cue_badge_width(number), 16.0),
+            pos2(drawn_cx, ruler_rect.max.y - 8.5),
+            vec2(badge_width, 16.0),
         );
         if visible_track.x_range().contains(cx) {
             slide_cue_markers.push((cue.clone(), rect, number));
@@ -4506,12 +4531,18 @@ fn render_slide_cue_markers(
             }
         });
         if response.drag_started() {
+            // Travel is measured from where the pointer actually pressed,
+            // not the badge centre, so grabbing near an edge does not jump.
+            let start_pointer_x = ui
+                .input(|i| i.pointer.press_origin())
+                .or(*pointer_pos)
+                .map_or(rect.center().x, |pos| pos.x);
             editor.ui.timeline.slide_cue_drag = Some(SlideCueDrag {
                 layer: (*selected_layer_id).clone(),
                 cue_id: cue.id.clone(),
                 orig_at_ms: cue.at_ms,
                 current_at_ms: cue.at_ms,
-                start_pointer_x: rect.center().x,
+                start_pointer_x,
                 duration_ms,
             });
         }
@@ -4536,9 +4567,6 @@ fn render_slide_cue_markers(
                     word_snap_ms,
                 )
             };
-            if let Some(word_ms) = word_snap {
-                editor.ui.timeline.active_snap_ms = Some(word_ms);
-            }
             let snapped = if let Some(word_ms) = word_snap {
                 f64::from(word_ms)
             } else if shift_held {
@@ -4547,6 +4575,10 @@ fn render_slide_cue_markers(
                 (raw / 100.0).round() * 100.0
             };
             drag.current_at_ms = snapped.clamp(0.0, f64::from(duration_ms)).round() as u32;
+            // The guide only claims a snap the clamped drag actually reached.
+            if word_snap == Some(drag.current_at_ms) {
+                editor.ui.timeline.active_snap_ms = word_snap;
+            }
         }
         if response.drag_stopped()
             && let Some(drag) = editor.ui.timeline.slide_cue_drag.take()

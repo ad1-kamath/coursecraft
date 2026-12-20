@@ -981,7 +981,6 @@ fn m103_s1_finish_transcribe_skips_missing_clip() {
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_slide_cue_drag_from_badge_edge_uses_pointer_travel() {
     let course = Course::from_json(
         &serde_json::json!({

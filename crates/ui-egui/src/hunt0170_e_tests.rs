@@ -278,7 +278,6 @@ fn hunt0170_e_c_key_is_blocked_while_publish_dialog_is_open_during_playback() {
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_e_c_key_on_zero_duration_slide_while_playing_does_not_error_without_cue() {
     let course = Course::from_json(
         &serde_json::json!({
@@ -318,7 +317,6 @@ fn hunt0170_e_c_key_on_zero_duration_slide_while_playing_does_not_error_without_
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_e_c_key_on_playing_short_layer_clamps_playhead_and_adds_cue() {
     let course = Course::from_json(
         &serde_json::json!({
@@ -463,7 +461,6 @@ fn hunt0170_e_cue_numbering_after_delete_and_undo_renumbers_chronologically() {
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_e_c_key_blocked_on_first_frame_of_timeline_object_rename_during_playback() {
     let mut h = TestHarness::new(title_course());
     h.editor.ui.bottom_tab = BottomTab::Timeline;
@@ -527,7 +524,6 @@ fn hunt0170_e_c_key_blocked_on_first_frame_of_timeline_object_rename_during_play
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_e_snap_guide_not_shown_for_cue_that_clamp_prevented_snapping_to() {
     let course = Course::from_json(
         &serde_json::json!({
@@ -783,7 +779,6 @@ fn hunt0170_e_crop_pill_on_1x1_picture_after_full_handle_drag_is_finite() {
 }
 
 #[test]
-#[ignore = "M103 s2: hunt bug, fixed in step s2"]
 fn hunt0170_e_numbered_ruler_cue_at_start_and_end_is_not_clipped() {
     let course = Course::from_json(
         &serde_json::json!({

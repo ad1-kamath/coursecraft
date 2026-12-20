@@ -7,6 +7,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ### Fixes
 - With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.
 - With the Transcribe window, the model download prompt, or the remove-model confirmation open, Delete and the other editor shortcuts no longer change objects behind them; and a transcription that finishes after its clip was deleted no longer saves a transcript sidecar for the deleted clip.
+- Typing a name that starts with C into a Timeline object rename during playback now puts the C in the name instead of adding a cue point at the playhead.
+- Pressing C during playback near the end of a short layer now adds the cue at the layer's end, and pressing C on a slide with no length adds no cue and shows no error.
+- Dragging a numbered ruler cue badge or a video cue marker from near its edge now moves the cue by exactly how far the pointer travels, with no jump at the start of the drag.
+- The vertical snap guide now shows only when a dragged object or cue actually lands on the cue or word it snapped to, not when the slide edge stopped it short.
+- Numbered cue badges at the very start and end of the ruler now sit fully inside the ruler with their numbers readable, and still respond to clicks and drags where they are drawn.
 
 ## 0.17.0
 
