@@ -72,6 +72,28 @@ pub fn layout_with_text_language(
     painter.layout_job(job)
 }
 
+/// Like [`layout_with_text_language`], with an explicit paragraph direction
+/// for built-in player chrome text: `rtl` lays the text out right to left
+/// (used when the course language is right to left), otherwise the direction
+/// follows the text itself, exactly as before.
+#[must_use]
+pub fn layout_with_text_language_rtl(
+    painter: &egui::Painter,
+    text: String,
+    font_id: egui::FontId,
+    color: Color32,
+    wrap_width: f32,
+    rtl: bool,
+) -> Arc<egui::Galley> {
+    crate::font::ensure_family_coverage(painter.ctx(), &font_id.family, &text);
+    let mut job = LayoutJob::simple(text, font_id, color, wrap_width);
+    apply_text_language(painter.ctx(), &mut job);
+    if rtl {
+        job.direction = JobDirection::RightToLeft;
+    }
+    painter.layout_job(job)
+}
+
 fn f32_bits(v: f32) -> u32 {
     if v.is_nan() {
         f32::NAN.to_bits()

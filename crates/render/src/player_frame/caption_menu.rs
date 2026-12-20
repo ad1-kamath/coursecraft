@@ -245,10 +245,17 @@ pub(super) fn draw_caption_menu(
         Id::unique("coursecraft-caption-menu"),
     ));
     painter.rect_filled(popup, CornerRadius::same(10), bar);
+    let rtl = crate::chrome::player_is_rtl(player);
     for (second, key) in [(false, "captionSize"), (true, "captionBackground")] {
+        let header = header_rect(popup, second);
+        let (pos, align) = if rtl {
+            (header.right_center(), Align2::RIGHT_CENTER)
+        } else {
+            (header.left_center(), Align2::LEFT_CENTER)
+        };
         painter.text(
-            header_rect(popup, second).left_center(),
-            Align2::LEFT_CENTER,
+            pos,
+            align,
             course.chrome_string(key),
             FontId::new(SIZE_SMALL, FontFamily::Name("inter-bold".into())),
             text.gamma_multiply(0.75),

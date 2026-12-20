@@ -88,10 +88,27 @@ pub(crate) fn seek_ms_from_client_x(
     trim_start_ms: u64,
     duration_ms: u64,
 ) -> u64 {
+    seek_ms_from_client_x_rtl(client_x, seek_rect, trim_start_ms, duration_ms, false)
+}
+
+/// Like [`seek_ms_from_client_x`], mirrored for a right-to-left course: the
+/// right edge of the track is the start.
+#[must_use]
+pub(crate) fn seek_ms_from_client_x_rtl(
+    client_x: f32,
+    seek_rect: egui::Rect,
+    trim_start_ms: u64,
+    duration_ms: u64,
+    rtl: bool,
+) -> u64 {
     if !client_x.is_finite() || !seek_rect.is_finite() || seek_rect.width() <= 0.0 {
         return trim_start_ms;
     }
-    let raw = (client_x - seek_rect.left()) / seek_rect.width();
+    let raw = if rtl {
+        (seek_rect.right() - client_x) / seek_rect.width()
+    } else {
+        (client_x - seek_rect.left()) / seek_rect.width()
+    };
     let frac = if raw.is_nan() {
         0.0
     } else {
@@ -156,10 +173,17 @@ pub(crate) fn seek_track_css(scale: f32, text_rgba: [u8; 4]) -> String {
 /// Inline CSS for the seek track accent progress fill.
 #[must_use]
 pub(crate) fn seek_fill_css(pct: f32, accent_rgba: [u8; 4]) -> String {
+    seek_fill_css_rtl(pct, accent_rgba, false)
+}
+
+/// Like [`seek_fill_css`], anchored to the right edge for a right-to-left course.
+#[must_use]
+pub(crate) fn seek_fill_css_rtl(pct: f32, accent_rgba: [u8; 4], rtl: bool) -> String {
     let pct = finite_or(pct, 0.0).clamp(0.0, 100.0);
     let [ar, ag, ab, _] = accent_rgba;
+    let anchor = if rtl { "right:0" } else { "left:0" };
     format!(
-        "position:absolute;left:0;top:0;bottom:0;width:{pct:.2}%;border-radius:999px;\
+        "position:absolute;{anchor};top:0;bottom:0;width:{pct:.2}%;border-radius:999px;\
          background:rgb({ar},{ag},{ab});"
     )
 }
@@ -167,7 +191,14 @@ pub(crate) fn seek_fill_css(pct: f32, accent_rgba: [u8; 4]) -> String {
 /// Inline CSS for the seek thumb dot.
 #[must_use]
 pub(crate) fn seek_thumb_css(pct: f32, scale: f32, accent_rgba: [u8; 4]) -> String {
+    seek_thumb_css_rtl(pct, scale, accent_rgba, false)
+}
+
+/// Like [`seek_thumb_css`], mirrored for a right-to-left course.
+#[must_use]
+pub(crate) fn seek_thumb_css_rtl(pct: f32, scale: f32, accent_rgba: [u8; 4], rtl: bool) -> String {
     let pct = finite_or(pct, 0.0).clamp(0.0, 100.0);
+    let pct = if rtl { 100.0 - pct } else { pct };
     let (_, thumb_d) = seek_metrics_px(scale);
     let [ar, ag, ab, _] = accent_rgba;
     format!(
@@ -204,6 +235,7 @@ struct BarSeekState {
     trim_start_ms: u64,
     duration_ms: Option<u64>,
     file_dur_ms: Option<u64>,
+    rtl: bool,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -218,6 +250,7 @@ impl BarSeekState {
             trim_start_ms: view.trim_start_ms,
             duration_ms: view.duration_ms,
             file_dur_ms,
+            rtl: view.layout.rtl,
         }
     }
 }
@@ -478,7 +511,7 @@ fn emit_seek_from_state(
     let (Some(seek_rect), Some(dur)) = (state.seek_rect, state.duration_ms) else {
         return false;
     };
-    let ms = seek_ms_from_client_x(client_x, seek_rect, state.trim_start_ms, dur);
+    let ms = seek_ms_from_client_x_rtl(client_x, seek_rect, state.trim_start_ms, dur, state.rtl);
     let file_dur_ms = state.file_dur_ms;
     drop(state);
     push_input(
@@ -839,12 +872,12 @@ impl MountedBar {
         update_style_if_changed(
             &self.seek_fill,
             &mut self.seek_fill_style,
-            seek_fill_css(pct, accent_rgba),
+            seek_fill_css_rtl(pct, accent_rgba, view.layout.rtl),
         );
         update_style_if_changed(
             &self.seek_thumb,
             &mut self.seek_thumb_style,
-            seek_thumb_css(pct, view.scale, accent_rgba),
+            seek_thumb_css_rtl(pct, view.scale, accent_rgba, view.layout.rtl),
         );
     }
 

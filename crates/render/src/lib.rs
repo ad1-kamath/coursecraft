@@ -94,6 +94,8 @@ mod m104_s5_tests;
 #[cfg(test)]
 mod m104_s6_tests;
 #[cfg(test)]
+mod m104_s8_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -203,8 +205,8 @@ pub use access::{
     drag_is_held, is_container_role, is_range_slider, map_dom_key, returned_item_announcement,
 };
 pub use chrome::{
-    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, dialog_scrim_color, format_ms, nav_limits,
-    progress_fraction,
+    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, course_is_rtl, dialog_scrim_color, drawer_rect_for,
+    format_ms, mirror_rect_x, nav_limits, player_is_rtl, progress_fraction,
 };
 pub use color::parse_color;
 pub use compose::{
@@ -305,13 +307,16 @@ pub use text_layout::{
     clear_text_layout_cache, fill_item_links, grapheme_boundaries, inline_edit_galley,
     inline_edit_layout_job, inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley,
     justify_galley_snapped, layout_text, layout_text_with_columns, layout_text_with_wrap,
-    layout_with_text_language, next_word_boundary, paint_marker, paint_underlines,
-    prefix_within_byte_limit, previous_word_boundary, selection_rects, set_text_language,
-    set_text_layout_cache_limit, text_language, text_needs_dictionary_word_breaks,
-    underline_primitives, word_boundaries, word_range_at,
+    layout_with_text_language, layout_with_text_language_rtl, next_word_boundary, paint_marker,
+    paint_underlines, prefix_within_byte_limit, previous_word_boundary, selection_rects,
+    set_text_language, set_text_layout_cache_limit, text_language,
+    text_needs_dictionary_word_breaks, underline_primitives, word_boundaries, word_range_at,
 };
 pub use ticker::Ticker;
-pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};
+pub use video_controls::{
+    VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind, paint_video_bar_preview_rtl,
+    seek_ms_from_pos_rtl, video_controls_layout_rtl,
+};
 pub use view::{
     LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideOverlayOcclusion,
     SlideView, ValueDrag, VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout,

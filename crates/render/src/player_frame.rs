@@ -13,8 +13,9 @@ use egui::{
 };
 
 use crate::chrome::{
-    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, at_slide_end, format_ms, play_pause_inputs,
-    player_nav_limits, progress_fraction, replay_inputs,
+    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, at_slide_end, drawer_rect_for, format_ms,
+    mirror_rect_x, play_pause_inputs, player_is_rtl, player_nav_limits, progress_fraction,
+    replay_inputs, slider_fill_rect, slider_handle_x,
 };
 use crate::color::parse_color;
 use crate::design::{
@@ -738,9 +739,14 @@ impl PlayerFrame {
             }
             _ => DRAWER_WIDTH,
         };
-        let dock = drawer_rect_with_width(full, 1.0, dock_width);
+        let rtl = player_is_rtl(player);
+        let dock = drawer_rect_with_width(full, 1.0, dock_width, rtl);
         let stage = if docked {
-            Rect::from_min_max(Pos2::new(dock.right(), full.top()), full.max)
+            if rtl {
+                Rect::from_min_max(full.min, Pos2::new(dock.left(), full.bottom()))
+            } else {
+                Rect::from_min_max(Pos2::new(dock.right(), full.top()), full.max)
+            }
         } else {
             full
         };
@@ -961,7 +967,7 @@ impl PlayerFrame {
         let strip_target =
             self.update_visibility(dt, now, over_strip, focused, player.player_paused());
 
-        let drawer = drawer_rect(full, self.drawer_progress);
+        let drawer = drawer_rect(full, self.drawer_progress, rtl);
         let (notice_text, notice_banner) = self.notice_area_layout(ui, player, full);
         let notice_banner_rect = notice_banner.as_ref().map(|l| l.rect);
         let review_text = review_banner_text(player);
@@ -1152,7 +1158,7 @@ impl PlayerFrame {
             self.last_start_button = None;
         }
         if self.drawer_progress > 0.01 && show_menu {
-            draw_scrim(ui, full, drawer, self.drawer_progress);
+            draw_scrim(ui, full, drawer, self.drawer_progress, rtl);
         }
         self.last_caption_menu_view = None;
         if let Some(l) = &layout {
@@ -1232,7 +1238,7 @@ impl PlayerFrame {
             // While the drawer slides, report its controls where they will
             // settle, so accessibility rects and automated clicks do not chase
             // a moving target.
-            let settled = drawer_rect(full, if self.drawer_open { 1.0 } else { 0.0 });
+            let settled = drawer_rect(full, if self.drawer_open { 1.0 } else { 0.0 }, rtl);
             let dx = settled.left() - drawer.left();
             if dx.abs() > 0.5 && self.drawer_open {
                 for (_, rect) in self.last_chrome.iter_mut().skip(chrome_before) {
@@ -1483,12 +1489,13 @@ impl PlayerFrame {
         let accent_w = 3.0;
         let text_wrap = (max_w - accent_w - pad_x * 2.0 - icon_w - gap).max(40.0);
         let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
-        let galley = crate::text_layout::layout_with_text_language(
+        let galley = crate::text_layout::layout_with_text_language_rtl(
             ui.painter(),
             text.to_owned(),
             font,
             text_color,
             text_wrap,
+            player_is_rtl(player),
         );
         let card_w = (accent_w + pad_x * 2.0 + icon_w + gap + galley.size().x)
             .min(max_w)
@@ -1550,6 +1557,7 @@ impl PlayerFrame {
             .unwrap_or_else(|| clamp_to_safe(safe_rect.min));
 
         let warning = palette(ui.ctx()).warning;
+        let rtl = player_is_rtl(player);
         let painter = ui.painter().with_clip_rect(card_rect);
         painter.rect_filled(card_rect, CornerRadius::same(6), bar);
         painter.rect_stroke(
@@ -1558,35 +1566,57 @@ impl PlayerFrame {
             Stroke::new(1.0, text_color.linear_multiply(0.22)),
             StrokeKind::Inside,
         );
-        let accent_rect = Rect::from_min_max(
-            card_rect.min,
-            Pos2::new(card_rect.left() + accent_w, card_rect.bottom()),
-        );
+        // RTL mirrors the card: accent bar and icon at the right, text
+        // aligned right.
+        let accent_rect = if rtl {
+            Rect::from_min_max(
+                Pos2::new(card_rect.right() - accent_w, card_rect.top()),
+                card_rect.max,
+            )
+        } else {
+            Rect::from_min_max(
+                card_rect.min,
+                Pos2::new(card_rect.left() + accent_w, card_rect.bottom()),
+            )
+        };
         painter.rect_filled(
             accent_rect,
-            CornerRadius {
-                nw: 6,
-                sw: 6,
-                ne: 0,
-                se: 0,
+            if rtl {
+                CornerRadius {
+                    nw: 0,
+                    sw: 0,
+                    ne: 6,
+                    se: 6,
+                }
+            } else {
+                CornerRadius {
+                    nw: 6,
+                    sw: 6,
+                    ne: 0,
+                    se: 0,
+                }
             },
             warning,
         );
+        let icon_x = if rtl {
+            card_rect.right() - accent_w - pad_x - icon_w * 0.5
+        } else {
+            card_rect.left() + accent_w + pad_x + icon_w * 0.5
+        };
         painter.text(
-            Pos2::new(
-                card_rect.left() + accent_w + pad_x + icon_w * 0.5,
-                card_rect.center().y,
-            ),
+            Pos2::new(icon_x, card_rect.center().y),
             Align2::CENTER_CENTER,
             Icon::Warning.codepoint().to_string(),
             FontId::new(ICON_TOOLBAR, FontFamily::Name("phosphor".into())),
             warning,
         );
+        let text_x = if rtl {
+            card_rect.right() - accent_w - pad_x - icon_w - gap - galley.size().x
+        } else {
+            card_rect.left() + accent_w + pad_x + icon_w + gap
+        };
         painter.galley(
-            Pos2::new(
-                card_rect.left() + accent_w + pad_x + icon_w + gap,
-                card_rect.center().y - galley.size().y * 0.5,
-            ),
+            Pos2::new(text_x, card_rect.center().y - galley.size().y * 0.5),
             galley,
             text_color,
         );
@@ -2063,6 +2093,7 @@ fn collect_press_covered_rects(
 struct NoticeLayout {
     rect: Rect,
     close: Rect,
+    rtl: bool,
 }
 
 /// Measure the notice banner across the top of the player. The text wraps at
@@ -2074,9 +2105,24 @@ fn notice_layout(ui: &Ui, full: Rect, player: &Player<'_>, text: &str) -> Option
     }
     let (_, text_color, _) = bar_colors(player);
     let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
-    let text_left = full.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP;
-    let close_left = full.right() - NOTICE_PAD - NOTICE_BUTTON;
-    let wrap_width = (close_left - NOTICE_GAP - text_left).max(1.0);
+    let rtl = player_is_rtl(player);
+    // RTL mirrors the banner: the icon sits at the right, the text aligns
+    // right, and the close button moves to the left corner.
+    let text_start = if rtl {
+        full.right() - NOTICE_PAD - ICON_TOOLBAR - NOTICE_GAP
+    } else {
+        full.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP
+    };
+    let close_left = if rtl {
+        full.left() + NOTICE_PAD
+    } else {
+        full.right() - NOTICE_PAD - NOTICE_BUTTON
+    };
+    let wrap_width = if rtl {
+        (text_start - NOTICE_GAP - (close_left + NOTICE_BUTTON)).max(1.0)
+    } else {
+        (close_left - NOTICE_GAP - text_start).max(1.0)
+    };
     let galley = crate::text_layout::layout_with_text_language(
         ui.painter(),
         text.to_owned(),
@@ -2100,7 +2146,7 @@ fn notice_layout(ui: &Ui, full: Rect, player: &Player<'_>, text: &str) -> Option
         Pos2::new(close_left, close_top),
         vec2(NOTICE_BUTTON, NOTICE_BUTTON),
     );
-    Some(NoticeLayout { rect, close })
+    Some(NoticeLayout { rect, close, rtl })
 }
 
 /// Paint a banner: the strip's bar with a coloured rule, an icon, the wrapped
@@ -2135,24 +2181,44 @@ fn draw_notice(
         Pos2::new(layout.rect.left(), layout.rect.top() + NOTICE_ACCENT),
         layout.rect.max,
     );
-    let text_left = layout.rect.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP;
-    let wrap_width = (layout.close.left() - NOTICE_GAP - text_left).max(1.0);
+    let rtl = layout.rtl;
+    let text_left = if rtl {
+        layout.close.right() + NOTICE_GAP
+    } else {
+        layout.rect.left() + NOTICE_PAD + ICON_TOOLBAR + NOTICE_GAP
+    };
+    let text_right = if rtl {
+        layout.rect.right() - NOTICE_PAD - ICON_TOOLBAR - NOTICE_GAP
+    } else {
+        layout.close.left() - NOTICE_GAP
+    };
+    let wrap_width = (text_right - text_left).max(1.0);
     let font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
-    let galley = crate::text_layout::layout_with_text_language(
+    let galley = crate::text_layout::layout_with_text_language_rtl(
         painter,
         text.to_owned(),
         font,
         text_color,
         wrap_width,
+        rtl,
     );
+    let text_x = if rtl {
+        text_right - galley.size().x
+    } else {
+        text_left
+    };
     painter.galley(
-        Pos2::new(text_left, content.center().y - galley.size().y * 0.5),
+        Pos2::new(text_x, content.center().y - galley.size().y * 0.5),
         galley,
         text_color,
     );
     painter.text(
         Pos2::new(
-            layout.rect.left() + NOTICE_PAD + ICON_TOOLBAR * 0.5,
+            if rtl {
+                layout.rect.right() - NOTICE_PAD - ICON_TOOLBAR * 0.5
+            } else {
+                layout.rect.left() + NOTICE_PAD + ICON_TOOLBAR * 0.5
+            },
             content.center().y,
         ),
         Align2::CENTER_CENTER,
@@ -2240,6 +2306,8 @@ struct StripLayout {
     time_text: String,
     can_seek: bool,
     at_end: bool,
+    /// The course language is right to left and the strip is mirrored.
+    rtl: bool,
     visible: ChromeVisibility,
 }
 
@@ -2532,6 +2600,68 @@ fn strip_layout(
     let previous = show_nav.then(|| place(STRIP_BUTTON));
     let next = show_nav.then(|| place(STRIP_BUTTON));
     let fullscreen = show_fullscreen.then(|| place(STRIP_BUTTON));
+    // A right-to-left course reads the strip from the right: every control
+    // mirrors inside the strip, so Play starts at the right edge, Next sits
+    // left of Previous, and the seek bar's start edge is its right edge.
+    // Keyboard meanings do not change (see draw_secondary_controls).
+    let rtl = player_is_rtl(player);
+    let (
+        logo,
+        play,
+        replay,
+        seek,
+        time,
+        volume,
+        volume_slider,
+        caption_style,
+        captions,
+        speed,
+        outline,
+        title,
+        counter,
+        previous,
+        next,
+        fullscreen,
+    ) = if rtl {
+        let mirror = |r: Option<Rect>| r.map(|item| mirror_rect_x(item, rect));
+        (
+            mirror(logo),
+            mirror(play),
+            mirror(replay),
+            mirror(seek),
+            mirror(time),
+            mirror(volume),
+            mirror(volume_slider),
+            mirror(caption_style),
+            mirror(captions),
+            mirror(speed),
+            mirror(outline),
+            mirror(title),
+            mirror(counter),
+            mirror(previous),
+            mirror(next),
+            mirror(fullscreen),
+        )
+    } else {
+        (
+            logo,
+            play,
+            replay,
+            seek,
+            time,
+            volume,
+            volume_slider,
+            caption_style,
+            captions,
+            speed,
+            outline,
+            title,
+            counter,
+            previous,
+            next,
+            fullscreen,
+        )
+    };
 
     let visible = ChromeVisibility {
         play: play.is_some(),
@@ -2572,6 +2702,7 @@ fn strip_layout(
         counter_text,
         time_text,
         can_seek: show_seekbox && info.seek_allowed && info.duration_ms > 0,
+        rtl,
         at_end: at_slide_end(player),
         visible,
     })
@@ -2743,6 +2874,10 @@ fn paint_truncated_text(
         egui::TextFormat::simple(font, color),
     );
     job.language = crate::text_layout::text_language(painter.ctx());
+    if align == Align2::RIGHT_CENTER {
+        // Right-aligned chrome text belongs to a right-to-left course.
+        job.direction = egui::epaint::text::TextDirection::RightToLeft;
+    }
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
     let galley = painter.layout_job(job);
     let truncated = galley.text() != text;
@@ -2750,12 +2885,38 @@ fn paint_truncated_text(
     let top_left = match align {
         Align2::LEFT_CENTER => Pos2::new(pos.x, pos.y - size.y * 0.5),
         Align2::CENTER_CENTER => Pos2::new(pos.x - size.x * 0.5, pos.y - size.y * 0.5),
+        Align2::RIGHT_CENTER => Pos2::new(pos.x - size.x, pos.y - size.y * 0.5),
         _ => pos,
     };
     painter.galley(top_left, galley, color);
     if truncated && let Some(resp) = resp {
         resp.clone().on_hover_text(text);
     }
+}
+
+/// A wrapping label for drawer panels (transcript, glossary definition):
+/// in a right-to-left course the wrapped text aligns to the right edge with
+/// the course language and direction; otherwise the plain egui label is used,
+/// exactly as before.
+#[allow(clippy::too_many_arguments)]
+fn paint_wrapped_panel_text(ui: &mut Ui, text: &str, font: FontId, color: Color32, rtl: bool) {
+    if !rtl {
+        ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).wrap());
+        return;
+    }
+    let width = ui.available_width().max(1.0);
+    let galley = crate::text_layout::layout_with_text_language_rtl(
+        ui.painter(),
+        text.to_owned(),
+        font,
+        color,
+        width,
+        true,
+    );
+    let height = galley.size().y.max(1.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let x = rect.right() - galley.size().x;
+    ui.painter().galley(Pos2::new(x, rect.top()), galley, color);
 }
 
 pub(crate) fn bar_colors(player: &Player<'_>) -> (Color32, Color32, Color32) {
@@ -2886,9 +3047,17 @@ fn draw_strip(
 
         if let Some(rect) = layout.time {
             let color = if layout.can_seek { secondary } else { dim };
+            let (pos, align) = if layout.rtl {
+                (
+                    Pos2::new(rect.right(), rect.center().y),
+                    Align2::RIGHT_CENTER,
+                )
+            } else {
+                (Pos2::new(rect.left(), rect.center().y), Align2::LEFT_CENTER)
+            };
             painter_with(&child, layout.rect).text(
-                Pos2::new(rect.left(), rect.center().y),
-                Align2::LEFT_CENTER,
+                pos,
+                align,
                 &layout.time_text,
                 FontId::new(SIZE_MONO, FontFamily::Monospace),
                 color,
@@ -2944,7 +3113,8 @@ fn draw_strip(
                     || response.dragged()
                     || response.clicked())
             {
-                let value = slider_value(rect, pos.x, 0.0, 1.0, VOLUME_HANDLE_HOVER);
+                let value =
+                    slider_value_rtl(rect, pos.x, 0.0, 1.0, VOLUME_HANDLE_HOVER, layout.rtl);
                 set_volume_value(volume, last_volume, value, volume_changed);
             }
             let hovered =
@@ -2959,6 +3129,7 @@ fn draw_strip(
                 VOLUME_TRACK,
                 VOLUME_HANDLE,
                 VOLUME_HANDLE_HOVER,
+                layout.rtl,
             );
             focus.paint_chrome(
                 &child,
@@ -3350,12 +3521,25 @@ fn draw_secondary_controls(
     if let Some(rect) = layout.outline {
         focus.paint_chrome(ui, rect, &crate::focus::ChromeButton::Outline, accent, bar);
     }
+    // In an RTL course the buttons swap sides (see strip_layout), so their
+    // carets flip with them: Previous points right, Next points left. The
+    // inputs and the arrow keys keep their meaning either way.
+    let previous_icon = if layout.rtl {
+        Icon::CaretRight
+    } else {
+        Icon::CaretLeft
+    };
+    let next_icon = if layout.rtl {
+        Icon::CaretLeft
+    } else {
+        Icon::CaretRight
+    };
     if let Some(rect) = layout.previous
         && button(
             ui,
             rect,
             "previous",
-            Icon::CaretLeft,
+            previous_icon,
             text,
             can_nav && !is_first,
             None,
@@ -3390,7 +3574,7 @@ fn draw_secondary_controls(
             ui,
             rect,
             "next",
-            Icon::CaretRight,
+            next_icon,
             icon_color,
             can_nav && !is_last && unlocked,
             accent_fill,
@@ -3413,10 +3597,18 @@ fn draw_secondary_controls(
             ui.scope_id().with("strip-title"),
             egui::Sense::hover(),
         );
+        let (pos, align) = if layout.rtl {
+            (
+                Pos2::new(rect.right(), rect.center().y),
+                Align2::RIGHT_CENTER,
+            )
+        } else {
+            (Pos2::new(rect.left(), rect.center().y), Align2::LEFT_CENTER)
+        };
         paint_truncated_text(
             &painter,
-            Pos2::new(rect.left(), rect.center().y),
-            Align2::LEFT_CENTER,
+            pos,
+            align,
             &layout.title_text,
             FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
             text,
@@ -3425,9 +3617,17 @@ fn draw_secondary_controls(
         );
     }
     if let Some(rect) = layout.counter {
+        let (pos, align) = if layout.rtl {
+            (
+                Pos2::new(rect.right(), rect.center().y),
+                Align2::RIGHT_CENTER,
+            )
+        } else {
+            (Pos2::new(rect.left(), rect.center().y), Align2::LEFT_CENTER)
+        };
         painter.text(
-            Pos2::new(rect.left(), rect.center().y),
-            Align2::LEFT_CENTER,
+            pos,
+            align,
             &layout.counter_text,
             FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
             secondary,
@@ -3482,15 +3682,21 @@ fn draw_seek_bar(
                 || response.drag_stopped()
                 || response.clicked());
         if interacting && let Some(pos) = response.interact_pointer_pos() {
-            *seek_drag = Some(slider_ms(rect, pos.x, info.duration_ms, SEEK_HANDLE_HOVER));
+            *seek_drag = Some(slider_ms_rtl(
+                rect,
+                pos.x,
+                info.duration_ms,
+                SEEK_HANDLE_HOVER,
+                layout.rtl,
+            ));
         }
         if response.clicked() || (response.drag_stopped() && started_here) {
             let value = seek_drag
                 .take()
                 .or_else(|| {
-                    response
-                        .interact_pointer_pos()
-                        .map(|pos| slider_ms(rect, pos.x, info.duration_ms, SEEK_HANDLE_HOVER))
+                    response.interact_pointer_pos().map(|pos| {
+                        slider_ms_rtl(rect, pos.x, info.duration_ms, SEEK_HANDLE_HOVER, layout.rtl)
+                    })
                 })
                 .unwrap_or(info.elapsed_ms.min(info.duration_ms));
             inputs.push(Input::PlayerSeek {
@@ -3518,6 +3724,7 @@ fn draw_seek_bar(
         SEEK_TRACK,
         SEEK_HANDLE,
         SEEK_HANDLE_HOVER,
+        layout.rtl,
     );
     focus.paint_chrome(
         ui,
@@ -3539,6 +3746,7 @@ fn draw_slider(
     track_height: f32,
     handle: f32,
     handle_hover: f32,
+    rtl: bool,
 ) {
     if !valid_rect(rect) {
         return;
@@ -3560,13 +3768,13 @@ fn draw_slider(
     let track_color =
         Color32::from_rgba_unmultiplied(handle_color.r(), handle_color.g(), handle_color.b(), 0x3D);
     painter.rect_filled(track, CornerRadius::same(2), track_color);
-    let fill = Rect::from_min_size(track.min, vec2(track.width() * fraction, track.height()));
+    let fill = slider_fill_rect(track, fraction, rtl);
     if fill.width() > 0.0 {
         painter.rect_filled(fill, CornerRadius::same(2), fill_color);
     }
     let center = Pos2::new(
         coursecraft_course::safe_clamp(
-            track.left() + track.width() * fraction,
+            slider_handle_x(track, fraction, rtl),
             rect.left(),
             rect.right(),
         ),
@@ -3576,19 +3784,27 @@ fn draw_slider(
     painter.circle_filled(center, radius, handle_color);
 }
 
+#[cfg(test)]
 fn slider_value(rect: Rect, x: f32, min: f32, max: f32, inset: f32) -> f32 {
+    slider_value_rtl(rect, x, min, max, inset, false)
+}
+
+/// Like [`slider_value`], mirrored for a right-to-left course: the right
+/// edge of the track is the minimum and the left edge the maximum.
+fn slider_value_rtl(rect: Rect, x: f32, min: f32, max: f32, inset: f32, rtl: bool) -> f32 {
     let left = rect.left() + inset;
     let right = rect.right() - inset;
     let width = right - left;
     if !width.is_finite() || width <= 0.0 || !x.is_finite() {
         return min;
     }
-    let fraction = ((x - left) / width).clamp(0.0, 1.0);
+    let raw = (x - left) / width;
+    let fraction = if rtl { 1.0 - raw } else { raw }.clamp(0.0, 1.0);
     coursecraft_course::safe_clamp(min + (max - min) * fraction, min, max)
 }
 
-fn slider_ms(rect: Rect, x: f32, duration_ms: u32, inset: f32) -> u32 {
-    let value = slider_value(rect, x, 0.0, duration_ms as f32, inset);
+fn slider_ms_rtl(rect: Rect, x: f32, duration_ms: u32, inset: f32, rtl: bool) -> u32 {
+    let value = slider_value_rtl(rect, x, 0.0, duration_ms as f32, inset, rtl);
     if value.is_finite() && value >= 0.0 {
         value.round().min(duration_ms as f32) as u32
     } else {
@@ -3825,11 +4041,20 @@ fn draw_overlay_close(
     }
 }
 
-fn draw_scrim(ui: &Ui, full: Rect, drawer: Rect, progress: f32) {
-    let scrim = Rect::from_min_max(
-        Pos2::new(drawer.right().min(full.right()), full.top()),
-        full.max,
-    );
+fn draw_scrim(ui: &Ui, full: Rect, drawer: Rect, progress: f32, rtl: bool) {
+    // The scrim covers the frame beside the drawer: right of it in LTR,
+    // left of it when the drawer docks at the right edge for RTL.
+    let scrim = if rtl {
+        Rect::from_min_max(
+            full.min,
+            Pos2::new(drawer.left().max(full.left()), full.bottom()),
+        )
+    } else {
+        Rect::from_min_max(
+            Pos2::new(drawer.right().min(full.right()), full.top()),
+            full.max,
+        )
+    };
     if !valid_rect(scrim) {
         return;
     }
@@ -4104,23 +4329,15 @@ pub fn layout_docks_sidebar(layout: coursecraft_course::PlayerLayout, viewport: 
         && viewport.y >= DOCK_MIN_HEIGHT
 }
 
-fn drawer_rect(full: Rect, progress: f32) -> Rect {
-    drawer_rect_with_width(full, progress, DRAWER_WIDTH)
+fn drawer_rect(full: Rect, progress: f32, rtl: bool) -> Rect {
+    drawer_rect_for(full, progress, DRAWER_WIDTH, rtl)
 }
 
-fn drawer_rect_with_width(full: Rect, progress: f32, drawer_width: f32) -> Rect {
-    let width = drawer_width.min(full.width());
-    let eased = ease_out(progress.clamp(0.0, 1.0));
-    let x = full.left() - width + width * eased;
-    Rect::from_min_size(Pos2::new(x, full.top()), vec2(width, full.height()))
+fn drawer_rect_with_width(full: Rect, progress: f32, drawer_width: f32, rtl: bool) -> Rect {
+    drawer_rect_for(full, progress, drawer_width, rtl)
 }
 
-fn ease_out(t: f32) -> f32 {
-    let inverse = 1.0 - t;
-    1.0 - inverse * inverse * inverse
-}
-
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 fn draw_drawer(
     ui: &mut Ui,
     player: &Player<'_>,
@@ -4138,14 +4355,16 @@ fn draw_drawer(
     focus_search: &mut bool,
 ) {
     let pal = ChromePalette::for_course(player.course());
+    let rtl = player_is_rtl(player);
     let clip = ui.clip_rect().intersect(full).intersect(rect);
     if !valid_rect(clip) {
         return;
     }
     let painter = ui.painter().with_clip_rect(clip);
     painter.rect_filled(clip, CornerRadius::ZERO, pal.drawer_bg);
+    // The drawer's inner edge faces the slide: right edge in LTR, left in RTL.
     painter.vline(
-        rect.right(),
+        if rtl { rect.left() } else { rect.right() },
         clip.y_range(),
         Stroke::new(1.0, pal.wash(0x18)),
     );
@@ -4160,16 +4379,36 @@ fn draw_drawer(
     let title_font = FontId::new(SIZE_TITLE, FontFamily::Name("inter-bold".into()));
     let (header, _) =
         child.allocate_exact_size(vec2(child.available_width(), DRAWER_CLOSE), Sense::hover());
+    // The close button sits at the far end from the title: the right corner
+    // in LTR, the left corner in RTL.
     let close = Rect::from_min_size(
-        Pos2::new(header.right() - DRAWER_CLOSE, header.top()),
+        Pos2::new(
+            if rtl {
+                header.left()
+            } else {
+                header.right() - DRAWER_CLOSE
+            },
+            header.top(),
+        ),
         vec2(DRAWER_CLOSE, DRAWER_CLOSE),
     );
-    let title_right = if closable {
-        close.left() - 8.0
+    let (title_left, title_right) = if rtl {
+        let right = header.right();
+        let left = if closable {
+            close.right() + 8.0
+        } else {
+            header.left()
+        };
+        (left, right)
     } else {
-        header.right()
+        let right = if closable {
+            close.left() - 8.0
+        } else {
+            header.right()
+        };
+        (header.left(), right)
     };
-    let title_width = (title_right - header.left()).max(0.0);
+    let title_width = (title_right - title_left).max(0.0);
     if closable {
         chrome.push((crate::focus::ChromeButton::DrawerClose, close));
     }
@@ -4178,10 +4417,18 @@ fn draw_drawer(
         egui::TextFormat::simple(title_font, pal.drawer_text),
     );
     job.language = crate::text_layout::text_language(child.ctx());
+    if rtl {
+        job.direction = egui::epaint::text::TextDirection::RightToLeft;
+    }
     job.wrap = egui::text::TextWrapping::truncate_at_width(title_width);
     let galley = child.painter().layout_job(job);
+    let title_x = if rtl {
+        title_right - galley.size().x
+    } else {
+        header.left()
+    };
     child.painter().galley(
-        Pos2::new(header.left(), header.center().y - galley.size().y * 0.5),
+        Pos2::new(title_x, header.center().y - galley.size().y * 0.5),
         galley,
         pal.drawer_text,
     );
@@ -4309,11 +4556,26 @@ fn draw_drawer(
             for (scene, expanded) in &outline {
                 let scene_title = player.display_text(&scene.title);
                 ui.add_space(8.0);
-                ui.label(
-                    RichText::new(scene_title)
-                        .font(small_font.clone())
-                        .color(pal.drawer_secondary),
-                );
+                if rtl {
+                    let (scene_rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
+                    paint_truncated_text(
+                        &painter,
+                        Pos2::new(scene_rect.right(), scene_rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        &scene_title,
+                        small_font.clone(),
+                        pal.drawer_secondary,
+                        scene_rect.width(),
+                        None,
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(scene_title)
+                            .font(small_font.clone())
+                            .color(pal.drawer_secondary),
+                    );
+                }
                 ui.add_space(2.0);
                 for slide in expanded {
                     let current = player.current_slide().is_some_and(|s| s.id == slide.id);
@@ -4373,7 +4635,14 @@ fn draw_drawer(
                         accent,
                         pal.drawer_bg,
                     );
-                    let marker = Pos2::new(row.left() + 12.0, row.center().y);
+                    let marker = Pos2::new(
+                        if rtl {
+                            row.right() - 12.0
+                        } else {
+                            row.left() + 12.0
+                        },
+                        row.center().y,
+                    );
                     if !reachable {
                         painter.text(
                             marker,
@@ -4400,11 +4669,22 @@ fn draw_drawer(
                         );
                     }
                     let title = player.display_text(&slide.title);
-                    let max_title_w = (row.right() - (row.left() + 30.0) - 8.0).max(0.0);
+                    let max_title_w = (row.width() - 38.0).max(0.0);
+                    let (title_pos, title_align) = if rtl {
+                        (
+                            Pos2::new(row.right() - 30.0, row.center().y),
+                            Align2::RIGHT_CENTER,
+                        )
+                    } else {
+                        (
+                            Pos2::new(row.left() + 30.0, row.center().y),
+                            Align2::LEFT_CENTER,
+                        )
+                    };
                     paint_truncated_text(
                         &painter,
-                        Pos2::new(row.left() + 30.0, row.center().y),
-                        Align2::LEFT_CENTER,
+                        title_pos,
+                        title_align,
                         &title,
                         body_font.clone(),
                         if current {
@@ -4493,9 +4773,15 @@ fn draw_tab_row(
     let gap = 4.0;
     let each =
         ((width - gap * tabs.len().saturating_sub(1) as f32) / tabs.len().max(1) as f32).max(24.0);
+    // Right-to-left courses read the tab row from the right, so Menu (first
+    // in the list) sits rightmost.
+    let mut ordered: Vec<DrawerTab> = tabs.to_vec();
+    if player_is_rtl(player) {
+        ordered.reverse();
+    }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
-        for tab in tabs {
+        for tab in &ordered {
             let sense = if enabled {
                 Sense::click()
             } else {
@@ -4613,6 +4899,7 @@ fn draw_content_tab(
 ) {
     let pal = ChromePalette::for_course(player.course());
     let course = player.course();
+    let rtl = player_is_rtl(player);
     let body_font = FontId::new(SIZE_BODY, FontFamily::Name("inter".into()));
     let bold_font = FontId::new(SIZE_BODY, FontFamily::Name("inter-bold".into()));
     let icon_font = FontId::new(14.0, FontFamily::Name("phosphor".into()));
@@ -4628,11 +4915,22 @@ fn draw_content_tab(
                         let (row, resp) = drawer_item(
                             ui, &kind, 34.0, false, focus, chrome, accent, settled, pal,
                         );
-                        let max_res_w = (row.right() - 28.0 - (row.left() + 8.0)).max(0.0);
+                        let max_res_w = (row.width() - 36.0).max(0.0);
+                        let (res_pos, res_align) = if rtl {
+                            (
+                                Pos2::new(row.right() - 28.0, row.center().y),
+                                Align2::RIGHT_CENTER,
+                            )
+                        } else {
+                            (
+                                Pos2::new(row.left() + 8.0, row.center().y),
+                                Align2::LEFT_CENTER,
+                            )
+                        };
                         paint_truncated_text(
                             ui.painter(),
-                            Pos2::new(row.left() + 8.0, row.center().y),
-                            Align2::LEFT_CENTER,
+                            res_pos,
+                            res_align,
                             &resource.title,
                             body_font.clone(),
                             pal.drawer_text,
@@ -4640,7 +4938,14 @@ fn draw_content_tab(
                             Some(&resp),
                         );
                         ui.painter().text(
-                            Pos2::new(row.right() - 12.0, row.center().y),
+                            Pos2::new(
+                                if rtl {
+                                    row.left() + 12.0
+                                } else {
+                                    row.right() - 12.0
+                                },
+                                row.center().y,
+                            ),
                             Align2::CENTER_CENTER,
                             Icon::ArrowSquareOut.codepoint().to_string(),
                             icon_font.clone(),
@@ -4685,11 +4990,22 @@ fn draw_content_tab(
                         let open = view.selected.as_deref() == Some(entry.id.as_str());
                         let (row, resp) =
                             drawer_item(ui, &kind, 30.0, open, focus, chrome, accent, settled, pal);
-                        let max_term_w = (row.right() - (row.left() + 8.0) - 8.0).max(0.0);
+                        let max_term_w = (row.width() - 16.0).max(0.0);
+                        let (term_pos, term_align) = if rtl {
+                            (
+                                Pos2::new(row.right() - 8.0, row.center().y),
+                                Align2::RIGHT_CENTER,
+                            )
+                        } else {
+                            (
+                                Pos2::new(row.left() + 8.0, row.center().y),
+                                Align2::LEFT_CENTER,
+                            )
+                        };
                         paint_truncated_text(
                             ui.painter(),
-                            Pos2::new(row.left() + 8.0, row.center().y),
-                            Align2::LEFT_CENTER,
+                            term_pos,
+                            term_align,
                             &entry.term,
                             body_font.clone(),
                             pal.drawer_text,
@@ -4706,18 +5022,27 @@ fn draw_content_tab(
                     {
                         ui.add_space(8.0);
                         ui.separator();
-                        ui.label(
-                            RichText::new(&entry.term)
-                                .font(bold_font.clone())
-                                .color(pal.drawer_text),
-                        );
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&entry.definition)
-                                    .font(body_font.clone())
-                                    .color(pal.drawer_secondary),
-                            )
-                            .wrap(),
+                        if rtl {
+                            paint_wrapped_panel_text(
+                                ui,
+                                &entry.term,
+                                bold_font.clone(),
+                                pal.drawer_text,
+                                true,
+                            );
+                        } else {
+                            ui.label(
+                                RichText::new(&entry.term)
+                                    .font(bold_font.clone())
+                                    .color(pal.drawer_text),
+                            );
+                        }
+                        paint_wrapped_panel_text(
+                            ui,
+                            &entry.definition,
+                            body_font.clone(),
+                            pal.drawer_secondary,
+                            rtl,
                         );
                     }
                 });
@@ -4745,14 +5070,7 @@ fn draw_content_tab(
                 .id_salt("drawer-transcript")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(text)
-                                .font(body_font.clone())
-                                .color(pal.drawer_text),
-                        )
-                        .wrap(),
-                    );
+                    paint_wrapped_panel_text(ui, &text, body_font.clone(), pal.drawer_text, rtl);
                 });
         }
     }

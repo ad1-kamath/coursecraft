@@ -1,0 +1,271 @@
+//! M104 s8: player chrome mirrors for right-to-left courses.
+//!
+//! With `Player.RightToLeft` true the menu drawer docks at the right, the
+//! strip order mirrors (Next left of Previous), and seek tracks fill from
+//! the right. Arrow keys keep their meaning. LTR courses are unchanged.
+
+use crate::focus::ChromeButton;
+use crate::view::SlideView;
+use coursecraft_course::Course;
+use coursecraft_logic::{Input, Player};
+use egui::{Event, Pos2, Rect, Vec2, pos2, vec2};
+
+const HELLO_JSON: &str = include_str!("../../../examples/hello-course/course.json");
+
+struct Harness {
+    ctx: egui::Context,
+    frame: crate::player_frame::PlayerFrame,
+    view: SlideView,
+    size: Vec2,
+    time: f64,
+}
+
+impl Harness {
+    fn new(width: f32, height: f32) -> Self {
+        let ctx = egui::Context::default();
+        crate::install_fonts(&ctx);
+        Self {
+            ctx,
+            frame: crate::player_frame::PlayerFrame::new(),
+            view: SlideView::new(),
+            size: vec2(width, height),
+            time: 0.0,
+        }
+    }
+
+    fn run(&mut self, player: &Player<'_>, events: Vec<Event>) -> crate::player_frame::FrameOutput {
+        self.time += 0.1;
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), self.size)),
+            time: Some(self.time),
+            events,
+            ..Default::default()
+        };
+        let mut output = crate::player_frame::FrameOutput::default();
+        let frame = &mut self.frame;
+        let view = &mut self.view;
+        let full = self.ctx.run_ui(raw, |ui| {
+            crate::set_text_language(ui.ctx(), player.course().language.as_deref());
+            output = frame.show(ui, player, view, None);
+        });
+        full.drop_without_applying_deltas();
+        output
+    }
+}
+
+fn key(key: egui::Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::default(),
+    }
+}
+
+fn player_with_language(language: Option<&str>) -> Player<'static> {
+    let mut course = Course::from_json(HELLO_JSON).expect("valid course");
+    course.language = language.map(str::to_owned);
+    let boxed: &'static Course = Box::leak(Box::new(course));
+    let mut player = Player::new(boxed).expect("valid player");
+    player.handle(&Input::Start);
+    player
+}
+
+fn player_with(course: Course) -> Player<'static> {
+    let boxed: &'static Course = Box::leak(Box::new(course));
+    let mut player = Player::new(boxed).expect("valid player");
+    player.handle(&Input::Start);
+    player
+}
+
+#[test]
+fn m104_s8_rtl_menu_drawer_is_on_the_right_half() {
+    let player = player_with_language(Some("ar"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    harness.frame.open_drawer();
+    harness.run(&player, Vec::new());
+    harness.run(&player, Vec::new());
+    let drawer = harness.frame.drawer_rect().expect("drawer is painted");
+    assert!(
+        drawer.center().x > 640.0,
+        "RTL drawer should sit on the right half, got {drawer:?}"
+    );
+    assert!(drawer.right() <= 1280.0);
+}
+
+#[test]
+fn m104_s8_ltr_menu_drawer_stays_on_the_left_half() {
+    let player = player_with_language(Some("en"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    harness.frame.open_drawer();
+    harness.run(&player, Vec::new());
+    harness.run(&player, Vec::new());
+    let drawer = harness.frame.drawer_rect().expect("drawer is painted");
+    assert!(
+        drawer.center().x < 640.0,
+        "LTR drawer should stay on the left half, got {drawer:?}"
+    );
+}
+
+#[test]
+fn m104_s8_rtl_next_is_left_of_previous() {
+    let player = player_with_language(Some("he-IL"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let previous = harness
+        .frame
+        .chrome_rect(&ChromeButton::Previous)
+        .expect("previous button is laid out");
+    let next = harness
+        .frame
+        .chrome_rect(&ChromeButton::Next)
+        .expect("next button is laid out");
+    assert!(
+        next.center().x < previous.center().x,
+        "RTL Next ({next:?}) should be left of Previous ({previous:?})"
+    );
+}
+
+#[test]
+fn m104_s8_ltr_next_is_right_of_previous() {
+    let player = player_with_language(Some("en"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let previous = harness
+        .frame
+        .chrome_rect(&ChromeButton::Previous)
+        .expect("previous button is laid out");
+    let next = harness
+        .frame
+        .chrome_rect(&ChromeButton::Next)
+        .expect("next button is laid out");
+    assert!(
+        next.center().x > previous.center().x,
+        "LTR Next ({next:?}) should be right of Previous ({previous:?})"
+    );
+}
+
+#[test]
+fn m104_s8_rtl_seek_fill_starts_at_the_right_edge() {
+    let track = Rect::from_min_size(pos2(100.0, 20.0), vec2(200.0, 4.0));
+    let fill = crate::chrome::slider_fill_rect(track, 0.25, true);
+    assert_eq!(fill.right(), track.right());
+    assert_eq!(fill.width(), 50.0);
+    let ltr_fill = crate::chrome::slider_fill_rect(track, 0.25, false);
+    assert_eq!(ltr_fill.left(), track.left());
+    assert_eq!(ltr_fill.right(), 150.0);
+}
+
+#[test]
+fn m104_s8_rtl_seek_bar_click_at_the_right_edge_seeks_to_the_start() {
+    let seek = Rect::from_min_size(pos2(100.0, 20.0), vec2(200.0, 28.0));
+    assert_eq!(
+        crate::video_controls::seek_ms_from_pos_rtl(
+            Pos2::new(seek.right(), seek.center().y),
+            seek,
+            2_000,
+            10_000,
+            true,
+        ),
+        2_000
+    );
+    assert_eq!(
+        crate::video_controls::seek_ms_from_pos_rtl(
+            Pos2::new(seek.left(), seek.center().y),
+            seek,
+            2_000,
+            10_000,
+            true,
+        ),
+        12_000
+    );
+    // LTR keeps the old mapping.
+    assert_eq!(
+        crate::video_controls::seek_ms_from_pos_rtl(
+            Pos2::new(seek.right(), seek.center().y),
+            seek,
+            2_000,
+            10_000,
+            false,
+        ),
+        12_000
+    );
+}
+
+#[test]
+fn m104_s8_rtl_video_bar_mirrors_play_to_the_right() {
+    let video = Rect::from_min_size(pos2(0.0, 0.0), vec2(320.0, 180.0));
+    let rtl = crate::video_controls::video_controls_layout_rtl(video, 1.0, true)
+        .expect("valid video bar");
+    assert!(rtl.rtl);
+    assert!(
+        rtl.play_rect.center().x > video.center().x,
+        "RTL play button should start at the right, got {:?}",
+        rtl.play_rect
+    );
+    if let Some(seek_rect) = rtl.seek_rect {
+        let fill = crate::chrome::slider_fill_rect(
+            Rect::from_min_max(seek_rect.min, seek_rect.max),
+            0.5,
+            rtl.rtl,
+        );
+        assert_eq!(fill.right(), seek_rect.right());
+    }
+    let ltr = crate::video_controls::video_controls_layout(video, 1.0).expect("valid video bar");
+    assert!(!ltr.rtl);
+    assert!(ltr.play_rect.center().x < video.center().x);
+}
+
+#[test]
+fn m104_s8_rtl_sidebar_column_docks_at_the_right() {
+    let mut course = Course::from_json(HELLO_JSON).expect("valid course");
+    course.language = Some("fa".to_owned());
+    course.player.layout = coursecraft_course::PlayerLayout::Sidebar;
+    let player = player_with(course);
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    harness.run(&player, Vec::new());
+    let dock = harness
+        .frame
+        .drawer_rect()
+        .expect("sidebar column is painted");
+    assert!(
+        dock.center().x > 640.0,
+        "RTL sidebar should dock on the right half, got {dock:?}"
+    );
+    let slide_rect = harness.frame.slide_rect().expect("slide is painted");
+    assert!(
+        slide_rect.right() <= dock.left() + 1.0,
+        "slide should sit left of the RTL sidebar"
+    );
+}
+
+#[test]
+fn m104_s8_rtl_arrow_right_still_means_next() {
+    let player = player_with_language(Some("ar"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let output = harness.run(&player, vec![key(egui::Key::ArrowRight)]);
+    assert_eq!(
+        output.inputs,
+        vec![Input::Next],
+        "Right arrow keeps its meaning in an RTL course"
+    );
+}
+
+#[test]
+fn m104_s8_rtl_chrome_language_reaches_text_layout() {
+    let player = player_with_language(Some("ar"));
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    assert_eq!(
+        crate::text_layout::text_language(&harness.ctx).as_deref(),
+        Some("ar")
+    );
+    // A non-RTL course leaves the chrome exactly as before.
+    let ltr = player_with_language(Some("ja"));
+    assert!(!crate::chrome::player_is_rtl(&ltr));
+}

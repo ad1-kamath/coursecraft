@@ -6,6 +6,106 @@
 
 use coursecraft_logic::{Input, Player};
 
+/// Whether the course language reads right to left (`Player.RightToLeft`).
+///
+/// This is the one rule the player chrome mirrors on: the same language check
+/// the runtime exposes as the `Player.RightToLeft` variable.
+#[must_use]
+pub fn course_is_rtl(course: &coursecraft_course::Course) -> bool {
+    course
+        .language
+        .as_deref()
+        .is_some_and(coursecraft_course::language_is_right_to_left)
+}
+
+/// Whether the player's chrome mirrors for this course.
+#[must_use]
+pub fn player_is_rtl(player: &Player<'_>) -> bool {
+    course_is_rtl(player.course())
+}
+
+/// Mirror `rect` horizontally inside `within` (same y and size).
+#[must_use]
+pub fn mirror_rect_x(rect: egui::Rect, within: egui::Rect) -> egui::Rect {
+    let x = within.left() + (within.right() - rect.right());
+    egui::Rect::from_min_size(
+        egui::Pos2::new(x, rect.top()),
+        egui::vec2(rect.width(), rect.height()),
+    )
+}
+
+/// Ease-out cubic used by the drawer slide-in.
+#[must_use]
+pub fn ease_out(t: f32) -> f32 {
+    let inverse = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - inverse * inverse * inverse
+}
+
+/// The outline drawer's rect at `progress` in `[0.0, 1.0]`.
+///
+/// Left-to-right courses dock the drawer at the left edge; right-to-left
+/// courses mirror it to the right edge, sliding in from that side.
+#[must_use]
+pub fn drawer_rect_for(
+    full: egui::Rect,
+    progress: f32,
+    drawer_width: f32,
+    rtl: bool,
+) -> egui::Rect {
+    let width = drawer_width.min(full.width()).max(0.0);
+    let eased = ease_out(progress);
+    let x = if rtl {
+        full.right() - width * eased
+    } else {
+        full.left() - width + width * eased
+    };
+    egui::Rect::from_min_size(
+        egui::Pos2::new(x, full.top()),
+        egui::vec2(width, full.height()),
+    )
+}
+
+/// The filled part of a seek/volume track at `fraction` in `[0.0, 1.0]`.
+///
+/// Left-to-right fills grow from the track's left edge; right-to-left fills
+/// grow from its right edge, so the filled part always starts at the start
+/// edge. A zero fraction gives an empty rect at that edge.
+#[must_use]
+pub fn slider_fill_rect(track: egui::Rect, fraction: f32, rtl: bool) -> egui::Rect {
+    let fraction = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let fill_w = track.width() * fraction;
+    if rtl {
+        egui::Rect::from_min_max(
+            egui::Pos2::new(track.right() - fill_w, track.top()),
+            egui::Pos2::new(track.right(), track.bottom()),
+        )
+    } else {
+        egui::Rect::from_min_max(
+            track.min,
+            egui::Pos2::new(track.left() + fill_w, track.bottom()),
+        )
+    }
+}
+
+/// The x coordinate of a slider handle at `fraction` along `track`.
+#[must_use]
+pub fn slider_handle_x(track: egui::Rect, fraction: f32, rtl: bool) -> f32 {
+    let fraction = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if rtl {
+        track.right() - track.width() * fraction
+    } else {
+        track.left() + track.width() * fraction
+    }
+}
+
 /// Default background colour of the player control strip (#1B1B1B).
 pub const DEFAULT_BAR_COLOR: egui::Color32 = egui::Color32::from_rgb(0x1B, 0x1B, 0x1B);
 
