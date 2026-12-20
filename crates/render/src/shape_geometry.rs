@@ -3450,11 +3450,33 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         }
         ShapeKind::Diamond | ShapeKind::FlowDecision => set(0.25, 0.25, 0.5, 0.5),
         ShapeKind::Triangle | ShapeKind::FlowExtract => set(0.18, 0.42, 0.64, 0.52),
-        ShapeKind::RightTriangle => set(0.22, 0.35, 0.7, 0.6),
+        // In the lower-left body, below the hypotenuse. Sized from the
+        // smaller frame side so the top-right corner stays below the
+        // hypotenuse at wide as well as tall aspect ratios.
+        ShapeKind::RightTriangle => {
+            let d = w.min(h);
+            x = w * 0.03;
+            y = h - d * 0.48;
+            rw = d * 0.44;
+            rh = d * 0.44;
+        }
+        // Inside the cube's left-hand face, clear of its slanted top and
+        // bottom edges.
+        ShapeKind::Cube => set(0.07, 0.50, 0.30, 0.26),
+        // A small box on the bolt's central bend, where the zigzag body is
+        // widest.
+        ShapeKind::LightningBolt => set(0.44, 0.37, 0.12, 0.15),
+        // The hexagon's corners are cut away; keep text in its middle band.
+        ShapeKind::Hexagon => set(0.22, 0.22, 0.56, 0.56),
         ShapeKind::FlowMerge => set(0.2, 0.1, 0.6, 0.5),
-        ShapeKind::CalloutRectangle | ShapeKind::CalloutRounded | ShapeKind::CalloutCloud => {
+        ShapeKind::CalloutRectangle | ShapeKind::CalloutRounded => {
             set(0.08, 0.06, 0.84, 0.6);
         }
+        // Inside the cloud body (the top 74% of the frame), clear of the
+        // concave lobes at its edges and well above the trailing circles.
+        ShapeKind::CalloutCloud | ShapeKind::ThoughtBubble => set(0.26, 0.18, 0.48, 0.28),
+        // Inside the rounded bubble body, above its tail.
+        ShapeKind::SpeechBubble => set(0.20, 0.18, 0.60, 0.36),
         // The oval bubble is only 72% of the frame tall; use its inscribed
         // rectangle so the text stays inside the ellipse.
         ShapeKind::CalloutOval => set(
@@ -3477,15 +3499,90 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
             set(0.05, 0.28, 0.65, 0.44);
         }
         ShapeKind::ArrowLeft => set(0.3, 0.28, 0.65, 0.44),
-        ShapeKind::ArrowUp => set(0.28, 0.05, 0.44, 0.65),
-        ShapeKind::ArrowDown => set(0.28, 0.3, 0.44, 0.65),
+        // On the shaft, not in the head: the up arrow's shaft is its lower
+        // part and the down arrow's shaft is its upper part. The width is
+        // sized from the smaller frame side to match the shaft width.
+        ShapeKind::ArrowUp => {
+            let d = w.min(h);
+            x = w * 0.5 - d * 0.18;
+            y = h * 0.48;
+            rw = d * 0.36;
+            rh = h * 0.47;
+        }
+        ShapeKind::ArrowDown => {
+            let d = w.min(h);
+            x = w * 0.5 - d * 0.18;
+            y = h * 0.05;
+            rw = d * 0.36;
+            rh = h * 0.47;
+        }
         ShapeKind::ArrowLeftRight => set(0.18, 0.3, 0.64, 0.4),
         ShapeKind::ArrowUpDown => set(0.3, 0.18, 0.4, 0.64),
-        ShapeKind::ArrowQuad => set(0.28, 0.28, 0.44, 0.44),
+        // Along the quad arrow's horizontal shaft through its centre.
+        ShapeKind::ArrowQuad => set(0.22, 0.44, 0.56, 0.12),
+        // In the bent arrow's vertical shaft below its elbow.
+        ShapeKind::ArrowBent => {
+            let d = w.min(h);
+            x = d * 0.05;
+            y = d * 0.24;
+            rw = d * 0.20;
+            rh = d * 0.44;
+        }
+        // In the U-turn arrow's left leg.
+        ShapeKind::ArrowUTurn => {
+            let d = w.min(h);
+            x = d * 0.03;
+            y = d * 0.30;
+            rw = d * 0.12;
+            rh = d * 0.50;
+        }
+        // On the bottom of the circular arrow's ring band.
+        ShapeKind::ArrowCircular => {
+            let d = w.min(h);
+            x = w * 0.5 - d * 0.13;
+            y = h * 0.5 + d * 0.28;
+            rw = d * 0.26;
+            rh = d * 0.12;
+        }
+        // On the shallow middle of each curved shaft, sized from the
+        // smaller frame side to stay inside the band.
+        ShapeKind::ArrowCurvedRight => {
+            let d = w.min(h);
+            x = w * 0.32 - d * 0.14;
+            y = h * 0.65 - d * 0.05;
+            rw = d * 0.28;
+            rh = d * 0.10;
+        }
+        ShapeKind::ArrowCurvedLeft => {
+            let d = w.min(h);
+            x = w * 0.68 - d * 0.14;
+            y = h * 0.65 - d * 0.05;
+            rw = d * 0.28;
+            rh = d * 0.10;
+        }
+        ShapeKind::ArrowCurvedUp => {
+            let d = w.min(h);
+            x = w * 0.436 - d * 0.04;
+            y = h * 0.624 - d * 0.13;
+            rw = d * 0.08;
+            rh = d * 0.26;
+        }
+        ShapeKind::ArrowCurvedDown => {
+            let d = w.min(h);
+            x = w * 0.436 - d * 0.04;
+            y = h * 0.376 - d * 0.13;
+            rw = d * 0.08;
+            rh = d * 0.26;
+        }
         ShapeKind::ArrowChevron => set(0.22, 0.15, 0.6, 0.7),
         ShapeKind::ArrowPentagon | ShapeKind::Pentagon => set(0.18, 0.22, 0.64, 0.62),
-        ShapeKind::Star4
-        | ShapeKind::Star5
+        // The 4-point star's waist is narrow: its inner points sit only
+        // 30% of the way out on the diagonals, so its box is sized to stay
+        // between them. The first explosion's notches also reach in close
+        // to the centre, so it gets a smaller box than the fuller stars.
+        ShapeKind::Star4 => set(0.41, 0.41, 0.18, 0.18),
+        ShapeKind::Explosion1 => set(0.34, 0.34, 0.32, 0.32),
+        ShapeKind::Star5
         | ShapeKind::Star6
         | ShapeKind::Star7
         | ShapeKind::Star8
@@ -3494,7 +3591,6 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::Star16
         | ShapeKind::Star24
         | ShapeKind::Star32
-        | ShapeKind::Explosion1
         | ShapeKind::Explosion2
         | ShapeKind::StarBadge
         | ShapeKind::Sun => set(0.28, 0.28, 0.44, 0.44),
@@ -3579,6 +3675,41 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         // The default pie leaves the top-right quadrant empty; this rect
         // sits in the filled lower-left part of the wedge.
         ShapeKind::Pie => set(0.18, 0.52, 0.3, 0.3),
+        // On the default arc band (the top-right quarter), centred on the
+        // band's mid-radius at its diagonal, small enough for every corner
+        // to stay between the band's two edges.
+        ShapeKind::Arc => {
+            let d = w.min(h);
+            let th = (d * 0.12).max(0.01);
+            let diag = std::f32::consts::FRAC_1_SQRT_2;
+            let cx = w * 0.5 + (w * 0.5 - th * 0.5) * diag;
+            let cy = h * 0.5 - (h * 0.5 - th * 0.5) * diag;
+            let half = d * 0.03;
+            x = cx - half;
+            y = cy - half;
+            rw = half * 2.0;
+            rh = half * 2.0;
+        }
+        // In the crescent's wide middle, left of its inner curve.
+        ShapeKind::Moon => set(0.06, 0.36, 0.18, 0.28),
+        // In the half frame's top bar.
+        ShapeKind::HalfFrame => {
+            let d = w.min(h);
+            x = d * 0.08;
+            y = d * 0.03;
+            rw = d * 0.75;
+            rh = d * 0.12;
+        }
+        // In the corner shape's top bar.
+        ShapeKind::Corner => {
+            let d = w.min(h);
+            x = d * 0.08;
+            y = d * 0.04;
+            rw = d * 0.75;
+            rh = d * 0.20;
+        }
+        // In the person's torso, below the neck gap.
+        ShapeKind::Person => set(0.32, 0.58, 0.36, 0.30),
         ShapeKind::ActionBlank
         | ShapeKind::ActionHome
         | ShapeKind::ActionHelp
@@ -3599,10 +3730,7 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::Key
         | ShapeKind::Shield
         | ShapeKind::Book
-        | ShapeKind::Person
         | ShapeKind::People
-        | ShapeKind::SpeechBubble
-        | ShapeKind::ThoughtBubble
         | ShapeKind::Gear
         | ShapeKind::Magnifier => set(0.25, 0.25, 0.5, 0.5),
         _ => {}
@@ -5792,6 +5920,89 @@ mod tests {
             );
         }
         shapefix_f3_check_kinds(&[ShapeKind::LocationPin]);
+    }
+
+    #[test]
+    fn shapefix_f4_text_rects_sit_inside_the_filled_body() {
+        // Every kind whose text rect this step owns, plus the hexagon
+        // (redrawn in f1, which left its old full-frame rect hanging over
+        // the cut corners) and the kinds whose rects f3 set, checked the
+        // same way so a later geometry change cannot strand them either.
+        // Frame and Donut are intentionally centred on their hole and are
+        // not in the list.
+        let kinds = [
+            ShapeKind::RightTriangle,
+            ShapeKind::Cube,
+            ShapeKind::LightningBolt,
+            ShapeKind::ArrowUp,
+            ShapeKind::ArrowDown,
+            ShapeKind::ArrowQuad,
+            ShapeKind::ArrowBent,
+            ShapeKind::ArrowUTurn,
+            ShapeKind::ArrowCircular,
+            ShapeKind::ArrowCurvedRight,
+            ShapeKind::ArrowCurvedLeft,
+            ShapeKind::ArrowCurvedUp,
+            ShapeKind::ArrowCurvedDown,
+            ShapeKind::ThoughtBubble,
+            ShapeKind::SpeechBubble,
+            ShapeKind::CalloutCloud,
+            ShapeKind::HalfFrame,
+            ShapeKind::Corner,
+            ShapeKind::Moon,
+            ShapeKind::Star4,
+            ShapeKind::Explosion1,
+            ShapeKind::Person,
+            ShapeKind::Lightbulb,
+            ShapeKind::Lock,
+            ShapeKind::GraduationCap,
+            ShapeKind::Pie,
+            ShapeKind::Arc,
+            ShapeKind::Hexagon,
+            ShapeKind::RibbonUp,
+            ShapeKind::RibbonDown,
+            ShapeKind::CurvedRibbonUp,
+            ShapeKind::CurvedRibbonDown,
+            ShapeKind::Trophy,
+            ShapeKind::Medal,
+            ShapeKind::ThumbsUp,
+            ShapeKind::LocationPin,
+            ShapeKind::FlowCollate,
+            ShapeKind::FlowSort,
+            ShapeKind::FlowStoredData,
+            ShapeKind::FlowDirectAccess,
+        ];
+        let mut failures: Vec<String> = Vec::new();
+        for &kind in &kinds {
+            for (w, h) in [(140.0, 140.0), (180.0, 90.0), (76.0, 152.0)] {
+                let contours = shape_contours(kind, w, h);
+                let (tx, ty, tw, th) = shape_text_rect(kind, w, h, &[]);
+                if tw <= 0.0 || th <= 0.0 {
+                    failures.push(format!("{kind:?} {w}x{h}: empty text rect"));
+                    continue;
+                }
+                for point in [
+                    (tx + tw * 0.5, ty + th * 0.5),
+                    (tx + tw * 0.1, ty + th * 0.1),
+                    (tx + tw * 0.9, ty + th * 0.1),
+                    (tx + tw * 0.9, ty + th * 0.9),
+                    (tx + tw * 0.1, ty + th * 0.9),
+                ] {
+                    if !shapefix_f1_inside(&contours, point) {
+                        failures.push(format!(
+                            "{kind:?} {w}x{h}: point ({:.1},{:.1}) outside the filled body \
+                             (rect {tx:.1},{ty:.1},{tw:.1},{th:.1})",
+                            point.0, point.1
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "text rects off the body:\n{}",
+            failures.join("\n")
+        );
     }
 
     #[test]

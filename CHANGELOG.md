@@ -28,6 +28,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The sound action button's waves no longer fuse with the speaker in narrow frames, and the movie action button's sprocket holes stay visible under a thick outline.
 - The direct access flowchart shape draws as a horizontal cylinder with a long straight side, the stored data shape's top edge no longer flattens against the frame, and the collate and sort shapes meet at their centre point or shared bar like the standard symbols.
 - The location pin's inner hole is round on a square frame.
+- Text in the right triangle, cube, lightning bolt, moon, half frame and corner shapes now sits inside the filled body instead of spilling over an edge or floating in empty space.
+- The up and down arrow shapes had their text areas swapped: text now sits on each arrow's shaft instead of in its head, and the quad, bent, U-turn, circular and curved arrow shapes likewise place text on the shaft instead of across gaps and edges.
+- Text in the thought bubble, speech bubble and cloud callout shapes now sits inside the bubble or cloud body instead of sitting low over its bottom edge.
+- Text in the 4-point star, first explosion, person, arc and hexagon shapes now sits inside the filled body instead of crossing a narrow waist, a notch, the neck gap or a cut corner.
 
 ## 0.17.1
 
