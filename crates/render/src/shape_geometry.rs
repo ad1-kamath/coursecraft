@@ -1878,7 +1878,7 @@ fn arc_shape(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
 fn block_arc(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Pt> {
     let d = detail(w, h);
     let cx = w * 0.5;
-    let cy = h * 0.55;
+    let cy = h * 0.5;
     let rx = w * 0.5;
     let ry = cy.max(h * 0.01);
     let thickness = (d * value(adjust, 0, 0.2))
@@ -3271,7 +3271,7 @@ pub fn adjust_handles(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> Vec<Pt
             let thickness = value(&a, 0, 0.2);
             let start = value(&a, 1, std::f32::consts::PI);
             let end = value(&a, 2, TAU);
-            let (cx, cy) = (w * 0.5, h * 0.55);
+            let (cx, cy) = (w * 0.5, h * 0.5);
             let rx = w * 0.5;
             let ry = cy.max(h * 0.01);
             let mid_angle = (start + end) * 0.5;
@@ -3453,7 +3453,7 @@ pub fn adjust_from_point(
             }
         }
         ShapeKind::BlockArc => {
-            let (cx, cy) = (w * 0.5, h * 0.55);
+            let (cx, cy) = (w * 0.5, h * 0.5);
             let rx = (w * 0.5).max(1e-6);
             let ry = cy.max(h * 0.01);
             match index {

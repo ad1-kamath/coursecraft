@@ -2130,7 +2130,7 @@ element! {
 }
 
 element! {
-    /// `<foreClr>`: Text colour of placeholder defaults.
+    /// `<foreClr>`: Text colour of placeholder defaults; in a drawn shape's `bG`, the colour of its text where the text sets none.
     ///
     /// ✅ Import: mapped.
     ///

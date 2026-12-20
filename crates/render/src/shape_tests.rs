@@ -1416,12 +1416,12 @@ fn adjust_from_point_puts_the_handle_back_where_it_was_dragged() {
                     center.1 + (handle.1 - center.1) * 1.04,
                 ),
                 ShapeKind::BlockArc if index == 0 => {
-                    let c = (w * 0.5, h * 0.55);
+                    let c = (w * 0.5, h * 0.5);
                     (c.0 + (handle.0 - c.0) * 1.04, c.1 + (handle.1 - c.1) * 1.04)
                 }
                 ShapeKind::BlockArc | ShapeKind::Pie | ShapeKind::Chord | ShapeKind::Arc => {
                     let (cx, cy, rx, ry) = if info.kind == ShapeKind::BlockArc {
-                        (w * 0.5, h * 0.55, w * 0.5, h * 0.55)
+                        (w * 0.5, h * 0.5, w * 0.5, h * 0.5)
                     } else {
                         (center.0, center.1, w * 0.5, h * 0.5)
                     };

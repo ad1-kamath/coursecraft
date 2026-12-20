@@ -927,8 +927,20 @@ pub(crate) fn rich(scx: &SlideCx<'_>, el: &Item) -> Option<RichText> {
 
 /// [`rich`], following at most one placeholder link for the style of plain text.
 fn rich_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Option<RichText> {
-    // Text that sets no look of its own takes its placeholder's.
-    let base = placeholder_style(scx, el, depth);
+    // Text that sets no look of its own takes its placeholder's; a drawn shape's
+    // takes the shape's own text colour (`bG › foreClr`). Buttons keep their own
+    // look, which their states set.
+    let mut base = placeholder_style(scx, el, depth);
+    if !is_text_box(el)
+        && !is_button(el)
+        && !base.contains_key("color")
+        && let Some(c) = el
+            .child("bG")
+            .and_then(|bg| bg.child("foreClr"))
+            .and_then(|c| resolve(c.items(), scx.palette))
+    {
+        base.insert("color".into(), json!(to_hex(c)));
+    }
     // Normal Text's spacing reaches text boxes and placeholders, not drawn shapes.
     let normal = matches!(el.local(), "textBox" | "ph" | "intrTitleTextBox");
     let own = el
@@ -993,6 +1005,20 @@ fn master_placeholder<'a>(scx: &SlideCx<'a>, el: &Item) -> Option<&'a Item> {
     scx.master_placeholders.get(kind).copied()
 }
 
+/// Whether `el` is a text box (or a placeholder or feedback text box) rather than
+/// a drawn shape: its text starts from Normal Text, left aligned, and its
+/// `foreClr` does not colour it.
+fn is_text_box(el: &Item) -> bool {
+    matches!(
+        el.local(),
+        "textBox" | "ph" | "feedbackTextBox" | "intrTitleTextBox"
+    )
+}
+
+fn is_button(el: &Item) -> bool {
+    matches!(el.local(), "btn" | "btnPh" | "feedBackBtn" | "rsltBtn")
+}
+
 /// Longest plain-only text kept from one object.
 const MAX_PLAIN_TEXT: usize = 10_000;
 
@@ -1022,6 +1048,7 @@ fn valign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 /// The element's own horizontal alignment, used when its paragraphs set none.
 fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
     match own_or_placeholder(el, ph, "horzAlign")? {
+        "l" => Some("left"),
         "c" | "ctr" => Some("center"),
         "r" => Some("right"),
         _ => None,
@@ -1350,7 +1377,38 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
     if let Some(cuts) = snip_cuts(el, shape) {
         m.insert("adjust".into(), json!(cuts));
     }
+    if let Some(adjust) = block_arc_adjust(el, shape) {
+        m.insert("adjust".into(), json!(adjust));
+    }
     Value::Object(m)
+}
+
+/// A block arc's band and sweep from `prstGeom › blockArc`, as the model's
+/// adjustments (thickness, start, end): `@radius` is the band's thickness as a
+/// fraction of the shorter side, `@angle1` and `@angle2` the start and end in
+/// degrees clockwise from the right, the arc swept clockwise from start to end.
+/// Unset values keep the drawing's defaults (a 0.25 band over the top half).
+fn block_arc_adjust(el: &Item, shape: &str) -> Option<Vec<f32>> {
+    if shape != "block_arc" {
+        return None;
+    }
+    let geom = el.child("prstGeom")?.child("blockArc")?;
+    let read = |name: &str| num_f32(geom, name).filter(|v| v.is_finite());
+    let (thickness, start, end) = (read("radius"), read("angle1"), read("angle2"));
+    if thickness.is_none() && start.is_none() && end.is_none() {
+        return None;
+    }
+    let tau = std::f32::consts::TAU;
+    let start = start.unwrap_or(180.0).to_radians().rem_euclid(tau);
+    let mut end = end.unwrap_or(0.0).to_radians().rem_euclid(tau);
+    if end <= start {
+        end += tau;
+    }
+    let raw = [thickness.unwrap_or(0.25), start, end];
+    Some(coursecraft_course::clamp_adjust(
+        coursecraft_course::ShapeKind::BlockArc,
+        &raw,
+    ))
 }
 
 /// The corner cuts of a snipped rectangle (or the corner radius of a same-side rounded
@@ -1383,13 +1441,13 @@ fn snip_cuts(el: &Item, shape: &str) -> Option<Vec<f32>> {
     }
 }
 
-/// A shape's text: the element's alignment when the paragraphs set none (buttons
-/// centre by default), vertically centred unless the element says otherwise.
+/// A shape's text: the element's alignment when the paragraphs set none (drawn
+/// shapes and buttons centre by default, a text box drawn as a box does not),
+/// vertically centred unless the element says otherwise.
 pub(crate) fn shape_text(t: RichText, el: &Item, ph: Option<&Item>) -> Value {
-    let is_button = matches!(el.local(), "btn" | "btnPh" | "feedBackBtn" | "rsltBtn");
     let mut st = styled(t, el, ph);
     if let Some(Value::Object(style)) = st.get_mut("style") {
-        if is_button && !style.contains_key("align") {
+        if !is_text_box(el) && !style.contains_key("align") {
             style.insert("align".into(), json!("center"));
         }
         if !style.contains_key("valign") {

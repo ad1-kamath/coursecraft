@@ -720,7 +720,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 25237 (33) |  | Text colour of placeholder defaults | ✅ | mapped |
+| (element) | 25237 (33) |  | Text colour of placeholder defaults; in a drawn shape's `bG`, the colour of its text where the text sets none | ✅ | mapped |
 
 ### `freeForm`
 

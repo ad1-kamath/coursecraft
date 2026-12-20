@@ -163,7 +163,19 @@ black 07 = lighter 35 % match the published player; the rest follows the Office 
 spacing are points drawn at 96 per inch: one point is 4/3 px ✅ (the published player's measured
 ascent of a 20 pt line is 25.8 px, an em of 26.7 px). How fractional sizes relate to autofit is ❓.
 When a Block has no `Justification` and its text style has no `just`, the object's `horzAlign`
-(`l`, `c`, `r`) aligns the text ✅.
+(`l`, `c`, `r`) aligns the text ✅. With `horzAlign="not"` a drawn shape (`rect`, `oval`,
+`snipSingleCorner`, …) centres its text and a text box keeps it left, whatever `defHorzAlign` says
+🟡 (three published samples: every drawn shape's default paragraph is centred, every text box's
+left). A drawn shape's text that sets no colour takes the shape's `bG › foreClr` 🟡 (the same
+samples: every drawn shape's default text colour is its `foreClr`); a text box's does not follow
+its `foreClr`.
+
+A block arc's geometry child (`prstGeom › blockArc`) gives `angle1` and `angle2`, the start and end
+of the band in degrees clockwise from the right (screen y runs down), swept clockwise from start to
+end, and `radius`, the band's thickness as a fraction of the shorter side; the outer edge is the
+ellipse inscribed in `loc` 🟡 (one published sample: `angle1="181…"`, `angle2="300…"`,
+`radius="0.21…"` on a 238 × 239 box is published as a band from 181° to 300° whose outer radius is
+119 and inner radius 69 around the box centre).
 
 A text box's `wrap` decides whether lines wrap 🟡 (one published sample): `true` wraps, `false`
 keeps each paragraph on one line, and `none` keeps it on one line unless the box grows to fit its

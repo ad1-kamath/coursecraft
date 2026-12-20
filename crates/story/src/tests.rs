@@ -1411,6 +1411,73 @@ fn picture_backgrounds_shadows_corner_cuts_and_flips_import() {
 }
 
 #[test]
+fn block_arc_sweep_and_drawn_shape_text_defaults_import() {
+    use coursecraft_course::{Align, ShapeKind};
+    let plain = esc(
+        r#"<Document><Content><Block><Span Text="Label"><Style FontSize="12" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"
+  <blockArc g="a1" name="Band" defHorzAlign="l" horzAlign="not"><loc l="100" t="100" r="300" b="300" />
+    <bG><noFill /><solidLine><clr><srgbClr val="AA0000" /></clr></solidLine></bG>
+    <prstGeom><blockArc vertexSet="true" angle1="300" angle2="60" radius="0.2" /></prstGeom></blockArc>
+  <rect g="r1" name="Centred" defHorzAlign="l" horzAlign="not"><loc l="10" t="10" r="200" b="40" />
+    <bG><solidFill><clr><srgbClr val="AA0000" /></clr></solidFill><foreClr><srgbClr val="FFFFFF" /></foreClr></bG>
+    <text>{plain}</text></rect>
+  <rect g="r2" name="Left" defHorzAlign="l" horzAlign="l"><loc l="10" t="50" r="200" b="80" />
+    <bG><foreClr><srgbClr val="00FF00" /></foreClr></bG>
+    <text>{plain}</text></rect>
+  <textBox g="t1" name="Box" defHorzAlign="l" horzAlign="not"><loc l="10" t="90" r="200" b="120" />
+    <bG><noFill /><noLine /><foreClr><srgbClr val="00FF00" /></foreClr></bG>
+    <text>{plain}</text></textBox>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+
+    let ObjectKind::Shape { shape, adjust, .. } = &by_name("Band").kind else {
+        panic!("a shape")
+    };
+    assert_eq!(*shape, ShapeKind::BlockArc);
+    assert_eq!(adjust.len(), 3);
+    assert!(
+        (adjust[0] - 0.2).abs() < 1e-6,
+        "radius is the band's thickness"
+    );
+    assert!((adjust[1] - 300f32.to_radians()).abs() < 1e-4);
+    assert!(
+        (adjust[2] - 420f32.to_radians()).abs() < 1e-4,
+        "an end before the start wraps past a full turn: {adjust:?}"
+    );
+
+    let text_of = |n: &str| match &by_name(n).kind {
+        ObjectKind::Shape { text: Some(t), .. } => t.style.clone(),
+        other => panic!("{n}: shape text, got {other:?}"),
+    };
+    let centred = text_of("Centred");
+    assert_eq!(
+        centred.align,
+        Align::Center,
+        "a drawn shape centres by default"
+    );
+    assert_eq!(
+        centred.color.0, "#FFFFFF",
+        "foreClr colours a drawn shape's text"
+    );
+    let left = text_of("Left");
+    assert_eq!(left.align, Align::Left, "horzAlign l keeps it left");
+    assert_eq!(left.color.0, "#00FF00");
+    let ObjectKind::Text { style, .. } = &by_name("Box").kind else {
+        panic!("a text box")
+    };
+    assert_eq!(style.align, Align::Left, "a text box stays left");
+    assert_ne!(
+        style.color.0, "#00FF00",
+        "foreClr does not colour a text box"
+    );
+}
+
+#[test]
 fn state_icons_join_their_object_and_hover_text_changes_colour() {
     let label = |colour: &str| {
         esc(&format!(
