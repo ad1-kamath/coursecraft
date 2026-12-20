@@ -1215,7 +1215,7 @@ Rarely used in practice; revisit only once the core is complete and stable.
 - Screen recording, characters, 360° images, review/comment workflow.
 - A free content library of templates, interactions and illustrations.
 
-## M104 Languages and scripts (in progress)
+## M104 Languages and scripts ✅ (done, pending release)
 
 Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to left), Hindi and the other Indic scripts, Chinese, Japanese, Korean and Thai in course text: the course language reaches text layout, paragraph direction with mirrored bullets and indents, line breaking for every script (craft-text), installed fonts found by character coverage, publish embeds those fonts subset to the glyphs used, editing details, translation and PowerPoint import, mirrored player controls, sample courses. The editor's own menus stay left to right. Built by Muse Ember 1.1 (high) in nine steps with batch reviews after steps 1–5 and 6–9.
 
