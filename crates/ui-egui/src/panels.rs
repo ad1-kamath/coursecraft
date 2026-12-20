@@ -625,7 +625,6 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
-            | Panel::Table
             | Panel::Ai
             | Panel::Accessibility
             | Panel::SlideProperties
@@ -657,12 +656,12 @@ pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
 }
 
 /// The panel the work in hand needs, if any: editing text on the canvas needs
-/// Text (or Table for a table cell), and Edit-State Mode needs States.
+/// Text (or Properties › Object › Table for a table cell), and Edit-State Mode needs States.
 #[must_use]
 pub fn wanted(editor: &Editor) -> Option<(Panel, Option<Section>)> {
     if let Some(edit) = &editor.ui.inline_edit {
         if edit.cell.is_some() {
-            return Some((Panel::Table, Some(Section::TableLayout)));
+            return Some((Panel::Properties, Some(Section::ObjectTable)));
         }
         return Some((Panel::Text, Some(Section::Font)));
     }
@@ -698,7 +697,6 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Animation => crate::properties::show_animation_panel(editor, ui),
         Panel::Transition => crate::properties::show_transition_panel(editor, ui),
         Panel::Media => crate::media_panel::show(editor, ui),
-        Panel::Table => crate::table_panel::show(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Accessibility => crate::a11y_panel::show(editor, ui),
         Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
@@ -713,6 +711,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
+        | Panel::Table
         | Panel::Properties => {}
     }
 }

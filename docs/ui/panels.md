@@ -290,7 +290,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ✅ |
 | 3 | Size and Position into Object (`size_panel.rs`) | ⛔ |
 | 4 | Media into Object: Picture, Video, Audio (`media_panel.rs`) | ⛔ |
-| 5 | Table into Object (`table_panel.rs`) | ⛔ |
+| 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired | ⛔ |
 | 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs | ⛔ |

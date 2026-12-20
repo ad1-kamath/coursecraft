@@ -28,7 +28,6 @@ use self::shape_text::{
 };
 pub(crate) use self::slide::show_slide_properties_panel;
 use self::slide::{show_animate_tab, show_course_tab, show_slide_tab};
-use self::table_chart::show_table_controls;
 pub(crate) use inputs::input_patch;
 pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
 pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
@@ -5622,7 +5621,6 @@ fn show_object_properties(
     let mut reset_natural_size_src: Option<String> = None;
     let mut suggest_alt_requested = false;
     let mut crop_action = CropAction::None;
-    let mut open_table_panel = false;
     let mut open_text_panel = false;
     let mut edit_points_requested = false;
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
@@ -5650,6 +5648,12 @@ fn show_object_properties(
         &editor.media,
     );
     let selected_cell = editor.ui.table_cell;
+    let table_inline_cell = editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .and_then(|e| (e.slide == slide.id && e.object == obj.id).then_some(e.cell))
+        .flatten();
     let playhead_ms = editor.ui.timeline.playhead_ms;
     // Crop mode needs the decoded picture; look it up before the props borrow.
     let src_loaded = match &obj.kind {
@@ -7835,39 +7839,28 @@ fn show_object_properties(
         _ => {}
     }
 
-    if let ObjectKind::Table {
-        columns,
-        rows,
-        borders,
-        header_row,
-        ..
-    } = &obj.kind
+    if matches!(obj.kind, ObjectKind::Table { .. })
+        && begin_section(&mut editor.ui.panels, ui, Section::ObjectTable)
     {
-        let (expanded, launch) = begin_section_with_launcher(
-            &mut editor.ui.panels,
+        table_chart::show_table_controls(
             ui,
-            Section::ObjectTable,
-            "Open Table settings panel",
+            props,
+            &slide.id,
+            obj,
+            selected_cell,
+            &lists.font_families,
+            &lists.slides,
+            actions_to_run,
+            system_fonts,
+            &mut font_requests,
+            table_chart::TableMore {
+                panels: &mut editor.ui.panels,
+                pen: &mut editor.ui.table_pen,
+                theme_accent: &editor.session.course.theme.accent.0,
+                state_locked: state_edit_locked,
+                inline_cell: table_inline_cell,
+            },
         );
-        open_table_panel |= launch;
-        if expanded {
-            show_table_controls(
-                ui,
-                props,
-                &slide.id,
-                &obj.id,
-                columns,
-                rows,
-                borders,
-                *header_row,
-                selected_cell,
-                &lists.font_families,
-                &lists.slides,
-                actions_to_run,
-                system_fonts,
-                &mut font_requests,
-            );
-        }
     }
 
     // Behaviour: what the object's kind does, its panel and dragging.
@@ -8244,13 +8237,6 @@ fn show_object_properties(
     }
     if edit_video_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_video_editor(&editor.selection.slide.clone(), &object);
-    }
-    if open_table_panel {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableStyle),
-        );
     }
     open_text_panel_if_requested(editor, open_text_panel);
     match crop_action {

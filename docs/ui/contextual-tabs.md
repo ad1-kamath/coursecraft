@@ -150,14 +150,14 @@ CourseCraft already has the commands.
 
 | Tab | Group | Controls | Action | Status |
 |---|---|---|---|---|
-| Design | Table Style Options ↘ | Header Row (K), Banded Rows (K); ↘ opens Table › Style | `table.set_header_row`, `table.set_options` | ✅ wired |
-| | Table Styles ↘ | gallery: No Style, then 9 presets (Grid, Light 1–3, Medium 1–3, Dark 1–2) in the theme text, accent and palette colours; a pick clears the cells' own fills and edges; ↘ opens Table › Style | `table.set_style` | ✅ wired |
+| Design | Table Style Options ↘ | Header Row (K), Banded Rows (K); ↘ opens Properties › Object › Table (More… open) | `table.set_header_row`, `table.set_options` | ✅ wired |
+| | Table Styles ↘ | gallery: No Style, then 9 presets (Grid, Light 1–3, Medium 1–3, Dark 1–2) in the theme text, accent and palette colours; a pick clears the cells' own fills and edges; ↘ opens Properties › Object › Table (More… open) | `table.set_style` | ✅ wired |
 | | | Shading ▾: colour picker, No Fill; the button repeats the last colour | `table.format_cells` `{fill}` | ✅ wired, on the selected cell or the whole table |
 | | | Borders ▾: All, Outside, Inside, Top, Bottom, Left, Right, Inside Horizontal, Inside Vertical, No Border; Pen Weight, Pen Colour | `table.format_cells` `{border, line}` | ✅ wired, on the selected cell or the whole table |
-| Layout | Rows & Columns ↘ | Insert Above/Below/Left/Right, Delete; ↘ opens Table › Layout | `table.insert_row`, `table.insert_column`, `table.delete_row`, `table.delete_column` | ✅ wired, at the selected cell |
-| | Merge ↘ | Merge Cells, Split Cells; ↘ opens Table › Layout (Merge right/down, Split cell) | `table.merge`, `table.split` | 🟡 Split ✅ wired; ribbon Merge needs a range of cells selected ⛔ (Table panel offers Merge right/down) |
-| | Cell Size ↘ | Height, Width of the selected cell's row and column (slide px; the others share the rest), Distribute Rows, Distribute Columns; ↘ opens Table › Layout | `table.resize` | ✅ wired |
-| | Alignment ↘ | Align Top, Center Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Table › Layout | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cell or the whole table |
+| Layout | Rows & Columns ↘ | Insert Above/Below/Left/Right, Delete; ↘ opens Properties › Object › Table (More… open) | `table.insert_row`, `table.insert_column`, `table.delete_row`, `table.delete_column` | ✅ wired, at the selected cell |
+| | Merge ↘ | Merge Cells, Split Cells; ↘ opens Properties › Object › Table (More… open) (Merge right/down, Split cell) | `table.merge`, `table.split` | 🟡 Split ✅ wired; ribbon Merge needs a range of cells selected ⛔ (the Table section offers Merge right/down) |
+| | Cell Size ↘ | Height, Width of the selected cell's row and column (slide px; the others share the rest), Distribute Rows, Distribute Columns; ↘ opens Properties › Object › Table (More… open) | `table.resize` | ✅ wired |
+| | Alignment ↘ | Align Top, Center Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Properties › Object › Table (More… open) | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cell or the whole table |
 
 A new table starts with the Medium 2 style in the theme accent, a header row and banded rows.
 
