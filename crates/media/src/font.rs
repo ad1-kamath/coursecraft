@@ -119,6 +119,39 @@ pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
     ((win_ascent - metrics.ascent).clamp(0.0, gap) / upem).clamp(0.0, 0.5)
 }
 
+/// True when the face at `face_index` in `bytes` has a glyph for `ch`
+/// (a mapping to a glyph other than `.notdef`). Unreadable, oversized or
+/// empty input covers nothing.
+#[must_use]
+pub fn font_covers_char(bytes: &[u8], face_index: u32, ch: char) -> bool {
+    font_covers_chars(bytes, face_index, &[ch])
+        .first()
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Which of `chars` the face at `face_index` in `bytes` has a glyph for,
+/// in input order. The cmap is read once for the whole slice. Unreadable,
+/// oversized or empty input covers nothing.
+#[must_use]
+pub fn font_covers_chars(bytes: &[u8], face_index: u32, chars: &[char]) -> Vec<bool> {
+    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+        return vec![false; chars.len()];
+    }
+    let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
+        return vec![false; chars.len()];
+    };
+    let charmap = font.charmap();
+    chars
+        .iter()
+        .map(|&ch| {
+            charmap
+                .map(ch)
+                .is_some_and(|gid| gid != skrifa::prelude::GlyphId::NOTDEF)
+        })
+        .collect()
+}
+
 /// Inspect a TrueType or OpenType font (face index 0).
 ///
 /// Reads nameID 21/22 (WWS family/subfamily) when present, keeps non-weight

@@ -88,6 +88,8 @@ mod m104_s2_tests;
 #[cfg(test)]
 mod m104_s3_tests;
 #[cfg(test)]
+mod m104_s4_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -237,12 +239,13 @@ pub use focus::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use font::IndexFontProvider;
 pub use font::{
-    SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift, course_face_family,
-    course_has_font_weight, course_has_open_sans_faces, course_weight_family, font_epoch,
-    font_weights, install_course_fonts, install_fonts, install_line_breaker,
-    is_legacy_default_font, set_system_font_provider, slide_font, slide_font_named,
-    slide_font_styled, slide_font_weighted, slide_font_weighted_loaded, system_face_family,
-    system_weight_family, undrawable_chars,
+    CoverageFace, CoveringFace, SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift,
+    course_face_family, course_has_font_weight, course_has_open_sans_faces, course_weight_family,
+    coverage_faces, ensure_family_coverage, font_epoch, font_weights, install_course_fonts,
+    install_fonts, install_line_breaker, is_legacy_default_font, set_system_font_provider,
+    slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
+    slide_font_weighted_loaded, system_face_family, system_weight_family, undrawable_chars,
+    undrawable_chars_for_ctx, undrawable_chars_with_provider,
 };
 pub use frame_layout::{
     FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,

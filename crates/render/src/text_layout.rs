@@ -66,6 +66,7 @@ pub fn layout_with_text_language(
     color: Color32,
     wrap_width: f32,
 ) -> Arc<egui::Galley> {
+    crate::font::ensure_family_coverage(painter.ctx(), &font_id.family, &text);
     let mut job = LayoutJob::simple(text, font_id, color, wrap_width);
     apply_text_language(painter.ctx(), &mut job);
     painter.layout_job(job)
@@ -2218,6 +2219,7 @@ fn marker_text(
         run.italic,
         size,
     );
+    crate::font::ensure_family_coverage(ctx, &font_id.family, text);
     let mut job = LayoutJob {
         halign: egui::Align::RIGHT,
         break_on_newline: false,
@@ -2598,6 +2600,7 @@ fn append_paragraph_runs(
             run.italic,
             size,
         );
+        crate::font::ensure_family_coverage(ctx, &font_id.family, &run.text);
         let run_shift = crate::font::baseline_shift(ctx, &font_id);
         paragraph_shift = Some(paragraph_shift.map_or(run_shift, |s| s.min(run_shift)));
         let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
@@ -3734,6 +3737,7 @@ pub fn inline_edit_layout_job_with_wrap(
             run.italic,
             size,
         );
+        crate::font::ensure_family_coverage(ctx, &font_id.family, &run.text);
         let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
 
         if run.text.is_empty() {
