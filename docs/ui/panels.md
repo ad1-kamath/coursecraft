@@ -1,11 +1,10 @@
 # Panels: one Properties panel and a scoped dock layout
 
-> Part of [the ribbon plan](README.md). **Status:** in progress (steps 0 to 2 and 6 done; 3 to 5 and 7 to 10 ⛔). Marks as in README.
+> Part of [the ribbon plan](README.md). **Status:** ✅ done (steps 0 to 10). Marks as in README.
 > **Written:** 2026-11-23. **Rewritten:** 2026-12-20 from the approved design
 > [`docs/superpowers/specs/2026-12-20-properties-panel-design.md`](../superpowers/specs/2026-12-20-properties-panel-design.md).
-> Everything below describes the model the plan builds. Since step 2 the four inspectors are one
-> Properties panel; until steps 3 to 9 land, the settings panels stay and their ↘ still open them; the
-> [Order of work](#order-of-work) table says which.
+> Everything below describes the built model: the four inspectors and the eleven settings panels are
+> one Properties panel; the [Order of work](#order-of-work) table records the steps.
 
 Every setting has **one predictable home**, and the screen is laid out by scope: structure on the
 left, what the selection is and does on the right, time and the slide's working tabs at the bottom.
@@ -50,14 +49,14 @@ does (`show_multi_properties`, master routing, state routing), inside the Object
 Only the sections that apply to the selected kind are drawn. Inside a drawn section, a control that
 does not apply is disabled with its reason.
 
-| Section | Common rows | More… adds | Today in |
+| Section | Common rows | More… adds | Was in |
 |---|---|---|---|
 | Header (no title) | kind icon, name (rename), opacity | none | Format |
-| Style | shape kind, fill, outline (a picture's border) | gradient and picture fill, outline dashes and corners, a picture's frame and shape, effects (shadow, glow, reflection, soft edge, 3D); a picture's adjustments stay in Picture | Format (Shape Style panel retired, step 7) |
-| Text | font, weight, size, style, colour, align, the text, named text style | Font (character spacing, shadow and highlight, caps, underline), Paragraph (lists, indents, spacing, space before and after, link, tab stops) and Text Box (autofit, margins, wrap, columns) sub-headings | Format (Text panel retired, step 7) |
-| Size and Position | X, Y, W, H, rotation | Scale width and height, aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
-| Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format (Media panel retired, step 4) |
-| Table | rows, columns, cell | Style, Layout and Borders of the Table panel | Format, Table panel |
+| Style | shape kind, fill, outline (a picture's border) | gradient and picture fill, outline dashes and corners, a picture's frame and shape, effects (shadow, glow, reflection, soft edge, 3D); a picture's adjustments stay in Picture | Format, Shape Style (retired, step 7) |
+| Text | font, weight, size, style, colour, align, the text, named text style | Character (character spacing, shadow and highlight, caps, underline), Paragraph (lists, indents, spacing, space before and after, link, tab stops) and Text Box (autofit, margins, wrap, columns) sub-headings | Format, Text (retired, step 7) |
+| Size and Position | Position X/Y, Size W/H, rotation | Scale width and height, aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
+| Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format, Media (retired, step 4) |
+| Table | rows, columns, cell | Style, Layout and Borders | Format, Table panel (retired, step 5) |
 | Kind-specific (Slider, Marker, Draggable, Input, Timer, Meter, Scroll panel, Button…) | as Format today | none | Format |
 | Question | as Format today | none | Format |
 | States | compact states list | none | Format |
@@ -137,8 +136,8 @@ it.
 
 | Ribbon group | ↘ opens |
 |---|---|
-| Home › Font | Object › Text, More… open (Font is its first sub-heading) |
-| Home › Paragraph | Object › Text, More… open (Paragraph sub-heading) |
+| Home › Font | Object › Text, More… open |
+| Home › Paragraph | Object › Text, More… open |
 | Home › Drawing | Object › Style, More… open |
 | Insert › Interactive Objects | Triggers (a panel of the right column, with the Variables button) |
 | Slides › Slide | Slide › Slide |
@@ -161,8 +160,7 @@ it.
 
 The Course inspector's **Theme…** and **Course settings…** buttons are retired: their content is the
 Course tab's Theme and General sections. Every other group has no ↘. The contextual groups are listed in
-[contextual-tabs.md](contextual-tabs.md). Until a step in [Order of work](#order-of-work) lands,
-the launchers still open the old panels.
+[contextual-tabs.md](contextual-tabs.md).
 
 ## Panels that stay
 
@@ -209,15 +207,18 @@ with the settings panels. Grid and Guides and AI still float, with a ×.
 **Saved layouts.** A preference `layout_generation` (absent means 1) is added in step 2, so one
 reset covers both the new layout and Properties. On load, a layout saved with a generation below 2
 is replaced once by the new default, and a status toast says "Panel layout updated to the new
-arrangement. View › Reset Panel Layout restores it any time." Names the build no longer knows are
-dropped by `dock::forget_unknown_panels`, as today. Step 1 changes only the default layout.
+arrangement. View › Reset Panel Layout restores it any time." Names the build no longer knows,
+such as the removed settings panels (`shape_style`, `media`, …) in a generation 2 layout, are
+dropped by `dock::forget_unknown_panels`: they leave their tab groups and stacks, a group left empty
+gives its space to its neighbour, and a floating window holding nothing else closes; the rest of the
+layout is kept. Step 1 changes only the default layout.
 
 ## Rules
 
 1. **Every ↘ opens Properties at a section** (or a Tools panel). No launcher opens a dialog. A
    launcher whose feature is not built is drawn disabled with its reason.
-2. **One section, many launchers.** Font ↘ and Paragraph ↘ both open Object › Text; one at Font,
-   one at Paragraph.
+2. **One section, many launchers.** Font ↘ and Paragraph ↘ both open Object › Text with its More…
+   open, at the section's header; neither scrolls to a sub-heading.
 3. **↘ only reveals.** It never collapses or closes.
 4. **Every panel closes,** except Canvas. A closed panel comes back from its ↘, from View ›
    Panels, or from a context menu entry that names it. With docking off, Grid and Guides and AI
@@ -285,7 +286,9 @@ come later, on top of this model. In order:
   opens Properties at one of its sections, or is `NotYet`; ↘ on a closed panel opens it, on a shown
   panel keeps it shown; every panel but Canvas closes and comes back from View › Panels; a layout
   saved without a panel loads and the panel opens at its default place; a layout naming an unknown
-  panel loads without it; a layout saved before generation 2 is replaced once.
+  panel loads without it; a layout saved before generation 2 is replaced once; a generation 2
+  layout naming removed settings panels, docked or floating, loads without them
+  (`m101_properties_tests.rs`).
 
 ## Order of work
 
@@ -302,10 +305,10 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 4 | Media into Object: Picture, Video, Audio (`properties/media.rs`; `media_panel.rs` retired) | ✅ |
 | 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired (`properties/course.rs`, `player_preview.rs`) | ✅ |
-| 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects); the Text and Shape Style panels draw nothing | ✅ |
+| 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects); Text and Shape Style retire as panels | ✅ |
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs (`properties/slide.rs`; the panels draw nothing until step 10) | ✅ |
 | 9 | Accessibility into Object and Slide (`properties/a11y.rs`; `a11y_panel.rs` removed, the panel draws nothing until step 10) | ✅ |
-| 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts | ⛔ |
+| 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts (`Panel` keeps only today's panels, `Family::Settings` is gone) | ✅ |
 
 Steps 0, 1 and 2 run in order. Steps 3 to 9 can run in parallel, except that 8 and 9 both touch the
 Slide tab and 3 and 7 both touch Object rows in `properties/mod.rs`; shared registry lines and docs

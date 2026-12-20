@@ -7,7 +7,7 @@
 > the selection shows and runs the controls that act on the selected object. The coloured caption
 > sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
 > drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use Properties › Object)" or "(use the media rows in Properties › Object)"; the ↘
-> launchers open the matching settings panel or Properties › Object. **Slide Master mode is
+> launchers open the matching section of Properties (or the Grid and Guides panel). **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
 > closing Master View goes back to Home. **Feedback Layouts is built** the same way
@@ -79,7 +79,7 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
 | Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Properties › Object › Style with More… open (button fills incl. picture fills, outline and effects, state edits included) |
 | | Button Fill | SS | `UiAction::PanelAt(Properties, ObjectStyle)` | ✅ | opens Properties › Object › Style with More… open |
-| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
+| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the split's main part opens Properties › Object › Style with More… open; its ▾ opens Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.update` | ✅ | ↘ opens Properties › Object › Size and Position |
@@ -108,7 +108,7 @@ Disabled swallows clicks, Hidden does not draw) and returns to the initial state
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |
-| | X, Y, Width, Height | N | `object.update` | ✅ | |
+| | Position X/Y, Size W/H | N | `object.update` | ✅ | rotation, scale and the rest are in Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 ## Video Tools › Options
