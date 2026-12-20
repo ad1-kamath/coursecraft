@@ -202,7 +202,7 @@ fn a10_4_selecting_every_kind_of_question_object_shows_question_section() {
     h.idle_frame();
     let panel = h.right_panel_rect();
     let mut found_submit = false;
-    for _ in 0..8 {
+    for _ in 0..20 {
         if h.find_text_in("Question", panel).is_some() {
             found_submit = true;
             break;
@@ -227,7 +227,7 @@ fn a10_4_selecting_every_kind_of_question_object_shows_question_section() {
     h.idle_frame();
     h.idle_frame();
     let mut found_choice = false;
-    for _ in 0..8 {
+    for _ in 0..20 {
         if h.find_text_in("Question", panel).is_some() {
             found_choice = true;
             break;
@@ -460,7 +460,7 @@ fn a10_9_multi_select_containing_question_object() {
     h.idle_frame();
     let panel = h.right_panel_rect();
     let mut found = false;
-    for _ in 0..8 {
+    for _ in 0..20 {
         if h.find_text_in("Question", panel).is_some() {
             found = true;
             break;

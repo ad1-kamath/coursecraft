@@ -131,14 +131,24 @@ fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
         ],
         "Image Format inspector",
     );
-    // The Picture section runs on below the fold: scroll to its last rows.
+    // The Picture section runs on below the fold: scroll to its last rows. The picture's
+    // shape is a row of Object › Style › More….
+    h.scroll_right_panel_to("⟦Crop⟧");
+    assert_pseudo_labels_in(&mut h, inspector_rect, &["Crop"], "Image Format inspector");
+    let kept = [
+        crate::panels::Section::ObjectPicture,
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ];
+    h.collapse_sections_except(&[crate::panels::Section::ObjectStyle]);
     h.scroll_right_panel_to("⟦Image shape⟧");
     assert_pseudo_labels_in(
         &mut h,
         inspector_rect,
-        &["Crop", "Image shape"],
+        &["Image shape"],
         "Image Format inspector",
     );
+    h.collapse_sections_except(&kept);
 
     // 2. RadioGroup properties
     h.editor.selection.object = Some(rg1_id);

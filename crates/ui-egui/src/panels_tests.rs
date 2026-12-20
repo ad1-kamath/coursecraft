@@ -1,5 +1,6 @@
-//! Settings panels (`docs/ui/panels.md`): launchers, the Text panel, opening by
-//! itself for the work in hand, and saved layouts that survive new panels.
+//! Settings panels (`docs/ui/panels.md`): launchers, the text and style rows (now in
+//! Properties › Object), opening by itself for the work in hand, and saved layouts that
+//! survive new panels.
 
 use crate::dock::{self, Panel};
 use crate::panels::{self, Family, Section};
@@ -10,8 +11,17 @@ use coursecraft_course::Course;
 const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.json");
 
 fn harness(docked: bool) -> TestHarness {
+    harness_sized(docked, (1600.0, 900.0))
+}
+
+/// A window tall enough for Properties › Object › Text with its More… rows on screen.
+fn tall_harness() -> TestHarness {
+    harness_sized(true, (1600.0, 2600.0))
+}
+
+fn harness_sized(docked: bool, size: (f32, f32)) -> TestHarness {
     let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
-    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, size);
     h.editor.ui.dock.enabled = docked;
     h.editor.ui.ribbon.visible = true;
     for _ in 0..3 {
@@ -143,158 +153,27 @@ fn every_launcher_opens_a_panel_or_says_why_not() {
     assert!(launchers >= 5, "the launchers are all checked: {launchers}");
 }
 
-#[test]
-fn font_and_paragraph_launchers_open_the_text_panel_at_their_section() {
-    let home = spec::tab("home").expect("home tab");
-    let launcher = |id: &str| {
-        home.groups
-            .iter()
-            .find(|g| g.id == id)
-            .and_then(|g| g.launcher)
-    };
-    assert_eq!(
-        launcher("font"),
-        Some(Action::Ui(UiAction::PanelAt(
-            Panel::Text,
-            Some(Section::Font)
-        )))
-    );
-    assert_eq!(
-        launcher("paragraph"),
-        Some(Action::Ui(UiAction::PanelAt(
-            Panel::Text,
-            Some(Section::Paragraph)
-        )))
-    );
-}
-
-#[test]
-fn a_launcher_opens_the_text_panel_beside_the_inspectors_and_scrolls_to_its_section() {
-    let mut h = harness(true);
-    assert!(
-        !dock::is_open(&h.editor, Panel::Text),
-        "not in the default layout"
-    );
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
-    assert_eq!(h.editor.ui.panels.focus, Some(Section::Paragraph));
-    frames(&mut h, 2);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-    assert!(
-        h.editor.ui.dock.rect(Panel::Text).is_some(),
-        "drawn in front"
-    );
-    assert!(
-        group_of(&h, Panel::Text).contains(&Panel::Properties),
-        "a tab of the inspectors' group: {:?}",
-        group_of(&h, Panel::Text)
-    );
-    assert_eq!(h.editor.ui.panels.focus, None, "scrolled to, once");
-}
+// The Text panel's launcher, opening-by-itself and row tests moved with its rows to
+// Properties › Object › Text (step 7): see `m101_text_style_tests`.
 
 #[test]
 fn a_launcher_never_closes_its_panel() {
     let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
     frames(&mut h, 2);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
     frames(&mut h, 2);
-    assert!(dock::is_open(&h.editor, Panel::Text));
+    assert!(dock::is_open(&h.editor, Panel::Properties));
 }
 
 #[test]
-fn the_text_panel_closes_and_comes_back_from_view_panels() {
-    let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 1);
-    panels::close(&mut h.editor, Panel::Text);
-    frames(&mut h, 1);
-    assert!(!dock::is_open(&h.editor, Panel::Text));
-    let view = spec::tab("view").expect("view tab");
-    let toggle = view
-        .groups
-        .iter()
-        .flat_map(|g| g.items.iter())
-        .any(|item| item.action == Action::Ui(UiAction::Panel(Panel::Text)));
-    assert!(toggle, "View › Panels lists Text");
-    crate::panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 1);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-}
-
-#[test]
-fn editing_text_opens_the_text_panel_by_itself() {
-    let mut h = harness(true);
-    start_editing_title(&mut h);
-    frames(&mut h, 3);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-    assert!(h.editor.ui.dock.rect(Panel::Text).is_some(), "in front");
-}
-
-#[test]
-fn a_text_panel_closed_while_editing_stays_closed() {
-    let mut h = harness(true);
-    start_editing_title(&mut h);
-    frames(&mut h, 3);
-    panels::close(&mut h.editor, Panel::Text);
-    frames(&mut h, 3);
-    assert!(
-        !dock::is_open(&h.editor, Panel::Text),
-        "only the start of the work opens it"
-    );
-}
-
-#[test]
-fn with_docking_off_a_launcher_floats_the_text_panel_and_editing_does_not() {
+fn with_docking_off_editing_text_floats_no_window() {
     let mut h = harness(false);
     start_editing_title(&mut h);
     frames(&mut h, 3);
     assert!(
         h.editor.ui.panels.floating.is_empty(),
         "no window over the canvas being edited"
-    );
-    h.editor.ui.inline_edit = None;
-    frames(&mut h, 1);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
-    frames(&mut h, 3);
-    assert_eq!(h.editor.ui.panels.floating, vec![Panel::Text], "one window");
-    assert!(h.find_text("Columns").is_some(), "the panel is drawn");
-    panels::close(&mut h.editor, Panel::Text);
-    assert!(h.editor.ui.panels.floating.is_empty(), "closes");
-}
-
-#[test]
-fn the_text_panel_holds_the_text_controls_and_the_ones_only_it_has() {
-    let mut h = harness(true);
-    select_title(&mut h);
-    for (section, labels) in [
-        (Section::Font, &["Caps", "Highlight"][..]),
-        (
-            Section::Paragraph,
-            &["Space before", "Space after", "Tab stops"][..],
-        ),
-        (Section::TextBox, &["Text Box", "Columns"][..]),
-    ] {
-        panels::open_at(&mut h.editor, Panel::Text, Some(section));
-        frames(&mut h, 3);
-        for label in labels {
-            assert!(h.find_text(label).is_some(), "{label} shown at {section:?}");
-        }
-    }
-}
-
-#[test]
-fn with_nothing_to_edit_the_text_panel_says_what_to_select() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 3);
-    assert!(
-        h.find_text("Select a text box, button, or shape that holds text, to change its text.")
-            .is_some()
-    );
-    assert!(
-        h.find_text("Columns").is_some(),
-        "settings still drawn, disabled"
     );
 }
 
@@ -595,6 +474,8 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
 
 #[test]
 fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
+    // Step 7: Home › Drawing ↘ opens Properties › Object › Style, where the Shape Style
+    // panel's rows moved.
     let mut h = shape_harness();
     let drawing = crate::ribbon::spec::tab("home")
         .and_then(|t| t.groups.iter().find(|g| g.id == "drawing"))
@@ -602,18 +483,21 @@ fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
     assert_eq!(
         drawing.launcher,
         Some(crate::ribbon::spec::Action::Ui(
-            crate::ribbon::spec::UiAction::PanelAt(Panel::ShapeStyle, Some(panels::Section::Fill))
+            crate::ribbon::spec::UiAction::PanelAt(
+                Panel::Properties,
+                Some(panels::Section::ObjectStyle)
+            )
         ))
     );
     panels::open_at(
         &mut h.editor,
-        Panel::ShapeStyle,
-        Some(panels::Section::Fill),
+        Panel::Properties,
+        Some(panels::Section::ObjectStyle),
     );
+    h.collapse_sections_except(&[panels::Section::ObjectStyle]);
     frames(&mut h, 3);
-    let rect = h.editor.ui.dock.rect(Panel::ShapeStyle).expect("drawn");
-    for heading in ["Fill", "Outline", "Effects"] {
-        assert!(h.find_text_in(heading, rect).is_some(), "{heading}");
+    for heading in ["Fill", "Outline", "Shadow"] {
+        assert!(h.scroll_right_panel_to(heading).is_some(), "{heading}");
     }
     assert!(!matches!(
         shape(&h).kind,
@@ -623,12 +507,7 @@ fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
         }
     ));
     // The Outline row's checkbox sits to the right of its label.
-    let outline = h.find_text_in("Outline", rect).expect("Outline");
-    let rows = h.find_texts("Outline");
-    let label = rows
-        .into_iter()
-        .find(|p| rect.contains(*p) && p.y > outline.y + 1.0)
-        .expect("the Outline row under its heading");
+    let label = h.scroll_right_panel_to("Outline").expect("the Outline row");
     let checkbox = egui::pos2(label.x + crate::properties::LABEL_COL_WIDTH + 4.0, label.y);
     h.click_at(checkbox);
     frames(&mut h, 2);
@@ -771,7 +650,7 @@ fn dragging_the_timeline_tab_to_the_bottom_edge_spans_the_window() {
 }
 
 #[test]
-fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
+fn point_text_wrap_from_properties_and_ribbon_converts_to_area_text() {
     use coursecraft_course::ObjectKind;
 
     let json = serde_json::json!({
@@ -805,18 +684,20 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("pt1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    // The Text panel's Text Box rows are Properties › Object › Text › More… (step 7).
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
+    h.collapse_sections_except(&[Section::ObjectText]);
     frames(&mut h, 3);
 
     let text_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
-        .expect("Text panel drawn");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
     let wrap_pos = h
-        .find_text_in("Wrap text", text_rect)
-        .expect("Wrap text checkbox in Text panel › Text Box");
+        .scroll_right_panel_to("Wrap text")
+        .expect("Wrap text checkbox in Properties › Object › Text › Text Box");
 
     // Verify pseudo-locale translation on Text panel and ribbon Wrap Text.
     h.editor.set_language("pseudo");
@@ -829,7 +710,7 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.set_language("en");
     frames(&mut h, 2);
 
-    // 1. Turning Wrap text on in the Text panel converts point text to area text.
+    // 1. Turning Wrap text on in Properties converts point text to area text.
     h.click_at(wrap_pos);
     frames(&mut h, 2);
     let is_point_and_wrap = |h: &TestHarness| {
@@ -844,7 +725,7 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     assert_eq!(
         is_point_and_wrap(&h),
         (false, true),
-        "Text panel Wrap text must convert point text to area text"
+        "Properties Wrap text must convert point text to area text"
     );
 
     // 1-step undo restores point text.
@@ -866,6 +747,30 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.run("edit.undo", serde_json::json!({}));
     frames(&mut h, 2);
     assert_eq!(is_point_and_wrap(&h), (true, false));
+}
+
+/// Open Properties › Object › Text, where the Text panel's rows moved (step 7), with the
+/// other sections collapsed.
+fn open_text_rows(h: &mut TestHarness) {
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
+    h.collapse_sections_except(&[Section::ObjectText]);
+    // Let the scroll to the section and the collapsing sections settle.
+    for _ in 0..6 {
+        h.advance_time(0.5);
+        h.idle_frame();
+    }
+}
+
+/// Open Properties › Object › Style, where the Shape Style panel's rows moved (step 7),
+/// with the other sections collapsed.
+fn open_style_rows(h: &mut TestHarness) {
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectStyle));
+    h.collapse_sections_except(&[Section::ObjectStyle]);
+    // Let the scroll to the section and the collapsing sections settle.
+    for _ in 0..6 {
+        h.advance_time(0.5);
+        h.idle_frame();
+    }
 }
 
 fn button_course_json(with_style: bool, with_hover_state: bool) -> serde_json::Value {
@@ -914,12 +819,12 @@ fn button_course_json(with_style: bool, with_hover_state: bool) -> serde_json::V
 fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
 
     assert!(
@@ -931,7 +836,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
 
     // Bold, Font size, and Align are active for buttons.
@@ -999,7 +904,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         "clicking disabled Superscript/Subscript/Shadow/Highlight must not dispatch commands"
     );
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let space_before_pos = h
@@ -1010,7 +915,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         Some("Not available on buttons")
     );
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let autofit_pos = h.find_text_in("Off", text_rect).expect("Autofit combo");
@@ -1044,7 +949,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
 fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 1500.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
@@ -1175,7 +1080,7 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
 fn m66_button_state_editing_disables_text_style_in_both_panels() {
     let course =
         Course::from_json(&button_course_json(false, true).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
@@ -1208,13 +1113,13 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     frames(&mut h, 2);
 
     // Text panel disables button text controls in Font and Text Box sections
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     let text_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
     h.advance_time(0.2);
     let txt_bold = h.find_text_in("B", text_rect).expect("Bold in Text panel");
@@ -1225,7 +1130,7 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     h.click_at(txt_bold);
     frames(&mut h, 2);
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let txt_top = h
@@ -1259,12 +1164,12 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
 fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
 
     // Simulate an active dirty inline edit on the button with a partial selection.
@@ -1290,7 +1195,7 @@ fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
     let bold_pos = h.find_text_in("B", text_rect).expect("Bold toggle");
     h.click_at(bold_pos);
@@ -1653,23 +1558,29 @@ fn assert_s10_ribbon_launchers() {
     assert_eq!(
         find_group("button_styles").launcher,
         Some(Action::Ui(UiAction::PanelAt(
-            Panel::ShapeStyle,
-            Some(Section::Fill)
+            Panel::Properties,
+            Some(Section::ObjectStyle)
         )))
     );
     assert_eq!(
         find_item("button_fmt.fill").action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Fill)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     );
     assert_eq!(
         find_item("button_fmt.border").action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Outline)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     );
     assert_eq!(
         find_group("picture_styles").launcher,
         Some(Action::Ui(UiAction::PanelAt(
-            Panel::ShapeStyle,
-            Some(Section::Fill)
+            Panel::Properties,
+            Some(Section::ObjectStyle)
         )))
     );
 }
@@ -1806,7 +1717,7 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
 #[test]
 fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
-    let mut h = TestHarness::new_with_size(base_course, (1600.0, 900.0));
+    let mut h = TestHarness::new_with_size(base_course, (1600.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     let btn_id = "m91-style-btn";
@@ -1882,13 +1793,13 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     // 1. Button in ShapeStyle: edit Fill type (Solid -> Linear gradient) and toggle Outline on.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(btn_id.into());
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Button");
     assert!(
         h.find_text_in("only for shapes", rect).is_none(),
@@ -1937,13 +1848,13 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     // 2. Picture (Image) in ShapeStyle: edit Frame, Image shape, Outline, and Show reflection.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(img_id.into());
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Image");
     assert!(
         h.find_text_in("only for shapes", rect).is_none(),
@@ -2025,18 +1936,14 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(shape_id.into());
     h.editor.pending_image_pick = None;
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Shape");
-    assert!(
-        h.editor.ui.dock.rect(Panel::Properties).is_none(),
-        "ShapeStyle must cover Format in docked mode"
-    );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
     h.click_at(fill_combo);
     frames(&mut h, 2);
@@ -2057,7 +1964,7 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         "Fill type > Picture with no course images must emit EditorRequest::PickImage"
     );
 
-    // 4. Regression (Finding 1): importing a new picture while ShapeStyle covers Format
+    // 4. Regression (Finding 1): importing a new picture while Object › Style is open
     // refreshes properties_lists.media_names so Fill type > Picture applies it immediately.
     h.editor.pending_image_pick = None;
     h.editor.media.push(
@@ -2065,10 +1972,6 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         std::sync::Arc::from(b"png".as_slice()),
     );
     frames(&mut h, 2);
-    assert!(
-        h.editor.ui.dock.rect(Panel::Properties).is_none(),
-        "Format still covered by ShapeStyle"
-    );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
     h.click_at(fill_combo);
     frames(&mut h, 2);
@@ -2255,15 +2158,16 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
         }
 
         for (id, labels) in [
-            ("s-shape", &["Fill", "Fill type", "Outline"][..]),
-            ("s-btn", &["Fill", "Fill type", "Outline"][..]),
+            // "Fill" alone is also the colour picker's heading: the Fill type row stands for it.
+            ("s-shape", &["Fill type", "Outline"][..]),
+            ("s-btn", &["Fill type", "Outline"][..]),
             ("s-img", &["Frame", "Image shape", "Outline"][..]),
         ] {
             h.editor.selection = crate::Selection::new("s-intro");
             h.editor.selection.object = Some(id.into());
-            panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+            open_style_rows(&mut h);
             frames(&mut h, 4);
-            assert_panel_controls_reachable(&mut h, Panel::ShapeStyle, labels, w, h_px);
+            assert_panel_controls_reachable(&mut h, Panel::Properties, labels, w, h_px);
         }
 
         h.editor.selection = crate::Selection::new("s-intro");
@@ -2290,9 +2194,14 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
 }
 
 fn assert_text_panel_tab_stops_edits(h: &mut TestHarness, obj_id: &str) {
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+    open_text_rows(h);
     frames(h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let interval_label = h
         .find_text_in("Tab interval", panel_rect)
         .expect("Tab interval label");
@@ -2402,9 +2311,14 @@ fn assert_text_panel_tab_stops_edits(h: &mut TestHarness, obj_id: &str) {
 }
 
 fn assert_text_panel_columns_and_undo(h: &mut TestHarness, obj_id: &str, u0: usize) {
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(h);
     frames(h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let cols_combo = h.find_text_in("1", panel_rect).expect("Columns combo");
     let u_cols = h.editor.undo_len_for_test();
     h.click_at(cols_combo);
@@ -2500,30 +2414,22 @@ fn assert_text_panel_columns_and_undo(h: &mut TestHarness, obj_id: &str, u0: usi
 
 #[test]
 fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
     frames(&mut h, 3);
 
-    // 0. Format › Text ↘ launcher opens Panel::Text.
-    let prop_rect = h
+    // 0. The Text panel's rows are Properties › Object › Text › More… (step 7).
+    open_text_rows(&mut h);
+    frames(&mut h, 4);
+
+    // 1. Caps: change to All caps via UI ComboBox.
+    let panel_rect = h
         .editor
         .ui
         .dock
         .rect(Panel::Properties)
-        .expect("Format panel rect");
-    let text_hdr = h
-        .find_text_in("Text", prop_rect)
-        .expect("Text section header in Format panel");
-    h.click_at(egui::pos2(prop_rect.max.x - 22.0, text_hdr.y));
-    frames(&mut h, 4);
-    assert!(
-        dock::is_open(&h.editor, Panel::Text),
-        "Format › Text ↘ must open Panel::Text"
-    );
-
-    // 1. Caps: change to All caps via UI ComboBox.
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        .expect("Text panel rect");
     let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
     let caps_combo = h
         .find_texts("None")
@@ -2607,7 +2513,7 @@ fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
 
 #[test]
 fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
 
@@ -2703,9 +2609,14 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
         state_name: "Hover".into(),
         selected_extra: None,
     });
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     assert!(
         h.find_text_in("Caps", panel_rect).is_some(),
         "Button Edit-State Mode must still draw Caps (disabled)"
@@ -2718,7 +2629,7 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
 
 #[test]
 fn m91_t4_text_panel_mixed_runs_and_pending_caret_style() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
     h.editor.run(
@@ -2742,13 +2653,22 @@ fn m91_t4_text_panel_mixed_runs_and_pending_caret_style() {
             "underline_color": "#FF0000",
         }),
     );
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 4);
 
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
+    // "Underline" is also a sub-heading of More…'s Font rows: the row is the last one.
     let ul_label = h
-        .find_text_in("Underline", panel_rect)
+        .find_texts("Underline")
+        .into_iter()
+        .filter(|p| panel_rect.contains(*p))
+        .max_by(|a, b| a.y.total_cmp(&b.y))
         .expect("Underline label");
     let mixed = h.find_texts("Mixed");
     assert!(
@@ -2986,42 +2906,58 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
                 "tab_stops": [{ "pos": 96.0, "kind": "left" }],
             }),
         );
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
-        assert_panel_controls_reachable(&mut h, Panel::Text, &["Caps", "Underline"], w, h_px);
-        let font_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        assert_panel_controls_reachable(&mut h, Panel::Properties, &["Caps", "Underline"], w, h_px);
+        let font_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Properties)
+            .expect("Properties rect");
         scroll_label_into_view(&mut h, font_rect, "Reset");
         let reset_pos = h
             .find_text_in("Reset", font_rect)
-            .expect("Underline Reset visible inside Panel::Text");
+            .expect("Underline Reset visible inside Properties › Object › Text");
         assert!(
             font_rect.contains(reset_pos),
             "Underline Reset {reset_pos:?} must stay inside {font_rect:?} at {w}x{h_px}"
         );
 
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::Text,
+            Panel::Properties,
             &["Tab interval", "Tab stops", "+ Add"],
             w,
             h_px,
         );
-        let para_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        let para_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Properties)
+            .expect("Properties rect");
         for btn in ["×", "+ Add"] {
             scroll_label_into_view(&mut h, para_rect, btn);
-            let pos = h
-                .find_text_in(btn, para_rect)
-                .unwrap_or_else(|| panic!("{btn:?} must be inside Panel::Text at {w}x{h_px}"));
+            let pos = h.find_text_in(btn, para_rect).unwrap_or_else(|| {
+                panic!("{btn:?} must be inside Properties › Object › Text at {w}x{h_px}")
+            });
             assert!(
                 para_rect.contains(pos),
                 "{btn:?} at {pos:?} must stay inside {para_rect:?} at {w}x{h_px}"
             );
         }
 
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
-        assert_panel_controls_reachable(&mut h, Panel::Text, &["Columns", "Column gap"], w, h_px);
+        assert_panel_controls_reachable(
+            &mut h,
+            Panel::Properties,
+            &["Columns", "Column gap"],
+            w,
+            h_px,
+        );
     }
 }

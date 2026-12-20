@@ -8,7 +8,7 @@ pub(crate) mod media;
 mod sections;
 pub(crate) mod size;
 pub use sections::{SectionPrefs, SectionRows, show_section};
-pub(crate) use sections::{begin_section, begin_section_with_launcher, more_link};
+pub(crate) use sections::{begin_section, more_link};
 mod shape_text;
 mod slide;
 pub(crate) use slide::path_start_at;
@@ -26,15 +26,14 @@ use self::media::{
     show_media_volume_row, show_picture_more_rows, show_video_controls_row, show_video_more_rows,
 };
 use self::shape_text::{
-    TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
-    shape_outline_rows, show_dash_controls, show_effect_controls, show_fill_style_editor,
-    show_line_end_combo, show_paragraph_controls, show_state_extra_properties,
-    show_state_extras_list, show_text_controls, sync_dash_fields,
+    TextControlsOptions, fill_style_json, outline_json, shape_fill_rows, shape_outline_rows,
+    show_dash_controls, show_fill_style_editor, show_line_end_combo, show_paragraph_controls,
+    show_state_extra_properties, show_state_extras_list, show_text_controls, sync_dash_fields,
 };
 use self::slide::{show_animate_tab, show_slide_tab};
 pub(crate) use inputs::input_patch;
 pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
-pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
+pub use shape_text::PendingCaretStyle;
 pub(crate) use shape_text::{
     effects_tri_for_range, font_for_range, run_at_caret, style_at_cursor, style_for_range,
     style_tri_for_range, weight_combo, weight_for_range,
@@ -4287,22 +4286,6 @@ fn format_group_state_label(state: &str) -> String {
     }
 }
 
-fn show_text_section_header(ui: &mut Ui, open_text_panel: &mut bool) {
-    if inspector_section_header_with_launcher(ui, "Text", "Open Text settings panel") {
-        *open_text_panel = true;
-    }
-}
-
-fn open_text_panel_if_requested(editor: &mut Editor, requested: bool) {
-    if requested {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Font),
-        );
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn show_multi_marker_section(
     ui: &mut Ui,
@@ -4328,7 +4311,6 @@ fn show_multi_properties(
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         return;
     };
-    let mut open_text_panel = false;
     let objects: Vec<coursecraft_course::Object> = editor
         .selection
         .ids()
@@ -4589,7 +4571,7 @@ fn show_multi_properties(
 
     if props.multi_text {
         inspector_separator(ui);
-        show_text_section_header(ui, &mut open_text_panel);
+        inspector_section_header(ui, "Text");
 
         // One weight when every text box draws at the same one.
         let mut weights = objects.iter().filter_map(|object| match &object.kind {
@@ -5273,7 +5255,6 @@ fn show_multi_properties(
             .with_selected_object(&slide_clone, Some(&group_id)),
         );
     }
-    open_text_panel_if_requested(editor, open_text_panel);
 }
 
 #[allow(clippy::cognitive_complexity)]
@@ -5296,7 +5277,6 @@ fn show_object_properties(
     let mut reset_natural_size_src: Option<String> = None;
     let mut suggest_alt_requested = false;
     let mut crop_action = CropAction::None;
-    let mut open_text_panel = false;
     let mut edit_points_requested = false;
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         ui.label(tl!("No slide selected"));
@@ -5681,6 +5661,7 @@ fn show_object_properties(
                     fill_style,
                     state_ctx_ref,
                     &lists.media_names,
+                    SectionRows::Common,
                     actions_to_run,
                     &mut action_to_run,
                 );
@@ -5696,6 +5677,7 @@ fn show_object_properties(
                     fill,
                     button_outline,
                     state_ctx_ref,
+                    SectionRows::Common,
                     actions_to_run,
                     &mut action_to_run,
                 );
@@ -5771,6 +5753,7 @@ fn show_object_properties(
                     fill,
                     state_ctx_ref,
                     &lists.media_names,
+                    SectionRows::Common,
                     actions_to_run,
                     &mut action_to_run,
                 );
@@ -5806,6 +5789,7 @@ fn show_object_properties(
                     fill,
                     outline,
                     state_ctx_ref,
+                    SectionRows::Common,
                     actions_to_run,
                     &mut action_to_run,
                 );
@@ -6163,65 +6147,48 @@ fn show_object_properties(
                     );
                 }
             }
+            // A picture's border: the outline rows, per state.
+            ObjectKind::Image { outline, .. } => {
+                let transparent = coursecraft_course::Color("#00000000".into());
+                shape_outline_rows(
+                    ui,
+                    props,
+                    slide,
+                    obj,
+                    None,
+                    &transparent,
+                    outline,
+                    state_ctx_ref,
+                    SectionRows::Common,
+                    actions_to_run,
+                    &mut action_to_run,
+                );
+            }
             _ => {}
         }
-        show_effect_controls(
-            ui,
-            props,
-            &slide.id,
-            &obj.id,
-            state_ctx_ref,
-            obj.shadow.is_some(),
-            obj.glow.is_some(),
-            effects_hidden_reason(obj, state_ctx_ref),
-            false,
-            actions_to_run,
-        );
-        // A shape's or button's reflection and soft edge are not part of a state.
-        if state_ctx_ref.is_none()
-            && let ObjectKind::Shape {
-                reflection,
-                soft_edge,
-                effect_3d,
-                ..
-            }
-            | ObjectKind::Button {
-                reflection,
-                soft_edge,
-                effect_3d,
-                ..
-            } = &obj.kind
-        {
-            crate::picture_style::effect_rows(
+        // More…: gradient and picture fills, dashes and corners, a picture's frame and
+        // shape, and the effects.
+        if more_link(&mut editor.ui.panels, ui, Section::ObjectStyle) {
+            shape_text::show_style_more_rows(
                 ui,
-                &slide.id,
-                &obj.id,
-                reflection.as_ref(),
-                *soft_edge,
-                "object.set_effects",
+                props,
+                &shape_text::StyleMoreCtx {
+                    slide,
+                    obj,
+                    state_ctx: state_ctx_ref,
+                    media_names: &lists.media_names,
+                },
                 actions_to_run,
-            );
-            crate::effect_3d_ui::rows(
-                ui,
-                &slide.id,
-                &obj.id,
-                effect_3d.as_ref(),
-                "object.set_effects",
-                actions_to_run,
+                &mut action_to_run,
             );
         }
     }
 
     // Text: the text's font, paragraph and named style.
-    if section_applies_to(Section::ObjectText, &obj.kind) {
-        let (expanded, launch) = begin_section_with_launcher(
-            &mut editor.ui.panels,
-            ui,
-            Section::ObjectText,
-            "Open Text settings panel",
-        );
-        open_text_panel |= launch;
-        if expanded {
+    if section_applies_to(Section::ObjectText, &obj.kind)
+        && begin_section(&mut editor.ui.panels, ui, Section::ObjectText)
+    {
+        {
             match &obj.kind {
                 ObjectKind::Text {
                     text,
@@ -6291,7 +6258,7 @@ fn show_object_properties(
                         Some(eff_autofit),
                         *point_text,
                         TextControlsOptions {
-                            include_box_controls: true,
+                            rows: Some(SectionRows::Common),
                             ..Default::default()
                         },
                         system_fonts,
@@ -6412,9 +6379,10 @@ fn show_object_properties(
                             None,
                             false,
                             TextControlsOptions {
-                                include_box_controls: true,
                                 button_mode: true,
                                 hide_text_content: true,
+                                rows: Some(SectionRows::Common),
+                                ..Default::default()
                             },
                             system_fonts,
                             &mut font_requests,
@@ -6524,7 +6492,7 @@ fn show_object_properties(
                             eff_autofit,
                             false,
                             TextControlsOptions {
-                                include_box_controls: true,
+                                rows: Some(SectionRows::Common),
                                 ..Default::default()
                             },
                             system_fonts,
@@ -6580,177 +6548,6 @@ fn show_object_properties(
                 }
                 _ => {}
             }
-            match &obj.kind {
-                ObjectKind::Text {
-                    text,
-                    style,
-                    runs,
-                    paragraphs,
-                    ..
-                } => {
-                    let inline_live = if state_ctx_ref.is_none() {
-                        editor.ui.inline_edit.as_ref().filter(|e| {
-                            e.slide == slide.id
-                                && e.object == obj.id
-                                && e.state_name.is_none()
-                                && e.extra_id.is_none()
-                                && e.cell.is_none()
-                        })
-                    } else {
-                        None
-                    };
-                    let eff_runs = match (state_ctx_ref, inline_live) {
-                        (Some(ctx), _) => crate::states::effective_state_runs(ctx.state, runs),
-                        (None, Some(e))
-                            if !e.live_runs.is_empty()
-                                && e.live_runs
-                                    .iter()
-                                    .map(|r| r.text.as_str())
-                                    .collect::<String>()
-                                    == e.buffer =>
-                        {
-                            std::borrow::Cow::Borrowed(e.live_runs.as_slice())
-                        }
-                        _ => std::borrow::Cow::Borrowed(runs.as_slice()),
-                    };
-                    let eff_paras = match (state_ctx_ref, inline_live) {
-                        (Some(ctx), _) => ctx.state.paragraphs.as_deref().unwrap_or(paragraphs),
-                        (None, Some(e)) => e.live_paragraphs.as_slice(),
-                        _ => paragraphs,
-                    };
-                    let state_text =
-                        state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-                    let eff_text = inline_live
-                        .map(|e| e.buffer.as_str())
-                        .or(state_text.as_deref())
-                        .unwrap_or(text.as_str());
-                    let mut preview = None;
-                    if let Some(action) = show_paragraph_controls(
-                        ui,
-                        props,
-                        &slide.id,
-                        &obj.id,
-                        &eff_runs,
-                        eff_paras,
-                        &lists.slides,
-                        eff_text,
-                        "text",
-                        None,
-                        false,
-                        &mut preview,
-                    ) {
-                        action_to_run = Some(match state_ctx_ref {
-                            Some(ctx) => {
-                                let view = state_text_view(ctx, style, runs, paragraphs, text);
-                                route_text_set_to_state(action, ctx, &view)
-                            }
-                            None => action,
-                        });
-                    }
-                    if let Some((wid, cmd)) = preview {
-                        let routed = match state_ctx_ref {
-                            Some(ctx) => {
-                                let view = state_text_view(ctx, style, runs, paragraphs, text);
-                                route_text_set_to_state(cmd, ctx, &view)
-                            }
-                            None => cmd,
-                        };
-                        crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
-                    }
-                }
-                ObjectKind::Shape {
-                    shape,
-                    text: Some(text),
-                    ..
-                } if coursecraft_course::shape_allows_text(*shape) => {
-                    let inline_live = if state_ctx_ref.is_none() {
-                        editor.ui.inline_edit.as_ref().filter(|e| {
-                            e.slide == slide.id
-                                && e.object == obj.id
-                                && e.state_name.is_none()
-                                && e.extra_id.is_none()
-                                && e.cell.is_none()
-                        })
-                    } else {
-                        None
-                    };
-                    let eff_runs = match (state_ctx_ref, inline_live) {
-                        (Some(ctx), _) => {
-                            crate::states::effective_state_runs(ctx.state, &text.runs)
-                        }
-                        (None, Some(e))
-                            if !e.live_runs.is_empty()
-                                && e.live_runs
-                                    .iter()
-                                    .map(|r| r.text.as_str())
-                                    .collect::<String>()
-                                    == e.buffer =>
-                        {
-                            std::borrow::Cow::Borrowed(e.live_runs.as_slice())
-                        }
-                        _ => std::borrow::Cow::Borrowed(text.runs.as_slice()),
-                    };
-                    let eff_paras = match (state_ctx_ref, inline_live) {
-                        (Some(ctx), _) => {
-                            ctx.state.paragraphs.as_deref().unwrap_or(&text.paragraphs)
-                        }
-                        (None, Some(e)) => e.live_paragraphs.as_slice(),
-                        _ => &text.paragraphs,
-                    };
-                    let state_text =
-                        state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
-                    let eff_text = inline_live
-                        .map(|e| e.buffer.as_str())
-                        .or(state_text.as_deref())
-                        .unwrap_or(text.text.as_str());
-                    let mut preview = None;
-                    if let Some(action) = show_paragraph_controls(
-                        ui,
-                        props,
-                        &slide.id,
-                        &obj.id,
-                        &eff_runs,
-                        eff_paras,
-                        &lists.slides,
-                        eff_text,
-                        "shape",
-                        None,
-                        false,
-                        &mut preview,
-                    ) {
-                        action_to_run = Some(match state_ctx_ref {
-                            Some(ctx) => {
-                                let view = state_text_view(
-                                    ctx,
-                                    &text.style,
-                                    &text.runs,
-                                    &text.paragraphs,
-                                    &text.text,
-                                );
-                                route_text_set_to_state(action, ctx, &view)
-                            }
-                            None => action,
-                        });
-                    }
-                    if let Some((wid, cmd)) = preview {
-                        let routed = match state_ctx_ref {
-                            Some(ctx) => {
-                                let view = state_text_view(
-                                    ctx,
-                                    &text.style,
-                                    &text.runs,
-                                    &text.paragraphs,
-                                    &text.text,
-                                );
-                                route_text_set_to_state(cmd, ctx, &view)
-                            }
-                            None => cmd,
-                        };
-                        crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
-                    }
-                }
-                _ => {}
-            }
 
             let mut hovered_text_style: Option<String> = None;
             if state_edit_locked {
@@ -6789,6 +6586,22 @@ fn show_object_properties(
                 );
             }
         }
+        // More…: the Font, Paragraph and Text Box rows the common ones leave out.
+        if more_link(&mut editor.ui.panels, ui, Section::ObjectText) {
+            shape_text::show_text_more_rows(
+                ui,
+                props,
+                &shape_text::TextMoreCtx {
+                    course: &editor.session.course,
+                    slide,
+                    obj,
+                    state_ctx: state_ctx_ref,
+                    inline_edit: editor.ui.inline_edit.as_ref(),
+                    slides: &lists.slides,
+                },
+                actions_to_run,
+            );
+        }
     }
 
     // Size and Position: frame, rotation, timing; the flips, lock and aspect behind More….
@@ -6813,11 +6626,7 @@ fn show_object_properties(
             src,
             alt,
             crop,
-            shape,
             adjust,
-            reflection,
-            soft_edge,
-            effect_3d,
             ..
         } => {
             if begin_section(&mut editor.ui.panels, ui, Section::ObjectPicture) {
@@ -6845,11 +6654,7 @@ fn show_object_properties(
                         has_crop: eff_has_crop && !(picture_more_open && state_ctx_ref.is_none()),
                         cropping,
                         can_crop,
-                        base_shape: *shape,
                         adjust: adjust.as_ref(),
-                        reflection: reflection.as_ref(),
-                        soft_edge: *soft_edge,
-                        effect_3d: effect_3d.as_ref(),
                         state_ctx: state_ctx_ref,
                         media_names: &lists.media_names,
                     },
@@ -7600,7 +7405,6 @@ fn show_object_properties(
     if edit_video_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_video_editor(&editor.selection.slide.clone(), &object);
     }
-    open_text_panel_if_requested(editor, open_text_panel);
     match crop_action {
         CropAction::None => {}
         CropAction::Start => {
@@ -7620,8 +7424,8 @@ fn show_object_properties(
     }
 }
 
-/// A button's Fill rows: the fill on or off, its colour, and the fill style
-/// (gradient, picture). Shared by the Format inspector and the Shape Style panel.
+/// A button's Fill rows: `Common` the fill on or off and its colour, `More` the fill
+/// style (gradient, picture). Properties › Object › Style draws both.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn button_fill_rows(
     ui: &mut Ui,
@@ -7632,6 +7436,7 @@ pub(super) fn button_fill_rows(
     fill_style: &Option<coursecraft_course::FillStyle>,
     state_ctx_ref: Option<&StateEditCtx<'_>>,
     media_names: &[String],
+    rows: SectionRows,
     actions_to_run: &mut Vec<(&'static str, Json)>,
     action_to_run: &mut Option<(&'static str, Json)>,
 ) {
@@ -7644,121 +7449,126 @@ pub(super) fn button_fill_rows(
     // solid fallback colour is transparent.
     let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
     let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
-    inspector_row_state(
-        ui,
-        "Fill",
-        state_ctx_ref,
-        fill_overridden,
-        "Fill",
-        serde_json::json!({ "fill": null }),
-        actions_to_run,
-        |ui| {
-            let mut checked = has_fill;
-            if ui.checkbox(&mut checked, "").changed() {
-                let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
-                if !checked {
-                    let current_fill_style = if state_ctx_ref.is_some() {
-                        props.fill_style.clone()
+    if rows == SectionRows::Common {
+        inspector_row_state(
+            ui,
+            "Fill",
+            state_ctx_ref,
+            fill_overridden,
+            "Fill",
+            serde_json::json!({ "fill": null }),
+            actions_to_run,
+            |ui| {
+                let mut checked = has_fill;
+                if ui.checkbox(&mut checked, "").changed() {
+                    let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
+                    if !checked {
+                        let current_fill_style = if state_ctx_ref.is_some() {
+                            props.fill_style.clone()
+                        } else {
+                            fill_style.clone()
+                        };
+                        props.remember_fill(
+                            &slide.id,
+                            &obj.id,
+                            state_name,
+                            &eff_fill.0,
+                            current_fill_style,
+                        );
+                        props.button_fill = "#00000000".to_owned();
+                        props.fill_style = None;
+                        if let Some(ctx) = state_ctx_ref {
+                            *action_to_run = Some(patch_state_action(
+                                ctx,
+                                serde_json::json!({
+                                    "fill": "#00000000",
+                                    "fill_style": null,
+                                    "clear_fill_style": false,
+                                }),
+                            ));
+                        } else {
+                            let mut kind = base_kind.clone();
+                            kind["label"] = serde_json::json!(props.button_label);
+                            kind["fill"] = serde_json::json!("#00000000");
+                            kind["fill_style"] = Json::Null;
+                            *action_to_run = Some((
+                                "object.update",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "kind": kind,
+                                }),
+                            ));
+                        }
                     } else {
-                        fill_style.clone()
-                    };
-                    props.remember_fill(
-                        &slide.id,
-                        &obj.id,
-                        state_name,
-                        &eff_fill.0,
-                        current_fill_style,
-                    );
-                    props.button_fill = "#00000000".to_owned();
-                    props.fill_style = None;
-                    if let Some(ctx) = state_ctx_ref {
-                        *action_to_run = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({
-                                "fill": "#00000000",
-                                "fill_style": null,
-                                "clear_fill_style": false,
-                            }),
-                        ));
-                    } else {
-                        let mut kind = base_kind.clone();
-                        kind["label"] = serde_json::json!(props.button_label);
-                        kind["fill"] = serde_json::json!("#00000000");
-                        kind["fill_style"] = Json::Null;
-                        *action_to_run = Some((
-                            "object.update",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "kind": kind,
-                            }),
-                        ));
-                    }
-                } else {
-                    let (next_color, next_style) = props.restore_fill(
-                        &slide.id,
-                        &obj.id,
-                        state_name,
-                        &props.button_fill,
-                        "#2F6FEB",
-                    );
-                    props.button_fill = next_color.clone();
-                    props.fill_style = next_style.clone();
-                    if let Some(ctx) = state_ctx_ref {
-                        *action_to_run = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({
-                                "fill": next_color,
-                                "fill_style": crate::properties::fill_style_json(&next_style),
-                                "clear_fill_style": false,
-                            }),
-                        ));
-                    } else {
-                        let mut kind = base_kind.clone();
-                        kind["label"] = serde_json::json!(props.button_label);
-                        kind["fill"] = serde_json::json!(next_color);
-                        kind["fill_style"] = crate::properties::fill_style_json(&next_style);
-                        *action_to_run = Some((
-                            "object.update",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "kind": kind,
-                            }),
-                        ));
-                    }
-                }
-            }
-            if has_fill {
-                let (cr, valid_color) =
-                    show_color_field(ui, "", &mut props.button_fill, "prop_btn_fill");
-                props.color_rect = Some(cr.rect);
-                if is_committed(&cr, ui) && valid_color && props.button_fill.trim() != eff_fill.0 {
-                    if let Some(ctx) = state_ctx_ref {
-                        *action_to_run = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({ "fill": props.button_fill.trim() }),
-                        ));
-                    } else {
-                        let mut kind = base_kind.clone();
-                        kind["label"] = serde_json::json!(props.button_label);
-                        kind["fill"] = serde_json::json!(props.button_fill.trim());
-                        kind["fill_style"] = fill_style_json.clone();
-                        *action_to_run = Some((
-                            "object.update",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "kind": kind,
-                            }),
-                        ));
+                        let (next_color, next_style) = props.restore_fill(
+                            &slide.id,
+                            &obj.id,
+                            state_name,
+                            &props.button_fill,
+                            "#2F6FEB",
+                        );
+                        props.button_fill = next_color.clone();
+                        props.fill_style = next_style.clone();
+                        if let Some(ctx) = state_ctx_ref {
+                            *action_to_run = Some(patch_state_action(
+                                ctx,
+                                serde_json::json!({
+                                    "fill": next_color,
+                                    "fill_style": crate::properties::fill_style_json(&next_style),
+                                    "clear_fill_style": false,
+                                }),
+                            ));
+                        } else {
+                            let mut kind = base_kind.clone();
+                            kind["label"] = serde_json::json!(props.button_label);
+                            kind["fill"] = serde_json::json!(next_color);
+                            kind["fill_style"] = crate::properties::fill_style_json(&next_style);
+                            *action_to_run = Some((
+                                "object.update",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "kind": kind,
+                                }),
+                            ));
+                        }
                     }
                 }
-            }
-        },
-    );
+                if has_fill {
+                    let (cr, valid_color) =
+                        show_color_field(ui, "", &mut props.button_fill, "prop_btn_fill");
+                    props.color_rect = Some(cr.rect);
+                    if is_committed(&cr, ui)
+                        && valid_color
+                        && props.button_fill.trim() != eff_fill.0
+                    {
+                        if let Some(ctx) = state_ctx_ref {
+                            *action_to_run = Some(patch_state_action(
+                                ctx,
+                                serde_json::json!({ "fill": props.button_fill.trim() }),
+                            ));
+                        } else {
+                            let mut kind = base_kind.clone();
+                            kind["label"] = serde_json::json!(props.button_label);
+                            kind["fill"] = serde_json::json!(props.button_fill.trim());
+                            kind["fill_style"] = fill_style_json.clone();
+                            *action_to_run = Some((
+                                "object.update",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "kind": kind,
+                                }),
+                            ));
+                        }
+                    }
+                }
+            },
+        );
+    }
 
-    if has_fill {
+    if has_fill && rows == SectionRows::More {
         show_fill_style_editor(
             ui,
             props,

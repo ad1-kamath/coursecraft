@@ -113,18 +113,31 @@ fn selecting_a_shape_shows_drawing_tools_without_switching() {
 
 #[test]
 fn shape_fill_opens_the_shape_style_panel() {
+    // Step 7: Shape Fill opens Properties › Object › Style with More… open.
     let mut h = harness(shape(), false);
     h.editor.ui.dock.enabled = true;
     h.editor.selection.object = Some("sh1".into());
     h.editor.ui.ribbon.tab = "drawing_format";
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectStyle, false);
     frames(&mut h, 3);
     let fill = h.find_text("Shape Fill").expect("Shape Fill");
     h.click_at(fill);
     frames(&mut h, 3);
     assert!(crate::panels::is_shown(
         &h.editor,
-        crate::dock::Panel::ShapeStyle
+        crate::dock::Panel::Properties
     ));
+    assert!(
+        h.editor
+            .ui
+            .panels
+            .sections
+            .is_more_open(crate::panels::Section::ObjectStyle)
+    );
 }
 
 #[test]

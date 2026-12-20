@@ -97,8 +97,8 @@ Shown when the Course Map view tab is active.
 > replaces the flat toolbar, with Save, Undo and Redo in a quick access toolbar left of the tab
 > strip. The Status column is the feature's status. Built features that the ribbon doesn't reach
 > yet (Hyperlink, Apply Layout, Question Banks, Quick Styles) are drawn disabled with "Not
-> available yet: ribbon wiring". Shape Fill, Shape Outline and Shape Effect open the Shape Style
-> settings panel at their section. Groups that
+> available yet: ribbon wiring". Shape Fill and Shape Outline open Properties › Object › Style,
+> and Shape Effect's Options… does too. Groups that
 > don't fit the window shrink to one button, rightmost first, which opens the group in a popup.
 >
 > **Font and Paragraph** go through `crates/ui-egui/src/text_format.rs`, the one place that
@@ -108,7 +108,7 @@ Shown when the Course Map view tab is active.
 > text committed first. Ctrl+B, Ctrl+I and Ctrl+U take the same path. A click on the ribbon
 > leaves the in-place editor open. Button labels are formatted through the ribbon's Font and
 > Paragraph groups (whole label; lists, spacing, shadow, highlight and text styles stay disabled
-> on buttons), while text inside a state stays with the Text panel.
+> on buttons), while text inside a state stays with Properties › Object › Text.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
@@ -162,13 +162,13 @@ Shown when the Course Map view tab is active.
 | | Bold / Italic / Underline | T | `text.style_range` | ✅ | |
 | | Shadow (text) | T | `text.style_range` `{shadow}` | ✅ | on, mixed or off for the selection |
 | | Strikethrough | T | `text.style_range` | ✅ | |
-| | Character Spacing | SS | `text.style_range` `{letter_spacing}` | ✅ | ▾ Very Tight … Very Loose; exact value in the Text panel (shown in the text size unit) |
+| | Character Spacing | SS | `text.style_range` `{letter_spacing}` | ✅ | ▾ Very Tight … Very Loose; exact value in Properties › Object › Text › More… (shown in the text size unit) |
 | | Change Case | SS | `text.change_case` | ✅ | ▾ Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE |
 | | Highlight | SS | `text.style_range` `{highlight}` | ✅ | a bar under the icon shows the last colour picked (yellow at first); the main part applies it, ▾ lists the 12 named theme slots, the free palette, 8 standard colours, and No Colour |
 | | Font Colour | SS | `text.style_range` `{color}` | ✅ | a bar under the icon shows the last colour picked (the theme accent at first); the main part applies it, ▾ opens the Properties colour picker (`properties::color_picker_body`): eyedropper, palette, theme and recent swatches, colour wheel (one change per drag). Properties › Object also accepts a hex code on Enter or when the field loses focus. |
 | | Spelling | S | `ui:spellCheck` | ✅ | `spell_check.rs` |
-| | ↘ Font | — | `UiAction::PanelAt(Text, Font)` | ✅ | opens the Text settings panel at Font ([panels.md](panels.md)) |
-| Paragraph ↘ | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; the Text panel's Paragraph row has a Bullet… button for the same window; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
+| | ↘ Font | — | `UiAction::PanelAt(Properties, ObjectText)` | ✅ | opens Properties › Object › Text with More… open: Font, Paragraph and Text Box ([panels.md](panels.md)) |
+| Paragraph ↘ | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; Properties › Object › Text › More… › Paragraph has a Bullet… button for the same window; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
 | | Numbering | SS | `text.set_paragraphs` `{list, number_scheme, start_at}` | ✅ | split: the main part toggles; ▾ the 16 schemes with samples, Start at and Bullets and Numbering… |
 | | Decrease / Increase Indent | S | `text.set_paragraphs` `{level}` | ✅ | levels 0–4 |
 | | Line Spacing | SS | `text.set_paragraphs` `{line_spacing}`, `{line_height}` | ✅ | ▾ 1.0–3.0, then Exactly and At least with a height in px |
@@ -177,13 +177,13 @@ Shown when the Course Map view tab is active.
 | | Align Text | SS | `text.set_paragraph` `{valign}` | ✅ | ▾ top / middle / bottom |
 | | Wrap Text | S | `text.set_paragraph` `{wrap}` | ✅ | CourseCraft extra; turning Wrap on converts point text to fixed-width area text |
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |
-| | ↘ Paragraph | — | `UiAction::PanelAt(Text, Paragraph)` | ✅ | opens the Text settings panel at Paragraph |
+| | ↘ Paragraph | — | `UiAction::PanelAt(Properties, ObjectText)` | ✅ | opens Properties › Object › Text with More… open (its Paragraph sub-heading) |
 | Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `object.regroup`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Regroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
 | | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use Properties › Object) |
-| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
-| | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` | ✅ | opens Shape Effects ▾ (Shadow, Glow, Reflection, Soft Edges, 3-D Rotation, Bevel, Depth; Options… opens the Shape Style panel); see contextual-tabs.md |
-| | ↘ Format Shape | — | `UiAction::PanelAt(ShapeStyle, Fill)` | ✅ | opens the Shape Style settings panel: Fill, Outline and Effects, with the Object tab's own rows ([panels.md](panels.md)) |
+| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens Properties › Object › Style with More… open |
+| | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens Properties › Object › Style with More… open |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` | ✅ | opens Shape Effects ▾ (Shadow, Glow, Reflection, Soft Edges, 3-D Rotation, Bevel, Depth; Options… opens Properties › Object › Style, `UiAction::EffectOptions`); see contextual-tabs.md |
+| | ↘ Format Shape | — | `UiAction::PanelAt(Properties, ObjectStyle)` | ✅ | opens Properties › Object › Style with More… open: shape, fill and outline, then gradient and picture fills, dashes and corners, and the effects ([panels.md](panels.md)) |
 | Publish | Player / Preview / Publish | | as Course Map | ✅ | |
 
 ## Insert

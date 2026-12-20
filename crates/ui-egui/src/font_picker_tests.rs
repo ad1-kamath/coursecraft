@@ -571,17 +571,27 @@ fn course_with_text(font: &str, extra_fonts: &[&str]) -> Course {
 }
 
 fn open_font_picker(harness: &mut TestHarness, current_label: &str) {
+    // The Style section's More… rows above Text would push the picker to the panel's foot.
+    close_style_more(harness);
     harness.editor.selection.slide = "slide1".into();
     harness.editor.selection.object = Some("t1".into());
     harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
-    let panel = harness.right_panel_rect();
     let combo = harness
-        .find_text_in(current_label, panel)
+        .scroll_right_panel_to(current_label)
         .expect("font picker button in Format panel");
     harness.click_at(combo);
     harness.idle_frame();
+}
+
+fn close_style_more(harness: &mut TestHarness) {
+    harness
+        .editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectStyle, false);
 }
 
 fn walk_rects(shape: &Shape, out: &mut Vec<Rect>) {
@@ -701,6 +711,7 @@ fn font_picker_has_one_scroll_area_and_large_fixed_popup() {
             })
             .collect(),
     );
+    close_style_more(&mut small);
     small.editor.selection.slide = "slide1".into();
     small.editor.selection.object = Some("t1".into());
     small.editor.ui.properties_tab = PropertiesTab::Object;
@@ -1070,6 +1081,7 @@ fn font_picker_shows_twelve_rows_and_clamps_to_small_viewports() {
             })
             .collect(),
     );
+    close_style_more(&mut small);
     small.editor.selection.slide = "slide1".into();
     small.editor.selection.object = Some("t1".into());
     small.editor.ui.properties_tab = PropertiesTab::Object;
@@ -1441,29 +1453,7 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
             "Format Inspector should keep separate Weight combo ({weight_label})"
         );
 
-        // 3. Text Panel + separate Weight combo.
-        crate::panels::open_at(
-            &mut harness.editor,
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Font),
-        );
-        for _ in 0..3 {
-            harness.idle_frame();
-        }
-        let text_panel = harness
-            .editor
-            .ui
-            .dock
-            .rect(crate::dock::Panel::Text)
-            .expect("Text panel visible");
-        assert!(
-            harness.find_text_in(expected, text_panel).is_some(),
-            "Text Panel should display {expected}"
-        );
-        assert!(
-            harness.find_text_in(weight_label, text_panel).is_some(),
-            "Text Panel should keep separate Weight combo ({weight_label})"
-        );
+        // 3. The Text panel is retired: Properties › Object › Text (2.) is its home.
 
         // 4. Theme Panel.
         crate::panels::open_at(

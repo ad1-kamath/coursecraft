@@ -84,14 +84,11 @@ fn add_shape_with_shadow_outline_and_select(h: &mut TestHarness) -> String {
 
 fn field_pos_in_inspector(h: &mut TestHarness, label: &str) -> Pos2 {
     let panel = h.right_panel_rect();
-    for _ in 0..8 {
-        if let Some(label_pos) = h.find_text_in(label, panel) {
-            return pos2(panel.min.x + 150.0, label_pos.y);
-        }
-        h.scroll_over(panel.center(), -200.0);
-        h.idle_frame();
+    // Scrolled clear of the panel's edges, so the drag lands on the field.
+    match h.scroll_right_panel_to(label) {
+        Some(label_pos) => pos2(panel.min.x + 150.0, label_pos.y),
+        None => panic!("label '{label}' not found in inspector"),
     }
-    panic!("label '{label}' not found in inspector");
 }
 
 fn begin_drag_without_release(h: &mut TestHarness, start: Pos2, dx: f32, steps: usize) -> Pos2 {
@@ -238,7 +235,7 @@ fn m90c_s2_font_size_drag_previews_live_commits_once_and_escape_restores() {
 #[test]
 fn m90c_s2_letter_spacing_drag_previews_live_commits_once_and_escape_restores() {
     let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
-    let obj_id = add_text_and_select(&mut h, "Spacing", 20.0);
+    let obj_id = add_text_and_select(&mut h, "Letters", 20.0);
     let field = field_pos_in_inspector(&mut h, "Spacing");
 
     let undo_before = h.editor.session.undo_len();
@@ -276,18 +273,19 @@ fn m90c_s2_letter_spacing_drag_previews_live_commits_once_and_escape_restores() 
 fn m90c_s2_text_panel_space_before_live_preview() {
     let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
     let obj_id = add_text_and_select(&mut h, "Paragraph", 20.0);
+    // The Text panel's Space before is a row of Properties › Object › Text › More….
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Paragraph),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
     h.idle_frame();
     h.idle_frame();
 
     let label_pos = h
-        .find_text("Space before")
-        .expect("Space before label in Text panel");
+        .scroll_right_panel_to("Space before")
+        .expect("Space before label in Properties › Object › Text");
     let field = pos2(label_pos.x + 120.0, label_pos.y);
     let undo_before = h.editor.session.undo_len();
     let (_, _, sb_before) = drawn_text_item(&h, &obj_id);

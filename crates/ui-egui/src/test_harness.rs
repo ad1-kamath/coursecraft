@@ -96,6 +96,15 @@ impl TestHarness {
         editor.set_file_ops_available(file_ops);
         // The tests type sizes in slide px; the text unit tests choose theirs.
         editor.set_text_unit(crate::text_units::TextUnit::Pixels);
+        // The tests written before Text and Style moved into Properties drive every text,
+        // fill, outline and effect row, so those two sections start with More… open. The
+        // tests of the Common and More… split close it (`m101_text_style_tests`).
+        for section in [
+            crate::panels::Section::ObjectText,
+            crate::panels::Section::ObjectStyle,
+        ] {
+            editor.ui.panels.sections.set_more_open(section, true);
+        }
         Self {
             ctx,
             editor,

@@ -122,15 +122,12 @@ fn set_adjust(editor: &mut Editor, t: &Target, adjust: &PictureAdjust) {
     set_style(editor, t, json!({ "adjust": adjust_json(adjust) }));
 }
 
-/// Open Properties at Object › Style, where the sliders and exact values are.
-fn options_entry(editor: &mut Editor, ui: &mut Ui) {
+/// Open Properties at the section where the sliders and exact values are: Object ›
+/// Picture for the adjustments, Object › Style for the border and effects.
+fn options_entry(editor: &mut Editor, ui: &mut Ui, section: crate::panels::Section) {
     ui.separator();
     if ui.button(tl!("Options…")).clicked() {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::ObjectStyle),
-        );
+        crate::panels::open_at(editor, crate::dock::Panel::Properties, Some(section));
         ui.close();
     }
 }
@@ -213,7 +210,7 @@ fn amount_menu(editor: &mut Editor, ui: &mut Ui, brightness: bool) {
             }
         }
     });
-    options_entry(editor, ui);
+    options_entry(editor, ui, crate::panels::Section::ObjectPicture);
 }
 
 /// Brightness ▾: presets from -40 % to +40 %.
@@ -269,7 +266,7 @@ pub(crate) fn recolor_menu(editor: &mut Editor, ui: &mut Ui) {
             }
         }
     });
-    options_entry(editor, ui);
+    options_entry(editor, ui, crate::panels::Section::ObjectPicture);
 }
 
 /// Picture Shape ▾: the shape gallery, as a mask. The first entry goes back to a rectangle.
@@ -402,7 +399,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
             }
         }
     });
-    options_entry(editor, ui);
+    options_entry(editor, ui, crate::panels::Section::ObjectStyle);
 }
 
 /// Shadow presets: name, colour, offset x, offset y, blur.
@@ -537,7 +534,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     crate::effect_3d_ui::menus(ui, t.effect_3d.as_ref(), &mut |value| {
         set_style(editor, &t, json!({ "effect_3d": value }));
     });
-    options_entry(editor, ui);
+    options_entry(editor, ui, crate::panels::Section::ObjectStyle);
 }
 
 /// The Format inspector's reflection and soft edge rows. Each committed edit is one `command`

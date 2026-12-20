@@ -106,18 +106,6 @@ pub(crate) fn begin_section(state: &mut PanelsState, ui: &mut Ui, section: Secti
     section_header(state, ui, section, None).0
 }
 
-/// [`begin_section`] with a ↘ launcher at the header's right edge, for a section whose
-/// settings panel has not moved into Properties yet. Returns whether the section is
-/// expanded and whether the launcher was clicked.
-pub(crate) fn begin_section_with_launcher(
-    state: &mut PanelsState,
-    ui: &mut Ui,
-    section: Section,
-    launcher_tip: &str,
-) -> (bool, bool) {
-    section_header(state, ui, section, Some(launcher_tip))
-}
-
 fn section_header(
     state: &mut PanelsState,
     ui: &mut Ui,

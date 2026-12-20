@@ -395,6 +395,8 @@ mod m101_size_tests;
 #[cfg(test)]
 mod m101_table_tests;
 #[cfg(test)]
+mod m101_text_style_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;

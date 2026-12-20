@@ -345,6 +345,9 @@ pub enum UiAction {
     /// A ↘ launcher: open a panel (a settings panel at one of its sections)
     /// and bring it forward. Never closes it.
     PanelAt(crate::dock::Panel, Option<crate::panels::Section>),
+    /// Shape Effect and Button Effects: open Properties › Object › Style with More…
+    /// open, where the effects are. They write the base object, never a state.
+    EffectOptions,
     ResetPanels,
     /// View › Panels › More panels ▾: its menu lists every panel as a toggle.
     MorePanels,
@@ -931,8 +934,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "font",
         label: "Font",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Font),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectText),
         ))),
         items: &[
             item(
@@ -1051,8 +1054,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "paragraph",
         label: "Paragraph",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Paragraph),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectText),
         ))),
         items: &[
             item(
@@ -1158,8 +1161,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "drawing",
         label: "Drawing",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             split(
@@ -2156,9 +2159,12 @@ const VIEW: &[Group] = &[
                     "Text",
                     Icon::TextT,
                     Small,
-                    Ui(UiAction::Panel(crate::dock::Panel::Text)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectText),
+                    )),
                 ),
-                "Every text setting: font, paragraph, text box. Opens by itself when you edit text.",
+                "Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.",
             ),
             helped(
                 split(
@@ -2864,19 +2870,19 @@ const SIZE_AND_POSITION: Group = Group {
 };
 
 const SHAPE_STYLE_LAUNCHER: Option<Action> = Some(Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Fill),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 )));
 
 const SHAPE_FILL: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Fill),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 ));
 const SHAPE_OUTLINE: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Outline),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 ));
-const SHAPE_EFFECT: Action = Ui(UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None));
+const SHAPE_EFFECT: Action = Ui(UiAction::EffectOptions);
 
 const DRAWING_FORMAT: &[Group] = &[
     Group {
@@ -3040,8 +3046,8 @@ const BUTTON_FORMAT: &[Group] = &[
         id: "button_styles",
         label: "Button Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             item(
@@ -3057,8 +3063,8 @@ const BUTTON_FORMAT: &[Group] = &[
                 Icon::PaintBrush,
                 Small,
                 Ui(UiAction::PanelAt(
-                    crate::dock::Panel::ShapeStyle,
-                    Some(crate::panels::Section::Fill),
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectStyle),
                 )),
             ),
             split(
@@ -3067,8 +3073,8 @@ const BUTTON_FORMAT: &[Group] = &[
                 Icon::Square,
                 SmallSplit,
                 Ui(UiAction::PanelAt(
-                    crate::dock::Panel::ShapeStyle,
-                    Some(crate::panels::Section::Outline),
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectStyle),
                 )),
                 Menu::Ui(UiMenu::ButtonBorder),
             ),
@@ -3476,8 +3482,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_styles",
         label: "Picture Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             helped(

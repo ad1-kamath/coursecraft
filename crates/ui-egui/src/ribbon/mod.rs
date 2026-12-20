@@ -776,8 +776,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         // Shape Effect and Button Effects write the base object, never a state.
-        UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None) if state => Err(STATE),
-        UiAction::PanelAt(..) => Ok(()),
+        UiAction::EffectOptions if state => Err(STATE),
+        UiAction::PanelAt(..) | UiAction::EffectOptions => Ok(()),
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
@@ -1094,6 +1094,11 @@ fn run_ui(
         }
         UiAction::Panel(panel) => toggle_panel(editor, panel),
         UiAction::PanelAt(panel, section) => crate::panels::open_at(editor, panel, section),
+        UiAction::EffectOptions => crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
+        ),
         UiAction::ResetPanels => crate::dock::reset(editor),
         UiAction::ThemeLight => set_theme(editor, ThemePref::Light, requests),
         UiAction::ThemeDark => set_theme(editor, ThemePref::Dark, requests),
