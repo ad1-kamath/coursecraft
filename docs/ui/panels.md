@@ -81,7 +81,7 @@ split of the "as Format today" sections is left to the builder.
 Entrance, Emphasis, Exit and Motion paths (for the selected object), then Transition (for the
 slide). The Animate inspector's cards are the common rows. The Animation and Transition panels'
 extras are More…: Entrance › More… holds the paragraph start times of a by-paragraph entrance,
-Transition › More… holds Apply to All. Emphasis and Motion paths have no More…. Animations ›
+Transition › More… holds Apply to All; on a slide master the Transition section says "Slide masters have no transition." Emphasis and Motion paths have no More…. Animations ›
 Entrance and Advanced ↘ open Entrance; Exit, Emphasis and Motion Paths ↘ open their own section;
 Transitions › Timing ↘ opens Transition.
 
@@ -91,8 +91,8 @@ Slide (title, master or layout, duration, advance, revisit, hide from navigation
 Player on this slide, Draw, Question, Accessibility (focus order, contrast check) and Notes (only
 while the Notes panel is closed, as today). Slide Properties' extras are More…: General › More…
 holds Use the title on the slide (for a slide whose title box or question can name it),
-Background › More… holds Hide background graphics, Player on this slide › More… holds Swipe
-Previous and Swipe Next. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›
+Background › More… holds Hide background graphics. Player on this slide has no More…: Swipe
+Previous and Swipe Next are common rows there. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›
 Background ↘ open Background. The Slide tab's own ↘ to the Slide Properties panel is gone.
 
 ### Course tab

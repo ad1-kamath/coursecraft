@@ -376,12 +376,23 @@ fn show_multi_animations(
     }
 }
 
-/// The Transition section: effect, duration and options; More… adds Apply to All.
+/// The Transition section: effect, duration and options; More… adds Apply to All. A slide
+/// master has none: the section says so instead.
 fn show_transition_rows(
     editor: &mut Editor,
     ui: &mut Ui,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
+    if editor.ui.master_view {
+        show_section(editor, ui, Section::Transition, false, |_, ui, _| {
+            let p = coursecraft_render::palette(ui.ctx());
+            ui.label(
+                RichText::new(crate::tl!("Slide masters have no transition."))
+                    .color(p.text_secondary),
+            );
+        });
+        return;
+    }
     let slide_id = editor.selection.slide.clone();
     show_section(editor, ui, Section::Transition, true, |editor, ui, rows| {
         let Some(slide) = editor.session.course.slide(&slide_id) else {
@@ -616,25 +627,15 @@ pub(super) fn show_slide_tab(
         );
     }
 
-    // The player on this slide; More… adds the swipe gestures.
+    // The player on this slide, with the swipe gestures.
     if section_applies(editor, Section::SlidePlayer) {
-        show_section(
-            editor,
-            ui,
-            Section::SlidePlayer,
-            true,
-            |editor, ui, rows| {
-                let Some(slide) = editor.session.course.slide(&slide_id) else {
-                    return;
-                };
-                match rows {
-                    SectionRows::Common => {
-                        show_slide_player_chrome_controls(slide, ui, &bool_names, actions_to_run);
-                    }
-                    SectionRows::More => show_slide_swipe_controls(slide, ui, actions_to_run),
-                }
-            },
-        );
+        show_section(editor, ui, Section::SlidePlayer, false, |editor, ui, _| {
+            let Some(slide) = editor.session.course.slide(&slide_id) else {
+                return;
+            };
+            show_slide_player_chrome_controls(slide, ui, &bool_names, actions_to_run);
+            show_slide_swipe_controls(slide, ui, actions_to_run);
+        });
     }
 
     // A draw slide edits its bank and count here (through draw.update).

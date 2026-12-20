@@ -159,6 +159,10 @@ fn entrance_launcher_opens_properties_at_anim_entrance_with_more_open() {
         PropertiesTab::Animations,
         "Paragraph start times",
     );
+    // The object's cards, as the Animation panel showed them; opening edits nothing.
+    assert!(h.scroll_right_panel_to("Entrance animation").is_some());
+    assert!(h.scroll_right_panel_to("Exit animation").is_some());
+    assert_eq!(h.editor.undo_len_for_test(), 0);
 }
 
 #[test]
@@ -263,7 +267,7 @@ fn animation_launcher_with_no_object_shows_one_hint_and_no_section() {
 }
 
 #[test]
-fn transition_launcher_in_master_view_shows_the_hint() {
+fn transition_launcher_in_master_view_says_masters_have_no_transition() {
     let mut h = harness();
     let master = h
         .editor
@@ -278,10 +282,15 @@ fn transition_launcher_in_master_view_shows_the_hint() {
     run(&mut h, group_launcher("transitions.timing"));
     assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Animations);
     assert!(
-        h.find_text("Select a slide to change its settings")
+        h.scroll_right_panel_to("Slide masters have no transition.")
             .is_some()
     );
+    assert_eq!(
+        count_in_properties(&mut h, "Select a slide to change its settings"),
+        0
+    );
     assert_eq!(count_in_properties(&mut h, "Apply to All"), 0);
+    assert_eq!(count_in_properties(&mut h, "Effect"), 0);
 }
 
 #[test]
@@ -417,9 +426,16 @@ fn slide_general_more_row_dispatches_slide_update_title_from_slide() {
 }
 
 #[test]
-fn slide_player_more_row_dispatches_slide_set_player_overrides() {
+fn slide_player_swipe_row_is_common_and_dispatches_slide_set_player_overrides() {
     let mut h = harness();
     only_section(&mut h, Section::SlidePlayer);
+    // The swipes show without More… (there is none).
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(Section::SlidePlayer, false);
+    frames(&mut h, 2);
     let label = h
         .scroll_right_panel_to("Swipe Next")
         .expect("Swipe Next row");

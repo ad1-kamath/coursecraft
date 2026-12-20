@@ -125,10 +125,13 @@ fn m49_s5_animate_inspector_works_in_master_view_without_transition_or_motion_pa
     assert!(h.find_text("Entrance animation").is_some());
     assert!(h.find_text("Emphasis").is_some());
     assert!(h.find_text("Exit animation").is_some());
+    // A master has no transition: its Transition section says so, with no controls.
     assert!(
-        h.find_text("Transition").is_none(),
-        "masters should not show Transition section in Animate inspector"
+        h.scroll_right_panel_to("Slide masters have no transition.")
+            .is_some(),
+        "masters say they have no transition in the Animations tab"
     );
+    assert!(h.find_text("Apply to All").is_none());
     assert!(
         h.find_text("Motion paths").is_none(),
         "masters should not show Motion paths section in Animate inspector"
@@ -379,7 +382,10 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
     h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.idle_frame();
     assert!(h.find_text("Group animation").is_some());
-    assert!(h.find_text("Transition").is_none());
+    assert!(
+        h.scroll_right_panel_to("Slide masters have no transition.")
+            .is_some()
+    );
     assert!(h.find_text("Motion paths").is_none());
 
     // Animation Painter copies an animation from one master object to another in Master View.

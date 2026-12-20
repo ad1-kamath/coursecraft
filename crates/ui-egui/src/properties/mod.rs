@@ -3798,8 +3798,8 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
         | Section::AnimEmphasis
         | Section::AnimExit
         | Section::AnimMotionPaths => editor.selection.object.is_some(),
-        // A slide master has no transition.
-        Section::Transition => slide.is_some() && !editor.ui.master_view,
+        // A slide master has no transition: the section says so.
+        Section::Transition => slide.is_some(),
         Section::SlideGeneral | Section::SlideBackground => slide.is_some(),
         Section::SlidePlayer => slide.is_some_and(|s| course.master(&s.id).is_none()),
         Section::SlideDraw => slide.is_some_and(|s| s.draw.is_some()),
