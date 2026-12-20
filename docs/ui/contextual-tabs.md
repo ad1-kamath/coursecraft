@@ -95,7 +95,7 @@ Disabled swallows clicks, Hidden does not draw) and returns to the initial state
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens the Media panel at Picture ✅; menu of five preview tiles (-40 % … +40 %) and Options… (Properties › Object has the exact percent) |
+| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens Properties › Object › Picture with More… open ✅; menu of five preview tiles (-40 % … +40 %) and Options… (Properties › Object has the exact percent) |
 | | Contrast | SS | `image.set_style` `{adjust}` | ✅ | as Brightness (`contrast` in code is the accessibility checker) |
 | | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from Properties › Object (`course.recolor`) |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
@@ -118,7 +118,7 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Media › Video; dynamic speaker icon) |
+| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Video; dynamic speaker icon) |
 | | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
@@ -135,7 +135,7 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Media › Audio; dynamic speaker icon) |
+| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Audio; dynamic speaker icon) |
 | | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |

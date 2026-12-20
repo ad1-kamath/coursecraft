@@ -767,14 +767,14 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
             "audio_options",
             "Audio Volume options",
             "Audio options…",
-            crate::panels::Section::MediaAudio,
+            crate::panels::Section::ObjectAudio,
         ),
         (
             "vid1",
             "video_options",
             "Volume options",
             "Video options…",
-            crate::panels::Section::MediaVideo,
+            crate::panels::Section::ObjectVideo,
         ),
     ] {
         let mut h = media_course_harness();
@@ -840,10 +840,16 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
             "{options_label} should focus {expected_section:?}"
         );
         frames(&mut h, 2);
-        assert!(crate::panels::is_shown(
-            &h.editor,
-            crate::dock::Panel::Media
-        ));
+        // Docking is off: the fixed Properties panel shows the section with More… open.
+        assert_eq!(
+            h.editor.ui.properties_tab,
+            crate::PropertiesTab::Object,
+            "{options_label} opens the Object tab"
+        );
+        assert!(
+            h.editor.ui.panels.sections.is_more_open(expected_section),
+            "{options_label} opens More…"
+        );
     }
 }
 

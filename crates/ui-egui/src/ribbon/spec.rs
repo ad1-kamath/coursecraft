@@ -3385,8 +3385,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_adjust",
         label: "Adjust",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaPicture),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectPicture),
         ))),
         items: &[
             helped(
@@ -3560,8 +3560,8 @@ const VIDEO_OPTIONS: &[Group] = &[
         id: "video_options",
         label: "Video Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaVideo),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectVideo),
         ))),
         items: &[
             helped(
@@ -3715,8 +3715,8 @@ const AUDIO_OPTIONS: &[Group] = &[
         id: "audio_options",
         label: "Audio Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaAudio),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectAudio),
         ))),
         items: &[
             helped(

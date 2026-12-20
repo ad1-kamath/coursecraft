@@ -1939,8 +1939,8 @@ pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     }
     let (current, section) = match &obj.kind {
-        ObjectKind::Audio { volume, .. } => (*volume, crate::panels::Section::MediaAudio),
-        ObjectKind::Video { volume, .. } => (*volume, crate::panels::Section::MediaVideo),
+        ObjectKind::Audio { volume, .. } => (*volume, crate::panels::Section::ObjectAudio),
+        ObjectKind::Video { volume, .. } => (*volume, crate::panels::Section::ObjectVideo),
         _ => return,
     };
     let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
@@ -1978,13 +1978,13 @@ pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     }
     ui.separator();
-    let more_label = if section == crate::panels::Section::MediaVideo {
+    let more_label = if section == crate::panels::Section::ObjectVideo {
         crate::tl!("Video options…")
     } else {
         crate::tl!("Audio options…")
     };
     if ui.button(more_label).clicked() {
-        crate::panels::open_at(editor, crate::dock::Panel::Media, Some(section));
+        crate::panels::open_at(editor, crate::dock::Panel::Properties, Some(section));
         ui.close();
     }
 }

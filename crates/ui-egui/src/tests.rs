@@ -17964,6 +17964,14 @@ fn media_inspector_volume_slider_commits_half_volume() {
 #[test]
 fn media_inspector_trim_text_commits_and_reset_clears_it() {
     let mut harness = media_inspector_harness("aud");
+    // Trim is a More… row of the Audio section.
+    harness
+        .editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectAudio, true);
+    harness.idle_frame();
     harness.scroll_right_panel_to("Trim end");
     let start_rect = harness
         .editor
