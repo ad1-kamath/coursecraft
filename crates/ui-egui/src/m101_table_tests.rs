@@ -795,3 +795,40 @@ fn table_section_pen_and_style_color_normalize_short_and_padded_hex() {
         other => panic!("expected table, got {other:?}"),
     }
 }
+
+#[test]
+fn table_wide_vertical_align_shows_only_with_no_cell_selected() {
+    let (mut h, id) = table_harness();
+    h.editor.ui.table_cell = None;
+    let rect = open_table(&mut h);
+    assert!(row(&mut h, "Vertical align").is_some(), "row drawn");
+    assert_eq!(h.find_texts("Vertical align").len(), 1, "drawn once");
+    let bottom = row(&mut h, "Bottom").expect("Bottom");
+    assert!(rect.contains(bottom));
+    h.click_at(bottom);
+    frames(&mut h, 2);
+    let all_bottom = |h: &TestHarness| match table_kind(h, &id) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => rows
+            .iter()
+            .flat_map(|r| r.cells.iter())
+            .all(|c| c.valign == coursecraft_course::VAlign::Bottom),
+        other => panic!("expected table, got {other:?}"),
+    };
+    assert!(all_bottom(&h), "every cell aligned to the bottom");
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    assert!(!all_bottom(&h), "undo restores the alignment");
+
+    h.editor.ui.table_cell = Some((0, 0));
+    frames(&mut h, 3);
+    h.scroll_over(rect.center(), -5000.0);
+    frames(&mut h, 2);
+    // The Cell controls draw the per-cell row, labelled "VAlign"; the table-wide
+    // "Vertical align" row is not drawn beside it.
+    assert!(row(&mut h, "VAlign").is_some(), "Cell controls row");
+    assert_eq!(h.find_texts("VAlign").len(), 1, "drawn once");
+    assert!(
+        h.find_texts("Vertical align").is_empty(),
+        "no table-wide row"
+    );
+}

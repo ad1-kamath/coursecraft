@@ -7,7 +7,7 @@ use crate::panels::{PanelsState, Section};
 use crate::ribbon::contextual::{TablePen, resized};
 use coursecraft_course::{
     Color, Object, ObjectKind, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS, TableBorders, TablePreset,
-    TableRow, TableStyle, TextInsets, table_cell_owners,
+    TableRow, TableStyle, TextInsets, VAlign, table_cell_owners,
 };
 use egui::{DragValue, RichText, Ui};
 use serde_json::{Value as Json, json};
@@ -940,6 +940,40 @@ fn show_alignment_and_margins(
         let (r, c) = selected_cell.unwrap_or((0, 0));
         t.rows.get(r).and_then(|row| row.cells.get(c))
     });
+
+    // With a cell selected the Cell controls hold its vertical alignment; with none,
+    // this row sets it for the whole table.
+    if selected_cell.is_none() {
+        let current_valign = active_cell.map(|c| c.valign);
+        inspector_row(ui, "Vertical align", |ui| {
+            ui.horizontal(|ui| {
+                for (valign, label) in [
+                    (VAlign::Top, "Top"),
+                    (VAlign::Middle, "Middle"),
+                    (VAlign::Bottom, "Bottom"),
+                ] {
+                    let on = current_valign == Some(valign);
+                    if ui.selectable_label(on, crate::tl!(label)).clicked()
+                        && let Some(t) = table
+                    {
+                        let (row, column, rows, columns) = target_range(t, selected_cell);
+                        actions.push((
+                            "table.format_cells",
+                            json!({
+                                "slide": t.slide_id,
+                                "object": t.object_id,
+                                "row": row,
+                                "column": column,
+                                "rows": rows,
+                                "columns": columns,
+                                "valign": valign,
+                            }),
+                        ));
+                    }
+                }
+            });
+        });
+    }
 
     let current_margins = active_cell.and_then(|c| c.margins).unwrap_or(TextInsets {
         left: TABLE_CELL_MARGIN,
