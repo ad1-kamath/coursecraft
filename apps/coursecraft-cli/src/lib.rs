@@ -1529,6 +1529,7 @@ fn run_publish(
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     standard: PackageStandard,
+    index: Option<&coursecraft_media::system_fonts::SystemFontIndex>,
 ) -> Res<ExitCode> {
     if out.is_none() && out_dir.is_none() {
         return Err("at least one of -o/--out or --out-dir is required".to_string());
@@ -1593,12 +1594,11 @@ fn run_publish(
     let (published_course, embedded_files, embedded_families, font_warnings) =
         if needs_system_font_scan_with_media(&c, &publish_media) {
             let font_index =
-                coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default(
-                );
+                index.unwrap_or_else(|| &coursecraft_render::IndexFontProvider::desktop().0);
             let auto = coursecraft_publish::auto_embed_fonts_with_media(
                 &c,
                 &publish_media,
-                Some(&CliFontProvider(&font_index)),
+                Some(&CliFontProvider(font_index)),
             );
             let has_embeds = !auto.embedded_files.is_empty() || !auto.fallback_files.is_empty();
             let published = if has_embeds { auto.course } else { c };
@@ -2238,7 +2238,7 @@ fn run_player_import(course: PathBuf, file: PathBuf, out: PathBuf) -> Res<ExitCo
     Ok(ExitCode::SUCCESS)
 }
 
-/// Collect publishable `.svg`/`.svgz` media bytes referenced by `course`.
+/// Collect publishable SVGs and caption tracks before deciding whether to scan fonts.
 pub(crate) fn collect_svg_media(
     course: &Course,
     archive_media: Option<&std::collections::HashMap<String, std::sync::Arc<[u8]>>>,
@@ -2259,7 +2259,8 @@ pub(crate) fn collect_svg_media(
                     .as_bytes()
                     .get(src.len().saturating_sub(5)..)
                     .is_some_and(|t| t.eq_ignore_ascii_case(b".svgz"));
-            if !is_svg || !seen.insert(src.to_owned()) {
+            let caption = matches!(r.role, coursecraft_course::MediaRole::Caption);
+            if !(is_svg || caption) || !seen.insert(src.to_owned()) {
                 return;
             }
             let bytes = match archive_media {
@@ -2752,6 +2753,59 @@ fn run_report(
     })
 }
 
+#[test]
+#[allow(clippy::unwrap_used)]
+fn m104_s4_validation_uses_installed_faces() {
+    struct Fake;
+    impl coursecraft_render::SystemFontProvider for Fake {
+        fn load_face(
+            &self,
+            _: &str,
+            _: coursecraft_course::FontStyle,
+        ) -> Option<(
+            coursecraft_course::FontStyle,
+            coursecraft_render::SystemFontData,
+        )> {
+            None
+        }
+
+        fn covers_char(&self, ch: char, _: Option<&str>) -> bool {
+            ch == 'ƀ'
+        }
+    }
+    let mut course =
+        Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+    course.title = "ƀƃ".into();
+    let mut out = Vec::new();
+    assert_eq!(write_glyph_warnings(&course, Some(&Fake), &mut out), 1);
+    let output = String::from_utf8(out).unwrap();
+    assert!(
+        output.contains("U+0183") && !output.contains("U+0180"),
+        "{output}"
+    );
+}
+
+fn write_glyph_warnings(
+    course: &Course,
+    provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+    out: &mut impl std::io::Write,
+) -> usize {
+    let glyph_warnings = coursecraft_render::undrawable_chars_with_provider(course, provider);
+    for u in &glyph_warnings {
+        let place = match (&u.slide, &u.object) {
+            (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
+            (Some(s), None) => format!("/slides/{s}"),
+            _ => "/title".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "warning: {place} — no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
+            u.ch as u32, u.ch
+        );
+    }
+    glyph_warnings.len()
+}
+
 fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     let course_path = course_file(course);
     let (c, archive_media): (Course, Option<MediaMap>) = if is_ccraft_path(&course_path) {
@@ -2798,13 +2852,14 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         course_dir
     };
     let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
-    let font_warnings: Vec<String> = if needs_system_font_scan_with_media(&c, &svg_media) {
-        let font_index =
-            coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
+    let provider = needs_system_font_scan_with_media(&c, &svg_media)
+        .then(coursecraft_render::IndexFontProvider::desktop);
+    let font_warnings: Vec<String> = if let Some(index) = provider {
+        let font_index = &index.0;
         coursecraft_publish::auto_embed_fonts_with_media(
             &c,
             &svg_media,
-            Some(&CliFontProvider(&font_index)),
+            Some(&CliFontProvider(font_index)),
         )
         .warnings
         .into_iter()
@@ -2816,19 +2871,11 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     for w in &font_warnings {
         let _ = writeln!(out, "warning: /fonts — {w}");
     }
-    let glyph_warnings = coursecraft_render::undrawable_chars(&c);
-    for u in &glyph_warnings {
-        let place = match (&u.slide, &u.object) {
-            (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
-            (Some(s), None) => format!("/slides/{s}"),
-            _ => "/title".to_owned(),
-        };
-        let _ = writeln!(
-            out,
-            "warning: {place} — no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
-            u.ch as u32, u.ch
-        );
-    }
+    let glyph_warnings = write_glyph_warnings(
+        &c,
+        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
+        out,
+    );
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
@@ -2838,7 +2885,7 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         .filter(|i| i.severity == Severity::Warning)
         .count()
         + font_warnings.len()
-        + glyph_warnings.len();
+        + glyph_warnings;
     let _ = writeln!(out, "{errors} error(s), {warnings} warning(s)");
     Ok(if errors == 0 {
         ExitCode::SUCCESS
@@ -3488,7 +3535,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             out_dir,
             standard,
-        } => run_publish(course, player, out, out_dir, standard.into()),
+        } => run_publish(course, player, out, out_dir, standard.into(), None),
         Cmd::ImportPptx { deck, out } => run_import_pptx(deck, out),
         Cmd::ImportStory { project, out } => run_import_story(project, out),
         Cmd::ImportScorm { package, out } => run_import_scorm(package, out),

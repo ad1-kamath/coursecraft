@@ -295,6 +295,26 @@ fn m104_s2_rtl_justified_last_line_flush_right() {
 }
 
 #[test]
+fn m104_s2_short_wrapped_rtl_with_margin() {
+    let ctx = text_ctx();
+    let styles = [Paragraph {
+        direction: ParagraphDirection::Rtl,
+        margin_left: Some(24.0),
+        ..Default::default()
+    }];
+    for align in [Align::Center, Align::Justify] {
+        let layout = laid_out(&ctx, &[run("Short")], &styles, align);
+        let (left, right) = first_row_edges(&layout.paragraphs[0]);
+        let edge = if align == Align::Center {
+            left + right
+        } else {
+            right
+        };
+        assert!((edge - (BOX_W - 24.0)).abs() < 1.5, "{align:?} {edge}");
+    }
+}
+
+#[test]
 fn m104_s2_inline_edit_job_direction() {
     let ctx = text_ctx();
     let rtl = [Paragraph {
@@ -314,13 +334,15 @@ fn m104_s2_inline_edit_job_direction() {
     );
     assert_eq!(job.direction, JobDirection::RightToLeft);
 
-    // Mixed explicit directions in one edit fall back to Auto.
+    // Opposite directions must survive even with two Latin paragraphs.
     let mixed = [
         Paragraph {
+            list: ListKind::Bullet,
             direction: ParagraphDirection::Rtl,
             ..Paragraph::default()
         },
         Paragraph {
+            list: ListKind::Bullet,
             direction: ParagraphDirection::Ltr,
             ..Paragraph::default()
         },
@@ -329,12 +351,49 @@ fn m104_s2_inline_edit_job_direction() {
         &ctx,
         1.0,
         1.0,
-        &[run("مرحبا\nHello")],
+        &[run("First\nHello")],
         &mixed,
         Align::Left,
-        300.0,
+        BOX_W,
         true,
         true,
     );
-    assert_eq!(job.direction, JobDirection::Auto);
+    let galley = crate::inline_edit_galley(&ctx, job, &mixed, Align::Left, BOX_W, 1.0);
+    let runs = [run("First\nHello")];
+    let slide = laid_out(&ctx, &runs, &mixed, Align::Left);
+    let markers = crate::inline_edit_markers(
+        &ctx,
+        1.0,
+        1.0,
+        &runs,
+        &mixed,
+        Align::Left,
+        &galley,
+        egui::Pos2::ZERO,
+    );
+    for (i, para) in slide.paragraphs.iter().enumerate() {
+        let row = &galley.rows[i];
+        assert_eq!(row.rtl_paragraph, i == 0);
+        let (left, _) = first_row_edges(para);
+        let edit_left = row
+            .glyphs
+            .iter()
+            .map(|g| row.pos.x + g.pos.x)
+            .fold(f32::INFINITY, f32::min);
+        assert!((edit_left - left).abs() < 1.0, "{i}: {edit_left} vs {left}");
+        assert!((markers[i].pos.x - para.marker.as_ref().unwrap().pos.x).abs() < 1.0);
+        // Check both ends of the selection against the same slide glyphs.
+        for offset in [1, 4] {
+            let cursor = egui::text::CCursor::new(i * 6 + offset);
+            let caret = galley.pos_from_cursor(cursor);
+            let slide_cursor = egui::text::CCursor::new(offset);
+            let slide_x = para.pos.x + para.galley.pos_from_cursor(slide_cursor).left();
+            assert!((slide_x - caret.left()).abs() < 1.0);
+            assert_eq!(
+                galley.cursor_from_pos(caret.center().to_vec2()).index,
+                cursor.index
+            );
+        }
+    }
+    assert_eq!(galley.text(), "First\nHello");
 }

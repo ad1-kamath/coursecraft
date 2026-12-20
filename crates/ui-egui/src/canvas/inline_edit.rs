@@ -2641,8 +2641,21 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             is_multiline,
             wrap,
         );
-        let mut galley = egui_ui.fonts_mut(|fonts| fonts.layout_job(job));
-        if course_align == coursecraft_course::Align::Justify && is_multiline && wrap {
+        let mut galley = coursecraft_render::inline_edit_galley(
+            egui_ui.ctx(),
+            job,
+            &paras_for_s,
+            course_align,
+            wrap_width,
+            scale * shrink,
+        );
+        if course_align == coursecraft_course::Align::Justify
+            && is_multiline
+            && wrap
+            && paras_for_s
+                .iter()
+                .all(|p| p.direction == coursecraft_course::ParagraphDirection::Auto)
+        {
             let ppp = egui_ui.ctx().pixels_per_point();
             let origin_x = text_rect.left()
                 + if insets.is_some() {

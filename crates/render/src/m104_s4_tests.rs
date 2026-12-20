@@ -44,7 +44,7 @@ impl SystemFontProvider for FakeCoveringProvider {
 
     fn face_covering(&self, ch: char, _prefer: Option<&str>) -> Option<CoveringFace> {
         self.probes.fetch_add(1, Ordering::SeqCst);
-        if !is_arabic(ch) {
+        if !is_arabic(ch) && !('\u{0900}'..='\u{097f}').contains(&ch) {
             return None;
         }
         let bytes: Arc<[u8]> = if self.garbage {
@@ -94,6 +94,47 @@ fn family_chain(ctx: &egui::Context, family: &FontFamily) -> Vec<String> {
             .cloned()
             .unwrap_or_default()
     })
+}
+
+#[test]
+fn m104_s4_plain_controls_request_coverage() {
+    for prompt in [false, true] {
+        let (ctx, probes) = fake_ctx();
+        let course = coursecraft_course::Course::from_json(r#"{
+            "schema_version":1,"id":"c","title":"T","slide_size":{"w":400,"h":300},
+            "scenes":[{"id":"sc","title":"S","slides":[{"id":"s","title":"T","objects":[
+                {"id":"b","kind":{"type":"button","label":"مرحبا"},"frame":{"x":0,"y":0,"w":300,"h":80}}
+            ]}]}]}"#).unwrap();
+        let mut items =
+            crate::compose::compose_authoring(&course, &course.scenes[0].slides[0], None);
+        if prompt {
+            items[0].visual = crate::compose::Visual::Prompt {
+                text: "नमस्ते".into(),
+                style: None,
+            };
+        }
+        let transform = crate::layout::SlideTransform::fit(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0)),
+            course.slide_size,
+        )
+        .unwrap();
+        ctx.run_ui(Default::default(), |_| {
+            crate::paint::paint_items(
+                &ctx.layer_painter(egui::LayerId::background()),
+                &transform,
+                &items,
+                Default::default(),
+                None,
+                None,
+                None,
+                (0.0, 0.0),
+            );
+        })
+        .drop_without_applying_deltas();
+        assert!(probes.load(Ordering::SeqCst) > 0);
+        let family = crate::font::slide_font(&ctx, prompt, false, 20.0).family;
+        assert!(family_chain(&ctx, &family).contains(&coverage_faces(&ctx)[0].data_key));
+    }
 }
 
 #[test]

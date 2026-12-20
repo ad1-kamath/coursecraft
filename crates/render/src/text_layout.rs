@@ -1758,6 +1758,39 @@ fn roman(value: u32) -> String {
     out
 }
 
+fn paragraph_alignment(align: Align, rtl: bool, wrap: bool) -> (egui::Align, bool, bool) {
+    if !rtl {
+        return (halign(align), true, false);
+    }
+    match align {
+        Align::Left => (egui::Align::RIGHT, false, false),
+        Align::Right => (egui::Align::LEFT, false, false),
+        Align::Center => (egui::Align::Center, true, false),
+        Align::Justify if wrap => (egui::Align::LEFT, true, true),
+        Align::Justify => (egui::Align::RIGHT, false, false),
+    }
+}
+
+fn paragraph_origin(
+    align: Align,
+    rtl: bool,
+    wrap: bool,
+    width: f32,
+    indent: f32,
+    laid: f32,
+) -> f32 {
+    let available = (width - indent).max(1.0);
+    match (align, rtl) {
+        (Align::Justify, true) if wrap => available - laid,
+        (Align::Left | Align::Justify, true) => width - indent,
+        (Align::Right, true) => 0.0,
+        (Align::Center, true) => available * 0.5,
+        (Align::Left | Align::Justify, false) => indent,
+        (Align::Right, false) => width,
+        (Align::Center, false) => indent + available * 0.5,
+    }
+}
+
 fn halign(align: Align) -> egui::Align {
     match align {
         Align::Left | Align::Justify => egui::Align::LEFT,
@@ -2320,25 +2353,7 @@ fn layout_at(
         let rtl = effective_paragraph_rtl(&style, &paragraph_text, previous_rtl);
         previous_rtl = rtl;
 
-        // A right-to-left paragraph mirrors alignment: `Left` is its start
-        // (the right edge) and `Right` its end. Mirroring `halign` here,
-        // with `halign_min_is_start` off, keeps egui from mirroring twice;
-        // justified RTL instead lets egui stretch the rows, which also
-        // leaves its last row flush right (at the start).
-        let (job_halign, halign_min_is_start, job_justify) = if rtl {
-            match align {
-                Align::Left => (egui::Align::RIGHT, false, false),
-                Align::Right => (egui::Align::LEFT, false, false),
-                Align::Center => (egui::Align::Center, true, false),
-                // Wrapping justified rows stretch in egui; without wrapping
-                // there is nothing to stretch, so justify is just `Left`
-                // (the start edge) as it is for left-to-right text.
-                Align::Justify if wrap => (egui::Align::LEFT, true, true),
-                Align::Justify => (egui::Align::RIGHT, false, false),
-            }
-        } else {
-            (halign(align), true, false)
-        };
+        let (job_halign, halign_min_is_start, job_justify) = paragraph_alignment(align, rtl, wrap);
         let mut job = LayoutJob {
             halign: job_halign,
             halign_min_is_start,
@@ -2380,22 +2395,10 @@ fn layout_at(
             shadow_job.as_mut(),
             &mut link_groups,
         );
-        let align_x_in_col = |col_x: f32| match (align, rtl) {
-            // Right-to-left: `Left` anchors the galley's right edge at the
-            // right inset minus the indent; `Right` (the end) and justified
-            // rows anchor at the left edge, so the text block is
-            // `[left, right - indent]` instead of `[left + indent, right]`.
-            (Align::Left, true) => rect.left() + col_x + col_w - text_indent,
-            (Align::Justify, true) if !wrap => rect.left() + col_x + col_w - text_indent,
-            (Align::Right | Align::Justify, true) => rect.left() + col_x,
-            (_, _) => match align {
-                Align::Left | Align::Justify => rect.left() + col_x + text_indent,
-                Align::Center => rect.left() + col_x + text_indent + content_width * 0.5,
-                Align::Right => rect.left() + col_x + col_w,
-            },
-        };
-        let x = align_x_in_col(0.0);
         let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        let origin = paragraph_origin(align, rtl, wrap, col_w, text_indent, galley.rect.width());
+        let align_x_in_col = |col_x: f32| rect.left() + col_x + origin;
+        let x = align_x_in_col(0.0);
         // Tab stops are positioned from the left in glyph order; they do not
         // apply to a right-to-left paragraph (its tabs keep their advance).
         if !rtl {
@@ -3666,10 +3669,8 @@ pub fn inline_edit_layout_job_with_wrap(
     } else {
         1.0
     };
-    // One job holds every paragraph of the edit, so an explicit direction
-    // can only be set when all paragraphs agree; otherwise `Auto` lets each
-    // paragraph take its first strong character's direction (and, with the
-    // default `halign_min_is_start`, `Left` stays the start edge).
+    // The full job retains the edit buffer. inline_edit_galley shapes the
+    // rows independently when paragraphs have explicit directions.
     let inline_direction = {
         let mut agreed: Option<ParagraphDirection> = None;
         let mut mixed = false;
@@ -3810,6 +3811,98 @@ pub fn inline_edit_layout_job_with_wrap(
         }
     }
     job
+}
+
+/// Keep the original edit buffer (including newlines) for selection and clipboard
+/// operations, but shape each directed paragraph with its own base direction.
+/// TextEdit derives both cursor offsets and selection geometry from these rows.
+pub fn inline_edit_galley(
+    ctx: &Context,
+    job: LayoutJob,
+    paragraphs: &[Paragraph],
+    align: Align,
+    width: f32,
+    unit: f32,
+) -> Arc<egui::Galley> {
+    if !job.break_on_newline
+        || !width.is_finite()
+        || !paragraphs
+            .iter()
+            .any(|p| p.direction != ParagraphDirection::Auto)
+    {
+        return ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    }
+    let width = width.max(1.0);
+    let mut result = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    let g = Arc::make_mut(&mut result);
+    g.rows.clear();
+    g.num_vertices = 0;
+    g.num_indices = 0;
+    g.mesh_bounds = Rect::NOTHING;
+    let mut top = 0.0;
+    let mut previous_rtl = false;
+    let mut start = 0;
+    let mut sections = g.job.sections.iter().peekable();
+    for (index, text) in g.job.text.split('\n').enumerate() {
+        let style = paragraphs.get(index).cloned().unwrap_or_default();
+        let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
+        previous_rtl = rtl;
+        let (indent, first) = paragraph_indents(&style, style.level.min(4), unit);
+        let available = (width - indent).max(1.0);
+        let wrap = g.job.wrap.max_width.is_finite();
+        let (halign, halign_min_is_start, justify) = paragraph_alignment(align, rtl, wrap);
+        let mut part = LayoutJob {
+            text: text.to_owned(),
+            halign,
+            halign_min_is_start,
+            justify,
+            break_on_newline: false,
+            language: g.job.language.clone(),
+            direction: job_direction(style.direction),
+            wrap: g.job.wrap.clone(),
+            ..Default::default()
+        };
+        if part.wrap.max_width.is_finite() {
+            part.wrap.max_width = available;
+        }
+        let end = start + text.len();
+        while let Some(section) = sections.next_if(|s| s.byte_range.start.0 <= end) {
+            let mut section = section.clone();
+            section.byte_range.start.0 = section.byte_range.start.0.saturating_sub(start);
+            section.byte_range.end.0 = section.byte_range.end.0.min(end).saturating_sub(start);
+            section.leading_space = if part.sections.is_empty() { first } else { 0.0 };
+            part.sections.push(section);
+        }
+        if part.sections.is_empty() {
+            // A final newline leaves an empty paragraph with no section.
+            let format = g
+                .job
+                .sections
+                .last()
+                .map(|s| s.format.clone())
+                .unwrap_or_default();
+            part.append("", 0.0, format);
+        }
+        let mut laid = ctx.fonts_mut(|fonts| fonts.layout_job(part));
+        let x = paragraph_origin(align, rtl, wrap, width, indent, laid.rect.width());
+        if align == Align::Justify && wrap && !rtl {
+            justify_galley_snapped(&mut laid, available, ctx.pixels_per_point(), x);
+        }
+        for mut row in laid.rows.iter().cloned() {
+            row.pos += egui::vec2(x, top);
+            g.mesh_bounds |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+            g.rows.push(row);
+        }
+        if let Some(last) = g.rows.last_mut() {
+            last.ends_with_newline = end < g.job.text.len();
+        }
+        g.num_vertices += laid.num_vertices;
+        g.num_indices += laid.num_indices;
+        top += laid.rect.height();
+        start = end.saturating_add(1);
+    }
+    g.rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, top));
+    result
 }
 
 /// The list markers to draw over the in-place editor, one per list paragraph. `galley` is the

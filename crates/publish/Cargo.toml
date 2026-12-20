@@ -27,6 +27,8 @@ log.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+coursecraft-render.workspace = true
+egui.workspace = true
 coursecraft-strict-lms.workspace = true
 
 [lints]

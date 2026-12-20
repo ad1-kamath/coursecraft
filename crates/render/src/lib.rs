@@ -300,7 +300,7 @@ pub use snapshot::{PlayerSnapshotSelect, snapshot_player};
 pub use text_layout::{
     AUTOFIT_MIN_SCALE, DEFAULT_TEXT_LAYOUT_CACHE_MAX, INDENT_STEP, IconMarker, LaidLink,
     LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec,
-    clear_text_layout_cache, fill_item_links, inline_edit_layout_job,
+    clear_text_layout_cache, fill_item_links, inline_edit_galley, inline_edit_layout_job,
     inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley, justify_galley_snapped,
     layout_text, layout_text_with_columns, layout_text_with_wrap, layout_with_text_language,
     paint_marker, paint_underlines, set_text_language, set_text_layout_cache_limit, text_language,

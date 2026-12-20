@@ -694,6 +694,7 @@ type VideoFrameKey = (String, Option<VideoFrameRef>);
 
 #[derive(PartialEq)]
 struct FrameCacheKey {
+    language: Option<String>,
     width: u32,
     height: u32,
     slide_size: (u32, u32),
@@ -805,6 +806,10 @@ impl OffscreenRenderer {
         }
 
         let key = FrameCacheKey {
+            language: course
+                .language
+                .as_deref()
+                .and_then(coursecraft_course::normalize_language_tag),
             width,
             height,
             slide_size: (course.slide_size.w, course.slide_size.h),
@@ -2030,6 +2035,31 @@ mod tests {
             v1_persistent.pixels, v2_persistent.pixels,
             "changing video frame must invalidate frame cache"
         );
+    }
+
+    #[test]
+    fn m104_s1_language_invalidates_frame() {
+        let mut course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+        let mut renderer = OffscreenRenderer::new();
+        for tag in ["en", "he-IL"] {
+            course.language = Some(tag.into());
+            let mut player = Player::new(&course).unwrap();
+            player.handle(&Input::Start);
+            let rendered = renderer
+                .render_player(&player, 320, &[], &TestNoMedia, None)
+                .unwrap()
+                .clone();
+            assert_eq!(
+                crate::text_layout::text_language(&renderer.ctx).as_deref(),
+                Some(tag.trim())
+            );
+            let mut fresh = OffscreenRenderer::new();
+            let expected = fresh
+                .render_player(&player, 320, &[], &TestNoMedia, None)
+                .unwrap();
+            assert_eq!(rendered.pixels, expected.pixels);
+        }
     }
 
     #[test]

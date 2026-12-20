@@ -1130,7 +1130,7 @@ const HOME_SLIDE: &[Group] = &[
             ),
             item(
                 "paragraph.reading_direction",
-                "Reading Direction",
+                "Reading direction",
                 Icon::ArrowRight,
                 SmallSplit,
                 Text(TextOp::ReadingDirection),

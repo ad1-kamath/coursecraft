@@ -1357,6 +1357,20 @@ pub trait PublishFontProvider {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FontWarning {
+    #[error("Learners without {0} will see Inter.")]
+    Missing(String),
+    #[error("{0} is embedded whole to preserve text shaping.")]
+    Shaping(String),
+    #[error("{0} is embedded whole because its licence prohibits subsetting.")]
+    NoSubsetting(String),
+    #[error("{0} is embedded whole because subsetting failed.")]
+    SubsetFailed(String),
+    #[error("Font licences are your responsibility.")]
+    Licences,
+}
+
 /// Result of auto-embedding installed fonts used by a course before packaging.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutoEmbedResult {
@@ -1368,6 +1382,7 @@ pub struct AutoEmbedResult {
     /// apart from `embedded_files` so they ship in the package but are never
     /// offered as fonts to save back into the author's project.
     pub fallback_files: Vec<(FontFace, Vec<u8>)>,
+    pub warning_details: Vec<FontWarning>,
     pub warnings: Vec<String>,
 }
 
@@ -1522,7 +1537,7 @@ struct EmbedState {
     embedded_families: Vec<String>,
     unembedded_families: Vec<String>,
     fallback_files: Vec<(FontFace, Vec<u8>)>,
-    fallback_warnings: Vec<String>,
+    fallback_warnings: Vec<FontWarning>,
 }
 
 impl EmbedState {
@@ -1698,8 +1713,13 @@ impl EmbedState {
             return;
         }
         let bytes: &[u8] = &face.bytes;
-        let parseable = skrifa::FontRef::from_index(bytes, face.face_index).is_ok();
-        if !parseable {
+        use skrifa::raw::TableProvider as _;
+        let Ok(font) = skrifa::FontRef::from_index(bytes, face.face_index) else {
+            push_unique_ci(&mut self.unembedded_families, &family);
+            return;
+        };
+        let flags = font.os2().map_or(0, |os2| os2.fs_type());
+        if flags & 0x0002 != 0 && flags & 0x000c == 0 {
             push_unique_ci(&mut self.unembedded_families, &family);
             return;
         }
@@ -1708,8 +1728,18 @@ impl EmbedState {
         let needs_shaping = chars.iter().any(|ch| needs_shaping_tables(*ch))
             && (font_has_table(bytes, face.face_index, b"GSUB")
                 || font_has_table(bytes, face.face_index, b"GPOS"));
-        let (out_bytes, extension, whole) = if needs_shaping {
-            (bytes.to_vec(), face.extension, true)
+        let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
+            (
+                bytes.to_vec(),
+                face.extension,
+                Some(FontWarning::NoSubsetting(family.clone())),
+            )
+        } else if needs_shaping {
+            (
+                bytes.to_vec(),
+                face.extension,
+                Some(FontWarning::Shaping(family.clone())),
+            )
         } else {
             match subset_face(bytes, face.face_index, chars) {
                 Some(subset) => {
@@ -1718,15 +1748,17 @@ impl EmbedState {
                     } else {
                         "ttf"
                     };
-                    (subset, extension, false)
+                    (subset, extension, None)
                 }
-                None => (bytes.to_vec(), face.extension, true),
+                None => (
+                    bytes.to_vec(),
+                    face.extension,
+                    Some(FontWarning::SubsetFailed(family.clone())),
+                ),
             }
         };
-        if whole {
-            self.fallback_warnings.push(format!(
-                "{family} is embedded whole because subsetting would break its joined or shaped glyphs."
-            ));
+        if let Some(warning) = warning {
+            self.fallback_warnings.push(warning);
         }
         let slug = sanitize_font_slug(&family);
         let mut candidate = format!("fonts/{slug}-fallback.{extension}");
@@ -1758,6 +1790,71 @@ pub fn course_needs_fallback_fonts(course: &Course, media: &[(String, Arc<[u8]>)
     !fallback_chars_needed(course, media, &[]).is_empty()
 }
 
+fn collect_marker_and_variable_text(course: &Course, texts: &mut Vec<String>) {
+    for variable in &course.variables {
+        if let coursecraft_course::Value::Text(value) = &variable.value {
+            texts.push(value.clone());
+        }
+    }
+    for slide in course
+        .slides()
+        .chain(&course.masters)
+        .chain(course.banks.iter().flat_map(|bank| &bank.slides))
+    {
+        use coursecraft_course::{Action, ObjectKind, StateExtraKind, Value, ValueSource};
+        for trigger in slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.triggers))
+        {
+            if let Action::SetVariable {
+                value: Some(ValueSource::Constant(Value::Text(value))),
+                ..
+            } = &trigger.action
+            {
+                texts.push(value.clone());
+            }
+        }
+        let mut markers = |paragraphs: &[coursecraft_course::Paragraph]| {
+            texts.extend(paragraphs.iter().filter_map(|p| p.bullet.clone()));
+        };
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.objects))
+        {
+            match &object.kind {
+                ObjectKind::Text { paragraphs, .. } | ObjectKind::Marker { paragraphs, .. } => {
+                    markers(paragraphs)
+                }
+                ObjectKind::Shape {
+                    text: Some(text), ..
+                } => markers(&text.paragraphs),
+                ObjectKind::Table { rows, .. } => {
+                    for cell in rows.iter().flat_map(|row| &row.cells) {
+                        markers(&cell.paragraphs);
+                    }
+                }
+                _ => {}
+            }
+            for state in &object.states {
+                if let Some(paragraphs) = &state.paragraphs {
+                    markers(paragraphs);
+                }
+                for extra in &state.extras {
+                    match &extra.kind {
+                        StateExtraKind::Text { paragraphs, .. } => markers(paragraphs),
+                        StateExtraKind::Shape {
+                            text: Some(text), ..
+                        } => markers(&text.paragraphs),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn fallback_chars_needed(
     course: &Course,
     media: &[(String, Arc<[u8]>)],
@@ -1768,6 +1865,7 @@ fn fallback_chars_needed(
         .map(|item| item.text)
         .collect();
     texts.extend(course.strings.values().cloned());
+    collect_marker_and_variable_text(course, &mut texts);
     for (name, bytes) in media {
         if name.trim().eq_ignore_ascii_case("vtt")
             || name
@@ -2157,17 +2255,17 @@ pub fn auto_embed_fonts_with_media(
 
     state.embed_fallback_faces(media, provider);
 
-    let mut warnings: Vec<String> = state
+    let mut warnings: Vec<_> = state
         .unembedded_families
         .into_iter()
-        .map(|family| format!("Learners without {family} will see Inter."))
+        .map(FontWarning::Missing)
+        .chain(state.fallback_warnings)
         .collect();
-    warnings.extend(state.fallback_warnings.iter().cloned());
     if !state.embedded_families.is_empty()
         || !state.fallback_files.is_empty()
         || !warnings.is_empty()
     {
-        warnings.push("Font licences are your responsibility.".to_owned());
+        warnings.push(FontWarning::Licences);
     }
 
     AutoEmbedResult {
@@ -2175,6 +2273,7 @@ pub fn auto_embed_fonts_with_media(
         embedded_files: state.embedded_files,
         embedded_families: state.embedded_families,
         fallback_files: state.fallback_files,
-        warnings,
+        warnings: warnings.iter().map(ToString::to_string).collect(),
+        warning_details: warnings,
     }
 }

@@ -3898,7 +3898,9 @@ fn m54_i01_replace_course_invalidates_spell_cache_video_probe_publish_and_audit(
         .ui
         .publish
         .font_warnings
-        .push("Missing font".into());
+        .push(coursecraft_publish::FontWarning::Missing(
+            "Missing font".into(),
+        ));
     harness.editor.ui.publish.pending_save_fonts.push((
         coursecraft_course::FontFace {
             family: "Inter".into(),

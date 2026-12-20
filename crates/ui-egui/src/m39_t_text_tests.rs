@@ -440,6 +440,10 @@ fn m104_s2_reading_direction_control_is_wired_and_applies() {
         find("paragraph.reading_direction").action,
         Action::Text(TextOp::ReadingDirection)
     );
+    assert_eq!(
+        find("paragraph.reading_direction").label,
+        "Reading direction"
+    );
     assert!(TextOp::ReadingDirection.has_menu());
 
     let mut h = harness();

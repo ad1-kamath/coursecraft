@@ -44,7 +44,7 @@ pub struct PublishOutcome {
     pub path: PathBuf,
     pub bytes: u64,
     pub embedded_fonts: Vec<String>,
-    pub font_warnings: Vec<String>,
+    pub font_warnings: Vec<coursecraft_publish::FontWarning>,
     pub pending_save_fonts: Vec<(FontFace, Arc<[u8]>)>,
 }
 
@@ -314,7 +314,7 @@ pub fn run_publish_job_with_progress(
         path: job.out,
         bytes,
         embedded_fonts: auto.embedded_families,
-        font_warnings: auto.warnings,
+        font_warnings: auto.warning_details,
         pending_save_fonts,
     })
 }

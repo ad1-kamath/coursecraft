@@ -92,6 +92,18 @@ fn from_media_style(style: coursecraft_media::FontFileStyle) -> FontStyle {
 pub struct IndexFontProvider(pub Arc<coursecraft_media::system_fonts::SystemFontIndex>);
 
 #[cfg(not(target_arch = "wasm32"))]
+impl IndexFontProvider {
+    pub fn desktop() -> &'static Self {
+        static INDEX: std::sync::OnceLock<IndexFontProvider> = std::sync::OnceLock::new();
+        INDEX.get_or_init(|| {
+            Self(Arc::new(
+                coursecraft_media::system_fonts::SystemFontIndex::scan_default(),
+            ))
+        })
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl SystemFontProvider for IndexFontProvider {
     fn load_face(&self, family: &str, style: FontStyle) -> Option<(FontStyle, SystemFontData)> {
         let (_, face) = self.0.resolve_face(family, to_media_style(style))?;
@@ -704,9 +716,11 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     if text.is_empty() {
         return;
     }
-    let Some(provider) = system_font_provider(ctx) else {
+    let provider = system_font_provider(ctx);
+    let course_faces = installed_course_font_key(ctx).map_or(0, |key| key.0);
+    if provider.is_none() && course_faces == 0 {
         return;
-    };
+    }
     let fam_key = coverage_family_key(family);
     let probed_id = egui::Id::unique(COVERAGE_PROBED_ID);
     let already: Arc<HashSet<(String, char)>> = ctx
@@ -751,10 +765,33 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
     }
     uncovered.extend(pending.iter().filter(|ch| !covered.contains(ch)));
+    // Reuse existing face data before consulting the OS. Publish subtracts
+    // embedded cmaps, but a named face may be absent from this run's chain.
+    let mut reuse = Vec::new();
+    for index in 0..course_faces {
+        if uncovered.is_empty() {
+            break;
+        }
+        let key = format!("course-font-{index}");
+        if chain.contains(&key) {
+            continue;
+        }
+        if let Some(data) = defs.font_data.get(&key) {
+            let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &uncovered);
+            if flags.iter().any(|covered| *covered) {
+                reuse.push(key);
+                let mut flags = flags.into_iter();
+                uncovered.retain(|_| !flags.next().unwrap_or(false));
+            }
+        }
+    }
     let prefer = family_key(family).map(ToOwned::to_owned);
     let mut to_add: Vec<(CoveringFace, String)> = Vec::new();
     for &ch in &uncovered {
-        let Some(face) = provider.face_covering(ch, prefer.as_deref()) else {
+        let Some(face) = provider
+            .as_ref()
+            .and_then(|p| p.face_covering(ch, prefer.as_deref()))
+        else {
             continue;
         };
         // Never hand egui bytes that do not parse as a font.
@@ -777,7 +814,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
         data.insert_temp(probed_id, Arc::new(decided));
     });
-    if to_add.is_empty() {
+    if to_add.is_empty() && reuse.is_empty() {
         return;
     }
     #[cfg(debug_assertions)]
@@ -786,6 +823,11 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     let mut added_faces: Vec<CoverageFace> = Vec::new();
     let chain = new_defs.families.entry(family.clone()).or_default().clone();
     let mut new_chain = chain.clone();
+    let at = chain
+        .iter()
+        .position(|key| key.starts_with("phosphor"))
+        .unwrap_or(chain.len());
+    new_chain.splice(at..at, reuse);
     for (face, data_key) in &to_add {
         if !new_defs.font_data.contains_key(data_key) {
             let mut font_data = FontData::from_owned(face.data.bytes.to_vec());
