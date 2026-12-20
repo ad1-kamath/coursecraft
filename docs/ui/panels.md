@@ -25,7 +25,7 @@ Properties panel and a scoped dock layout" is the old model.
 
 ## Properties panel
 
-`Panel::Properties`, family Inspectors, closable, default place: top of the right column. Its tab
+`Panel::Properties`, family Properties (`Family::Inspectors` in code until renamed), closable, default place: top of the right column. Its tab
 row is **Object | Animations | Slide | Course** (`PropertiesTab`, replacing `InspectorTab`).
 No panel is called Format, Animate, Slide Properties, Course and Player, Shape Style or Animation
 any more.
@@ -145,8 +145,11 @@ it.
 | Contextual: Table Tools groups | Object › Table |
 | Contextual: Question settings | Question panel |
 | Contextual: Background | Slide › Background |
+| Drawing Tools text groups | Object › Text, More… open |
+| Status bar theme pill | Course › Theme |
 
-Every other group has no ↘. The contextual groups are listed in
+The Course inspector's **Theme…** and **Course settings…** buttons are retired: their content is the
+Course tab's Theme and General sections. Every other group has no ↘. The contextual groups are listed in
 [contextual-tabs.md](contextual-tabs.md). Until a step in [Order of work](#order-of-work) lands,
 the launchers still open the old panels.
 
@@ -164,7 +167,7 @@ heading per family (`panels.rs`, `family()`).
 | | Question | closed; opens as a tab beside Triggers (Slides › Questions ↘, Question Tools) |
 | | Timeline, States, Notes | bottom group, tabs in that order |
 | | Slide Layers | right of the bottom group |
-| **Properties** (Inspectors) | Properties | right column, top |
+| **Properties** (`Family::Inspectors` in code until renamed) | Properties | right column, top |
 | **Tools** (new family) | Grid and Guides | closed; opens beside Properties (View › Show ↘) |
 | | AI | closed; opens beside Properties (AI › AI Panel) |
 
@@ -209,7 +212,7 @@ dropped by `dock::forget_unknown_panels`, as today. Step 1 changes only the defa
    Panels, or from a context menu entry that names it. With docking off, Grid and Guides and AI
    open as floating windows with a ×. Tab names stay whole: the Properties tabs are never cut to
    "Ani…". When they do not fit, the rest go to the tab strip's … menu, which lists every name in
-   full (`inspector_tab_names_are_never_cut_to_three_letters` is ported with the tab row).
+   full.
 5. **One body of code per section,** drawn Quick or Full.
 6. **Properties follows the selection.** Sections that do not apply to the selected kind are not
    drawn. Controls inside a drawn section that do not apply are disabled with their reason.
