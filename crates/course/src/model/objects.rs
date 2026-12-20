@@ -2607,6 +2607,10 @@ pub enum ObjectKind {
         /// Optional border around the text box. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Outline>,
+        /// Optional solid colour filling the text box behind its text. Omitted when
+        /// unset (no fill), so existing courses stay byte-identical.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<Color>,
         /// When true, the box acts as point text (`style.wrap == false`, `autofit == None`):
         /// its width and height fit its content automatically as text or style changes.
         /// Omitted when false so existing courses stay byte-identical.

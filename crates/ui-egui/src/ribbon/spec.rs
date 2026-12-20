@@ -170,6 +170,8 @@ pub enum TextOp {
     Case,
     /// Highlight ▾: the colour behind the letters.
     Highlight,
+    /// Text Fill ▾: the colour filling the whole text box behind its text.
+    Fill,
     /// Text Direction ▾.
     Direction,
     /// Character Spacing ▾.
@@ -207,6 +209,7 @@ impl TextOp {
                 | TextOp::AlignText
                 | TextOp::Case
                 | TextOp::Highlight
+                | TextOp::Fill
                 | TextOp::Direction
                 | TextOp::Numbering
                 | TextOp::Bullets
@@ -214,13 +217,18 @@ impl TextOp {
     }
 
     /// A click on the main part opens the menu too. Numbering toggles on the main part, and
-    /// Font Color and Highlight apply their last colour there; their menus stay behind the ▾.
+    /// Font Color, Highlight and Text Fill apply their last colour there; their menus stay behind
+    /// the ▾.
     #[must_use]
     pub fn main_opens(self) -> bool {
         self.has_menu()
             && !matches!(
                 self,
-                TextOp::Bullets | TextOp::Numbering | TextOp::Color | TextOp::Highlight
+                TextOp::Bullets
+                    | TextOp::Numbering
+                    | TextOp::Color
+                    | TextOp::Highlight
+                    | TextOp::Fill
             )
     }
 }
@@ -1030,6 +1038,13 @@ const HOME_SLIDE: &[Group] = &[
                 Icon::PaintBrush,
                 ToggleSplit,
                 Text(TextOp::Highlight),
+            ),
+            item(
+                "font.fill",
+                "Text Fill",
+                Icon::Drop,
+                ToggleSplit,
+                Text(TextOp::Fill),
             ),
             item(
                 "font.color",

@@ -1100,6 +1100,7 @@ pub(crate) fn process_shape(
                 id: text_id,
                 name: text_name,
                 kind: ObjectKind::Text {
+                    fill: None,
                     text: text_info.text,
                     style: text_info.style,
                     runs: text_info.runs,
@@ -1223,6 +1224,7 @@ pub(crate) fn process_shape(
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text_info.text,
                         style: text_info.style,
                         runs: text_info.runs,
@@ -1344,6 +1346,7 @@ pub(crate) fn process_shape(
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text_info.text,
                         style: text_info.style,
                         runs: text_info.runs,

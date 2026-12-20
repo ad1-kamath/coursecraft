@@ -1486,12 +1486,20 @@ fn paint_single_item(
             paragraphs,
             autofit,
             outline,
+            fill,
             wrap,
             insets,
             direction,
             columns,
             column_gap,
         } => {
+            if let Some(fill) = fill {
+                item_painter.rect_filled(
+                    screen_rect,
+                    egui::CornerRadius::ZERO,
+                    apply_dim(*fill, item.dimmed, op),
+                );
+            }
             if let Some(outline) = outline {
                 let resolved = ResolvedOutline {
                     color: apply_dim(outline.color, item.dimmed, op),

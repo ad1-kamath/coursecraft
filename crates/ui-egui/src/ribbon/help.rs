@@ -106,6 +106,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "font.highlight",
         "Set the background highlight colour behind the selected text.",
     ),
+    (
+        "font.fill",
+        "Fill the whole text box behind its text with a colour, or remove the fill.",
+    ),
     ("font.color", "Change the colour of the selected text."),
     // Home › Paragraph
     (

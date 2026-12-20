@@ -299,6 +299,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     id: label_id,
                     name: "Drop target label".to_owned(),
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: "Drop here".to_owned(),
                         style: crate::TextStyle {
                             size: 18.0,
@@ -770,6 +771,7 @@ pub fn make_feedback_card_layer(
     );
     icon.decorative = true;
     let text = |value: &str, style| ObjectKind::Text {
+        fill: None,
         text: value.into(),
         style,
         runs: Vec::new(),

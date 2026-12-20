@@ -4663,6 +4663,7 @@ fn paragraph_and_link_serde_defaults_and_omission() {
     );
 
     let kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Line".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -4677,6 +4678,7 @@ fn paragraph_and_link_serde_defaults_and_omission() {
     assert!(json.get("autofit").is_none());
 
     let with_paragraphs = crate::ObjectKind::Text {
+        fill: None,
         text: "Line".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -4833,6 +4835,7 @@ fn unknown_font_names_warn_and_known_course_families_do_not() {
 fn links_are_validated_by_scheme_and_slide() {
     let mut course = Course::from_json(HELLO).unwrap();
     let make_text = |link: crate::Link| crate::ObjectKind::Text {
+        fill: None,
         text: "Go".into(),
         style: crate::TextStyle::default(),
         runs: vec![crate::TextRun {
@@ -5429,6 +5432,7 @@ fn panel_membership_and_nesting_are_validated() {
         let mut child = slide.objects[0].clone();
         child.id = "child".into();
         child.kind = ObjectKind::Text {
+            fill: None,
             text: "Child".into(),
             style: Default::default(),
             runs: Vec::new(),
@@ -8577,6 +8581,7 @@ fn pt_01_point_text_true_roundtrips() {
     let mut point_obj = slide.objects[0].clone();
     point_obj.id = "pt-text".into();
     point_obj.kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Point text".into(),
         style: crate::TextStyle {
             wrap: false,
@@ -8676,6 +8681,7 @@ fn pt_01_point_text_true_roundtrips() {
     let mut area_obj = slide.objects[0].clone();
     area_obj.id = "area-text".into();
     area_obj.kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Area text".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -9525,6 +9531,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let text_obj = make_obj(
         "btn-label",
         crate::ObjectKind::Text {
+            fill: None,
             text: "Continue".into(),
             style: crate::TextStyle::default(),
             runs: Vec::new(),
@@ -9651,6 +9658,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let layer_text = make_obj(
         "l-txt",
         crate::ObjectKind::Text {
+            fill: None,
             text: "Close".into(),
             style: crate::TextStyle::default(),
             runs: Vec::new(),
@@ -13232,5 +13240,39 @@ fn m100_s15a_used_fonts_includes_question_only_theme_fonts() {
     assert!(
         used_default_heading_weight.contains(&("Merriweather".to_owned(), 700, false)),
         "expected Merriweather 700 for question prompt in {used_default_heading_weight:?}"
+    );
+}
+
+#[test]
+fn a_text_box_fill_saves_only_when_set_and_must_be_a_colour() {
+    let course = |fill: serde_json::Value| {
+        Course::from_json(
+            &serde_json::json!({
+                "schema_version": 1,
+                "id": "text-fill",
+                "title": "Text fill",
+                "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                    "id": "s1", "title": "Slide",
+                    "objects": [{
+                        "id": "t1",
+                        "kind": { "type": "text", "text": "Hi", "fill": fill },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 160.0, "h": 48.0 }
+                    }]
+                }]}]
+            })
+            .to_string(),
+        )
+        .expect("deserialize")
+    };
+    let filled = course(serde_json::json!("#D70064"));
+    assert!(errors(&filled).is_empty(), "{:?}", errors(&filled));
+    assert!(filled.to_json().unwrap().contains("\"fill\": \"#D70064\""));
+    let plain = course(serde_json::Value::Null);
+    assert!(!plain.to_json().unwrap().contains("\"fill\""));
+    let bad = course(serde_json::json!("pink"));
+    assert!(
+        errors(&bad).iter().any(|e| e.contains("kind/fill")),
+        "{:?}",
+        errors(&bad)
     );
 }

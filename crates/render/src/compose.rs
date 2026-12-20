@@ -519,6 +519,8 @@ pub enum Visual {
         paragraphs: Vec<Paragraph>,
         autofit: Autofit,
         outline: Option<ResolvedOutline>,
+        /// Solid colour filling the box behind the text (`None`: no fill).
+        fill: Option<egui::Color32>,
         wrap: bool,
         insets: Option<coursecraft_course::TextInsets>,
         direction: coursecraft_course::TextDirection,
@@ -3021,6 +3023,7 @@ fn compose_object_opts(
             paragraphs,
             autofit,
             outline,
+            fill,
             ..
         } => {
             let resolved_style = state_overrides.text_style.unwrap_or(style);
@@ -3048,6 +3051,7 @@ fn compose_object_opts(
                     NullableOverride::Clear => None,
                     NullableOverride::Inherit => outline.as_ref().and_then(resolve_outline),
                 },
+                fill: fill.as_ref().and_then(parse_color),
                 wrap: resolved_style.wrap,
                 insets: resolved_style.insets,
                 direction: resolved_style.direction,
@@ -3831,6 +3835,7 @@ fn compose_state_extra(
                 paragraphs: paragraphs.clone(),
                 autofit: *autofit,
                 outline: outline.as_ref().and_then(resolve_outline),
+                fill: None,
                 wrap: style.wrap,
                 insets: style.insets,
                 direction: style.direction,

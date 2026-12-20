@@ -3411,6 +3411,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 50.0)),
             visual: Visual::Text {
+                fill: None,
                 runs: vec![crate::compose::ResolvedTextRun {
                     weight: None,
                     highlight: None,
@@ -4116,6 +4117,7 @@ fn keyboard_focus_reaches_text_links() {
         .find(|object| object.id == "title")
         .expect("title");
     title.kind = ObjectKind::Text {
+        fill: None,
         text: "Go".into(),
         style: TextStyle::default(),
         runs: vec![TextRun {
@@ -4298,6 +4300,7 @@ fn plain_text_renders_as_one_run() {
         id: "t1".into(),
         name: "".into(),
         kind: coursecraft_course::ObjectKind::Text {
+            fill: None,
             text: "Simple text".into(),
             style: coursecraft_course::TextStyle::default(),
             runs: Vec::new(),

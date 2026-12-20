@@ -1536,6 +1536,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
                 style.size = 24.0;
             }
             ObjectKind::Text {
+                fill: None,
                 text: String::new(),
                 style,
                 runs: Vec::new(),
@@ -1895,13 +1896,14 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             style,
             autofit,
             outline,
+            fill,
             text_style,
             point_text,
             ..
         } => Some((
             style.clone(),
             *autofit,
-            outline.clone(),
+            (outline.clone(), fill.clone()),
             text_style.clone(),
             *point_text,
         )),
@@ -1918,11 +1920,11 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                      paragraphs: Vec<coursecraft_course::Paragraph>,
                      style: TextStyle,
                      autofit: Autofit,
-                     outline: Option<Outline>,
+                     outline: (Option<Outline>, Option<coursecraft_course::Color>),
                      text_style: Option<String>,
                      point_text: bool|
      -> ObjectKind {
-        let (style, autofit, outline, text_style, point_text) = from_placeholder
+        let (style, autofit, (outline, fill), text_style, point_text) = from_placeholder
             .clone()
             .unwrap_or((style, autofit, outline, text_style, point_text));
         ObjectKind::Text {
@@ -1933,6 +1935,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             autofit,
             text_style,
             outline,
+            fill,
             point_text,
         }
     };
@@ -1945,6 +1948,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             autofit,
             text_style,
             outline,
+            fill,
             point_text,
         }) if matches!(
             ph_kind,
@@ -1954,7 +1958,14 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             // The supplied text wins, an empty one included: the editor fills a placeholder
             // empty when you click it, so you type the title yourself (GitHub #34).
             text_fill(
-                text, runs, paragraphs, style, autofit, outline, text_style, point_text,
+                text,
+                runs,
+                paragraphs,
+                style,
+                autofit,
+                (outline, fill),
+                text_style,
+                point_text,
             )
         }
         Some(k @ ObjectKind::Image { .. })
@@ -1974,7 +1985,8 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         }
         None => match ph_kind {
             PlaceholderKind::Text | PlaceholderKind::Content => {
-                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                let Some((style, autofit, (outline, fill), text_style, point_text)) =
+                    from_placeholder
                 else {
                     return Err(bad(
                         C,
@@ -1992,11 +2004,13 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                     autofit,
                     text_style,
                     outline,
+                    fill,
                     point_text,
                 }
             }
             PlaceholderKind::Title => {
-                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                let Some((style, autofit, (outline, fill), text_style, point_text)) =
+                    from_placeholder
                 else {
                     return Err(bad(
                         C,
@@ -2017,6 +2031,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                     autofit,
                     text_style,
                     outline,
+                    fill,
                     point_text,
                 }
             }
@@ -2334,6 +2349,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 runs,
                 autofit,
                 outline,
+                fill,
                 text_style,
                 point_text,
                 ..
@@ -2342,6 +2358,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 style: b_style,
                 autofit: b_autofit,
                 outline: b_outline,
+                fill: b_fill,
                 text_style: b_text_style,
                 point_text: b_point_text,
                 ..
@@ -2350,6 +2367,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 style: a_style,
                 autofit: a_autofit,
                 outline: a_outline,
+                fill: a_fill,
                 text_style: a_text_style,
                 point_text: a_point_text,
                 ..
@@ -2361,6 +2379,9 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
             }
             if *outline == *b_outline {
                 outline.clone_from(a_outline);
+            }
+            if *fill == *b_fill {
+                fill.clone_from(a_fill);
             }
             if *text_style == *b_text_style {
                 text_style.clone_from(a_text_style);
@@ -2613,6 +2634,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style,
                 autofit,
                 outline,
+                fill,
                 text_style,
                 point_text,
                 ..
@@ -2621,6 +2643,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style: m_style,
                 autofit: m_autofit,
                 outline: m_outline,
+                fill: m_fill,
                 text_style: m_text_style,
                 point_text: m_point,
                 ..
@@ -2629,6 +2652,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             style.clone_from(m_style);
             *autofit = *m_autofit;
             outline.clone_from(m_outline);
+            fill.clone_from(m_fill);
             text_style.clone_from(m_text_style);
             *point_text = *m_point;
             // Editor formatting lives in per-run overrides, not `style`:
@@ -3316,6 +3340,7 @@ fn layout_text(
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: coursecraft_course::TextStyle {
                 font: if heading {
@@ -5111,6 +5136,7 @@ fn certificate_text(
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: TextStyle {
                 font: theme.font.clone(),

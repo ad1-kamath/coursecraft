@@ -5256,6 +5256,50 @@ fn show_multi_properties(
     }
 }
 
+/// Style › Fill for a text box: the colour behind its text, or none (`text.set_fill`).
+/// States do not change it, so the row is read-only while a state is edited.
+fn show_text_fill_row(
+    ui: &mut Ui,
+    (slide_id, obj): (&str, &coursecraft_course::Object),
+    in_state: bool,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let ObjectKind::Text { fill, .. } = &obj.kind else {
+        return;
+    };
+    let (fill, obj_id) = (fill.as_ref(), obj.id.as_str());
+    inspector_row(ui, "Fill", |ui| {
+        ui.add_enabled_ui(!in_state, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let mut on = fill.is_some();
+            let toggled = ui
+                .add(egui::Checkbox::without_text(&mut on))
+                .on_hover_text(tl!("Fill the text box behind its text"))
+                .changed();
+            let mut hex = fill.map_or_else(|| "#FFFFFF".to_owned(), |c| c.0.clone());
+            let picked = color_swatch_picker(ui, &mut hex, ("prop_text_fill", obj_id), 18.0, 4);
+            let hex = hex.trim().to_owned();
+            let next = if toggled && !on {
+                Some(None)
+            } else if (picked || toggled) && parse_color(&Color(hex.clone())).is_some() {
+                Some(Some(hex))
+            } else {
+                None
+            };
+            if let Some(next) = next
+                && next.as_deref() != fill.map(|c| c.0.as_str())
+            {
+                actions_to_run.push((
+                    "text.set_fill",
+                    serde_json::json!({ "slide": slide_id, "object": obj_id, "fill": next }),
+                ));
+            }
+        })
+        .response
+        .on_disabled_hover_text(crate::tl!(crate::STATE_LOCK_TOOLTIP));
+    });
+}
+
 #[allow(clippy::cognitive_complexity)]
 fn show_object_properties(
     editor: &mut Editor,
@@ -5521,6 +5565,12 @@ fn show_object_properties(
     if begin_section(&mut editor.ui.panels, ui, Section::ObjectStyle) {
         match &obj.kind {
             ObjectKind::Text { outline, .. } => {
+                show_text_fill_row(
+                    ui,
+                    (&slide.id, obj),
+                    state_ctx_ref.is_some(),
+                    actions_to_run,
+                );
                 let outline_overridden = state_ctx_ref
                     .is_some_and(|ctx| ctx.state.outline.is_some() || ctx.state.clear_outline);
                 let eff_outline = match state_ctx_ref {

@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
-| Text | 23 | 2 | 0 | 0 |
+| Text | 24 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
 | Media | 20 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 29 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **246** | **7** | **4** | **12** |
+| **Total** | **247** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -97,6 +97,7 @@ Counted from the tables below; recount when a row changes.
 | Text shadow | `TextRun.shadow`, `text.style_range {shadow}`; Home › Font › Text Shadow; Properties › Object › Text › More…; PPTX `outerShdw` | ✅ | — |
 | Change case | `text.change_case` (sentence, lower, upper, title, toggle); Home › Font › Change Case ▾ | ✅ | — |
 | Highlight colour | `TextRun.highlight`, `text.style_range {highlight}`; Home › Font › Highlight ▾; Properties › Object › Text › More…; PPTX `a:highlight` | ✅ | — |
+| Text box fill (colour behind the whole box) | `text.fill`, `text.set_fill` (also a shape's solid fill); Home › Font › Text Fill ▾; Properties › Object › Style › Fill; the Storyline importer reads an empty `<clr />` fill as the theme accent | ✅ | — |
 | Text direction (rotate, stacked) | Home › Paragraph › Text Direction ▾: Horizontal, Rotate 90°, Rotate 270° (`text.set_paragraph {direction}`) | 🟡 stacked text | Later |
 | Font and Paragraph settings | Properties › Object › Text (`properties/shape_text.rs`, from Font ↘, Paragraph ↘, View › Text and editing text; the Text settings panel is retired): the common text controls, then behind More… the Character, Paragraph and Text Box rows: space before and after, shadow, highlight, All/Small caps, 6 underline styles + colour, per-paragraph tab stops (L/C/R/Decimal + default interval) and Tab key, and 1–3 columns with gap | ✅ | M39, M91 |
 | Slide number field | Insert › Slide Number ▾ (number, or number of total): `%Course.SlideNumber%` at the text caret or in a new text box (`insert_text.rs`) | ✅ | — |

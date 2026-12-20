@@ -4090,6 +4090,7 @@ mod tests {
         // Sanity check that `Autofit` import isn't needed elsewhere; verify a Text object estimate too.
         let mut text_obj = sample_object("t1", 0.0);
         text_obj.kind = ObjectKind::Text {
+            fill: None,
             text: "Hello CourseCraft".to_owned(),
             style: TextStyle::default(),
             runs: Vec::new(),

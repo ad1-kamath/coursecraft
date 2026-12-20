@@ -2812,6 +2812,7 @@ fn describe_covers_all_action_and_event_variants() {
                 id: "obj2".to_owned(),
                 name: "Custom Name".to_owned(),
                 kind: ObjectKind::Text {
+                    fill: None,
                     text: "Hello".to_owned(),
                     style: Default::default(),
                     runs: Vec::new(),

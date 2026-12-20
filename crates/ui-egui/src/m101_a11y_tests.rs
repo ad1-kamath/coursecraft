@@ -64,6 +64,7 @@ fn make_text(id: &str, text: &str, color: &str, y: f32) -> Object {
         id,
         id,
         ObjectKind::Text {
+            fill: None,
             text: text.to_owned(),
             style: TextStyle {
                 size: 16.0,

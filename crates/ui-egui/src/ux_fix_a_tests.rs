@@ -365,7 +365,8 @@ fn font_color_and_highlight_show_a_colour_bar_under_the_icon() {
     );
     let accent = coursecraft_render::parse_color(&h.editor.session.course.theme.accent)
         .expect("accent colour");
-    assert_eq!(colour_bars(&mut h, accent).len(), 1);
+    // Font Color and Text Fill both start at the theme accent.
+    assert_eq!(colour_bars(&mut h, accent).len(), 2);
     // The bar follows the last colour picked.
     h.editor.ui.ribbon.last_highlight = Some("#FF00FF".to_owned());
     h.idle_frame();

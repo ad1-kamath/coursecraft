@@ -203,6 +203,7 @@ mod tests {
         text.id = "tu".into();
         text.states.clear();
         text.kind = ObjectKind::Text {
+            fill: None,
             text: "Hello".into(),
             style: TextStyle {
                 size,

@@ -1984,6 +1984,17 @@ static REGISTRY: &[Command] = &[
         run: text::text_clear_formatting,
     },
     Command {
+        id: "text.set_fill",
+        label: "Set text box fill",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "fill": Color|null}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: text::text_set_fill,
+    },
+    Command {
         id: "text.change_case",
         label: "Change text case",
         menu: "",

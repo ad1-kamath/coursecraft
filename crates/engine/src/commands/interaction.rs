@@ -24,6 +24,7 @@ pub(super) fn interaction_text(
         id,
         name,
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: TextStyle {
                 size: 24.0,

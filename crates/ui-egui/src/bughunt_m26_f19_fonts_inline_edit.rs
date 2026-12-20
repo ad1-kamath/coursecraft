@@ -120,6 +120,7 @@ fn f19_1_multi_run_installed_fonts_with_delayed_provider() {
             h: 140.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "ALPHA BETA GAMMA".into(),
             style: TextStyle {
                 font: "Inter".into(),
@@ -189,6 +190,7 @@ fn f19_1b_provider_before_reopen_case_whitespace_bold_italic_thumbnail_preview()
             h: 140.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "BOLD ITALIC".into(),
             style: TextStyle {
                 font: "Inter".into(),
@@ -340,6 +342,7 @@ fn f19_1c_published_player_path_with_embedded_fonts() {
             h: 120.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "PLAYER EMBEDDED".into(),
             style: TextStyle {
                 font: "Inter".into(),
@@ -405,6 +408,7 @@ fn f19_2_inline_edit_preserves_formatting_while_open() {
             h: 150.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "SmallBigRed".into(),
             style: TextStyle {
                 font: "Inter".into(),
@@ -543,6 +547,7 @@ fn f19_2b_inline_edit_typing_boundary_backspace_undo_redo_and_insets() {
             h: 160.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "AlphaBeta".into(),
             style: TextStyle {
                 font: "Inter".into(),

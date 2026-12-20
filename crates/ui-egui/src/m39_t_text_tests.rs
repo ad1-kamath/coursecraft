@@ -423,3 +423,59 @@ fn the_text_panel_has_shadow_and_highlight_rows_and_no_disabled_highlight() {
         "the Not available yet row is gone"
     );
 }
+
+fn title_fill(h: &TestHarness) -> Option<String> {
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object("title").expect("title").0.kind {
+        ObjectKind::Text { fill, .. } => fill.as_ref().map(|c| c.0.clone()),
+        _ => panic!("title is text"),
+    }
+}
+
+#[test]
+fn text_fill_fills_the_box_remembers_the_colour_and_no_fill_clears_it() {
+    let mut h = harness();
+    assert!(
+        crate::ribbon::availability(&h.editor, Action::Text(TextOp::Fill), None).is_ok(),
+        "a text box can be filled"
+    );
+    assert!(TextOp::Fill.has_menu() && !TextOp::Fill.main_opens());
+    assert!(text_format::apply(
+        &mut h.editor,
+        &Change::Fill(Some("#D70064".into()))
+    ));
+    assert_eq!(title_fill(&h).as_deref(), Some("#D70064"));
+    // The text itself is untouched.
+    assert!(title(&h).runs.iter().all(|r| r.highlight.is_none()));
+    assert!(text_format::apply(&mut h.editor, &Change::Fill(None)));
+    assert_eq!(title_fill(&h), None);
+    undo(&mut h);
+    assert_eq!(title_fill(&h).as_deref(), Some("#D70064"));
+
+    // The ribbon's main part applies the last colour picked, the theme accent at first.
+    h.editor.ui.ribbon.last_fill = Some("#002364".into());
+    crate::ribbon::dispatch_action(
+        &mut h.editor,
+        Action::Text(TextOp::Fill),
+        &egui::Context::default(),
+        &mut Vec::new(),
+    );
+    assert_eq!(title_fill(&h).as_deref(), Some("#002364"));
+}
+
+#[test]
+fn text_fill_is_in_the_font_group() {
+    let home = spec::tab("home").expect("Home tab");
+    let font = home
+        .groups
+        .iter()
+        .find(|g| g.id == "font")
+        .expect("Font group");
+    let item = font
+        .items
+        .iter()
+        .find(|i| i.id == "font.fill")
+        .expect("Text Fill");
+    assert_eq!(item.action, Action::Text(TextOp::Fill));
+    assert!(item.kind.is_split());
+}

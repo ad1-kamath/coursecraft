@@ -492,6 +492,7 @@ fn label_object(id: &str, text: &str, frame: ModelRect, color: Color) -> Object 
         id: id.to_owned(),
         name: text.to_owned(),
         kind: ObjectKind::Text {
+            fill: None,
             text: text.to_owned(),
             style: TextStyle {
                 size: 10.0,

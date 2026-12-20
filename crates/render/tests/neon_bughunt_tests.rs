@@ -359,6 +359,7 @@ fn apply_sample_to_items_mirrored_parent_tears_state_extra() {
         "mirrored parent received +90° rotation (counter-clockwise on screen) while extra orbited +90° clockwise"
     );
     let _ = (ObjectKind::Text {
+        fill: None,
         text: String::new(),
         style: Default::default(),
         runs: Vec::<TextRun>::new(),

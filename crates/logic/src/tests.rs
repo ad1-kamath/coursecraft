@@ -249,6 +249,7 @@ fn link_clicks_run_open_url_and_slide_jumps_without_firing_object_clicks() {
             .find(|object| object.id == "title")
             .expect("title");
         title.kind = ObjectKind::Text {
+            fill: None,
             text: "Go".into(),
             style: TextStyle::default(),
             runs: vec![TextRun {
@@ -3937,6 +3938,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                     id: format!("{id}-text"),
                     name: format!("{name} feedback"),
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text.into(),
                         style: coursecraft_course::TextStyle::default(),
                         runs: Vec::new(),
@@ -13604,6 +13606,7 @@ fn gb_03_course() -> Course {
 
     let mut label = make_obj("m-label", Some("g-btn"), Vec::new());
     label.kind = ObjectKind::Text {
+        fill: None,
         text: "Back".into(),
         style: TextStyle::default(),
         runs: Vec::new(),

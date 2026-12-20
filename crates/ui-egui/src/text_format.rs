@@ -122,6 +122,8 @@ pub enum Change {
     Shadow,
     /// A highlight colour, or `None` for No Color.
     Highlight(Option<String>),
+    /// The colour filling the whole text box (`text.set_fill`), or `None` for No Fill.
+    Fill(Option<String>),
     /// Remove the character formatting (links stay).
     ClearFormatting,
     /// Change the case of the letters.
@@ -941,7 +943,8 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         Change::UnderlineColor(color) => {
             json!({ "underline_color": color.as_ref().map(|c| &c.0) })
         }
-        Change::Align(_)
+        Change::Fill(_)
+        | Change::Align(_)
         | Change::VAlign(_)
         | Change::Wrap
         | Change::List(_)
@@ -1044,6 +1047,7 @@ pub(crate) fn op_unsupported_on_button(op: crate::ribbon::spec::TextOp) -> bool 
         TextOp::TextStyles
             | TextOp::Shadow
             | TextOp::Highlight
+            | TextOp::Fill
             | TextOp::Bullets
             | TextOp::Numbering
             | TextOp::IndentLess
@@ -1057,7 +1061,7 @@ pub(crate) fn op_unsupported_in_state(op: crate::ribbon::spec::TextOp) -> bool {
     use crate::ribbon::spec::TextOp;
     matches!(
         op,
-        TextOp::TextStyles | TextOp::ClearFormatting | TextOp::Case
+        TextOp::TextStyles | TextOp::ClearFormatting | TextOp::Case | TextOp::Fill
     )
 }
 
@@ -1073,6 +1077,7 @@ fn change_unsupported_on_button(change: &Change) -> bool {
         change,
         Change::Shadow
             | Change::Highlight(_)
+            | Change::Fill(_)
             | Change::List(_)
             | Change::Indent(_)
             | Change::LineSpacing(_)
@@ -1157,23 +1162,16 @@ fn dirty_flush_step(
 /// Apply `change` to what the text controls act on, as one undo step.
 /// Returns whether anything changed.
 pub fn apply(editor: &mut Editor, change: &Change) -> bool {
+    if let Change::Fill(color) = change {
+        return apply_fill(editor, color.as_deref());
+    }
     apply_with_font_source(editor, change, false)
 }
 
-pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, system: bool) -> bool {
-    let Ok(targets) = targets(editor) else {
-        return false;
-    };
-    let Some(now) = state(editor) else {
-        return false;
-    };
-    let mut steps: Vec<(String, Json)> = Vec::new();
-    // Typed text not yet committed goes first, so ranges match what is shown.
-    // The flush must carry the live runs/paragraphs like `commit_inline_edit`
-    // does: a plain `text.set` rebuilds runs from the stored text and would
-    // wipe pending-caret formatting typed moments earlier (BH-B1). That
-    // formatting counts as dirty even when the text is back to the original.
-    let dirty = editor
+/// Typed text not yet committed, as the slide, object and `text.set` parameters (with the
+/// state it is typed in), so a batch can run it first and its ranges match what is shown.
+fn inline_dirty(editor: &Editor) -> Option<(Option<String>, String, String, Json)> {
+    editor
         .ui
         .inline_edit
         .as_ref()
@@ -1198,7 +1196,70 @@ pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, syste
                 None
             };
             (state_name, e.slide.clone(), e.object.clone(), params)
-        });
+        })
+}
+
+/// Text Fill: one `text.set_fill` per slide for the text boxes and shapes being formatted
+/// (not table cells or buttons, nor inside a state). The fill belongs to the box.
+fn apply_fill(editor: &mut Editor, color: Option<&str>) -> bool {
+    let Ok(targets) = targets(editor) else {
+        return false;
+    };
+    if editing_custom_state(editor) {
+        return false;
+    }
+    let mut by_slide: Vec<(String, Vec<String>)> = Vec::new();
+    for target in &targets {
+        if target.cell.is_some() || is_button_target(editor, target) {
+            continue;
+        }
+        match by_slide
+            .iter_mut()
+            .find(|(slide, _)| *slide == target.slide)
+        {
+            Some((_, objects)) if !objects.contains(&target.object) => {
+                objects.push(target.object.clone());
+            }
+            Some(_) => {}
+            None => by_slide.push((target.slide.clone(), vec![target.object.clone()])),
+        }
+    }
+    let mut steps: Vec<(String, Json)> = by_slide
+        .into_iter()
+        .map(|(slide, objects)| {
+            (
+                "text.set_fill".to_owned(),
+                json!({ "slide": slide, "objects": objects, "fill": color }),
+            )
+        })
+        .collect();
+    if steps.is_empty() {
+        return false;
+    }
+    if let Some((state_name, slide, object, text)) = inline_dirty(editor) {
+        steps.insert(0, dirty_flush_step(state_name, slide, object, text));
+    }
+    let done = editor.run_batch(&steps).is_some();
+    if done && let Some(edit) = editor.ui.inline_edit.as_mut() {
+        edit.original = edit.buffer.clone();
+    }
+    done
+}
+
+pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, system: bool) -> bool {
+    let Ok(targets) = targets(editor) else {
+        return false;
+    };
+    let Some(now) = state(editor) else {
+        return false;
+    };
+    let mut steps: Vec<(String, Json)> = Vec::new();
+    // Typed text not yet committed goes first, so ranges match what is shown.
+    // The flush must carry the live runs/paragraphs like `commit_inline_edit`
+    // does: a plain `text.set` rebuilds runs from the stored text and would
+    // wipe pending-caret formatting typed moments earlier (BH-B1). That
+    // formatting counts as dirty even when the text is back to the original.
+    let dirty = inline_dirty(editor);
     for target in &targets {
         if change_unsupported_on_button(change) && is_button_target(editor, target) {
             continue;

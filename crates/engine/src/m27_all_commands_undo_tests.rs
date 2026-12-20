@@ -69,6 +69,7 @@ fn make_text_obj(id: &str, text: &str, x: f32, y: f32) -> Object {
     base_object(
         id,
         ObjectKind::Text {
+            fill: None,
             text: text.into(),
             style: TextStyle::default(),
             runs: Vec::new(),
@@ -1918,6 +1919,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "text.clear_formatting",
             json!({ "slide": "slide1", "object": "obj_text", "start": 0, "end": 0 }),
+        ),
+        (
+            "text.set_fill",
+            json!({ "slide": "slide1", "object": "obj_text", "fill": "#D70064" }),
         ),
         (
             "text.change_case",

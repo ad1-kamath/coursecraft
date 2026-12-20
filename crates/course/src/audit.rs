@@ -700,7 +700,10 @@ impl Audit<'_> {
             return;
         }
         let subject = format!("Text {:?}", snippet(run.text));
-        match measure_background(self.course, slide, frame, below) {
+        let measured = with_own_fill(text_box_fill(object), || {
+            measure_background(self.course, slide, frame, below)
+        });
+        match measured {
             Background::Unknown => self.push_contrast_unknown(slide, object, &subject),
             Background::Known(background) => self.push_contrast(
                 slide,
@@ -1475,6 +1478,29 @@ enum Background {
     Unknown,
 }
 
+/// A text box's own visible fill, `None` when it has none or it cannot be read.
+fn text_box_fill(object: &Object) -> Option<Rgba> {
+    match &object.kind {
+        ObjectKind::Text {
+            fill: Some(fill), ..
+        } => parse_color(fill).filter(|c| c.a > 0),
+        _ => None,
+    }
+}
+
+/// The backdrop behind a box's text: its own fill when opaque, else the fill over
+/// what `below` measures (unknown when that is unknown).
+fn with_own_fill(own: Option<Rgba>, below: impl FnOnce() -> Background) -> Background {
+    match own {
+        Some(fill) if fill.a == 255 => Background::Known(fill),
+        Some(fill) => match below() {
+            Background::Known(b) => Background::Known(fill.over(b)),
+            Background::Unknown => Background::Unknown,
+        },
+        None => below(),
+    }
+}
+
 fn measure_background(
     course: &Course,
     slide: &Slide,
@@ -1496,10 +1522,17 @@ fn measure_background(
         }
         match &object.kind {
             ObjectKind::Image { .. } | ObjectKind::Video { .. } => return Background::Unknown,
-            ObjectKind::Shape {
-                fill, fill_style, ..
-            } => {
-                if fill_style.is_some() {
+            ObjectKind::Shape { .. } | ObjectKind::Text { fill: Some(_), .. } => {
+                let (fill, styled) = match &object.kind {
+                    ObjectKind::Shape {
+                        fill, fill_style, ..
+                    } => (fill, fill_style.is_some()),
+                    ObjectKind::Text {
+                        fill: Some(fill), ..
+                    } => (fill, false),
+                    _ => continue,
+                };
+                if styled {
                     return Background::Unknown;
                 }
                 let Some(fill) = parse_color(fill) else {
@@ -1789,10 +1822,17 @@ fn measure_selection_backdrop(
         }
         match &object.kind {
             ObjectKind::Image { .. } | ObjectKind::Video { .. } => return Background::Unknown,
-            ObjectKind::Shape {
-                fill, fill_style, ..
-            } => {
-                if fill_style.is_some() {
+            ObjectKind::Shape { .. } | ObjectKind::Text { fill: Some(_), .. } => {
+                let (fill, styled) = match &object.kind {
+                    ObjectKind::Shape {
+                        fill, fill_style, ..
+                    } => (fill, fill_style.is_some()),
+                    ObjectKind::Text {
+                        fill: Some(fill), ..
+                    } => (fill, false),
+                    _ => continue,
+                };
+                if styled {
                     return Background::Unknown;
                 }
                 let Some(fill) = parse_color(fill) else {
@@ -1986,7 +2026,10 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
             if !runs.iter().any(|r| !r.text.trim().is_empty()) {
                 return unknown_contrast("Object has no text to check.");
             }
-            match measure_selection_backdrop(course, slide, frame, &below) {
+            let measured = with_own_fill(text_box_fill(object), || {
+                measure_selection_backdrop(course, slide, frame, &below)
+            });
+            match measured {
                 Background::Unknown => unknown_contrast(
                     "Background is a picture, video, gradient, or partly covering shape.",
                 ),

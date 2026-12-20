@@ -69,6 +69,7 @@ fn text(id: &str, content: &str, size: f32, color: &str) -> Object {
     object(
         id,
         ObjectKind::Text {
+            fill: None,
             text: content.to_owned(),
             style: TextStyle {
                 size,
@@ -557,6 +558,7 @@ fn runs_are_checked_separately_with_their_own_colours() {
     let mut course = empty_course();
     let mut object = text("t", "ReadableFaint", 20.0, "#1F1F1F");
     object.kind = ObjectKind::Text {
+        fill: None,
         text: "ReadableFaint".to_owned(),
         style: TextStyle {
             size: 20.0,

@@ -364,6 +364,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "First".into(),
             style: TextStyle {
                 size: 48.0,
@@ -392,6 +393,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Second".into(),
             style: TextStyle {
                 size: 24.0,
@@ -504,6 +506,7 @@ fn a1_6_line_spacing_custom_enter_blur_and_presets() {
             h: 120.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Para 1\nPara 2".into(),
             style: TextStyle::default(),
             runs: Vec::new(),
@@ -595,6 +598,7 @@ fn a1_5_inline_edit_partial_substring_selection() {
             h: 80.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Hello World".into(),
             style: TextStyle {
                 size: 24.0,
@@ -760,6 +764,7 @@ fn a1_9_rapid_selection_switch_while_numeric_field_focused_no_bleed() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Box A".into(),
             style: TextStyle {
                 size: 48.0,
@@ -782,6 +787,7 @@ fn a1_9_rapid_selection_switch_while_numeric_field_focused_no_bleed() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Box B".into(),
             style: TextStyle {
                 size: 18.0,

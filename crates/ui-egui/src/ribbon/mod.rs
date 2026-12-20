@@ -78,6 +78,8 @@ pub struct RibbonState {
     pub last_font_color: Option<String>,
     /// The colour Highlight applies when its main part is clicked. Unset: yellow.
     pub last_highlight: Option<String>,
+    /// The colour Text Fill applies when its main part is clicked. Unset: the theme accent.
+    pub last_fill: Option<String>,
     /// Last non-zero volume per `(slide_id, object_id)` for mute-toggle restore.
     pub last_media_volume: std::collections::HashMap<(String, String), f32>,
     /// Pinned ribbon item ids on the Quick Access Toolbar.
@@ -142,6 +144,7 @@ impl Default for RibbonState {
             in_feedback_layouts: false,
             last_font_color: None,
             last_highlight: None,
+            last_fill: None,
             last_media_volume: std::collections::HashMap::new(),
             quick_access: Vec::new(),
             text_key: None,
@@ -2443,6 +2446,7 @@ fn control(
             let bar = match item.action {
                 Action::Text(spec::TextOp::Color) => Some(font_color_bar(editor)),
                 Action::Text(spec::TextOp::Highlight) => Some(highlight_bar(editor)),
+                Action::Text(spec::TextOp::Fill) => Some(fill_bar(editor)),
                 _ => None,
             };
             let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
@@ -2644,6 +2648,7 @@ fn text_change(editor: &Editor, op: spec::TextOp) -> Option<crate::text_format::
     Some(match op {
         TextOp::Color => Change::Color(last_font_color(editor)),
         TextOp::Highlight => Change::Highlight(Some(last_highlight(editor))),
+        TextOp::Fill => Change::Fill(Some(last_fill(editor))),
         TextOp::Grow => Change::Grow,
         TextOp::Shrink => Change::Shrink,
         TextOp::Bold => Change::Bold,
@@ -2693,6 +2698,22 @@ fn last_highlight(editor: &Editor) -> String {
         .unwrap_or_else(|| HIGHLIGHT_COLORS[0].1.to_owned())
 }
 
+/// The colour Text Fill applies from its main part: the last one picked, else the theme accent.
+fn last_fill(editor: &Editor) -> String {
+    editor
+        .ui
+        .ribbon
+        .last_fill
+        .clone()
+        .unwrap_or_else(|| editor.session.course.theme.accent.0.clone())
+}
+
+/// The bar under the Text Fill icon.
+fn fill_bar(editor: &Editor) -> egui::Color32 {
+    coursecraft_render::parse_color(&coursecraft_course::Color(last_fill(editor)))
+        .unwrap_or(egui::Color32::GRAY)
+}
+
 /// The bar under the Font Color icon.
 fn font_color_bar(editor: &Editor) -> egui::Color32 {
     coursecraft_render::parse_color(&coursecraft_course::Color(last_font_color(editor)))
@@ -2712,6 +2733,7 @@ fn apply_text_change(editor: &mut Editor, change: &crate::text_format::Change) -
     match change {
         Change::Color(hex) => editor.ui.ribbon.last_font_color = Some(hex.clone()),
         Change::Highlight(Some(hex)) => editor.ui.ribbon.last_highlight = Some(hex.clone()),
+        Change::Fill(Some(hex)) => editor.ui.ribbon.last_fill = Some(hex.clone()),
         _ => {}
     }
     crate::text_format::apply(editor, change)
@@ -2846,6 +2868,9 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
         TextOp::Highlight => {
             highlight_menu(editor, ui, &mut picked);
         }
+        TextOp::Fill => {
+            fill_menu(editor, ui, &mut picked);
+        }
         TextOp::Direction => {
             use coursecraft_course::TextDirection;
             for (label, direction) in [
@@ -2950,6 +2975,34 @@ fn highlight_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_
     }
     if ui.button(tl!("No Colour")).clicked() {
         *picked = Some(crate::text_format::Change::Highlight(None));
+    }
+}
+
+/// Text Fill ▾: the theme colours, the palette, white and black, and No Fill.
+fn fill_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_format::Change>) {
+    use crate::text_format::Change;
+    let theme = &editor.session.course.theme;
+    if let Some(hex) = crate::properties::swatch_row(
+        ui,
+        "Theme colours",
+        &crate::properties::theme_swatches(theme),
+    ) {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    if let Some(hex) =
+        crate::properties::swatch_row(ui, "Palette", &crate::properties::palette_swatches(theme))
+    {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    let standard: Vec<(String, String)> = [("White", "#FFFFFF"), ("Black", "#000000")]
+        .iter()
+        .map(|(name, hex)| (tl!(*name).to_owned(), (*hex).to_owned()))
+        .collect();
+    if let Some(hex) = crate::properties::swatch_row(ui, "Standard colours", &standard) {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    if ui.button(tl!("No Fill")).clicked() {
+        *picked = Some(Change::Fill(None));
     }
 }
 
