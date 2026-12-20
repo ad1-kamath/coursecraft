@@ -56,7 +56,7 @@ does not apply is disabled with its reason.
 | Style | shape kind, fill, outline | gradient and picture fill, outline details, effects (shadow, glow, reflection, soft edge, 3D), picture frame, shape and adjustments | Format, Shape Style panel |
 | Text | font, weight, size, style, colour, align | Font, Paragraph and Text Box sections of the Text panel | Format › Text, Text panel |
 | Size and Position | X, Y, W, H, rotation | aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
-| Picture / Video / Audio (one per kind) | the rows Format shows today | the Media panel's rows | Format, Media panel |
+| Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: Scale width and height, Reset to original size, numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format (Media panel retired, step 4) |
 | Table | rows, columns, cell | Style, Layout and Borders of the Table panel | Format, Table panel |
 | Kind-specific (Slider, Marker, Draggable, Input, Timer, Meter, Scroll panel, Button…) | as Format today | none | Format |
 | Question | as Format today | none | Format |
@@ -289,7 +289,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 1 | Scoped dock layout: new default layout, Triggers, Variables and Question out of the docked bottom group, Tools family (`dock.rs`, `panels.rs`, `timeline.rs`, `triggers.rs`, `variables.rs`) | ✅ |
 | 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ✅ |
 | 3 | Size and Position into Object (`properties/size.rs`; `size_panel.rs` keeps only the Scale maths for Picture) | ✅ |
-| 4 | Media into Object: Picture, Video, Audio (`media_panel.rs`) | ⛔ |
+| 4 | Media into Object: Picture, Video, Audio (`properties/media.rs`; `media_panel.rs` retired) | ✅ |
 | 5 | Table into Object (`table_panel.rs`) | ⛔ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired | ⛔ |
 | 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |

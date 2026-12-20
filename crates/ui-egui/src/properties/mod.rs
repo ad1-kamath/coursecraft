@@ -6,7 +6,7 @@ pub(crate) mod media;
 mod sections;
 mod size;
 pub use sections::{SectionPrefs, SectionRows, show_section};
-pub(crate) use sections::{begin_section, begin_section_with_launcher};
+pub(crate) use sections::{begin_section, begin_section_with_launcher, more_link};
 mod shape_text;
 mod slide;
 pub(crate) use slide::path_start_at;
@@ -17,9 +17,9 @@ use self::inputs::{
     show_panel_picker, show_scroll_panel_controls, show_timer_controls,
 };
 use self::media::{
-    CropAction, ImagePropTarget, commit_web_folder, handle_image_actions, is_loaded_image,
-    show_audio_loop_row, show_captions_row, show_image_properties, show_media_compression_row,
-    show_media_fade_rows, show_media_trim_row, show_media_volume_row, show_video_controls_row,
+    CropAction, ImagePropTarget, PictureMore, commit_web_folder, handle_image_actions,
+    is_loaded_image, show_audio_more_rows, show_captions_row, show_image_properties,
+    show_media_volume_row, show_picture_more_rows, show_video_controls_row, show_video_more_rows,
 };
 use self::shape_text::{
     TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
@@ -5497,6 +5497,19 @@ fn show_object_properties(
         ObjectKind::Image { src, .. } => is_loaded_image(&editor.media_cache, src),
         _ => false,
     };
+    let picture_original = match &obj.kind {
+        ObjectKind::Image { src, crop, .. } => editor
+            .loaded_image_size(src)
+            .and_then(|natural| crate::size_panel::original_size(natural, *crop)),
+        _ => None,
+    };
+    let slide_size = editor.session.course.slide_size;
+    let editing_state_mode = editor.is_editing_custom_state();
+    let picture_more_open = editor
+        .ui
+        .panels
+        .sections
+        .is_more_open(Section::ObjectPicture);
     let audio_source_ok = matches!(
         &obj.kind,
         ObjectKind::Audio { src, .. } if editor.media_contains(src)
@@ -6990,7 +7003,8 @@ fn show_object_properties(
                         alt,
                         slide_id: &slide.id,
                         obj_id: &obj.id,
-                        has_crop: eff_has_crop,
+                        // More… has its own Reset crop, so the Crop row's Reset goes while it is open.
+                        has_crop: eff_has_crop && !(picture_more_open && state_ctx_ref.is_none()),
                         cropping,
                         can_crop,
                         base_shape: *shape,
@@ -7012,6 +7026,19 @@ fn show_object_properties(
                 if suggest_alt_requested {
                     props.alt_suggest_request = Some((slide.id.clone(), obj.id.clone()));
                 }
+                if more_link(&mut editor.ui.panels, ui, Section::ObjectPicture) {
+                    show_picture_more_rows(
+                        ui,
+                        &PictureMore {
+                            obj,
+                            slide_id: &slide.id,
+                            slide_size,
+                            original: picture_original,
+                            editing_state: state_ctx_ref.is_some(),
+                        },
+                        actions_to_run,
+                    );
+                }
             }
         }
         ObjectKind::Video {
@@ -7020,10 +7047,6 @@ fn show_object_properties(
             captions,
             cues,
             volume,
-            fade_in_ms,
-            fade_out_ms,
-            trim,
-            compression,
             new_window,
             controls,
             ..
@@ -7088,15 +7111,9 @@ fn show_object_properties(
                 });
 
                 show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
-                show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
-                show_video_controls_row(ui, &slide.id, &obj.id, *controls, &mut action_to_run);
-                show_media_compression_row(
-                    ui,
-                    &slide.id,
-                    &obj.id,
-                    *compression,
-                    &mut action_to_run,
-                );
+                media::gated_locked_or_state(ui, obj.locked, editing_state_mode, |ui| {
+                    show_video_controls_row(ui, &slide.id, &obj.id, *controls, &mut action_to_run);
+                });
 
                 inspector_row(ui, "Captions", |ui| {
                     show_captions_row(
@@ -7220,15 +7237,6 @@ fn show_object_properties(
                 }
                 ui.add_space(6.0);
 
-                show_media_fade_rows(
-                    ui,
-                    *fade_in_ms,
-                    *fade_out_ms,
-                    &slide.id,
-                    &obj.id,
-                    actions_to_run,
-                );
-
                 inspector_row(ui, "", |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button(tl!("Replace video…")).clicked() {
@@ -7253,6 +7261,9 @@ fn show_object_properties(
                 if let Some(err) = video_preview_error {
                     ui.colored_label(p.danger, err);
                 }
+                if more_link(&mut editor.ui.panels, ui, Section::ObjectVideo) {
+                    show_video_more_rows(ui, props, &slide.id, obj, actions_to_run);
+                }
             }
         }
         ObjectKind::Audio {
@@ -7260,11 +7271,6 @@ fn show_object_properties(
             autoplay: _,
             captions,
             volume,
-            fade_in_ms,
-            fade_out_ms,
-            loop_playback,
-            trim,
-            compression,
             ..
         } => {
             let audio_open = begin_section(&mut editor.ui.panels, ui, Section::ObjectAudio);
@@ -7314,14 +7320,6 @@ fn show_object_properties(
                 });
 
                 show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
-                show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
-                show_media_compression_row(
-                    ui,
-                    &slide.id,
-                    &obj.id,
-                    *compression,
-                    &mut action_to_run,
-                );
 
                 inspector_row(ui, "Captions", |ui| {
                     show_captions_row(
@@ -7337,16 +7335,6 @@ fn show_object_properties(
                         &mut action_to_run,
                     );
                 });
-
-                show_media_fade_rows(
-                    ui,
-                    *fade_in_ms,
-                    *fade_out_ms,
-                    &slide.id,
-                    &obj.id,
-                    actions_to_run,
-                );
-                show_audio_loop_row(ui, *loop_playback, &slide.id, &obj.id, actions_to_run);
 
                 inspector_row(ui, "", |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -7365,6 +7353,9 @@ fn show_object_properties(
                         }
                     });
                 });
+                if more_link(&mut editor.ui.panels, ui, Section::ObjectAudio) {
+                    show_audio_more_rows(ui, props, &slide.id, obj, actions_to_run);
+                }
             }
         }
         _ => {}

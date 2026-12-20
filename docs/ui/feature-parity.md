@@ -152,7 +152,7 @@ Counted from the tables below; recount when a row changes.
 | Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs`; files `.mp4`, `.webm`, `.mov` and `.m4v` (the last two stored as `.mp4`), up to 512 MiB | ✅ | — |
-| Video play options, controls, volume | `object.set_media`, Video Tools › Volume & Video Controls split buttons, Media panel › Video, Properties › Object: per-video control bar (`None`, `On hover`, `Always`) with play/pause, seek bar (with elapsed/total time), mute, accessible focus/DOM mirror, and `CHROME_STRINGS` labels | ✅ | M92 |
+| Video play options, controls, volume | `object.set_media`, Video Tools › Volume & Video Controls split buttons, Properties › Object › Video, Properties › Object: per-video control bar (`None`, `On hover`, `Always`) with play/pause, seek bar (with elapsed/total time), mute, accessible focus/DOM mirror, and `CHROME_STRINGS` labels | ✅ | M92 |
 | Video cue points and in-video questions | `video.*` | ✅ | — |
 | Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF); YouTube and Vimeo embeds send a referrer so they play over http(s), and a course opened from disk shows a thumbnail card with a Watch link (`docs/spec/triggers.md` › Video embeds) | ✅ | M87 |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
@@ -160,9 +160,9 @@ Counted from the tables below; recount when a row changes.
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
-| Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
+| Audio options dialog | Properties › Object › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
-| Compression setting | Per-object `compression` on pictures (Media panel › Picture), audio, and video (`object.set_media`, Video/Audio Tools › Compression, Properties › Object), honoured in publish and package size estimate | ✅ | M40, M92 |
+| Compression setting | Per-object `compression` on pictures (Properties › Object › Picture), audio, and video (`object.set_media`, Video/Audio Tools › Compression, Properties › Object), honoured in publish and package size estimate | ✅ | M40, M92 |
 | Show video in a new window | `object.set_media` `{new_window}` (Video Tools › Show Video, Properties › Object); poster + play badge on the slide, modal overlay window in player and preview with focus trap and dialog announcement | ✅ | M40 |
 | Record webcam | Record Webcam (`record_webcam.rs`, desktop only; disabled on web) | ✅ | M40 |
 | 360° images | — | 🚫 | — |

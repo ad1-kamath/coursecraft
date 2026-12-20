@@ -173,19 +173,33 @@ fn inspector_at_260px_keeps_media_url_error_trim_and_timer_inside_clip_rect() {
         crate::panels::Section::ObjectKind,
         crate::panels::Section::ObjectText,
     ]);
+    // Trim is a More… row.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectVideo, true);
     // 1. Video with empty src -> "Required" on indented row, plus Trim start / Trim end.
     h.editor.selection.set_many(["obj_video"]);
     h.idle_frame();
     h.editor.ui.properties.media_src.clear();
     h.idle_frame();
     assert!(h.find_text_in("Required", panel_rect).is_some());
+    assert_panel_no_clipping(
+        &mut h,
+        "video_required",
+        panel_rect,
+        &["Required", "Volume"],
+    );
+    // Trim sits under More…, below the fold at this height.
+    assert!(h.scroll_right_panel_to("Trim end").is_some());
     assert!(h.find_text_in("Trim start", panel_rect).is_some());
     assert!(h.find_text_in("Trim end", panel_rect).is_some());
     assert_panel_no_clipping(
         &mut h,
-        "video_required_and_trim",
+        "video_trim",
         panel_rect,
-        &["Required", "Trim start", "Trim end", "Volume"],
+        &["Trim start", "Trim end"],
     );
 
     // 2. Web with non-https URL -> "Must start with https://" on indented row.
