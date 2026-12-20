@@ -862,7 +862,7 @@ mod tests {
     fn test_editor() -> Editor {
         Editor::new(
             coursecraft_course::Course::from_json(
-                &serde_json::json!({"schema_version":1,"id":"t","title":"T","scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"One","objects":[]}]}]}).to_string(),
+                &serde_json::json!({"schema_version":1,"id":"t","title":"T","scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"One","objects":[{"id":"clip","name":"Narration clip","kind":{"type":"audio","src":"narration.wav","autoplay":false},"frame":{"x":80.0,"y":200.0,"w":48.0,"h":48.0},"timing":{"start_ms":0,"end_ms":4000}}]}]}]}).to_string(),
             )
             .expect("course"),
         )
