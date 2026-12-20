@@ -386,6 +386,7 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
         h.scroll_right_panel_to("Slide masters have no transition.")
             .is_some()
     );
+    assert!(h.find_text("Apply to All").is_none());
     assert!(h.find_text("Motion paths").is_none());
 
     // Animation Painter copies an animation from one master object to another in Master View.
