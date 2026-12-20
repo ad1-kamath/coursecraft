@@ -11,7 +11,7 @@ Top to bottom:
 2. **Tab strip** (File + tabs + contextual tabs; help `?` at the far right).
 3. **Ribbon** (one row of groups, about 95 px; can be collapsed to the tab strip).
 4. **View tabs row**: Course Map tab, pinned slide tabs (closable ×), at most one italic preview tab for the currently selected slide (pinned on double-click or edit, not undo/redo or new/duplicated slides), horizontal scroll with ‹ › buttons on overflow, and breadcrumb tabs for sub-editors. Right side: preview device toggles and a settings gear.
-5. **Work area** (planned layout, [panels.md](panels.md) › Default layout; built by steps 1 and 2): Slides panel (left), canvas (centre), Properties above Triggers (right column, about 60 % and 40 %), Timeline, States and Notes with Slide Layers at their right (bottom of centre). The canvas has a work area around the slide:
+5. **Work area** (layout built by step 1 of [panels.md](panels.md), inspectors still separate until step 2): Slides panel (left), canvas (centre), Properties above Triggers (right column, about 60 % and 40 %), Timeline, States and Notes with Slide Layers at their right (bottom of centre). The canvas has a work area around the slide:
    objects outside the slide draw and edit there, View › Show objects off the slide hides them,
    and learners, Preview, thumbnails and exports stay clipped to the slide.
 6. **Status bar**.
@@ -69,7 +69,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 
 | Feature | Status |
 |---|---|
-| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | ✅ (docked: Timeline, States and Notes undock as dock panels, and Slide Layers is one beside them; planned: Triggers, Variables and Question leave this group for the right column, step 1 of [panels.md](panels.md) ⛔; bottom panel collapses to a one-line bar with tab chips and side panels collapse to slim rails, persisted in preferences) |
+| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | ✅ (docked: Timeline, States and Notes undock as dock panels, and Slide Layers is one beside them; Triggers, Variables and Question left this group for the right column, step 1 of [panels.md](panels.md) ✅; bottom panel collapses to a one-line bar with tab chips and side panels collapse to slim rails, persisted in preferences) |
 | Eye and lock columns | ✅ (`object.hide_in_editor`, `object.lock`) |
 | Double-click a row to rename | ✅ |
 | Bars with entrance/exit wedges; drag start, end, ends | ✅ (a selected bar's entrance and exit lengths drag from handles on their strips; dragging a bar left or right moves every selected object with it, in one undo step; when the selection is one group, the bar of a member still moves only that member) |

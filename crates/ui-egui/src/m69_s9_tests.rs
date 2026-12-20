@@ -48,6 +48,7 @@ fn assert_pseudo_labels(h: &mut TestHarness, labels: &[&str], surface: &str) {
 #[test]
 fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
     let mut h = blank_harness();
+    h.inspectors_take_the_right_column();
     let slide_id = h.editor.selection.slide.clone();
     let img1_id = h
         .editor

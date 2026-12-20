@@ -285,7 +285,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | Step | What | Status |
 |---|---|---|
 | 0 | Spec: this file, [shell-panels-dialogs.md](shell-panels-dialogs.md) window layout and right panel | ✅ |
-| 1 | Scoped dock layout: new default layout, Triggers, Variables and Question out of the docked bottom group, Tools family (`dock.rs`, `panels.rs`, `timeline.rs`, `triggers.rs`, `variables.rs`) | ⛔ |
+| 1 | Scoped dock layout: new default layout, Triggers, Variables and Question out of the docked bottom group, Tools family (`dock.rs`, `panels.rs`, `timeline.rs`, `triggers.rs`, `variables.rs`) | ✅ |
 | 2 | Properties skeleton: tabs Object, Animations, Slide, Course; section registry with collapse and More…; launcher routing; Format clean-up (name first, ID in Advanced, icon bar removed); `layout_generation` 2 one-time reset | ⛔ |
 | 3 | Size and Position into Object (`size_panel.rs`) | ⛔ |
 | 4 | Media into Object: Picture, Video, Audio (`media_panel.rs`) | ⛔ |

@@ -383,6 +383,8 @@ mod m89_t2_tests;
 mod m91_hotspot_tests;
 
 #[cfg(test)]
+mod m101_layout_scoped_tests;
+#[cfg(test)]
 mod m42_anim_panels_tests;
 #[cfg(test)]
 mod m42_course_map_tests;

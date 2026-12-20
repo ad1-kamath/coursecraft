@@ -110,14 +110,13 @@ impl Panel {
         Panel::CoursePlayer,
     ];
 
-    /// The bottom panels, in their tab order.
-    pub const BOTTOM: [Panel; 5] = [
-        Panel::Timeline,
-        Panel::States,
-        Panel::Triggers,
-        Panel::Variables,
-        Panel::Question,
-    ];
+    /// The panels that open in the bottom group, in their tab order (Notes
+    /// follows them in the default layout).
+    pub const BOTTOM: [Panel; 2] = [Panel::Timeline, Panel::States];
+
+    /// The panels of the right column below the inspectors. Triggers is open by
+    /// default; Variables and Question open beside it.
+    pub const TRIGGERS_COLUMN: [Panel; 3] = [Panel::Triggers, Panel::Variables, Panel::Question];
 
     /// The inspector panels, in their tab order.
     pub const INSPECTORS: [Panel; 4] = [
@@ -160,15 +159,18 @@ impl Panel {
         }
     }
 
-    /// The bottom tab this panel draws, if it is one.
+    /// The bottom tab this panel draws, if it is one. Docked, only Timeline and
+    /// States are bottom tabs; Triggers, Variables and Question sit in the right
+    /// column. With docking off all five are tabs of the fixed bottom area.
     #[must_use]
-    pub fn bottom_tab(self) -> Option<BottomTab> {
+    pub fn bottom_tab(self, docked: bool) -> Option<BottomTab> {
         match self {
             Panel::Timeline => Some(BottomTab::Timeline),
             Panel::States => Some(BottomTab::States),
-            Panel::Triggers => Some(BottomTab::Triggers),
-            Panel::Variables => Some(BottomTab::Variables),
-            Panel::Question => Some(BottomTab::Question),
+            Panel::Triggers if !docked => Some(BottomTab::Triggers),
+            Panel::Variables if !docked => Some(BottomTab::Variables),
+            Panel::Question if !docked => Some(BottomTab::Question),
+            Panel::Triggers | Panel::Variables | Panel::Question => None,
             Panel::Slides
             | Panel::Canvas
             | Panel::Format
@@ -660,20 +662,40 @@ pub fn is_open(editor: &Editor, panel: Panel) -> bool {
     editor.ui.dock.workspace.layout.contains(&panel)
 }
 
-const BOTTOM_EDGE_PANELS: [Panel; 7] = [
-    Panel::Timeline,
-    Panel::States,
+const BOTTOM_EDGE_PANELS: [Panel; 4] =
+    [Panel::Timeline, Panel::States, Panel::Notes, Panel::Layers];
+
+const RIGHT_EDGE_PANELS: [Panel; 7] = [
+    Panel::Format,
+    Panel::Animate,
+    Panel::SlideInspector,
+    Panel::CourseInspector,
     Panel::Triggers,
     Panel::Variables,
     Panel::Question,
-    Panel::Notes,
-    Panel::Layers,
 ];
 
+/// The panels of `edge` that close when it collapses.
 fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
     match edge {
         CollapseEdge::Left => &[Panel::Slides],
-        CollapseEdge::Right => &Panel::INSPECTORS,
+        CollapseEdge::Right => &RIGHT_EDGE_PANELS,
+        CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
+    }
+}
+
+/// The panels that open when `edge` expands and none were recorded: the
+/// default layout's, so Variables and Question stay closed.
+fn edge_defaults(edge: CollapseEdge) -> &'static [Panel] {
+    match edge {
+        CollapseEdge::Left => &[Panel::Slides],
+        CollapseEdge::Right => &[
+            Panel::Format,
+            Panel::Animate,
+            Panel::SlideInspector,
+            Panel::CourseInspector,
+            Panel::Triggers,
+        ],
         CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
     }
 }
@@ -681,16 +703,16 @@ fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
 fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
     match panel {
         Panel::Slides => Some(CollapseEdge::Left),
-        Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
-            Some(CollapseEdge::Right)
-        }
-        Panel::Timeline
-        | Panel::States
+        Panel::Format
+        | Panel::Animate
+        | Panel::SlideInspector
+        | Panel::CourseInspector
         | Panel::Triggers
         | Panel::Variables
-        | Panel::Question
-        | Panel::Notes
-        | Panel::Layers => Some(CollapseEdge::Bottom),
+        | Panel::Question => Some(CollapseEdge::Right),
+        Panel::Timeline | Panel::States | Panel::Notes | Panel::Layers => {
+            Some(CollapseEdge::Bottom)
+        }
         _ => None,
     }
 }
@@ -740,7 +762,7 @@ pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bo
     } else {
         let saved = std::mem::take(edge_saved_panels_mut(&mut editor.ui.dock, edge));
         let panels = if saved.is_empty() {
-            edge_candidates(edge).to_vec()
+            edge_defaults(edge).to_vec()
         } else {
             saved
         };
@@ -810,10 +832,20 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
     set_open_raw(editor, panel, open);
 }
 
-/// Where a panel with no recorded place opens: a settings panel joins the
-/// first open inspector's group as a tab, any other panel goes beside the canvas.
+/// Where a panel with no recorded place opens: Variables and Question join
+/// Triggers' group, a settings or tools panel joins the first open inspector's
+/// group as a tab, any other panel goes beside the canvas.
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
-    let inspector = (crate::panels::family(panel) == crate::panels::Family::Settings)
+    if matches!(panel, Panel::Variables | Panel::Question) {
+        let beside = [Panel::Triggers, Panel::Variables, Panel::Question]
+            .into_iter()
+            .find(|p| *p != panel && is_open(editor, *p));
+        if beside.is_some() {
+            return beside;
+        }
+    }
+    let inspector = crate::panels::family(panel)
+        .floats_undocked()
         .then(|| {
             Panel::INSPECTORS
                 .into_iter()
@@ -846,8 +878,9 @@ pub fn reset(editor: &mut Editor) {
     editor.ui.dock.collapsed_bottom_panels.clear();
 }
 
-/// Today's arrangement: slides at the left, the Inspector at the right, the
-/// canvas over the timeline between them. Every part is a plain split (no
+/// Today's arrangement: slides at the left, the inspectors over Triggers at the
+/// right, the canvas over Timeline, States and Notes (with Slide Layers beside
+/// them) between them. Variables and Question start closed. Every part is a plain split (no
 /// dock columns), so a panel dropped on an outer edge of the window takes
 /// the whole width or height there (`style`).
 #[must_use]
@@ -856,9 +889,18 @@ pub fn default_layout() -> Layout<Panel> {
         panels: vec![Panel::Slides],
         active: 0,
     };
-    let inspector = Node::Tabs {
+    let inspectors = Node::Tabs {
         panels: Panel::INSPECTORS.to_vec(),
         active: 0,
+    };
+    let right = Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::Ratio(0.6),
+        first: Box::new(inspectors),
+        second: Box::new(Node::Tabs {
+            panels: vec![Panel::Triggers],
+            active: 0,
+        }),
     };
     let centre = Node::Split {
         axis: SplitAxis::Vertical,
@@ -893,7 +935,7 @@ pub fn default_layout() -> Layout<Panel> {
                 axis: SplitAxis::Horizontal,
                 size: SplitSize::FixedSecond(crate::PROPERTIES_PANEL_WIDTH),
                 first: Box::new(centre),
-                second: Box::new(inspector),
+                second: Box::new(right),
             }),
         }),
         floating: Vec::new(),
@@ -986,13 +1028,13 @@ impl DockContent<Panel> for Content<'_> {
             }
             Panel::Timeline => self.editor.timeline_body(ui),
             Panel::States => {
-                if let Some(tab) = panel.bottom_tab() {
+                if let Some(tab) = panel.bottom_tab(true) {
                     self.editor.bottom_tab_body(ui, tab);
                 }
             }
+            // The right column: no bottom collapse button.
             Panel::Triggers | Panel::Variables | Panel::Question => {
-                show_bottom_collapse_header(self.editor, ui);
-                if let Some(tab) = panel.bottom_tab() {
+                if let Some(tab) = panel.bottom_tab(false) {
                     self.editor.bottom_tab_body(ui, tab);
                 }
             }
@@ -1154,8 +1196,10 @@ pub fn request_inspector_tab(editor: &mut Editor, tab: InspectorTab) {
 
 /// Ask for the bottom `tab`: as [`request_inspector_tab`], for the bottom panels (`N98`).
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
-    if editor.ui.dock.collapsed.bottom {
-        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+    // Docked, Triggers, Variables and Question live in the right column.
+    let edge = edge_for_panel(Panel::for_bottom_tab(tab)).unwrap_or(CollapseEdge::Bottom);
+    if editor.ui.dock.collapsed.is(edge) {
+        set_edge_collapsed(editor, edge, false);
     }
     editor.ui.bottom_tab = tab;
     if editor.ui.dock.shown_bottom == tab {
@@ -1200,7 +1244,7 @@ pub fn reveal_bottom_tab(editor: &mut Editor) {
 fn follow_activated_bottom_tab(editor: &mut Editor, actions: &[Action<Panel>]) {
     for action in actions {
         if let Action::Activate { panel } = action
-            && let Some(tab) = panel.bottom_tab()
+            && let Some(tab) = panel.bottom_tab(false)
         {
             editor.ui.bottom_tab = tab;
             editor.ui.dock.shown_bottom = tab;

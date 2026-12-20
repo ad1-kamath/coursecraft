@@ -793,11 +793,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::DuplicateLayout => layout_edit_available(editor),
         UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
-        UiAction::Panel(panel)
-            if crate::panels::family(panel) == crate::panels::Family::Settings =>
-        {
-            Ok(())
-        }
+        UiAction::Panel(panel) if crate::panels::family(panel).floats_undocked() => Ok(()),
         UiAction::MorePanels => Ok(()),
         UiAction::Panel(_) | UiAction::ResetPanels => {
             if editor.ui.dock.enabled {
@@ -3397,7 +3393,7 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
                 continue;
             }
             let mut open = crate::panels::is_shown(editor, panel);
-            let usable = docked || family == crate::panels::Family::Settings;
+            let usable = docked || family.floats_undocked();
             let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
             let resp = if usable {
                 resp

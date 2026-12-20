@@ -493,6 +493,7 @@ mod tests {
         let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
+        h.inspectors_take_the_right_column();
         h.editor.selection.slide = slide_id.clone();
         h.editor.selection.object = Some("img1".to_owned());
         for _ in 0..3 {

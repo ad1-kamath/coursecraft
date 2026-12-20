@@ -83,7 +83,7 @@ fn every_panel_has_a_family_and_settings_panels_have_sections() {
     for panel in Panel::ALL {
         let sections = panels::sections(panel);
         match panels::family(panel) {
-            Family::Settings => {
+            Family::Settings | Family::Tools => {
                 assert!(!sections.is_empty(), "{panel:?} has sections");
                 for section in sections {
                     assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
@@ -345,6 +345,13 @@ fn asking_for_a_bottom_tab_brings_its_panel_forward() {
     frames(&mut h, 2);
     assert!(h.editor.ui.dock.rect(Panel::Triggers).is_some(), "in front");
     assert!(
+        h.editor.ui.dock.rect(Panel::Timeline).is_some(),
+        "the right column is a group of its own"
+    );
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    frames(&mut h, 2);
+    assert!(h.editor.ui.dock.rect(Panel::States).is_some(), "in front");
+    assert!(
         h.editor.ui.dock.rect(Panel::Timeline).is_none(),
         "same group"
     );
@@ -353,6 +360,10 @@ fn asking_for_a_bottom_tab_brings_its_panel_forward() {
     frames(&mut h, 2);
     assert!(dock::is_open(&h.editor, Panel::Variables), "reopened");
     assert!(h.editor.ui.dock.rect(Panel::Variables).is_some());
+    assert!(
+        group_of(&h, Panel::Variables).contains(&Panel::Triggers),
+        "beside Triggers"
+    );
 }
 
 #[test]
@@ -371,10 +382,9 @@ fn in_master_view_the_triggers_panel_works_and_the_question_panel_says_why_it_is
 fn a_layout_saved_with_the_old_bottom_tab_strip_gains_the_new_panels() {
     let h = harness(true);
     let mut saved = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
-    let text = saved.to_string().replace(
-        r#""timeline","states","triggers","variables","question""#,
-        r#""timeline""#,
-    );
+    let text = saved
+        .to_string()
+        .replace(r#""timeline","states","notes""#, r#""timeline""#);
     assert_ne!(text, saved.to_string(), "the group was found");
     saved = serde_json::from_str(&text).expect("still JSON");
     let loaded = dock::load_workspace(Some(&saved));
@@ -465,7 +475,7 @@ fn view_show_launcher_opens_grid_and_guides_and_its_settings_undo() {
     );
     frames(&mut h, 3);
     assert!(dock::is_open(&h.editor, Panel::GridGuides));
-    assert_eq!(panels::family(Panel::GridGuides), Family::Settings);
+    assert_eq!(panels::family(Panel::GridGuides), Family::Tools);
     let rect = h.editor.ui.dock.rect(Panel::GridGuides).expect("drawn");
     let show = h.find_text_in("Show grid", rect).expect("Show grid");
     h.click_at(show);
@@ -525,6 +535,7 @@ fn shape(h: &TestHarness) -> coursecraft_course::Object {
 #[test]
 fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
     let mut h = shape_harness();
+    h.inspectors_take_the_right_column();
     let spec = crate::ribbon::spec::tab("animations")
         .and_then(|t| t.groups.iter().find(|g| g.id == "animations.size"))
         .expect("group");
@@ -1014,6 +1025,7 @@ fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
     let mut h = TestHarness::new_with_size(course, (1800.0, 1500.0));
+    h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
@@ -1142,6 +1154,7 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     let course =
         Course::from_json(&button_course_json(false, true).to_string()).expect("valid course");
     let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
@@ -2175,6 +2188,7 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
     let course = media_harness().editor.session.course;
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
+        h.inspectors_take_the_right_column();
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         h.editor.selection = crate::Selection::new("sl1");
@@ -2252,6 +2266,7 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
 #[test]
 fn m91_t3_table_panel_banded_rows_margins_borders_and_merge_split() {
     let mut h = harness(true);
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     crate::toolbar::insert_table(&mut h.editor);
     frames(&mut h, 2);
@@ -2609,6 +2624,7 @@ fn m92_t3_table_panel_toggles_total_first_last_banded_columns_and_undoes() {
 #[test]
 fn m91_t3_table_panel_switching_cells_does_not_overwrite_new_cell_margins() {
     let mut h = harness(true);
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     crate::toolbar::insert_table(&mut h.editor);
     frames(&mut h, 2);
@@ -2675,6 +2691,7 @@ fn m91_t3_table_panel_switching_cells_does_not_overwrite_new_cell_margins() {
 #[test]
 fn m91_t3_table_panel_disabled_in_edit_state_mode() {
     let mut h = harness(true);
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     crate::toolbar::insert_table(&mut h.editor);
     frames(&mut h, 2);
@@ -2760,6 +2777,7 @@ fn m91_t3_table_panel_disabled_in_edit_state_mode() {
 #[test]
 fn m91_t3_table_panel_covered_cell_targets_merge_owner() {
     let mut h = harness(true);
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     crate::toolbar::insert_table(&mut h.editor);
     frames(&mut h, 2);
@@ -4645,6 +4663,7 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
     let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
+        h.inspectors_take_the_right_column();
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         select_title(&mut h);

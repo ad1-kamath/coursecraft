@@ -10,7 +10,7 @@
 use crate::Editor;
 use crate::dock::Panel;
 
-/// The three kinds of panel, in View › Panels order.
+/// The kinds of panel, in View › Panels order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
     /// Where the course is built: slides, canvas, the timeline and the bottom
@@ -18,12 +18,26 @@ pub enum Family {
     Workspace,
     /// Quick settings for the selection: Format, Animate, Slide, Course.
     Inspectors,
+    /// Panels for working aids: Grid and Guides, AI.
+    Tools,
     /// Every setting of one category, opened by a ↘ launcher.
     Settings,
 }
 
 impl Family {
-    pub const ALL: [Family; 3] = [Family::Workspace, Family::Inspectors, Family::Settings];
+    pub const ALL: [Family; 4] = [
+        Family::Workspace,
+        Family::Inspectors,
+        Family::Tools,
+        Family::Settings,
+    ];
+
+    /// Whether a panel of this family opens as a floating window when docking
+    /// is off, and joins an open inspector's group when docked.
+    #[must_use]
+    pub fn floats_undocked(self) -> bool {
+        matches!(self, Family::Tools | Family::Settings)
+    }
 
     /// English heading, looked up through `tl!` when drawn.
     #[must_use]
@@ -31,6 +45,7 @@ impl Family {
         match self {
             Family::Workspace => "Workspace",
             Family::Inspectors => "Inspectors",
+            Family::Tools => "Tools",
             Family::Settings => "Settings",
         }
     }
@@ -157,15 +172,14 @@ pub fn family(panel: Panel) -> Family {
         Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
             Family::Inspectors
         }
+        Panel::GridGuides | Panel::Ai => Family::Tools,
         Panel::Text
-        | Panel::GridGuides
         | Panel::SizePosition
         | Panel::ShapeStyle
         | Panel::Animation
         | Panel::Transition
         | Panel::Media
         | Panel::Table
-        | Panel::Ai
         | Panel::Accessibility
         | Panel::SlideProperties
         | Panel::Theme
@@ -247,10 +261,10 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     if let Some(tab) = panel.inspector() {
         editor.ui.inspector_tab = tab;
     }
-    if let Some(tab) = panel.bottom_tab() {
+    if let Some(tab) = panel.bottom_tab(false) {
         editor.ui.bottom_tab = tab;
         editor.ui.dock.shown_bottom = tab;
-        if editor.ui.dock.collapsed.bottom {
+        if editor.ui.dock.collapsed.bottom && panel.bottom_tab(editor.ui.dock.enabled).is_some() {
             crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, false);
         }
     }
@@ -258,7 +272,7 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     editor.ui.panels.focus_tries = 0;
     if editor.ui.dock.enabled {
         crate::dock::reveal(editor, panel);
-    } else if panel.bottom_tab().is_some() {
+    } else if panel.bottom_tab(false).is_some() {
         // A bottom panel is a tab of the fixed bottom area, never a floating window (`N88`).
     } else if has_floating_body(panel) && !editor.ui.panels.floating.contains(&panel) {
         editor.ui.panels.floating.push(panel);

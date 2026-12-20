@@ -69,6 +69,7 @@ fn shrink_inspector_to_260(h: &mut TestHarness) -> Rect {
         *size = SplitSize::FixedSecond(260.0);
     }
     h.editor.ui.dock.workspace = craft_ui::docking::Workspace::new(layout);
+    h.inspectors_take_the_right_column();
     h.idle_frame();
     h.idle_frame();
     let screen = h.screen_rect;

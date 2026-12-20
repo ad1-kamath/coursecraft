@@ -223,6 +223,7 @@ fn m91_t5_variables_delete_stays_visible_on_laptop_sizes() {
         let mut h = TestHarness::new_with_size(course_with_long_name_first(), size);
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
+        h.triggers_take_the_right_column();
         crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
         for _ in 0..4 {
             h.idle_frame();
@@ -380,6 +381,7 @@ fn m91_t5_full_actions_cluster_fits_right_above_threshold() {
     let mut h = TestHarness::new_with_size(course_with_long_name(), (1314.0, 768.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
+    h.triggers_take_the_right_column();
     crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h.idle_frame();
@@ -440,6 +442,7 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let mut h = TestHarness::new_with_size(course_with_long_name(), (1260.0, 720.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
+    h.triggers_take_the_right_column();
     crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h.idle_frame();
@@ -503,6 +506,7 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let mut h2 = TestHarness::new_with_size(s.course, (1260.0, 720.0));
     h2.editor.ui.dock.enabled = true;
     h2.editor.ui.ribbon.visible = true;
+    h2.triggers_take_the_right_column();
     crate::panels::open_at(&mut h2.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h2.idle_frame();
@@ -541,6 +545,7 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         h.editor.ui.variables.view = VariablesView::Builtin;
+        h.triggers_take_the_right_column();
         crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
         for _ in 0..4 {
             h.idle_frame();
@@ -557,7 +562,8 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
         let hits: Vec<_> = h
             .find_texts_clipped(&copy_cp)
             .into_iter()
-            .filter(|(_, clip)| panel.contains(clip.center()))
+            // A row scrolled half out of the shorter right-column panel is cut by its clip.
+            .filter(|(pos, clip)| panel.contains(clip.center()) && panel.contains(*pos))
             .collect();
         assert!(
             !hits.is_empty(),

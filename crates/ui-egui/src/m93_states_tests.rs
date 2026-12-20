@@ -2598,6 +2598,7 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.inspectors_take_the_right_column();
     crate::panels::open_at(
         &mut h.editor,
         crate::dock::Panel::SizePosition,

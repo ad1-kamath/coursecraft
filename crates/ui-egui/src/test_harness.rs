@@ -375,6 +375,33 @@ impl TestHarness {
         self.find_text_last(&text)
     }
 
+    /// Close Triggers so the inspectors and the settings panels beside them take
+    /// the whole right column (tests that read far down one of them).
+    pub fn inspectors_take_the_right_column(&mut self) {
+        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Triggers, false);
+    }
+
+    /// Give Triggers and the panels beside it (Variables, Question) nearly the
+    /// whole right column, and a width of what the old bottom group had: the
+    /// window less the slides panel (220), the inspector (320) and Slide Layers
+    /// (260). For tests of tables that need a wider panel than the column.
+    pub fn triggers_take_the_right_column(&mut self) {
+        let width = (self.screen_rect.width() - 800.0).max(320.0);
+        crate::dock::apply(
+            &mut self.editor,
+            vec![
+                craft_ui::docking::Action::ResizeSplit {
+                    path: vec![true, true],
+                    size: craft_ui::layout::SplitSize::Ratio(0.05),
+                },
+                craft_ui::docking::Action::ResizeSplit {
+                    path: vec![true],
+                    size: craft_ui::layout::SplitSize::FixedSecond(width),
+                },
+            ],
+        );
+    }
+
     pub fn idle_frame(&mut self) -> Vec<EditorRequest> {
         self.frame(Vec::new())
     }

@@ -161,6 +161,7 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                 h.editor
                     .set_layout_prefs(&crate::dock::LayoutPrefs::default());
                 crate::dock::reveal(&mut h.editor, crate::dock::Panel::Triggers);
+                h.triggers_take_the_right_column();
             } else {
                 h.editor.ui.bottom_tab = BottomTab::Triggers;
                 h.editor.ui.dock.collapsed.bottom = false;
@@ -213,10 +214,15 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                 "Group by event",
                 &ctx,
             );
-            assert!(
-                (filter_pos.y - gbo_pos.y).abs() < 4.0 && (filter_pos.y - gbe_pos.y).abs() < 4.0,
-                "filter and grouping controls should stay on one row ({ctx})"
-            );
+            // Docked, Triggers sits in the narrow right column, where the controls may wrap
+            // onto a second row; each one stays reachable (asserted above).
+            if !docked {
+                assert!(
+                    (filter_pos.y - gbo_pos.y).abs() < 4.0
+                        && (filter_pos.y - gbe_pos.y).abs() < 4.0,
+                    "filter and grouping controls should stay on one row ({ctx})"
+                );
+            }
 
             let list_rect = h.editor.ui.triggers.list_rect.expect("triggers list rect");
             assert_reachable(list_rect, panel_bounds, "triggers list", &ctx);
