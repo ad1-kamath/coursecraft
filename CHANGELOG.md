@@ -33,6 +33,15 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Text in the thought bubble, speech bubble and cloud callout shapes now sits inside the bubble or cloud body instead of sitting low over its bottom edge.
 - Text in the 4-point star, first explosion, person, arc and hexagon shapes now sits inside the filled body instead of crossing a narrow waist, a notch, the neck gap or a cut corner.
 - Text areas are wide enough for whole words again: the arc, curved, bent, U-turn and circular arrow, lightning bolt, 4-point star, trophy, lock, medal, location pin, collate and sort shapes, and the up and down arrows no longer break words mid-word or spill text out of the frame, and every shape's text area is now at least 40% of its frame wide and a quarter of it tall.
+- The direct access flowchart shape now draws as a horizontal drum with straight top and bottom edges, a curved left end and a full elliptical face on the right, instead of a straight right edge with a floating rim crescent inside it.
+- The bevel shape's edge bands now meet in clean mitres at the corners with no gaps, and its centre panel keeps at least a tenth of the frame in each direction at the maximum setting instead of collapsing to a slit.
+- The can shape keeps visible straight walls at its maximum lid setting, instead of the lid swallowing almost the whole frame.
+- The folded corner shape's fold is now one small triangle sharing the page's crease, instead of a thin double sliver that smeared past the corner under a thick outline.
+- The line, bent line and double-bent line callout leaders are now thin lines starting clear under the box instead of a band jammed into its corner.
+- The left-right and up-down arrow shapes no longer leave notches or hairline spikes where the shaft meets the arrowheads at the maximum shaft setting.
+- The thumbs up shape now draws a simple fist with the thumb raised straight up and a cuff at the wrist, keeping its proportions in wide and tall frames.
+- The terminator, delay and display flowchart shapes no longer have a doubled seam point where their arcs join, which the geometry check flagged as a tiny self-crossing or flat run.
+- Thick outlines on sharp points (stars, explosions, triangles and the graduation cap) no longer throw long miter horns past the frame: the default miter limit is now 4 instead of 8, so extreme points are bevelled.
 
 ## 0.17.1
 

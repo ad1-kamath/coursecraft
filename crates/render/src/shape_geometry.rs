@@ -1074,7 +1074,13 @@ fn callout_wedge(w: f32, h: f32, body: &[Pt], tip: Pt) -> Vec<Vec<Pt>> {
 
 fn line_callout_tail(w: f32, h: f32, kind: ShapeKind, adjust: &[f32]) -> Vec<Pt> {
     let t = callout_line_thickness(w, h);
-    let y0 = h * 0.7 + t * 0.6;
+    // The leader starts under the box's bottom edge, inset from the
+    // bottom-left corner with clear horizontal room, so its top end
+    // emerges from under the box instead of merging into the corner
+    // as a wedge. Its centreline begins half a thickness below the
+    // edge, so the band just meets the box outline there.
+    let start_x = (w * 0.10).max(t * 2.0).min(w * 0.5);
+    let y0 = h * 0.7 + t * 0.5;
     let point = |index: usize, fallback: (f32, f32)| -> Pt {
         (
             value(adjust, index * 2, fallback.0) * w,
@@ -1082,14 +1088,12 @@ fn line_callout_tail(w: f32, h: f32, kind: ShapeKind, adjust: &[f32]) -> Vec<Pt>
         )
     };
     match kind {
-        ShapeKind::CalloutLine => vec![(w * 0.04, y0), point(0, (0.18, 0.97))],
-        ShapeKind::CalloutLineBent => vec![
-            (w * 0.04, y0),
-            point(0, (0.17, 0.7)),
-            point(1, (0.17, 0.97)),
-        ],
+        ShapeKind::CalloutLine => vec![(start_x, y0), point(0, (0.18, 0.97))],
+        ShapeKind::CalloutLineBent => {
+            vec![(start_x, y0), point(0, (0.17, 0.7)), point(1, (0.17, 0.97))]
+        }
         _ => vec![
-            (w * 0.04, y0),
+            (start_x, y0),
             point(0, (0.13, 0.8)),
             point(1, (0.24, 0.8)),
             point(2, (0.24, 0.97)),
@@ -1293,12 +1297,19 @@ fn arrow_right_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
 fn arrow_left_right_adjusted(w: f32, h: f32, adjust: &[f32]) -> Vec<Pt> {
     let d = w.min(h);
     let mid = h * 0.5;
-    // Keep the shaft half-thickness at most 80% of the head half-height
-    // (`h * 0.5`), so a visible step always remains at each head base
-    // instead of the shaft swelling past the head into thin fins.
-    let tail = (d * value(adjust, 1, 0.25)).min(h * 0.40).max(0.0);
-    let head = (d * value(adjust, 0, 0.5)).min(w * 0.4).max(0.0);
+    // Clamp the shaft half-thickness to the head's base half-height
+    // (`h * 0.5`), and join the shaft exactly at the head's base
+    // vertices once it reaches them: below 80% of the base the shaft
+    // corner sits on the head-base line with a clear step segment up
+    // to the base vertex, and at or past 80% the corner snaps onto the
+    // base vertex itself, so no hairline step is left for the outline
+    // to spike at thick widths. (Snapping rather than stopping at
+    // 80% is what removes the notch: a step of a few percent of the
+    // frame reads as a nick, not as a shaft.)
+    let requested = (d * value(adjust, 1, 0.25)).max(0.0);
     let hh = h * 0.5;
+    let tail = if requested >= hh * 0.8 { hh } else { requested };
+    let head = (d * value(adjust, 0, 0.5)).min(w * 0.4).max(0.0);
     vec![
         (0.0, mid),
         (head, mid - hh),
@@ -1798,14 +1809,16 @@ fn plaque(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
 }
 
 /// The can lid's half-height, clamped so the lid, the gap below it and the
-/// body arc always fit inside the frame with room to spare: at most 30% of
-/// the height (so `2 * ry + gap` stays above the body's centre), and at
-/// least a visible sliver even at the smallest adjustment.
+/// body arc always fit inside the frame with room to spare: at most 22% of
+/// the height, so the body's straight walls (from below the lid gap down
+/// to where the bottom arc starts) keep at least 30% of the frame height
+/// even at the maximum adjustment, and at least a visible sliver even at
+/// the smallest adjustment.
 fn can_lid_radius(w: f32, h: f32, adjust: &[f32]) -> f32 {
     let d = detail(w, h);
     let requested = (h * value(adjust, 0, 0.12)).min(w * 0.4);
-    let floor = (d * 0.035).max(0.01).min(h * 0.3);
-    requested.clamp(floor, (h * 0.3).max(floor))
+    let floor = (d * 0.035).max(0.01).min(h * 0.22);
+    requested.clamp(floor, (h * 0.22).max(floor))
 }
 
 fn can(w: f32, h: f32, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
@@ -1848,14 +1861,14 @@ fn cube(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
 fn folded_corner(w: f32, h: f32, adjust: &[f32]) -> Vec<Vec<Pt>> {
     let d = detail(w, h);
     let fold = (d * value(adjust, 0, 0.28)).min(w * 0.45).min(h * 0.45);
-    // The flap sits in the cut-off corner, separated from the page's cut
-    // edge by a parallel gap. Its third point is inset from both frame
-    // edges by the same gap, which keeps the flap a plump triangle (its
-    // height is about `fold / sqrt(2)`) instead of a thin sliver along
-    // the crease, and wholly on the corner side of the cut edge.
-    let gap = (d * 0.04).min(fold * 0.2).max(0.01).min(fold * 0.45);
+    // One small plump triangle in the cut-off corner, sharing the page's
+    // cut edge exactly (like the two halves of `FlowSort` share theirs),
+    // so the fold reads as a single crease line instead of a thin double
+    // sliver between two parallel outlines. The flap starts at the frame
+    // corner, clear of the page polygon, so the filler's nesting test
+    // never samples a point on the page's edge.
     let page = vec![(0.0, 0.0), (w, 0.0), (w, h - fold), (w - fold, h), (0.0, h)];
-    let triangle = vec![(w, h - fold + gap), (w - fold + gap, h), (w - gap, h - gap)];
+    let triangle = vec![(w, h), (w - fold, h), (w, h - fold)];
     vec![page, triangle]
 }
 
@@ -2187,15 +2200,13 @@ fn flow_sort(w: f32, h: f32) -> Vec<Vec<Pt>> {
 fn flow_delay(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let r = (h * 0.5).min(w * 0.45);
     let mut out = vec![(0.0, 0.0), (w - r, 0.0)];
-    out.extend(arc_with_detail(
-        w - r,
-        h * 0.5,
-        r,
-        h * 0.5,
-        -TAU * 0.25,
-        TAU * 0.25,
-        ppu,
-    ));
+    // Skip the arc's first point: it is the same top seam vertex just
+    // pushed, so repeating it left a three-point run along the top edge.
+    let mut cap = arc_with_detail(w - r, h * 0.5, r, h * 0.5, -TAU * 0.25, TAU * 0.25, ppu);
+    if !cap.is_empty() {
+        cap.remove(0);
+    }
+    out.extend(cap);
     out.push((0.0, h));
     out
 }
@@ -2206,7 +2217,14 @@ fn flow_terminator(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
         let r = h * 0.5;
         let cy = h * 0.5;
         let mut out = arc_with_detail(r, cy, r, r, pi * 0.5, pi * 1.5, ppu);
-        out.extend(arc_with_detail(w - r, cy, r, r, -pi * 0.5, pi * 0.5, ppu));
+        // Skip the second arc's first point: at `w == h` it is the same
+        // top seam vertex the first arc just ended on, and the repeated
+        // near-identical point crossed itself in the sweep.
+        let mut right = arc_with_detail(w - r, cy, r, r, -pi * 0.5, pi * 0.5, ppu);
+        if !right.is_empty() {
+            right.remove(0);
+        }
+        out.extend(right);
         out
     } else {
         let r = w * 0.5;
@@ -2237,41 +2255,50 @@ fn flow_direct_access(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn stored_data_split(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
-    // A horizontal cylinder: one body silhouette with a long straight top
-    // and bottom, a half-ellipse cap on the left, and a pointed rim band
-    // near the right end drawn as a thin hole inside the body, so the
-    // drum's end cap stays filled to the right of the rim line.
+    // A horizontal cylinder (the drum turned on its side, as in `can`):
+    // a long straight top and bottom, a curved half-ellipse end on the
+    // left, and a full elliptical end face on the right. The silhouette
+    // is split into the body and the face along the face's left arc, so
+    // the two filled parts share that seam exactly, the body's outline
+    // and the face's outline draw it once as the face line, and the
+    // silhouette's right side is the face's right arc instead of a
+    // straight edge with a floating rim crescent inside it.
+    let d = detail(w, h);
     let cy = h * 0.5;
     let pi = std::f32::consts::PI;
-    let cap = (h * 0.5).min(w * 0.30).max(0.01).min(w * 0.45).min(h * 0.5);
-    let mut body = vec![(w, 0.0), (w, h), (cap, h)];
-    let mut left_cap = arc_with_detail(cap, cy, cap, h * 0.5, pi * 0.5, pi * 1.5, ppu);
-    if !left_cap.is_empty() {
-        left_cap.remove(0);
+    let cap = (d * 0.20).min(w * 0.25).min(h * 0.5).max(0.01);
+    let face_cx = w - cap;
+    // The face's left arc, from its top point to its bottom point; the
+    // body walks it backwards, from the bottom point to the top point.
+    let face_left = arc_with_detail(face_cx, cy, cap, h * 0.5, -pi * 0.5, -pi * 1.5, ppu);
+    let face_right = arc_with_detail(face_cx, cy, cap, h * 0.5, pi * 0.5, -pi * 0.5, ppu);
+    // Body: the left cap from the top point down round the left side,
+    // the straight bottom, then the face's left arc back up to the top.
+    let mut body = arc_with_detail(cap, cy, cap, h * 0.5, -pi * 0.5, -pi * 1.5, ppu);
+    body.push((face_cx, h));
+    let mut seam: Vec<Pt> = face_left.iter().rev().copied().collect();
+    if !seam.is_empty() {
+        seam.remove(0);
     }
-    body.extend(left_cap);
-    let rim_t = (detail(w, h) * 0.03).max(0.01).min(cap * 0.4);
-    // The rim is a shallow drum-end arc well inside the right end,
-    // leaving a filled end cap and a visible straight right side
-    // beyond it.
-    let rim_rx = cap * 0.55;
-    let rim_cx = w - cap * 1.15;
-    let inner_rx = (rim_rx - rim_t).max(rim_rx * 0.3);
-    // The rim band ends just inside the top and bottom edges instead of
-    // touching them, so it stays a clean hole inside the body.
-    let rim_ry = (h * 0.5 - rim_t * 0.75).max(h * 0.3);
-    let inner_ry = (rim_ry - rim_t).max(rim_ry * 0.3);
-    let mut rim = arc_with_detail(rim_cx, cy, rim_rx, rim_ry, -pi * 0.5, pi * 0.5, ppu);
-    rim.extend(arc_with_detail(
-        rim_cx,
-        cy,
-        inner_rx,
-        inner_ry,
-        pi * 0.5,
-        -pi * 0.5,
-        ppu,
-    ));
-    vec![body, rim]
+    body.extend(seam);
+    // Face: the same left arc from the top point down, then the right
+    // arc back up, rejoining at the bottom point.
+    let mut face = face_left;
+    let mut right_arc = face_right;
+    if !right_arc.is_empty() {
+        right_arc.remove(0);
+    }
+    face.extend(right_arc);
+    // Start the face at its leftmost point, clear of the body's top and
+    // bottom edges, so the filler's nesting test never samples them.
+    if let Some((leftmost, _)) = face.iter().enumerate().min_by(|a, b| {
+        a.1.0
+            .partial_cmp(&b.1.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }) {
+        face.rotate_left(leftmost);
+    }
+    vec![body, face]
 }
 
 fn flow_display(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
@@ -2280,7 +2307,8 @@ fn flow_display(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
     let point = (d * 0.15).max(0.01).min(w * 0.3);
     let right = (w - cap).max(point);
     let mut out = vec![(point, 0.0), (right, 0.0)];
-    out.extend(arc_with_detail(
+    // Skip the arc's first point, the same top seam vertex just pushed.
+    let mut cap_arc = arc_with_detail(
         right,
         h * 0.5,
         cap,
@@ -2288,7 +2316,11 @@ fn flow_display(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
         -std::f32::consts::PI * 0.5,
         std::f32::consts::PI * 0.5,
         ppu,
-    ));
+    );
+    if !cap_arc.is_empty() {
+        cap_arc.remove(0);
+    }
+    out.extend(cap_arc);
     out.push((point, h));
     out.push((0.0, h * 0.5));
     out
@@ -2367,12 +2399,15 @@ fn burst(w: f32, h: f32, table: &[(f32, f32)]) -> Vec<Pt> {
 }
 
 fn callout_line_thickness(w: f32, h: f32) -> f32 {
-    // A leader reads as a drawn line, not a band: keep it only a couple of
-    // pixels thick at any frame size so a normal outline covers its fill
-    // instead of leaving a hollow tube between two outline strokes. The
-    // thickness stays proportional at tiny frames so the band never spills
-    // outside a hostile-size frame.
-    (detail(w, h) * 0.015).clamp(0.01, 2.5)
+    // A leader reads as a drawn line, not a band: about 1.5% of the
+    // frame's shorter side, and never under a pixel at ordinary frame
+    // sizes, so a normal outline covers its fill instead of leaving a
+    // hollow tube between two outline strokes. The pixel floor is
+    // capped at a quarter of the smaller side so a hostile tiny frame
+    // stays inside itself, and the cap keeps it a line in very large
+    // frames.
+    let d = detail(w, h);
+    (d * 0.015).max((d * 0.25).min(1.0)).min(3.0)
 }
 
 fn segments_cross_properly(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
@@ -3289,37 +3324,46 @@ fn people(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 }
 
 fn thumbs_up(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
-    // One soft silhouette: a raised thumb on the upper left, the curled
-    // fingers as knuckle bumps along the top of the fist, and a plain
-    // cuff stepped out on the lower left where the wrist comes in.
+    // One simple hand silhouette, sized from the smaller frame side and
+    // centred so it keeps its proportions in a wide or tall frame
+    // instead of stretching into a lump: a thumb raised straight up
+    // from the left side of the fist, the curled fingers as two shallow
+    // knuckle shelves along the fist's top, and a plain cuff stepped out
+    // at the lower left where the wrist comes in.
     let d = detail(w, h);
+    let ox = (w - d) * 0.5;
+    let oy = (h - d) * 0.5;
     let unit = [
-        (0.27, 0.12),
-        (0.31, 0.03),
+        (0.32, 0.22),
+        (0.35, 0.08),
         (0.42, 0.03),
-        (0.47, 0.12),
-        (0.48, 0.28),
-        (0.56, 0.33),
-        (0.63, 0.29),
-        (0.71, 0.33),
-        (0.79, 0.29),
-        (0.87, 0.35),
-        (0.91, 0.50),
-        (0.91, 0.82),
-        (0.86, 0.94),
-        (0.34, 0.94),
-        (0.28, 0.84),
-        (0.27, 0.64),
-        (0.10, 0.62),
-        (0.08, 0.48),
-        (0.10, 0.38),
-        (0.24, 0.37),
-        (0.24, 0.26),
+        (0.52, 0.04),
+        (0.57, 0.12),
+        (0.57, 0.30),
+        (0.65, 0.27),
+        (0.73, 0.32),
+        (0.81, 0.28),
+        (0.89, 0.35),
+        (0.94, 0.50),
+        (0.94, 0.78),
+        (0.90, 0.90),
+        (0.44, 0.90),
+        (0.44, 0.97),
+        (0.14, 0.97),
+        (0.09, 0.90),
+        (0.09, 0.74),
+        (0.13, 0.68),
+        (0.30, 0.68),
+        (0.29, 0.50),
+        (0.30, 0.44),
     ];
-    let points: Vec<Pt> = unit.iter().map(|&(x, y)| (w * x, h * y)).collect();
+    let points: Vec<Pt> = unit
+        .iter()
+        .map(|&(x, y)| (ox + d * x, oy + d * y))
+        .collect();
     vec![rounded_polygon_with_detail(
         &points,
-        (d * 0.055).max(0.01),
+        (d * 0.045).max(0.01),
         ppu,
     )]
 }
@@ -3618,8 +3662,15 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
             x = w * 0.5 - rw * 0.5;
             y = h * 0.58 + r * 0.70 - rh * 0.5;
         }
-        // On the fist, below the knuckles.
-        ShapeKind::ThumbsUp => set(0.38, 0.42, 0.44, 0.44),
+        // On the fist, below the knuckles, centred on the d-sized hand
+        // box the shape is drawn in (see `thumbs_up`).
+        ShapeKind::ThumbsUp => {
+            let d = w.min(h);
+            rw = d * 0.44;
+            rh = d * 0.44;
+            x = (w - d) * 0.5 + d * 0.62 - rw * 0.5;
+            y = (h - d) * 0.5 + d * 0.60 - rh * 0.5;
+        }
         // In the pin's round head, below its centre hole, wide enough
         // for words instead of breaking them over the hole and tip.
         ShapeKind::LocationPin => set(0.28, 0.49, 0.44, 0.26),
@@ -4327,21 +4378,28 @@ pub fn shape_contours_with_detail(
         ShapeKind::Can => can(w, h, &a, ppu),
         ShapeKind::Cube => cube(w, h, &a),
         ShapeKind::Bevel => {
-            // A raised button: four mitred edge bands around a centre
-            // panel, each held off by a hairline groove. Bands are kept
-            // disjoint (never sharing an edge) because shared edges make
-            // the even-odd fill misread a band as a hole. The band width
-            // is clamped so the centre panel survives at maximum adjustment.
-            let t = (d * value(&a, 0, 0.16)).min(d * 0.45);
-            let g = (d * 0.02).min((d * 0.5 - t) * 0.4).max(0.0);
-            let m = (d * 0.012).min(t * 0.3);
-            let c = t + g;
+            // A raised button: four edge bands around a centre panel,
+            // meeting at exact 45-degree mitres from the frame corners
+            // to the centre's corners, so no band leaves a diagonal
+            // corner gap at any outline width. The bands and the centre
+            // share their edges (like a cube's faces), each band
+            // starting at a frame corner so the filler's nesting test
+            // never samples a point on a neighbour's edge. The band
+            // width is clamped to at most 40% of each frame side, so
+            // the centre panel keeps at least 20% of each side (well
+            // over the required tenth) at the maximum adjustment
+            // instead of collapsing to a slit.
+            let t = (d * value(&a, 0, 0.16))
+                .min(w * 0.40)
+                .min(h * 0.40)
+                .max(0.0);
+            let (x0, y0, x1, y1) = (t, t, w - t, h - t);
             vec![
-                rect_at(c, c, w - c, h - c),
-                vec![(m, 0.0), (w - m, 0.0), (w - t - m, t), (t + m, t)],
-                vec![(t + m, h - t), (w - t - m, h - t), (w - m, h), (m, h)],
-                vec![(0.0, m), (t, t + m), (t, h - t - m), (0.0, h - m)],
-                vec![(w - t, t + m), (w, m), (w, h - m), (w - t, h - t - m)],
+                rect_at(x0, y0, x1, y1),
+                vec![(0.0, 0.0), (w, 0.0), (x1, y0), (x0, y0)],
+                vec![(0.0, h), (w, h), (x1, y1), (x0, y1)],
+                vec![(0.0, h), (0.0, 0.0), (x0, y0), (x0, y1)],
+                vec![(w, 0.0), (w, h), (x1, y1), (x1, y0)],
             ]
         }
         ShapeKind::Donut => ring_contours(
@@ -5175,14 +5233,9 @@ mod tests {
                         "{w}x{h} {adj:?}: crossed"
                     );
                 }
-                for (i, a) in contours.iter().enumerate() {
-                    for b in contours.iter().skip(i + 1) {
-                        assert!(
-                            a.iter().all(|p| !b.contains(p)),
-                            "{w}x{h} {adj:?}: two bands share a point"
-                        );
-                    }
-                }
+                // Adjacent bands share their mitre edges exactly (the
+                // f6 redraw), so points on a shared seam appear in both
+                // contours; interiors must still stay disjoint.
                 let near_corner = |corner: Pt| {
                     contours.iter().flatten().any(|p| {
                         (p.0 - corner.0).powi(2) + (p.1 - corner.1).powi(2)
@@ -5201,7 +5254,10 @@ mod tests {
                     - centre.iter().map(|p| p.0).fold(f32::MAX, f32::min);
                 let ch = centre.iter().map(|p| p.1).fold(f32::MIN, f32::max)
                     - centre.iter().map(|p| p.1).fold(f32::MAX, f32::min);
-                assert!(cw > 0.0 && ch > 0.0, "{w}x{h} {adj:?}: centre collapsed");
+                assert!(
+                    cw >= w * 0.10 - 0.01 && ch >= h * 0.10 - 0.01,
+                    "{w}x{h} {adj:?}: centre panel {cw}x{ch} under 10% of the frame"
+                );
             }
         }
     }
@@ -5610,7 +5666,12 @@ mod tests {
 
     #[test]
     fn shapefix_f3_thumbs_up_is_one_hand_silhouette() {
+        // The f6 redraw sizes the hand from the smaller frame side and
+        // centres it, so the probe points are taken inside that box.
         for (w, h) in SHAPEFIX_F3_SIZES {
+            let d = w.min(h);
+            let ox = (w - d) * 0.5;
+            let oy = (h - d) * 0.5;
             let contours = shape_contours(ShapeKind::ThumbsUp, w, h);
             assert_eq!(
                 contours.len(),
@@ -5620,14 +5681,20 @@ mod tests {
             let hand = &contours[0];
             let min_y = hand.iter().map(|p| p.1).fold(f32::MAX, f32::min);
             let min_x = hand.iter().map(|p| p.0).fold(f32::MAX, f32::min);
-            assert!(min_y <= h * 0.10, "{w}x{h}: thumb tip too low ({min_y})");
-            assert!(min_x <= w * 0.12, "{w}x{h}: cuff missing (min_x {min_x})");
             assert!(
-                shapefix_f1_inside(&contours, (w * 0.36, h * 0.16)),
+                min_y <= oy + d * 0.10,
+                "{w}x{h}: thumb tip too low ({min_y})"
+            );
+            assert!(
+                min_x <= ox + d * 0.12,
+                "{w}x{h}: cuff missing (min_x {min_x})"
+            );
+            assert!(
+                shapefix_f1_inside(&contours, (ox + d * 0.44, oy + d * 0.16)),
                 "{w}x{h}: thumb interior empty"
             );
             assert!(
-                shapefix_f1_inside(&contours, (w * 0.65, h * 0.65)),
+                shapefix_f1_inside(&contours, (ox + d * 0.65, oy + d * 0.65)),
                 "{w}x{h}: fist interior empty"
             );
         }
@@ -5772,16 +5839,27 @@ mod tests {
 
     #[test]
     fn shapefix_f3_flow_direct_access_is_a_horizontal_cylinder() {
+        // The f6 redraw: a body plus a full elliptical face on the right
+        // sharing the face's left arc, instead of a straight right edge
+        // with a floating rim crescent inside it.
         for (w, h) in SHAPEFIX_F3_SIZES {
             let contours = shape_contours(ShapeKind::FlowDirectAccess, w, h);
-            assert_eq!(contours.len(), 2, "{w}x{h}: body and rim");
+            assert_eq!(contours.len(), 2, "{w}x{h}: body and face");
+            let face = &contours[1];
+            let face_max_x = face.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            let face_min_x = face.iter().map(|p| p.0).fold(f32::MAX, f32::min);
             assert!(
-                contours.iter().any(|c| c.contains(&(w, 0.0))),
-                "{w}x{h}: straight side never reaches the top-right corner"
+                (face_max_x - w).abs() <= 0.01,
+                "{w}x{h}: face never curves out to the right edge ({face_max_x})"
             );
             assert!(
-                contours.iter().any(|c| c.contains(&(w, h))),
-                "{w}x{h}: straight side never reaches the bottom-right corner"
+                face_min_x < face_max_x - w.min(h) * 0.1,
+                "{w}x{h}: face is a sliver ({face_min_x}..{face_max_x})"
+            );
+            assert!(
+                face.iter()
+                    .any(|&(x, y)| (y - h * 0.5).abs() < 0.01 && x > w - 0.01),
+                "{w}x{h}: face has no rightmost point at mid-height"
             );
             let top_span = contours[0]
                 .iter()
@@ -5794,13 +5872,8 @@ mod tests {
                     .map(|&(x, _)| x)
                     .fold(f32::MAX, f32::min);
             assert!(
-                top_span >= w * 0.55,
+                top_span >= w * 0.4,
                 "{w}x{h}: top straight side only {top_span}"
-            );
-            let rim_max_x = contours[1].iter().map(|p| p.0).fold(f32::MIN, f32::max);
-            assert!(
-                rim_max_x < w - 0.01,
-                "{w}x{h}: rim line reaches the right edge ({rim_max_x})"
             );
         }
     }
@@ -6028,5 +6101,304 @@ mod tests {
             "text rects under the usable floor:\n{}",
             failures.join("\n")
         );
+    }
+
+    #[test]
+    fn shapefix_f6_flow_direct_access_face_curves_out_to_the_right() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::FlowDirectAccess, w, h);
+            assert_eq!(contours.len(), 2, "{w}x{h}: body and face");
+            for contour in &contours {
+                assert!(shapefix_f1_area(contour) > 0.0, "{w}x{h}");
+                assert!(!shapefix_f1_has_crossing(contour), "{w}x{h}: crossed");
+                for &(x, y) in contour {
+                    assert!(
+                        x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                        "{w}x{h}: outside ({x},{y})"
+                    );
+                }
+            }
+            let (body, face) = (&contours[0], &contours[1]);
+            // The silhouette's right side is the face's right arc.
+            let face_max_x = face.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            assert!(
+                (face_max_x - w).abs() <= 0.01,
+                "{w}x{h}: face stops at {face_max_x}, not the right edge"
+            );
+            // Body and face share the face-line seam arc exactly.
+            let shared = body.iter().filter(|point| face.contains(point)).count();
+            assert!(shared >= 3, "{w}x{h}: face seam shares {shared} points");
+            // Straight top and bottom runs stay long.
+            for edge_y in [0.0_f32, h] {
+                let span = body
+                    .iter()
+                    .filter(|&&(_, y)| (y - edge_y).abs() < 1e-4)
+                    .map(|&(x, _)| x)
+                    .fold(f32::MIN, f32::max)
+                    - body
+                        .iter()
+                        .filter(|&&(_, y)| (y - edge_y).abs() < 1e-4)
+                        .map(|&(x, _)| x)
+                        .fold(f32::MAX, f32::min);
+                assert!(span >= w * 0.4, "{w}x{h}: straight run only {span}");
+            }
+            // The drum's left end curves out to the frame's left edge.
+            let body_min_x = body.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            assert!(
+                body_min_x.abs() <= 0.01,
+                "{w}x{h}: left end at {body_min_x}"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_bevel_centre_and_corners_survive_every_width() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            for adj in [
+                adjust_spec(ShapeKind::Bevel).min,
+                adjust_spec(ShapeKind::Bevel).defaults,
+                adjust_spec(ShapeKind::Bevel).max,
+            ] {
+                let contours = shape_contours_adjusted(ShapeKind::Bevel, w, h, adj);
+                assert_eq!(contours.len(), 5, "{w}x{h} {adj:?}");
+                for contour in &contours {
+                    assert!(shapefix_f1_area(contour) > 0.0, "{w}x{h} {adj:?}");
+                    assert!(
+                        !shapefix_f1_has_crossing(contour),
+                        "{w}x{h} {adj:?}: crossed"
+                    );
+                }
+                // Every frame corner belongs to the bands, with no inset.
+                for corner in [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)] {
+                    assert!(
+                        contours.iter().any(|c| c.contains(&corner)),
+                        "{w}x{h} {adj:?}: corner {corner:?} uncovered"
+                    );
+                }
+                let centre = &contours[0];
+                let cw = centre.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                    - centre.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+                let ch = centre.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                    - centre.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+                assert!(
+                    cw >= w * 0.09 && ch >= h * 0.09,
+                    "{w}x{h} {adj:?}: centre panel {cw}x{ch} collapsed"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_can_keeps_visible_straight_walls_at_max() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours =
+                shape_contours_adjusted(ShapeKind::Can, w, h, adjust_spec(ShapeKind::Can).max);
+            assert_eq!(contours.len(), 2, "{w}x{h}");
+            let body = &contours[1];
+            // The body's first edge drops vertically from its top-right
+            // corner to where the bottom arc begins: that straight wall.
+            let wall = match (body.first(), body.get(1), body.get(2)) {
+                (Some(top), Some(next), _) if (next.0 - top.0).abs() < 0.01 => {
+                    (next.1 - top.1).abs()
+                }
+                _ => body
+                    .windows(2)
+                    .filter(|pair| (pair[0].0 - pair[1].0).abs() < 0.01 && pair[0].0 > w * 0.99)
+                    .map(|pair| (pair[1].1 - pair[0].1).abs())
+                    .fold(0.0_f32, f32::max),
+            };
+            assert!(
+                wall >= h * 0.28,
+                "{w}x{h}: straight wall only {wall} of {h}"
+            );
+            for contour in &contours {
+                assert!(!shapefix_f1_has_crossing(contour), "{w}x{h}: crossed");
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_folded_corner_flap_shares_the_crease() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let contours = shape_contours(ShapeKind::FoldedCorner, w, h);
+            assert_eq!(contours.len(), 2, "{w}x{h}");
+            let (page, flap) = (&contours[0], &contours[1]);
+            assert!(flap.contains(&(w, h)), "{w}x{h}: flap misses the corner");
+            let shared = flap.iter().filter(|point| page.contains(point)).count();
+            assert!(
+                shared >= 2,
+                "{w}x{h}: flap shares {shared} crease points with the page"
+            );
+            for contour in &contours {
+                assert!(shapefix_f1_area(contour) > 0.0, "{w}x{h}");
+                assert!(!shapefix_f1_has_crossing(contour), "{w}x{h}: crossed");
+                for &(x, y) in contour {
+                    assert!(
+                        x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01,
+                        "{w}x{h}: outside ({x},{y})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_line_callout_leader_is_thin_and_clear_of_the_corner() {
+        assert!(
+            callout_line_thickness(24.0, 24.0) >= 1.0,
+            "leader under a pixel at a tiny frame"
+        );
+        for (w, h) in [(140.0, 140.0), (200.0, 160.0)] {
+            let t = callout_line_thickness(w, h);
+            let expect = w.min(h) * 0.015;
+            assert!(
+                (t - expect).abs() <= 0.05,
+                "{w}x{h}: thickness {t}, expected about {expect}"
+            );
+        }
+        // Below that size the one-pixel floor takes over.
+        assert!(callout_line_thickness(60.0, 180.0) >= 1.0);
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            for kind in [
+                ShapeKind::CalloutLine,
+                ShapeKind::CalloutLineBent,
+                ShapeKind::CalloutLineDoubleBent,
+            ] {
+                let contours = shape_contours(kind, w, h);
+                assert!(contours.len() >= 2, "{kind:?} {w}x{h}: leader vanished");
+                for contour in &contours[1..] {
+                    assert!(!shapefix_f1_has_crossing(contour), "{kind:?} {w}x{h}");
+                }
+            }
+            // The plain line leader starts inset from the corner and
+            // clear below the box's bottom edge.
+            let contours = shape_contours(ShapeKind::CalloutLine, w, h);
+            let leader = &contours[1];
+            let min_x = leader.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            let min_y = leader.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            assert!(
+                min_x >= w * 0.08,
+                "{w}x{h}: leader starts jammed at x={min_x}"
+            );
+            assert!(
+                min_y >= h * 0.7 && min_y <= h * 0.7 + w.min(h) * 0.02,
+                "{w}x{h}: leader starts at y={min_y}, not under the box edge"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_double_arrows_keep_a_clear_head_step() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            for adj in [
+                adjust_spec(ShapeKind::ArrowLeftRight).max,
+                adjust_spec(ShapeKind::ArrowLeftRight).defaults,
+            ] {
+                let contours = shape_contours_adjusted(ShapeKind::ArrowLeftRight, w, h, adj);
+                assert_eq!(contours.len(), 1, "{w}x{h} {adj:?}");
+                let contour = &contours[0];
+                assert!(!shapefix_f1_has_crossing(contour), "{w}x{h} {adj:?}");
+                let shaft_half = contour
+                    .iter()
+                    .filter(|&&(x, y)| x > 0.01 && x < w - 0.01 && y > 0.01 && y < h - 0.01)
+                    .map(|&(_, y)| (y - h * 0.5).abs())
+                    .fold(0.0_f32, f32::max);
+                // Either the shaft stops at 80% of the head base (a
+                // clear step) or it snapped onto the base vertices
+                // (no interior shaft points at all).
+                assert!(
+                    shaft_half <= h * 0.40 + 0.01,
+                    "{w}x{h} {adj:?}: shaft half {shaft_half} leaves a hairline step"
+                );
+                let up = shape_contours_adjusted(ShapeKind::ArrowUpDown, w, h, adj);
+                assert_eq!(up.len(), 1, "{w}x{h} {adj:?}");
+                assert!(!shapefix_f1_has_crossing(&up[0]), "{w}x{h} {adj:?}");
+                let shaft_half_up = up[0]
+                    .iter()
+                    .filter(|&&(x, y)| y > 0.01 && y < h - 0.01 && x > 0.01 && x < w - 0.01)
+                    .map(|&(x, _)| (x - w * 0.5).abs())
+                    .fold(0.0_f32, f32::max);
+                assert!(
+                    shaft_half_up <= w * 0.40 + 0.01,
+                    "{w}x{h} {adj:?}: up-down shaft half {shaft_half_up} leaves a hairline step"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_thumbs_up_is_an_upright_hand_at_any_aspect() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            let d = w.min(h);
+            let ox = (w - d) * 0.5;
+            let oy = (h - d) * 0.5;
+            let contours = shape_contours(ShapeKind::ThumbsUp, w, h);
+            assert_eq!(contours.len(), 1, "{w}x{h}");
+            let hand = &contours[0];
+            assert!(!shapefix_f1_has_crossing(hand), "{w}x{h}: crossed");
+            let bw = hand.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                - hand.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            let bh = hand.iter().map(|p| p.1).fold(f32::MIN, f32::max)
+                - hand.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+            assert!(bw <= bh * 1.2, "{w}x{h}: hand stretched to {bw}x{bh}");
+            // Thumb raised straight up: a narrow column in the top fifth.
+            let top: Vec<Pt> = hand
+                .iter()
+                .copied()
+                .filter(|&(_, y)| y < oy + d * 0.2)
+                .collect();
+            assert!(!top.is_empty(), "{w}x{h}: thumb missing");
+            let top_span = top.iter().map(|p| p.0).fold(f32::MIN, f32::max)
+                - top.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            assert!(top_span <= d * 0.4, "{w}x{h}: thumb top spans {top_span}");
+            assert!(
+                shapefix_f1_inside(&contours, (ox + d * 0.44, oy + d * 0.16)),
+                "{w}x{h}: thumb interior empty"
+            );
+            assert!(
+                shapefix_f1_inside(&contours, (ox + d * 0.65, oy + d * 0.65)),
+                "{w}x{h}: fist interior empty"
+            );
+            assert!(
+                shapefix_f1_inside(&contours, (ox + d * 0.2, oy + d * 0.82)),
+                "{w}x{h}: cuff interior empty"
+            );
+            assert!(
+                !shapefix_f1_inside(&contours, (ox + d * 0.18, oy + d * 0.55)),
+                "{w}x{h}: wrist notch filled in"
+            );
+        }
+    }
+
+    #[test]
+    fn shapefix_f6_flowchart_seams_have_no_duplicate_vertices() {
+        for (w, h) in SHAPEFIX_F3_SIZES {
+            for kind in [
+                ShapeKind::FlowTerminator,
+                ShapeKind::FlowDelay,
+                ShapeKind::FlowDisplay,
+            ] {
+                let contours = shape_contours(kind, w, h);
+                assert_eq!(contours.len(), 1, "{kind:?} {w}x{h}");
+                let contour = &contours[0];
+                assert!(
+                    !shapefix_f1_has_crossing(contour),
+                    "{kind:?} {w}x{h}: crossed"
+                );
+                assert!(
+                    !shapefix_f1_flat_run(contour, h),
+                    "{kind:?} {w}x{h}: flat seam run"
+                );
+                let n = contour.len();
+                for i in 0..n {
+                    let a = contour[i];
+                    let b = contour[(i + 1) % n];
+                    assert!(
+                        distance(a, b) > 1e-4,
+                        "{kind:?} {w}x{h}: seam points {a:?} and {b:?} coincide"
+                    );
+                }
+            }
+        }
     }
 }
