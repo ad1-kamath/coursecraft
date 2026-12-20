@@ -12,6 +12,9 @@ use egui::{Key, LayerId, Modifiers, Rect};
 use serde_json::json;
 
 use crate::test_harness::{TestHarness, capture_layers, window_rects};
+use crate::transcription::{
+    ActiveTranscribeJob, DownloadPromptState, TranscribeModelInfo, TranscribeModelInstall,
+};
 
 fn transcript() -> Transcript {
     let words = [
@@ -815,7 +818,6 @@ fn m101_final_partial_sync_keeps_implicit_starts_and_exact_milliseconds() {
 }
 
 #[test]
-#[ignore = "M103 s1: hunt bug, fixed in step s1"]
 fn hunt0170_sync_narration_modal_blocks_delete() {
     let mut h = TestHarness::new_with_size(sync_course(), (1280.0, 900.0));
     seed_transcript_media(&mut h);
@@ -840,7 +842,6 @@ fn hunt0170_sync_narration_modal_blocks_delete() {
 }
 
 #[test]
-#[ignore = "M103 s1: hunt bug, fixed in step s1"]
 fn hunt0170_transcribe_modal_blocks_delete() {
     let course = course_with(json!([audio_object("aud1", None)]));
     let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
@@ -862,6 +863,120 @@ fn hunt0170_transcribe_modal_blocks_delete() {
     assert!(
         exists,
         "Delete must not delete the clip behind the Transcribe dialog"
+    );
+}
+
+#[test]
+fn m103_s1_model_download_dialog_blocks_delete() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor.selection.set_many(["aud1"]);
+    h.editor.transcription.models = vec![TranscribeModelInfo {
+        id: "whisper-tiny-en".to_owned(),
+        display_name: "Whisper Tiny (English)".to_owned(),
+        family_label: "Whisper".to_owned(),
+        is_aligner: false,
+        requires_aligner: true,
+        size_bytes: 75_000_000,
+        licence: "MIT".to_owned(),
+        credit: String::new(),
+        model_page_url: String::new(),
+        speed_accuracy_note: String::new(),
+        install: TranscribeModelInstall::Missing { partial: 0 },
+    }];
+    h.editor.transcription.download_dialog = Some(DownloadPromptState {
+        model_id: "whisper-tiny-en".to_owned(),
+        include_aligner: false,
+    });
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor.transcription.download_dialog.is_some(),
+        "download prompt stays open"
+    );
+    assert!(
+        h.editor.modal_dialog_open(),
+        "download prompt owns the keyboard"
+    );
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    let exists = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("aud1"))
+        .is_some();
+    assert!(
+        exists,
+        "Delete must not delete the selected object behind the model download prompt"
+    );
+}
+
+#[test]
+fn m103_s1_remove_model_confirm_blocks_delete() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor.selection.set_many(["aud1"]);
+    h.editor.transcription.confirm_remove = Some("whisper-tiny-en".to_owned());
+    h.idle_frame();
+    assert!(
+        h.editor.modal_dialog_open(),
+        "remove-model confirmation owns the keyboard"
+    );
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    let exists = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("aud1"))
+        .is_some();
+    assert!(
+        exists,
+        "Delete must not delete the selected object behind the remove-model confirmation"
+    );
+}
+
+#[test]
+fn m103_s1_finish_transcribe_skips_missing_clip() {
+    let course = course_with(json!([audio_object("aud1", None)]));
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor.selection.set_many(["aud1"]);
+    let epoch = h.editor.course_epoch();
+    h.editor.transcription.active_job = Some(ActiveTranscribeJob {
+        slide_id: "s1".to_owned(),
+        object_id: "aud1".to_owned(),
+        media_src: "narration.wav".to_owned(),
+        model_id: "whisper-tiny-en".to_owned(),
+        course_epoch: epoch,
+        done_chunks: 0,
+        total_chunks: 0,
+    });
+
+    // The clip is deleted while its transcription is still running.
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    assert!(
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|s| s.object("aud1"))
+            .is_none(),
+        "precondition: the clip object is gone"
+    );
+
+    h.editor
+        .finish_transcribe_clip("s1", "aud1", "narration.wav", epoch, Ok(transcript()));
+    assert!(
+        !h.editor.media.contains("narration.wav.transcript.json"),
+        "no transcript sidecar is saved for a clip that no longer exists"
+    );
+    assert!(
+        h.editor.transcript_for("narration.wav").is_none(),
+        "no transcript is served for the deleted clip"
     );
 }
 

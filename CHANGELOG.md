@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+- With the Sync to narration window open, Delete and the other editor shortcuts no longer change objects behind it.
+- With the Transcribe window, the model download prompt, or the remove-model confirmation open, Delete and the other editor shortcuts no longer change objects behind them; and a transcription that finishes after its clip was deleted no longer saves a transcript sidecar for the deleted clip.
+
 ## 0.17.0
 
 ### Added

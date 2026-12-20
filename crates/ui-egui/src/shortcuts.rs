@@ -567,6 +567,7 @@ impl Editor {
             || ui.audio_editor.open
             || ui.video_editor.open
             || ui.captions_editor.open
+            || ui.sync_narration.open
             || ui.translate.open
             || ui.document.open
             || ui.prefs.open
@@ -599,6 +600,9 @@ impl Editor {
             || ui.replace_crop.is_some()
             || ui.insert_slide_dialog.open
             || ui.states.pending_builtin_rename.is_some()
+            || self.transcription.transcribe_dialog.is_some()
+            || self.transcription.download_dialog.is_some()
+            || self.transcription.confirm_remove.is_some()
     }
 
     /// The one guard for editor keys that change the course or the selection:

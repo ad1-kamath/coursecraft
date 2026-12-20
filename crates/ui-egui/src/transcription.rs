@@ -488,8 +488,9 @@ impl Editor {
     ///
     /// On success the transcript is validated against the sidecar reader's
     /// limits and saved beside its clip as `<media_src>.transcript.json`;
-    /// answers from an older course generation, a cancelled/replaced job, or
-    /// an unmatched clip are dropped.
+    /// answers from an older course generation, a cancelled/replaced job, an
+    /// unmatched clip, or a clip object that no longer exists are dropped
+    /// without saving a sidecar.
     pub fn finish_transcribe_clip(
         &mut self,
         slide: &str,
@@ -525,6 +526,27 @@ impl Editor {
             return;
         }
         self.transcription.active_job = None;
+        let clip_exists = self
+            .session
+            .course
+            .slide(slide)
+            .and_then(|s| s.object(object))
+            .is_some();
+        if !clip_exists {
+            let dialog_matches =
+                self.transcription
+                    .transcribe_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| {
+                        dialog.slide_id == slide
+                            && dialog.object_id == object
+                            && dialog.media_src == media_src
+                    });
+            if dialog_matches {
+                self.transcription.transcribe_dialog = None;
+            }
+            return;
+        }
         match result {
             Ok(transcript) => {
                 let Some(sidecar) = coursecraft_course::transcript_sidecar_src(media_src) else {
