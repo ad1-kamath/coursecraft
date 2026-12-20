@@ -400,6 +400,66 @@ fn emphasize_plays_the_emphasis_stored_on_its_target() {
 }
 
 #[test]
+fn the_end_of_an_emphasis_animation_and_internal_triggers_make_no_trigger() {
+    // `OnAnimationComplete` naming an emphasis animation: the runtime has no such
+    // event, and read as the end of the entrance it would fire at once. A
+    // `type="internal"` trigger (`fakeTrigger`) is the editor's own: the player
+    // never runs it.
+    const PULSE: &str = "22222222-0000-0000-0000-00000000e001";
+    let done = format!(
+        r#"<trig type="user"><data event="OnAnimationComplete" action="Move" actSubType="next"><slide showNav="false" /><other animationG="{PULSE}" time="PT0S" /></data><condLst /></trig>"#
+    );
+    let fake = r#"<trig name="fakeTrigger" type="internal"><data event="OnStart" action="jumpToSlide" actSubType="next"><slide showNav="false" /></data><condLst /></trig>"#;
+    let slide = slide_a()
+        .replace(
+            &format!(r#"<btn g="{BUTTON}" name="Next">"#),
+            &format!(
+                r#"<btn g="{BUTTON}" name="Next"><animEffect><emphAnims><pulseEmphasisAnimation g="{PULSE}" dur="PT0.75S" amt="high" eas="out" /></emphAnims></animEffect>"#
+            ),
+        )
+        .replace(
+            "<trigLst>\n      <trig",
+            &format!("<trigLst>{done}{fake}\n      <trig"),
+        );
+    assert_ne!(slide, slide_a(), "the test markup was found");
+    let plain = import_story(&package_with_slide(PNG_1X1, &slide_a()), "T").unwrap();
+    let imported = import_story(&package_with_slide(PNG_1X1, &slide), "T").unwrap();
+    assert_eq!(
+        imported.course.scenes[0].slides[0].triggers.len(),
+        plain.course.scenes[0].slides[0].triggers.len(),
+        "neither makes a trigger"
+    );
+    assert!(imported.report.notes.iter().any(|n| {
+        n.kind == NoteKind::Trigger
+            && n.detail
+                .contains("OnAnimationComplete of an emphasis animation")
+    }));
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("fakeTrigger"))
+    );
+}
+
+#[test]
+fn a_title_linked_to_a_missing_placeholder_finds_its_layout_title_by_kind() {
+    // The slide's title names a placeholder GUID no layout has; the layout holds
+    // one title placeholder, with the theme's default box, and the title keeps it.
+    let layout = r#"<ph g="pht"><bG><solidFill><clr /></solidFill></bG><loc l="0" t="0" r="100" b="20" /><ph type="title" /></ph>"#;
+    let slide = r#"<textBox g="title" name="Title"><bG><lineStyle w="0" /></bG><loc l="64" t="43" r="183" b="92" /><text>Exercise</text><ph g="99999999-0000-0000-0000-000000000000" type="title" /><plain>Exercise</plain></textBox>"#;
+    let c = import_story(&themed_package_with("", "", ["", layout, slide]), "T")
+        .unwrap()
+        .course;
+    let title = &c.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { fill, .. } = &title.kind else {
+        panic!("a boxed text: {:?}", title.kind)
+    };
+    assert_eq!(fill.0, "#4F81BD", "the theme accent");
+}
+
+#[test]
 fn what_has_no_equivalent_is_reported_not_imported() {
     let report = import_story(&package(), "T").unwrap().report;
     assert!(

@@ -50,6 +50,10 @@ pub(crate) fn trigger_list(el: &Item) -> impl Iterator<Item = TrigEl<'_>> {
     el.first::<TrigLst>()
         .into_iter()
         .flat_map(|l| l.children.iter())
+        // `type="internal"` triggers are the editor's own (`fakeTrigger`, a jump
+        // to the next slide on start on every quiz slide): the published player
+        // never runs them.
+        .filter(|i| !(i.name() == Some("trig") && i.attr("type") == Some("internal")))
         .filter(|i| {
             matches!(
                 i.name(),
@@ -108,7 +112,8 @@ pub(crate) struct SlideCx<'a> {
     pub(crate) skip_placeholders: bool,
     /// The slide layout's placeholders by GUID: a slide object linked to one by a
     /// `ph@g` child takes the alignment it leaves unset (`not`) from it.
-    pub(crate) placeholders: HashMap<&'a str, &'a Item>,
+    /// Also by kind, keyed `type:<kind>`, where the layout has one of that kind.
+    pub(crate) placeholders: HashMap<String, &'a Item>,
     /// While converting a layer on a layout of its own: that layout's master's
     /// placeholders by `ph@type`. A feedback text box takes its place and look.
     pub(crate) master_placeholders: HashMap<&'a str, &'a Item>,
@@ -1077,8 +1082,14 @@ const MAX_PLAIN_TEXT: usize = 10_000;
 
 /// The layout placeholder `el` is made from, when it names one.
 pub(crate) fn placeholder<'a>(scx: &SlideCx<'a>, el: &Item) -> Option<&'a Item> {
-    let g = el.child("ph").and_then(|p| guid(p, "g"))?;
-    scx.placeholders.get(g).copied()
+    let ph = el.child("ph")?;
+    guid(ph, "g")
+        .and_then(|g| scx.placeholders.get(g))
+        .or_else(|| {
+            let kind = ph.attr("type").filter(|k| !k.is_empty())?;
+            scx.placeholders.get(&format!("type:{kind}"))
+        })
+        .copied()
 }
 
 /// `el`'s own value for `key`, else its placeholder's when `el` leaves it unset (`not`).

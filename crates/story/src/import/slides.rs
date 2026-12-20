@@ -151,15 +151,35 @@ pub(crate) fn is_background(o: &Value) -> bool {
         .is_some_and(|id| id.starts_with("background"))
 }
 
-/// A layout's placeholders by GUID.
-fn placeholders_of(layout: &Item) -> HashMap<&str, &Item> {
-    layout
+/// A layout's placeholders by GUID, and by kind (`ph@type`, keyed `type:<kind>`)
+/// where the layout holds only one of that kind: a slide object whose `ph@g`
+/// names no placeholder still finds its layout's title by kind.
+fn placeholders_of(layout: &Item) -> HashMap<String, &Item> {
+    let phs: Vec<&Item> = layout
         .first::<ShapeLst>()
         .into_iter()
         .flat_map(|l| l.children.iter())
         .filter(|i| i.get::<Ph>().is_some())
-        .filter_map(|ph| guid(ph, "g").map(|g| (g, ph)))
-        .collect()
+        .collect();
+    let mut out: HashMap<String, &Item> = phs
+        .iter()
+        .filter_map(|ph| guid(ph, "g").map(|g| (g.to_string(), *ph)))
+        .collect();
+    let mut kinds: HashMap<&str, Option<&Item>> = HashMap::new();
+    for ph in &phs {
+        if let Some(kind) = ph.child("ph").and_then(|p| p.attr("type")) {
+            kinds
+                .entry(kind)
+                .and_modify(|v| *v = None)
+                .or_insert(Some(*ph));
+        }
+    }
+    for (kind, ph) in kinds {
+        if let Some(ph) = ph {
+            out.insert(format!("type:{kind}"), ph);
+        }
+    }
+    out
 }
 
 /// A master's placeholders by kind (`ph@type`); the first of each kind wins.

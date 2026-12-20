@@ -270,6 +270,14 @@ fn event_json(
         DataEvent::OnStateChange => return skip(format!("event {event}")),
         DataEvent::OnAnimationComplete => {
             let obj = owner(p, event)?;
+            // The end of an emphasis animation: the runtime has no such event, and
+            // read as the end of the entrance it would fire on its own.
+            if let Some(anim) = other.and_then(|o| g(&o.animation_g))
+                && !scx.paths.contains_key(anim)
+                && scx.emphasis.keys().any(|(_, e)| e == anim)
+            {
+                return skip("event OnAnimationComplete of an emphasis animation");
+            }
             if let Some((target, path)) = other
                 .and_then(|o| g(&o.animation_g))
                 .and_then(|g| scx.paths.get(g))
