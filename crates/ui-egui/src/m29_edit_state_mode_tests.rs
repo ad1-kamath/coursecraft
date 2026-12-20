@@ -282,7 +282,6 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
 
     // Check Format tab: Position X/Y is now unlocked for per-state frame overrides (M93),
     // while Name and Animate tab remain disabled with the shared-across-states tooltip.
-    let right_rect = h.right_panel_rect();
     let x_pos = h
         .scroll_right_panel_to("Position")
         .expect("Position row in Format tab");
@@ -294,7 +293,7 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
     );
 
     let name_pos = h
-        .find_text_in("Name", right_rect)
+        .scroll_right_panel_to("Name")
         .expect("Name row in Format tab");
     let name_tip = h.probe_tooltip(name_pos + vec2(80.0, 0.0));
     assert_eq!(

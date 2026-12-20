@@ -259,8 +259,8 @@ fn n89_keys_do_not_leak_through_windows_and_the_start_page() {
     );
 }
 
-/// `N94` (updated M91 T3): Shape Style now styles buttons and pictures too, so
-/// Button Fill and Button Border open `Panel::ShapeStyle` at Fill and Outline.
+/// `N94` (updated M91 T3, step 7): Button Fill and Button Border open Properties ›
+/// Object › Style, which styles buttons and pictures too.
 #[test]
 fn n94_button_format_controls_do_not_open_shape_style() {
     use crate::dock::Panel;
@@ -271,14 +271,20 @@ fn n94_button_format_controls_do_not_open_shape_style() {
         .expect("Button Fill");
     assert!(matches!(
         fill.action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Fill)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     ));
     let border = all_items()
         .find(|item| item.id == "button_fmt.border")
         .expect("Button Border");
     assert!(matches!(
         border.action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Outline)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     ));
 }
 

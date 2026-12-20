@@ -876,7 +876,7 @@ fn setup_m37_harness(
         h.idle_frame();
         let right = h.right_panel_rect();
         let inspector_pos = right.center();
-        for _ in 0..8 {
+        for _ in 0..30 {
             if h.find_text_in(target_text, right).is_some() {
                 break;
             }

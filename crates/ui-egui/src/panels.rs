@@ -3,7 +3,7 @@
 //! Every dock panel belongs to a [`Family`]. The settings panels hold every
 //! setting of one category, in [`Section`]s; a launcher opens its panel at one
 //! section. A settings panel also opens by itself when the author starts work
-//! that needs it (editing text opens Text), so the controls are there without a
+//! that needs it (editing text opens Properties › Object › Text), so the controls are there without a
 //! click. With docking off, a launcher opens a settings panel as a floating
 //! window; the work in hand does not, since it would cover the canvas.
 
@@ -616,10 +616,8 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
 fn has_floating_body(panel: Panel) -> bool {
     matches!(
         panel,
-        Panel::Text
-            | Panel::GridGuides
+        Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
@@ -652,14 +650,14 @@ pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
 }
 
 /// The panel the work in hand needs, if any: editing text on the canvas needs
-/// Text (or Properties › Object › Table for a table cell), and Edit-State Mode needs States.
+/// Properties › Object › Text (› Table for a table cell), and Edit-State Mode needs States.
 #[must_use]
 pub fn wanted(editor: &Editor) -> Option<(Panel, Option<Section>)> {
     if let Some(edit) = &editor.ui.inline_edit {
         if edit.cell.is_some() {
             return Some((Panel::Properties, Some(Section::ObjectTable)));
         }
-        return Some((Panel::Text, Some(Section::Font)));
+        return Some((Panel::Properties, Some(Section::ObjectText)));
     }
     if editor.ui.editing_state.is_some() {
         return Some((Panel::States, None));
@@ -686,9 +684,7 @@ pub fn follow_work(editor: &mut Editor) {
 /// Draw a settings panel's body.
 pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
     match panel {
-        Panel::Text => crate::properties::show_text_panel(editor, ui),
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
-        Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
         Panel::Animation => crate::properties::show_animation_panel(editor, ui),
         Panel::Transition => crate::properties::show_transition_panel(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
@@ -707,6 +703,9 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         | Panel::Media
         | Panel::Table
         | Panel::Properties
+        // Retired: their rows are sections of Properties › Object (removed in step 10).
+        | Panel::Text
+        | Panel::ShapeStyle
         // Retired: their rows are sections of Properties › Course (removed in step 10).
         | Panel::Theme
         | Panel::CoursePlayer => {}

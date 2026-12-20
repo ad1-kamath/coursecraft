@@ -161,7 +161,7 @@ pub const SPACINGS: [(&str, f32); 5] = [
 ];
 
 const NO_TEXT: &str = "Select a text box, button, or shape that holds text";
-const IN_STATE: &str = "Use the Text panel to format text in a state";
+const IN_STATE: &str = "Use Properties › Object › Text to format text in a state";
 const BUTTON_STATE: &str = "Button text style is shared by all states";
 
 /// Snapshot of a target's plain text, runs, and paragraphs (using the live

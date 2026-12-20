@@ -53,8 +53,8 @@ does not apply is disabled with its reason.
 | Section | Common rows | More… adds | Today in |
 |---|---|---|---|
 | Header (no title) | kind icon, name (rename), opacity | none | Format |
-| Style | shape kind, fill, outline | gradient and picture fill, outline details, effects (shadow, glow, reflection, soft edge, 3D), picture frame, shape and adjustments | Format, Shape Style panel |
-| Text | font, weight, size, style, colour, align | Font, Paragraph and Text Box sections of the Text panel | Format › Text, Text panel |
+| Style | shape kind, fill, outline (a picture's border) | gradient and picture fill, outline dashes and corners, a picture's frame and shape, effects (shadow, glow, reflection, soft edge, 3D); a picture's adjustments stay in Picture | Format (Shape Style panel retired, step 7) |
+| Text | font, weight, size, style, colour, align, the text, named text style | Font (character spacing, shadow and highlight, caps, underline), Paragraph (lists, indents, spacing, space before and after, link, tab stops) and Text Box (autofit, margins, wrap, columns) sub-headings | Format (Text panel retired, step 7) |
 | Size and Position | X, Y, W, H, rotation | Scale width and height, aspect lock, flips, position from, lock | Format, Size and Position panel (retired, step 3) |
 | Picture / Video / Audio (one per kind) | the rows Format shows today | Picture: numeric Crop, Compression. Video: Fade in and out, Trim, Compression. Audio: Fade in and out, Loop, Trim, Compression | Format (Media panel retired, step 4) |
 | Table | rows, columns, cell | Style, Layout and Borders of the Table panel | Format, Table panel |
@@ -130,9 +130,9 @@ it.
 
 | Ribbon group | ↘ opens |
 |---|---|
-| Home › Font | Object › Text, More… at Font |
-| Home › Paragraph | Object › Text, More… at Paragraph |
-| Home › Drawing | Object › Style at Fill |
+| Home › Font | Object › Text, More… open (Font is its first sub-heading) |
+| Home › Paragraph | Object › Text, More… open (Paragraph sub-heading) |
+| Home › Drawing | Object › Style, More… open |
 | Insert › Interactive Objects | Triggers (a panel of the right column, with the Variables button) |
 | Slides › Slide | Slide › Slide |
 | Slides › Questions | Question panel |
@@ -150,7 +150,6 @@ it.
 | Contextual: Table Tools groups | Object › Table |
 | Contextual: Question settings | Question panel |
 | Contextual: Background | Slide › Background |
-| Drawing Tools text groups | Object › Text, More… open |
 | Status bar theme pill | Course › Theme |
 
 The Course inspector's **Theme…** and **Course settings…** buttons are retired: their content is the
@@ -296,7 +295,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 4 | Media into Object: Picture, Video, Audio (`properties/media.rs`; `media_panel.rs` retired) | ✅ |
 | 5 | Table into Object (`properties/table_chart.rs`; `table_panel.rs` removed) | ✅ |
 | 6 | Theme, Course and Player, Player Properties into the Course tab; Player Properties dialog retired (`properties/course.rs`, `player_preview.rs`) | ✅ |
-| 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects) | ⛔ |
+| 7 | Text and Style into Object (`properties/shape_text.rs`, picture style, shape effects); the Text and Shape Style panels draw nothing | ✅ |
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs | ⛔ |
 | 9 | Accessibility into Object and Slide (`a11y_panel.rs`, `alt_text.rs`, `focus_order.rs`) | ⛔ |
 | 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts | ⛔ |

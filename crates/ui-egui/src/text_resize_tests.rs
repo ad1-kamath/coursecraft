@@ -716,9 +716,12 @@ fn inspector_autofit_combo_offers_grow_and_refits_existing_area_text() {
     h.idle_frame();
 
     // Existing object keeps Autofit::None (shown as "Off").
-    let right = h.right_panel_rect();
+    // Autofit is a Text Box row of Object › Text › More….
+    let autofit = h.scroll_right_panel_to("Autofit").expect("Autofit row");
     let off_pos = h
-        .find_text_in("Off", right)
+        .find_texts("Off")
+        .into_iter()
+        .find(|p| (p.y - autofit.y).abs() < 8.0)
         .expect("Autofit combo showing Off");
     let undo_before = h.editor.undo_len_for_test();
     h.click_at(off_pos);

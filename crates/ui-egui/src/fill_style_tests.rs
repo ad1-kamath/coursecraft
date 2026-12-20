@@ -57,7 +57,7 @@ fn radial_gradient_menu_over_the_layers_panel_keeps_the_selection() {
     let mut harness = TestHarness::new_with_size(hello(), (1100.0, 620.0));
     select_start_button(&mut harness);
     let combo = harness
-        .find_text_in("Solid", harness.right_panel_rect())
+        .scroll_right_panel_to("Solid")
         .expect("fill type combo");
     harness.click_at(combo);
     harness.idle_frame();

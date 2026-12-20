@@ -148,23 +148,16 @@ fn autofit_is_in_format_text_section() {
     harness.idle_frame();
     harness.idle_frame();
 
+    // Autofit is a row of Object › Text › More… under its Text Box sub-heading.
+    let box_pos = harness
+        .scroll_right_panel_to("Text Box")
+        .expect("Text Box sub-heading in Properties › Object › Text");
     let autofit_pos = harness
-        .scroll_right_panel_to("Autofit")
-        .expect("Autofit row in Properties › Object");
-    let font_pos = harness
-        .find_text_in("Font", harness.right_panel_rect())
-        .expect("Font row in Properties › Object");
-    // "Style" is also the Style section's header, above the Text section: take the row
-    // below Font.
-    let style_pos = harness
-        .find_texts("Style")
-        .into_iter()
-        .find(|p| harness.right_panel_rect().contains(*p) && p.y > font_pos.y)
-        .expect("Style row in Properties › Object");
-
+        .find_text_in("Autofit", harness.right_panel_rect())
+        .expect("Autofit row in Properties › Object › Text");
     assert!(
-        autofit_pos.y > font_pos.y && autofit_pos.y < style_pos.y,
-        "Autofit should appear in the Text section between Font and Style"
+        autofit_pos.y > box_pos.y,
+        "Autofit should appear in the Text section under Text Box"
     );
 }
 

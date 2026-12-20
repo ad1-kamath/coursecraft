@@ -592,9 +592,9 @@ fn media_delete_toast_includes_count() {
 fn floating_panel_respects_min_width() {
     let mut h = TestHarness::new_with_size(s12_course(), (1280.0, 800.0));
     h.editor.ui.dock.enabled = false;
-    h.editor.ui.panels.floating = vec![crate::dock::Panel::Text];
+    h.editor.ui.panels.floating = vec![crate::dock::Panel::GridGuides];
     h.idle_frame();
-    let id = egui::Id::unique(("settings_panel", crate::dock::Panel::Text.label()));
+    let id = egui::Id::unique(("settings_panel", crate::dock::Panel::GridGuides.label()));
     let area_rect = h
         .ctx
         .memory(|m| m.area_rect(id))

@@ -56,13 +56,8 @@ pub(super) struct ImagePropTarget<'a> {
     pub(super) cropping: bool,
     /// The picture file is loaded, so crop mode can show it.
     pub(super) can_crop: bool,
-    pub(super) base_shape: Option<ShapeKind>,
     /// The picture's brightness, contrast and recolour, if set.
     pub(super) adjust: Option<&'a coursecraft_course::PictureAdjust>,
-    /// The picture's reflection and soft edge, if set.
-    pub(super) reflection: Option<&'a coursecraft_course::Reflection>,
-    pub(super) soft_edge: Option<f32>,
-    pub(super) effect_3d: Option<&'a coursecraft_course::Effect3d>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
 }
@@ -203,23 +198,6 @@ pub(super) fn show_image_properties(
             target.adjust,
             actions,
         );
-        crate::picture_style::effect_rows(
-            ui,
-            target.slide_id,
-            target.obj_id,
-            target.reflection,
-            target.soft_edge,
-            "image.set_style",
-            actions,
-        );
-        crate::effect_3d_ui::rows(
-            ui,
-            target.slide_id,
-            target.obj_id,
-            target.effect_3d,
-            "image.set_style",
-            actions,
-        );
     }
 
     *crop_action = show_crop_row(
@@ -230,20 +208,10 @@ pub(super) fn show_image_properties(
         state_ctx,
         actions,
     );
-
-    image_shape_row(
-        ui,
-        target.slide_id,
-        target.obj_id,
-        target.kind,
-        target.base_shape,
-        state_ctx,
-        actions,
-        action_to_run,
-    );
+    // The picture's shape, frame and effects are rows of Object › Style › More….
 }
 
-/// Picture shape selector row, shared by the Format inspector and the Shape Style panel.
+/// Picture shape selector row, in Properties › Object › Style › More….
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn image_shape_row(
     ui: &mut Ui,

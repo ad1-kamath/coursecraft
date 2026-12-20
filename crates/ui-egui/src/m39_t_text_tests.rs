@@ -406,15 +406,16 @@ fn the_highlight_menu_offers_colours_and_no_color() {
 
 #[test]
 fn the_text_panel_has_shadow_and_highlight_rows_and_no_disabled_highlight() {
+    // The Text panel's rows are Properties › Object › Text › More… (step 7).
     let mut h = harness();
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Font),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text_containing("Highlight").is_some());
+    assert!(h.scroll_right_panel_to("Highlight").is_some());
     assert!(h.find_text("Sh").is_some(), "the shadow toggle");
     assert!(h.find_text("No Colour").is_some(), "the highlight reset");
     assert!(

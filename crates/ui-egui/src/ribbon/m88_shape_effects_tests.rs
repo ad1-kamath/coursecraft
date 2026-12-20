@@ -141,7 +141,7 @@ fn shape_effect_is_unavailable_while_editing_a_state() {
     use crate::ribbon::spec::UiAction;
     let mut h = harness();
     select(&mut h, "box");
-    let action = UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None);
+    let action = UiAction::EffectOptions;
     assert!(crate::ribbon::ui_available(&h.editor, action).is_ok());
     h.editor.ui.editing_state = Some(crate::StateEditSession {
         slide_id: "sl1".to_owned(),
