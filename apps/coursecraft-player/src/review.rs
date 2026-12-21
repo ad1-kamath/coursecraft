@@ -19,6 +19,7 @@ use coursecraft_course::{
 use coursecraft_format::review_csv::{
     ReviewCommentRow, ReviewCsvError, ReviewStatus, write_review_csv,
 };
+use coursecraft_logic::Input;
 use serde::{Deserialize, Serialize};
 
 /// Largest saved review payload read back, in bytes. Browser storage holds
@@ -222,6 +223,74 @@ pub(crate) struct Composer {
     pub pin: PinDraft,
 }
 
+/// A composer change the reviewer asked for while an unsaved draft is
+/// open. Nothing is replaced or closed until they choose: discard the
+/// draft and carry on, or keep editing it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PendingComposer {
+    /// Open this composer instead of the one holding the draft.
+    Replace(Composer),
+    /// Close the composer holding the draft.
+    Close,
+}
+
+/// Whether an input from the painted frame belongs to the course gesture
+/// the review layer just took (placing or picking a pin with a click, or
+/// with Enter or Space on a pin). Such inputs are dropped: pinning never
+/// selects a quiz choice, presses a hotspot, sets a slider or input
+/// value, follows a link, places a word bank word, or drops a dragged
+/// item. Timing, media and chrome-navigation inputs are not the pinned
+/// gesture and pass through untouched.
+#[must_use]
+pub(crate) fn review_takes_course_input(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Click { .. }
+            | Input::DoubleClick { .. }
+            | Input::SlideBackgroundClick
+            | Input::LinkClicked { .. }
+            | Input::HoverStart { .. }
+            | Input::HoverEnd { .. }
+            | Input::VideoPlayPause { .. }
+            | Input::VideoSeek { .. }
+            | Input::VideoToggleMute { .. }
+            | Input::Key { .. }
+            | Input::KeyPressed { .. }
+            | Input::SelectChoice { .. }
+            | Input::Submit
+            | Input::SequenceMoved { .. }
+            | Input::MatchSelected { .. }
+            | Input::WordBankPlaced { .. }
+            | Input::HotspotClicked { .. }
+            | Input::HotspotMarkerRemoved { .. }
+            | Input::TextEntered { .. }
+            | Input::SetInputValue { .. }
+            | Input::MarkerToggled { .. }
+            | Input::MarkersClosed
+            | Input::CloseLightbox
+            | Input::CloseZoom
+            | Input::CloseVideoWindow
+            | Input::PanelScrolled { .. }
+            | Input::DragDropped { .. }
+            | Input::DragOver { .. }
+            | Input::ObjectDropped { .. }
+    )
+}
+
+/// Drop the frame inputs the review layer took, when it took one. A frame
+/// with no review click keeps every input exactly as published.
+pub(crate) fn filter_review_consumed(inputs: &mut Vec<Input>, review_took: bool) {
+    if review_took {
+        inputs.retain(|input| !review_takes_course_input(input));
+    }
+}
+
+/// The `aria-checked` value for a review checkbox or radio control.
+#[must_use]
+pub(crate) fn checked_attr(checked: bool) -> &'static str {
+    if checked { "true" } else { "false" }
+}
+
 /// Why a composer save was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommitError {
@@ -272,6 +341,9 @@ pub(crate) struct ReviewState {
     pub pin_cursor: Option<(f64, f64)>,
     /// The open composer, if any.
     pub composer: Option<Composer>,
+    /// A composer replacement or close waiting on the reviewer's answer
+    /// while a draft is unsaved; the draft itself stays untouched.
+    pub pending_composer: Option<PendingComposer>,
     /// Ask the host to move focus into the composer or name field once.
     pub focus_field_pending: bool,
     /// Events waiting to be announced (saved, deleted, exported).
@@ -300,12 +372,17 @@ impl ReviewState {
                 comments.push(own);
             }
         }
+        let clamped_name = clamp_name(&saved.name);
+        // A reviewer who still owes a name gets the prompt focused on the
+        // first frame it can take focus (the host retries while the field
+        // is disabled by egui's sizing pass).
+        let name_pending = clamped_name.is_empty();
         Self {
             storage_key,
             storage_ok,
-            name: clamp_name(&saved.name),
+            name: clamped_name.clone(),
             name_dismissed: false,
-            name_draft: clamp_name(&saved.name),
+            name_draft: clamped_name,
             comments,
             baseline_ids,
             external_media,
@@ -319,7 +396,8 @@ impl ReviewState {
             placing: false,
             pin_cursor: None,
             composer: None,
-            focus_field_pending: false,
+            pending_composer: None,
+            focus_field_pending: name_pending,
             events: Vec::new(),
             status_text: String::new(),
         }
@@ -420,8 +498,7 @@ impl ReviewState {
             x: Some(x),
             y: Some(y),
             time_ms,
-        });
-        true
+        })
     }
 
     /// The comments the drawer lists: every comment, or only those on the
@@ -472,16 +549,49 @@ impl ReviewState {
         true
     }
 
+    /// Whether the open composer holds text the reviewer has not saved:
+    /// anything typed into a new comment or reply, or a change to the
+    /// comment being edited. Such a draft is never dropped silently.
+    #[must_use]
+    pub(crate) fn has_unsaved_draft(&self) -> bool {
+        let Some(composer) = self.composer.as_ref() else {
+            return false;
+        };
+        match &composer.kind {
+            ComposerKind::Edit(id) => self.comment(id).map_or_else(
+                || !composer.text.trim().is_empty(),
+                |original| composer.text != original.text,
+            ),
+            ComposerKind::New | ComposerKind::Reply(_) => !composer.text.trim().is_empty(),
+        }
+    }
+
     /// Start a new comment at a clicked spot (or on the whole slide when
-    /// the pin carries no position).
-    pub(crate) fn begin_new(&mut self, pin: PinDraft) {
+    /// the pin carries no position). False (with the request parked in
+    /// [`ReviewState::pending_composer`]) while an unsaved draft is open:
+    /// the reviewer is asked first and keeps their text until they answer.
+    pub(crate) fn begin_new(&mut self, pin: PinDraft) -> bool {
         let whole_slide = pin.x.is_none() && pin.y.is_none();
-        self.composer = Some(Composer {
+        self.request_composer(Composer {
             kind: ComposerKind::New,
             text: String::new(),
             whole_slide,
             pin,
-        });
+        })
+    }
+
+    /// Open `composer` now, or park it as pending while a draft is unsaved.
+    fn request_composer(&mut self, composer: Composer) -> bool {
+        if self.has_unsaved_draft() {
+            self.pending_composer = Some(PendingComposer::Replace(composer));
+            return false;
+        }
+        self.open_composer(composer);
+        true
+    }
+
+    fn open_composer(&mut self, composer: Composer) {
+        self.composer = Some(composer);
         self.composer_focus();
     }
 
@@ -489,6 +599,51 @@ impl ReviewState {
         self.placing = false;
         self.pin_cursor = None;
         self.focus_field_pending = true;
+    }
+
+    /// Answer the pending question with "discard": carry out the parked
+    /// replacement or close. False when nothing was parked.
+    pub(crate) fn confirm_pending(&mut self) -> bool {
+        match self.pending_composer.take() {
+            None => false,
+            Some(PendingComposer::Close) => {
+                self.cancel_composer();
+                true
+            }
+            Some(PendingComposer::Replace(composer)) => {
+                // A parked reply or edit whose comment vanished meanwhile
+                // opens nothing; the draft is still replaced only on a
+                // successful open.
+                match &composer.kind {
+                    ComposerKind::Reply(parent) if self.comment(parent).is_none() => false,
+                    ComposerKind::Edit(id) if !self.is_own(id) => false,
+                    _ => {
+                        self.open_composer(composer);
+                        true
+                    }
+                }
+            }
+        }
+    }
+
+    /// Answer the pending question with "keep editing": the draft stays
+    /// exactly as it was and nothing else changes.
+    pub(crate) fn cancel_pending(&mut self) {
+        self.pending_composer = None;
+    }
+
+    /// Ask to close the composer (Cancel button or Escape). With no
+    /// unsaved draft it closes at once; with one, closing waits for the
+    /// reviewer's answer.
+    pub(crate) fn request_close_composer(&mut self) {
+        if self.composer.is_none() {
+            return;
+        }
+        if self.has_unsaved_draft() {
+            self.pending_composer = Some(PendingComposer::Close);
+        } else {
+            self.cancel_composer();
+        }
     }
 
     /// Start a reply to any comment; the reply pins where its parent does.
@@ -503,14 +658,12 @@ impl ReviewState {
             y: parent.y,
             time_ms: parent.time_ms,
         };
-        self.composer = Some(Composer {
+        self.request_composer(Composer {
             kind: ComposerKind::Reply(parent_id.to_owned()),
             text: String::new(),
             whole_slide: pin.x.is_none() && pin.y.is_none(),
             pin,
-        });
-        self.composer_focus();
-        true
+        })
     }
 
     /// Start editing one of this page's own comments.
@@ -528,14 +681,20 @@ impl ReviewState {
             y: comment.y,
             time_ms: comment.time_ms,
         };
-        self.composer = Some(Composer {
+        let text = comment.text.clone();
+        self.request_composer(Composer {
             kind: ComposerKind::Edit(id.to_owned()),
-            text: comment.text.clone(),
+            text,
             whole_slide: pin.x.is_none() && pin.y.is_none(),
             pin,
-        });
-        self.composer_focus();
-        true
+        })
+    }
+
+    /// Whether the first-run name prompt should be showing (and owning
+    /// focus and the start gate) right now.
+    #[must_use]
+    pub(crate) fn needs_name_prompt(&self) -> bool {
+        self.name.trim().is_empty() && !self.name_dismissed
     }
 
     pub(crate) fn restore(
@@ -578,6 +737,7 @@ impl ReviewState {
     pub(crate) fn cancel_composer(&mut self) {
         self.save_error = None;
         self.composer = None;
+        self.pending_composer = None;
         self.focus_field_pending = false;
     }
 
@@ -670,6 +830,7 @@ impl ReviewState {
         }
         self.save_error = None;
         self.composer = None;
+        self.pending_composer = None;
         self.focus_field_pending = false;
         self.push_event(ReviewEvent::CommentSaved);
         Ok(())

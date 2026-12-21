@@ -224,6 +224,12 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
         "reviewPinKeysHint",
         "Use the arrow keys to move the pin. Press Enter to place it, Escape to cancel.",
     ),
+    (
+        "reviewDraftPrompt",
+        "You have an unsaved comment. Discard it and start again?",
+    ),
+    ("keepDraft", "Keep editing"),
+    ("discardDraft", "Discard"),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].

@@ -438,7 +438,10 @@ fn set_review_meta(mut html: String) -> String {
         .and_then(|start| lower[start..].find('>').map(|end| start + end + 1))
         .or_else(|| lower.find("</head>"))
     {
-        html.insert_str(at, r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src blob: data:; frame-src blob:; base-uri 'none'; form-action 'none'">"#);
+        // 'unsafe-eval' lets the player's Run JavaScript helper build its
+        // wrapper function, exactly as a web package allows it; nothing
+        // here permits a network load (default-src stays 'none').
+        html.insert_str(at, r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src blob: data:; frame-src blob:; base-uri 'none'; form-action 'none'">"#);
     }
     let lower = html.to_ascii_lowercase();
     if let Some(meta_at) = lower.find(coursecraft_xapi::STANDARD_META_NAME) {

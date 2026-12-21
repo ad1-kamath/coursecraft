@@ -689,7 +689,6 @@ fn m105_s6_five_thousand_comments_export_completely_and_fast() {
 }
 
 #[test]
-#[ignore = "M105 Part B b2: break-it hunt finding"]
 fn hunt0190_c_second_composer_silently_discards_the_open_draft() {
     // app.rs keeps the toolbar Add comment button live while a composer is
     // open; pressing it starts placing and the next click calls begin_new,
@@ -707,6 +706,193 @@ fn hunt0190_c_second_composer_silently_discards_the_open_draft() {
         "typed but not saved",
         "reopening the composer must not silently discard the open draft"
     );
+}
+
+#[test]
+fn m105_b2_pin_gesture_inputs_never_reach_the_course() {
+    // H4: a click (or Enter/Space) that places or picks a pin belongs to
+    // the review layer alone. Every course input that gesture can produce
+    // in the same frame is dropped, quiz choices and hotspots included;
+    // only timing, media and focus bookkeeping pass through.
+    use coursecraft_course::{Link, Value};
+    use coursecraft_logic::Input;
+    let taken: Vec<Input> = vec![
+        Input::Click { object: "o".into() },
+        Input::DoubleClick { object: "o".into() },
+        Input::SlideBackgroundClick,
+        Input::SelectChoice { choice: "a".into() },
+        Input::HotspotClicked { x: 10.0, y: 20.0 },
+        Input::HotspotMarkerRemoved { index: 0 },
+        Input::SetInputValue {
+            object: "slider".into(),
+            value: Value::Number(3.0),
+        },
+        Input::TextEntered { text: "hi".into() },
+        Input::LinkClicked {
+            object: "t".into(),
+            link: Link::Url {
+                url: "https://example.test".into(),
+            },
+        },
+        Input::SequenceMoved {
+            choice: "a".into(),
+            to: 1,
+        },
+        Input::MatchSelected {
+            left: "l".into(),
+            right: None,
+        },
+        Input::WordBankPlaced {
+            blank: 0,
+            word: Some(1),
+        },
+        Input::MarkerToggled { object: "m".into() },
+        Input::MarkersClosed,
+        Input::DragDropped {
+            item: "i".into(),
+            target: None,
+            x: 0.0,
+            y: 0.0,
+        },
+        Input::DragOver {
+            item: "i".into(),
+            target: None,
+        },
+        Input::ObjectDropped {
+            object: "i".into(),
+            x: 0.0,
+            y: 0.0,
+        },
+        Input::PanelScrolled {
+            object: "p".into(),
+            offset: 5.0,
+        },
+        Input::Submit,
+        Input::KeyPressed {
+            key: "Enter".into(),
+        },
+        Input::Key { key: " ".into() },
+        Input::HoverStart { object: "o".into() },
+        Input::HoverEnd { object: "o".into() },
+    ];
+    for input in &taken {
+        assert!(
+            review_takes_course_input(input),
+            "review must take {input:?}"
+        );
+    }
+    let kept: Vec<Input> = vec![
+        Input::Tick { ms: 16 },
+        Input::MediaEnded { object: "v".into() },
+        Input::FocusChanged { object: None },
+        Input::Next,
+    ];
+    for input in &kept {
+        assert!(!review_takes_course_input(input), "course keeps {input:?}");
+    }
+
+    // With no pin gesture in the frame, every input flows as published.
+    let mut all = taken.clone();
+    filter_review_consumed(&mut all, false);
+    assert_eq!(all, taken);
+    // With one, only the untouched kinds remain.
+    let mut mixed = taken.clone();
+    mixed.extend(kept.clone());
+    filter_review_consumed(&mut mixed, true);
+    assert_eq!(mixed, kept);
+}
+
+#[test]
+fn m105_b2_new_reply_and_edit_over_a_draft_ask_first() {
+    // H6: starting a new pin, reply or edit while a comment box holds
+    // unsaved text parks the request and asks; keeping leaves the draft
+    // untouched, discarding carries the parked change out.
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    review.begin_new(pin());
+    review.composer.as_mut().expect("composer").text = "typed but not saved".to_owned();
+
+    assert!(
+        !review.begin_reply("round1"),
+        "reply waits behind the draft"
+    );
+    assert!(review.pending_composer.is_some());
+    assert_eq!(
+        review.composer.as_ref().expect("composer").text,
+        "typed but not saved"
+    );
+    review.cancel_pending();
+    assert!(review.pending_composer.is_none());
+    assert_eq!(
+        review.composer.as_ref().expect("composer").text,
+        "typed but not saved",
+        "keeping the draft changes nothing"
+    );
+
+    assert!(!review.begin_new(pin()), "a new pin also waits");
+    assert!(review.confirm_pending(), "discarding carries it out");
+    let composer = review.composer.as_ref().expect("composer");
+    assert_eq!(composer.kind, ComposerKind::New);
+    assert!(composer.text.is_empty());
+
+    // Closing (Cancel or Escape) asks the same way over a draft.
+    review.composer.as_mut().expect("composer").text = "again unsaved".to_owned();
+    review.request_close_composer();
+    assert!(
+        review.composer.is_some(),
+        "draft survives the close request"
+    );
+    assert_eq!(
+        review.pending_composer,
+        Some(PendingComposer::Close),
+        "the close waits for an answer"
+    );
+    assert!(review.confirm_pending());
+    assert!(review.composer.is_none());
+}
+
+#[test]
+fn m105_b2_close_without_a_draft_needs_no_ask() {
+    // L5/H6: Escape on an empty box (or an untouched edit) closes at once;
+    // only changed text earns the question.
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    review.begin_new(pin());
+    review.request_close_composer();
+    assert!(review.composer.is_none());
+    assert!(review.pending_composer.is_none());
+
+    add_via_composer(&mut review, "saved words", pin());
+    assert!(review.begin_edit("own-1"));
+    review.request_close_composer();
+    assert!(review.composer.is_none(), "unedited edit closes at once");
+    assert!(review.pending_composer.is_none());
+
+    assert!(review.begin_edit("own-1"));
+    review.composer.as_mut().expect("composer").text = "changed words".to_owned();
+    review.request_close_composer();
+    assert!(review.composer.is_some(), "a changed edit asks first");
+    review.cancel_pending();
+    assert_eq!(
+        review.composer.as_ref().expect("composer").text,
+        "changed words"
+    );
+}
+
+#[test]
+fn m105_b2_name_prompt_pending_focus_and_checked_state() {
+    // M5/L6 (state half): a reviewer who owes a name starts with the
+    // prompt pending focus so the host lands focus in the field on the
+    // first frame it is enabled, and the checked state the DOM layer
+    // announces for Whole slide / This slide / All slides is exact.
+    let review = state();
+    assert!(review.needs_name_prompt());
+    assert!(review.focus_field_pending, "the name field is owed focus");
+    let mut named = state();
+    assert!(named.save_name("Jo"));
+    assert!(!named.needs_name_prompt());
+    assert_eq!(checked_attr(true), "true");
+    assert_eq!(checked_attr(false), "false");
 }
 
 #[test]

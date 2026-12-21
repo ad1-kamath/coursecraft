@@ -458,6 +458,23 @@ fn m105_s5_review_page_serves_picked_folder_media_by_object_url() {
 }
 
 #[test]
+fn m105_b2_review_csp_allows_the_run_javascript_wrapper() {
+    // H5: a review page runs Run JavaScript triggers exactly as a web
+    // package does. The player builds its CourseCraft wrapper with the
+    // Function constructor, so the review CSP must allow eval for it
+    // while still refusing every network load.
+    let shell = review_shell("<html><head></head><body>", "Review").expect("shell");
+    assert!(
+        shell.contains("script-src 'unsafe-inline' 'unsafe-eval'"),
+        "review CSP must permit the Run JavaScript wrapper:\n{shell}"
+    );
+    assert!(
+        shell.contains("default-src 'none'"),
+        "the review page still loads nothing from the network:\n{shell}"
+    );
+}
+
+#[test]
 fn m105_s11_review_cap_boundaries_are_exact() {
     // One 6-byte track: a cap of exactly its size still inlines it, one byte
     // less leaves it beside the page.

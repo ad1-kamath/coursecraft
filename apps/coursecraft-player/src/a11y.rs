@@ -48,6 +48,7 @@ pub struct AccessLayer {
     review_host: Element,
     review_nodes: BTreeMap<String, Element>,
     review_seen: BTreeSet<String>,
+    review_entered: bool,
     review_keys: Rc<RefCell<Vec<(egui::Key, bool)>>>,
     /// Visually-hidden container for `aria-describedby` `<span>`s, outside
     /// `items` so `reorder()` never sees it and browse mode never double-reads hints.
@@ -198,6 +199,7 @@ impl AccessLayer {
             review_host,
             review_nodes: BTreeMap::new(),
             review_seen: BTreeSet::new(),
+            review_entered: false,
             review_keys: Rc::default(),
             descriptions,
             canvas,
@@ -468,6 +470,28 @@ impl AccessLayer {
                             queue.push((key_code, key.shift_key()));
                         }
                     }
+                    // Enter in the single-line name field asks to save the
+                    // name (the field's own review_control reports it);
+                    // Escape anywhere in the review layer asks the app to
+                    // close the box it belongs to.
+                    "keydown" if node.get_attribute("data-review").as_deref() == Some("name") => {
+                        let Some(key) = event.dyn_ref::<KeyboardEvent>() else {
+                            return;
+                        };
+                        if key.key() == "Enter" {
+                            let _ = node.set_attribute("enter", "");
+                        }
+                    }
+                    "keydown" => {
+                        let Some(key) = event.dyn_ref::<KeyboardEvent>() else {
+                            return;
+                        };
+                        if key.key() == "Escape"
+                            && let Ok(mut queue) = keys.try_borrow_mut()
+                        {
+                            queue.push((egui::Key::Escape, false));
+                        }
+                    }
                     "click" | "input" | "focusin" => {
                         let _ = node.set_attribute(kind, "");
                     }
@@ -508,6 +532,74 @@ impl AccessLayer {
         value: Option<&mut String>,
         focus: bool,
     ) -> bool {
+        self.review_control_inner(key, label, response, value, focus, None, false)
+    }
+
+    /// A review checkbox: reports activation like [`Self::review_control`]
+    /// and carries its checked state to assistive technology.
+    pub fn review_control_checked(
+        &mut self,
+        key: &str,
+        label: &str,
+        response: &egui::Response,
+        checked: bool,
+    ) -> bool {
+        self.review_control_inner(
+            key,
+            label,
+            response,
+            None,
+            false,
+            Some(("checkbox", checked)),
+            false,
+        )
+    }
+
+    /// A review radio choice: as [`Self::review_control_checked`] with the
+    /// radio role.
+    pub fn review_control_radio(
+        &mut self,
+        key: &str,
+        label: &str,
+        response: &egui::Response,
+        checked: bool,
+    ) -> bool {
+        self.review_control_inner(
+            key,
+            label,
+            response,
+            None,
+            false,
+            Some(("radio", checked)),
+            false,
+        )
+    }
+
+    /// A review field or button inside a modal dialog (the name prompt):
+    /// its node carries the dialog role so assistive technology treats the
+    /// prompt as modal and Enter there never reaches the course behind it.
+    pub fn review_control_dialog(
+        &mut self,
+        key: &str,
+        label: &str,
+        response: &egui::Response,
+        value: Option<&mut String>,
+        focus: bool,
+    ) -> bool {
+        self.review_control_inner(key, label, response, value, focus, None, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn review_control_inner(
+        &mut self,
+        key: &str,
+        label: &str,
+        response: &egui::Response,
+        value: Option<&mut String>,
+        focus: bool,
+        checked: Option<(&str, bool)>,
+        dialog: bool,
+    ) -> bool {
         let tag = match (key, value.is_some()) {
             ("draft", _) => "textarea",
             ("export-failure", _) => "span",
@@ -534,6 +626,18 @@ impl AccessLayer {
             node.set_text_content(Some(label));
         }
         let _ = node.set_attribute("aria-label", label);
+        if dialog {
+            let _ = node.set_attribute("role", "dialog");
+            let _ = node.set_attribute("aria-modal", "true");
+        }
+        if let Some((role, state)) = checked {
+            let _ = node.set_attribute("role", role);
+            let _ = node.set_attribute("aria-checked", crate::review::checked_attr(state));
+        }
+        let entered = node.has_attribute("enter");
+        if entered {
+            let _ = node.remove_attribute("enter");
+        }
         let rect = response.rect;
         let _ = node.set_attribute(
             "style",
@@ -561,7 +665,12 @@ impl AccessLayer {
                 set_element_value(&node, text);
             }
         }
-        if focus && let Some(el) = node.dyn_ref::<HtmlElement>() {
+        // A disabled node (egui's first sizing pass) cannot take focus;
+        // the app keeps asking on later frames until it can.
+        if focus
+            && response.enabled()
+            && let Some(el) = node.dyn_ref::<HtmlElement>()
+        {
             focus_without_scroll(el);
         }
         if node.has_attribute("focusin") {
@@ -581,7 +690,18 @@ impl AccessLayer {
             let _ = node.remove_attribute("click");
             self.ctx.request_repaint();
         }
+        // Enter in the name field is reported on its own (see
+        // `take_review_entered`): a mouse click into the field also sets
+        // the click attribute, and the app must not save on that.
+        if entered {
+            self.review_entered = true;
+        }
         clicked && response.enabled()
+    }
+
+    /// Whether Enter was pressed in the name field since the last call.
+    pub fn take_review_entered(&mut self) -> bool {
+        std::mem::replace(&mut self.review_entered, false)
     }
 
     fn install_listeners(&mut self) {
