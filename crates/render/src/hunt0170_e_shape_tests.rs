@@ -56,7 +56,6 @@ fn hunt0180_contours_cross(a: &[(f32, f32)], b: &[(f32, f32)]) -> bool {
 /// The Pie text rectangle is fixed to the lower-left quadrant even when adjustment
 /// values rotate the wedge to the upper-left, so the text is placed over empty slide.
 #[test]
-#[ignore = "M106 s8: shapes"]
 fn hunt0180_e_pie_text_rect_ignores_angle_adjust() {
     let (w, h) = (200.0_f32, 120.0_f32);
     let adjust = [std::f32::consts::PI, std::f32::consts::PI * 1.5];
@@ -72,7 +71,6 @@ fn hunt0180_e_pie_text_rect_ignores_angle_adjust() {
 /// The default inset text rectangle ignores a large rounded-corner adjustment:
 /// its corners land on the trimmed-away corner outside the rounded rectangle.
 #[test]
-#[ignore = "M106 s8: shapes"]
 fn hunt0180_e_rounded_rect_text_corners_ignore_radius_adjust() {
     let (w, h) = (200.0_f32, 120.0_f32);
     let adjust = [0.5_f32];
@@ -89,7 +87,6 @@ fn hunt0180_e_rounded_rect_text_corners_ignore_radius_adjust() {
 /// contours. The even-odd fill turns the overlap into a hole and the outline
 /// draws a seam across the box.
 #[test]
-#[ignore = "M106 s8: shapes"]
 fn hunt0180_e_line_callout_tail_inside_box_crosses_its_contours() {
     let (w, h) = (200.0_f32, 120.0_f32);
     let adjust = [0.5_f32, 0.5_f32];
@@ -108,7 +105,6 @@ fn hunt0180_e_line_callout_tail_inside_box_crosses_its_contours() {
 /// Validation explicitly allows a horizontal line shape to have zero height, but
 /// the geometry rejects any frame with a zero side, so the line renders nothing.
 #[test]
-#[ignore = "M106 s8: shapes"]
 fn hunt0180_e_zero_height_line_shape_renders_nothing() {
     use crate::media::{MediaFetch, MediaSource};
     struct NoMedia;
@@ -173,6 +169,115 @@ fn hunt0180_e_zero_height_line_shape_renders_nothing() {
     );
 }
 
+/// The snip/round corner shapes inset their text rect by the corner
+/// adjustment too, so every text corner stays on the solid part at the
+/// maximum adjustment (the rounded-rectangle case has its own hunt test).
+#[test]
+fn m106_s8_corner_shape_text_corners_stay_on_the_shape_at_max_adjust() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    let cases: [(ShapeKind, &[f32]); 8] = [
+        (ShapeKind::SnipSingleCorner, &[0.5]),
+        (ShapeKind::SnipSameSide, &[0.5]),
+        (ShapeKind::SnipDiagonal, &[0.5, 0.5]),
+        (ShapeKind::SnipRound, &[0.5, 0.5]),
+        (ShapeKind::RoundSingleCorner, &[0.5]),
+        (ShapeKind::RoundSameSide, &[0.5]),
+        (ShapeKind::RoundDiagonal, &[0.5]),
+        (ShapeKind::RoundedRectangle, &[0.5]),
+    ];
+    for (kind, adjust) in cases {
+        let contours = shape_contours_adjusted(kind, w, h, adjust);
+        let (x, y, tw, th) = shape_text_rect(kind, w, h, adjust);
+        for corner in [(x, y), (x + tw, y), (x, y + th), (x + tw, y + th)] {
+            assert!(
+                hunt0180_point_in_contours(&contours, corner.0, corner.1),
+                "{kind:?} at max adjust: text corner {corner:?} outside the shape"
+            );
+        }
+    }
+}
+
+/// A bent line callout whose bend/tail points are dragged inside its box
+/// stops its leader at the box edge, like the straight line callout.
+#[test]
+fn m106_s8_bent_line_callout_tail_inside_box_stays_outside_it() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    let cases: [(ShapeKind, &[f32]); 3] = [
+        (ShapeKind::CalloutLine, &[0.5, 0.5]),
+        (ShapeKind::CalloutLineBent, &[0.5, 0.5, 0.5, 0.5]),
+        (
+            ShapeKind::CalloutLineDoubleBent,
+            &[0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+        ),
+    ];
+    for (kind, adjust) in cases {
+        let contours = shape_contours_adjusted(kind, w, h, adjust);
+        assert!(contours.len() >= 2, "{kind:?}: box plus leader expected");
+        for leader in &contours[1..] {
+            assert!(
+                !hunt0180_contours_cross(&contours[0], leader),
+                "{kind:?}: leader crosses the box outline"
+            );
+            for &(px, py) in leader {
+                assert!(
+                    !(px > 0.0 && px < w && py > 0.0 && py < h * 0.7),
+                    "{kind:?}: leader point ({px},{py}) lies inside the box"
+                );
+            }
+        }
+        // The box interior stays filled (no even-odd hole).
+        assert!(
+            hunt0180_point_in_contours(&contours, w * 0.3, h * 0.6),
+            "{kind:?}: box interior point is unfilled"
+        );
+    }
+}
+
+/// The pie text centre sits in the wedge for other angle sweeps too,
+/// not only the hunt's upper-left case.
+#[test]
+fn m106_s8_pie_text_centre_follows_other_sweeps() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    for adjust in [
+        [0.0, std::f32::consts::FRAC_PI_2],
+        [std::f32::consts::FRAC_PI_2, std::f32::consts::PI],
+        [std::f32::consts::PI * 1.5, std::f32::consts::TAU],
+    ] {
+        let contours = shape_contours_adjusted(ShapeKind::Pie, w, h, &adjust);
+        let (x, y, tw, th) = shape_text_rect(ShapeKind::Pie, w, h, &adjust);
+        let centre = (x + tw * 0.5, y + th * 0.5);
+        assert!(
+            hunt0180_point_in_contours(&contours, centre.0, centre.1),
+            "Pie at {adjust:?}: text centre {centre:?} outside the wedge"
+        );
+    }
+}
+
+/// A vertical line at width 0 draws a band centred on its edge, the
+/// mirror of the hunt's zero-height horizontal line.
+#[test]
+fn m106_s8_zero_width_vertical_line_has_a_band() {
+    let contours = shape_contours(ShapeKind::LineVertical, 0.0, 120.0);
+    assert!(
+        !contours.is_empty(),
+        "zero-width vertical line drew nothing"
+    );
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    for contour in &contours {
+        for &(px, py) in contour {
+            assert!(px.is_finite() && py.is_finite(), "non-finite ({px},{py})");
+            min_x = min_x.min(px);
+            max_x = max_x.max(px);
+        }
+    }
+    assert!(
+        min_x < 0.0 && max_x > 0.0,
+        "vertical line band should straddle x=0, got {min_x}..{max_x}"
+    );
+    assert!(shape_contours(ShapeKind::LineVertical, 0.0, 0.0).is_empty());
+}
+
 #[allow(dead_code)]
 fn check_size(kind: ShapeKind, w: f32, h: f32) {
     let contours = shape_contours(kind, w, h);
@@ -218,9 +323,16 @@ fn hunt0170_e_shape_contours_never_panic_or_leave_frame_at_hostile_sizes() {
                 let mut bad = Vec::new();
                 for contour in &contours {
                     for &(x, y) in contour {
+                        // A line shape with one zero dimension draws a band
+                        // centred on that edge, reaching past it by design
+                        // (M106 s8), so the frame-bounds check does not
+                        // apply to it; finiteness still does.
+                        let zero_line = info.category == coursecraft_course::ShapeCategory::Lines
+                            && (w == 0.0 || h == 0.0);
                         if !(x.is_finite() && y.is_finite()) {
                             bad.push(format!("non-finite ({x},{y})"));
-                        } else if x < -0.5 || x > w + 0.5 || y < -0.5 || y > h + 0.5 {
+                        } else if !zero_line && (x < -0.5 || x > w + 0.5 || y < -0.5 || y > h + 0.5)
+                        {
                             bad.push(format!("({x},{y}) outside {w}x{h}"));
                         }
                     }

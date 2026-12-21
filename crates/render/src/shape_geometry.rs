@@ -87,6 +87,14 @@ fn value(adjust: &[f32], index: usize, fallback: f32) -> f32 {
         .unwrap_or(fallback)
 }
 
+/// Whether `kind` is a line shape (the gallery's Lines category). Line
+/// shapes may have one zero frame dimension: validation allows a
+/// horizontal line at height 0 and a vertical line at width 0.
+pub(crate) fn is_line_shape(kind: ShapeKind) -> bool {
+    coursecraft_course::shape_info(kind)
+        .is_some_and(|info| info.category == coursecraft_course::ShapeCategory::Lines)
+}
+
 /// Expand empty values to the kind's defaults and clamp everything else.
 fn effective_adjust(kind: ShapeKind, adjust: &[f32]) -> Vec<f32> {
     let spec = adjust_spec(kind);
@@ -1671,7 +1679,14 @@ fn circular_arrow(w: f32, h: f32, ppu: f32) -> Vec<Pt> {
 }
 
 fn line_thickness(w: f32, h: f32) -> f32 {
-    let d = detail(w, h);
+    // A line shape with one zero dimension (a horizontal line at height 0)
+    // has no smaller side to measure from, so its thickness comes from
+    // the length instead; with both sides positive this is unchanged.
+    let d = if w == 0.0 || h == 0.0 {
+        w.max(h).max(0.0)
+    } else {
+        detail(w, h)
+    };
     (3.0_f32.min(d * 0.5)).max(d * 0.04).max(0.01)
 }
 
@@ -2625,6 +2640,143 @@ fn line_callout_bands(raw: &[Pt], thickness: f32) -> Vec<Vec<Pt>> {
     out
 }
 
+/// The side of the callout box a segment first enters, if it does.
+///
+/// The box is `(0, 0)..(w, bh)`. A segment that only touches the box at
+/// its end (a bent leader's bend point on the bottom edge, say) does not
+/// count as entering: only a positive-length stretch inside the box does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum BoxEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+fn box_entry(a: Pt, b: Pt, w: f32, bh: f32) -> Option<(f32, BoxEdge)> {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let slab = |from: f32, to: f32, delta: f32| -> Option<(f32, f32)> {
+        if delta.abs() <= 1e-12 {
+            if from < 0.0 || from > to {
+                None
+            } else {
+                Some((f32::NEG_INFINITY, f32::INFINITY))
+            }
+        } else {
+            let t0 = (0.0 - from) / delta;
+            let t1 = (to - from) / delta;
+            Some((t0.min(t1), t0.max(t1)))
+        }
+    };
+    let (tx_enter, tx_exit) = slab(a.0, w, dx)?;
+    let (ty_enter, ty_exit) = slab(a.1, bh, dy)?;
+    let t_enter = tx_enter.max(ty_enter);
+    let t_exit = tx_exit.min(ty_exit);
+    // The stretch of this segment that lies inside the box.
+    let inside_from = t_enter.max(0.0);
+    let inside_to = t_exit.min(1.0);
+    if inside_to - inside_from <= 1e-9 {
+        return None;
+    }
+    let edge = if tx_enter > ty_enter {
+        if dx > 0.0 {
+            BoxEdge::Left
+        } else {
+            BoxEdge::Right
+        }
+    } else if dy > 0.0 {
+        BoxEdge::Top
+    } else {
+        BoxEdge::Bottom
+    };
+    Some((inside_from, edge))
+}
+
+/// Stop a leader centreline where it first enters the callout box,
+/// returning the shortened line and the entry side. Dragging a tail
+/// inside the box must not run the leader through the box: with the
+/// even-odd fill that would cut a hole in the bubble and draw a seam
+/// across it. The leader simply stops at the box edge.
+fn stop_at_box(raw: &[Pt], w: f32, bh: f32) -> (Vec<Pt>, Option<BoxEdge>) {
+    let mut out: Vec<Pt> = Vec::with_capacity(raw.len());
+    for pair in raw.windows(2) {
+        let [a, b] = pair else {
+            continue;
+        };
+        if out.is_empty() {
+            out.push(*a);
+        }
+        if let Some((t, edge)) = box_entry(*a, *b, w, bh) {
+            let point = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            if out
+                .last()
+                .is_none_or(|last: &Pt| distance(*last, point) > 1e-6)
+            {
+                out.push(point);
+            }
+            return (out, Some(edge));
+        }
+        if out
+            .last()
+            .is_none_or(|last: &Pt| distance(*last, *b) > 1e-6)
+        {
+            out.push(*b);
+        }
+    }
+    if out.is_empty() {
+        out.extend(raw.iter().copied());
+    }
+    (out, None)
+}
+
+/// Clip a leader band to the half-plane outside `edge` of the box, so
+/// the band's end cap stops flush at the box edge instead of poking
+/// into the box and crossing its outline.
+fn clip_band_outside_edge(contour: &[Pt], edge: BoxEdge, w: f32, bh: f32) -> Vec<Pt> {
+    let inside = |p: Pt| match edge {
+        BoxEdge::Bottom => p.1 >= bh,
+        BoxEdge::Top => p.1 <= 0.0,
+        BoxEdge::Left => p.0 <= 0.0,
+        BoxEdge::Right => p.0 >= w,
+    };
+    let crossing = |a: Pt, b: Pt| -> Pt {
+        let t = match edge {
+            BoxEdge::Bottom => (bh - a.1) / (b.1 - a.1),
+            BoxEdge::Top => (0.0 - a.1) / (b.1 - a.1),
+            BoxEdge::Left => (0.0 - a.0) / (b.0 - a.0),
+            BoxEdge::Right => (w - a.0) / (b.0 - a.0),
+        };
+        if finite(t) {
+            (
+                a.0 + (b.0 - a.0) * t.clamp(0.0, 1.0),
+                a.1 + (b.1 - a.1) * t.clamp(0.0, 1.0),
+            )
+        } else {
+            b
+        }
+    };
+    let mut out: Vec<Pt> = Vec::with_capacity(contour.len() + 2);
+    let n = contour.len();
+    for i in 0..n {
+        let Some(&cur) = contour.get(i) else {
+            continue;
+        };
+        let prev = contour.get((i + n - 1) % n).copied().unwrap_or(cur);
+        let cur_in = inside(cur);
+        let prev_in = inside(prev);
+        if cur_in && !prev_in {
+            out.push(crossing(prev, cur));
+            out.push(cur);
+        } else if cur_in {
+            out.push(cur);
+        } else if prev_in {
+            out.push(crossing(prev, cur));
+        }
+    }
+    out
+}
+
 fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Vec<Vec<Pt>> {
     let tip = (value(adjust, 0, 0.14) * w, value(adjust, 1, 1.0) * h);
     match kind {
@@ -2655,11 +2807,17 @@ fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Ve
         }
         ShapeKind::CalloutLine | ShapeKind::CalloutLineBent | ShapeKind::CalloutLineDoubleBent => {
             let t = callout_line_thickness(w, h);
-            let mut contours = vec![rect_at(0.0, 0.0, w, h * 0.7)];
-            contours.extend(line_callout_bands(
-                &line_callout_tail(w, h, kind, adjust),
-                t,
-            ));
+            let bh = h * 0.7;
+            let mut contours = vec![rect_at(0.0, 0.0, w, bh)];
+            let (tail, entry) = stop_at_box(&line_callout_tail(w, h, kind, adjust), w, bh);
+            let mut bands = line_callout_bands(&tail, t);
+            if let Some(edge) = entry {
+                bands = bands
+                    .into_iter()
+                    .map(|band| clip_band_outside_edge(&band, edge, w, bh))
+                    .collect();
+            }
+            contours.extend(bands);
             contours
         }
         _ => Vec::new(),
@@ -3501,13 +3659,17 @@ fn star_badge(w: f32, h: f32, ppu: f32) -> Vec<Vec<Pt>> {
 /// a block arrow's shaft, and so on. The result always lies inside the frame;
 /// `Lines` kinds return an empty rect because they take no text.
 #[must_use]
-pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32, f32, f32, f32) {
+pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> (f32, f32, f32, f32) {
     if !finite(w) || !finite(h) || w <= 0.0 || h <= 0.0 {
         return (0.0, 0.0, 0.0, 0.0);
     }
     if !coursecraft_course::shape_allows_text(kind) {
         return (0.0, 0.0, 0.0, 0.0);
     }
+    // Adjustment values move some shapes' usable area (a pie's wedge
+    // angle, a rounded rectangle's corner radius), so the text rect
+    // follows them; kinds that do not use an adjustment simply ignore it.
+    let adj = effective_adjust(kind, adjust);
     let inset = 6.0_f32.min(w * 0.25).min(h * 0.25);
     let (mut x, mut y, mut rw, mut rh) = (inset, inset, w - inset * 2.0, h - inset * 2.0);
     let mut set = |fx: f32, fy: f32, fw: f32, fh: f32| {
@@ -3748,9 +3910,22 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         // for words instead of breaking them over the hole and tip.
         ShapeKind::LocationPin => set(0.28, 0.49, 0.44, 0.26),
         ShapeKind::FlowDisplay => set(0.15, 0.1, 0.7, 0.7),
-        // The default pie leaves the top-right quadrant empty; this rect
-        // sits in the filled lower-left part of the wedge.
-        ShapeKind::Pie => set(0.18, 0.52, 0.3, 0.3),
+        // Centred on the wedge's mid-angle ray, at the distance the
+        // default pie's rect sits from the centre, so the rect follows
+        // the angle handles instead of staying in the default wedge's
+        // lower-left part. The default sweep (0 to 3/4 turn) puts the
+        // centre at (0.33, 0.67) of the frame, exactly as before.
+        ShapeKind::Pie => {
+            let (start, end) = normalized_sweep(value(&adj, 0, 0.0), value(&adj, 1, TAU * 0.75));
+            let mid = (start + end) * 0.5;
+            let reach = 0.17 / std::f32::consts::FRAC_1_SQRT_2;
+            let cx = w * 0.5 + w * reach * mid.cos();
+            let cy = h * 0.5 + h * reach * mid.sin();
+            x = cx - w * 0.15;
+            y = cy - h * 0.15;
+            rw = w * 0.3;
+            rh = h * 0.3;
+        }
         // In the crescent's thick middle part, between its outer edge
         // and its inner curve, where the crescent is widest; the
         // usable floor below is waived for this kind (see the floor)
@@ -3782,6 +3957,68 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, _adjust: &[f32]) -> (f32
         | ShapeKind::Gear
         | ShapeKind::Magnifier => set(0.25, 0.25, 0.5, 0.5),
         _ => {}
+    }
+    // Corner shapes: inset the sides next to a rounded or snipped
+    // corner by that corner's adjustment, so the text rect's corners
+    // stay on the solid part instead of over the cut-away corner.
+    // A rounded corner of radius `r` keeps a corner point `(n, n)`
+    // inside its arc once `n` passes `r * (1 - 1/sqrt(2))`; a snipped
+    // corner of cut `c` needs the sum of its two side insets to pass
+    // `c`, so `0.52 * c` on each side. At the default adjustments both
+    // needs fall below the plain 6 px inset, so default rects are
+    // unchanged.
+    {
+        let d = w.min(h);
+        let round_need = |index: usize, fallback: f32| d * value(&adj, index, fallback) * 0.30;
+        let snip_need = |index: usize, fallback: f32| d * value(&adj, index, fallback) * 0.52;
+        // (top, left, right, bottom) minimum insets for this kind.
+        let (need_top, need_left, need_right, need_bottom) = match kind {
+            ShapeKind::RoundedRectangle => {
+                let n = round_need(0, 0.1);
+                (n, n, n, n)
+            }
+            ShapeKind::RoundSingleCorner => {
+                let n = round_need(0, 0.1);
+                (n, 0.0, n, 0.0)
+            }
+            ShapeKind::RoundSameSide => {
+                let n = round_need(0, 0.1);
+                (n, n, n, 0.0)
+            }
+            ShapeKind::RoundDiagonal => {
+                let n = round_need(0, 0.1);
+                (n, n, n, n)
+            }
+            ShapeKind::SnipSingleCorner => {
+                let n = snip_need(0, 0.1);
+                (n, 0.0, n, 0.0)
+            }
+            ShapeKind::SnipSameSide => {
+                let n = snip_need(0, 0.1);
+                (n, n, n, 0.0)
+            }
+            ShapeKind::SnipDiagonal => {
+                let n = snip_need(0, 0.1).max(snip_need(1, 0.0));
+                (n, n, n, n)
+            }
+            ShapeKind::SnipRound => {
+                let snip = snip_need(0, 0.1);
+                let round = round_need(1, 0.1);
+                let side = snip.max(round);
+                (side, side, round, round)
+            }
+            _ => (0.0, 0.0, 0.0, 0.0),
+        };
+        if need_top > 0.0 || need_left > 0.0 || need_right > 0.0 || need_bottom > 0.0 {
+            let new_left = x.max(need_left);
+            let new_top = y.max(need_top);
+            let new_right = (w - x - rw).max(need_right);
+            let new_bottom = (h - y - rh).max(need_bottom);
+            x = new_left;
+            y = new_top;
+            rw = (w - new_left - new_right).max(0.0);
+            rh = (h - new_top - new_bottom).max(0.0);
+        }
     }
     // Usable-width floor: authors type words into shapes, so every
     // text rect is at least 40% of the frame wide and 25% of it tall.
@@ -4288,9 +4525,11 @@ pub fn adjust_from_point(
 
 /// Closed contours for `kind` in a `w` by `h` frame, in frame units.
 ///
-/// The contours are filled with the even-odd rule. Non-finite or non-positive
-/// sizes return an empty list. Every returned point lies inside the frame except
-/// a callout tail, which may reach outside it by design.
+/// The contours are filled with the even-odd rule. Non-finite or negative
+/// sizes return an empty list, as does a zero size for any shape but a line
+/// shape, which may have one zero dimension. Every returned point lies inside
+/// the frame except a callout tail, which may reach outside it by design,
+/// and a zero-dimension line's band, which reaches past the zero edge.
 #[must_use]
 pub fn shape_contours(kind: ShapeKind, w: f32, h: f32) -> Vec<Vec<Pt>> {
     shape_contours_adjusted(kind, w, h, &[])
@@ -4312,7 +4551,18 @@ pub fn shape_contours_with_detail(
     adjust: &[f32],
     pixels_per_unit: f32,
 ) -> Vec<Vec<Pt>> {
-    if !finite(w) || !finite(h) || w <= 0.0 || h <= 0.0 {
+    // Line shapes may have one zero dimension (validation allows it):
+    // a horizontal line at height 0 still draws its band, centred on
+    // the frame's edge and reaching past it. Every other shape, and a
+    // line with both sides zero, draws nothing.
+    let line_shape = is_line_shape(kind);
+    if !finite(w)
+        || !finite(h)
+        || w < 0.0
+        || h < 0.0
+        || (w == 0.0 && h == 0.0)
+        || (!line_shape && (w <= 0.0 || h <= 0.0))
+    {
         return Vec::new();
     }
     let ppu = curve_scale(pixels_per_unit);
@@ -4768,7 +5018,7 @@ pub fn shape_contours_with_detail(
             | ShapeKind::CalloutLine
             | ShapeKind::CalloutLineBent
             | ShapeKind::CalloutLineDoubleBent
-    );
+    ) || (line_shape && (w == 0.0 || h == 0.0));
     raw.into_iter()
         .map(|contour| clean_contour(contour, w, h, tail_may_escape))
         .filter(|contour| contour.len() >= 3)
@@ -4822,10 +5072,23 @@ mod tests {
     #[test]
     fn invalid_sizes_return_nothing() {
         for &kind in ShapeKind::ALL {
-            assert!(shape_contours(kind, 0.0, 10.0).is_empty());
-            assert!(shape_contours(kind, 10.0, 0.0).is_empty());
+            assert!(shape_contours(kind, 0.0, 0.0).is_empty());
             assert!(shape_contours(kind, f32::NAN, 10.0).is_empty());
             assert!(shape_contours(kind, 10.0, f32::INFINITY).is_empty());
+            assert!(shape_contours(kind, -1.0, 10.0).is_empty());
+            if is_line_shape(kind) {
+                // Line shapes may have one zero dimension: a horizontal
+                // line at height 0 and a vertical line at width 0 draw.
+                if kind == ShapeKind::LineHorizontal {
+                    assert!(!shape_contours(kind, 10.0, 0.0).is_empty());
+                }
+                if kind == ShapeKind::LineVertical {
+                    assert!(!shape_contours(kind, 0.0, 10.0).is_empty());
+                }
+            } else {
+                assert!(shape_contours(kind, 0.0, 10.0).is_empty());
+                assert!(shape_contours(kind, 10.0, 0.0).is_empty());
+            }
         }
     }
 
