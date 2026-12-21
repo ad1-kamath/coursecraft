@@ -361,6 +361,8 @@ mod m105_s7_feedback_import_tests;
 #[cfg(test)]
 mod m105_s8_comments_panel_tests;
 #[cfg(test)]
+mod m105_s9_comment_pins_tests;
+#[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
 mod m26_text_format_tests;

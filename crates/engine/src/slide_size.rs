@@ -585,6 +585,22 @@ fn scale_course(course: &mut Course, m: ResizeMap) {
             scale_slide(slide, m);
         }
     }
+    // Comment pins keep their spot by geometry only: their stored slide
+    // pixels scale and centre with the slide; comment text never changes.
+    for comment in &mut course.comments {
+        if let Some(x) = comment.x
+            && x.is_finite()
+        {
+            let scaled = (x * m.factor + m.dx).clamp(-f64::from(MAX_COORD), f64::from(MAX_COORD));
+            comment.x = Some(f64::from(clamp_coord(scaled as f32)));
+        }
+        if let Some(y) = comment.y
+            && y.is_finite()
+        {
+            let scaled = (y * m.factor + m.dy).clamp(-f64::from(MAX_COORD), f64::from(MAX_COORD));
+            comment.y = Some(f64::from(clamp_coord(scaled as f32)));
+        }
+    }
     for guide in &mut course.editor.guides {
         guide.at = clamp_coord(if guide.vertical {
             m.x(guide.at)

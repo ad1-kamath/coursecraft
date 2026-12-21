@@ -326,6 +326,8 @@ pub struct TimelineState {
     pub object_right_handle_rects: HashMap<String, Rect>,
     /// Rects of the time-ruler labels painted in the last frame (for layout tests).
     pub ruler_label_rects: Vec<Rect>,
+    /// Comment mark rects on the ruler from the last frame: (comment id, rect).
+    pub comment_mark_rects: Vec<(String, Rect)>,
     /// Play/Pause button rect in the timeline header (for tests).
     pub play_button_rect: Option<Rect>,
     /// Stop button rect in the timeline header (for tests).
@@ -418,6 +420,7 @@ impl Default for TimelineState {
             object_left_handle_rects: HashMap::new(),
             object_right_handle_rects: HashMap::new(),
             ruler_label_rects: Vec::new(),
+            comment_mark_rects: Vec::new(),
             play_button_rect: None,
             stop_button_rect: None,
             empty_track_rect: None,
@@ -1987,6 +1990,114 @@ fn draw_numbered_cue_marker(
         ink,
     );
     rect
+}
+
+/// Paint one comment's diamond mark on the ruler. Returns its rect.
+fn draw_comment_mark(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    fill: Color32,
+    highlighted: bool,
+) -> Rect {
+    let p = coursecraft_render::palette(painter.ctx());
+    let (half_w, half_h) = (5.0, 4.0);
+    let points = vec![
+        pos2(center.x, center.y - half_h),
+        pos2(center.x + half_w, center.y),
+        pos2(center.x, center.y + half_h),
+        pos2(center.x - half_w, center.y),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        points,
+        fill,
+        if highlighted {
+            Stroke::new(1.5, p.text)
+        } else {
+            Stroke::new(1.0, p.app)
+        },
+    ));
+    Rect::from_center_size(center, vec2(half_w * 2.0, half_h * 2.0))
+}
+
+/// Comment marks on the ruler at their times, for the shown slide and
+/// layer. Marks near an earlier mark step down and across so none hides
+/// another. Returns whether the pointer is on a mark and the comment whose
+/// mark was clicked; the caller selects it after drawing.
+#[allow(clippy::too_many_arguments)]
+fn render_comment_marks(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    slide_id: &str,
+    layer_id: Option<&str>,
+    track_rect: Rect,
+    ruler_rect: Rect,
+    visible_track: Rect,
+    duration_ms: u32,
+    track_width: f32,
+) -> (bool, Option<String>) {
+    editor.ui.timeline.comment_mark_rects.clear();
+    if !crate::comments_panel::comments_shown(&editor.session.course, &editor.ui.comments_panel) {
+        return (false, None);
+    }
+    if duration_ms == 0 || !track_width.is_finite() || track_width <= 0.0 {
+        return (false, None);
+    }
+    let marks = crate::comments_panel::timed_comments(&editor.session.course, slide_id, layer_id);
+    let palette = coursecraft_render::palette(ui.ctx());
+    let highlighted = editor.ui.comments_panel.highlighted_comment_id.clone();
+    let ruler_painter = painter.with_clip_rect(painter.clip_rect().intersect(
+        Rect::from_x_y_ranges(visible_track.x_range(), ruler_rect.y_range()),
+    ));
+    let mut centers: Vec<f32> = Vec::new();
+    let mut on_mark = false;
+    let mut clicked: Option<String> = None;
+    for mark in &marks {
+        let at_ms = u32::try_from(mark.time_ms)
+            .unwrap_or(u32::MAX)
+            .min(duration_ms);
+        let cx = track_rect.min.x + (at_ms as f32 / duration_ms as f32) * track_width;
+        if !visible_track.x_range().contains(cx) {
+            continue;
+        }
+        let lane = centers.iter().filter(|&&x| (x - cx).abs() < 11.0).count();
+        let drawn_cx = cx + (lane / 3) as f32 * 7.0;
+        let center = pos2(drawn_cx, ruler_rect.min.y + 4.0 + (lane % 3) as f32 * 6.0);
+        let rect = Rect::from_center_size(center, vec2(12.0, 9.0));
+        centers.push(cx);
+        let resp = ui
+            .interact(
+                rect,
+                ui.scope_id()
+                    .with("timeline_comment_mark")
+                    .with(mark.comment_id.as_str()),
+                Sense::click(),
+            )
+            .on_hover_text(if mark.text.trim().is_empty() {
+                tl!(crate::comments_panel::status_label(mark.status)).to_owned()
+            } else {
+                mark.text.clone()
+            });
+        if resp.hovered() {
+            on_mark = true;
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        draw_comment_mark(
+            &ruler_painter,
+            center,
+            crate::comments_panel::comment_status_color(mark.status, &palette),
+            highlighted.as_deref() == Some(mark.comment_id.as_str()),
+        );
+        editor
+            .ui
+            .timeline
+            .comment_mark_rects
+            .push((mark.comment_id.clone(), rect));
+        if resp.clicked() {
+            clicked = Some(mark.comment_id.clone());
+        }
+    }
+    (on_mark, clicked)
 }
 
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
@@ -4812,14 +4923,36 @@ pub(crate) fn show_timeline_content(
         Sense::click_and_drag(),
     );
     let on_slide_cue = render_slide_cue_markers(editor, ui, &painter, &cue_ctx, actions);
+    // Comment marks sit on the ruler at their times; a click on one selects
+    // the comment in the panel (applied after the rows are drawn) instead
+    // of scrubbing the playhead.
+    let comment_layer_id = if is_layer {
+        selected_layer_id.as_deref()
+    } else {
+        None
+    };
+    let (on_comment_mark, pending_comment) = render_comment_marks(
+        editor,
+        ui,
+        &painter,
+        &slide_id,
+        comment_layer_id,
+        track_rect,
+        ruler_rect,
+        visible_track,
+        duration_ms,
+        track_width,
+    );
     // The ruler scrubs the playhead left and right.
     if !on_slide_cue
+        && !on_comment_mark
         && editor.ui.timeline.slide_cue_drag.is_none()
         && (playhead_response.hovered() || playhead_response.dragged())
     {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
     }
     if !on_slide_cue
+        && !on_comment_mark
         && editor.ui.timeline.slide_cue_drag.is_none()
         && (playhead_response.clicked() || playhead_response.dragged())
         && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
@@ -4979,6 +5112,11 @@ pub(crate) fn show_timeline_content(
                 }
             }
         }
+    }
+    if let Some(comment_id) = &pending_comment
+        && let Some(comment) = editor.session.course.comment(comment_id).cloned()
+    {
+        editor.select_comment(&comment);
     }
 }
 

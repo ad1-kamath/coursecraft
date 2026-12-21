@@ -990,6 +990,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 .min((layout.content - available_size).max(egui::Vec2::ZERO)),
         );
     }
+    let mut clicked_comment_pin: Option<String> = None;
     let scroll_output = scroll_area.show(ui, |ui| {
         let (canvas_rect, response) =
             ui.allocate_exact_size(layout.content, Sense::click_and_drag());
@@ -1116,6 +1117,33 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     p,
                 )
             });
+        // Comment pins for the shown slide and layer, worked out before the
+        // object input below so a press on a pin never selects or moves the
+        // object under it. Pins are editor chrome, never course objects.
+        let comment_pins = if crate::comments_panel::comments_shown(
+            &editor.session.course,
+            &editor.ui.comments_panel,
+        ) {
+            crate::comments_panel::canvas_pins(
+                &editor.session.course,
+                &editor.selection.slide,
+                editor.selection.layer.as_deref(),
+                &t,
+            )
+        } else {
+            Vec::new()
+        };
+        editor.ui.comment_pin_rects = comment_pins
+            .iter()
+            .map(|pin| (pin.comment_id.clone(), pin.rect))
+            .collect();
+        let pin_under_pointer = current_pointer.and_then(|pos| {
+            comment_pins
+                .iter()
+                .rev()
+                .find(|pin| pin.rect.contains(pos))
+                .map(|pin| pin.comment_id.clone())
+        });
         let was_editing = editor.ui.inline_edit.is_some();
         let space_held = ui.input(|i| i.key_down(egui::Key::Space))
             && !was_editing
@@ -1219,6 +1247,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     ui.ctx().set_cursor_icon(CursorIcon::Copy);
                 }
                 if !pointer_in_hud
+                    && pin_under_pointer.is_none()
                     && (response.clicked() || response.drag_stopped())
                     && let Some(pos) = current_pointer
                 {
@@ -1234,6 +1263,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 }
             } else {
                 if !pointer_in_hud
+                    && pin_under_pointer.is_none()
                     && editor.ui.canvas_drag.is_none()
                     && (response.is_pointer_button_down_on() || response.drag_started())
                     && primary_pressed
@@ -1255,6 +1285,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     drag_items = Some(owned);
                 }
                 if !pointer_in_hud
+                    && pin_under_pointer.is_none()
                     && response.clicked()
                     && let Some(pos) = current_pointer
                 {
@@ -1293,6 +1324,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             || editor.ui.crop_edit.is_some()
             || editor.ui.inline_edit.is_some();
         if !eyedropper_owns_input
+            && pin_under_pointer.is_none()
             && !special_mode
             && response.secondary_clicked()
             && let Some(pos) = current_pointer
@@ -1614,8 +1646,18 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             }
         }
 
+        if !comment_pins.is_empty() {
+            clicked_comment_pin =
+                crate::comments_panel::draw_canvas_pins(editor, ui, &painter, &comment_pins);
+        }
+
         draw_inline_edit(editor, ui, &t);
     });
+    if let Some(comment_id) = clicked_comment_pin
+        && let Some(comment) = editor.session.course.comment(&comment_id).cloned()
+    {
+        editor.select_comment(&comment);
+    }
     let scroll_offset = scroll_output.state.clamped_offset();
     if scroll_offset.x.is_finite() && scroll_offset.y.is_finite() {
         editor.ui.work_area_scroll_offset = Some(scroll_offset);

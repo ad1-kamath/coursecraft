@@ -1,7 +1,8 @@
 //! View › Comments: the review comments imported into the course, grouped by
 //! slide in course order with deleted slides last. Clicking a comment jumps
-//! to its slide, layer and timeline time and highlights its pin (the pin
-//! drawing itself is M105 s9; it reads `highlighted_comment_id` here).
+//! to its slide, layer and timeline time and highlights its pin. The canvas
+//! pins and timeline marks below are editor chrome only: they are never
+//! course objects, never selected or moved like objects, and never exported.
 //! Every change goes through the engine (`comment.set_status`,
 //! `comment.reply`, `comment.delete`), one undo step per action.
 
@@ -33,6 +34,243 @@ pub struct CommentsPanelState {
     pub pending_delete: Option<String>,
     /// The comment last jumped to; its pin is highlighted on the canvas.
     pub highlighted_comment_id: Option<String>,
+    /// View › Show comments, once the author has toggled it; `None` follows
+    /// [`comments_shown`]'s default (on while the course has open comments).
+    pub show_comments: Option<bool>,
+}
+
+/// Most comment pins drawn on one canvas frame. A hostile course can hold
+/// far more comments than that; the rest stay in the Comments panel.
+pub const MAX_COMMENT_PINS_DRAWN: usize = 1000;
+
+/// Whether comment pins and timeline marks show. The toggle wins once set;
+/// until then they show while the course has any open comment.
+#[must_use]
+pub fn comments_shown(course: &Course, state: &CommentsPanelState) -> bool {
+    state
+        .show_comments
+        .unwrap_or_else(|| course.comments.iter().any(|c| c.status.is_open()))
+}
+
+/// The pin colour for a comment status.
+#[must_use]
+pub fn comment_status_color(
+    status: CommentStatus,
+    palette: &coursecraft_render::Palette,
+) -> egui::Color32 {
+    match status {
+        CommentStatus::Open => palette.accent,
+        CommentStatus::Fixed => palette.success,
+        CommentStatus::WontFix => palette.warning,
+    }
+}
+
+/// One numbered comment pin on the canvas, in screen space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommentPin {
+    /// One-based number among the pins drawn for this slide and layer.
+    pub number: usize,
+    /// The comment this pin belongs to.
+    pub comment_id: String,
+    /// Screen-space rect of the pin badge.
+    pub rect: egui::Rect,
+    /// The comment's status, for its colour.
+    pub status: CommentStatus,
+    /// The comment text, shown on hover.
+    pub text: String,
+    /// The reviewer name, for the pin's spoken label.
+    pub reviewer: String,
+}
+
+/// Pins for `slide_id` and `layer_id` (the layer being edited; `None` is the
+/// base slide): comments in course order with a finite position. Stored
+/// positions are slide pixels, so the transform scales them with the slide.
+/// Pins that would overlap a pin already placed step diagonally away, so
+/// every pin stays visible and clickable (never hidden under another).
+#[must_use]
+pub fn canvas_pins(
+    course: &Course,
+    slide_id: &str,
+    layer_id: Option<&str>,
+    t: &coursecraft_render::SlideTransform,
+) -> Vec<CommentPin> {
+    let mut pins: Vec<CommentPin> = Vec::new();
+    for comment in &course.comments {
+        if pins.len() >= MAX_COMMENT_PINS_DRAWN {
+            break;
+        }
+        if comment.slide_id != slide_id || comment.layer_id.as_deref() != layer_id {
+            continue;
+        }
+        let (Some(x), Some(y)) = (comment.x, comment.y) else {
+            continue;
+        };
+        let x = x as f32;
+        let y = y as f32;
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        let base = t.to_screen_pos(egui::pos2(x, y));
+        if !base.x.is_finite() || !base.y.is_finite() {
+            continue;
+        }
+        let number = pins.len().saturating_add(1);
+        let width = if number < 10 {
+            20.0
+        } else if number < 100 {
+            24.0
+        } else if number < 1000 {
+            28.0
+        } else {
+            32.0
+        };
+        let size = egui::vec2(width, 20.0);
+        let mut center = base;
+        for _ in 0..48 {
+            let rect = egui::Rect::from_center_size(center, size);
+            if !pins.iter().any(|pin| pin.rect.intersects(rect)) {
+                break;
+            }
+            center += egui::vec2(13.0, -13.0);
+        }
+        pins.push(CommentPin {
+            number,
+            comment_id: comment.id.clone(),
+            rect: egui::Rect::from_center_size(center, size),
+            status: comment.status,
+            text: comment.text.clone(),
+            reviewer: comment.reviewer.clone(),
+        });
+    }
+    pins
+}
+
+/// One comment with a timeline time, for a mark on the timeline ruler.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimedComment {
+    /// The comment this mark belongs to.
+    pub comment_id: String,
+    /// Timeline position in milliseconds.
+    pub time_ms: u64,
+    /// The comment's status, for its colour.
+    pub status: CommentStatus,
+    /// The comment text, shown on hover.
+    pub text: String,
+}
+
+/// The comments with a time on `slide_id` and `layer_id`, in course order.
+#[must_use]
+pub fn timed_comments(
+    course: &Course,
+    slide_id: &str,
+    layer_id: Option<&str>,
+) -> Vec<TimedComment> {
+    let mut out: Vec<TimedComment> = Vec::new();
+    for comment in &course.comments {
+        if out.len() >= MAX_COMMENT_PINS_DRAWN {
+            break;
+        }
+        if comment.slide_id != slide_id || comment.layer_id.as_deref() != layer_id {
+            continue;
+        }
+        if let Some(time_ms) = comment.time_ms {
+            out.push(TimedComment {
+                comment_id: comment.id.clone(),
+                time_ms,
+                status: comment.status,
+                text: comment.text.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Draw the canvas pins over the painted slide. Returns the id of a pin that
+/// was clicked this frame; the caller selects it after drawing, so the
+/// panel never changes under the painter. Hovering a pin shows its text.
+pub fn draw_canvas_pins(
+    editor: &Editor,
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    pins: &[CommentPin],
+) -> Option<String> {
+    // A pin never steals a click meant for a tool that owns the canvas.
+    let interactive = !crate::eyedropper::swallows_canvas_input(ui.ctx())
+        && editor.ui.placement_tool.is_none()
+        && editor.ui.crop_edit.is_none()
+        && editor.ui.inline_edit.is_none();
+    let p = coursecraft_render::palette(ui.ctx());
+    let highlighted = editor.ui.comments_panel.highlighted_comment_id.clone();
+    let mut clicked: Option<String> = None;
+    for pin in pins {
+        let sense = if interactive {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        };
+        let resp = ui
+            .interact(
+                pin.rect,
+                ui.scope_id()
+                    .with("comment_pin")
+                    .with(pin.comment_id.as_str()),
+                sense,
+            )
+            .on_hover_text(if pin.text.trim().is_empty() {
+                tl!(status_label(pin.status)).to_owned()
+            } else {
+                pin.text.clone()
+            });
+        let who = if pin.reviewer.trim().is_empty() {
+            tl!("Unknown reviewer").to_owned()
+        } else {
+            pin.reviewer.clone()
+        };
+        let label = craft_i18n::fmt(
+            tl!("Comment {number} by {reviewer}: {text}"),
+            &[
+                ("number", &pin.number.to_string()),
+                ("reviewer", &who),
+                ("text", &pin.text),
+            ],
+        );
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let fill = comment_status_color(pin.status, &p);
+        let ink = if pin.status == CommentStatus::WontFix {
+            p.app
+        } else {
+            egui::Color32::WHITE
+        };
+        painter.rect_filled(pin.rect, egui::CornerRadius::same(10), fill);
+        painter.rect_stroke(
+            pin.rect,
+            egui::CornerRadius::same(10),
+            egui::Stroke::new(1.0, p.app),
+            egui::StrokeKind::Inside,
+        );
+        if highlighted.as_deref() == Some(pin.comment_id.as_str()) {
+            painter.rect_stroke(
+                pin.rect.expand(2.0),
+                egui::CornerRadius::same(12),
+                egui::Stroke::new(2.0, p.text),
+                egui::StrokeKind::Outside,
+            );
+        }
+        painter.text(
+            pin.rect.center(),
+            egui::Align2::CENTER_CENTER,
+            pin.number.to_string(),
+            egui::FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
+            ink,
+        );
+        if interactive && resp.clicked() {
+            clicked = Some(pin.comment_id.clone());
+        }
+    }
+    clicked
 }
 
 /// One slide's comments in the panel, in display order.
@@ -349,6 +587,14 @@ impl Editor {
                 target,
             );
         }
+    }
+
+    /// Select a comment from its canvas pin or timeline mark: jump to it
+    /// (slide, layer and time), highlight its pin and open the Comments
+    /// panel on it. The pin itself is editor chrome, not a course object.
+    pub fn select_comment(&mut self, comment: &Comment) {
+        self.jump_to_comment(comment);
+        crate::panels::open_at(self, crate::dock::Panel::Comments, None);
     }
 
     /// Export every comment as a review CSV through the save picker
