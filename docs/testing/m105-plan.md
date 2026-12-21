@@ -29,6 +29,20 @@ everything the hunt finds.
 - **UI:** File › Publish › For review…, File › Import feedback…, View › Comments (panel), and comment
   pins on the canvas and timeline that the View tab can hide. No new ribbon tab.
 
+### Patent and clean-room guardrails (s1, Neon, 2026-12-21)
+
+Neon's check (`target/m105/patent-report.md`, not legal advice; Google Patents blocked my own spot-check, so the claims are as Neon read them): **buildable with design-arounds.** The no-server, CSV-only design already avoids the cloud-review patents. Active patents with local claims near M105 (Microsoft US10657318B2, US9965475B2, US11030395B2, US10019427B2, US10225291B2; Adobe US9785914B2, US8930843B2; Bluebeam US8443280B2; Figma US20240428486A1 pending) are avoided by these rules, which every step follows:
+
+- `review.html` makes no network calls; comments are typed plain text only (no ink, drawing or screenshot markup); comment ids are made locally (random).
+- One current text per comment id: edits and newer CSV rows overwrite it; no per-comment version history or "previous text" view. Replies are separate comments linked by `reply_to`.
+- Status is a field on each comment; no activity feed or log of status changes, no messages addressed from one person to another.
+- Comment lists (reviewer drawer and Comments panel) show every row at normal visibility with its text; never dimmed or hidden rows for other slides that brighten on hover or focus; no automatic "next or previous comment on another slide" preview; no single-thread pager.
+- Navigation only on click or Enter: scrolling a comment list never moves the slide or timeline, and no comment is picked out automatically as "significant".
+- Pins: one plain numbered pin style; overlapping pins stack or show a count, never hidden; no stamp toolbox with numbered thumbnails; no video thumbnails attached to comments.
+- Timeline marks sit on the slide's playback timeline at `time_ms`, never on a comment-edit timeline.
+- When the slide size changes, pins move by geometry only (scaled x and y); comment text is never generated or updated from object properties.
+- Words: "For review", "Import feedback", "Comments", "Add comment", "Export comments (CSV)". Never "Share for Review", "Review 360", "ReviewLink", "Create mode"/"Review mode" or "Submit review" in the UI; rename the existing "Share for Review" entries in `docs/ui/`.
+
 ## Part A
 
 | Step | What |
