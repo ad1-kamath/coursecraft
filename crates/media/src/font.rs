@@ -20,6 +20,34 @@ pub enum FontFileStyle {
     BoldItalic,
 }
 
+/// Select the same collection member for rendering and coverage scans.
+/// Prefer an exact match, then the family, then the file's default face.
+#[must_use]
+pub fn collection_face_index(
+    faces: &[(u32, FontInfo, Vec<String>)],
+    family: &str,
+    weight: Option<u16>,
+    matches_style: impl Fn(FontFileStyle) -> bool,
+) -> u32 {
+    let matches_family = |info: &FontInfo, aliases: &[String]| {
+        info.family.eq_ignore_ascii_case(family)
+            || aliases.iter().any(|a| a.eq_ignore_ascii_case(family))
+    };
+    faces
+        .iter()
+        .find(|(_, info, aliases)| {
+            matches_family(info, aliases)
+                && matches_style(info.style)
+                && weight.is_none_or(|w| w == info.weight)
+        })
+        .or_else(|| {
+            faces
+                .iter()
+                .find(|(_, info, aliases)| matches_family(info, aliases))
+        })
+        .map_or(0, |(index, _, _)| *index)
+}
+
 impl FontFileStyle {
     /// A stable lower-case name, used by the editor and tests.
     #[must_use]
@@ -119,6 +147,39 @@ pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
     ((win_ascent - metrics.ascent).clamp(0.0, gap) / upem).clamp(0.0, 0.5)
 }
 
+/// True when the face at `face_index` in `bytes` has a glyph for `ch`
+/// (a mapping to a glyph other than `.notdef`). Unreadable, oversized or
+/// empty input covers nothing.
+#[must_use]
+pub fn font_covers_char(bytes: &[u8], face_index: u32, ch: char) -> bool {
+    font_covers_chars(bytes, face_index, &[ch])
+        .first()
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Which of `chars` the face at `face_index` in `bytes` has a glyph for,
+/// in input order. The cmap is read once for the whole slice. Unreadable,
+/// oversized or empty input covers nothing.
+#[must_use]
+pub fn font_covers_chars(bytes: &[u8], face_index: u32, chars: &[char]) -> Vec<bool> {
+    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+        return vec![false; chars.len()];
+    }
+    let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
+        return vec![false; chars.len()];
+    };
+    let charmap = font.charmap();
+    chars
+        .iter()
+        .map(|&ch| {
+            charmap
+                .map(ch)
+                .is_some_and(|gid| gid != skrifa::prelude::GlyphId::NOTDEF)
+        })
+        .collect()
+}
+
 /// Inspect a TrueType or OpenType font (face index 0).
 ///
 /// Reads nameID 21/22 (WWS family/subfamily) when present, keeps non-weight
@@ -144,6 +205,14 @@ pub fn font_info(bytes: &[u8]) -> Result<FontInfo, MediaError> {
 /// [`MediaError::InvalidFont`] when the file does not parse or yields no
 /// valid faces.
 pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<String>)>, MediaError> {
+    inspect_collection(bytes, |_, _| {})
+}
+
+/// Let the system index read coverage while each parsed face is available.
+pub(crate) fn inspect_collection(
+    bytes: &[u8],
+    mut visit: impl FnMut(u32, &skrifa::FontRef<'_>),
+) -> Result<Vec<(u32, FontInfo, Vec<String>)>, MediaError> {
     if bytes.len() > MAX_FONT_BYTES {
         return Err(MediaError::FontTooLarge {
             bytes: bytes.len(),
@@ -160,6 +229,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
     match file_ref {
         skrifa::raw::FileRef::Font(font) => {
             let (info, aliases) = extract_font_info_with_aliases(&font)?;
+            visit(0, &font);
             out.push((0, info, aliases));
         }
         skrifa::raw::FileRef::Collection(coll) => {
@@ -169,6 +239,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
                     continue;
                 };
                 if let Ok((info, aliases)) = extract_font_info_with_aliases(&font) {
+                    visit(idx, &font);
                     out.push((idx, info, aliases));
                 }
             }
@@ -442,7 +513,17 @@ pub(super) fn resolve_weight(
     {
         return weight;
     }
-    named().or(stepped).unwrap_or_else(|| {
+    let named_weight = named();
+    // A generic "Regular" subfamily name carries no weight information, so
+    // it must not override a concrete off-step OS/2 weight (Hiragino Sans
+    // W2 declares 250 but subfamily "Regular"; M104 s10).
+    if named_weight == Some(400)
+        && (100.0..=900.0).contains(&raw)
+        && stepped.is_some_and(|weight| weight != 400)
+    {
+        return stepped.unwrap_or(400);
+    }
+    named_weight.or(stepped).unwrap_or_else(|| {
         if ["bold", "black", "heavy"]
             .iter()
             .any(|word| subfamily.contains(word))

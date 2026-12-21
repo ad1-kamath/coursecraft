@@ -193,6 +193,8 @@ fn rectangle_outline_thickness_equal_on_all_sides_and_rotations() {
 
 #[test]
 fn sharp_shapes_preserve_outline_area_and_uncut_tips_across_rotations_flips_and_widths() {
+    // Uncut tips need an explicit generous miter limit: the default is
+    // now 4, which bevels the sharpest points on purpose.
     let x: f32 = 460.0;
     let y: f32 = 230.0;
     let w: f32 = 200.0;
@@ -226,7 +228,7 @@ fn sharp_shapes_preserve_outline_area_and_uncut_tips_across_rotations_flips_and_
                 false,
                 width,
                 LineJoin::Miter,
-                None,
+                Some(8.0),
             );
             let base_img = render(&base_course);
             let base_area = count_outline_pixels_near(&base_img, cx, cy, 220);
@@ -272,7 +274,7 @@ fn sharp_shapes_preserve_outline_area_and_uncut_tips_across_rotations_flips_and_
                         fv,
                         width,
                         LineJoin::Miter,
-                        None,
+                        Some(8.0),
                     );
                     let img = render(&course);
                     let area = count_outline_pixels_near(&img, cx, cy, 220);
@@ -315,8 +317,9 @@ fn sharp_shapes_preserve_outline_area_and_uncut_tips_across_rotations_flips_and_
 #[test]
 fn line_join_miter_round_and_bevel_behave_distinctly_on_acute_tip() {
     // Narrow tall triangle: top vertex has an acute angle (~22°), so miter_len ≈ 5.2 * half.
-    // With default PowerPoint miter limit (8.0), miter stays sharp; with bevel or miter_limit=4.0,
-    // the tip is cut flat; with round, the tip extends by ~half (10px) smoothly.
+    // With an explicit miter limit of 8.0, the miter stays sharp; the default
+    // limit (4.0) bevels it, as do bevel joins; with round, the tip extends
+    // by ~half (10px) smoothly.
     let x: f32 = 580.0;
     let y: f32 = 200.0;
     let w: f32 = 80.0;
@@ -336,7 +339,7 @@ fn line_join_miter_round_and_bevel_behave_distinctly_on_acute_tip() {
         false,
         width,
         LineJoin::Miter,
-        None,
+        Some(8.0),
     ));
     let bevel_img = render(&make_shape_course(
         ShapeKind::Triangle,

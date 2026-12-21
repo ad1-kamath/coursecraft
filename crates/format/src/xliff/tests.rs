@@ -162,9 +162,7 @@ fn choice_picture_alt_text_exports_and_imports() {
     let copied = copy_targets(&doc);
     let (translated, report) = apply_xliff(&course, &copied);
     assert_eq!(report.applied, doc.units.len(), "{report:?}");
-    let mut expected = course.clone();
-    expected.language = Some("fr".to_owned());
-    assert_eq!(translated, expected);
+    assert_eq!(translated, course);
     // A translated target lands on the picture's alt, not the choice text.
     let mut doc = export_doc(&course, "fr");
     for unit in &mut doc.units {
@@ -188,7 +186,7 @@ fn choice_picture_alt_text_exports_and_imports() {
 }
 
 #[test]
-fn round_trip_source_to_target_changes_only_the_language() {
+fn round_trip_source_to_target_preserves_course() {
     let course = showcase();
     let doc = export_doc(&course, "fr");
     let copied = copy_targets(&doc);
@@ -197,9 +195,7 @@ fn round_trip_source_to_target_changes_only_the_language() {
     assert!(report.source_changed.is_empty());
     assert!(report.unknown_ids.is_empty());
     assert!(report.placeholder_mismatch.is_empty());
-    let mut expected = course.clone();
-    expected.language = Some("fr".to_owned());
-    assert_eq!(translated, expected);
+    assert_eq!(translated, course);
 }
 
 #[test]
@@ -487,7 +483,7 @@ fn lost_chrome_brace_placeholder_is_refused() {
 }
 
 #[test]
-fn unsupported_script_is_applied_and_reported() {
+fn m104_s7_japanese_target_is_applied_without_script_report() {
     let course = showcase();
     let doc = XliffDocument {
         source_language: "en".to_owned(),
@@ -510,9 +506,9 @@ fn unsupported_script_is_applied_and_reported() {
     };
     let (translated, report) = apply_xliff(&course, &doc);
     assert_eq!(report.applied, 1);
-    assert_eq!(report.unsupported_script, vec!["course/title"]);
+    assert!(report.unsupported_script.is_empty());
     assert_eq!(translated.title, "コース");
-    assert!(translated.language.as_deref() == Some("ja"));
+    assert_eq!(translated.language, course.language);
 }
 
 #[test]
@@ -691,7 +687,7 @@ fn fill_xliff_then_import_round_trips_the_showcase() {
     assert!(report.source_changed.is_empty());
     assert!(report.unknown_ids.is_empty());
     assert!(report.placeholder_mismatch.is_empty());
-    assert_eq!(translated.language.as_deref(), Some("fr"));
+    assert_eq!(translated.language, course.language);
     assert!(
         translated
             .validate()
@@ -1609,4 +1605,125 @@ fn m91_t1_hotspot_xliff_round_trip() {
         panic!("expected Hotspot object");
     };
     assert_eq!(label, "Ouvrir le plan");
+}
+
+#[test]
+fn m104_s7_xliff_round_trip_per_script_is_lossless() {
+    let cases: [(&str, &str); 7] = [
+        ("ar", "مرحبا بالعالم"),
+        ("he", "שלום עולם"),
+        ("hi", "नमस्ते दुनिया"),
+        ("ja", "こんにちは世界。"),
+        ("zh", "你好，世界。"),
+        ("ko", "안녕하세요 세계"),
+        ("th", "สวัสดีชาวโลก"),
+    ];
+    for (language, target) in cases {
+        let mut course = run_course();
+        course.language = Some("de-AT".into());
+        let exported = export_xliff(&course, language).expect("export");
+        let parsed = parse_xliff(exported.as_bytes()).expect("parse export");
+        assert_eq!(parsed.source_language, "de-AT");
+        let mut targets = std::collections::BTreeMap::new();
+        targets.insert("course/title".to_owned(), target.to_owned());
+        let xml = fill_xliff(&course, language, &targets).expect("fill xliff");
+        assert!(
+            xml.contains("source-language=\"de-AT\""),
+            "export must write the course language: {xml}"
+        );
+        let doc = parse_xliff(xml.as_bytes()).expect("parse filled xliff");
+        assert_eq!(doc.target_language, language);
+        let unit = doc
+            .units
+            .iter()
+            .find(|unit| unit.id == "course/title")
+            .expect("title unit");
+        assert_eq!(
+            unit.target.as_ref().map(ParsedText::text),
+            Some(target.to_owned()),
+            "target text must survive the XML round trip byte for byte"
+        );
+        let (translated, report) = apply_xliff(&course, &doc);
+        assert_eq!(report.applied, 1);
+        assert!(report.unsupported_script.is_empty());
+        assert_eq!(translated.title, target);
+        assert_eq!(translated.language, course.language);
+    }
+}
+
+#[test]
+fn m104_s7_xliff_import_keeps_decomposed_combining_marks() {
+    // e + combining acute must not be normalised into a single code point.
+    let decomposed = "Cafe\u{301} مرحبا";
+    let course = run_course();
+    let mut targets = std::collections::BTreeMap::new();
+    targets.insert("course/title".to_owned(), decomposed.to_owned());
+    let xml = fill_xliff(&course, "ar", &targets).expect("fill xliff");
+    let doc = parse_xliff(xml.as_bytes()).expect("parse filled xliff");
+    let (translated, _) = apply_xliff(&course, &doc);
+    assert_eq!(translated.title, decomposed);
+    assert_eq!(translated.language, course.language);
+}
+
+#[test]
+fn m104_s7_rtl_target_is_metadata_even_for_empty_imports() {
+    for source in [None, Some("fr".to_owned())] {
+        let mut course = run_course();
+        course.language = source;
+        for target in ["ar", "he"] {
+            let mut doc = copy_targets(&export_doc(&course, target));
+            assert_eq!(doc.target_language, target);
+            let (translated, report) = apply_xliff(&course, &doc);
+            assert!(report.applied > 0);
+            assert_eq!(translated.language, course.language);
+            doc.units.clear();
+            assert_eq!(apply_xliff(&course, &doc).0, course);
+        }
+    }
+}
+
+#[test]
+fn hunt0180_d_export_never_writes_xml_invalid_control_characters() {
+    let mut course = run_course();
+    course.title = "Hello\u{0}World".to_owned();
+    let xml = export_xliff(&course, "ar").expect("export succeeds");
+    let parsed = parse_xliff(xml.as_bytes());
+    assert!(
+        parsed.is_ok(),
+        "exported XLIFF must be valid XML that parses again, got: {parsed:?}"
+    );
+    let doc = parsed.expect("valid XML");
+    let title = doc
+        .units
+        .iter()
+        .find(|unit| unit.id == "course/title")
+        .expect("title unit");
+    // The NUL is dropped on export (XML cannot carry it), so the exported
+    // source is the title without it, not the title byte for byte.
+    assert_eq!(title.source.text(), "HelloWorld");
+    let filled = xml.replace(
+        "HelloWorld</source>",
+        "HelloWorld</source><target>Bonjour</target>",
+    );
+    let doc = parse_xliff(filled.as_bytes()).unwrap();
+    assert_eq!(apply_xliff(&course, &doc).0.title, "Bonjour");
+    course.title.push('!');
+    let (unchanged, report) = apply_xliff(&course, &doc);
+    assert_eq!(unchanged.title, course.title);
+    assert!(report.source_changed.iter().any(|id| id == "course/title"));
+}
+
+#[test]
+fn m106_s7_export_refuses_a_unit_over_the_import_limit_naming_it() {
+    let mut course = run_course();
+    course.title = "x".repeat(MAX_UNIT_BYTES + 1);
+    let err = export_xliff(&course, "ar").expect_err("oversized unit must be refused");
+    assert_eq!(
+        err,
+        XliffError::ExportUnitTooLarge("course/title".to_owned())
+    );
+    assert!(
+        err.to_string().contains("course/title"),
+        "the error names the unit: {err}"
+    );
 }

@@ -8,8 +8,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use coursecraft_course::{Align, Autofit, Link, ListKind, NumberScheme, Paragraph, VAlign};
-use egui::epaint::text::{LayoutJob, TextFormat, TextWrapping};
+use coursecraft_course::{
+    Align, Autofit, Link, ListKind, NumberScheme, Paragraph, ParagraphDirection, VAlign,
+};
+use egui::epaint::text::{LayoutJob, TextDirection as JobDirection, TextFormat, TextWrapping};
 use egui::{Color32, Context, Pos2, Rect, Stroke, pos2};
 
 use crate::compose::ResolvedTextRun;
@@ -19,6 +21,78 @@ use crate::compose::{DrawItem, ResolvedLinkRect, Visual, validate_frame};
 pub const DEFAULT_TEXT_LAYOUT_CACHE_MAX: usize = 256;
 
 const TEXT_LAYOUT_CACHE_ID: &str = "coursecraft-text-layout-cache";
+
+/// `ctx.data` key holding the normalised course text language (`Option<String>`),
+/// set from `Course::language` by [`set_text_language`].
+const TEXT_LANGUAGE_ID: &str = "coursecraft-text-language";
+
+/// Set the course text language used for every [`LayoutJob`] built on `ctx`.
+///
+/// The tag is normalised with
+/// [`coursecraft_course::normalize_language_tag`]; a hostile or over-long tag
+/// becomes `None` (unknown language), so layout falls back to its previous
+/// behaviour. Setting the value already stored is a no-op.
+pub fn set_text_language(ctx: &Context, language: Option<&str>) {
+    let normalized = language.and_then(coursecraft_course::normalize_language_tag);
+    let id = egui::Id::unique(TEXT_LANGUAGE_ID);
+    let unchanged =
+        ctx.data(|data| data.get_temp::<Option<String>>(id).as_ref() == Some(&normalized));
+    if unchanged {
+        return;
+    }
+    ctx.data_mut(|data| data.insert_temp(id, normalized));
+}
+
+/// The course text language stored on `ctx` by [`set_text_language`], if any.
+#[must_use]
+pub fn text_language(ctx: &Context) -> Option<String> {
+    ctx.data(|data| {
+        data.get_temp::<Option<String>>(egui::Id::unique(TEXT_LANGUAGE_ID))
+            .flatten()
+    })
+}
+
+pub(crate) fn apply_text_language(ctx: &Context, job: &mut LayoutJob) {
+    job.language = text_language(ctx);
+}
+
+/// Lay out `text` like [`egui::Painter::layout`], carrying the course text
+/// language from `painter`'s context (see [`set_text_language`]).
+#[must_use]
+pub fn layout_with_text_language(
+    painter: &egui::Painter,
+    text: String,
+    font_id: egui::FontId,
+    color: Color32,
+    wrap_width: f32,
+) -> Arc<egui::Galley> {
+    crate::font::ensure_family_coverage(painter.ctx(), &font_id.family, &text);
+    let mut job = LayoutJob::simple(text, font_id, color, wrap_width);
+    apply_text_language(painter.ctx(), &mut job);
+    painter.layout_job(job)
+}
+
+/// Like [`layout_with_text_language`], with an explicit paragraph direction
+/// for built-in player chrome text: `rtl` lays the text out right to left
+/// (used when the course language is right to left), otherwise the direction
+/// follows the text itself, exactly as before.
+#[must_use]
+pub fn layout_with_text_language_rtl(
+    painter: &egui::Painter,
+    text: String,
+    font_id: egui::FontId,
+    color: Color32,
+    wrap_width: f32,
+    rtl: bool,
+) -> Arc<egui::Galley> {
+    crate::font::ensure_family_coverage(painter.ctx(), &font_id.family, &text);
+    let mut job = LayoutJob::simple(text, font_id, color, wrap_width);
+    apply_text_language(painter.ctx(), &mut job);
+    if rtl {
+        job.direction = JobDirection::RightToLeft;
+    }
+    painter.layout_job(job)
+}
 
 fn f32_bits(v: f32) -> u32 {
     if v.is_nan() {
@@ -67,6 +141,607 @@ fn baseline_tag(baseline: coursecraft_course::Baseline) -> u8 {
         coursecraft_course::Baseline::Superscript => 1,
         coursecraft_course::Baseline::Subscript => 2,
     }
+}
+
+fn paragraph_direction_tag(direction: ParagraphDirection) -> u8 {
+    match direction {
+        ParagraphDirection::Auto => 0,
+        ParagraphDirection::Ltr => 1,
+        ParagraphDirection::Rtl => 2,
+    }
+}
+
+/// Map a paragraph's reading direction to the egui job direction. `Auto`
+/// stays `Auto`, so egui takes the direction of the first strong character.
+fn job_direction(direction: ParagraphDirection) -> JobDirection {
+    match direction {
+        ParagraphDirection::Auto => JobDirection::Auto,
+        ParagraphDirection::Ltr => JobDirection::LeftToRight,
+        ParagraphDirection::Rtl => JobDirection::RightToLeft,
+    }
+}
+
+/// `text` with the contents of every bidi isolate removed: characters between
+/// an isolate initiator (LRI U+2066, RLI U+2067, FSI U+2068) and its matching
+/// PDI (U+2069) are dropped, nested isolates included. An unmatched initiator
+/// drops the rest of the paragraph. Borrowed unchanged when there is no
+/// isolate initiator. UAX #9 rule P2 looks for the first strong character
+/// outside any isolate, so this is the text that decides an `Auto` direction.
+fn strip_isolate_contents(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text
+        .chars()
+        .any(|c| matches!(c, '\u{2066}' | '\u{2067}' | '\u{2068}'))
+    {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0usize;
+    for c in text.chars() {
+        match c {
+            '\u{2066}' | '\u{2067}' | '\u{2068}' => depth = depth.saturating_add(1),
+            '\u{2069}' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The one resolver for a paragraph's reading direction. Its `rtl` drives
+/// CourseCraft's alignment, indents and markers, and its `job_direction`
+/// drives the egui `LayoutJob`, so the two can never disagree.
+#[derive(Clone, Copy)]
+struct ResolvedParagraphDirection {
+    rtl: bool,
+    job_direction: JobDirection,
+}
+
+/// Resolve a paragraph's direction following UAX #9 rules P2/P3, through
+/// `craft-text`'s bidi paragraph resolution (bidi classes L/R/AL, so RLM,
+/// ALM and LRM count as the strong characters they are). An explicit choice
+/// wins. `Auto` follows the first strong character outside any isolate; when
+/// there is one, egui's `Auto` resolves it the same way, so the job stays
+/// `Auto`. A paragraph with no strong character (empty, digits or punctuation
+/// only) inherits the previous paragraph's direction, and that inherited
+/// direction is set on the job explicitly: egui's `Auto` would otherwise fall
+/// back to left-to-right for neutral text and disagree with the alignment.
+fn resolve_paragraph_direction(
+    style: &Paragraph,
+    text: &str,
+    previous_rtl: bool,
+) -> ResolvedParagraphDirection {
+    match style.direction {
+        ParagraphDirection::Ltr | ParagraphDirection::Rtl => ResolvedParagraphDirection {
+            rtl: style.direction == ParagraphDirection::Rtl,
+            job_direction: job_direction(style.direction),
+        },
+        ParagraphDirection::Auto => {
+            let stripped = strip_isolate_contents(text);
+            let auto_rtl =
+                craft_text::bidi::Paragraph::new(&stripped, craft_text::bidi::Direction::Auto)
+                    .is_rtl();
+            if auto_rtl {
+                // The first strong character outside the isolates is
+                // right-to-left; egui's Auto resolves it the same way.
+                return ResolvedParagraphDirection {
+                    rtl: true,
+                    job_direction: JobDirection::Auto,
+                };
+            }
+            if !previous_rtl {
+                // A left-to-right strong character, or no strong character
+                // inheriting left-to-right: egui's Auto agrees either way.
+                return ResolvedParagraphDirection {
+                    rtl: false,
+                    job_direction: JobDirection::Auto,
+                };
+            }
+            // Ambiguous: either an L strong character (the paragraph is
+            // left-to-right on its own) or no strong character at all (it
+            // inherits the previous right-to-left direction). Appending RLM
+            // (U+200F, a strong right-to-left mark) decides it: with no strong
+            // character the mark becomes the first strong one and the probe
+            // reads right-to-left; an earlier L strong character still wins.
+            let mut probe = stripped.into_owned();
+            probe.push('\u{200F}');
+            if craft_text::bidi::Paragraph::new(&probe, craft_text::bidi::Direction::Auto).is_rtl()
+            {
+                ResolvedParagraphDirection {
+                    rtl: true,
+                    job_direction: JobDirection::RightToLeft,
+                }
+            } else {
+                ResolvedParagraphDirection {
+                    rtl: false,
+                    job_direction: JobDirection::Auto,
+                }
+            }
+        }
+    }
+}
+
+/// The effective reading direction of one paragraph, from
+/// [`resolve_paragraph_direction`].
+fn effective_paragraph_rtl(style: &Paragraph, text: &str, previous_rtl: bool) -> bool {
+    resolve_paragraph_direction(style, text, previous_rtl).rtl
+}
+
+/// Move a right-to-left paragraph's first row in from the right edge by its
+/// first-line indent. egui's right-aligned rows discard the first section's
+/// `leading_space`, so the indent only narrowed the first line's wrap width;
+/// shifting the placed row left restores the indent from the right, the
+/// mirror of the left-to-right leading gap. Wrapped justified rows are
+/// stretched to fill the width by egui and keep the job's leading space.
+fn apply_rtl_first_line_indent(
+    galley: &mut Arc<egui::Galley>,
+    align: Align,
+    rtl: bool,
+    wrap: bool,
+    first_line: f32,
+) {
+    if !rtl || !first_line.is_finite() || first_line <= 0.0 {
+        return;
+    }
+    if align == Align::Justify && wrap {
+        return;
+    }
+    if !matches!(align, Align::Left | Align::Justify) {
+        return;
+    }
+    let g = Arc::make_mut(galley);
+    let Some(row) = g.rows.first_mut() else {
+        return;
+    };
+    row.pos.x -= first_line;
+    let mut rect = Rect::ZERO;
+    let mut mesh_bounds = Rect::NOTHING;
+    for placed_row in &g.rows {
+        rect |= placed_row.rect();
+        mesh_bounds |= placed_row
+            .visuals
+            .mesh_bounds
+            .translate(placed_row.pos.to_vec2());
+    }
+    g.rect = rect;
+    g.mesh_bounds = mesh_bounds;
+}
+
+/// Whether `c` belongs to a dictionary script whose words are not separated
+/// by spaces (Thai, Lao, Khmer, Burmese). For these, egui's UAX #29 word
+/// segmentation sees a whole sentence as one word, so word motion and
+/// double-click selection use `craft-text` line breaks instead.
+fn is_dictionary_word_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0E00..=0x0E7F | 0x0E80..=0x0EFF | 0x1780..=0x17FF | 0x1000..=0x109F
+    )
+}
+
+/// Whether `c` is a Han ideograph.
+pub(crate) fn is_han_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3005 | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2EBEF
+            | 0x30000..=0x323AF
+    )
+}
+
+/// Whether `c` is Hiragana.
+fn is_hiragana_char(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x309F | 0x1B001..=0x1B11F)
+}
+
+/// Whether `c` is Katakana (including halfwidth forms).
+fn is_katakana_char(c: char) -> bool {
+    matches!(c as u32, 0x30A1..=0x30FA | 0x30FC..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D)
+}
+
+/// Whether `c` is a Hangul syllable or jamo.
+fn is_hangul_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7AF | 0xD7B0..=0xD7FF
+            | 0xFFA0..=0xFFDC
+    )
+}
+
+/// Whether `c` belongs to an unspaced script with no `craft-text` dictionary
+/// (Han, Hiragana, Katakana, Hangul) on top of the dictionary scripts. Word
+/// boundaries inside these scripts come from script runs instead.
+fn is_unspaced_word_char(c: char) -> bool {
+    is_dictionary_word_char(c)
+        || is_han_char(c)
+        || is_hiragana_char(c)
+        || is_katakana_char(c)
+        || is_hangul_char(c)
+}
+
+/// Whether `text` contains characters whose words are not separated by
+/// spaces: dictionary scripts (Thai, Lao, Khmer, Burmese) or unspaced
+/// Han/Hiragana/Katakana/Hangul runs. Word motion and deletion in such text
+/// use dictionary or script-run boundaries rather than egui's word rules.
+#[must_use]
+pub fn text_needs_dictionary_word_breaks(text: &str) -> bool {
+    text.chars().any(is_unspaced_word_char)
+}
+
+fn is_word_char_for_boundaries(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || is_unspaced_word_char(c)
+}
+
+/// The script run a word character belongs to, for script-run word
+/// boundaries. Only the named scripts and digits split a word run; other
+/// word characters stay one run, as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WordScript {
+    Han,
+    Hiragana,
+    Katakana,
+    Hangul,
+    Complex,
+    Latin,
+    Digit,
+    Other,
+}
+
+fn word_script_of(c: char) -> WordScript {
+    if unicode_general_category::get_general_category(c)
+        == unicode_general_category::GeneralCategory::DecimalNumber
+    {
+        WordScript::Digit
+    } else if is_han_char(c) {
+        WordScript::Han
+    } else if is_hiragana_char(c) {
+        WordScript::Hiragana
+    } else if is_katakana_char(c) {
+        WordScript::Katakana
+    } else if is_hangul_char(c) {
+        WordScript::Hangul
+    } else if is_dictionary_word_char(c) {
+        WordScript::Complex
+    } else if matches!(c as u32, 0x00C0..=0x024F | 0x1E00..=0x1EFF | 0xFF21..=0xFF3A | 0xFF41..=0xFF5A)
+        || c.is_ascii_uppercase()
+        || c.is_ascii_lowercase()
+    {
+        WordScript::Latin
+    } else {
+        WordScript::Other
+    }
+}
+
+fn is_segmented_script(script: WordScript) -> bool {
+    !matches!(script, WordScript::Other)
+}
+
+/// Every grapheme-cluster boundary of `text` as byte offsets, ascending,
+/// including `0` and `text.len()`. Never inside a UTF-8 character.
+#[must_use]
+pub fn grapheme_boundaries(text: &str) -> Vec<usize> {
+    let mut set: std::collections::HashSet<usize> =
+        craft_text::segment::emergency_breaks(text, 0..text.len())
+            .into_iter()
+            .filter(|&offset| offset <= text.len() && text.is_char_boundary(offset))
+            .collect();
+    set.insert(0);
+    set.insert(text.len());
+    let mut out: Vec<usize> = set.into_iter().collect();
+    out.sort_unstable();
+    out
+}
+
+/// The longest prefix of `text` within `max_bytes` that ends on a grapheme
+/// cluster boundary (and so on a UTF-8 char boundary). Used when a byte limit
+/// must cut text: an emoji sequence or an Indic conjunct is never split.
+#[must_use]
+pub fn prefix_within_byte_limit(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = 0usize;
+    for boundary in grapheme_boundaries(text) {
+        if boundary > max_bytes {
+            break;
+        }
+        end = boundary;
+    }
+    text.get(..end).unwrap_or_default()
+}
+
+struct WordBoundaryData {
+    boundaries: Vec<usize>,
+    word_starts: std::collections::HashSet<usize>,
+    word_ends: std::collections::HashSet<usize>,
+    graphemes: std::collections::HashSet<usize>,
+    grapheme_list: Vec<usize>,
+}
+
+/// The base character of the grapheme cluster starting at `offset` (the
+/// cluster's first character), if any. Word-ness is decided by the base, so
+/// a cluster ending in a combining mark (`e` + U+0301) counts through its
+/// base letter, not through the mark.
+fn cluster_base_at(text: &str, offset: usize) -> Option<char> {
+    text.get(offset..).and_then(|s| s.chars().next())
+}
+
+/// The base character of the grapheme cluster ending at `boundary`: the
+/// first character of the cluster that starts at the previous grapheme
+/// boundary.
+fn previous_cluster_base(text: &str, grapheme_list: &[usize], boundary: usize) -> Option<char> {
+    let index = grapheme_list.partition_point(|&b| b < boundary);
+    if index == 0 {
+        return None;
+    }
+    grapheme_list
+        .get(index - 1)
+        .and_then(|&start| cluster_base_at(text, start))
+}
+
+fn word_boundary_data(text: &str, language: Option<&str>) -> WordBoundaryData {
+    let grapheme_list = grapheme_boundaries(text);
+    let graphemes: std::collections::HashSet<usize> = grapheme_list.iter().copied().collect();
+    let mut boundary_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    boundary_set.insert(0);
+    boundary_set.insert(text.len());
+    // Transitions between grapheme clusters, decided by each cluster's base
+    // character: word/non-word changes, plus script-run changes inside a
+    // word run (Han/Hiragana/Katakana/Hangul/Latin/digits/dictionary
+    // scripts). Punctuation such as `。` is a non-word cluster, so the
+    // word/non-word transitions already bound it on both sides.
+    let mut previous_word = false;
+    let mut previous_script = WordScript::Other;
+    let mut has_previous = false;
+    for pair in grapheme_list.windows(2) {
+        let start = pair[0];
+        let Some(base) = cluster_base_at(text, start) else {
+            continue;
+        };
+        let word = is_word_char_for_boundaries(base);
+        let script = if word {
+            word_script_of(base)
+        } else {
+            WordScript::Other
+        };
+        let script_change = has_previous
+            && previous_word
+            && word
+            && script != previous_script
+            && is_segmented_script(script)
+            && is_segmented_script(previous_script);
+        if has_previous && (word != previous_word || script_change) {
+            boundary_set.insert(start);
+        }
+        previous_word = word;
+        previous_script = script;
+        has_previous = true;
+    }
+    // Dictionary scripts: line breaks are word breaks, but only where a
+    // dictionary-script cluster touches the break. Breaks elsewhere (after
+    // spaces in Latin text, between CJK characters) are not word breaks.
+    if text.chars().any(is_dictionary_word_char) {
+        let options = craft_text::segment::Options::for_language(language);
+        for brk in craft_text::segment::line_breaks(text, &options) {
+            if brk.offset == 0 || brk.offset >= text.len() || !graphemes.contains(&brk.offset) {
+                continue;
+            }
+            let touches_dictionary = cluster_base_at(text, brk.offset)
+                .is_some_and(is_dictionary_word_char)
+                || previous_cluster_base(text, &grapheme_list, brk.offset)
+                    .is_some_and(is_dictionary_word_char);
+            if touches_dictionary {
+                boundary_set.insert(brk.offset);
+            }
+        }
+    }
+    let mut boundaries: Vec<usize> = boundary_set
+        .iter()
+        .copied()
+        .filter(|offset| graphemes.contains(offset))
+        .collect();
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    // A boundary is a word start when the cluster after it is a word
+    // cluster, and a word end when the cluster before it is one. The two
+    // are separate: a break after a space is a word start, not a word end.
+    let mut word_starts: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut word_ends: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut previous_cluster_word = false;
+    for pair in grapheme_list.windows(2) {
+        let start = pair[0];
+        let word = cluster_base_at(text, start).is_some_and(is_word_char_for_boundaries);
+        if boundary_set.contains(&start) {
+            if previous_cluster_word {
+                word_ends.insert(start);
+            }
+            if word {
+                word_starts.insert(start);
+            }
+        }
+        previous_cluster_word = word;
+    }
+    if boundary_set.contains(&text.len()) && previous_cluster_word {
+        word_ends.insert(text.len());
+    }
+    WordBoundaryData {
+        boundaries,
+        word_starts,
+        word_ends,
+        graphemes,
+        grapheme_list,
+    }
+}
+
+/// Word boundaries of `text` as byte offsets, ascending, including `0` and
+/// `text.len()`. Boundaries fall where word characters start or end; for
+/// Thai, Lao, Khmer and Burmese text (which has no spaces between words) the
+/// dictionary word breaks from `craft-text` line breaking are included, and
+/// for Han, Hiragana, Katakana and Hangul text a boundary falls where the
+/// script run changes. Every offset is a grapheme-cluster boundary.
+#[must_use]
+pub fn word_boundaries(text: &str, language: Option<&str>) -> Vec<usize> {
+    word_boundary_data(text, language).boundaries
+}
+
+fn grapheme_floor(
+    graphemes: &std::collections::HashSet<usize>,
+    offset: usize,
+    len: usize,
+) -> usize {
+    let offset = offset.min(len);
+    let mut best = 0usize;
+    for &boundary in graphemes {
+        if boundary <= offset && boundary > best {
+            best = boundary;
+        }
+    }
+    best
+}
+
+/// The next word boundary strictly after byte `offset`: the end of the word
+/// at or after `offset` (spaces and punctuation are skipped over). Returns
+/// `text.len()` at the end of the text. The result is a grapheme boundary.
+#[must_use]
+pub fn next_word_boundary(text: &str, language: Option<&str>, offset: usize) -> usize {
+    let data = word_boundary_data(text, language);
+    let from = grapheme_floor(&data.graphemes, offset, text.len());
+    data.boundaries
+        .iter()
+        .copied()
+        .find(|&b| b > from && data.word_ends.contains(&b))
+        .unwrap_or(text.len())
+}
+
+/// The previous word boundary strictly before byte `offset`: the start of the
+/// word at or before `offset` (spaces and punctuation are skipped over).
+/// Returns `0` at the start of the text. The result is a grapheme boundary.
+#[must_use]
+pub fn previous_word_boundary(text: &str, language: Option<&str>, offset: usize) -> usize {
+    let data = word_boundary_data(text, language);
+    let from = grapheme_floor(&data.graphemes, offset, text.len());
+    data.boundaries
+        .iter()
+        .rev()
+        .copied()
+        .find(|&b| b < from && data.word_starts.contains(&b))
+        .unwrap_or(0)
+}
+
+/// The `(start, end)` byte range of the word at byte `offset`, for
+/// double-click selection. At a word's end the word is the one before the
+/// offset; on whitespace or punctuation the run under the offset is returned.
+#[must_use]
+pub fn word_range_at(text: &str, language: Option<&str>, offset: usize) -> (usize, usize) {
+    if text.is_empty() {
+        return (0, 0);
+    }
+    let data = word_boundary_data(text, language);
+    let at = grapheme_floor(&data.graphemes, offset, text.len());
+    let char_at = cluster_base_at(text, at);
+    let char_before = previous_cluster_base(text, &data.grapheme_list, at);
+    let at_word = char_at.is_some_and(is_word_char_for_boundaries);
+    let after_word = char_before.is_some_and(is_word_char_for_boundaries);
+    if at_word || (after_word && char_at.is_none_or(|c| !is_word_char_for_boundaries(c))) {
+        let start = if at_word {
+            data.boundaries
+                .iter()
+                .rev()
+                .copied()
+                .find(|&b| b <= at && data.word_starts.contains(&b))
+                .unwrap_or(0)
+        } else {
+            previous_word_boundary(text, language, at)
+        };
+        let end = if at_word {
+            data.boundaries
+                .iter()
+                .copied()
+                .find(|&b| b > at && data.word_ends.contains(&b))
+                .unwrap_or(text.len())
+        } else {
+            at
+        };
+        return (start.min(end), end);
+    }
+    let start = data
+        .boundaries
+        .iter()
+        .rev()
+        .copied()
+        .find(|&b| b <= at)
+        .unwrap_or(0);
+    let end = data
+        .boundaries
+        .iter()
+        .copied()
+        .find(|&b| b > at)
+        .unwrap_or(text.len());
+    (start, end.max(start))
+}
+
+/// Screen-space rects covering exactly the glyphs of the character range
+/// `[sel_start, sel_end)` (char indices) of `galley` placed at `galley_pos`.
+/// In mixed-direction text the selected glyphs can sit in several runs on a
+/// row; each run gets its own rect, so the highlight never covers glyphs
+/// between the runs.
+#[must_use]
+pub fn selection_rects(
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    sel_start: usize,
+    sel_end: usize,
+) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    if sel_start >= sel_end {
+        return rects;
+    }
+    let galley_pos = galley_pos - egui::vec2(galley.rect.left(), 0.0);
+    let mut row_start = 0usize;
+    for placed in &galley.rows {
+        let char_count = placed.row.char_count_excluding_newline().0;
+        let row_end = row_start.saturating_add(char_count);
+        let s = sel_start.max(row_start);
+        let e = sel_end.min(row_end);
+        if s < e {
+            let local = char_index_range(s - row_start, e - row_start);
+            for range in placed.row.x_ranges(local) {
+                let lo = range.min.min(range.max);
+                let hi = range.min.max(range.max);
+                if hi > lo && lo.is_finite() && hi.is_finite() {
+                    rects.push(Rect::from_min_max(
+                        pos2(
+                            galley_pos.x + placed.pos.x + lo,
+                            galley_pos.y + placed.pos.y,
+                        ),
+                        pos2(
+                            galley_pos.x + placed.pos.x + hi,
+                            galley_pos.y + placed.pos.y + placed.row.size.y,
+                        ),
+                    ));
+                }
+            }
+        }
+        row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
+        if row_start >= sel_end {
+            break;
+        }
+    }
+    rects
+}
+
+fn char_index_range(start: usize, end: usize) -> std::ops::Range<egui::text::CharIndex> {
+    egui::text::CharIndex(start)..egui::text::CharIndex(end)
+}
+
+/// The screen-space rect of the caret for `cursor` in `galley` placed at
+/// `galley_pos` (where a `TextEdit` reports its galley). This is the rect to
+/// give the OS input method so its candidate window sits by the caret.
+#[must_use]
+pub fn caret_screen_rect(
+    galley: &egui::Galley,
+    galley_pos: egui::Pos2,
+    cursor: egui::text::CCursor,
+) -> Rect {
+    let offset = galley_pos.to_vec2() - egui::vec2(galley.rect.left(), 0.0);
+    galley.pos_from_cursor(cursor).translate(offset)
 }
 
 fn list_kind_tag(list: ListKind) -> u8 {
@@ -277,6 +952,7 @@ fn line_height_key(p: &Paragraph) -> Option<(u8, u32)> {
 
 #[derive(Clone, PartialEq, Eq)]
 struct ParagraphKey {
+    direction: u8,
     list: u8,
     level: u8,
     line_spacing_bits: u32,
@@ -299,6 +975,7 @@ struct ParagraphKey {
 impl ParagraphKey {
     fn from_paragraph(p: &Paragraph) -> Self {
         Self {
+            direction: paragraph_direction_tag(p.direction),
             list: list_kind_tag(p.list),
             level: p.level,
             line_spacing_bits: f32_bits(p.line_spacing),
@@ -324,7 +1001,8 @@ impl ParagraphKey {
     }
 
     fn matches(&self, p: &Paragraph) -> bool {
-        self.list == list_kind_tag(p.list)
+        self.direction == paragraph_direction_tag(p.direction)
+            && self.list == list_kind_tag(p.list)
             && self.level == p.level
             && self.line_spacing_bits == f32_bits(p.line_spacing)
             && self.line_height == line_height_key(p)
@@ -353,6 +1031,7 @@ impl ParagraphKey {
 
 #[derive(Clone, PartialEq, Eq)]
 struct TextLayoutKey {
+    language: Option<String>,
     font_epoch: u64,
     ppp_bits: u32,
     width_q: i32,
@@ -370,6 +1049,7 @@ struct TextLayoutKey {
 }
 
 struct BorrowedTextKey<'a> {
+    language: Option<&'a str>,
     font_epoch: u64,
     ppp_bits: u32,
     width_q: i32,
@@ -389,6 +1069,13 @@ struct BorrowedTextKey<'a> {
 impl BorrowedTextKey<'_> {
     fn hash128(&self) -> (u64, u64) {
         let mut h = DualHash::new();
+        match self.language {
+            Some(language) => {
+                h.write_u8(1);
+                h.write_str(language);
+            }
+            None => h.write_u8(0),
+        }
         h.write_u64(self.font_epoch);
         h.write_u32(self.ppp_bits);
         h.write_i32(self.width_q);
@@ -458,6 +1145,7 @@ impl BorrowedTextKey<'_> {
         }
         h.write_u64(self.paragraphs.len() as u64);
         for p in self.paragraphs {
+            h.write_u8(paragraph_direction_tag(p.direction));
             h.write_u8(list_kind_tag(p.list));
             h.write_u8(p.level);
             h.write_u32(f32_bits(p.line_spacing));
@@ -528,6 +1216,7 @@ impl BorrowedTextKey<'_> {
 
     fn to_owned_key(&self) -> TextLayoutKey {
         TextLayoutKey {
+            language: self.language.map(ToOwned::to_owned),
             font_epoch: self.font_epoch,
             ppp_bits: self.ppp_bits,
             width_q: self.width_q,
@@ -552,7 +1241,8 @@ impl BorrowedTextKey<'_> {
 
 impl TextLayoutKey {
     fn matches(&self, other: &BorrowedTextKey<'_>) -> bool {
-        self.font_epoch == other.font_epoch
+        self.language.as_deref() == other.language
+            && self.font_epoch == other.font_epoch
             && self.ppp_bits == other.ppp_bits
             && self.width_q == other.width_q
             && self.height_q == other.height_q
@@ -1028,7 +1718,9 @@ pub fn layout_text_with_columns(
     };
     let pending_before = crate::font::fonts_pending_apply(ctx);
     let epoch = crate::font::font_epoch(ctx);
+    let language = text_language(ctx);
     let borrowed = BorrowedTextKey {
+        language: language.as_deref(),
         font_epoch: epoch,
         ppp_bits: f32_bits(ctx.pixels_per_point()),
         width_q: quantize_dim_4(local_rect.width()),
@@ -1342,6 +2034,9 @@ struct MarkerContext {
     shrink: f32,
     text_indent: f32,
     top: f32,
+    /// Whether the paragraph reads right to left: indents and the marker
+    /// mirror to the right edge.
+    rtl: bool,
 }
 
 /// Lay out the marker of one list paragraph: a text galley, a hand-drawn vector bullet or an
@@ -1360,6 +2055,7 @@ fn build_marker(
         shrink,
         text_indent,
         top,
+        rtl,
     } = *at;
     if marker_run.color.a() == 0 {
         return None;
@@ -1386,16 +2082,34 @@ fn build_marker(
         None
     };
     let marker_width = icon_side.unwrap_or(width);
-    let right = match style.indent.filter(|i| i.is_finite()) {
-        // An explicit indent puts the marker's left edge there, relative to the text margin.
-        Some(i) => {
-            let i = i.clamp(
-                -coursecraft_course::PARAGRAPH_MARGIN_MAX,
-                coursecraft_course::PARAGRAPH_MARGIN_MAX,
-            );
-            rect.left() + text_indent + i * scale * shrink + marker_width
+    // `right` is the marker's right edge (its galley is right-aligned). For a
+    // right-to-left paragraph everything mirrors: the text margin is measured
+    // from the right edge and the marker sits on the right of the text.
+    let right = if rtl {
+        match style.indent.filter(|i| i.is_finite()) {
+            // An explicit indent puts the marker's right edge there, relative
+            // to the text margin measured from the right.
+            Some(i) => {
+                let i = i.clamp(
+                    -coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                    coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                );
+                rect.right() - text_indent - i * scale * shrink
+            }
+            None => rect.right() - text_indent + (6.0 * scale * shrink).max(1.0) + marker_width,
         }
-        None => rect.left() + text_indent - (6.0 * scale * shrink).max(1.0),
+    } else {
+        match style.indent.filter(|i| i.is_finite()) {
+            // An explicit indent puts the marker's left edge there, relative to the text margin.
+            Some(i) => {
+                let i = i.clamp(
+                    -coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                    coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                );
+                rect.left() + text_indent + i * scale * shrink + marker_width
+            }
+            None => rect.left() + text_indent - (6.0 * scale * shrink).max(1.0),
+        }
     };
     // Sit the marker on the first line's baseline. Line spacing makes the
     // paragraph's rows taller than the marker's, so equal tops would
@@ -1625,6 +2339,39 @@ fn roman(value: u32) -> String {
     out
 }
 
+fn paragraph_alignment(align: Align, rtl: bool, wrap: bool) -> (egui::Align, bool, bool) {
+    if !rtl {
+        return (halign(align), true, false);
+    }
+    match align {
+        Align::Left => (egui::Align::RIGHT, false, false),
+        Align::Right => (egui::Align::LEFT, false, false),
+        Align::Center => (egui::Align::Center, true, false),
+        Align::Justify if wrap => (egui::Align::LEFT, true, true),
+        Align::Justify => (egui::Align::RIGHT, false, false),
+    }
+}
+
+fn paragraph_origin(
+    align: Align,
+    rtl: bool,
+    wrap: bool,
+    width: f32,
+    indent: f32,
+    laid: f32,
+) -> f32 {
+    let available = (width - indent).max(1.0);
+    match (align, rtl) {
+        (Align::Justify, true) if wrap => available - laid,
+        (Align::Left | Align::Justify, true) => width - indent,
+        (Align::Right, true) => 0.0,
+        (Align::Center, true) => available * 0.5,
+        (Align::Left | Align::Justify, false) => indent,
+        (Align::Right, false) => width,
+        (Align::Center, false) => indent + available * 0.5,
+    }
+}
+
 fn halign(align: Align) -> egui::Align {
     match align {
         Align::Left | Align::Justify => egui::Align::LEFT,
@@ -1808,7 +2555,9 @@ pub fn justify_galley_snapped(
     let row_count = g.rows.len();
     for (row_idx, placed_row) in g.rows.iter_mut().enumerate() {
         let is_last = row_idx + 1 == row_count;
-        if is_last || placed_row.ends_with_newline {
+        // The snapping stretcher below reads glyphs left to right; egui has
+        // already stretched RTL rows, as the slide path leaves them.
+        if is_last || placed_row.ends_with_newline || placed_row.rtl_paragraph {
             continue;
         }
         let glyphs = &placed_row.glyphs;
@@ -2086,11 +2835,13 @@ fn marker_text(
         run.italic,
         size,
     );
+    crate::font::ensure_family_coverage(ctx, &font_id.family, text);
     let mut job = LayoutJob {
         halign: egui::Align::RIGHT,
         break_on_newline: false,
         ..Default::default()
     };
+    apply_text_language(ctx, &mut job);
     job.append(
         text,
         0.0,
@@ -2162,6 +2913,7 @@ fn layout_at(
     let mut max_width = 0.0f32;
     let mut levels = [LevelState::default(); 5];
     let mut previous_list: Option<ListKind> = None;
+    let mut previous_rtl = false;
 
     for (index, paragraph_runs) in split.iter().enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
@@ -2180,9 +2932,17 @@ fn layout_at(
         let (text_indent, first_line) = paragraph_indents(&style, level, scale * shrink);
         let content_width = (col_w - text_indent).max(1.0);
         let marker = marker_for(&mut levels, &mut previous_list, &style, level);
+        let paragraph_text: String = paragraph_runs.iter().map(|r| r.text.as_str()).collect();
+        let resolved = resolve_paragraph_direction(&style, &paragraph_text, previous_rtl);
+        let rtl = resolved.rtl;
+        previous_rtl = rtl;
 
+        let (job_halign, halign_min_is_start, job_justify) = paragraph_alignment(align, rtl, wrap);
         let mut job = LayoutJob {
-            halign: halign(align),
+            halign: job_halign,
+            halign_min_is_start,
+            justify: job_justify,
+            direction: resolved.job_direction,
             wrap: TextWrapping {
                 max_width: if wrap { content_width } else { f32::INFINITY },
                 ..Default::default()
@@ -2190,11 +2950,16 @@ fn layout_at(
             break_on_newline: false,
             ..Default::default()
         };
+        apply_text_language(ctx, &mut job);
         let mut shadow_job: Option<LayoutJob> =
             paragraph_runs.iter().any(|r| r.shadow).then(|| LayoutJob {
                 halign: job.halign,
+                halign_min_is_start: job.halign_min_is_start,
+                justify: job.justify,
+                direction: job.direction,
                 wrap: job.wrap.clone(),
                 break_on_newline: false,
+                language: job.language.clone(),
                 ..Default::default()
             });
         let RunBatchOutput {
@@ -2214,20 +2979,24 @@ fn layout_at(
             shadow_job.as_mut(),
             &mut link_groups,
         );
-        let align_x_in_col = |col_x: f32| match align {
-            Align::Left | Align::Justify => rect.left() + col_x + text_indent,
-            Align::Center => rect.left() + col_x + text_indent + content_width * 0.5,
-            Align::Right => rect.left() + col_x + col_w,
-        };
-        let x = align_x_in_col(0.0);
         let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-        apply_tab_stops(
-            &mut galley,
-            &style.tab_stops,
-            style.default_tab_stop,
-            scale * shrink,
-        );
-        if align == Align::Justify && wrap {
+        apply_rtl_first_line_indent(&mut galley, align, rtl, wrap, first_line);
+        let origin = paragraph_origin(align, rtl, wrap, col_w, text_indent, galley.rect.width());
+        let align_x_in_col = |col_x: f32| rect.left() + col_x + origin;
+        let x = align_x_in_col(0.0);
+        // Tab stops are positioned from the left in glyph order; they do not
+        // apply to a right-to-left paragraph (its tabs keep their advance).
+        if !rtl {
+            apply_tab_stops(
+                &mut galley,
+                &style.tab_stops,
+                style.default_tab_stop,
+                scale * shrink,
+            );
+        }
+        // Justified right-to-left rows are stretched by egui (`job.justify`
+        // above); the snapping stretcher here reads glyphs left to right.
+        if align == Align::Justify && wrap && !rtl {
             justify_galley_snapped(
                 &mut galley,
                 content_width,
@@ -2237,13 +3006,16 @@ fn layout_at(
         }
         let shadow = shadow_job.map(|job| {
             let mut shadow_galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-            apply_tab_stops(
-                &mut shadow_galley,
-                &style.tab_stops,
-                style.default_tab_stop,
-                scale * shrink,
-            );
-            if align == Align::Justify && wrap {
+            apply_rtl_first_line_indent(&mut shadow_galley, align, rtl, wrap, first_line);
+            if !rtl {
+                apply_tab_stops(
+                    &mut shadow_galley,
+                    &style.tab_stops,
+                    style.default_tab_stop,
+                    scale * shrink,
+                );
+            }
+            if align == Align::Justify && wrap && !rtl {
                 justify_galley_snapped(
                     &mut shadow_galley,
                     content_width,
@@ -2271,6 +3043,7 @@ fn layout_at(
                         shrink,
                         text_indent,
                         top,
+                        rtl,
                     },
                     &style,
                     paragraph_runs.first()?,
@@ -2302,6 +3075,7 @@ fn layout_at(
                 col_w,
                 gap_px,
                 text_indent,
+                rtl,
                 space_before,
                 space_after,
                 shift_y,
@@ -2415,6 +3189,7 @@ fn append_paragraph_runs(
             run.italic,
             size,
         );
+        crate::font::ensure_family_coverage(ctx, &font_id.family, &run.text);
         let run_shift = crate::font::baseline_shift(ctx, &font_id);
         paragraph_shift = Some(paragraph_shift.map_or(run_shift, |s| s.min(run_shift)));
         let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
@@ -2506,6 +3281,7 @@ struct ColumnFlowState<'a> {
     col_w: f32,
     gap_px: f32,
     text_indent: f32,
+    rtl: bool,
     space_before: f32,
     space_after: f32,
     shift_y: f32,
@@ -2612,7 +3388,7 @@ impl ColumnFlowState<'_> {
             .filter_map(|(s, e, spec)| {
                 let lo = (*s).max(char_offset);
                 let hi = (*e).min(char_end);
-                (lo < hi).then_some((lo - char_offset, hi - char_offset, *spec))
+                (lo < hi).then(|| (lo - char_offset, hi - char_offset, *spec))
             })
             .collect();
         let slice_highlights: Vec<(usize, usize, Color32)> = self
@@ -2621,7 +3397,7 @@ impl ColumnFlowState<'_> {
             .filter_map(|(s, e, c)| {
                 let lo = (*s).max(char_offset);
                 let hi = (*e).min(char_end);
-                (lo < hi).then_some((lo - char_offset, hi - char_offset, *c))
+                (lo < hi).then(|| (lo - char_offset, hi - char_offset, *c))
             })
             .collect();
         let slice_spans: Vec<(usize, usize, Link, String, usize)> = self
@@ -2655,6 +3431,7 @@ impl ColumnFlowState<'_> {
                         shrink: self.shrink,
                         text_indent: self.text_indent,
                         top,
+                        rtl: self.rtl,
                     },
                     self.style,
                     self.first_run?,
@@ -2666,9 +3443,17 @@ impl ColumnFlowState<'_> {
             None
         };
         let slice_h = sliced_galley.size().y;
-        *self.max_width = self
-            .max_width
-            .max(col_x + self.text_indent + sliced_galley.size().x);
+        // The used extent of a right-to-left slice is measured from its
+        // column's start (right) edge, then offset by the columns to its
+        // right, so `fits` against the full box width fails exactly when the
+        // extent spills out of its own column to the left. Left-to-right
+        // slices keep the extent from the box's left edge, as before.
+        let slice_used = if self.rtl {
+            (self.text_indent + sliced_galley.size().x) + (self.rect.width() - self.col_w).max(0.0)
+        } else {
+            col_x + self.text_indent + sliced_galley.size().x
+        };
+        *self.max_width = self.max_width.max(slice_used);
         self.links
             .extend(collect_links(&sliced_galley, pos, &slice_spans));
         self.laid.push(LaidParagraph {
@@ -2891,8 +3676,11 @@ pub fn underline_primitives(paragraph: &LaidParagraph, origin: Pos2) -> Vec<Unde
             let descent = (glyph.font_height - glyph.font_ascent).max(0.0);
             let y = origin.y + row.pos.y + glyph.pos.y + (descent * 0.45).max(1.0);
             match (spec, &mut active) {
-                (Some(spec), Some((_, end, _, current))) if *current == spec => {
-                    *end = right;
+                // Track both edges: in a right-to-left run the glyphs do not
+                // march left to right, so the run's span is min..max.
+                (Some(spec), Some((start, end, _, current))) if *current == spec => {
+                    *start = start.min(left);
+                    *end = end.max(right);
                 }
                 (Some(spec), _) => {
                     if let Some((start, end, y0, s0)) = active.take() {
@@ -3475,8 +4263,27 @@ pub fn inline_edit_layout_job_with_wrap(
     } else {
         1.0
     };
+    // The full job retains the edit buffer. inline_edit_galley shapes the
+    // rows independently when paragraphs have explicit directions.
+    let inline_direction = {
+        let mut agreed: Option<ParagraphDirection> = None;
+        let mut mixed = false;
+        for style in paragraphs {
+            match agreed {
+                None => agreed = Some(style.direction),
+                Some(dir) if dir != style.direction => mixed = true,
+                Some(_) => {}
+            }
+        }
+        if mixed {
+            JobDirection::Auto
+        } else {
+            job_direction(agreed.unwrap_or_default())
+        }
+    };
     let mut job = LayoutJob {
         halign: halign(align),
+        direction: inline_direction,
         wrap: TextWrapping {
             max_width: if multiline && wrap && wrap_width.is_finite() {
                 wrap_width.max(1.0)
@@ -3488,6 +4295,7 @@ pub fn inline_edit_layout_job_with_wrap(
         break_on_newline: multiline,
         ..Default::default()
     };
+    apply_text_language(ctx, &mut job);
     let mut paragraph_index = 0usize;
     let mut paragraph_start = true;
     let indent_unit = scale * shrink;
@@ -3524,6 +4332,7 @@ pub fn inline_edit_layout_job_with_wrap(
             run.italic,
             size,
         );
+        crate::font::ensure_family_coverage(ctx, &font_id.family, &run.text);
         let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
 
         if run.text.is_empty() {
@@ -3598,9 +4407,187 @@ pub fn inline_edit_layout_job_with_wrap(
     job
 }
 
+/// Keep the original edit buffer (including newlines) for selection and clipboard
+/// operations, but shape each directed paragraph with its own base direction.
+/// TextEdit derives both cursor offsets and selection geometry from these rows.
+pub fn inline_edit_galley(
+    ctx: &Context,
+    job: LayoutJob,
+    paragraphs: &[Paragraph],
+    align: Align,
+    width: f32,
+    unit: f32,
+) -> Arc<egui::Galley> {
+    inline_edit_galley_at(ctx, job, paragraphs, align, width, unit, 0.0)
+}
+
+/// Lay out at the editor's screen origin for pixel-snapped justification.
+#[must_use]
+pub fn inline_edit_galley_at(
+    ctx: &Context,
+    job: LayoutJob,
+    paragraphs: &[Paragraph],
+    align: Align,
+    width: f32,
+    unit: f32,
+    origin_x: f32,
+) -> Arc<egui::Galley> {
+    // Rebuild per paragraph when any paragraph carries an explicit direction
+    // or resolves (Auto included, by the same rule the slide uses) to RTL, so
+    // the editor mirrors alignment, indents and markers exactly like the slide.
+    let separator = if job.break_on_newline {
+        Some('\n')
+    } else {
+        None
+    };
+    let split = |c| Some(c) == separator;
+    let needs_rebuild = width.is_finite() && {
+        let mut needed = paragraphs.iter().any(|p| {
+            p.direction != ParagraphDirection::Auto
+                || (matches!(align, Align::Center | Align::Right) && p.list != ListKind::None)
+        });
+        if !needed {
+            let mut previous_rtl = false;
+            for (index, text) in job.text.split(split).enumerate() {
+                let style = paragraphs.get(index).cloned().unwrap_or_default();
+                let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
+                previous_rtl = rtl;
+                if rtl {
+                    needed = true;
+                    break;
+                }
+            }
+        }
+        needed
+    };
+    if !needs_rebuild {
+        let justify = align == Align::Justify && job.wrap.max_width.is_finite();
+        let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        if justify {
+            justify_galley_snapped(
+                &mut galley,
+                width.max(1.0),
+                ctx.pixels_per_point(),
+                origin_x,
+            );
+        }
+        return galley;
+    }
+    let width = width.max(1.0);
+    let mut result = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    let g = Arc::make_mut(&mut result);
+    g.rows.clear();
+    g.num_vertices = 0;
+    g.num_indices = 0;
+    g.mesh_bounds = Rect::NOTHING;
+    // `LayoutJob::append` merges same-format pieces across newlines, so one
+    // section can span several paragraphs. Keep every section and slice it
+    // at each paragraph boundary below instead of consuming it whole.
+    let all_sections = g.job.sections.clone();
+    let mut top = 0.0;
+    let mut previous_rtl = false;
+    let mut start = 0;
+    for (index, text) in g.job.text.split(split).enumerate() {
+        let style = paragraphs.get(index).cloned().unwrap_or_default();
+        let resolved = resolve_paragraph_direction(&style, text, previous_rtl);
+        let rtl = resolved.rtl;
+        previous_rtl = rtl;
+        let (indent, first) = paragraph_indents(&style, style.level.min(4), unit);
+        let available = (width - indent).max(1.0);
+        let wrap = g.job.wrap.max_width.is_finite();
+        let (halign, halign_min_is_start, justify) = paragraph_alignment(align, rtl, wrap);
+        let mut part = LayoutJob {
+            text: text.to_owned(),
+            halign,
+            halign_min_is_start,
+            justify,
+            break_on_newline: false,
+            language: g.job.language.clone(),
+            direction: resolved.job_direction,
+            wrap: g.job.wrap.clone(),
+            ..Default::default()
+        };
+        if part.wrap.max_width.is_finite() {
+            part.wrap.max_width = available;
+        }
+        let end = start + text.len();
+        // Slice every section overlapping this paragraph's byte range. A
+        // section that spans a newline contributes one slice to each
+        // paragraph it covers, rebased to the paragraph's own text.
+        let mut slices = Vec::new();
+        if !text.is_empty() {
+            for section in &all_sections {
+                let section_start = section.byte_range.start.0;
+                let section_end = section.byte_range.end.0;
+                if section_end > start && section_start < end {
+                    let mut slice = section.clone();
+                    slice.byte_range.start.0 = section_start.max(start) - start;
+                    slice.byte_range.end.0 = section_end.min(end) - start;
+                    slice.leading_space = if slices.is_empty() { first } else { 0.0 };
+                    slices.push(slice);
+                }
+            }
+        }
+        if slices.is_empty() {
+            // An empty paragraph (or, defensively, one no section covers)
+            // still needs one section covering its text. Build it on a fresh
+            // job so `append` starts at byte 0 rather than at `part.text`'s end.
+            let format = all_sections
+                .iter()
+                .find(|s| s.byte_range.start.0 <= start && start < s.byte_range.end.0)
+                .or_else(|| {
+                    all_sections
+                        .iter()
+                        .rev()
+                        .find(|s| s.byte_range.end.0 <= start)
+                })
+                .or_else(|| all_sections.last())
+                .map(|s| s.format.clone())
+                .unwrap_or_default();
+            let mut fresh = LayoutJob::default();
+            fresh.append(text, first, format);
+            part.sections = fresh.sections;
+        } else {
+            // Sections must partition the paragraph text contiguously from
+            // byte 0. Overlapping slices already do; this only closes any
+            // gap left by bytes no slice covered.
+            let starts: Vec<usize> = slices.iter().map(|s| s.byte_range.start.0).collect();
+            for (i, slice) in slices.iter_mut().enumerate() {
+                slice.byte_range.start.0 = if i == 0 { 0 } else { starts[i] };
+                slice.byte_range.end.0 = if i + 1 < starts.len() {
+                    starts[i + 1]
+                } else {
+                    text.len()
+                };
+            }
+            part.sections = slices;
+        }
+        let mut laid = ctx.fonts_mut(|fonts| fonts.layout_job(part));
+        apply_rtl_first_line_indent(&mut laid, align, rtl, wrap, first);
+        let x = paragraph_origin(align, rtl, wrap, width, indent, laid.rect.width());
+        if align == Align::Justify && wrap && !rtl {
+            justify_galley_snapped(&mut laid, available, ctx.pixels_per_point(), origin_x + x);
+        }
+        for mut row in laid.rows.iter().cloned() {
+            row.pos += egui::vec2(x, top);
+            g.mesh_bounds |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+            g.rows.push(row);
+        }
+        if let Some(last) = g.rows.last_mut() {
+            last.ends_with_newline = end < g.job.text.len();
+        }
+        g.num_vertices += laid.num_vertices;
+        g.num_indices += laid.num_indices;
+        top += laid.rect.height();
+        start = end.saturating_add(1);
+    }
+    g.rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, top));
+    result
+}
+
 /// The list markers to draw over the in-place editor, one per list paragraph. `galley` is the
 /// editor's laid-out text at `galley_pos`; each marker sits on its paragraph's first row.
-/// Only left-aligned text gets markers (the editor indents the first line only).
+/// Aligned lists use a full-width galley anchored at the text box's left edge.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn inline_edit_markers(
@@ -3609,13 +4596,10 @@ pub fn inline_edit_markers(
     shrink: f32,
     runs: &[ResolvedTextRun],
     paragraphs: &[Paragraph],
-    align: Align,
+    _align: Align,
     galley: &egui::Galley,
     galley_pos: Pos2,
 ) -> Vec<LaidMarker> {
-    if !matches!(align, Align::Left | Align::Justify) {
-        return Vec::new();
-    }
     let shrink = if shrink.is_finite() {
         shrink.clamp(AUTOFIT_MIN_SCALE, 1.0)
     } else {
@@ -3634,13 +4618,27 @@ pub fn inline_edit_markers(
             starts.push(index.saturating_add(1));
         }
     }
-    let rect = Rect::from_min_size(galley_pos, egui::vec2(1.0, 1.0));
+    // The width the editor laid the text out at (its wrap width, else the
+    // widest row): a right-to-left marker is placed from the right edge of
+    // that width. Left-to-right markers only read the left edge.
+    let wrap_width = galley.job.wrap.max_width;
+    let content_width = if wrap_width.is_finite() && wrap_width > 0.0 {
+        wrap_width
+    } else {
+        galley.size().x
+    }
+    .max(1.0);
+    let rect = Rect::from_min_size(galley_pos, egui::vec2(content_width, 1.0));
     let mut levels = [LevelState::default(); 5];
     let mut previous_list: Option<ListKind> = None;
+    let mut previous_rtl = false;
     let mut markers = Vec::new();
     for (index, paragraph_runs) in split.iter().enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
         let level = style.level.min(4);
+        let paragraph_text: String = paragraph_runs.iter().map(|r| r.text.as_str()).collect();
+        let rtl = effective_paragraph_rtl(&style, &paragraph_text, previous_rtl);
+        previous_rtl = rtl;
         let Some(text) = marker_for(&mut levels, &mut previous_list, &style, level) else {
             continue;
         };
@@ -3664,6 +4662,7 @@ pub fn inline_edit_markers(
                 shrink,
                 text_indent,
                 top: 0.0,
+                rtl,
             },
             &style,
             first,

@@ -268,7 +268,7 @@ fn xliff_import_is_one_undo_step() {
     );
     assert_eq!(report["applied"], json!(2));
     assert_eq!(s.course.title, "Traduit");
-    assert_eq!(s.course.language.as_deref(), Some("fr"));
+    assert_eq!(s.course.language, before.language);
     assert_eq!(
         s.course.slide("slide1").map(|slide| slide.title.as_str()),
         Some("Diapositive")
@@ -14638,10 +14638,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 39_463, "registry golden table byte length");
+    assert_eq!(table.len(), 39_497, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        15_774_115_482_309_593_802,
+        13_815_877_141_881_897_457,
         "registry golden table FNV-1a hash"
     );
 }

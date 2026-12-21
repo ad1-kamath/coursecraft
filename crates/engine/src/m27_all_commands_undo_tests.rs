@@ -357,6 +357,7 @@ fn fixture_session() -> Session {
         src: "fonts/custom.ttf".into(),
         family: "CustomFont".into(),
         style: FontStyle::Regular,
+        fallback: false,
     }];
     c.variables = vec![
         VariableDef {

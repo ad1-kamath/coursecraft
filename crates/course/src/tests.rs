@@ -3311,20 +3311,17 @@ fn m43_s2_validate_warns_when_override_drops_placeholder() {
 }
 
 #[test]
-fn unsupported_scripts_are_warned_once_per_slide() {
+fn m104_s7_arabic_and_japanese_text_validate_without_script_warning() {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];
-    slide.title = "こんにちは".to_owned();
-    let warnings: Vec<_> = course
-        .validate()
-        .into_iter()
-        .filter(|issue| {
-            issue.path == "/scenes/0/slides/0" && issue.severity == crate::Severity::Warning
-        })
-        .collect();
-    assert_eq!(warnings.len(), 1);
-    assert!(crate::script_unsupported('漢'));
-    assert!(!crate::script_unsupported('Ω'));
+    slide.title = "مرحبا بالعالم こんにちは".to_owned();
+    let issues = course.validate();
+    assert!(
+        !issues.iter().any(|issue| {
+            issue.message.contains("complex shaping") || issue.message.contains("no glyphs for")
+        }),
+        "plain validation must not warn about scripts: {issues:?}"
+    );
 }
 
 #[test]
@@ -4745,6 +4742,7 @@ fn fonts_are_omitted_when_empty_and_round_trip() {
         family: "Lato".into(),
         style: crate::FontStyle::BoldItalic,
         src: "fonts/lato-bold-italic.ttf".into(),
+        fallback: false,
     });
     let json = with_font.to_json().unwrap();
     assert!(json.contains("\"bold_italic\""));
@@ -4760,12 +4758,14 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
         family: "Lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     course.fonts.push(crate::FontFace {
         weight: None,
         family: "lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato-2.ttf".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(
@@ -4782,6 +4782,7 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
             family: format!("Family{i}"),
             style: crate::FontStyle::Regular,
             src: format!("fonts/font{i}.ttf"),
+            fallback: false,
         });
     }
     let issues = course.validate();
@@ -4798,6 +4799,7 @@ fn font_validation_rejects_duplicates_too_many_and_bad_names() {
         family: "Bad\u{7}Name".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/not-a-font.png".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(issues.iter().any(|i| i.message.contains("control")));
@@ -4821,6 +4823,7 @@ fn unknown_font_names_warn_and_known_course_families_do_not() {
         family: "Lato".into(),
         style: crate::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let issues = course.validate();
     assert!(
@@ -12202,6 +12205,7 @@ fn font_licence_keys_name_the_ofl_beside_folder_fonts() {
             style: crate::FontStyle::Regular,
             weight: None,
             src: src.into(),
+            fallback: false,
         });
     }
     let keys: Vec<String> = crate::font_licence_keys(&c).into_iter().collect();

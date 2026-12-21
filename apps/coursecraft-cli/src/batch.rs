@@ -68,6 +68,7 @@ enum Outcome {
 struct Row {
     course: String,
     outcome: Outcome,
+    warnings: Vec<String>,
 }
 
 struct Replacement {
@@ -456,6 +457,7 @@ fn build_publish(
     job: &Job<'_>,
     name: &str,
     edited: &Edited,
+    warnings: &mut Vec<String>,
 ) -> Res<Option<(PathBuf, Vec<PackageFile>)>> {
     let (Some(standard), Some(dir), Some(player)) =
         (job.args.publish, &job.args.publish_dir, &job.player)
@@ -476,9 +478,11 @@ fn build_publish(
                 &edited.media,
                 Some(&CliFontProvider(index)),
             );
+            warnings.extend(auto.warnings);
             let map = auto
                 .embedded_files
                 .into_iter()
+                .chain(auto.fallback_files)
                 .map(|(face, bytes)| (face.src, Arc::from(bytes)))
                 .collect();
             (Cow::Owned(auto.course), map)
@@ -521,6 +525,58 @@ fn build_publish(
     Ok(Some((dir.join(format!("{}.zip", stem(name))), files)))
 }
 
+#[test]
+#[allow(clippy::unwrap_used)]
+fn m104_s5_batch_retains_restricted_face_warning() {
+    let dir = std::env::temp_dir().join(format!("coursecraft-m104-font-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut bytes = include_bytes!("../../../crates/open-fonts/fonts/lato/regular.ttf").to_vec();
+    let record = bytes[12..]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .find(|r| &r[..4] == b"OS/2")
+        .unwrap();
+    let at = u32::from_be_bytes(record[8..12].try_into().unwrap()) as usize + 8;
+    bytes[at..at + 2].copy_from_slice(&2u16.to_be_bytes());
+    std::fs::write(dir.join("restricted.ttf"), bytes).unwrap();
+    let index = SystemFontIndex::from_folders(std::slice::from_ref(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let args = BatchArgs {
+        script: PathBuf::new(),
+        courses: vec![],
+        dir: None,
+        in_place: false,
+        out_dir: None,
+        publish: Some(StandardArg::Scorm12),
+        publish_dir: Some(dir),
+        player: None,
+        replace_media: vec![],
+        dry_run: false,
+    };
+    let job = Job {
+        args: &args,
+        steps: &[],
+        replacements: &[],
+        font_index: OnceCell::from(index),
+        player: Some(vec![PackageFile {
+            path: "index.html".into(),
+            bytes: Arc::from(&b"<html></html>"[..]),
+        }]),
+    };
+    let mut course =
+        Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+    course.theme.font = "Lato".into();
+    let edited = Edited {
+        course,
+        media: vec![],
+        changed: false,
+    };
+    let mut warnings = Vec::new();
+    build_publish(&job, "test", &edited, &mut warnings).unwrap();
+    assert!(warnings.iter().any(|w| w.contains("Lato")), "{warnings:?}");
+}
+
 /// Courses from different folders can share a file name. Each package gets its
 /// own file: `lesson.zip`, then `lesson-2.zip`, and so on.
 pub(crate) fn unique_package_path(target: PathBuf, taken: &mut HashSet<String>) -> PathBuf {
@@ -551,7 +607,12 @@ fn write_publish(package: Option<(PathBuf, Vec<PackageFile>)>) -> Res<()> {
 
 // -------------------------------------------------------------- one course
 
-fn process(job: &Job<'_>, path: &Path, taken: &mut HashSet<String>) -> Res<Outcome> {
+fn process(
+    job: &Job<'_>,
+    path: &Path,
+    taken: &mut HashSet<String>,
+    warnings: &mut Vec<String>,
+) -> Res<Outcome> {
     let loaded = load(path)?;
     let edited = edit(job, &loaded)?;
     let name = output_name(path);
@@ -567,7 +628,7 @@ fn process(job: &Job<'_>, path: &Path, taken: &mut HashSet<String>) -> Res<Outco
         }
         return Ok(outcome);
     }
-    let package = build_publish(job, &name, &edited)?
+    let package = build_publish(job, &name, &edited, warnings)?
         .map(|(target, files)| (unique_package_path(target, taken), files));
     if let Some(out_dir) = &job.args.out_dir {
         if !taken.insert(name.clone()) {
@@ -607,6 +668,9 @@ fn print_table(rows: &[Row]) {
     println!("{:<width$}  result", "course");
     for row in rows {
         println!("{:<width$}  {}", row.course, result_text(&row.outcome));
+        for warning in &row.warnings {
+            println!("{:<width$}  warning: {}", "", one_line(warning));
+        }
     }
     let count = |f: fn(&Outcome) -> bool| rows.iter().filter(|r| f(&r.outcome)).count();
     println!(
@@ -640,9 +704,15 @@ pub(crate) fn run_batch(args: &BatchArgs) -> Res<ExitCode> {
     let mut taken = HashSet::new();
     let rows: Vec<Row> = courses
         .iter()
-        .map(|path| Row {
-            course: display_name(path),
-            outcome: process(&job, path, &mut taken).unwrap_or_else(Outcome::Failed),
+        .map(|path| {
+            let mut warnings = Vec::new();
+            let outcome =
+                process(&job, path, &mut taken, &mut warnings).unwrap_or_else(Outcome::Failed);
+            Row {
+                course: display_name(path),
+                outcome,
+                warnings,
+            }
         })
         .collect();
     print_table(&rows);

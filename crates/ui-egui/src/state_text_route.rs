@@ -203,6 +203,7 @@ fn apply_paragraph_fields(paragraph: &mut Paragraph, params: &Json) {
         return;
     };
     let renames = [
+        ("direction", "direction"),
         ("list", "list"),
         ("level", "level"),
         ("line_spacing", "line_spacing"),

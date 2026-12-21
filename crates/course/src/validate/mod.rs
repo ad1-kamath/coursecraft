@@ -1032,7 +1032,12 @@ fn check_course_fonts(course: &Course, cx: &mut Ctx<'_>) {
                 } else if family.chars().any(char::is_control) {
                     cx.err_at("family", "font family must not contain control characters");
                 }
-                let key = (family.to_ascii_lowercase(), face.style, face.weight_value());
+                let key = (
+                    family.to_ascii_lowercase(),
+                    face.style,
+                    face.weight_value(),
+                    face.fallback.then(|| face.src.trim()),
+                );
                 if !seen.insert(key) {
                     cx.err(format!(
                         "duplicate font face for family {family:?}, style {:?} and weight {}",

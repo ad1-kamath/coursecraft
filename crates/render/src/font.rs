@@ -15,6 +15,15 @@ pub struct SystemFontData {
     pub face_index: u32,
 }
 
+/// An installed face found because it covers a character no font in use has.
+#[derive(Clone, Debug)]
+pub struct CoveringFace {
+    /// The installed family the face belongs to.
+    pub family: String,
+    /// The face's bytes and collection index.
+    pub data: SystemFontData,
+}
+
 /// Optional provider of installed system fonts (desktop only; absent on wasm).
 pub trait SystemFontProvider: Send + Sync {
     /// Load the font face bytes for `(family, style)` if installed, falling
@@ -42,6 +51,47 @@ pub trait SystemFontProvider: Send + Sync {
     fn weights(&self, _family: &str, _italic: bool) -> Vec<u16> {
         Vec::new()
     }
+
+    /// An installed face covering `ch`, preferring a face of `prefer` when
+    /// it has one. `None` when no installed face covers it.
+    fn face_covering(&self, _ch: char, _prefer: Option<&str>) -> Option<CoveringFace> {
+        None
+    }
+
+    /// One installed face covering every character in `chars`, so a run of
+    /// mixed script text draws in a single face instead of a patchwork
+    /// (M104 s10). The default asks [`Self::face_covering`] per character
+    /// and accepts the answer only when every character gets the same face;
+    /// providers with a real batch lookup override it.
+    fn face_covering_all(&self, chars: &[char], prefer: Option<&str>) -> Option<CoveringFace> {
+        let mut face: Option<CoveringFace> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let found = self.face_covering(ch, prefer)?;
+            match &face {
+                None => face = Some(found),
+                Some(current) => {
+                    if current.family != found.family
+                        || current.data.face_index != found.data.face_index
+                        || !(std::sync::Arc::ptr_eq(&current.data.bytes, &found.data.bytes)
+                            || current.data.bytes == found.data.bytes)
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        face
+    }
+
+    /// Whether any installed face covers `ch`. The default loads the face
+    /// [`Self::face_covering`] would return; providers with a cheaper
+    /// coverage check override it.
+    fn covers_char(&self, ch: char, prefer: Option<&str>) -> bool {
+        self.face_covering(ch, prefer).is_some()
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -68,6 +118,18 @@ fn from_media_style(style: coursecraft_media::FontFileStyle) -> FontStyle {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 pub struct IndexFontProvider(pub Arc<coursecraft_media::system_fonts::SystemFontIndex>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl IndexFontProvider {
+    pub fn desktop() -> &'static Self {
+        static INDEX: std::sync::OnceLock<IndexFontProvider> = std::sync::OnceLock::new();
+        INDEX.get_or_init(|| {
+            Self(Arc::new(
+                coursecraft_media::system_fonts::SystemFontIndex::scan_default(),
+            ))
+        })
+    }
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl SystemFontProvider for IndexFontProvider {
@@ -104,6 +166,34 @@ impl SystemFontProvider for IndexFontProvider {
     fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
         self.0.weights(family, italic)
     }
+
+    fn face_covering(&self, ch: char, prefer: Option<&str>) -> Option<CoveringFace> {
+        let (family, face) = self.0.covering_face(ch, prefer)?;
+        let bytes = self.0.load_face_bytes(face)?;
+        Some(CoveringFace {
+            family: family.name.clone(),
+            data: SystemFontData {
+                bytes,
+                face_index: face.face_index,
+            },
+        })
+    }
+
+    fn face_covering_all(&self, chars: &[char], prefer: Option<&str>) -> Option<CoveringFace> {
+        let (family, face) = self.0.face_covering_chars(chars, prefer, 400)?;
+        let bytes = self.0.load_face_bytes(face)?;
+        Some(CoveringFace {
+            family: family.name.clone(),
+            data: SystemFontData {
+                bytes,
+                face_index: face.face_index,
+            },
+        })
+    }
+
+    fn covers_char(&self, ch: char, prefer: Option<&str>) -> bool {
+        self.0.face_covering(ch, prefer).is_some()
+    }
 }
 
 use coursecraft_media::text_metrics::{INTER_BOLD, INTER_BOLD_ITALIC, INTER_ITALIC, INTER_REGULAR};
@@ -133,6 +223,12 @@ const TRIED_WEIGHTED_FACES_ID: &str = "coursecraft-tried-weighted-faces";
 /// lower-cased family.
 const COURSE_WEIGHTS_ID: &str = "coursecraft-course-face-weights";
 const BASELINE_SHIFTS_ID: &str = "coursecraft-face-baseline-shifts";
+/// `ctx.data` key holding the `(family key, char)` pairs already decided for
+/// installed-font coverage, so each character is probed once per family.
+const COVERAGE_PROBED_ID: &str = "coursecraft-coverage-probed-chars";
+/// `ctx.data` key holding the installed faces added for coverage, in the
+/// order they were added (publish embeds these in s5).
+const COVERAGE_FACES_ID: &str = "coursecraft-coverage-faces";
 
 /// egui family name → [`coursecraft_media::baseline_shift_fraction`] of its face, for
 /// faces whose shift is not zero.
@@ -338,7 +434,9 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
 pub struct UndrawableChar {
     /// The slide id, when the text belongs to a slide.
     pub slide: Option<String>,
-    /// The object id, when the text belongs to an object.
+    /// The object id, when the text belongs to an object. For a player
+    /// string override (`course.strings`) this is `strings/<key>` and
+    /// `slide` is `None`.
     pub object: Option<String>,
     /// The character that would draw as an empty box.
     pub ch: char,
@@ -350,11 +448,45 @@ pub struct UndrawableChar {
 /// that has it, so a hit is a warning and not an error.
 #[must_use]
 pub fn undrawable_chars(course: &Course) -> Vec<UndrawableChar> {
+    undrawable_chars_filtered(course, &mut |_| false)
+}
+
+/// Like [`undrawable_chars`], but a character an installed font covers is
+/// not reported. `provider` is the desktop system font provider, when one
+/// is available; the bundled-only answer is unchanged without one.
+#[must_use]
+pub fn undrawable_chars_with_provider(
+    course: &Course,
+    provider: Option<&dyn SystemFontProvider>,
+) -> Vec<UndrawableChar> {
+    let mut provider_cache: std::collections::HashMap<char, bool> =
+        std::collections::HashMap::new();
+    undrawable_chars_filtered(course, &mut |ch| {
+        provider.is_some_and(|provider| {
+            *provider_cache
+                .entry(ch)
+                .or_insert_with(|| provider.covers_char(ch, None))
+        })
+    })
+}
+
+/// Like [`undrawable_chars_with_provider`] with the provider registered on
+/// `ctx` by [`set_system_font_provider`].
+#[must_use]
+pub fn undrawable_chars_for_ctx(ctx: &egui::Context, course: &Course) -> Vec<UndrawableChar> {
+    let provider = system_font_provider(ctx);
+    undrawable_chars_with_provider(course, provider.as_deref())
+}
+
+fn undrawable_chars_filtered(
+    course: &Course,
+    installed_covers: &mut dyn FnMut(char) -> bool,
+) -> Vec<UndrawableChar> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for item in coursecraft_course::course_strings(course) {
         for ch in item.text.chars() {
-            if coursecraft_media::text_metrics::bundled_fonts_can_draw(ch) {
+            if coursecraft_media::text_metrics::bundled_fonts_can_draw(ch) || installed_covers(ch) {
                 continue;
             }
             let loc = &item.location;
@@ -362,6 +494,25 @@ pub fn undrawable_chars(course: &Course) -> Vec<UndrawableChar> {
                 out.push(UndrawableChar {
                     slide: loc.slide.clone(),
                     object: loc.object.clone(),
+                    ch,
+                });
+            }
+        }
+    }
+    // Player chrome overrides (`course.strings`) are drawn in the player
+    // just like slide text, so they are checked the same way. They have no
+    // slide; the string key rides in `object` as `strings/<key>` so callers
+    // can name the place.
+    for (key, text) in &course.strings {
+        for ch in text.chars() {
+            if coursecraft_media::text_metrics::bundled_fonts_can_draw(ch) || installed_covers(ch) {
+                continue;
+            }
+            let object = format!("strings/{key}");
+            if seen.insert((None, Some(object.clone()), ch)) {
+                out.push(UndrawableChar {
+                    slide: None,
+                    object: Some(object),
                     ch,
                 });
             }
@@ -495,6 +646,7 @@ fn install_base(ctx: &egui::Context) {
         data.remove::<Arc<Vec<(String, Arc<[u8]>)>>>(egui::Id::unique(COURSE_FONT_BYTES_ID));
     });
     clear_tried_system_faces(ctx);
+    clear_coverage_faces(ctx);
     store_course_font_key(ctx, (0, 0));
 }
 
@@ -539,7 +691,266 @@ fn system_font_provider(ctx: &egui::Context) -> Option<Arc<dyn SystemFontProvide
 fn clear_tried_system_faces(ctx: &egui::Context) {
     ctx.data_mut(|data| {
         data.remove::<HashSet<(String, u16, bool)>>(egui::Id::unique(TRIED_WEIGHTED_FACES_ID));
+        // Coverage decisions may change with the provider or font set.
+        data.remove::<Arc<HashSet<(String, char)>>>(egui::Id::unique(COVERAGE_PROBED_ID));
     });
+}
+
+/// Forget the coverage faces recorded on `ctx`. Called when the installed
+/// font definitions are rebuilt from scratch, which drops those faces too.
+fn clear_coverage_faces(ctx: &egui::Context) {
+    ctx.data_mut(|data| {
+        data.remove::<Arc<Vec<CoverageFace>>>(egui::Id::unique(COVERAGE_FACES_ID));
+    });
+}
+
+/// An installed face added to a family's fallback chain because it covered
+/// a character no font in the chain had. Recorded in install order so
+/// publish can embed the same faces (step s5).
+#[derive(Clone, Debug)]
+pub struct CoverageFace {
+    /// The installed family the face belongs to.
+    pub family: String,
+    /// The collection index of the face in `bytes`.
+    pub face_index: u32,
+    /// The egui font-data key the face was installed under.
+    pub data_key: String,
+    /// The face's file bytes.
+    pub bytes: Arc<[u8]>,
+}
+
+/// The coverage faces added on `ctx`, in the order they were added.
+#[must_use]
+pub fn coverage_faces(ctx: &egui::Context) -> Vec<CoverageFace> {
+    ctx.data(|data| data.get_temp::<Arc<Vec<CoverageFace>>>(egui::Id::unique(COVERAGE_FACES_ID)))
+        .map_or_else(Vec::new, |faces| (*faces).clone())
+}
+
+fn coverage_family_key(family: &FontFamily) -> String {
+    match family {
+        FontFamily::Name(name) => format!("name:{name}"),
+        FontFamily::Proportional => "proportional".to_owned(),
+        FontFamily::Monospace => "monospace".to_owned(),
+    }
+}
+
+fn coverage_data_key(face: &CoveringFace) -> String {
+    let slug: String = face
+        .family
+        .chars()
+        .take(40)
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let slug = slug.trim_matches('-');
+    let slug = if slug.is_empty() { "font" } else { slug };
+    // Sample the head and tail so two different files of one family name
+    // still get different keys without hashing the whole file every probe.
+    let bytes = &face.data.bytes;
+    let mut hash = fnv1a_bytes(FNV_OFFSET_BASIS, &(bytes.len() as u64).to_le_bytes());
+    let head_end = bytes.len().min(4096);
+    hash = fnv1a_bytes(hash, &bytes[..head_end]);
+    if bytes.len() > head_end {
+        let tail_start = bytes.len().saturating_sub(4096);
+        hash = fnv1a_bytes(hash, &bytes[tail_start..]);
+    }
+    format!(
+        "coursecraft-coverage:{slug}:{}:{hash:016x}",
+        face.data.face_index
+    )
+}
+
+/// Make sure every character of `text` can be drawn by some font in
+/// `family`'s fallback chain. On desktop (a system font provider is
+/// registered), each character no font in the chain covers is looked up
+/// among the installed fonts, and a covering face is appended to the chain
+/// before the Phosphor icons, with its glyphs baseline-aligned to the
+/// family's first font. Each character is decided once per family, each
+/// face is installed once, and one call that adds faces bumps the font
+/// epoch once. Latin text every bundled font draws adds nothing.
+pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let provider = system_font_provider(ctx);
+    let course_faces = installed_course_font_key(ctx).map_or(0, |key| key.0);
+    if provider.is_none() && course_faces == 0 {
+        return;
+    }
+    let fam_key = coverage_family_key(family);
+    let probed_id = egui::Id::unique(COVERAGE_PROBED_ID);
+    let already: Arc<HashSet<(String, char)>> = ctx
+        .data(|data| data.get_temp::<Arc<HashSet<(String, char)>>>(probed_id))
+        .unwrap_or_default();
+    let mut pending: Vec<char> = Vec::new();
+    for ch in text.chars() {
+        if ch.is_whitespace() || ch.is_control() || already.contains(&(fam_key.clone(), ch)) {
+            continue;
+        }
+        if pending.contains(&ch) {
+            continue;
+        }
+        pending.push(ch);
+    }
+    if pending.is_empty() {
+        return;
+    }
+    let defs = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx));
+    let Some(defs) = defs else { return };
+    let Some(chain) = defs.families.get(family).cloned() else {
+        return;
+    };
+    if chain.is_empty() {
+        return;
+    }
+    // Characters some font already in the chain draws need no lookup.
+    let mut uncovered: Vec<char> = Vec::new();
+    let mut covered: HashSet<char> = HashSet::new();
+    for data_key in &chain {
+        let Some(data) = defs.font_data.get(data_key) else {
+            continue;
+        };
+        let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &pending);
+        for (ch, ok) in pending.iter().zip(flags.iter()) {
+            if *ok {
+                covered.insert(*ch);
+            }
+        }
+        if covered.len() == pending.len() {
+            break;
+        }
+    }
+    uncovered.extend(pending.iter().filter(|ch| !covered.contains(ch)));
+    // Reuse existing face data before consulting the OS.
+    let mut reuse = Vec::new();
+    for index in 0..course_faces {
+        if uncovered.is_empty() {
+            break;
+        }
+        let key = format!("course-font-{index}");
+        if chain.contains(&key) {
+            continue;
+        }
+        if let Some(data) = defs.font_data.get(&key) {
+            let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &uncovered);
+            if flags.iter().any(|covered| *covered) {
+                reuse.push(key);
+                let mut flags = flags.into_iter();
+                uncovered.retain(|_| !flags.next().unwrap_or(false));
+            }
+        }
+    }
+    let prefer = family_key(family).map(ToOwned::to_owned);
+    let mut to_add: Vec<(CoveringFace, String)> = Vec::new();
+    // One face covering the whole uncovered run wins over a face per
+    // character, so mixed-script text keeps one look (M104 s10). Only when
+    // no single face covers everything are characters asked for one by one.
+    let whole_run = provider.as_ref().and_then(|p| {
+        if uncovered.is_empty() {
+            None
+        } else {
+            p.face_covering_all(&uncovered, prefer.as_deref())
+        }
+    });
+    if let Some(face) = whole_run
+        && coursecraft_media::font_collection_info(&face.data.bytes).is_ok()
+    {
+        let data_key = coverage_data_key(&face);
+        to_add.push((face, data_key));
+    } else {
+        for &ch in &uncovered {
+            let Some(face) = provider
+                .as_ref()
+                .and_then(|p| p.face_covering(ch, prefer.as_deref()))
+            else {
+                continue;
+            };
+            // Never hand egui bytes that do not parse as a font.
+            if coursecraft_media::font_collection_info(&face.data.bytes).is_err() {
+                continue;
+            }
+            let data_key = coverage_data_key(&face);
+            if !to_add.iter().any(|(_, key)| key == &data_key) {
+                to_add.push((face, data_key));
+            }
+        }
+    }
+    // Every pending character is now decided for this family, whatever the
+    // outcome, so later layouts do not re-probe.
+    ctx.data_mut(|data| {
+        let mut decided: HashSet<(String, char)> = data
+            .get_temp::<Arc<HashSet<(String, char)>>>(probed_id)
+            .map_or_else(HashSet::default, |set| (*set).clone());
+        for ch in &pending {
+            decided.insert((fam_key.clone(), *ch));
+        }
+        data.insert_temp(probed_id, Arc::new(decided));
+    });
+    if to_add.is_empty() && reuse.is_empty() {
+        return;
+    }
+    #[cfg(debug_assertions)]
+    crate::media::test_counts::note_font_def_clone();
+    let mut new_defs = (*defs).clone();
+    let mut added_faces: Vec<CoverageFace> = Vec::new();
+    let chain = new_defs.families.entry(family.clone()).or_default().clone();
+    let mut new_chain = chain.clone();
+    let at = chain
+        .iter()
+        .position(|key| key.starts_with("phosphor"))
+        .unwrap_or(chain.len());
+    new_chain.splice(at..at, reuse);
+    for (face, data_key) in &to_add {
+        if !new_defs.font_data.contains_key(data_key) {
+            let mut font_data = FontData::from_owned(face.data.bytes.to_vec());
+            font_data.index = face.data.face_index;
+            let mut tweak = egui::epaint::text::FontTweak::default();
+            tweak.set_baseline_fallback(true);
+            font_data = font_data.tweak(tweak);
+            new_defs
+                .font_data
+                .insert(data_key.clone(), Arc::new(font_data));
+        }
+        if !new_chain.iter().any(|key| key == data_key) {
+            let phosphor_at = new_chain.iter().position(|key| key.starts_with("phosphor"));
+            match phosphor_at {
+                Some(at) => new_chain.insert(at, data_key.clone()),
+                None => new_chain.push(data_key.clone()),
+            }
+        }
+        added_faces.push(CoverageFace {
+            family: face.family.clone(),
+            face_index: face.data.face_index,
+            data_key: data_key.clone(),
+            bytes: Arc::clone(&face.data.bytes),
+        });
+    }
+    if new_chain.len() == chain.len() {
+        return;
+    }
+    new_defs.families.insert(family.clone(), new_chain);
+    ctx.data_mut(|data| {
+        let id = egui::Id::unique(COVERAGE_FACES_ID);
+        let mut recorded: Vec<CoverageFace> = data
+            .get_temp::<Arc<Vec<CoverageFace>>>(id)
+            .map_or_else(Vec::new, |faces| (*faces).clone());
+        for face in added_faces {
+            if !recorded.iter().any(|seen| seen.data_key == face.data_key) {
+                recorded.push(face);
+            }
+        }
+        data.insert_temp(id, Arc::new(recorded));
+    });
+    let marker_key = to_add
+        .first()
+        .map_or_else(|| "inter_regular".to_owned(), |(_, key)| key.clone());
+    set_fonts_and_track(ctx, new_defs, &marker_key);
+    ctx.request_repaint();
 }
 
 /// Installed course faces' `(weight, italic)` per lower-cased family.
@@ -583,11 +994,34 @@ fn first_weighted_try(ctx: &egui::Context, key: (String, u16, bool)) -> bool {
     })
 }
 
-/// Install the bundled Inter and Phosphor font families into an [`egui::Context`].
+/// `ctx.data` key holding whether [`install_line_breaker`] already ran on `ctx`.
+const LINE_BREAKER_INSTALLED_ID: &str = "coursecraft-line-breaker-installed";
+
+/// Install the shared line breaker ([`crate::CourseLineBreaker`]) on `ctx`, once.
+///
+/// The breaker gives Thai, Japanese, Korean and the other scripts covered in
+/// M104 their word and kinsoku breaks, and leaves plain Latin text wrapping
+/// exactly as the default breaker did. Safe to call every frame: after the
+/// first call it is a single `ctx.data` lookup. Contexts created away from
+/// [`install_fonts`] (an offscreen sub-context that only receives font
+/// definitions, say) call this directly.
+pub fn install_line_breaker(ctx: &egui::Context) {
+    let id = egui::Id::unique(LINE_BREAKER_INSTALLED_ID);
+    let installed = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
+    if installed {
+        return;
+    }
+    ctx.set_line_breaker(crate::line_breaking::course_line_breaker());
+    ctx.data_mut(|data| data.insert_temp(id, true));
+}
+
+/// Install the bundled Inter and Phosphor font families into an [`egui::Context`],
+/// with the shared line breaker from [`install_line_breaker`].
 ///
 /// Calling this again never resets the font atlas, and it leaves any custom
 /// course faces installed by [`install_course_fonts`] in place.
 pub fn install_fonts(ctx: &egui::Context) {
+    install_line_breaker(ctx);
     if installed_course_font_key(ctx).is_some() {
         return;
     }
@@ -659,7 +1093,7 @@ fn course_font_key(course: &Course, media: &dyn MediaSource) -> (usize, u64) {
             FontStyle::BoldItalic => 3u8,
         };
         hash = fnv1a_str(hash, &face.family);
-        hash = fnv1a_bytes(hash, &[style_tag, status]);
+        hash = fnv1a_bytes(hash, &[style_tag, status, u8::from(face.fallback)]);
         hash = fnv1a_bytes(hash, &face.weight_value().to_le_bytes());
         hash = fnv1a_str(hash, &face.src);
         hash = fnv1a_bytes(hash, &len.to_le_bytes());
@@ -705,6 +1139,7 @@ pub fn is_legacy_default_font(name: &str) -> bool {
 /// Safe to call every frame: the font atlas is only reset when the set of
 /// faces, their sources or their loaded sizes change.
 pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn MediaSource) {
+    install_line_breaker(ctx);
     note_course_fonts(course);
     if course.fonts.is_empty() {
         if installed_course_font_key(ctx) != Some((0, 0)) {
@@ -728,6 +1163,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     let mut weights: CourseWeights = std::collections::HashMap::new();
     let mut shifts: BaselineShifts = std::collections::HashMap::new();
     let mut course_font_bytes: Vec<(String, Arc<[u8]>)> = Vec::new();
+    let mut fallback_keys: Vec<String> = Vec::new();
     for (index, face) in course.fonts.iter().enumerate() {
         let MediaFetch::Ready(bytes) = media.get(&face.src) else {
             continue;
@@ -737,21 +1173,12 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let Ok(faces) = coursecraft_media::font_collection_info(&bytes) else {
             continue;
         };
-        let face_index = faces
-            .iter()
-            .find(|(_, info, aliases)| {
-                (info.family.eq_ignore_ascii_case(&face.family)
-                    || aliases.iter().any(|a| a.eq_ignore_ascii_case(&face.family)))
-                    && to_course_style(info.style) == face.style
-                    && face.weight.is_none_or(|w| w == info.weight)
-            })
-            .or_else(|| {
-                faces.iter().find(|(_, info, aliases)| {
-                    info.family.eq_ignore_ascii_case(&face.family)
-                        || aliases.iter().any(|a| a.eq_ignore_ascii_case(&face.family))
-                })
-            })
-            .map_or(0, |(idx, _, _)| *idx);
+        let face_index = coursecraft_media::font::collection_face_index(
+            &faces,
+            &face.family,
+            face.weight,
+            |style| to_course_style(style) == face.style,
+        );
         course_font_bytes.push((face.family.clone(), Arc::clone(&bytes)));
         if let Some((_, info, aliases)) = faces.iter().find(|(idx, _, _)| *idx == face_index) {
             for extra in std::iter::once(&info.family).chain(aliases.iter()) {
@@ -765,6 +1192,20 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let shift = coursecraft_media::baseline_shift_fraction(&bytes, face_index);
         let mut font_data = FontData::from_owned(bytes.to_vec());
         font_data.index = face_index;
+        if face.fallback {
+            // A publish-added fallback face (M104 s5): not a family the author
+            // picked, so no named family or weight is registered for it. It
+            // joins every text chain after Inter below, baseline-aligned like
+            // the desktop coverage faces in `ensure_family_coverage`.
+            let mut tweak = egui::epaint::text::FontTweak::default();
+            tweak.set_baseline_fallback(true);
+            font_data = font_data.tweak(tweak);
+            fonts
+                .font_data
+                .insert(data_key.clone(), Arc::new(font_data));
+            fallback_keys.push(data_key);
+            continue;
+        }
         fonts
             .font_data
             .insert(data_key.clone(), Arc::new(font_data));
@@ -802,6 +1243,26 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         }
     }
 
+    if !fallback_keys.is_empty() {
+        for (family, chain) in &mut fonts.families {
+            if family_key(family).is_some_and(|name| name == "phosphor" || name == "phosphor-fill")
+            {
+                continue;
+            }
+            for key in &fallback_keys {
+                if !chain.contains(key) {
+                    let at = chain
+                        .iter()
+                        .position(|existing| existing.starts_with("phosphor"));
+                    match at {
+                        Some(at) => chain.insert(at, key.clone()),
+                        None => chain.push(key.clone()),
+                    }
+                }
+            }
+        }
+    }
+
     ctx.data_mut(|data| {
         data.insert_temp(egui::Id::unique(COURSE_WEIGHTS_ID), Arc::new(weights));
         data.insert_temp(egui::Id::unique(BASELINE_SHIFTS_ID), Arc::new(shifts));
@@ -812,6 +1273,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     });
     set_fonts_and_track(ctx, fonts, "inter_regular");
     clear_tried_system_faces(ctx);
+    clear_coverage_faces(ctx);
     store_course_font_key(ctx, key);
 }
 
@@ -1487,6 +1949,24 @@ mod tests {
         assert!(!found.iter().any(|u| u.ch == '\u{2715}'));
     }
 
+    #[test]
+    fn m106_s7_undrawable_chars_include_player_string_overrides() {
+        let mut course = Course::from_json(
+            r#"{"schema_version":1,"id":"c","title":"T","slide_size":{"w":1280,"h":720},"scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"Slide","objects":[]}]}]}"#,
+        )
+        .expect("course parses");
+        course
+            .strings
+            .insert("startCourse".to_owned(), "\u{10ffff} Play".to_owned());
+        let found = undrawable_chars(&course);
+        assert!(
+            found.iter().any(|u| u.ch == '\u{10ffff}'
+                && u.slide.is_none()
+                && u.object.as_deref() == Some("strings/startCourse")),
+            "the chrome string override is checked like slide text: {found:?}"
+        );
+    }
+
     /// A machine with Arial's regular face only, and Liberation Sans in two weights.
     struct RegularArialOnly;
     impl SystemFontProvider for RegularArialOnly {
@@ -1729,6 +2209,7 @@ mod tests {
             family: "CustomBrand".into(),
             style: FontStyle::Regular,
             src: "fonts/custom.ttf".into(),
+            fallback: false,
         });
         install_course_fonts(&ctx, &custom_course, &StaticFontMedia);
         let after_custom = font_epoch(&ctx);

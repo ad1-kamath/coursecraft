@@ -407,9 +407,27 @@ pub(crate) fn extract_text_runs(
 
         if first_paragraph {
             if let Some(algn) = p_pr_chain.iter().find_map(|pr| pr.attr("algn")) {
+                // CourseCraft alignment is start/end based: `Left` is the
+                // start edge. On a right-to-left paragraph PowerPoint's
+                // `algn="r"` is the start, so it maps to `Left` (and
+                // `algn="l"` to `Right`), matching the s2 layout rule.
+                let rtl = paragraph_is_rtl(&p_pr_chain);
                 align = match algn {
                     "ctr" => Align::Center,
-                    "r" => Align::Right,
+                    "r" => {
+                        if rtl {
+                            Align::Left
+                        } else {
+                            Align::Right
+                        }
+                    }
+                    "l" => {
+                        if rtl {
+                            Align::Right
+                        } else {
+                            Align::Left
+                        }
+                    }
                     "just" | "justLow" | "dist" => Align::Justify,
                     _ => Align::Left,
                 };
@@ -590,6 +608,52 @@ fn map_number_scheme(val: Option<&str>) -> Option<NumberScheme> {
         "romanUcParenBoth" => Some(NumberScheme::RomanUcParenBoth),
         _ => None,
     }
+}
+
+/// Whether any `pPr` in the chain sets `rtl="1"` (or `rtl="true"`).
+fn paragraph_is_rtl(p_pr_chain: &[&XmlNode]) -> bool {
+    p_pr_chain
+        .iter()
+        .find_map(|pr| pr.attr("rtl"))
+        .is_some_and(|value| value == "1" || value == "true")
+}
+
+/// The paragraph direction an explicit `rtl` attribute in the chain sets:
+/// `rtl="1"`/`"true"` is right to left, `rtl="0"`/`"false"` is an explicit
+/// left-to-right paragraph, and no (or an unrecognised) attribute leaves
+/// the direction automatic.
+fn paragraph_direction(p_pr_chain: &[&XmlNode]) -> coursecraft_course::ParagraphDirection {
+    use coursecraft_course::ParagraphDirection;
+    match p_pr_chain.iter().find_map(|pr| pr.attr("rtl")) {
+        Some("1") | Some("true") => ParagraphDirection::Rtl,
+        Some("0") | Some("false") => ParagraphDirection::Ltr,
+        _ => ParagraphDirection::Auto,
+    }
+}
+
+/// Collect `lang` values from `a:rPr` and `a:endParaRPr` runs in a slide
+/// tree, counting each valid BCP 47 tag once per run property element.
+pub(crate) fn collect_run_languages(node: &XmlNode, counts: &mut HashMap<String, usize>) {
+    if (node.name == "rPr" || node.name == "endParaRPr")
+        && let Some(lang) = node
+            .attr("lang")
+            .map(str::trim)
+            .filter(|lang| !lang.is_empty() && coursecraft_course::is_language_tag_valid(lang))
+    {
+        *counts.entry(lang.to_owned()).or_insert(0) += 1;
+    }
+    for child in &node.children {
+        collect_run_languages(child, counts);
+    }
+}
+
+/// The most common language in `counts` (ties break to the smallest tag),
+/// for suggesting a course language on import.
+pub(crate) fn most_common_language(counts: &HashMap<String, usize>) -> Option<String> {
+    counts
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+        .map(|(lang, _)| lang.clone())
 }
 
 /// Read one paragraph's list, level, bullet/numbering and spacing from its `pPr` chain.
@@ -790,6 +854,7 @@ fn paragraph_from(
         indent,
         tab_stops,
         default_tab_stop,
+        direction: paragraph_direction(p_pr_chain),
     }
 }
 

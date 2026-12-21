@@ -420,6 +420,30 @@ fn m49_s2_group_fade_cache_updates_when_child_visual_changes() {
     )
     .expect("render");
 
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    let items = make_items(egui::Color32::BLUE);
+    let paint = |tag| {
+        crate::set_text_language(&ctx, Some(tag));
+        ctx.run_ui(Default::default(), |_| {
+            crate::paint::paint_items(
+                &ctx.layer_painter(egui::LayerId::background()),
+                &t,
+                &items,
+                Default::default(),
+                None,
+                None,
+                None,
+                (0.0, 0.0),
+            );
+        })
+        .drop_without_applying_deltas();
+        crate::paint::cached_group_texture(&ctx).unwrap()
+    };
+    let first = paint("en");
+    assert_eq!(first, paint(" en "));
+    assert_ne!(first, paint("he"));
+
     // Final rasterised image comes from the last pass (blue at 50% over white: ~[128, 128, 255]).
     let p = px(&img, 150, 150);
     assert!(

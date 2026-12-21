@@ -2798,6 +2798,7 @@ fn text_change(editor: &Editor, op: spec::TextOp) -> Option<crate::text_format::
         | TextOp::LineSpacing
         | TextOp::AlignText
         | TextOp::Case
+        | TextOp::ReadingDirection
         | TextOp::Direction => return None,
     })
 }
@@ -3008,6 +3009,17 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                     tl!(label),
                     st.direction == Some(direction),
                     Change::Direction(direction),
+                );
+            }
+        }
+        TextOp::ReadingDirection => {
+            use coursecraft_course::ParagraphDirection;
+            for dir in ParagraphDirection::ALL {
+                item(
+                    ui,
+                    tl!(dir.label()),
+                    st.reading_direction == Some(dir),
+                    Change::ParagraphDirection(dir),
                 );
             }
         }

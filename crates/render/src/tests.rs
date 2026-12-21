@@ -8437,6 +8437,7 @@ fn slide_font_resolves_exact_face_then_regular_then_inter() {
         family: "Loud".into(),
         style: FontStyle::Regular,
         src: "fonts/loud.ttf".into(),
+        fallback: false,
     });
     let ctx = egui::Context::default();
     crate::install_course_fonts(&ctx, &course, &FontMedia);
@@ -8519,6 +8520,7 @@ fn offscreen_render_differs_between_inter_and_a_course_font() {
             family: "Loud".into(),
             style: coursecraft_course::FontStyle::Regular,
             src: "fonts/loud.ttf".into(),
+            fallback: false,
         }],
     );
     let opts = crate::RenderOptions {
@@ -11345,6 +11347,7 @@ fn u08_mid_pass_course_font_install_does_not_poison_text_layout_cache() {
         family: "WideCustom".into(),
         style: FontStyle::Regular,
         src: "fonts/wide.ttf".into(),
+        fallback: false,
     });
 
     let runs = vec![ResolvedTextRun {

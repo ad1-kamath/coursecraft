@@ -146,7 +146,7 @@ fn u09_format_inspector_routes_shape_and_effect_overrides_to_patch_state() {
         .set_more_open(crate::panels::Section::ObjectSize, true);
     // Scroll Format inspector until Rotation is visible in the viewport.
     let inspector = h.right_panel_rect();
-    for _ in 0..8 {
+    for _ in 0..20 {
         if h.find_text_in("Rotation", inspector).is_some() {
             break;
         }

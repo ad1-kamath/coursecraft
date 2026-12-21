@@ -93,12 +93,134 @@ fn inject_standard_meta(html: &[u8], id: &str) -> Option<Vec<u8>> {
     Some(out.into_bytes())
 }
 
-/// The bytes a player file is packaged as: `index.html` gains the standard meta tag,
-/// every other file is shared unchanged.
-fn launch_page_bytes(file: &PackageFile, standard: PackageStandard) -> Arc<[u8]> {
+/// Set one attribute on an `<html ...>` tag string (including its angle
+/// brackets), replacing its value when present and appending it otherwise.
+/// `value` must already be attribute-safe (a normalised language tag, or
+/// `ltr`/`rtl`).
+fn set_html_tag_attr(tag: &str, name: &str, value: &str) -> String {
+    let lower = tag.to_ascii_lowercase();
+    let mut search_from = "<html".len();
+    while let Some(rel) = lower.get(search_from..).and_then(|rest| rest.find(name)) {
+        let at = search_from + rel;
+        let before_ok = tag[..at].chars().last().is_some_and(|c| c.is_whitespace());
+        let after_char = tag
+            .get(at + name.len()..)
+            .and_then(|rest| rest.chars().next());
+        let after_ok = after_char.is_none_or(|c| c.is_whitespace() || matches!(c, '=' | '/' | '>'));
+        if before_ok && after_ok {
+            let mut pos = at + name.len();
+            let bytes = tag.as_bytes();
+            while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            if bytes.get(pos) == Some(&b'=') {
+                pos += 1;
+                while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                    pos += 1;
+                }
+                let (value_start, value_end) = match bytes.get(pos) {
+                    // Quoted: replace only the inside, keeping both quotes.
+                    Some(&quote @ (b'"' | b'\'')) => (
+                        pos + 1,
+                        tag[pos + 1..]
+                            .find(char::from(quote))
+                            .map_or(tag.len(), |rel_end| pos + 1 + rel_end),
+                    ),
+                    _ => (
+                        pos,
+                        tag[pos..]
+                            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '>'))
+                            .map_or(tag.len(), |rel_end| pos + rel_end),
+                    ),
+                };
+                if value_start <= value_end && value_end <= tag.len() {
+                    let mut out = String::with_capacity(tag.len() + value.len());
+                    out.push_str(&tag[..value_start]);
+                    out.push_str(value);
+                    out.push_str(&tag[value_end..]);
+                    return out;
+                }
+            }
+            // A valueless attribute (`<html lang>`): give it the value.
+            let mut out = String::with_capacity(tag.len() + value.len() + 3);
+            out.push_str(&tag[..at]);
+            out.push_str(name);
+            out.push_str("=\"");
+            out.push_str(value);
+            out.push('"');
+            out.push_str(&tag[at + name.len()..]);
+            return out;
+        }
+        search_from = at + name.len();
+    }
+    let insert_at = if tag.ends_with("/>") {
+        tag.len().saturating_sub(2)
+    } else {
+        tag.len().saturating_sub(1)
+    };
+    let mut out = String::with_capacity(tag.len() + name.len() + value.len() + 4);
+    out.push_str(&tag[..insert_at]);
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    out.push_str(value);
+    out.push('"');
+    out.push_str(&tag[insert_at..]);
+    out
+}
+
+/// `html` with its `<html>` tag carrying the course language as `lang` and
+/// `dir="rtl"`/`dir="ltr"` by [`coursecraft_course::language_is_right_to_left`],
+/// so the page is correct before the player script runs. A missing or hostile
+/// language falls back to `lang="en" dir="ltr"`, matching the player. `None`
+/// when the page is not UTF-8 or has no `<html>` tag.
+fn inject_language_dir(html: &[u8], language: Option<&str>) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(html).ok()?;
+    let lang = language
+        .and_then(coursecraft_course::normalize_language_tag)
+        .unwrap_or_else(|| "en".to_owned());
+    let dir = if coursecraft_course::language_is_right_to_left(&lang) {
+        "rtl"
+    } else {
+        "ltr"
+    };
+    // ASCII lowercasing keeps byte offsets, so the index is valid in `text`.
+    let lower = text.to_ascii_lowercase();
+    let mut search_from = 0usize;
+    let start = loop {
+        let rel = lower.get(search_from..)?.find("<html")?;
+        let at = search_from + rel;
+        let next = text.get(at + 5..).and_then(|rest| rest.chars().next());
+        if next.is_none_or(|c| c.is_whitespace() || matches!(c, '/' | '>')) {
+            break at;
+        }
+        search_from = at + 5;
+    };
+    let end_rel = text.get(start..)?.find('>')?;
+    let tag_end = start + end_rel + 1;
+    let tag = text.get(start..tag_end)?;
+    let new_tag = set_html_tag_attr(tag, "lang", &lang);
+    let new_tag = set_html_tag_attr(&new_tag, "dir", dir);
+    let mut out = String::with_capacity(text.len() + new_tag.len());
+    out.push_str(&text[..start]);
+    out.push_str(&new_tag);
+    out.push_str(&text[tag_end..]);
+    Some(out.into_bytes())
+}
+
+/// The bytes a player file is packaged as: `index.html` gains the standard meta
+/// tag and the course language/direction on its `<html>` tag, every other file
+/// is shared unchanged.
+fn launch_page_bytes(
+    file: &PackageFile,
+    standard: PackageStandard,
+    language: Option<&str>,
+) -> Arc<[u8]> {
     if file.path == "index.html" {
-        inject_standard_meta(&file.bytes, standard_id(standard))
-            .map_or_else(|| Arc::clone(&file.bytes), Arc::from)
+        let with_language =
+            inject_language_dir(&file.bytes, language).unwrap_or_else(|| file.bytes.to_vec());
+        inject_standard_meta(&with_language, standard_id(standard))
+            .map_or_else(|| Arc::from(with_language), Arc::from)
     } else {
         Arc::clone(&file.bytes)
     }
@@ -474,7 +596,7 @@ fn build_package_entries(
         }
         // The launch page states the package standard itself, so a failed fetch of
         // the marker file can never turn tracking into SCORM 1.2 by accident.
-        let bytes = launch_page_bytes(player_file, standard);
+        let bytes = launch_page_bytes(player_file, standard, course.language.as_deref());
         files.push(PackageFile {
             path: player_file.path.clone(),
             bytes,
@@ -501,6 +623,7 @@ fn build_package_entries(
     let mut resource_refs: Vec<(&str, &str)> = Vec::new();
     let mut web_folders: HashSet<String> = HashSet::new();
     let mut web_entries: HashMap<String, String> = HashMap::new();
+    let mut non_fonts = HashSet::new();
     let mut usage: HashMap<&str, transcode::Usage> = HashMap::new();
 
     visit_course_media(course, MediaScope::Publishable, &mut |r| {
@@ -532,6 +655,9 @@ fn build_package_entries(
             )
         {
             return;
+        }
+        if !matches!(r.owner, MediaOwner::Font { .. }) {
+            non_fonts.insert(r.src);
         }
         usage.entry(r.src).or_default().add(r.role, &r.owner);
         match r.owner {
@@ -646,6 +772,26 @@ fn build_package_entries(
                 .map(|e| format!("media/{}", e.src).to_ascii_lowercase()),
         )
         .collect();
+    // Only replace dedicated font media. Preserve shared downloads and aliases.
+    let svg_media: Vec<_> = entries
+        .iter()
+        .filter(|e| is_svg_path(e.src))
+        .map(|e| (e.src.to_owned(), e.bytes.clone()))
+        .collect();
+    let svg_fonts = collect_svg_font_lists_with_media(course, &svg_media);
+    for entry in &mut entries {
+        let mut faces = course.fonts.iter().filter(|face| face.src == entry.src);
+        if let Some(face) = faces.next()
+            && !face.fallback
+            && faces.next().is_none()
+            && !in_web_folder(entry.src)
+            && !non_fonts.contains(entry.src)
+            && let Ok(Some(subset)) = author_subset(course, &face.family, &entry.bytes, &svg_fonts)
+            && subset.len() < entry.bytes.len()
+        {
+            entry.bytes = subset.into();
+        }
+    }
     let mut renamed: HashMap<String, String> = HashMap::new();
     let default_transcoder = DefaultTranscoder;
     let transcoder: &dyn MediaTranscoder = input.transcoder.unwrap_or(&default_transcoder);
@@ -1181,6 +1327,42 @@ pub enum PublishFontLookup {
     Missing,
 }
 
+/// One installed face found because it covers a character no bundled or
+/// course font draws (M104 s5). Bytes are shared so probing many characters
+/// of one large face does not copy it per character.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishCoveringFont {
+    /// The installed family the face belongs to.
+    pub family: String,
+    pub style: FontStyle,
+    /// The face's weight (`100..=900`); `None` means the style's (400 or 700).
+    pub weight: Option<u16>,
+    pub bytes: Arc<[u8]>,
+    /// File extension of the whole face (`ttf`, `otf`, `ttc`, `otc`).
+    pub extension: &'static str,
+    /// The face's index in its file, for collections.
+    pub face_index: u32,
+}
+
+/// Outcome of looking up an installed covering face for one character.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PublishCoveringLookup {
+    /// Embeddable covering face bytes (already validated).
+    Found(PublishCoveringFont),
+    /// Covering face exists, but its OS/2 `fsType` restricts embedding.
+    Restricted {
+        /// The restricted face's family.
+        family: String,
+    },
+    /// Covering face exists, but could not be read.
+    Unreadable {
+        /// The unreadable face's family.
+        family: String,
+    },
+    /// No installed face covers the character.
+    Missing,
+}
+
 /// Optional provider of installed fonts for auto-embedding at publish.
 pub trait PublishFontProvider {
     fn lookup_font(&self, family: &str, style: FontStyle) -> PublishFontLookup;
@@ -1190,6 +1372,63 @@ pub trait PublishFontProvider {
     fn lookup_font_weighted(&self, family: &str, weight: u16, italic: bool) -> PublishFontLookup {
         self.lookup_font(family, font_style_for(weight >= 600, italic))
     }
+
+    /// An installed face covering `ch`, preferring script fonts for its
+    /// script. Providers without coverage lookup keep the default (`Missing`),
+    /// and publish then embeds no fallback faces for the course.
+    fn lookup_covering(&self, _ch: char, _prefer: Option<&str>) -> PublishCoveringLookup {
+        PublishCoveringLookup::Missing
+    }
+
+    /// One installed face covering every character in `chars`, so a run of
+    /// text embeds as a single face instead of a patchwork (M104 s10). The
+    /// default asks [`Self::lookup_covering`] per character and accepts the
+    /// answer only when every character gets the same face; anything else
+    /// is `Missing`, and publish then groups the characters one by one.
+    fn lookup_covering_all(&self, chars: &[char], prefer: Option<&str>) -> PublishCoveringLookup {
+        let mut found_face: Option<PublishCoveringFont> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let PublishCoveringLookup::Found(face) = self.lookup_covering(ch, prefer) else {
+                return PublishCoveringLookup::Missing;
+            };
+            match &found_face {
+                None => found_face = Some(face),
+                Some(current) => {
+                    if current.family != face.family
+                        || current.face_index != face.face_index
+                        || current.style != face.style
+                        || current.weight != face.weight
+                        || (!Arc::ptr_eq(&current.bytes, &face.bytes)
+                            && current.bytes != face.bytes)
+                    {
+                        return PublishCoveringLookup::Missing;
+                    }
+                }
+            }
+        }
+        found_face.map_or(PublishCoveringLookup::Missing, PublishCoveringLookup::Found)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FontWarning {
+    #[error("Learners without {0} will see Inter.")]
+    Missing(String),
+    #[error("{0} is embedded whole to preserve text shaping.")]
+    Shaping(String),
+    #[error("{0} is embedded whole because its licence prohibits subsetting.")]
+    NoSubsetting(String),
+    #[error("{0} is embedded whole because subsetting failed.")]
+    SubsetFailed(String),
+    #[error(
+        "no bundled font can draw U+{code:04X} ({ch}); it shows as an empty box unless the font is embedded"
+    )]
+    Uncovered { code: u32, ch: char },
+    #[error("Font licences are your responsibility.")]
+    Licences,
 }
 
 /// Result of auto-embedding installed fonts used by a course before packaging.
@@ -1198,6 +1437,12 @@ pub struct AutoEmbedResult {
     pub course: Course,
     pub embedded_files: Vec<(FontFace, Vec<u8>)>,
     pub embedded_families: Vec<String>,
+    /// Fallback faces (subsets, or whole faces where subsetting would break
+    /// shaping) registered in `course.fonts` with `fallback: true`. Kept
+    /// apart from `embedded_files` so they ship in the package but are never
+    /// offered as fonts to save back into the author's project.
+    pub fallback_files: Vec<(FontFace, Vec<u8>)>,
+    pub warning_details: Vec<FontWarning>,
     pub warnings: Vec<String>,
 }
 
@@ -1351,6 +1596,8 @@ struct EmbedState {
     embedded_files: Vec<(FontFace, Vec<u8>)>,
     embedded_families: Vec<String>,
     unembedded_families: Vec<String>,
+    fallback_files: Vec<(FontFace, Vec<u8>)>,
+    fallback_warnings: Vec<FontWarning>,
 }
 
 impl EmbedState {
@@ -1366,6 +1613,8 @@ impl EmbedState {
             embedded_files: Vec::new(),
             embedded_families: Vec::new(),
             unembedded_families: Vec::new(),
+            fallback_files: Vec::new(),
+            fallback_warnings: Vec::new(),
         }
     }
 
@@ -1382,6 +1631,7 @@ impl EmbedState {
         family: &str,
         weight: u16,
         italic: bool,
+        svg_fonts: &[coursecraft_media::SvgFontListUse],
     ) -> EmbedAttempt {
         if self
             .course
@@ -1417,6 +1667,23 @@ impl EmbedState {
                 if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
                     return EmbedAttempt::NotEmbeddable;
                 }
+                let (bytes, extension) =
+                    match author_subset(&self.course, family, &bytes, svg_fonts) {
+                        Ok(Some(subset)) => {
+                            let ext = if subset.starts_with(b"OTTO") {
+                                "otf"
+                            } else {
+                                extension
+                            };
+                            (subset, ext)
+                        }
+                        Ok(None) => (bytes, extension),
+                        Err(()) => {
+                            self.fallback_warnings
+                                .push(FontWarning::SubsetFailed(family.to_owned()));
+                            (bytes, extension)
+                        }
+                    };
                 let slug = sanitize_font_slug(family);
                 let tag = match face_weight {
                     Some(w) => format!("{}-w{w}", actual_style.as_str()),
@@ -1434,6 +1701,7 @@ impl EmbedState {
                     style: actual_style,
                     weight: face_weight,
                     src: candidate,
+                    fallback: false,
                 };
                 self.course.fonts.push(face.clone());
                 self.embedded_files.push((face, bytes));
@@ -1446,6 +1714,779 @@ impl EmbedState {
             PublishFontLookup::Missing => EmbedAttempt::Missing,
         }
     }
+}
+
+impl EmbedState {
+    /// Embed covering faces for characters no bundled or course font draws,
+    /// subset to the glyphs those characters need where that keeps shaping
+    /// intact, and register them as `fallback: true` faces (M104 s5).
+    fn embed_fallback_faces(
+        &mut self,
+        media: &[(String, Arc<[u8]>)],
+        provider: Option<&dyn PublishFontProvider>,
+    ) {
+        let chars = fallback_chars_needed(&self.course, media, &self.embedded_files);
+        let Some(provider) = provider else {
+            self.fallback_warnings
+                .extend(chars.into_iter().map(|ch| FontWarning::Uncovered {
+                    ch,
+                    code: u32::from(ch),
+                }));
+            return;
+        };
+        if chars.is_empty() {
+            return;
+        }
+        struct Group {
+            face: PublishCoveringFont,
+            chars: Vec<char>,
+        }
+        let mut groups: Vec<Group> = Vec::new();
+        // One face covering every uncovered character wins over a face per
+        // character, so the run keeps one look (M104 s10).
+        if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all(&chars, None) {
+            groups.push(Group {
+                face,
+                chars: chars.clone(),
+            });
+        } else {
+            for ch in chars.iter().copied() {
+                match provider.lookup_covering(ch, None) {
+                    PublishCoveringLookup::Found(face) => {
+                        // Two faces can share family, index, style and
+                        // weight yet be different files (M106 s6), so the
+                        // bytes are part of a group's identity too: same
+                        // allocation, or equal contents when a provider
+                        // hands out a fresh copy per call.
+                        let existing = groups.iter().position(|group| {
+                            group
+                                .face
+                                .family
+                                .trim()
+                                .eq_ignore_ascii_case(face.family.trim())
+                                && group.face.face_index == face.face_index
+                                && group.face.style == face.style
+                                && group.face.weight == face.weight
+                                && (Arc::ptr_eq(&group.face.bytes, &face.bytes)
+                                    || group.face.bytes == face.bytes)
+                        });
+                        match existing {
+                            // `chars` holds each character once, so a group
+                            // never needs a duplicate check here.
+                            Some(index) => {
+                                if let Some(group) = groups.get_mut(index) {
+                                    group.chars.push(ch);
+                                }
+                            }
+                            None => {
+                                groups.push(Group {
+                                    face,
+                                    chars: vec![ch],
+                                });
+                            }
+                        }
+                    }
+                    PublishCoveringLookup::Restricted { family }
+                    | PublishCoveringLookup::Unreadable { family } => {
+                        push_unique_ci(&mut self.unembedded_families, &family);
+                    }
+                    // No installed font draws this character: say so in
+                    // the same words validate uses, instead of dropping
+                    // the glyph silently (M106 s6, M13).
+                    PublishCoveringLookup::Missing => {
+                        self.fallback_warnings.push(FontWarning::Uncovered {
+                            code: u32::from(ch),
+                            ch,
+                        });
+                    }
+                }
+            }
+        }
+        for group in groups {
+            self.embed_fallback_group(group.face, &group.chars);
+        }
+    }
+
+    /// True when the fallback faces added earlier in this
+    /// run already draw every character in `chars` (coverage, not names).
+    fn fallback_files_cover(&self, chars: &[char]) -> bool {
+        if chars.is_empty() {
+            return true;
+        }
+        let mut covered: HashSet<char> = HashSet::new();
+        for (face, bytes) in &self.fallback_files {
+            let index = matching_face_index(bytes, face).unwrap_or(0);
+            let flags = coursecraft_media::font_covers_chars(bytes, index, chars);
+            for (ch, ok) in chars.iter().zip(flags.iter()) {
+                if *ok {
+                    covered.insert(*ch);
+                }
+            }
+            if covered.len() == chars.len() {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn embed_fallback_group(&mut self, face: PublishCoveringFont, chars: &[char]) {
+        let family = face.family.clone();
+        let default_weight = if face.style.is_bold() { 700 } else { 400 };
+        let face_weight = face.weight.filter(|w| *w != default_weight);
+        // Whether a fallback is still needed is decided by glyph coverage,
+        // not by family name (M106 s6): the characters reaching here are
+        // the ones `fallback_chars_needed` found no bundled, course or
+        // already-embedded font draws, so an author face that merely
+        // shares this family name but lacks the glyphs must not block the
+        // embed. Faces embedded earlier in this same run are re-checked
+        // by coverage so a second group they already draw is not doubled.
+        if self.fallback_files_cover(chars) {
+            return;
+        }
+        if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
+            push_unique_ci(&mut self.unembedded_families, &family);
+            return;
+        }
+        let bytes: &[u8] = &face.bytes;
+        use skrifa::raw::TableProvider as _;
+        let Ok(font) = skrifa::FontRef::from_index(bytes, face.face_index) else {
+            push_unique_ci(&mut self.unembedded_families, &family);
+            return;
+        };
+        let flags = font.os2().map_or(0, |os2| os2.fs_type());
+        if flags & 0x0002 != 0 && flags & 0x000c == 0 {
+            push_unique_ci(&mut self.unembedded_families, &family);
+            return;
+        }
+        // Subset with skera (M106 s9, M12): it keeps the layout tables the
+        // editor shapes with (GSUB/GPOS/GDEF, cmap, glyf/CFF, hmtx/hhea,
+        // vmtx/vhea, OS/2, name, post) and closes over them, so published
+        // text spaces and joins as in the editor at subset size. A face is
+        // embedded whole only when its licence forbids subsetting, when it
+        // carries unsupported shaping tables, or when subsetting fails.
+        let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
+            (
+                bytes.to_vec(),
+                face.extension,
+                Some(FontWarning::NoSubsetting(family.clone())),
+            )
+        } else if needs_whole_font(bytes, face.face_index) {
+            (
+                bytes.to_vec(),
+                face.extension,
+                Some(FontWarning::Shaping(family.clone())),
+            )
+        } else {
+            match subset_face(bytes, face.face_index, chars) {
+                Some(subset) => {
+                    let extension = if subset.starts_with(b"OTTO") {
+                        "otf"
+                    } else {
+                        face.extension
+                    };
+                    (subset, extension, None)
+                }
+                None => (
+                    bytes.to_vec(),
+                    face.extension,
+                    Some(FontWarning::SubsetFailed(family.clone())),
+                ),
+            }
+        };
+        if let Some(warning) = warning {
+            self.fallback_warnings.push(warning);
+        }
+        let slug = sanitize_font_slug(&family);
+        let mut candidate = format!("fonts/{slug}-fallback.{extension}");
+        let mut n = 2usize;
+        while self.used_paths.contains(&candidate.to_ascii_lowercase()) {
+            candidate = format!("fonts/{slug}-fallback-{n}.{extension}");
+            n += 1;
+        }
+        self.used_paths.insert(candidate.to_ascii_lowercase());
+        let entry = FontFace {
+            family: family.clone(),
+            style: face.style,
+            weight: face_weight,
+            src: candidate,
+            fallback: true,
+        };
+        self.course.fonts.push(entry.clone());
+        self.fallback_files.push((entry, out_bytes));
+    }
+}
+
+/// Every character of learner-visible course text that no bundled font and
+/// no course font (embedded, auto-embedded, or already-registered fallback)
+/// in `media` / `embedded` draws, in first-use order. Includes the strings
+/// the course sets for player chrome and the text of caption (`.vtt`)
+/// media. Whitespace and controls need no glyph.
+#[must_use]
+pub fn course_needs_fallback_fonts(course: &Course, media: &[(String, Arc<[u8]>)]) -> bool {
+    !fallback_chars_needed(course, media, &[]).is_empty()
+}
+
+fn collect_marker_and_variable_text(course: &Course, texts: &mut Vec<String>) {
+    for variable in &course.variables {
+        if let coursecraft_course::Value::Text(value) = &variable.value {
+            texts.push(value.clone());
+        }
+    }
+    for slide in course
+        .slides()
+        .chain(&course.masters)
+        .chain(course.banks.iter().flat_map(|bank| &bank.slides))
+    {
+        use coursecraft_course::{Action, ObjectKind, StateExtraKind, Value, ValueSource};
+        for trigger in slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.triggers))
+        {
+            if let Action::SetVariable {
+                value: Some(ValueSource::Constant(Value::Text(value))),
+                ..
+            } = &trigger.action
+            {
+                texts.push(value.clone());
+            }
+        }
+        let mut markers = |paragraphs: &[coursecraft_course::Paragraph]| {
+            texts.extend(paragraphs.iter().filter_map(|p| p.bullet.clone()));
+        };
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.objects))
+        {
+            match &object.kind {
+                ObjectKind::Text { paragraphs, .. } | ObjectKind::Marker { paragraphs, .. } => {
+                    markers(paragraphs)
+                }
+                ObjectKind::Shape {
+                    text: Some(text), ..
+                } => markers(&text.paragraphs),
+                ObjectKind::Table { rows, .. } => {
+                    for cell in rows.iter().flat_map(|row| &row.cells) {
+                        markers(&cell.paragraphs);
+                    }
+                }
+                _ => {}
+            }
+            for state in &object.states {
+                if let Some(paragraphs) = &state.paragraphs {
+                    markers(paragraphs);
+                }
+                for extra in &state.extras {
+                    match &extra.kind {
+                        StateExtraKind::Text { paragraphs, .. } => markers(paragraphs),
+                        StateExtraKind::Shape {
+                            text: Some(text), ..
+                        } => markers(&text.paragraphs),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn fallback_chars_needed(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    embedded: &[(FontFace, Vec<u8>)],
+) -> Vec<char> {
+    let mut texts = Vec::new();
+    collect_marker_and_variable_text(course, &mut texts);
+    for (name, bytes) in media {
+        if name.trim().eq_ignore_ascii_case("vtt")
+            || name
+                .trim()
+                .rsplit('.')
+                .next()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("vtt"))
+        {
+            texts.push(String::from_utf8_lossy(bytes).into_owned());
+        }
+    }
+    let mut seen = HashSet::new();
+    let mut chars = Vec::new();
+    visit_missing(course, media, embedded, &texts, |_, ch| {
+        if seen.insert(ch) {
+            chars.push(ch);
+        }
+    });
+    chars
+}
+
+/// Report missing glyphs at their course locations after project fonts
+/// have been resolved. Captions and variables have no object location.
+pub fn visit_missing_glyphs(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    mut report: impl FnMut(&coursecraft_course::Location, char),
+) {
+    visit_missing(course, media, &[], &[], |loc, ch| {
+        if let Some(loc) = loc {
+            report(loc, ch);
+        }
+    });
+}
+
+fn visit_missing(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    embedded: &[(FontFace, Vec<u8>)],
+    extra: &[String],
+    mut report: impl FnMut(Option<&coursecraft_course::Location>, char),
+) {
+    use coursecraft_course::{Location, nearest_weight, visit_text_runs};
+    let mut files: HashMap<_, _> = media
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_ref()))
+        .collect();
+    files.extend(
+        embedded
+            .iter()
+            .map(|(face, bytes)| (face.src.as_str(), bytes.as_slice())),
+    );
+    let faces: Vec<_> = course
+        .fonts
+        .iter()
+        .filter_map(|face| {
+            let bytes = *files.get(face.src.as_str())?;
+            Some((face, bytes, matching_face_index(bytes, face)?))
+        })
+        .collect();
+    // Each named face belongs to one chain. Only fallback faces are
+    // visible to every run, including player chrome and captions.
+    let mut checked = HashMap::new();
+    let mut scan = |loc: Option<&Location>, text: &str, family: &str, weight, italic| {
+        let family = family.trim();
+        let named = |face: &FontFace| {
+            !face.fallback
+                && !family.eq_ignore_ascii_case("Inter")
+                && face.family.trim().eq_ignore_ascii_case(family)
+        };
+        let same = faces
+            .iter()
+            .any(|(f, _, _)| named(f) && f.style.is_italic() == italic);
+        let matches = |face: &FontFace| named(face) && (!same || face.style.is_italic() == italic);
+        let weights = faces
+            .iter()
+            .filter(|(f, _, _)| matches(f))
+            .map(|(f, _, _)| f.weight_value());
+        let chosen = nearest_weight(weights, weight);
+        let selected = faces
+            .iter()
+            .rposition(|(f, _, _)| matches(f) && Some(f.weight_value()) == chosen);
+        let mut pending = Vec::new();
+        for ch in text.chars() {
+            if ch.is_whitespace()
+                || ch.is_control()
+                || coursecraft_media::text_metrics::bundled_fonts_can_draw(ch)
+            {
+                continue;
+            }
+            if let std::collections::hash_map::Entry::Vacant(slot) = checked.entry((selected, ch)) {
+                slot.insert(false);
+                pending.push(ch);
+            }
+        }
+        if !pending.is_empty() {
+            for (i, (face, bytes, index)) in faces.iter().enumerate() {
+                if face.fallback || Some(i) == selected {
+                    let flags = coursecraft_media::font_covers_chars(bytes, *index, &pending);
+                    for (&ch, covered) in pending.iter().zip(flags) {
+                        if covered {
+                            checked.insert((selected, ch), true);
+                        }
+                    }
+                }
+            }
+        }
+        for ch in text.chars() {
+            if checked.get(&(selected, ch)) == Some(&false) {
+                report(loc, ch);
+            }
+        }
+    };
+    visit_text_runs(course, |loc, text, family, weight, italic| {
+        scan(Some(loc), text, family, weight, italic);
+    });
+    for (key, text) in &course.strings {
+        let loc = Location {
+            slide: None,
+            layer: None,
+            object: Some(format!("strings/{key}")),
+            field: key.clone(),
+        };
+        scan(Some(&loc), text, "Inter", 400, false);
+    }
+    for text in extra {
+        scan(None, text, "Inter", 400, false);
+    }
+}
+
+/// The index of the face in `bytes` matching `face`'s family, style and
+/// weight, as [`coursecraft_media::font_collection_info`] reports it.
+fn matching_face_index(bytes: &[u8], face: &FontFace) -> Option<u32> {
+    let faces = coursecraft_media::font_collection_info(bytes).ok()?;
+    let style_of = |style: coursecraft_media::FontFileStyle| match style {
+        coursecraft_media::FontFileStyle::Regular => FontStyle::Regular,
+        coursecraft_media::FontFileStyle::Bold => FontStyle::Bold,
+        coursecraft_media::FontFileStyle::Italic => FontStyle::Italic,
+        coursecraft_media::FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+    };
+    Some(coursecraft_media::font::collection_face_index(
+        &faces,
+        &face.family,
+        face.weight,
+        |style| style_of(style) == face.style,
+    ))
+}
+
+/// SVG family lists lack glyph coverage. Preserve these faces intact.
+fn author_subset(
+    course: &Course,
+    family: &str,
+    bytes: &[u8],
+    svg_fonts: &[coursecraft_media::SvgFontListUse],
+) -> Result<Option<Vec<u8>>, ()> {
+    use skrifa::raw::TableProvider as _;
+    let Ok(font) = skrifa::FontRef::new(bytes) else {
+        return Ok(None);
+    };
+    if font.os2().is_ok_and(|os| os.fs_type() & 0x0302 != 0)
+        || needs_whole_font(bytes, 0)
+        || svg_fonts
+            .iter()
+            .flat_map(|list| &list.families)
+            .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+    {
+        return Ok(None);
+    }
+    let Some(chars) = author_face_chars(course, family, bytes) else {
+        return Ok(None);
+    };
+    if chars.is_empty() {
+        return Ok(None);
+    }
+    subset_face(bytes, 0, &chars).map(Some).ok_or(())
+}
+
+/// The run visitor omits caps styling, so include both displayed variants.
+/// Arbitrary text substitutions require the full face.
+fn author_face_chars(course: &Course, family: &str, bytes: &[u8]) -> Option<Vec<char>> {
+    use coursecraft_course::{ValueKind, builtin_variable_kind, variable_reference_spans};
+    let mut seen = std::collections::BTreeSet::new();
+    let mut unbounded = false;
+    let mut push_text = |text: &str| {
+        seen.extend(text.chars().filter(|ch| !ch.is_control()));
+        for span in variable_reference_spans(text) {
+            let name = text[span].trim_matches('%');
+            let kind = builtin_variable_kind(name).or_else(|| {
+                course
+                    .variables
+                    .iter()
+                    .find(|v| v.name == name)
+                    .map(|v| v.value.kind())
+            });
+            match kind {
+                Some(ValueKind::Number) => seen.extend("-0123456789.".chars()),
+                Some(ValueKind::Bool) => seen.extend("truefalse".chars()),
+                Some(ValueKind::Text) | None => unbounded = true,
+            }
+        }
+    };
+    coursecraft_course::visit_text_runs(course, |_, text, run_family, _, _| {
+        if run_family.trim().eq_ignore_ascii_case(family.trim()) {
+            push_text(text);
+        }
+    });
+    let mut texts = Vec::new();
+    collect_marker_and_variable_text(course, &mut texts);
+    for text in course.strings.values().chain(&texts) {
+        push_text(text);
+    }
+    if unbounded || seen.len() > 30_000 {
+        return None;
+    }
+    let has_smcp = coursecraft_media::text_metrics::font_small_caps_info(bytes).has_smcp;
+    for ch in seen.iter().copied().collect::<Vec<_>>() {
+        seen.extend(ch.to_uppercase());
+        if has_smcp
+            && ch.is_lowercase()
+            && let Some(sc) = coursecraft_media::text_metrics::smcp_encoded_char(bytes, ch)
+        {
+            seen.insert(sc);
+        }
+    }
+    Some(seen.into_iter().collect())
+}
+
+fn be_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    bytes
+        .get(offset..offset.checked_add(2)?)
+        .map(|b| u16::from_be_bytes([b[0], b[1]]))
+}
+
+fn be_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    bytes
+        .get(offset..offset.checked_add(4)?)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// Offset of face `face_index`'s table directory inside `bytes` (past a
+/// collection header when present).
+fn sfnt_offset(bytes: &[u8], face_index: u32) -> Option<usize> {
+    if bytes.starts_with(b"ttcf") {
+        let at = 12usize.checked_add((face_index as usize).checked_mul(4)?)?;
+        be_u32(bytes, at).map(|o| o as usize)
+    } else {
+        Some(0)
+    }
+}
+
+/// Skera drops AAT and legacy kerning. GPOS can position marks alone,
+/// and even its kern feature need not duplicate every legacy pair.
+fn needs_whole_font(bytes: &[u8], face_index: u32) -> bool {
+    [b"morx", b"mort", b"kerx", b"kern"]
+        .iter()
+        .any(|tag| font_has_table(bytes, face_index, tag))
+}
+
+/// True when the face carries any shaping table subsetting would drop:
+/// OpenType `GSUB`/`GPOS`, Apple AAT `morx`/`mort`/`kerx`, or `GDEF`.
+#[cfg(test)]
+fn font_has_shaping_table(bytes: &[u8], face_index: u32) -> bool {
+    [b"GSUB", b"GPOS", b"morx", b"mort", b"kerx", b"GDEF"]
+        .iter()
+        .any(|tag| font_has_table(bytes, face_index, tag))
+}
+
+fn font_has_table(bytes: &[u8], face_index: u32, tag: &[u8; 4]) -> bool {
+    let Some(base) = sfnt_offset(bytes, face_index) else {
+        return false;
+    };
+    let Some(count) = be_u16(bytes, base.saturating_add(4)) else {
+        return false;
+    };
+    (0..usize::from(count)).any(|i| {
+        let at = base.saturating_add(12).saturating_add(i.saturating_mul(16));
+        bytes.get(at..at.saturating_add(4)) == Some(tag.as_slice())
+    })
+}
+
+/// Every table record of the face points inside `bytes`. Hostile or
+/// truncated faces that fail this are never handed to the subsetter.
+fn tables_within_bounds(bytes: &[u8], face_index: u32) -> bool {
+    let Some(base) = sfnt_offset(bytes, face_index) else {
+        return false;
+    };
+    let Some(count) = be_u16(bytes, base.saturating_add(4)) else {
+        return false;
+    };
+    (0..usize::from(count)).all(|i| {
+        let at = base.saturating_add(12).saturating_add(i.saturating_mul(16));
+        match (
+            be_u32(bytes, at.saturating_add(8)),
+            be_u32(bytes, at.saturating_add(12)),
+        ) {
+            (Some(offset), Some(len)) => offset
+                .checked_add(len)
+                .is_some_and(|end| (end as usize) <= bytes.len()),
+            _ => false,
+        }
+    })
+}
+
+/// Subset the face at `face_index` to glyph 0 plus the glyphs the editor's
+/// shaping can reach from `chars`, with skera (M106 s9, M12): GSUB/GPOS/
+/// GDEF and the other shaping tables survive, and glyphs reachable only
+/// through layout (ligatures, contextual and joining forms, Indic
+/// conjuncts, `palt`/`vert` alternates) are kept by closure over the
+/// default layout features. `None` when the face does not parse, maps none
+/// of the characters, a table range runs past the input, subsetting fails,
+/// or a character the face draws is lost in the result; the caller embeds
+/// the whole face then.
+pub(crate) fn subset_face(bytes: &[u8], face_index: u32, chars: &[char]) -> Option<Vec<u8>> {
+    subset_with_plan(bytes, face_index, chars, |_| {})
+}
+
+fn subset_with_plan(
+    bytes: &[u8],
+    face_index: u32,
+    chars: &[char],
+    inspect: impl FnOnce(&skera::Plan),
+) -> Option<Vec<u8>> {
+    use read_fonts::collections::IntSet;
+    use read_fonts::types::{NameId, Tag};
+    use skrifa::MetadataProvider as _;
+    use skrifa::raw::TableProvider as _;
+    if chars.len() > 30_000 {
+        return None;
+    }
+    let font = skrifa::FontRef::from_index(bytes, face_index).ok()?;
+    font.maxp().ok()?;
+    let charmap = font.charmap();
+    let mut mapped: Vec<char> = Vec::new();
+    for ch in chars {
+        if !mapped.contains(ch) && charmap.map(*ch).is_some_and(|gid| gid.to_u32() != 0) {
+            mapped.push(*ch);
+        }
+    }
+    if mapped.is_empty() || !tables_within_bounds(bytes, face_index) {
+        return None;
+    }
+    let read_font = read_fonts::FontRef::from_index(bytes, face_index).ok()?;
+    let unicodes: IntSet<u32> = mapped.iter().map(|ch| u32::from(*ch)).collect();
+    let mut layout_features: IntSet<Tag> = skera::DEFAULT_LAYOUT_FEATURES.iter().copied().collect();
+    layout_features.insert(Tag::new(b"smcp"));
+    let plan = skera::Plan::new(
+        &IntSet::empty(),
+        &unicodes,
+        &read_font,
+        skera::SubsetFlags::default(),
+        &IntSet::empty(),
+        &IntSet::all(),
+        &layout_features,
+        &IntSet::<NameId>::all(),
+        &IntSet::all(),
+    );
+    inspect(&plan);
+    let subset = skera::subset_font(&read_font, &plan).ok()?;
+    // The result must still draw every character the face drew before.
+    let check = skrifa::FontRef::new(&subset).ok()?;
+    let check_charmap = check.charmap();
+    for ch in &mapped {
+        if !check_charmap.map(*ch).is_some_and(|gid| gid.to_u32() != 0) {
+            return None;
+        }
+    }
+    Some(subset)
+}
+
+/// A Unicode cmap table (platform 3, encoding 10, format 12) mapping each
+/// character to `gid`, merging runs of consecutive characters and glyphs.
+#[cfg(test)]
+fn build_cmap_format12(mappings: &[(char, u32)]) -> Option<Vec<u8>> {
+    let mut sorted: Vec<(u32, u32)> = mappings
+        .iter()
+        .map(|(ch, gid)| (u32::from(*ch), *gid))
+        .collect();
+    sorted.sort_unstable();
+    sorted.dedup_by_key(|(ch, _)| *ch);
+    if sorted.is_empty() {
+        return None;
+    }
+    let mut groups: Vec<(u32, u32, u32)> = Vec::new();
+    for (ch, gid) in sorted {
+        match groups.last_mut() {
+            Some((start, end, start_gid))
+                if ch == *end + 1 && gid == *start_gid + (ch - *start) =>
+            {
+                *end = ch;
+            }
+            _ => groups.push((ch, ch, gid)),
+        }
+    }
+    let sub_len = 16u32.checked_add((groups.len() as u32).checked_mul(12)?)?;
+    let mut out = Vec::new();
+    out.extend(0u16.to_be_bytes());
+    out.extend(1u16.to_be_bytes());
+    out.extend(3u16.to_be_bytes());
+    out.extend(10u16.to_be_bytes());
+    out.extend(12u32.to_be_bytes());
+    out.extend(12u16.to_be_bytes());
+    out.extend(0u16.to_be_bytes());
+    out.extend(sub_len.to_be_bytes());
+    out.extend(0u32.to_be_bytes());
+    out.extend(u32::try_from(groups.len()).ok()?.to_be_bytes());
+    for (start, end, start_gid) in groups {
+        out.extend(start.to_be_bytes());
+        out.extend(end.to_be_bytes());
+        out.extend(start_gid.to_be_bytes());
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+fn table_checksum(bytes: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    for chunk in bytes.chunks(4) {
+        let mut word = [0u8; 4];
+        word[..chunk.len()].copy_from_slice(chunk);
+        sum = sum.wrapping_add(u32::from_be_bytes(word));
+    }
+    sum
+}
+
+/// Rebuild the single-face font `subset` with `cmap` spliced into its table
+/// directory, recomputing checksums and the head adjustment.
+#[cfg(test)]
+fn rebuild_font_with_cmap(subset: &[u8], cmap: Vec<u8>) -> Option<Vec<u8>> {
+    let scalar: [u8; 4] = subset.get(0..4)?.try_into().ok()?;
+    if scalar == *b"ttcf" {
+        return None;
+    }
+    let count = usize::from(be_u16(subset, 4)?);
+    let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::new();
+    for i in 0..count {
+        let at = 12usize.checked_add(i.checked_mul(16)?)?;
+        let tag: [u8; 4] = subset.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        let offset = be_u32(subset, at.checked_add(8)?)? as usize;
+        let len = be_u32(subset, at.checked_add(12)?)? as usize;
+        let data = subset.get(offset..offset.checked_add(len)?)?;
+        tables.push((tag, data.to_vec()));
+    }
+    tables.retain(|(tag, _)| tag != b"cmap");
+    tables.push((*b"cmap", cmap));
+    for (tag, data) in &mut tables {
+        if tag == b"head" {
+            if data.len() < 54 {
+                return None;
+            }
+            data[8..12].fill(0);
+        }
+    }
+    tables.sort_by_key(|(tag, _)| *tag);
+    let n = tables.len();
+    let entry_selector = (usize::BITS - n.leading_zeros()) as u16 - 1;
+    let search_range = 16u16.checked_mul(1u16 << entry_selector)?;
+    let range_shift = (16 * n).checked_sub(usize::from(search_range))? as u16;
+    let header_len = 12usize.checked_add(n.checked_mul(16)?)?;
+    let mut offsets: Vec<u32> = Vec::with_capacity(n);
+    let mut cursor = header_len;
+    for (_, data) in &tables {
+        cursor = cursor.checked_add(3)? & !3;
+        offsets.push(u32::try_from(cursor).ok()?);
+        cursor = cursor.checked_add(data.len())?;
+    }
+    let total = cursor.checked_add(3)? & !3;
+    let mut out = vec![0u8; total];
+    out[0..4].copy_from_slice(&scalar);
+    out[4..6].copy_from_slice(&(n as u16).to_be_bytes());
+    out[6..8].copy_from_slice(&search_range.to_be_bytes());
+    out[8..10].copy_from_slice(&entry_selector.to_be_bytes());
+    out[10..12].copy_from_slice(&range_shift.to_be_bytes());
+    let mut head_offset: Option<usize> = None;
+    for (i, ((tag, data), offset)) in tables.iter().zip(offsets.iter()).enumerate() {
+        let at = 12 + i * 16;
+        out[at..at + 4].copy_from_slice(tag);
+        out[at + 4..at + 8].copy_from_slice(&table_checksum(data).to_be_bytes());
+        out[at + 8..at + 12].copy_from_slice(&offset.to_be_bytes());
+        out[at + 12..at + 16].copy_from_slice(&(data.len() as u32).to_be_bytes());
+        let start = *offset as usize;
+        out[start..start + data.len()].copy_from_slice(data);
+        if tag == b"head" {
+            head_offset = Some(start);
+        }
+    }
+    let adjustment = 0xb1b0_afbau32.wrapping_sub(table_checksum(&out));
+    let head = head_offset?;
+    out[head + 8..head + 12].copy_from_slice(&adjustment.to_be_bytes());
+    Some(out)
 }
 
 /// Auto-embed installed font faces used by `course` that are not yet in
@@ -1471,11 +2512,12 @@ pub fn auto_embed_fonts_with_media(
     media: &[(String, Arc<[u8]>)],
     provider: Option<&dyn PublishFontProvider>,
 ) -> AutoEmbedResult {
+    let svg_fonts = collect_svg_font_lists_with_media(course, media);
     let mut state = EmbedState::new(course);
 
     for (family, weight, italic) in collect_used_font_weights(course) {
         let family_in_course = state.has_family(&family);
-        match state.try_embed_face(provider, &family, weight, italic) {
+        match state.try_embed_face(provider, &family, weight, italic, &svg_fonts) {
             EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {}
             EmbedAttempt::NotEmbeddable | EmbedAttempt::Missing => {
                 if !family_in_course {
@@ -1485,12 +2527,12 @@ pub fn auto_embed_fonts_with_media(
         }
     }
 
-    for list in collect_svg_font_lists_with_media(course, media) {
+    for list in &svg_fonts {
         let mut resolved = false;
         let mut first_unavailable: Option<String> = None;
         for family in &list.families {
             let family_in_course = state.has_family(family);
-            match state.try_embed_face(provider, family, list.weight, list.italic) {
+            match state.try_embed_face(provider, family, list.weight, list.italic, &svg_fonts) {
                 EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {
                     resolved = true;
                     break;
@@ -1520,19 +2562,27 @@ pub fn auto_embed_fonts_with_media(
         }
     }
 
-    let mut warnings: Vec<String> = state
+    state.embed_fallback_faces(media, provider);
+
+    let mut warnings: Vec<_> = state
         .unembedded_families
         .into_iter()
-        .map(|family| format!("Learners without {family} will see Inter."))
+        .map(FontWarning::Missing)
+        .chain(state.fallback_warnings)
         .collect();
-    if !state.embedded_families.is_empty() || !warnings.is_empty() {
-        warnings.push("Font licences are your responsibility.".to_owned());
+    if !state.embedded_families.is_empty()
+        || !state.fallback_files.is_empty()
+        || !warnings.is_empty()
+    {
+        warnings.push(FontWarning::Licences);
     }
 
     AutoEmbedResult {
         course: state.course,
         embedded_files: state.embedded_files,
         embedded_families: state.embedded_families,
-        warnings,
+        fallback_files: state.fallback_files,
+        warnings: warnings.iter().map(ToString::to_string).collect(),
+        warning_details: warnings,
     }
 }

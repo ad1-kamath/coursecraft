@@ -22,6 +22,17 @@ pub const DEFAULT_SHAPE_MESH_CACHE_MAX: usize = 256;
 
 const SHAPE_MESH_CACHE_ID: &str = "coursecraft-shape-mesh-cache";
 
+/// Whether `rect` can hold a shape of `kind`: positive for every shape,
+/// except a line shape, which may have one zero side (its band reaches
+/// past that edge). Finite coordinates are checked by the callers.
+fn shape_rect_usable(rect: Rect, kind: ShapeKind) -> bool {
+    rect.is_positive()
+        || (crate::shape_geometry::is_line_shape(kind)
+            && rect.width() >= 0.0
+            && rect.height() >= 0.0
+            && (rect.width() > 0.0 || rect.height() > 0.0))
+}
+
 fn f32_bits(v: f32) -> u32 {
     if v.is_nan() {
         f32::NAN.to_bits()
@@ -854,7 +865,7 @@ pub(super) fn screen_contours(
     adjust: &[f32],
     ppp: f32,
 ) -> Option<Vec<Vec<crate::shape_fill::Pt>>> {
-    if !rect.is_positive()
+    if !shape_rect_usable(rect, kind)
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
             .iter()
             .all(|value| value.is_finite())
@@ -952,7 +963,7 @@ pub(super) fn paint_gradient_fill(
     opacity: f32,
     fx: Option<&super::picture_fx::PictureFx>,
 ) {
-    if !rect.is_positive()
+    if !shape_rect_usable(rect, kind)
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
             .iter()
             .all(|value| value.is_finite())
@@ -1454,7 +1465,7 @@ pub(super) fn paint_shape_fx(
     if color.a() == 0 {
         return;
     }
-    if !rect.is_positive()
+    if !shape_rect_usable(rect, kind)
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
             .iter()
             .all(|value| value.is_finite())
@@ -1499,7 +1510,7 @@ pub fn paint_outline(
     outline: &ResolvedOutline,
     scale: f32,
 ) {
-    if !rect.is_positive()
+    if !shape_rect_usable(rect, kind)
         || !scale.is_finite()
         || scale <= 0.0
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
@@ -2068,7 +2079,13 @@ pub(super) fn paint_hotspot_label(
         let font_id = crate::font::slide_font(painter.ctx(), true, false, font_size);
         let text_color = apply_dim(Color32::WHITE, dimmed, opacity);
         let max_text_w = (screen_rect.width() - 12.0 * scale).max(8.0);
-        let galley = painter.layout(text.to_owned(), font_id, text_color, max_text_w);
+        let galley = crate::text_layout::layout_with_text_language(
+            painter,
+            text.to_owned(),
+            font_id,
+            text_color,
+            max_text_w,
+        );
         let pad = vec2(5.0 * scale, 2.0 * scale);
         let pill_pos = screen_rect.min + vec2(4.0 * scale, 4.0 * scale);
         let pill_rect = Rect::from_min_size(pill_pos, galley.size() + pad * 2.0);

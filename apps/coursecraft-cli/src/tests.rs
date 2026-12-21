@@ -13,7 +13,9 @@ use coursecraft_pptx::zip;
 use coursecraft_render::{MediaFetch, MediaSource, RenderMode, RenderOptions, render_slide_rgba};
 
 use crate::{
-    Cli, Cmd, StandardArg, load, needs_system_font_scan, run, run_prove, run_simulate, run_validate,
+    Cli, Cmd, StandardArg, collect_font_scan_media, collect_svg_media, load,
+    needs_system_font_scan, needs_system_font_scan_with_media, run, run_prove, run_simulate,
+    run_validate,
 };
 
 const HELLO_JSON: &str = include_str!("../../../examples/hello-course/course.json");
@@ -1000,7 +1002,7 @@ fn cli_export_xliff_writes_ids_and_leaves_the_input_untouched() {
 }
 
 #[test]
-fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
+fn cli_import_xliff_writes_a_copy_and_preserves_the_language() {
     let dir = scratch_dir("cli-import-xliff");
     let course = hello_path();
     let before = std::fs::read_to_string(&course).expect("read input");
@@ -1023,7 +1025,8 @@ fn cli_import_xliff_writes_a_copy_and_sets_the_language() {
     );
     let translated = Course::from_json(&std::fs::read_to_string(&out).expect("read output"))
         .expect("valid translated course");
-    assert_eq!(translated.language.as_deref(), Some("fr"));
+    let original = Course::from_json(&before).expect("valid source course");
+    assert_eq!(translated.language, original.language);
     assert_eq!(translated.title, "Les bases de la sécurité au travail");
     assert_eq!(
         translated
@@ -2243,6 +2246,215 @@ fn u10_cli_validate_skips_font_scan_for_inter_and_warns_for_unknown_system_font(
     assert!(
         custom_stdout.contains(&format!("0 error(s), {expected_warnings} warning(s)")),
         "warning count must include the font warning, got: {custom_stdout}"
+    );
+}
+
+/// Write a tiny course embedding the repo's Lato file under `media/fonts/`,
+/// so the shared font-scan media can be checked without any font installed
+/// on the test machine (M106 s6).
+fn m106_s6_course_with_embedded_lato(sub: &str, text: &str) -> (PathBuf, PathBuf, Course) {
+    let dir = scratch_dir(sub);
+    let lato_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/open-fonts/fonts/lato/regular.ttf");
+    let lato = std::fs::read(&lato_path).expect("repo Lato test font reads");
+    let fonts_dir = dir.join("media/fonts");
+    std::fs::create_dir_all(&fonts_dir).expect("font folder");
+    std::fs::write(fonts_dir.join("lato.ttf"), &lato).expect("write embedded font");
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m106-s6",
+        "title": "M106 s6",
+        "tracking": { "slides_viewed": { "mode": "all" } },
+        "slide_size": { "w": 1280, "h": 720 },
+        "fonts": [{ "family": "Lato", "style": "regular", "src": "fonts/lato.ttf" }],
+        "scenes": [{
+            "id": "sc0",
+            "title": "Scene 0",
+            "slides": [{
+                "id": "s0",
+                "title": "Slide 0",
+                "objects": [{
+                    "id": "t0",
+                    "kind": {
+                        "type": "text",
+                        "text": text,
+                        "style": { "font": "Lato", "size": 32 }
+                    },
+                    "frame": { "x": 80, "y": 80, "w": 600, "h": 120 }
+                }]
+            }]
+        }]
+    });
+    let path = dir.join("course.json");
+    std::fs::write(&path, json.to_string()).expect("write course");
+    let course = load(&path).expect("course loads");
+    (dir, path, course)
+}
+
+#[test]
+fn m106_s6_validate_scan_uses_embedded_covering_font() {
+    // The course's own Lato draws ƀƃ, so the shared scan media (validate
+    // and publish alike) needs no installed-font scan and validate emits
+    // no `/fonts` fallback warning (M106 s6, M17/L2).
+    let (dir, path, course) = m106_s6_course_with_embedded_lato("test-cli-m106-s6-scan", "ƀƃ");
+
+    let shared = collect_font_scan_media(&course, None, &dir);
+    assert!(
+        shared
+            .iter()
+            .any(|(name, bytes)| name == "fonts/lato.ttf" && !bytes.is_empty()),
+        "shared media carries the course's own font file: {:?}",
+        shared.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+    assert!(
+        !needs_system_font_scan_with_media(&course, &shared),
+        "embedded Lato draws the text, so no installed-font scan is needed"
+    );
+    // The old validate collection (SVGs only, no font files) would have
+    // scanned and named an installed fallback for these characters.
+    let svg_only = collect_svg_media(&course, None, &dir);
+    assert!(needs_system_font_scan_with_media(&course, &svg_only));
+
+    let mut out = Vec::new();
+    let code = run_validate(&path, &mut out).expect("validate course");
+    assert_eq!(code, ExitCode::SUCCESS);
+    let stdout = String::from_utf8(out).expect("utf8 output");
+    assert!(
+        stdout.contains("0 error(s), 0 warning(s)") && !stdout.contains("U+018"),
+        "{stdout}"
+    );
+    let (_, path, _) =
+        m106_s6_course_with_embedded_lato("test-cli-m106-s6-missing", "ƀƃ\u{10ffff}");
+    let mut out = Vec::new();
+    assert_eq!(run_validate(&path, &mut out).unwrap(), ExitCode::SUCCESS);
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(stdout.contains("0 error(s), 1 warning(s)"), "{stdout}");
+    assert!(
+        stdout.contains("warning: /slides/s0/objects/t0"),
+        "{stdout}"
+    );
+    assert_eq!(stdout.matches("U+10FFFF").count(), 1);
+    assert!(!stdout.contains("U+018"), "{stdout}");
+}
+
+#[test]
+fn cold_and_warm_publish_find_face_401() {
+    use crate::{CliFontProvider, located_glyph_warnings};
+    use coursecraft_ui_egui::coursecraft_media::{system_fonts::SystemFontIndex, text_metrics};
+    let (dir, _, mut course) = m106_s6_course_with_embedded_lato("test-cli-m106-cold", "ƀ");
+    course.fonts.clear();
+    if let coursecraft_course::ObjectKind::Text { style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.font = "Inter".into();
+    }
+    let fonts = dir.join("media/fonts");
+    let first = fonts.join("inter.ttf");
+    std::fs::write(&first, text_metrics::INTER_REGULAR).unwrap();
+    for i in 1..400 {
+        let path = fonts.join(format!("inter-{i}.ttf"));
+        if !path.exists() {
+            std::fs::hard_link(&first, path).unwrap();
+        }
+    }
+    let index = coursecraft_render::IndexFontProvider(std::sync::Arc::new(
+        SystemFontIndex::from_folders(&[fonts]),
+    ));
+    let publish =
+        || coursecraft_publish::auto_embed_fonts(&course, Some(&CliFontProvider(&index.0)));
+    let cold = publish();
+    assert!(located_glyph_warnings(&course, &[], Some(&index)).is_empty());
+    let warm = publish();
+    assert_eq!(cold.fallback_files.len(), 1);
+    assert_eq!(cold.fallback_files[0].0.family, "Lato");
+    assert_eq!(cold.fallback_files, warm.fallback_files);
+    assert_eq!(cold.warnings, warm.warnings);
+    assert!(!cold.warnings.iter().any(|w| w.contains("U+0180")));
+}
+
+#[test]
+fn m106_s6_validate_and_publish_name_the_same_fallback() {
+    use coursecraft_course::FontStyle;
+    use coursecraft_publish::{
+        PublishCoveringFont, PublishCoveringLookup, PublishFontLookup, PublishFontProvider,
+    };
+
+    // A fake installed-font provider: Arial covers the Latin-Extended
+    // characters, Geeza Pro covers Arabic (the hunter probe's split).
+    struct SplitProvider {
+        bytes: std::sync::Arc<[u8]>,
+    }
+    impl PublishFontProvider for SplitProvider {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Missing
+        }
+        fn lookup_covering(&self, ch: char, _prefer: Option<&str>) -> PublishCoveringLookup {
+            let family = if ch == 'ƀ' || ch == 'ƃ' {
+                "Arial"
+            } else {
+                "Geeza Pro"
+            };
+            PublishCoveringLookup::Found(PublishCoveringFont {
+                family: family.into(),
+                style: FontStyle::Regular,
+                weight: None,
+                bytes: std::sync::Arc::clone(&self.bytes),
+                extension: "ttf",
+                face_index: 0,
+            })
+        }
+    }
+
+    let (dir, _path, course) =
+        m106_s6_course_with_embedded_lato("test-cli-m106-s6-agree", "ƀ مرحبا");
+    let lato_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/open-fonts/fonts/lato/regular.ttf");
+    let provider = SplitProvider {
+        bytes: std::sync::Arc::from(std::fs::read(&lato_path).expect("repo Lato test font reads")),
+    };
+
+    // Both sides scan the one shared collection.
+    let shared = collect_font_scan_media(&course, None, &dir);
+    let located = crate::located_glyph_warnings(&course, &shared, None);
+    assert_eq!(located.iter().map(|u| u.ch).collect::<String>(), "مرحبا");
+    let publish_side =
+        coursecraft_publish::auto_embed_fonts_with_media(&course, &shared, Some(&provider));
+    // The same Arabic remainder goes to the provider at publish time.
+    assert!(
+        publish_side
+            .warnings
+            .iter()
+            .any(|w| { w.contains("Geeza Pro") && w.contains("embedded whole") })
+    );
+    assert!(!publish_side.warnings.iter().any(|w| w.contains("Arial")));
+    assert_eq!(publish_side.fallback_files.len(), 1);
+    assert_eq!(publish_side.fallback_files[0].0.family, "Geeza Pro");
+
+    // Without the course's font files the scan disagrees (the old
+    // validate behaviour): ƀ also goes to a fallback, named Arial here.
+    // Changed expectation (M106 s9, M12): Arial's bytes are Lato, which
+    // maps ƀ, so that fallback subsets silently; only the Geeza Pro
+    // (Arabic) group warns, because Lato maps none of it and subsetting
+    // fails, embedding the whole face.
+    let svg_only = collect_svg_media(&course, None, &dir);
+    let old_validate_side =
+        coursecraft_publish::auto_embed_fonts_with_media(&course, &svg_only, Some(&provider));
+    assert!(
+        !old_validate_side
+            .warnings
+            .iter()
+            .any(|w| w.contains("Arial")),
+        "the Arial fallback subsets silently: {:?}",
+        old_validate_side.warnings
+    );
+    let arial = old_validate_side
+        .fallback_files
+        .iter()
+        .find(|(face, _)| face.family == "Arial")
+        .expect("the font-file-free scan still embeds the Arial fallback");
+    assert!(
+        arial.1.len() < provider.bytes.len(),
+        "the Arial fallback is a subset, not the whole face"
     );
 }
 
@@ -3571,6 +3783,81 @@ fn m93_t4_cli_run_patch_state_frame_and_commands_lists_patch_state() {
             h: 90.0,
         })
     );
+}
+
+#[test]
+fn m104_s5_caption_only_fallback_in_folder_and_archive() {
+    let dir = scratch_dir("m104-caption");
+    let player = dir.join("player");
+    std::fs::create_dir_all(&player).unwrap();
+    std::fs::write(player.join("index.html"), "<html></html>").unwrap();
+    let mut course = Course::from_json(HELLO_JSON).unwrap();
+    let slide = &mut course.scenes[0].slides[0];
+    let mut audio = slide.objects[0].clone();
+    audio.id = "voice".into();
+    audio.kind = serde_json::from_value(serde_json::json!({
+        "type":"audio", "src":"voice.wav", "captions":"voice.vtt"
+    }))
+    .unwrap();
+    slide.objects.push(audio);
+    let media = [
+        (
+            "voice.wav".to_owned(),
+            include_bytes!("../../../examples/showcase/media/chime.wav").to_vec(),
+        ),
+        (
+            "voice.vtt".to_owned(),
+            "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nƀ\n"
+                .as_bytes()
+                .to_vec(),
+        ),
+    ];
+    let loose = dir.join("course.json");
+    std::fs::write(&loose, course.to_json().unwrap()).unwrap();
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    for (name, bytes) in &media {
+        std::fs::write(dir.join("media").join(name), bytes).unwrap();
+    }
+    let archive = dir.join("course.ccraft");
+    std::fs::write(&archive, save_project(&course, &media).unwrap()).unwrap();
+    let index = coursecraft_media::system_fonts::SystemFontIndex::from_folders(&[PathBuf::from(
+        env!("CARGO_MANIFEST_DIR"),
+    )
+    .join("../../crates/open-fonts/fonts/lato")]);
+    for (i, path) in [loose, archive].into_iter().enumerate() {
+        let out = dir.join(format!("package-{i}"));
+        let _ = crate::run_publish(
+            path,
+            Some(player.clone()),
+            None,
+            Some(out.clone()),
+            StandardArg::Scorm12.into(),
+            Some(&index),
+        )
+        .unwrap();
+        let packaged =
+            Course::from_json(&std::fs::read_to_string(out.join("course.json")).unwrap()).unwrap();
+        let face = packaged.fonts.iter().find(|f| f.fallback).unwrap();
+        let bytes = std::fs::read(out.join("media").join(&face.src)).unwrap();
+        // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB,
+        // so the caption fallback is subset to the used characters (ƀ)
+        // instead of embedding the whole Lato face.
+        assert_eq!(
+            coursecraft_media::font_covers_chars(&bytes, 0, &['ƀ']),
+            [true]
+        );
+        let lato_len = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../crates/open-fonts/fonts/lato/regular.ttf"),
+        )
+        .unwrap()
+        .len();
+        assert!(
+            bytes.len() < lato_len,
+            "caption fallback is subset ({} bytes vs whole {lato_len})",
+            bytes.len()
+        );
+    }
 }
 
 #[test]

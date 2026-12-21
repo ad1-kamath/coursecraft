@@ -4080,13 +4080,16 @@ fn m54_i01_replace_course_invalidates_spell_cache_video_probe_publish_and_audit(
         .ui
         .publish
         .font_warnings
-        .push("Missing font".into());
+        .push(coursecraft_publish::FontWarning::Missing(
+            "Missing font".into(),
+        ));
     harness.editor.ui.publish.pending_save_fonts.push((
         coursecraft_course::FontFace {
             family: "Inter".into(),
             style: crate::FontStyle::Regular,
             src: "media/inter.ttf".into(),
             weight: None,
+            fallback: false,
         },
         std::sync::Arc::from([0u8, 1, 2]),
     ));
@@ -6255,6 +6258,7 @@ fn font_picker_lists_inter_and_a_course_family() {
         family: "Lato".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let mut harness = TestHarness::new(course);
     harness.editor.set_media(vec![(
@@ -6704,6 +6708,7 @@ fn theme_dialog_picks_course_font_and_resets_to_defaults() {
         family: "Lato".into(),
         style: coursecraft_course::FontStyle::Regular,
         src: "fonts/lato.ttf".into(),
+        fallback: false,
     });
     let mut harness = TestHarness::new(course);
     harness.editor.set_media(vec![(
@@ -23941,6 +23946,7 @@ fn used_media_keeps_the_licence_beside_an_open_font() {
         style: coursecraft_course::FontStyle::Regular,
         weight: None,
         src: "fonts/calibri/regular.ttf".into(),
+        fallback: false,
     });
     let mut editor = Editor::new(course);
     editor.set_media(vec![

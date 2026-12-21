@@ -251,6 +251,7 @@ pub(crate) fn import_embedded_fonts(
                 family: family.clone(),
                 style,
                 src: candidate,
+                fallback: false,
             });
         }
     }

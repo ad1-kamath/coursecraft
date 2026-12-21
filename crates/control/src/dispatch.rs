@@ -716,7 +716,50 @@ fn course_pointer_value(course: &Course, ptr: &str) -> Result<Option<Json>, serd
     }
 }
 
+#[test]
+#[allow(clippy::unwrap_used)]
+fn m104_s4_validation_uses_installed_faces() {
+    struct Fake;
+    impl coursecraft_render::SystemFontProvider for Fake {
+        fn load_face(
+            &self,
+            _: &str,
+            _: coursecraft_course::FontStyle,
+        ) -> Option<(
+            coursecraft_course::FontStyle,
+            coursecraft_render::SystemFontData,
+        )> {
+            None
+        }
+
+        fn covers_char(&self, ch: char, _: Option<&str>) -> bool {
+            ch == 'ƀ'
+        }
+    }
+    let mut course =
+        Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
+    course.title = "ƀƃ".into();
+    let output = validate_with_fonts(Json::Null, &course, Some(&Fake)).to_string();
+    assert!(
+        output.contains("U+0183") && !output.contains("U+0180"),
+        "{output}"
+    );
+}
+
 fn dispatch_course_validate(id: Json, course: &Course) -> Json {
+    #[cfg(not(target_arch = "wasm32"))]
+    let provider = Some(coursecraft_render::IndexFontProvider::desktop()
+        as &dyn coursecraft_render::SystemFontProvider);
+    #[cfg(target_arch = "wasm32")]
+    let provider = None;
+    validate_with_fonts(id, course, provider)
+}
+
+fn validate_with_fonts(
+    id: Json,
+    course: &Course,
+    provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+) -> Json {
     let issues = course.validate();
     let mut issues_json: Vec<Json> = issues
         .into_iter()
@@ -733,10 +776,11 @@ fn dispatch_course_validate(id: Json, course: &Course) -> Json {
             })
         })
         .collect();
-    for u in coursecraft_render::undrawable_chars(course) {
+    for u in coursecraft_render::undrawable_chars_with_provider(course, provider) {
         let place = match (&u.slide, &u.object) {
             (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
             (Some(s), None) => format!("/slides/{s}"),
+            (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
             _ => "/title".to_owned(),
         };
         issues_json.push(serde_json::json!({

@@ -175,6 +175,7 @@ Shown when the Course Map view tab is active.
 | | Line Spacing | SS | `text.set_paragraphs` `{line_spacing}`, `{line_height}` | ✅ | ▾ 1.0–3.0, then Exactly and At least with a height in px |
 | | Align Left / Center / Right / Justify | T | `text.set_paragraph` `{align}` | ✅ | |
 | | Text Direction | SS | `text.set_paragraph` `{direction}` | 🟡 | ▾ Horizontal, Rotate all text 90°, Rotate all text 270°; stacked is not built |
+| | Reading Direction | SS | `text.set_paragraphs` `{direction}` | ✅ | ▾ Auto, Left to right, Right to left; the selected paragraphs (or the paragraphs the inline-edit selection touches) take the direction in one undo step, and bullets and indents mirror for right-to-left text. The Text inspector's Paragraph section has the same three choices |
 | | Align Text | SS | `text.set_paragraph` `{valign}` | ✅ | ▾ top / middle / bottom |
 | | Wrap Text | S | `text.set_paragraph` `{wrap}` | ✅ | CourseCraft extra; turning Wrap on converts point text to fixed-width area text |
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |

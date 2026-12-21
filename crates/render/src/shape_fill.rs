@@ -829,8 +829,11 @@ fn subdivide_mesh(mesh: &mut Mesh, max_edge: f32) {
     *mesh = out;
 }
 
-/// Default miter limit (half-widths) matching PowerPoint's `<a:miter lim="800000"/>`.
-const DEFAULT_MITER_LIMIT: f32 = 8.0;
+/// Default miter limit (half-widths), the SVG default of 4: sharper
+/// points than that are bevelled instead of throwing long miter horns
+/// past the frame at thick outline widths. An outline may still set
+/// its own limit explicitly.
+const DEFAULT_MITER_LIMIT: f32 = 4.0;
 /// Segments in one round dot.
 const DOT_SEGMENTS: usize = 12;
 
@@ -1698,6 +1701,50 @@ mod tests {
             .filter(|v| v.color.a() > 0 && v.color.a() < 255)
             .count();
         assert!(half > 0, "edge vertices carry half strength");
+    }
+
+    #[test]
+    fn shapefix_f6_default_miter_limit_bevels_acute_tips() {
+        // The default limit is the SVG 4, so an acute tip whose miter
+        // would run past four half-widths is bevelled instead of
+        // throwing a long horn; an explicit limit of 8 keeps the horn.
+        assert_eq!(StrokeJoin::default().miter_limit, 4.0);
+        let tip: Vec<Pt> = vec![(40.0, 0.0), (80.0, 200.0), (0.0, 200.0)];
+        let topmost = |mesh: &Mesh| {
+            mesh.vertices
+                .iter()
+                .map(|v| v.pos.y)
+                .fold(f32::INFINITY, f32::min)
+        };
+        let default_mesh = stroke_contours(
+            std::slice::from_ref(&tip),
+            Color32::WHITE,
+            20.0,
+            coursecraft_course::DashStyle::Solid,
+            1.0,
+        );
+        assert!(
+            topmost(&default_mesh) > -15.0,
+            "default miter reaches y={}",
+            topmost(&default_mesh)
+        );
+        let explicit_mesh = stroke_contours_with_join(
+            std::slice::from_ref(&tip),
+            Color32::WHITE,
+            20.0,
+            coursecraft_course::DashStyle::Solid,
+            None,
+            StrokeJoin {
+                kind: coursecraft_course::LineJoin::Miter,
+                miter_limit: 8.0,
+            },
+            1.0,
+        );
+        assert!(
+            topmost(&explicit_mesh) < -30.0,
+            "explicit limit 8 reaches y={}",
+            topmost(&explicit_mesh)
+        );
     }
 
     #[test]

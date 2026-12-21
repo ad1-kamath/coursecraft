@@ -357,7 +357,7 @@ pub struct PublishState {
     /// Font families auto-embedded into the published package.
     pub embedded_fonts: Vec<String>,
     /// Font warnings from publishing (missing, restricted, licence notice).
-    pub font_warnings: Vec<String>,
+    pub font_warnings: Vec<coursecraft_publish::FontWarning>,
     /// Auto-embedded font faces offered to be saved into the project (undoable).
     pub pending_save_fonts: Vec<(coursecraft_course::FontFace, std::sync::Arc<[u8]>)>,
     /// Latest Course Autopilot report for the current course revision and standard.
@@ -485,7 +485,7 @@ impl Editor {
         file_name: impl Into<String>,
         bytes: u64,
         embedded_fonts: Vec<String>,
-        font_warnings: Vec<String>,
+        font_warnings: Vec<coursecraft_publish::FontWarning>,
         pending_save_fonts: Vec<(coursecraft_course::FontFace, std::sync::Arc<[u8]>)>,
     ) {
         self.ui.publish.open = true;
@@ -1871,12 +1871,44 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
     if !editor.ui.publish.font_warnings.is_empty() {
         ui.add_space(SPACE_SM);
         for warning in &editor.ui.publish.font_warnings {
-            let color = if warning.contains("responsibility") {
+            use coursecraft_publish::FontWarning;
+            let color = if matches!(warning, FontWarning::Licences) {
                 p.text_secondary
             } else {
                 p.warning
             };
-            ui.label(small(warning.clone()).color(color));
+            let message = match warning {
+                FontWarning::Missing(family) => craft_i18n::fmt(
+                    tl!("Learners without {family} will see Inter."),
+                    &[("family", family)],
+                ),
+                FontWarning::Shaping(family) => craft_i18n::fmt(
+                    tl!("CourseCraft included the full {family} font to preserve text shaping."),
+                    &[("family", family)],
+                ),
+                FontWarning::NoSubsetting(family) => craft_i18n::fmt(
+                    tl!("The licence for {family} requires the full font."),
+                    &[("family", family)],
+                ),
+                FontWarning::SubsetFailed(family) => craft_i18n::fmt(
+                    tl!(
+                        "CourseCraft included the full {family} font because it could not create a subset."
+                    ),
+                    &[("family", family)],
+                ),
+                FontWarning::Uncovered { code, ch } => {
+                    let code_text = format!("{code:04X}");
+                    let ch_text = ch.to_string();
+                    craft_i18n::fmt(
+                        tl!(
+                            "No bundled font can draw U+{code} ({ch}); it shows as an empty box unless the font is embedded"
+                        ),
+                        &[("code", &code_text), ("ch", &ch_text)],
+                    )
+                }
+                FontWarning::Licences => tl!("Font licences are your responsibility.").to_owned(),
+            };
+            ui.label(small(message).color(color));
         }
     }
 

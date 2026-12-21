@@ -153,6 +153,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "Change the reading and flow direction of the text.",
     ),
     (
+        "paragraph.reading_direction",
+        "Set the reading direction of the selected paragraphs: automatic, left to right, or right to left.",
+    ),
+    (
         "paragraph.align_text",
         "Align text vertically within its text box or shape.",
     ),

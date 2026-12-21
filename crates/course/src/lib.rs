@@ -52,6 +52,7 @@ mod variable_refs;
 
 pub use builtins::{
     BUILTINS, Builtin, BuiltinGroup, builtin_variable_kind, language_is_right_to_left,
+    normalize_language_tag,
 };
 pub use button_states::{default_button_states, default_selected_state};
 pub use caption_style::{
@@ -141,21 +142,21 @@ pub use model::{
     NamedTextStyle, NavMode, NextRequirement, NumberScheme, NumericAnswer, NumericCondition,
     OPTIONAL_THEME_COLOR_SLOTS, Object, ObjectFeedback, ObjectKind, Orientation, Outline,
     PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor,
-    Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust, PictureFillMode,
-    PictureFrame, PlaceholderKind, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishScope,
-    PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
-    RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection,
-    Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
-    SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
-    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue, SlideCursor,
-    SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
-    StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION,
-    TabStop, TabStopKind, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextCaps,
-    TextDirection, TextInsets, TextRun, TextStyle, Theme, ThemeColorSlot, TimelineTarget,
-    TimerFormat, Timing, TrackingSettings, Transition, TransitionEffect, Trigger, Trim,
-    UnderlineStyle, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource, VarOp, VariableDef,
-    VideoControls, VideoHost, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
-    WordBankSegment, chrome_string_default, clamp_frame_thickness, clamp_letter_spacing,
+    Paragraph, ParagraphDirection, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust,
+    PictureFillMode, PictureFrame, PlaceholderKind, PlayerLayout, PlayerSettings, PlayerTheme,
+    Point, PublishScope, PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings,
+    QuizTracking, RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor,
+    Rect, Reflection, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION,
+    SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring,
+    ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide,
+    SlideCue, SlideCursor, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole,
+    StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
+    TABLE_MIN_FRACTION, TabStop, TabStopKind, TableBorders, TableCell, TablePreset, TableRow,
+    TableStyle, TextCaps, TextDirection, TextInsets, TextRun, TextStyle, Theme, ThemeColorSlot,
+    TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition, TransitionEffect, Trigger,
+    Trim, UnderlineStyle, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource, VarOp,
+    VariableDef, VideoControls, VideoHost, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES,
+    WebSource, WordBankSegment, chrome_string_default, clamp_frame_thickness, clamp_letter_spacing,
     clamp_lottie_speed, clamp_opacity, clamp_panel_offset, clamp_slider_handle_size,
     clamp_soft_edge, clamp_state_frame, clamp_state_scale, clamp_state_transition_ms, d500, d1000,
     default_accent_color, default_background_color, default_bar_color, default_bar_text_color,
@@ -165,11 +166,11 @@ pub use model::{
     is_timer_remaining_variable_on, is_valid_link_url, is_valid_trigger_key, is_valid_web_entry,
     is_valid_web_folder_path, is_valid_web_url, language_uses_decimal_comma, nearest_weight,
     normalize_rotation, normalize_table_fractions, normalize_web_url, normalize_weight,
-    path_frame_and_points, placeholders, run_weight, safe_clamp, safe_clamp_ord,
-    script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
-    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
-    timer_remaining_seconds, timer_remaining_variable, video_host, video_watch_url,
-    web_folder_within_caps, word_bank_blanks_of, word_bank_segments, youtube_embed_id,
+    path_frame_and_points, placeholders, run_weight, safe_clamp, safe_clamp_ord, snap_to_step,
+    sort_and_repair_cues, table_cell_is_visible, table_cell_owners, table_fraction_offsets,
+    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable, video_host,
+    video_watch_url, web_folder_within_caps, word_bank_blanks_of, word_bank_segments,
+    youtube_embed_id,
 };
 pub use off_slide::{OffSlideObject, off_slide_summary, off_slide_unreachable_objects};
 pub use outline::{
@@ -188,7 +189,7 @@ pub use shapes::{
 pub use strings::{
     Hit, Location, MAX_HITS, ReplaceOutcome, StringItem, StringTarget, course_string_locations,
     course_strings, find_in_course, find_matches, parse_variable_reference_at, replace_in_target,
-    snippet, string_mut, variable_reference_spans,
+    snippet, string_mut, variable_reference_spans, visit_text_runs,
 };
 pub use table_style::{CellLook, CellPlace, TABLE_PRESETS, TableStyleOptions, cell_look};
 pub use text::{
@@ -1590,6 +1591,10 @@ mod m100_52_tests;
 mod m100_s14b_tests;
 #[cfg(test)]
 mod m101_t1a_tests;
+#[cfg(test)]
+mod m104_s2_tests;
+#[cfg(test)]
+mod m104_s9_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

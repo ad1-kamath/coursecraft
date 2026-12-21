@@ -27,6 +27,7 @@ pub mod font;
 pub mod frame_layout;
 pub mod icons;
 pub mod layout;
+pub mod line_breaking;
 pub mod lottie;
 pub mod media;
 pub mod media_driver;
@@ -59,6 +60,10 @@ mod github_38_tests;
 #[cfg(test)]
 mod hunt0170_e_shape_tests;
 #[cfg(test)]
+mod hunt0180_a_tests;
+#[cfg(test)]
+mod hunt0180_b_tests;
+#[cfg(test)]
 mod icon_render_tests;
 #[cfg(test)]
 mod issue45_button_label_tests;
@@ -80,6 +85,20 @@ mod m100_s16b_tests;
 mod m100_s17b_tests;
 #[cfg(test)]
 mod m100_s17d_lottie_tests;
+#[cfg(test)]
+mod m104_s1_tests;
+#[cfg(test)]
+mod m104_s2_tests;
+#[cfg(test)]
+mod m104_s3_tests;
+#[cfg(test)]
+mod m104_s4_tests;
+#[cfg(test)]
+mod m104_s5_tests;
+#[cfg(test)]
+mod m104_s6_tests;
+#[cfg(test)]
+mod m104_s9_tests;
 #[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
@@ -169,6 +188,8 @@ mod question_frame_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
+mod shape_qa_tests;
+#[cfg(test)]
 mod shape_tests;
 #[cfg(test)]
 mod shaped_picture_tests;
@@ -190,8 +211,8 @@ pub use access::{
     drag_is_held, is_container_role, is_range_slider, map_dom_key, returned_item_announcement,
 };
 pub use chrome::{
-    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, dialog_scrim_color, format_ms, nav_limits,
-    progress_fraction,
+    DEFAULT_BAR_COLOR, DEFAULT_BAR_TEXT_COLOR, course_is_rtl, dialog_scrim_color, drawer_rect_for,
+    format_ms, mirror_rect_x, nav_limits, player_is_rtl, progress_fraction,
 };
 pub use color::parse_color;
 pub use compose::{
@@ -230,11 +251,13 @@ pub use focus::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use font::IndexFontProvider;
 pub use font::{
-    SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift, course_face_family,
-    course_has_font_weight, course_has_open_sans_faces, course_weight_family, font_epoch,
-    font_weights, install_course_fonts, install_fonts, is_legacy_default_font,
-    set_system_font_provider, slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
+    CoverageFace, CoveringFace, SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift,
+    course_face_family, course_has_font_weight, course_has_open_sans_faces, course_weight_family,
+    coverage_faces, ensure_family_coverage, font_epoch, font_weights, install_course_fonts,
+    install_fonts, install_line_breaker, is_legacy_default_font, set_system_font_provider,
+    slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
     slide_font_weighted_loaded, system_face_family, system_weight_family, undrawable_chars,
+    undrawable_chars_for_ctx, undrawable_chars_with_provider,
 };
 pub use frame_layout::{
     FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,
@@ -242,6 +265,7 @@ pub use frame_layout::{
 };
 pub use icons::{Icon, icon, icon_fill, icon_text};
 pub use layout::SlideTransform;
+pub use line_breaking::{CourseLineBreaker, course_line_breaker};
 pub use lottie::{LottieInfo, MAX_LOTTIE_BYTES, frame_at, info_of, parse_composition, parse_info};
 #[cfg(debug_assertions)]
 pub use media::test_counts;
@@ -254,7 +278,7 @@ pub use offscreen::{
     DEFAULT_RENDER_WIDTH, MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, OffscreenRenderer, RenderError,
     RenderMode, RenderOptions, RgbaImage, SAVE_PICTURE_MAX_PIXELS, SAVE_PICTURE_MAX_SIDE,
     SavePictureSpec, decode_png, encode_png, render_objects_picture_png, render_player_rgba,
-    render_slide_picture_png, render_slide_rgba, render_ui,
+    render_slide_picture_png, render_slide_rgba, render_slide_rgba_with_provider, render_ui,
 };
 pub use paint::{
     DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, MarkerCardLayout, PaintClip,
@@ -282,17 +306,24 @@ pub use shape_geometry::{
     regular_polygon, rounded_polygon, scale, shape_contours, shape_contours_adjusted,
     shape_contours_with_detail, shape_text_rect, star, stroke_polyline, translate,
 };
-pub use snapshot::{PlayerSnapshotSelect, snapshot_player};
+pub use snapshot::{PlayerSnapshotSelect, snapshot_player, snapshot_player_with_provider};
 pub use text_layout::{
     AUTOFIT_MIN_SCALE, DEFAULT_TEXT_LAYOUT_CACHE_MAX, INDENT_STEP, IconMarker, LaidLink,
-    LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec,
-    clear_text_layout_cache, fill_item_links, inline_edit_layout_job,
-    inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley, justify_galley_snapped,
-    layout_text, layout_text_with_columns, layout_text_with_wrap, paint_marker, paint_underlines,
-    set_text_layout_cache_limit, underline_primitives,
+    LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec, caret_screen_rect,
+    clear_text_layout_cache, fill_item_links, grapheme_boundaries, inline_edit_galley,
+    inline_edit_galley_at, inline_edit_layout_job, inline_edit_layout_job_with_wrap,
+    inline_edit_markers, justify_galley, justify_galley_snapped, layout_text,
+    layout_text_with_columns, layout_text_with_wrap, layout_with_text_language,
+    layout_with_text_language_rtl, next_word_boundary, paint_marker, paint_underlines,
+    prefix_within_byte_limit, previous_word_boundary, selection_rects, set_text_language,
+    set_text_layout_cache_limit, text_language, text_needs_dictionary_word_breaks,
+    underline_primitives, word_boundaries, word_range_at,
 };
 pub use ticker::Ticker;
-pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};
+pub use video_controls::{
+    VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind, paint_video_bar_preview_rtl,
+    seek_ms_from_pos_rtl, video_controls_layout_rtl,
+};
 pub use view::{
     LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideOverlayOcclusion,
     SlideView, ValueDrag, VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout,

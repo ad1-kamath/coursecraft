@@ -3735,11 +3735,67 @@ where
 /// Largest absolute [`Paragraph::margin_left`] and [`Paragraph::indent`], in slide pixels.
 pub const PARAGRAPH_MARGIN_MAX: f32 = 2000.0;
 
+/// The reading direction of a paragraph: automatic (from its first strong
+/// character), always left to right, or always right to left. This is the
+/// text's reading direction, not its orientation on the slide (horizontal or
+/// vertical, see [`TextStyle::direction`](super::theme::TextStyle)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParagraphDirection {
+    /// Each paragraph takes the direction of its first strong character.
+    #[default]
+    Auto,
+    /// Every paragraph reads left to right.
+    Ltr,
+    /// Every paragraph reads right to left.
+    Rtl,
+}
+
+impl ParagraphDirection {
+    /// Every choice, in menu order.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Ltr, Self::Rtl];
+
+    /// Whether this is the default (`auto`), omitted from saved files.
+    #[must_use]
+    pub const fn is_auto(&self) -> bool {
+        matches!(self, Self::Auto)
+    }
+
+    /// The name used in saved files and commands.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Ltr => "ltr",
+            Self::Rtl => "rtl",
+        }
+    }
+
+    /// The choice named by `id`, if any.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|dir| dir.id() == id)
+    }
+
+    /// English label (the editor passes it through `tl!`).
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Ltr => "Left to right",
+            Self::Rtl => "Right to left",
+        }
+    }
+}
+
 /// Paragraph formatting. Entry `i` of `text.paragraphs` styles the `i`-th
 /// `\n`-separated paragraph.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Paragraph {
+    /// Reading direction of this paragraph. Omitted when `auto`.
+    #[serde(default, skip_serializing_if = "ParagraphDirection::is_auto")]
+    pub direction: ParagraphDirection,
     #[serde(default, skip_serializing_if = "is_default_list_kind")]
     pub list: ListKind,
     /// Indent level, `0..=4`. Omitted when 0.
@@ -3807,6 +3863,7 @@ pub struct Paragraph {
 impl Default for Paragraph {
     fn default() -> Self {
         Self {
+            direction: ParagraphDirection::Auto,
             list: ListKind::None,
             level: 0,
             line_spacing: 1.0,
@@ -3911,10 +3968,10 @@ pub struct Outline {
     /// Omitted when using `dash`'s built-in spacing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dash_pattern: Option<Vec<f32>>,
-    /// How corners of the outline are joined (defaults to miter with limit 8).
+    /// How corners of the outline are joined (defaults to miter with limit 4).
     #[serde(default, skip_serializing_if = "LineJoin::is_default")]
     pub join: LineJoin,
-    /// Optional miter limit as a multiple of half-stroke-width (defaults to 8.0 when `None`).
+    /// Optional miter limit as a multiple of half-stroke-width (defaults to 4.0 when `None`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub miter_limit: Option<f32>,
 }

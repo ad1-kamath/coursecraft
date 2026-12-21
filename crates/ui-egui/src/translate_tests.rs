@@ -420,7 +420,7 @@ fn apply_is_one_undo_step_and_undo_restores_the_course_exactly() {
     h.idle_frame();
 
     assert_eq!(h.editor.undo_len_for_test(), before_undo + 1);
-    assert_eq!(h.editor.session.course.language.as_deref(), Some("fr"));
+    assert_eq!(h.editor.session.course.language, before.language);
     assert_ne!(h.editor.session.course.title, before.title);
     assert!(h.editor.ui.translation_report.is_some());
 

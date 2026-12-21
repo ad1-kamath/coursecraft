@@ -154,27 +154,38 @@ fn geometry_helpers_produce_a_bracket_band() {
 }
 
 #[test]
-fn arrow_callouts_are_a_big_box_with_thin_arrows() {
-    for kind in [
-        ShapeKind::CalloutRightArrow,
-        ShapeKind::CalloutDownArrow,
-        ShapeKind::CalloutLeftArrow,
-        ShapeKind::CalloutUpArrow,
-        ShapeKind::CalloutLeftRightArrow,
-        ShapeKind::CalloutQuadArrow,
+fn arrow_callouts_are_one_box_and_arrow_silhouette() {
+    for (kind, tips) in [
+        (ShapeKind::CalloutRightArrow, vec![(200.0, 60.0)]),
+        (ShapeKind::CalloutDownArrow, vec![(100.0, 120.0)]),
+        (ShapeKind::CalloutLeftArrow, vec![(0.0, 60.0)]),
+        (ShapeKind::CalloutUpArrow, vec![(100.0, 0.0)]),
+        (
+            ShapeKind::CalloutLeftRightArrow,
+            vec![(0.0, 60.0), (200.0, 60.0)],
+        ),
+        (
+            ShapeKind::CalloutQuadArrow,
+            vec![(100.0, 0.0), (200.0, 60.0), (100.0, 120.0), (0.0, 60.0)],
+        ),
     ] {
         let contours = shape_contours(kind, 200.0, 120.0);
-        assert!(contours.len() >= 2, "{kind:?} has no separate box");
-        let box_area = even_odd_area(std::slice::from_ref(&contours[0]));
-        let arrow_area: f32 = contours
-            .iter()
-            .skip(1)
-            .map(|contour| even_odd_area(std::slice::from_ref(contour)))
-            .sum();
-        assert!(
-            box_area > arrow_area,
-            "{kind:?}: box {box_area} is not bigger than its arrows {arrow_area}"
+        assert_eq!(
+            contours.len(),
+            1,
+            "{kind:?} should be one fused box-and-arrow silhouette"
         );
+        let area = even_odd_area(&contours);
+        assert!(
+            area > 200.0 * 120.0 * 0.30,
+            "{kind:?}: single silhouette area {area} is too small"
+        );
+        for tip in tips {
+            assert!(
+                contours[0].contains(&tip),
+                "{kind:?} is missing its arrow tip {tip:?}"
+            );
+        }
     }
 }
 

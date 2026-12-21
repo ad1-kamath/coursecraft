@@ -329,6 +329,7 @@ fn f19_1c_published_player_path_with_embedded_fonts() {
         family: "DM Serif Display".into(),
         style: FontStyle::Regular,
         src: "fonts/dm.ttf".into(),
+        fallback: false,
     });
     let slide = &mut course.scenes[0].slides[0];
     slide.objects.clear();

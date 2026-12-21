@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "languages-japanese",
+  "title": "職場の安全の基本",
+  "language": "ja",
+  "slide_size": { "w": 1280, "h": 720 },
+  "quiz": { "passing_percent": 80 },
+  "scenes": [
+    {
+      "id": "sc-main",
+      "title": "Main",
+      "slides": [
+        {
+          "id": "s-intro",
+          "uid": "c33ce001-0001-4000-8000-000000000001",
+          "title": "Welcome",
+          "duration_ms": 4000,
+          "objects": [
+            { "id": "title", "kind": { "type": "text", "text": "職場の安全の基本", "style": { "size": 48, "bold": true } }, "frame": { "x": 80, "y": 120, "w": 1120, "h": 100 } },
+            { "id": "intro-text", "kind": { "type": "text", "text": "この短いレッスンでは、職場でよくある事故を防ぐ方法と、危険に気づいたときに安全に行動する方法を学びます。毎日の小さな確認が、大きなけがを防ぎます。", "style": { "size": 28 } }, "frame": { "x": 80, "y": 260, "w": 1120, "h": 160 } },
+            { "id": "btn-start", "kind": { "type": "button", "label": "レッスンを始める" }, "frame": { "x": 80, "y": 520, "w": 280, "h": 60 }, "timing": { "start_ms": 1000 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-start" } }
+          ]
+        },
+        {
+          "id": "s-paragraph",
+          "uid": "c33ce001-0002-4000-8000-000000000002",
+          "title": "Daily checks",
+          "duration_ms": 3000,
+          "objects": [
+            { "id": "para-title", "kind": { "type": "text", "text": "毎日の安全確認", "style": { "size": 36, "bold": true } }, "frame": { "x": 80, "y": 80, "w": 1120, "h": 80 } },
+            { "id": "long-text", "kind": { "type": "text", "text": "作業を始める前に、床に水や油の汚れがないか確認してください。汚れを見つけたら、すぐに拭き取り、近くを通る人に知らせる標識を立てましょう。出口の近くに物を置かないことも大切です。非常口は、いつでもすぐ通れるようにしておきましょう。", "style": { "size": 28 } }, "frame": { "x": 80, "y": 200, "w": 720, "h": 320 } },
+            { "id": "btn-next", "kind": { "type": "button", "label": "次へ" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-next" } }
+          ]
+        },
+        {
+          "id": "s-quiz",
+          "uid": "c33ce001-0003-4000-8000-000000000003",
+          "title": "Check your knowledge",
+          "duration_ms": 2000,
+          "objects": [
+            { "id": "btn-submit", "kind": { "type": "button", "label": "提出する" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "question": {
+            "kind": "fill_in",
+            "prompt": "こぼれた液体を見つけたら、最初に何を置きますか？",
+            "choices": [],
+            "accepted": ["標識", "警告標識"],
+            "points": 10,
+            "attempts": 2,
+            "correct_layer": "correct",
+            "incorrect_layer": "incorrect"
+          },
+          "layers": [
+            {
+              "id": "correct",
+              "name": "Correct",
+              "objects": [
+                { "id": "correct-text", "kind": { "type": "text", "text": "正解です。標識を置くと、他の人の転倒を防げます。", "style": { "size": 28 } }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-continue-ok", "kind": { "type": "button", "label": "続ける" }, "frame": { "x": 540, "y": 420, "w": 200, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-continue-ok" } } ]
+            },
+            {
+              "id": "incorrect",
+              "name": "Incorrect",
+              "objects": [
+                { "id": "incorrect-text", "kind": { "type": "text", "text": "正解ではありません。まず標識を置いて、周りの人に知らせましょう。", "style": { "size": 28 } }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-try-again", "kind": { "type": "button", "label": "もう一度試す" }, "frame": { "x": 540, "y": 420, "w": 240, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "hide_layer" }, "when": { "event": "click", "object": "btn-try-again" } } ]
+            }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_question" }, "when": { "event": "click", "object": "btn-submit" } }
+          ]
+        },
+        {
+          "id": "s-results",
+          "uid": "c33ce001-0004-4000-8000-000000000004",
+          "title": "Results",
+          "duration_ms": 1000,
+          "objects": [
+            { "id": "results-text", "kind": { "type": "text", "text": "レッスンを修了しました。安全な一日をお過ごしください。", "style": { "size": 28 } }, "frame": { "x": 80, "y": 200, "w": 1120, "h": 160 } }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_results" }, "when": { "event": "timeline_starts" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

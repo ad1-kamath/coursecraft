@@ -21,6 +21,7 @@ pub(crate) fn montserrat_harness(font: &str) -> TestHarness {
             style: coursecraft_course::FontStyle::Regular,
             weight: Some(step * 100),
             src: src.clone(),
+            fallback: false,
         })
         .collect();
     let mut harness = TestHarness::new(course);
@@ -1513,12 +1514,14 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
             style: coursecraft_course::FontStyle::Regular,
             weight: Some(400),
             src: src.clone(),
+            fallback: false,
         },
         coursecraft_course::FontFace {
             family: long_family.to_owned(),
             style: coursecraft_course::FontStyle::Regular,
             weight: Some(800),
             src: src.clone(),
+            fallback: false,
         },
     ];
     let mut harness = TestHarness::new_with_size(course, (1280.0, 720.0));

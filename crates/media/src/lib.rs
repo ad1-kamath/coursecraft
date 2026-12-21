@@ -33,7 +33,7 @@ pub use animation::{
 };
 pub use font::{
     FontFileStyle, FontInfo, MAX_FONT_BYTES, baseline_shift_fraction, font_collection_info,
-    font_info, font_info_at,
+    font_covers_char, font_covers_chars, font_info, font_info_at,
 };
 pub use metafile::{
     BundledFonts, MAX_METAFILE_BYTES, MetafileFonts, MetafileSvg, is_metafile, is_metafile_name,

@@ -19,8 +19,8 @@
 //! explicit, id-addressed commands.
 
 use coursecraft_course::{
-    Align, CaseChange, Color, Course, ListKind, NumberScheme, ObjectKind, Paragraph, TextCaps,
-    TextDirection, TextRun, TextStyle, UnderlineStyle, VAlign,
+    Align, CaseChange, Color, Course, ListKind, NumberScheme, ObjectKind, Paragraph,
+    ParagraphDirection, TextCaps, TextDirection, TextRun, TextStyle, UnderlineStyle, VAlign,
 };
 use serde_json::{Value as Json, json};
 
@@ -77,6 +77,8 @@ pub struct TextState {
     /// The highlight colour when every character has the same one.
     pub highlight: Option<String>,
     pub direction: Option<TextDirection>,
+    /// The reading direction when every covered paragraph has the same one.
+    pub reading_direction: Option<ParagraphDirection>,
     /// The numbering scheme when every covered paragraph has the same explicit one.
     pub number_scheme: Option<NumberScheme>,
     /// The first number when every covered paragraph has the same explicit one.
@@ -134,6 +136,8 @@ pub enum Change {
     StartAt(u32),
     /// Text direction of the whole box.
     Direction(TextDirection),
+    /// Reading direction of the covered paragraphs.
+    ParagraphDirection(ParagraphDirection),
     /// Bullet and numbering fields for `text.set_paragraphs` (`null` clears a field).
     /// Setting a list kind in it turns the paragraphs into that list.
     Bullets(Json),
@@ -650,6 +654,10 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
         shadow: shadow_for_range(&parts.runs, range),
         highlight: highlight_for_range(&parts.runs, range),
         direction: Some(parts.style.direction),
+        reading_direction: covered
+            .first()
+            .map(|p| p.direction)
+            .filter(|dir| covered.iter().all(|p| p.direction == *dir)),
         number_scheme: covered
             .first()
             .and_then(|p| p.number_scheme)
@@ -768,6 +776,7 @@ pub fn state(editor: &Editor) -> Option<TextState> {
     let mut shadow = None;
     let mut highlight = None;
     let mut direction = None;
+    let mut reading_direction = None;
     let mut scheme = None;
     let mut start_at = None;
     let mut caps = None;
@@ -795,6 +804,7 @@ pub fn state(editor: &Editor) -> Option<TextState> {
         merge(&mut shadow, s.shadow);
         merge(&mut highlight, s.highlight);
         merge(&mut direction, s.direction);
+        merge(&mut reading_direction, s.reading_direction);
         merge(&mut scheme, s.number_scheme);
         merge(&mut start_at, s.start_at);
         merge(&mut caps, s.caps);
@@ -823,6 +833,7 @@ pub fn state(editor: &Editor) -> Option<TextState> {
         shadow: shadow.flatten(),
         highlight: highlight.flatten(),
         direction: direction.flatten(),
+        reading_direction: reading_direction.flatten(),
         number_scheme: scheme.flatten(),
         start_at: start_at.flatten(),
         first_paragraph: first.first_paragraph,
@@ -957,6 +968,7 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         | Change::StartAt(_)
         | Change::Bullets(_)
         | Change::Direction(_)
+        | Change::ParagraphDirection(_)
         | Change::Columns(_)
         | Change::ColumnGap(_) => return None,
     })
@@ -1053,6 +1065,7 @@ pub(crate) fn op_unsupported_on_button(op: crate::ribbon::spec::TextOp) -> bool 
             | TextOp::IndentLess
             | TextOp::IndentMore
             | TextOp::LineSpacing
+            | TextOp::ReadingDirection
     )
 }
 
@@ -1085,6 +1098,7 @@ fn change_unsupported_on_button(change: &Change) -> bool {
             | Change::NumberScheme(_)
             | Change::StartAt(_)
             | Change::Bullets(_)
+            | Change::ParagraphDirection(_)
     )
 }
 
@@ -1374,6 +1388,7 @@ pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, syste
             | Change::LineHeight(_)
             | Change::NumberScheme(_)
             | Change::StartAt(_)
+            | Change::ParagraphDirection(_)
             | Change::Bullets(_) => {
                 let (first, end) = paragraph_range(target.scope, &parts.text);
                 if target.scope != Scope::Whole {
@@ -1381,6 +1396,9 @@ pub(crate) fn apply_with_font_source(editor: &mut Editor, change: &Change, syste
                     params["end"] = json!(end.max(first + 1));
                 }
                 match change {
+                    Change::ParagraphDirection(dir) => {
+                        params["direction"] = json!(dir.id());
+                    }
                     Change::List(kind) => {
                         let next = if now.list == Some(*kind) {
                             ListKind::None

@@ -1134,6 +1134,12 @@ fn system_font_index_handles_lookup_fallback_ttc_corrupt_and_missing_dirs() {
     std::fs::write(dir.join("pair.ttc"), &ttc).expect("write ttc");
 
     let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&dir));
+    for ch in (0x10f000..0x10f000 + 3000).filter_map(char::from_u32) {
+        assert!(index.face_covering(ch, None).is_none());
+    }
+    crate::system_fonts::SCANS.with_borrow(|counts| {
+        assert_eq!(counts.get(&dir.join("pair.ttc")), Some(&(1, 2)));
+    });
     assert!(index.has_family("dm serif display"));
     assert!(index.has_family("  DM Serif Display  "));
     assert!(index.has_family("test family"));
@@ -1306,4 +1312,45 @@ fn hunt0170_c_font_index_handles_many_weights_and_duplicate_family_spellings() {
     );
     let weights = index.weights(families[0].name.as_str(), false);
     assert_eq!(weights.len(), 9, "weights: {weights:?}");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn hunt0180_system_fonts_duplicate_family_loses_second_face() {
+    use crate::system_fonts::SystemFontIndex;
+
+    let dir = std::env::temp_dir().join(format!(
+        "coursecraft-hunt0180-dup-family-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+
+    // Two files with the same family name and weight. The first has no usable
+    // cmap; the second is a real font that draws 'A'. The index keeps only the
+    // first face for that (family, weight, italic), so coverage lookup loses
+    // every glyph the second file could have supplied.
+    let good =
+        include_bytes!("../../../examples/healthy-habits/media/fonts/dm-serif-display-regular.ttf");
+    let mut broken = good.to_vec();
+    let num_tables = u16::from_be_bytes([broken[4], broken[5]]) as usize;
+    let mut renamed = false;
+    for i in 0..num_tables {
+        let off = 12 + i * 16;
+        if &broken[off..off + 4] == b"cmap" {
+            broken[off..off + 4].copy_from_slice(b"cmpx");
+            renamed = true;
+            break;
+        }
+    }
+    assert!(renamed, "fixture has a cmap table");
+    std::fs::write(dir.join("a_broken.ttf"), &broken).expect("write broken");
+    std::fs::write(dir.join("b_good.ttf"), good).expect("write good");
+
+    let index = SystemFontIndex::from_folders(std::slice::from_ref(&dir));
+    assert!(
+        index.face_covering('A', None).is_some(),
+        "the second same-family font covers 'A' and must stay in the coverage index"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

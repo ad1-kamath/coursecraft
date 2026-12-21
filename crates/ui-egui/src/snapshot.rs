@@ -363,7 +363,27 @@ pub fn snapshot_editor(
     ppp: f32,
     select: SnapshotSelect,
 ) -> Result<RgbaImage, RenderError> {
+    snapshot_editor_with_provider(course, media, mode, size, ppp, select, None)
+}
+
+/// Like [`snapshot_editor`], with an installed-font provider (desktop only)
+/// handed to the editor, so text no bundled or course font draws shows as
+/// it does in the desktop editor (M104 s10).
+///
+/// # Errors
+/// As [`snapshot_editor`].
+#[allow(clippy::too_many_arguments)]
+pub fn snapshot_editor_with_provider(
+    course: Course,
+    media: Vec<(String, Arc<[u8]>)>,
+    mode: ThemeMode,
+    size: (u32, u32),
+    ppp: f32,
+    select: SnapshotSelect,
+    provider: Option<Arc<dyn coursecraft_render::SystemFontProvider>>,
+) -> Result<RgbaImage, RenderError> {
     let mut editor = Editor::new(course);
+    editor.set_system_font_provider(provider);
     editor.media.set_all(media);
     // `Editor::new` validated before the media arrived; check again so the status bar does
     // not count every media file as missing.

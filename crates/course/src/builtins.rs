@@ -171,32 +171,65 @@ pub fn builtin_variable_kind(name: &str) -> Option<ValueKind> {
     Builtin::from_name(name).map(Builtin::kind)
 }
 
+/// Normalise a BCP 47 language tag for text layout and page metadata: trim
+/// surrounding whitespace, then accept at most 64 ASCII characters of
+/// `[A-Za-z0-9-_]`; anything else (empty, longer, or with other characters)
+/// gives `None`. The 64-character cap matches the validator and the editor
+/// ([`crate::is_language_tag_valid`]), so every tag they accept is used the
+/// same way everywhere. Course files are untrusted input, so a hostile tag
+/// must never reach a layout job or an HTML attribute.
+#[must_use]
+pub fn normalize_language_tag(tag: &str) -> Option<String> {
+    let trimmed = tag.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return None;
+    }
+    if trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        Some(trimmed.to_owned())
+    } else {
+        None
+    }
+}
+
 /// Whether a BCP 47 language tag names a right-to-left script language.
+///
+/// An explicit script subtag (the four-letter subtag after the primary
+/// language, such as `Latn` or `Arab`) decides the direction on its own:
+/// `fa-Latn` and `ar-Latn` are left to right even though Persian and Arabic
+/// usually read right to left, while `az-Arab` and `ku-Arab` are right to
+/// left even though Azerbaijani and Kurdish usually read left to right.
+/// Without a script subtag the primary language decides.
 #[must_use]
 pub fn language_is_right_to_left(tag: &str) -> bool {
-    let primary = tag.split(['-', '_']).next().unwrap_or_default();
-    let script_rtl = tag.split(['-', '_']).skip(1).any(|s| {
-        matches!(
-            s.to_ascii_lowercase().as_str(),
+    let mut parts = tag.split(['-', '_']);
+    let primary = parts.next().unwrap_or_default();
+    let mut parts = parts.peekable();
+    if (2..=3).contains(&primary.len()) {
+        for _ in 0..3 {
+            if parts
+                .next_if(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_alphabetic()))
+                .is_none()
+            {
+                break;
+            }
+        }
+    }
+    if let Some(script) = parts.next()
+        && script.len() == 4
+        && script.chars().all(|c| c.is_ascii_alphabetic())
+    {
+        return matches!(
+            script.to_ascii_lowercase().as_str(),
             "arab" | "hebr" | "thaa" | "syrc" | "nkoo"
-        )
-    });
-    script_rtl
-        || matches!(
-            primary.to_ascii_lowercase().as_str(),
-            "ar" | "he"
-                | "iw"
-                | "fa"
-                | "ur"
-                | "yi"
-                | "ji"
-                | "ps"
-                | "dv"
-                | "sd"
-                | "ug"
-                | "ckb"
-                | "syr"
-        )
+        );
+    }
+    matches!(
+        primary.to_ascii_lowercase().as_str(),
+        "ar" | "he" | "iw" | "fa" | "ur" | "yi" | "ji" | "ps" | "dv" | "sd" | "ug" | "ckb" | "syr"
+    )
 }
 
 #[cfg(test)]
@@ -217,11 +250,63 @@ mod tests {
     }
 
     #[test]
+    fn m104_s1_normalize_language_tag_rejects_hostile_input() {
+        assert_eq!(
+            normalize_language_tag("  he-IL\t").as_deref(),
+            Some("he-IL")
+        );
+        assert_eq!(normalize_language_tag("ar").as_deref(), Some("ar"));
+        assert_eq!(normalize_language_tag("../../x"), None);
+        assert_eq!(normalize_language_tag(&"a".repeat(500)), None);
+        assert_eq!(normalize_language_tag("en\u{1}US"), None);
+        assert_eq!(normalize_language_tag("en US"), None);
+        assert_eq!(normalize_language_tag("العربية"), None);
+        assert_eq!(normalize_language_tag(""), None);
+        assert_eq!(normalize_language_tag("   "), None);
+        let longest_ok = "a".repeat(64);
+        assert_eq!(
+            normalize_language_tag(&longest_ok).as_deref(),
+            Some(longest_ok.as_str())
+        );
+        assert_eq!(normalize_language_tag(&"a".repeat(65)), None);
+    }
+
+    #[test]
+    fn m104_s1_language_dir_is_rtl_only_for_rtl_languages() {
+        for tag in ["ar", "he-IL", "fa", "ur"] {
+            assert!(language_is_right_to_left(tag), "{tag} should be rtl");
+        }
+        for tag in ["en", "ja", "hi"] {
+            assert!(!language_is_right_to_left(tag), "{tag} should be ltr");
+        }
+    }
+
+    #[test]
     fn right_to_left_languages() {
         assert!(language_is_right_to_left("ar"));
         assert!(language_is_right_to_left("he-IL"));
+        assert!(language_is_right_to_left("ar-x-Latn"));
+        assert!(!language_is_right_to_left("ar-aao-Latn"));
         assert!(language_is_right_to_left("az-Arab"));
+        assert!(language_is_right_to_left("ku-Arab"));
         assert!(!language_is_right_to_left("it-IT"));
         assert!(!language_is_right_to_left(""));
+    }
+}
+
+#[cfg(test)]
+mod hunt0180_d_tests {
+    use super::*;
+
+    #[test]
+    fn hunt0180_d_explicit_latin_script_is_not_right_to_left() {
+        assert!(
+            !language_is_right_to_left("fa-Latn"),
+            "fa-Latn is Persian written in Latin script; the explicit script subtag wins"
+        );
+        assert!(
+            !language_is_right_to_left("ar-Latn"),
+            "ar-Latn is Arabic written in Latin script"
+        );
     }
 }

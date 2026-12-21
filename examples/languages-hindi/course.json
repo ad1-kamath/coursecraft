@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "languages-hindi",
+  "title": "कार्यस्थल सुरक्षा की मूल बातें",
+  "language": "hi",
+  "slide_size": { "w": 1280, "h": 720 },
+  "quiz": { "passing_percent": 80 },
+  "scenes": [
+    {
+      "id": "sc-main",
+      "title": "Main",
+      "slides": [
+        {
+          "id": "s-intro",
+          "uid": "b22ce001-0001-4000-8000-000000000001",
+          "title": "Welcome",
+          "duration_ms": 4000,
+          "objects": [
+            { "id": "title", "kind": { "type": "text", "text": "कार्यस्थल सुरक्षा की मूल बातें", "style": { "size": 48, "bold": true } }, "frame": { "x": 80, "y": 120, "w": 1120, "h": 100 } },
+            { "id": "intro-text", "kind": { "type": "text", "text": "इस छोटे पाठ में आप सीखेंगे कि कार्यस्थल पर आम दुर्घटनाओं से कैसे बचें और खतरा दिखने पर कैसे सुरक्षित प्रतिक्रिया दें।", "style": { "size": 28 } }, "frame": { "x": 80, "y": 260, "w": 1120, "h": 160 } },
+            { "id": "btn-start", "kind": { "type": "button", "label": "पाठ शुरू करें" }, "frame": { "x": 80, "y": 520, "w": 240, "h": 60 }, "timing": { "start_ms": 1000 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-start" } }
+          ]
+        },
+        {
+          "id": "s-list",
+          "uid": "b22ce001-0002-4000-8000-000000000002",
+          "title": "Before work starts",
+          "duration_ms": 3000,
+          "objects": [
+            { "id": "list-title", "kind": { "type": "text", "text": "काम शुरू करने से पहले तीन कदम", "style": { "size": 36, "bold": true } }, "frame": { "x": 80, "y": 80, "w": 1120, "h": 80 } },
+            { "id": "steps", "kind": { "type": "text", "text": "अपने कार्य क्षेत्र का निरीक्षण करें और फिसलन या रुकावट देखें।\nसही व्यक्तिगत सुरक्षा उपकरण पहनें, जैसे दस्ताने और चश्मा।\nकिसी भी क्षति या खतरे की सूचना तुरंत पर्यवेक्षक को दें।", "style": { "size": 28 }, "paragraphs": [ { "list": "number" }, { "list": "number" }, { "list": "number" } ] }, "frame": { "x": 80, "y": 200, "w": 1120, "h": 280 } },
+            { "id": "btn-next", "kind": { "type": "button", "label": "अगला" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-next" } }
+          ]
+        },
+        {
+          "id": "s-quiz",
+          "uid": "b22ce001-0003-4000-8000-000000000003",
+          "title": "Check your knowledge",
+          "duration_ms": 2000,
+          "objects": [
+            { "id": "btn-submit", "kind": { "type": "button", "label": "जमा करें" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "question": {
+            "kind": "multiple_choice",
+            "prompt": "फर्श पर कोई तरल गिरा दिखे तो सबसे पहले क्या करें?",
+            "choices": [
+              { "id": "a", "text": "उसके ऊपर से चलकर निकल जाएँ" },
+              { "id": "b", "text": "आसपास चेतावनी का निशान लगाकर पर्यवेक्षक को सूचित करें", "correct": true },
+              { "id": "c", "text": "काम समाप्त होने तक प्रतीक्षा करें" }
+            ],
+            "points": 10,
+            "attempts": 2,
+            "correct_layer": "correct",
+            "incorrect_layer": "incorrect"
+          },
+          "layers": [
+            {
+              "id": "correct",
+              "name": "Correct",
+              "objects": [
+                { "id": "correct-text", "kind": { "type": "text", "text": "सही उत्तर। तुरंत निशान लगाने से फिसलने का खतरा कम होता है।", "style": { "size": 28 } }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-continue-ok", "kind": { "type": "button", "label": "जारी रखें" }, "frame": { "x": 540, "y": 420, "w": 200, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-continue-ok" } } ]
+            },
+            {
+              "id": "incorrect",
+              "name": "Incorrect",
+              "objects": [
+                { "id": "incorrect-text", "kind": { "type": "text", "text": "सही उत्तर नहीं। पहले चेतावनी का निशान लगाएँ, फिर पर्यवेक्षक को बताएँ।", "style": { "size": 28 } }, "frame": { "x": 240, "y": 200, "w": 800, "h": 120 } },
+                { "id": "btn-try-again", "kind": { "type": "button", "label": "फिर प्रयास करें" }, "frame": { "x": 540, "y": 420, "w": 220, "h": 60 } }
+              ],
+              "triggers": [ { "action": { "action": "hide_layer" }, "when": { "event": "click", "object": "btn-try-again" } } ]
+            }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_question" }, "when": { "event": "click", "object": "btn-submit" } }
+          ]
+        },
+        {
+          "id": "s-results",
+          "uid": "b22ce001-0004-4000-8000-000000000004",
+          "title": "Results",
+          "duration_ms": 1000,
+          "objects": [
+            { "id": "results-text", "kind": { "type": "text", "text": "पाठ पूरा करने के लिए धन्यवाद। सुरक्षित रहें।", "style": { "size": 28 } }, "frame": { "x": 80, "y": 200, "w": 1120, "h": 160 } }
+          ],
+          "triggers": [
+            { "action": { "action": "submit_results" }, "when": { "event": "timeline_starts" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

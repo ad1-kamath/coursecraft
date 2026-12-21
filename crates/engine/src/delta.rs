@@ -4041,6 +4041,7 @@ mod tests {
                 family: "Lato".to_owned(),
                 style: FontStyle::Regular,
                 src: "fonts/lato-regular.ttf".to_owned(),
+                fallback: false,
             });
         });
         // 13. background_audio

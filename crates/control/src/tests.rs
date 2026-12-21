@@ -1018,8 +1018,10 @@ fn m54_i15_preview_run_inputs_respects_seed() {
 
 #[test]
 fn m54_i15_validate_includes_undrawable_char_warnings() {
-    let mut session = Session::blank("Title with \u{E000} private-use glyph");
-    session.course.title = "Course \u{E000}".to_owned();
+    // Installed fonts can map private-use characters. Use a Unicode
+    // noncharacter so this checks a missing glyph even on those machines.
+    let mut session = Session::blank("Missing glyph");
+    session.course.title = "Course \u{10FFFF}".to_owned();
     let mut host = HeadlessHost::new(session, None);
 
     let req = json!({
@@ -1035,7 +1037,9 @@ fn m54_i15_validate_includes_undrawable_char_warnings() {
         issues.iter().any(|i| {
             i["severity"] == "warning"
                 && i["path"] == "/title"
-                && i["message"].as_str().is_some_and(|m| m.contains("U+E000"))
+                && i["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("U+10FFFF"))
         }),
         "expected undrawable char warning in {issues:?}"
     );

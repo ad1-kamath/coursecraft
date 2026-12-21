@@ -1200,6 +1200,7 @@ pub(crate) fn discard_blank_fresh_before_commands(
         editor.ui.inline_edit_live_rect = None;
         editor.ui.inline_edit_ime_active = false;
         editor.ui.inline_edit_ime_before.clear();
+        editor.ui.inline_edit_ime_cursor_before = None;
         editor.ui.inline_edit_ime_target = None;
     }
     editor.ui.fresh_placeholder = None;

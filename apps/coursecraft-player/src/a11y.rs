@@ -159,7 +159,16 @@ impl AccessLayer {
 
         document.set_title(title);
         if let Some(html) = document.document_element() {
-            let _ = html.set_attribute("lang", "en");
+            let (lang, dir) = crate::initial_page_language(
+                html.get_attribute("lang").as_deref(),
+                html.get_attribute("dir").as_deref(),
+            );
+            if let Some(lang) = lang {
+                let _ = html.set_attribute("lang", &lang);
+            }
+            if let Some(dir) = dir {
+                let _ = html.set_attribute("dir", dir);
+            }
         }
 
         let canvas = document
@@ -315,9 +324,13 @@ impl AccessLayer {
             .map(|rect| (rect, player.course().chrome_string("startCourse")));
         self.sync_start_gate(gate);
         if let Some(html) = self.document.document_element() {
-            let lang = player.course().language.as_deref().unwrap_or("en");
+            let (lang, dir) = crate::page_language(player.course().language.as_deref());
+            let lang = lang.as_str();
             if html.get_attribute("lang").as_deref() != Some(lang) {
                 let _ = html.set_attribute("lang", lang);
+            }
+            if html.get_attribute("dir").as_deref() != Some(dir) {
+                let _ = html.set_attribute("dir", dir);
             }
         }
         let tree = build_access_tree(player, frame, items, show_nav, show_menu);
