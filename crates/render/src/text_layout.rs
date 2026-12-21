@@ -161,28 +161,149 @@ fn job_direction(direction: ParagraphDirection) -> JobDirection {
     }
 }
 
-/// Whether `text` has a character that can set a paragraph's direction:
-/// a letter (digits, punctuation and marks alone cannot).
-fn has_strong_character(text: &str) -> bool {
-    text.chars().any(|c| c.is_alphabetic())
+/// `text` with the contents of every bidi isolate removed: characters between
+/// an isolate initiator (LRI U+2066, RLI U+2067, FSI U+2068) and its matching
+/// PDI (U+2069) are dropped, nested isolates included. An unmatched initiator
+/// drops the rest of the paragraph. Borrowed unchanged when there is no
+/// isolate initiator. UAX #9 rule P2 looks for the first strong character
+/// outside any isolate, so this is the text that decides an `Auto` direction.
+fn strip_isolate_contents(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text
+        .chars()
+        .any(|c| matches!(c, '\u{2066}' | '\u{2067}' | '\u{2068}'))
+    {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0usize;
+    for c in text.chars() {
+        match c {
+            '\u{2066}' | '\u{2067}' | '\u{2068}' => depth = depth.saturating_add(1),
+            '\u{2069}' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    std::borrow::Cow::Owned(out)
 }
 
-/// The effective reading direction of one paragraph: an explicit choice
-/// wins; `Auto` follows the first strong character (via `craft-text`'s bidi
-/// rules), and a paragraph with none (empty, digits or punctuation only)
-/// inherits the previous paragraph's direction.
-fn effective_paragraph_rtl(style: &Paragraph, text: &str, previous_rtl: bool) -> bool {
+/// The one resolver for a paragraph's reading direction. Its `rtl` drives
+/// CourseCraft's alignment, indents and markers, and its `job_direction`
+/// drives the egui `LayoutJob`, so the two can never disagree.
+#[derive(Clone, Copy)]
+struct ResolvedParagraphDirection {
+    rtl: bool,
+    job_direction: JobDirection,
+}
+
+/// Resolve a paragraph's direction following UAX #9 rules P2/P3, through
+/// `craft-text`'s bidi paragraph resolution (bidi classes L/R/AL, so RLM,
+/// ALM and LRM count as the strong characters they are). An explicit choice
+/// wins. `Auto` follows the first strong character outside any isolate; when
+/// there is one, egui's `Auto` resolves it the same way, so the job stays
+/// `Auto`. A paragraph with no strong character (empty, digits or punctuation
+/// only) inherits the previous paragraph's direction, and that inherited
+/// direction is set on the job explicitly: egui's `Auto` would otherwise fall
+/// back to left-to-right for neutral text and disagree with the alignment.
+fn resolve_paragraph_direction(
+    style: &Paragraph,
+    text: &str,
+    previous_rtl: bool,
+) -> ResolvedParagraphDirection {
     match style.direction {
-        ParagraphDirection::Ltr => false,
-        ParagraphDirection::Rtl => true,
+        ParagraphDirection::Ltr | ParagraphDirection::Rtl => ResolvedParagraphDirection {
+            rtl: style.direction == ParagraphDirection::Rtl,
+            job_direction: job_direction(style.direction),
+        },
         ParagraphDirection::Auto => {
-            if has_strong_character(text) {
-                craft_text::bidi::is_rtl_paragraph(text)
+            let stripped = strip_isolate_contents(text);
+            let auto_rtl =
+                craft_text::bidi::Paragraph::new(&stripped, craft_text::bidi::Direction::Auto)
+                    .is_rtl();
+            if auto_rtl {
+                // The first strong character outside the isolates is
+                // right-to-left; egui's Auto resolves it the same way.
+                return ResolvedParagraphDirection {
+                    rtl: true,
+                    job_direction: JobDirection::Auto,
+                };
+            }
+            if !previous_rtl {
+                // A left-to-right strong character, or no strong character
+                // inheriting left-to-right: egui's Auto agrees either way.
+                return ResolvedParagraphDirection {
+                    rtl: false,
+                    job_direction: JobDirection::Auto,
+                };
+            }
+            // Ambiguous: either an L strong character (the paragraph is
+            // left-to-right on its own) or no strong character at all (it
+            // inherits the previous right-to-left direction). Appending RLM
+            // (U+200F, a strong right-to-left mark) decides it: with no strong
+            // character the mark becomes the first strong one and the probe
+            // reads right-to-left; an earlier L strong character still wins.
+            let mut probe = stripped.into_owned();
+            probe.push('\u{200F}');
+            if craft_text::bidi::Paragraph::new(&probe, craft_text::bidi::Direction::Auto).is_rtl()
+            {
+                ResolvedParagraphDirection {
+                    rtl: true,
+                    job_direction: JobDirection::RightToLeft,
+                }
             } else {
-                previous_rtl
+                ResolvedParagraphDirection {
+                    rtl: false,
+                    job_direction: JobDirection::Auto,
+                }
             }
         }
     }
+}
+
+/// The effective reading direction of one paragraph, from
+/// [`resolve_paragraph_direction`].
+fn effective_paragraph_rtl(style: &Paragraph, text: &str, previous_rtl: bool) -> bool {
+    resolve_paragraph_direction(style, text, previous_rtl).rtl
+}
+
+/// Move a right-to-left paragraph's first row in from the right edge by its
+/// first-line indent. egui's right-aligned rows discard the first section's
+/// `leading_space`, so the indent only narrowed the first line's wrap width;
+/// shifting the placed row left restores the indent from the right, the
+/// mirror of the left-to-right leading gap. Wrapped justified rows are
+/// stretched to fill the width by egui and keep the job's leading space.
+fn apply_rtl_first_line_indent(
+    galley: &mut Arc<egui::Galley>,
+    align: Align,
+    rtl: bool,
+    wrap: bool,
+    first_line: f32,
+) {
+    if !rtl || !first_line.is_finite() || first_line <= 0.0 {
+        return;
+    }
+    if align == Align::Justify && wrap {
+        return;
+    }
+    if !matches!(align, Align::Left | Align::Justify) {
+        return;
+    }
+    let g = Arc::make_mut(galley);
+    let Some(row) = g.rows.first_mut() else {
+        return;
+    };
+    row.pos.x -= first_line;
+    let mut rect = Rect::ZERO;
+    let mut mesh_bounds = Rect::NOTHING;
+    for placed_row in &g.rows {
+        rect |= placed_row.rect();
+        mesh_bounds |= placed_row
+            .visuals
+            .mesh_bounds
+            .translate(placed_row.pos.to_vec2());
+    }
+    g.rect = rect;
+    g.mesh_bounds = mesh_bounds;
 }
 
 /// Whether `c` belongs to a dictionary script whose words are not separated
@@ -2677,7 +2798,8 @@ fn layout_at(
         let content_width = (col_w - text_indent).max(1.0);
         let marker = marker_for(&mut levels, &mut previous_list, &style, level);
         let paragraph_text: String = paragraph_runs.iter().map(|r| r.text.as_str()).collect();
-        let rtl = effective_paragraph_rtl(&style, &paragraph_text, previous_rtl);
+        let resolved = resolve_paragraph_direction(&style, &paragraph_text, previous_rtl);
+        let rtl = resolved.rtl;
         previous_rtl = rtl;
 
         let (job_halign, halign_min_is_start, job_justify) = paragraph_alignment(align, rtl, wrap);
@@ -2685,7 +2807,7 @@ fn layout_at(
             halign: job_halign,
             halign_min_is_start,
             justify: job_justify,
-            direction: job_direction(style.direction),
+            direction: resolved.job_direction,
             wrap: TextWrapping {
                 max_width: if wrap { content_width } else { f32::INFINITY },
                 ..Default::default()
@@ -2723,6 +2845,7 @@ fn layout_at(
             &mut link_groups,
         );
         let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        apply_rtl_first_line_indent(&mut galley, align, rtl, wrap, first_line);
         let origin = paragraph_origin(align, rtl, wrap, col_w, text_indent, galley.rect.width());
         let align_x_in_col = |col_x: f32| rect.left() + col_x + origin;
         let x = align_x_in_col(0.0);
@@ -2748,6 +2871,7 @@ fn layout_at(
         }
         let shadow = shadow_job.map(|job| {
             let mut shadow_galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+            apply_rtl_first_line_indent(&mut shadow_galley, align, rtl, wrap, first_line);
             if !rtl {
                 apply_tab_stops(
                     &mut shadow_galley,
@@ -3184,9 +3308,17 @@ impl ColumnFlowState<'_> {
             None
         };
         let slice_h = sliced_galley.size().y;
-        *self.max_width = self
-            .max_width
-            .max(col_x + self.text_indent + sliced_galley.size().x);
+        // The used extent of a right-to-left slice is measured from its
+        // column's start (right) edge, then offset by the columns to its
+        // right, so `fits` against the full box width fails exactly when the
+        // extent spills out of its own column to the left. Left-to-right
+        // slices keep the extent from the box's left edge, as before.
+        let slice_used = if self.rtl {
+            (self.text_indent + sliced_galley.size().x) + (self.rect.width() - self.col_w).max(0.0)
+        } else {
+            col_x + self.text_indent + sliced_galley.size().x
+        };
+        *self.max_width = self.max_width.max(slice_used);
         self.links
             .extend(collect_links(&sliced_galley, pos, &slice_spans));
         self.laid.push(LaidParagraph {
@@ -4191,7 +4323,8 @@ pub fn inline_edit_galley(
     let mut start = 0;
     for (index, text) in g.job.text.split('\n').enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
-        let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
+        let resolved = resolve_paragraph_direction(&style, text, previous_rtl);
+        let rtl = resolved.rtl;
         previous_rtl = rtl;
         let (indent, first) = paragraph_indents(&style, style.level.min(4), unit);
         let available = (width - indent).max(1.0);
@@ -4204,7 +4337,7 @@ pub fn inline_edit_galley(
             justify,
             break_on_newline: false,
             language: g.job.language.clone(),
-            direction: job_direction(style.direction),
+            direction: resolved.job_direction,
             wrap: g.job.wrap.clone(),
             ..Default::default()
         };
@@ -4264,6 +4397,7 @@ pub fn inline_edit_galley(
             part.sections = slices;
         }
         let mut laid = ctx.fonts_mut(|fonts| fonts.layout_job(part));
+        apply_rtl_first_line_indent(&mut laid, align, rtl, wrap, first);
         let x = paragraph_origin(align, rtl, wrap, width, indent, laid.rect.width());
         if align == Align::Justify && wrap && !rtl {
             justify_galley_snapped(&mut laid, available, ctx.pixels_per_point(), x);

@@ -192,7 +192,6 @@ fn hunt0180_a_auto_rtl_inline_bullet_marker_sits_by_text() {
 }
 
 #[test]
-#[ignore = "M106 s2: paragraph direction and RTL layout"]
 fn hunt0180_a_rtl_first_line_indent_mirrors_from_right() {
     let ctx = text_ctx();
     let style = Paragraph {
@@ -212,7 +211,6 @@ fn hunt0180_a_rtl_first_line_indent_mirrors_from_right() {
 }
 
 #[test]
-#[ignore = "M106 s2: paragraph direction and RTL layout"]
 fn hunt0180_a_auto_paragraph_inherits_previous_rtl_base_direction() {
     let ctx = text_ctx();
     let laid = laid_out(
@@ -232,7 +230,6 @@ fn hunt0180_a_auto_paragraph_inherits_previous_rtl_base_direction() {
 }
 
 #[test]
-#[ignore = "M106 s2: paragraph direction and RTL layout"]
 fn hunt0180_a_lri_isolate_does_not_decide_auto_paragraph_direction() {
     let ctx = text_ctx();
     // UAX #9 P2 skips text inside an isolate, so the first strong character
@@ -253,7 +250,6 @@ fn hunt0180_a_lri_isolate_does_not_decide_auto_paragraph_direction() {
 }
 
 #[test]
-#[ignore = "M106 s2: paragraph direction and RTL layout"]
 fn hunt0180_a_rlm_strong_character_sets_auto_direction() {
     let ctx = text_ctx();
     // U+200F RIGHT-TO-LEFT MARK is a strong right-to-left character in UAX #9:
@@ -343,7 +339,6 @@ fn hunt0180_a_mixed_thai_word_motion_skips_spaces() {
 }
 
 #[test]
-#[ignore = "M106 s2: paragraph direction and RTL layout"]
 fn hunt0180_a_rtl_multicolumn_text_stays_inside_box() {
     let ctx = text_ctx();
     let style = Paragraph {
@@ -387,5 +382,46 @@ fn hunt0180_a_rtl_multicolumn_text_stays_inside_box() {
         "RTL text in a 2-column box must stay inside 0..{BOX_W}: span {left}..{right} \
          (shrink {})",
         laid.shrink
+    );
+}
+
+#[test]
+fn m106_s2_inline_edit_neutral_paragraph_inherits_previous_rtl() {
+    let ctx = text_ctx();
+    let styles = [Paragraph::default(), Paragraph::default()];
+    // A line of digits after an Arabic paragraph has no strong character, so
+    // it inherits the Arabic paragraph's right-to-left base direction.
+    let slide = laid_out(&ctx, &[run("مرحبا\n123 456")], &styles, Align::Left);
+    let (_, slide_right) = row_edges(&slide.paragraphs[1].galley, 0);
+    let slide_right = slide.paragraphs[1].pos.x + slide_right;
+    assert!(
+        (slide_right - BOX_W).abs() < 1.5,
+        "sanity: the digits line is right-aligned on the slide: right {slide_right}"
+    );
+
+    let job = crate::text_layout::inline_edit_layout_job_with_wrap(
+        &ctx,
+        1.0,
+        1.0,
+        &[run("مرحبا\n123 456")],
+        &styles,
+        Align::Left,
+        BOX_W,
+        true,
+        true,
+    );
+    let galley = crate::inline_edit_galley(&ctx, job, &styles, Align::Left, BOX_W, 1.0);
+    let row = galley.rows.get(1).expect("second paragraph row");
+    assert!(
+        row.rtl_paragraph,
+        "inline editing must give the neutral digits line the inherited RTL base \
+         direction, got rtl_paragraph={}",
+        row.rtl_paragraph
+    );
+    let (_, inline_right) = row_edges(&galley, 1);
+    assert!(
+        (inline_right - slide_right).abs() < 1.5,
+        "inline edit must keep the digits line where the slide puts it: \
+         inline right {inline_right} vs slide {slide_right}"
     );
 }
