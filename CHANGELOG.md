@@ -2,9 +2,14 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.19.0
+
+Review and comments: Publish › For review makes one `review.html` that reviewers open from their own disk to pin comments on slides and send back as a CSV file, which the editor merges into a new Comments panel. The offline speech models are up to 3× faster and lighter (transcription, word timing and the Kokoro voice), the editor has a new Properties panel by Luca, and published videos resume correctly after a pop-up. Built in M105 and M107, with every bug from a deliberate attempt to break them fixed.
 
 ### New
+- A new Properties panel with Object, Animations, Slide and Course tabs replaces the four inspectors and the separate settings panels, in a new default layout with Triggers below it. Thanks to Luca.
+- Tables: select a range of cells on the canvas, click borders on a border diagram, dashed pen styles, better Borders and Shading menus, and a plain header option. Thanks to Luca.
+- Text boxes can have a fill, pictures and videos can stretch to their frame, and new Float, Grow and Wheel animation options. Thanks to Luca.
 - Publish › For review now writes one `review.html` reviewers can open from their own disk with no server and nothing to install: the course (with earlier comments), its pictures and sounds, and the player all live inside the one file, with a short note for the reviewer beside it and any media too large to fit kept in a `media` folder next to it. The same copy comes from the command line as `publish --standard review`. It is never part of a learning-platform package.
 - Reviewers can now comment right inside a review copy: open `review.html`, add your name once, pin comments on slides, reply to earlier comments, and export everything as a CSV file to send back. Comments are kept in the browser on that device and come back when the page is reopened, and media too large to fit inside the file can be picked from the course folder the review copy was sent with.
 - Review comments can be exchanged as a spreadsheet-friendly CSV file (the format behind Publish › For review, coming in this milestone): CourseCraft can write and read it, including files Excel re-saves with semicolons.
@@ -31,6 +36,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Drag-and-drop questions can have items that belong nowhere: choose No target (distractor) for the item.
 
 ### Fixes
+- Editor: Space plays paths started by triggers, formatting sticks on a multi-text selection, font size accepts typed numbers, preview plays the slide transition, and dragging one timeline bar moves the whole selection; thinner anti-aliasing edges, video decoded at its on-screen size, and fallback fonts that keep the same spacing. Many `.story` import fixes so imported slides match the published course. Thanks to Luca.
 - A published video that pauses at a cue point now resumes from where it stopped when a pop-up layer is closed and Play Media runs, instead of restarting from the beginning. On web servers and learning platforms that do not support seeking within a file (HTTP byte ranges), any jump in a video or sound, such as a trim start, a cue that holds the video or a seek bar, used to send it back to the start; the player now skips jumps that would not move it and otherwise loads the file whole (up to 512 MB) so it can jump. Preview was not affected. Thanks to yudark.
 - Publishing can no longer write over the course it publishes from: every standard (and the video, Word and PDF exports) refuses an output folder that is the course folder or holds the source `course.json`, and the editor's Publish window shows the same refusal. Publishing into a folder is now pruned only when that folder's own marker or manifest shows an earlier publish wrote it (found in the M105 break-it hunt).
 - Publishing a package into a folder that holds an older review copy now removes that copy — `review.html`, its note and its media — so review comments can never ride along in an uploaded package; a review publish into an old package folder removes the package (found in the M105 break-it hunt).

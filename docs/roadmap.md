@@ -1295,10 +1295,10 @@ Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to le
 
 The [M106 plan](testing/m106-plan.md) covers all 34 bugs from the [0.18.0 hunt](bug-hunt/2026-12-21-break-it-0.18.0.md) (9 high, 20 medium, 5 low). Muse Ember 1.1 (high) completed nine steps with reviews after steps 4, 8 and 9. Step 9 completed M12 by preserving font layout tables during subsetting. See the [M106 report](testing/m106-report.md). Released in 0.18.0 with M104.
 
-## M105 Review and comments ✅ (done, pending release)
+## M105 Review and comments ✅
 
 Plan: `docs/testing/m105-plan.md`. Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server. Part A (11 steps and a break-it hunt), Part B (hunt fixes); ships with M107 in 0.19.0.
 
-## M107 Faster speech models ✅ (done, pending release)
+## M107 Faster speech models ✅
 
 Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, CPU gains on Windows and Linux (measured on their runners), models unloaded right after use on small machines. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
