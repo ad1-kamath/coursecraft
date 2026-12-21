@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use coursecraft_course::{
-    BackgroundAudio, BankDraw, Color, Course, EditorSettings, Event, FillStyle, FontFace,
+    BackgroundAudio, BankDraw, Color, Comment, Course, EditorSettings, Event, FillStyle, FontFace,
     GlossaryEntry, Group, Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings,
     Question, QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue,
     SlideCursor, SlidePlayerOverrides, StateDef, Theme, TrackingSettings, Transition, Trigger,
@@ -1028,7 +1028,7 @@ fn diff_object_vec_same_len(
     Err(before)
 }
 
-/// Snapshot of the 17 non-slide header fields of [`Course`].
+/// Snapshot of the 18 non-slide header fields of [`Course`].
 ///
 /// Capturing this clones zero scenes, masters, templates, or question banks.
 #[derive(Debug, Clone, PartialEq)]
@@ -1052,10 +1052,11 @@ pub(crate) struct CourseHeaderSnapshot {
     pub(crate) glossary: Vec<GlossaryEntry>,
     pub(crate) editor: EditorSettings,
     pub(crate) build_id: Option<String>,
+    pub(crate) comments: Vec<Comment>,
 }
 
 impl CourseHeaderSnapshot {
-    /// Clone all 17 header fields from `course` without touching slide collections.
+    /// Clone all 18 header fields from `course` without touching slide collections.
     #[must_use]
     pub(crate) fn capture(course: &Course) -> Self {
         let Course {
@@ -1083,6 +1084,7 @@ impl CourseHeaderSnapshot {
             glossary,
             editor,
             build_id,
+            comments,
         } = course;
         Self {
             schema_version: *schema_version,
@@ -1104,10 +1106,11 @@ impl CourseHeaderSnapshot {
             glossary: glossary.clone(),
             editor: editor.clone(),
             build_id: build_id.clone(),
+            comments: comments.clone(),
         }
     }
 
-    /// Move all 17 header fields back into `course` (used for O(1) error rollback).
+    /// Move all 18 header fields back into `course` (used for O(1) error rollback).
     pub(crate) fn restore(self, course: &mut Course) {
         let Self {
             schema_version: s_schema_version,
@@ -1129,6 +1132,7 @@ impl CourseHeaderSnapshot {
             glossary: s_glossary,
             editor: s_editor,
             build_id: s_build_id,
+            comments: s_comments,
         } = self;
         let Course {
             schema_version,
@@ -1155,6 +1159,7 @@ impl CourseHeaderSnapshot {
             glossary,
             editor,
             build_id,
+            comments,
         } = course;
         *schema_version = s_schema_version;
         *id = s_id;
@@ -1175,10 +1180,11 @@ impl CourseHeaderSnapshot {
         *glossary = s_glossary;
         *editor = s_editor;
         *build_id = s_build_id;
+        *comments = s_comments;
     }
 }
 
-/// Sparse reversible patch over the 17 header fields of [`Course`].
+/// Sparse reversible patch over the 18 header fields of [`Course`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CourseHeaderPatch {
     pub(crate) schema_version: Option<u32>,
@@ -1200,11 +1206,12 @@ pub(crate) struct CourseHeaderPatch {
     pub(crate) glossary: Option<Vec<GlossaryEntry>>,
     pub(crate) editor: Option<EditorSettings>,
     pub(crate) build_id: Option<Option<String>>,
+    pub(crate) comments: Option<Vec<Comment>>,
 }
 
 impl CourseHeaderPatch {
     /// Diff a pre-edit header snapshot against `after`, moving only changed fields.
-    /// Returns `None` if all 17 header fields are equal.
+    /// Returns `None` if all 18 header fields are equal.
     #[must_use]
     pub(crate) fn diff(before: CourseHeaderSnapshot, after: &Course) -> Option<Self> {
         let CourseHeaderSnapshot {
@@ -1227,6 +1234,7 @@ impl CourseHeaderPatch {
             glossary: b_glossary,
             editor: b_editor,
             build_id: b_build_id,
+            comments: b_comments,
         } = before;
         let Course {
             schema_version: a_schema_version,
@@ -1253,6 +1261,7 @@ impl CourseHeaderPatch {
             glossary: a_glossary,
             editor: a_editor,
             build_id: a_build_id,
+            comments: a_comments,
         } = after;
 
         let mut changed = false;
@@ -1276,6 +1285,7 @@ impl CourseHeaderPatch {
             glossary: diff_field(b_glossary, a_glossary, &mut changed),
             editor: diff_field(b_editor, a_editor, &mut changed),
             build_id: diff_field(b_build_id, a_build_id, &mut changed),
+            comments: diff_field(b_comments, a_comments, &mut changed),
         };
         changed.then_some(patch)
     }
@@ -1302,6 +1312,7 @@ impl CourseHeaderPatch {
             glossary: p_glossary,
             editor: p_editor,
             build_id: p_build_id,
+            comments: p_comments,
         } = self;
         let Course {
             schema_version,
@@ -1328,6 +1339,7 @@ impl CourseHeaderPatch {
             glossary,
             editor,
             build_id,
+            comments,
         } = course;
         swap_if_some(p_schema_version, schema_version);
         swap_if_some(p_id, id);
@@ -1348,6 +1360,7 @@ impl CourseHeaderPatch {
         swap_if_some(p_glossary, glossary);
         swap_if_some(p_editor, editor);
         swap_if_some(p_build_id, build_id);
+        swap_if_some(p_comments, comments);
     }
 
     /// Rough heap + stack footprint in bytes for memory-budget diagnostics.
@@ -1415,6 +1428,9 @@ impl CourseHeaderPatch {
         }
         if let Some(editor) = &self.editor {
             total = total.saturating_add(estimate_vec_plain(&editor.guides));
+        }
+        if let Some(comments) = &self.comments {
+            total = total.saturating_add(estimate_vec_plain(comments));
         }
         total
     }
@@ -2152,6 +2168,7 @@ impl CourseDelta {
             glossary: b_glossary,
             editor: b_editor,
             build_id: b_build_id,
+            comments: b_comments,
         } = before;
 
         let header_snap = CourseHeaderSnapshot {
@@ -2174,6 +2191,7 @@ impl CourseDelta {
             glossary: b_glossary,
             editor: b_editor,
             build_id: b_build_id,
+            comments: b_comments,
         };
         let header_patch = CourseHeaderPatch::diff(header_snap, after);
 
@@ -4533,6 +4551,7 @@ mod tests {
             resources: None,
             glossary: None,
             editor: None,
+            comments: None,
         }));
         let valid_slide_delta = SlideDelta::Fields(Box::new(SlideFieldPatch {
             hide_from_menu: None,
@@ -4701,6 +4720,7 @@ mod tests {
                     resources: None,
                     glossary: None,
                     editor: None,
+                    comments: None,
                 }),
                 slides: vec![
                     (

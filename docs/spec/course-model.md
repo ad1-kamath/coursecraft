@@ -41,6 +41,9 @@ Course
 ├─ resources[]?     {id, title, target: {kind:"url", url (http|https|mailto)} | {kind:"file", src}}
 │                   (omitted when empty; a file is a project-relative path packaged under media/)
 ├─ glossary[]?      {id, term, definition} (omitted when empty; shown A to Z, stored in author order)
+├─ comments[]?      {id, reply_to?, slide_id, layer_id?, x?, y?, time_ms?, reviewer?, date?, text,
+│                   status="open" (open|fixed|won't fix), round=1, course_id?, course_version?}
+│                   (omitted when empty; review comments, stripped from every published package)
 ├─ text_styles[]?   {id, name, style: TextStyle, paragraphs?: Paragraph} (omitted when empty; at most 50)
 ├─ language?        BCP 47 tag for learner-facing text, e.g. "fr-CA" (default: en)
 ├─ strings          player chrome overrides keyed by CHROME_STRINGS (omitted when empty)
@@ -82,6 +85,26 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 `editor.retired_ids` (omitted when empty, so courses that never delete a slide or scene are byte-identical) lists the ids of slides, masters, bank slides, templates and scenes the author deleted (by `slide.delete`, `scene.delete`, `master.delete`, `master.delete_unused`, `bank.remove_slide`, `bank.delete` and `template.delete`). The editor never gives a new slide or scene one of those ids (`fresh_id` for slides, masters, layouts, templates, scenes, and the outline and question-bank importers skip them), because learner bookmarks and outside references may still name the old one. An id typed in by hand (`"id"` in `slide.add`) is still accepted. Undo of a delete restores the list with the slide. Object, layer and group ids are not retired: they are only unique on their own slide, and deleting one removes every trigger that names it, whether or not the course was valid before (deleting a slide or scene likewise removes every jump, lightbox and text link to it, on every slide, layer, master and bank slide).
 
 `editor.default_shape` (`Option<DefaultShapeStyle>`, omitted when unset) stores the course-wide default styling for newly inserted shapes (`fill`, `fill_style?`, `outline?`, `shadow?`, `glow?`, `reflection?`, `soft_edge?`, `effect_3d?`, `opacity=1.0`, `text_style?`, `autofit?`). It is authoring-only (never affects existing shapes, buttons, or text boxes, and ignored by the player/publish, though `visit_course_media` in `AllIncludingTemplates` scope tracks any `FillStyle::Picture` reference so save-pruning keeps it). Set or cleared by `course.set_default_shape`.
+
+### Review comments
+
+`comments` (omitted when empty, so courses without comments save byte-identical) holds review comments pinned on slides, exchanged with reviewers as a review CSV (see [review-csv.md](review-csv.md)). It is authoring-only: publishing strips it from every SCORM, xAPI, cmi5, LTI and Web package, and play-time logic never reads it.
+
+```json
+{ "id": "c1", "slide_id": "slide3", "layer_id": "layer2", "x": 120, "y": 84, "time_ms": 4500,
+  "reviewer": "Sam", "date": "2026-12-21T10:30:00Z", "text": "Please fix the typo",
+  "status": "open", "round": 2, "course_id": "my-course", "course_version": "3" }
+```
+
+- `id` is stable across rounds (1..=128 characters); identity is the id, never the slide number. `reply_to` names the comment this one replies to and is omitted for a top-level comment. A reply chain must not loop or name itself.
+- `slide_id` is the pin's slide and `layer_id` its layer (omitted for the base slide). Pins follow slide ids: a comment whose slide was deleted is kept and validation warns `slide deleted: …` for it, instead of the comment being dropped. A `layer_id` that is no longer on its slide is likewise a warning.
+- `x` and `y` are slide pixels (omitted when the comment has no position) and must be finite; `time_ms` is a timeline position in whole milliseconds (omitted when none).
+- `reviewer` is a display name and `date` is ISO 8601 text kept as written and never parsed.
+- `text` must be non-empty and at most 32768 bytes, with no control characters other than tab, CR and LF. A course holds at most 200000 comments (`MAX_COMMENTS`). Other caps: reviewer at most 512 bytes, date at most 128 characters, source course id at most 128 characters.
+- `status` is `open` (default, omitted), `fixed`, or `won't fix`.
+- `round` starts at 1 (omitted when 1). The review CSV has no round column, so an imported comment takes its parent's round when it replies to a comment already known, and round 1 otherwise; a changed comment keeps the round it already had.
+- `course_id` and `course_version` say which course and version the comment was exported from (the CSV columns of the same names). They are omitted when empty.
+- Comments change only through engine commands, one undo step each: `comment.add`, `comment.update`, `comment.set_status`, `comment.reply`, `comment.delete`, `comments.import_csv` (one or many CSV texts merged by comment id as one undo step; a row identical to the stored comment is unchanged, a different row replaces it only when its date is strictly newer, and the result reports new, changed, unchanged, replies, slide deleted, other course, older version and rejected rows) and `comments.export_csv` (every comment as a review CSV). An imported row counts as "other course" when its `course_id` names a different course, and as "older version" when its `course_version` reads as a dotted number below this build's schema version.
 
 ## Objects
 

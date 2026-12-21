@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### New
 - Review comments can be exchanged as a spreadsheet-friendly CSV file (the format behind Publish › For review, coming in this milestone): CourseCraft can write and read it, including files Excel re-saves with semicolons.
+- Review comments now live in the course itself (pinned on slides, with replies and a status) and can be added, edited and answered in the editor, imported back from reviewers' CSV files without duplicating, and exported again as CSV; comments whose slide was deleted are kept and flagged instead of dropped. They are never included in a published package.
 
 ## 0.18.0
 

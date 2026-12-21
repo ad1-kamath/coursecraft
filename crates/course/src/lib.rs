@@ -116,23 +116,24 @@ pub use model::{
     BUTTON_SET_MAX_NAME, BackgroundAudio, BankDraw, BaseSlideView, Baseline, Bevel, BevelProfile,
     BuiltinCursor, BulletIcon, ButtonIcon, ButtonIconPosition, CHOICE_PICTURE_MAX_ALT,
     CHROME_STRINGS, CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChoicePicture, ChromeMode, CmpOp,
-    Color, CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_COLUMN_GAP,
-    DEFAULT_MARKER_DOT_SIZE, DEFAULT_SLIDER_HANDLE_SIZE, DEFAULT_TAB_INTERVAL,
-    DEFAULT_TIMER_DURATION_MS, DashStyle, DefaultShapeStyle, Direction, DragItem, DragSpec, Easing,
-    EditorSettings, Effect3d, Emphasis, EmphasisEffect, Event, ExternalLrsSettings,
-    FRAME_THICKNESS_RANGE, FeedbackMode, FillStyle, FontFace, FontStyle, FrameKind, GlossaryEntry,
-    Glow, Glue, GradientStop, Group, Guide, HotspotObjectShape, HotspotRegion, HotspotShape,
-    ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground,
-    IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR,
-    LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LayerPresentation, LineEnd, LineHeight, LineJoin,
-    Link, ListKind, LmsStatus, MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE,
-    MAX_CELL_MARGIN, MAX_COLUMN_GAP, MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT,
-    MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS,
-    MAX_HIDDEN_BASE_OBJECT_ID_BYTES, MAX_HIDDEN_BASE_OBJECTS, MAX_INPUT_CHARS,
-    MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_MARKER_LABEL_WIDTH, MAX_OBJECT_FRAME_SIZE,
-    MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS,
-    MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR,
-    MAX_SHADOW_OFFSET, MAX_SLIDER_HANDLE_SIZE, MAX_SOFT_EDGE, MAX_STATE_EXTRAS,
+    Color, Comment, CommentStatus, CompletionStatus, Condition, ConnectorStyle, Course, CropRect,
+    Cue, DEFAULT_COLUMN_GAP, DEFAULT_MARKER_DOT_SIZE, DEFAULT_SLIDER_HANDLE_SIZE,
+    DEFAULT_TAB_INTERVAL, DEFAULT_TIMER_DURATION_MS, DashStyle, DefaultShapeStyle, Direction,
+    DragItem, DragSpec, Easing, EditorSettings, Effect3d, Emphasis, EmphasisEffect, Event,
+    ExternalLrsSettings, FRAME_THICKNESS_RANGE, FeedbackMode, FillStyle, FontFace, FontStyle,
+    FrameKind, GlossaryEntry, Glow, Glue, GradientStop, Group, Guide, HotspotObjectShape,
+    HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX,
+    IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR,
+    LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LayerPresentation, LineEnd,
+    LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT,
+    MAX_BEVEL_SIZE, MAX_CELL_MARGIN, MAX_COLUMN_GAP, MAX_COMMENT_DATE_CHARS, MAX_COMMENT_ID_CHARS,
+    MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS, MAX_CUES,
+    MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
+    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_HIDDEN_BASE_OBJECT_ID_BYTES, MAX_HIDDEN_BASE_OBJECTS,
+    MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_MARKER_LABEL_WIDTH,
+    MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
+    MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT,
+    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_SLIDER_HANDLE_SIZE, MAX_SOFT_EDGE, MAX_STATE_EXTRAS,
     MAX_STATE_NAME_CHARS, MAX_STATE_SCALE, MAX_STATE_TRANSITION_MS, MAX_STATES_PER_OBJECT,
     MAX_TAB_INTERVAL, MAX_TAB_POS, MAX_TAB_STOPS, MAX_TEXT_COLUMNS, MAX_TEXT_SIZE, MAX_TEXT_STYLES,
     MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY,
@@ -1084,6 +1085,25 @@ impl Course {
     #[must_use]
     pub fn variable(&self, name: &str) -> Option<&VariableDef> {
         self.variables.iter().find(|v| v.name == name)
+    }
+
+    /// A review comment by id.
+    #[must_use]
+    pub fn comment(&self, id: &str) -> Option<&Comment> {
+        self.comments.iter().find(|c| c.id == id)
+    }
+
+    /// Mutable counterpart to [`Course::comment`].
+    #[must_use]
+    pub fn comment_mut(&mut self, id: &str) -> Option<&mut Comment> {
+        self.comments.iter_mut().find(|c| c.id == id)
+    }
+
+    /// Whether `comment`'s slide is no longer in the course. Such comments are
+    /// kept and shown as "slide deleted" instead of being dropped.
+    #[must_use]
+    pub fn comment_slide_deleted(&self, comment: &Comment) -> bool {
+        !self.all_slide_ids().any(|id| id == comment.slide_id)
     }
 
     /// Whether `name` is the built-in font or one of this course's families.

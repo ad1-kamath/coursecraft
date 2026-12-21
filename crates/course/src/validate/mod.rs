@@ -116,6 +116,7 @@ enum Phase {
     LogicGuardSceneSlide(usize, usize),
     LogicGuardBankSlide(usize, usize),
     StartSlide,
+    Comments,
 }
 
 /// Cached validation issues with per-phase tags for incremental single-slide revalidation.
@@ -786,6 +787,11 @@ impl Course {
                 format!("start_slide {start:?} does not exist"),
             );
         }
+        if cx.should_stop() {
+            return;
+        }
+        cx.set_phase(Phase::Comments);
+        check_comments(self, cx);
     }
 
     fn check_header<'a>(&'a self, cx: &mut Ctx<'a>) {
@@ -1286,6 +1292,231 @@ fn check_text_styles(course: &Course, cx: &mut Ctx<'_>) {
                 if let Some(paragraph) = &named.paragraphs {
                     check_paragraphs(cx, std::slice::from_ref(paragraph));
                 }
+            });
+            if cx.should_stop() {
+                return;
+            }
+        }
+    });
+}
+
+fn comment_text_has_bad_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
+}
+
+/// The text fields of one comment: its text, reviewer, date, round and source.
+fn check_comment_text_fields(cx: &mut Ctx<'_>, comment: &crate::Comment) {
+    if comment.text.trim().is_empty() {
+        cx.err_at("text", "comment text is empty");
+    } else if comment.text.len() > crate::MAX_COMMENT_TEXT_BYTES {
+        cx.err_at(
+            "text",
+            format!(
+                "comment text is longer than {} bytes",
+                crate::MAX_COMMENT_TEXT_BYTES
+            ),
+        );
+    } else if comment_text_has_bad_control(&comment.text) {
+        cx.err_at("text", "comment text must not contain control characters");
+    }
+    if comment.reviewer.len() > crate::MAX_COMMENT_REVIEWER_BYTES {
+        cx.err_at(
+            "reviewer",
+            format!(
+                "reviewer name is longer than {} bytes",
+                crate::MAX_COMMENT_REVIEWER_BYTES
+            ),
+        );
+    } else if comment_text_has_bad_control(&comment.reviewer) {
+        cx.err_at(
+            "reviewer",
+            "reviewer name must not contain control characters",
+        );
+    }
+    if comment.date.chars().count() > crate::MAX_COMMENT_DATE_CHARS {
+        cx.err_at(
+            "date",
+            format!(
+                "comment date is longer than {} characters",
+                crate::MAX_COMMENT_DATE_CHARS
+            ),
+        );
+    } else if comment_text_has_bad_control(&comment.date) {
+        cx.err_at("date", "comment date must not contain control characters");
+    }
+    if comment.round == 0 {
+        cx.err_at("round", "comment round must be at least 1");
+    }
+    if comment.source_course_id.chars().count() > crate::MAX_COMMENT_ID_CHARS {
+        cx.err_at(
+            "course_id",
+            format!(
+                "source course id is longer than {} characters",
+                crate::MAX_COMMENT_ID_CHARS
+            ),
+        );
+    } else if comment_text_has_bad_control(&comment.source_course_id) {
+        cx.err_at(
+            "course_id",
+            "source course id must not contain control characters",
+        );
+    }
+    if comment.source_course_version.len() > crate::MAX_COMMENT_REVIEWER_BYTES {
+        cx.err_at(
+            "course_version",
+            format!(
+                "source course version is longer than {} bytes",
+                crate::MAX_COMMENT_REVIEWER_BYTES
+            ),
+        );
+    } else if comment_text_has_bad_control(&comment.source_course_version) {
+        cx.err_at(
+            "course_version",
+            "source course version must not contain control characters",
+        );
+    }
+}
+
+/// Review comments: kept even when their slide was deleted (a warning flags
+/// them "slide deleted"), but ids, texts and reply chains must stay sane so a
+/// hostile file cannot hide behind a comment list.
+fn check_comments(course: &Course, cx: &mut Ctx<'_>) {
+    if course.comments.len() > crate::MAX_COMMENTS {
+        cx.err_at(
+            "comments",
+            format!(
+                "a course holds at most {} comments, found {}",
+                crate::MAX_COMMENTS,
+                course.comments.len()
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
+    if course.comments.is_empty() {
+        return;
+    }
+    let bad_control = comment_text_has_bad_control;
+    let mut slides: BTreeMap<&str, &Slide> = BTreeMap::new();
+    for slide in course
+        .scenes
+        .iter()
+        .flat_map(|s| s.slides.iter())
+        .chain(course.banks.iter().flat_map(|b| b.slides.iter()))
+        .chain(course.masters.iter())
+        .chain(course.templates.iter())
+        .chain(course.feedback_layouts.iter())
+    {
+        slides.entry(slide.id.as_str()).or_insert(slide);
+    }
+    let ids: BTreeSet<&str> = course.comments.iter().map(|c| c.id.as_str()).collect();
+    let parents: BTreeMap<&str, Option<&str>> = course
+        .comments
+        .iter()
+        .map(|c| (c.id.as_str(), c.reply_to.as_deref()))
+        .collect();
+    // Reply chains must not loop: walk each chain once, remembering the ids
+    // already shown to end.
+    let mut chain_ok: BTreeMap<&str, bool> = BTreeMap::new();
+    let mut cyclic: BTreeSet<&str> = BTreeSet::new();
+    for comment in &course.comments {
+        if chain_ok.contains_key(comment.id.as_str()) {
+            continue;
+        }
+        let mut path: Vec<&str> = Vec::new();
+        let mut current: Option<&str> = Some(comment.id.as_str());
+        let mut ok = true;
+        while let Some(id) = current {
+            if path.contains(&id) {
+                ok = false;
+                break;
+            }
+            if let Some(&done) = chain_ok.get(id) {
+                ok = done;
+                break;
+            }
+            path.push(id);
+            current = parents.get(id).copied().flatten();
+        }
+        for id in path {
+            chain_ok.insert(id, ok);
+            if !ok {
+                cyclic.insert(id);
+            }
+        }
+    }
+    cx.with_field("comments", |cx| {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (i, comment) in course.comments.iter().enumerate() {
+            cx.with_index(i, |cx| {
+                let id = comment.id.trim();
+                if id.is_empty() {
+                    cx.err("comment id is empty");
+                } else if id.chars().count() > crate::MAX_COMMENT_ID_CHARS {
+                    cx.err(format!(
+                        "comment id is longer than {} characters",
+                        crate::MAX_COMMENT_ID_CHARS
+                    ));
+                } else if bad_control(id) {
+                    cx.err("comment id must not contain control characters");
+                }
+                if !seen.insert(comment.id.as_str()) {
+                    cx.err(format!("duplicate comment id {:?}", comment.id));
+                }
+                if comment.reply_to.as_deref() == Some(comment.id.as_str()) {
+                    cx.err("a comment must not reply to itself");
+                } else if cyclic.contains(comment.id.as_str()) {
+                    cx.err(format!(
+                        "comment {:?} is in a reply cycle",
+                        comment.id
+                    ));
+                }
+                if let Some(parent) = &comment.reply_to {
+                    if parent.trim().is_empty() {
+                        cx.err_at("reply_to", "reply_to is empty");
+                    } else if !ids.contains(parent.as_str()) {
+                        cx.warn_at(
+                            "reply_to",
+                            format!(
+                                "comment {:?} replies to {parent:?}, which is not in the course",
+                                comment.id
+                            ),
+                        );
+                    }
+                }
+                if comment.slide_id.trim().is_empty() {
+                    cx.err_at("slide_id", "comment slide id is empty");
+                } else if let Some(slide) = slides.get(comment.slide_id.as_str()) {
+                    if let Some(layer) = &comment.layer_id
+                        && !layer.trim().is_empty()
+                        && !slide.layers.iter().any(|l| &l.id == layer)
+                    {
+                        cx.warn_at(
+                            "layer_id",
+                            format!(
+                                "comment {:?} is on layer {layer:?}, which is not on slide {:?}",
+                                comment.id, comment.slide_id
+                            ),
+                        );
+                    }
+                } else {
+                    cx.warn_at(
+                        "slide_id",
+                        format!(
+                            "slide deleted: comment {:?} is on slide {:?}, which is not in the course",
+                            comment.id, comment.slide_id
+                        ),
+                    );
+                }
+                if comment.x.is_some_and(|v| !v.is_finite()) {
+                    cx.err_at("x", "comment x must be a finite number");
+                }
+                if comment.y.is_some_and(|v| !v.is_finite()) {
+                    cx.err_at("y", "comment y must be a finite number");
+                }
+                check_comment_text_fields(cx, comment);
             });
             if cx.should_stop() {
                 return;

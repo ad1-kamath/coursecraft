@@ -357,6 +357,7 @@ impl Session {
             editor: Default::default(),
             resources: Vec::new(),
             text_styles: Vec::new(),
+            comments: Vec::new(),
         })
     }
 
@@ -1176,6 +1177,8 @@ mod issue46_placeholder_style_tests;
 mod m100_52_theme_slot_tests;
 #[cfg(test)]
 mod m104_s2_tests;
+#[cfg(test)]
+mod m105_s3_comments_tests;
 #[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]

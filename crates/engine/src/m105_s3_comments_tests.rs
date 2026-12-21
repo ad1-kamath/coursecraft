@@ -1,0 +1,419 @@
+//! M105 s3: review comment commands.
+
+use serde_json::{Value as Json, json};
+
+use crate::Session;
+
+fn session() -> Session {
+    Session::blank("Review Course")
+}
+
+const HEADER: &str = "comment_id,reply_to,slide_id,slide,layer,x,y,time_ms,reviewer,date,comment,status,course_id,course_version";
+
+fn csv_row(fields: &[&str]) -> String {
+    format!("{HEADER}\n{}\n", fields.join(","))
+}
+
+#[test]
+fn m105_s3_comment_add_update_status_delete_and_undo() {
+    let mut s = session();
+    let added = s
+        .execute(
+            "comment.add",
+            &json!({
+                "id": "c1", "slide_id": "slide1", "x": 10, "y": 20, "time_ms": 300,
+                "reviewer": "Sam", "date": "2026-12-21T10:00:00Z", "text": "Fix the typo",
+            }),
+        )
+        .expect("add");
+    assert_eq!(added["id"], "c1");
+    assert_eq!(s.course.comments.len(), 1);
+    let stored = &s.course.comments[0];
+    assert_eq!(stored.slide_id, "slide1");
+    assert_eq!(stored.x, Some(10.0));
+    assert_eq!(stored.status.as_str(), "open");
+    assert_eq!(stored.round, 1);
+    assert_eq!(stored.source_course_id, "course");
+
+    // One undo step per action.
+    assert_eq!(s.undo_len(), 1);
+    s.undo().expect("undo add");
+    assert!(s.course.comments.is_empty());
+    s.redo().expect("redo add");
+    assert_eq!(s.course.comments.len(), 1);
+
+    s.execute(
+        "comment.update",
+        &json!({ "id": "c1", "text": "Fix the typo here", "x": null, "reviewer": "Sam R" }),
+    )
+    .expect("update");
+    let stored = &s.course.comments[0];
+    assert_eq!(stored.text, "Fix the typo here");
+    assert_eq!(stored.x, None);
+    assert_eq!(stored.reviewer, "Sam R");
+
+    let status = s
+        .execute(
+            "comment.set_status",
+            &json!({ "id": "c1", "status": "won't fix" }),
+        )
+        .expect("set status");
+    assert_eq!(status["changed"], Json::Bool(true));
+    assert_eq!(s.course.comments[0].status.as_str(), "won't fix");
+    let steps = s.undo_len();
+    let again = s
+        .execute(
+            "comment.set_status",
+            &json!({ "id": "c1", "status": "Wont Fix" }),
+        )
+        .expect("set same status");
+    assert_eq!(again["changed"], Json::Bool(false));
+    assert_eq!(s.undo_len(), steps, "no change, no undo step");
+
+    s.execute("comment.delete", &json!({ "id": "c1" }))
+        .expect("delete");
+    assert!(s.course.comments.is_empty());
+    s.undo().expect("undo delete");
+    assert_eq!(s.course.comments.len(), 1);
+}
+
+#[test]
+fn m105_s3_comment_add_rejects_bad_input() {
+    let mut s = session();
+    for params in [
+        json!({ "slide_id": "no-such", "text": "hi" }),
+        json!({ "slide_id": "slide1", "text": "  " }),
+        json!({ "slide_id": "slide1", "text": "hi", "status": "done" }),
+        json!({ "slide_id": "slide1", "text": "hi", "layer_id": "no-such-layer" }),
+        json!({ "slide_id": "slide1", "text": "hi", "round": 0 }),
+        json!({ "slide_id": "slide1" }),
+    ] {
+        assert!(
+            s.execute("comment.add", &params).is_err(),
+            "must reject {params}"
+        );
+    }
+    assert!(s.course.comments.is_empty());
+    assert_eq!(s.undo_len(), 0);
+
+    s.execute(
+        "comment.add",
+        &json!({ "id": "c1", "slide_id": "slide1", "text": "hi" }),
+    )
+    .expect("add");
+    assert!(
+        s.execute(
+            "comment.add",
+            &json!({ "id": "c1", "slide_id": "slide1", "text": "again" })
+        )
+        .is_err(),
+        "duplicate id"
+    );
+    assert_eq!(s.course.comments.len(), 1);
+}
+
+#[test]
+fn m105_s3_comment_reply_inherits_parent_and_checks_layer() {
+    let mut s = session();
+    let layer = s
+        .execute("layer.add", &json!({ "slide": "slide1", "name": "Notes" }))
+        .expect("layer");
+    let layer_id = layer["id"].as_str().expect("layer id").to_owned();
+    s.execute(
+        "comment.add",
+        &json!({
+            "id": "c1", "slide_id": "slide1", "layer_id": layer_id,
+            "round": 2, "text": "parent",
+        }),
+    )
+    .expect("parent");
+    let reply = s
+        .execute(
+            "comment.reply",
+            &json!({ "reply_to": "c1", "id": "c2", "text": "done after rereading" }),
+        )
+        .expect("reply");
+    assert_eq!(reply["id"], "c2");
+    let stored = s.course.comment("c2").expect("reply stored");
+    assert_eq!(stored.reply_to.as_deref(), Some("c1"));
+    assert_eq!(stored.slide_id, "slide1");
+    assert_eq!(stored.layer_id.as_deref(), Some(layer_id.as_str()));
+    assert_eq!(stored.round, 2, "reply inherits the parent round");
+
+    assert!(
+        s.execute(
+            "comment.reply",
+            &json!({ "reply_to": "missing", "text": "hi" })
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "comment.reply",
+            &json!({ "reply_to": "c1", "text": "hi", "slide_id": "no-such" })
+        )
+        .is_err()
+    );
+    assert_eq!(s.course.comments.len(), 2);
+}
+
+#[test]
+fn m105_s3_import_csv_new_replies_and_duplicate_reimport() {
+    let mut s = session();
+    let csv = format!(
+        "{HEADER}\nc1,,slide1,Slide 1: Slide 1,,10,20,300,Sam,2026-12-21T10:00:00Z,First,open,course,1\nc2,c1,slide1,Slide 1: Slide 1,,30,40,,Jo,2026-12-21T11:00:00Z,Reply text,open,course,1\n"
+    );
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv.clone() }))
+        .expect("import");
+    assert_eq!(summary["new"], 2);
+    assert_eq!(summary["replies"], 1);
+    assert_eq!(summary["changed"], 0);
+    assert_eq!(summary["slide_deleted"], 0);
+    assert_eq!(s.course.comments.len(), 2);
+    assert_eq!(s.undo_len(), 1, "the whole import is one undo step");
+
+    // Re-importing the same file changes nothing and adds no undo step.
+    let again = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("re-import");
+    assert_eq!(again["new"], 0);
+    assert_eq!(again["unchanged"], 2);
+    assert_eq!(s.course.comments.len(), 2);
+    assert_eq!(s.undo_len(), 1);
+
+    s.undo().expect("undo import");
+    assert!(s.course.comments.is_empty());
+}
+
+#[test]
+fn m105_s3_import_keeps_newest_edit_only() {
+    let mut s = session();
+    let first = csv_row(&[
+        "c1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T09:00:00Z",
+        "version one",
+        "open",
+        "course",
+        "1",
+    ]);
+    s.execute("comments.import_csv", &json!({ "csv": first }))
+        .expect("import v1");
+    // Same date, different text: the stored edit wins.
+    let same_date = csv_row(&[
+        "c1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T09:00:00Z",
+        "other edit",
+        "open",
+        "course",
+        "1",
+    ]);
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": same_date }))
+        .expect("import same date");
+    assert_eq!(summary["changed"], 0);
+    assert_eq!(summary["unchanged"], 1);
+    assert_eq!(s.course.comments[0].text, "version one");
+    // A strictly newer date applies (here also fixing the status).
+    let newer = csv_row(&[
+        "c1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-02T09:00:00Z",
+        "version two",
+        "fixed",
+        "course",
+        "1",
+    ]);
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": newer }))
+        .expect("import newer");
+    assert_eq!(summary["changed"], 1);
+    assert_eq!(s.course.comments[0].text, "version two");
+    assert_eq!(s.course.comments[0].status.as_str(), "fixed");
+    // And one undo step per import command.
+    s.undo().expect("undo newer import");
+    assert_eq!(s.course.comments[0].text, "version one");
+}
+
+#[test]
+fn m105_s3_import_flags_slide_deleted_other_course_and_older_version() {
+    let mut s = session();
+    let csv = csv_row(&[
+        "c1",
+        "",
+        "gone-slide",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T09:00:00Z",
+        "orphan",
+        "open",
+        "other-course",
+        "0",
+    ]);
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import");
+    assert_eq!(summary["new"], 1);
+    assert_eq!(summary["slide_deleted"], 1);
+    assert_eq!(summary["other_course"], 1);
+    assert_eq!(summary["older_version"], 1);
+    assert_eq!(s.course.comments.len(), 1, "the comment is kept");
+    let issues = s.course.validate();
+    assert!(
+        issues.iter().any(|i| i.message.contains("slide deleted")),
+        "{issues:?}"
+    );
+    assert!(s.course.is_playable());
+}
+
+#[test]
+fn m105_s3_import_rejected_rows_and_files_do_not_stop_the_rest() {
+    let mut s = session();
+    let good = csv_row(&[
+        "ok1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T09:00:00Z",
+        "fine",
+        "open",
+        "course",
+        "1",
+    ]);
+    let bad_status = csv_row(&[
+        "bad1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T09:00:00Z",
+        "nope",
+        "done",
+        "course",
+        "1",
+    ]);
+    let long_text = "x".repeat(40 * 1024);
+    let too_long = csv_row(&[
+        "long1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2026-01-01T09:00:00Z",
+        &long_text,
+        "open",
+        "course",
+        "1",
+    ]);
+    let summary = s
+        .execute(
+            "comments.import_csv",
+            &json!({ "csvs": ["not a review csv", good, bad_status, too_long] }),
+        )
+        .expect("import batch");
+    assert_eq!(summary["new"], 1);
+    assert_eq!(s.course.comments.len(), 1);
+    let rejected = summary["rejected"].as_array().expect("rejected rows");
+    // File 0 is fatal (no header), the bad-status row is row 2 of file 2,
+    // and the overlong comment of file 3 is rejected by the course limit.
+    assert_eq!(rejected.len(), 3, "{rejected:?}");
+    assert_eq!(rejected[0]["file"], 0);
+    assert_eq!(rejected[1]["file"], 2);
+    assert_eq!(rejected[1]["row"], 2);
+    assert_eq!(rejected[2]["file"], 3);
+    assert!(
+        rejected[2]["message"]
+            .as_str()
+            .expect("message")
+            .contains("32768"),
+        "{rejected:?}"
+    );
+    assert_eq!(s.undo_len(), 1, "one undo step for the whole batch");
+}
+
+#[test]
+fn m105_s3_import_reads_semicolon_excel_resave() {
+    let mut s = session();
+    let csv = "comment_id;reply_to;slide_id;slide;layer;x;y;time_ms;reviewer;date;comment;status;course_id;course_version\r\n\
+               c1;;slide1;;;12,5;40;250;Sam;2026-01-01T09:00:00Z;Edited in Excel;open;course;1\r\n";
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import");
+    assert_eq!(summary["new"], 1);
+    let stored = &s.course.comments[0];
+    assert_eq!(stored.x, Some(12.5));
+    assert_eq!(stored.time_ms, Some(250));
+}
+
+#[test]
+fn m105_s3_export_csv_round_trips_through_import() {
+    let mut s = session();
+    s.execute(
+        "comment.add",
+        &json!({
+            "id": "c1", "slide_id": "slide1", "x": 5, "y": 6, "reviewer": "Sam",
+            "date": "2026-01-01T09:00:00Z", "text": "=SUM(A1) needs a look, please",
+            "status": "fixed",
+        }),
+    )
+    .expect("add");
+    let exported = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export");
+    let csv = exported["csv"].as_str().expect("csv text").to_owned();
+    assert!(csv.starts_with('\u{feff}'), "BOM first: {csv:?}");
+    assert!(csv.contains("comment_id,reply_to,slide_id"), "{csv}");
+    assert!(csv.contains("Slide 1: Slide 1"), "slide label: {csv}");
+    assert!(csv.contains("'=SUM(A1)"), "formula escape: {csv}");
+    assert_eq!(exported["count"], 1);
+
+    let mut other = session();
+    let summary = other
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import exported");
+    assert_eq!(summary["new"], 1);
+    let stored = &other.course.comments[0];
+    assert_eq!(stored.text, "=SUM(A1) needs a look, please");
+    assert_eq!(stored.status.as_str(), "fixed");
+    assert_eq!(stored.x, Some(5.0));
+}

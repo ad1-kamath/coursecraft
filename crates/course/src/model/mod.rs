@@ -1,6 +1,8 @@
 //! Serde types for `course.json`. See `docs/spec/course-model.md`.
 
 #[cfg(test)]
+mod comments_tests;
+#[cfg(test)]
 mod masters_layout_tests;
 mod masters_play;
 #[cfg(test)]
@@ -75,15 +77,17 @@ pub use triggers::{
 };
 pub use types::{
     AUTO_BUILTIN_STATES, BACKGROUND_AUDIO_ID, BUILTIN_STATES, BackgroundAudio, BankDraw,
-    BaseSlideView, BuiltinCursor, CHROME_STRINGS, CURSOR_MAX_DRAW_PX, Course, CropRect,
-    DefaultShapeStyle, EditorSettings, ExternalLrsSettings, FontFace, FontStyle, GlossaryEntry,
-    Group, Guide, Layer, LayerPresentation, LmsStatus, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
-    MIN_IMAGE_QUALITY, NavMode, NextRequirement, PlayerLayout, PlayerSettings, PublishSettings,
-    QuestionBank, QuizSettings, QuizTracking, Rect, Resource, ResourceTarget, RevisitMode,
-    SCHEMA_VERSION, Scene, SeekMode, SeekbarBehaviour, Size, Slide, SlideCue, SlideCursor,
-    SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings, Transition, TransitionEffect,
-    VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, chrome_string_default, fill,
-    is_auto_builtin_state, is_language_tag_valid, is_valid_trigger_key, placeholders,
+    BaseSlideView, BuiltinCursor, CHROME_STRINGS, CURSOR_MAX_DRAW_PX, Comment, CommentStatus,
+    Course, CropRect, DefaultShapeStyle, EditorSettings, ExternalLrsSettings, FontFace, FontStyle,
+    GlossaryEntry, Group, Guide, Layer, LayerPresentation, LmsStatus, MAX_COMMENT_DATE_CHARS,
+    MAX_COMMENT_ID_CHARS, MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS,
+    MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MIN_IMAGE_QUALITY, NavMode, NextRequirement,
+    PlayerLayout, PlayerSettings, PublishSettings, QuestionBank, QuizSettings, QuizTracking, Rect,
+    Resource, ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene, SeekMode, SeekbarBehaviour, Size,
+    Slide, SlideCue, SlideCursor, SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings,
+    Transition, TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef,
+    chrome_string_default, fill, is_auto_builtin_state, is_language_tag_valid,
+    is_valid_trigger_key, placeholders,
 };
 pub use web_url::{
     VideoHost, embed_referrer_policy, normalize_web_url, video_host, video_watch_url,

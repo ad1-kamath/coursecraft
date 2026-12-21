@@ -1,0 +1,779 @@
+//! Review comments (`comment.*`, `comments.import_csv`, `comments.export_csv`).
+//!
+//! Comments live on the course header (`Course::comments`), so every command
+//! here runs in the course-header undo scope: one undo step per action, and
+//! one for a whole CSV import batch. CSV reading and writing is
+//! `coursecraft-format`'s review CSV (see `docs/spec/review-csv.md`); merging
+//! is done here.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use coursecraft_course::{
+    Comment, CommentStatus, MAX_COMMENT_DATE_CHARS, MAX_COMMENT_ID_CHARS,
+    MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS, SCHEMA_VERSION,
+};
+use coursecraft_format::review_csv::{
+    ReviewCommentRow, ReviewStatus, parse_review_csv, write_review_csv,
+};
+use serde_json::{Value as Json, json};
+
+use super::{bad, fresh_id, keep_valid, opt, req};
+use crate::{EngineError, Result, Session};
+
+/// Largest number of CSV texts accepted in one import.
+const MAX_IMPORT_FILES: usize = 100;
+
+fn has_bad_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
+}
+
+fn check_text(cmd: &str, key: &str, text: &str) -> Result<()> {
+    if text.trim().is_empty() {
+        return Err(bad(cmd, format!("`{key}` must not be empty")));
+    }
+    if text.len() > MAX_COMMENT_TEXT_BYTES {
+        return Err(bad(
+            cmd,
+            format!("`{key}` is longer than {MAX_COMMENT_TEXT_BYTES} bytes"),
+        ));
+    }
+    if has_bad_control(text) {
+        return Err(bad(
+            cmd,
+            format!("`{key}` must not contain control characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_capped(
+    cmd: &str,
+    key: &str,
+    text: &str,
+    max_bytes: usize,
+    max_chars: usize,
+) -> Result<()> {
+    if text.len() > max_bytes || text.chars().count() > max_chars {
+        return Err(bad(cmd, format!("`{key}` is too long")));
+    }
+    if has_bad_control(text) {
+        return Err(bad(
+            cmd,
+            format!("`{key}` must not contain control characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_position(cmd: &str, key: &str, value: Option<f64>) -> Result<()> {
+    if value.is_some_and(|v| !v.is_finite()) {
+        return Err(bad(cmd, format!("`{key}` must be a finite number")));
+    }
+    Ok(())
+}
+
+fn parse_status(cmd: &str, text: &str) -> Result<CommentStatus> {
+    CommentStatus::parse(text).ok_or_else(|| {
+        bad(
+            cmd,
+            format!("status {text:?} is not open, fixed, or won't fix"),
+        )
+    })
+}
+
+fn comment_json(comment: &Comment) -> Result<Json> {
+    serde_json::to_value(comment)
+        .map_err(|e| EngineError::Invalid(format!("comment cannot be written: {e}")))
+}
+
+fn taken_ids(s: &Session) -> BTreeSet<&str> {
+    s.course.comments.iter().map(|c| c.id.as_str()).collect()
+}
+
+fn fresh_comment_id(s: &Session) -> String {
+    fresh_id("comment", taken_ids(s).into_iter())
+}
+
+fn require_room(cmd: &str, s: &Session) -> Result<()> {
+    if s.course.comments.len() >= MAX_COMMENTS {
+        return Err(bad(
+            cmd,
+            format!("the course already holds the maximum of {MAX_COMMENTS} comments"),
+        ));
+    }
+    Ok(())
+}
+
+/// The layer id from params: `None` for an absent or null `layer_id`, and for
+/// an empty string (the base slide).
+fn layer_param(cmd: &str, p: &Json) -> Result<Option<String>> {
+    match opt::<String>(cmd, p, "layer_id")? {
+        Some(text) => {
+            check_capped(cmd, "layer_id", &text, 512, MAX_COMMENT_ID_CHARS)?;
+            Ok((!text.trim().is_empty()).then_some(text))
+        }
+        None => Ok(None),
+    }
+}
+
+fn check_layer(cmd: &str, s: &Session, slide_id: &str, layer_id: Option<&str>) -> Result<()> {
+    if let Some(layer) = layer_id
+        && let Some(slide) = s.course.slide(slide_id)
+        && !slide.layers.iter().any(|l| l.id == layer)
+    {
+        return Err(bad(
+            cmd,
+            format!("layer {layer:?} is not on slide {slide_id:?}"),
+        ));
+    }
+    Ok(())
+}
+
+fn reviewer_param(cmd: &str, p: &Json) -> Result<String> {
+    let reviewer: Option<String> = opt(cmd, p, "reviewer")?;
+    let reviewer = reviewer.unwrap_or_default();
+    check_capped(
+        cmd,
+        "reviewer",
+        &reviewer,
+        MAX_COMMENT_REVIEWER_BYTES,
+        MAX_COMMENT_REVIEWER_BYTES,
+    )?;
+    Ok(reviewer)
+}
+
+fn date_param(cmd: &str, p: &Json) -> Result<String> {
+    let date: Option<String> = opt(cmd, p, "date")?;
+    let date = date.unwrap_or_default();
+    check_capped(cmd, "date", &date, 512, MAX_COMMENT_DATE_CHARS)?;
+    Ok(date)
+}
+
+fn position_params(cmd: &str, p: &Json) -> Result<(Option<f64>, Option<f64>, Option<u64>)> {
+    let x: Option<f64> = opt(cmd, p, "x")?;
+    let y: Option<f64> = opt(cmd, p, "y")?;
+    let time_ms: Option<u64> = opt(cmd, p, "time_ms")?;
+    check_position(cmd, "x", x)?;
+    check_position(cmd, "y", y)?;
+    Ok((x, y, time_ms))
+}
+
+/// `comment.add`: pin a new top-level comment on a slide.
+pub(super) fn comment_add(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.add";
+    let was_valid = s.is_playable();
+    require_room(C, s)?;
+    let slide_id: String = req(C, p, "slide_id")?;
+    if slide_id.trim().is_empty() {
+        return Err(bad(C, "`slide_id` must not be empty"));
+    }
+    if s.course.slide(&slide_id).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "slide {slide_id:?} does not exist"
+        )));
+    }
+    let text: String = req(C, p, "text")?;
+    check_text(C, "text", &text)?;
+    let layer_id = layer_param(C, p)?;
+    check_layer(C, s, &slide_id, layer_id.as_deref())?;
+    let (x, y, time_ms) = position_params(C, p)?;
+    let status = match opt::<String>(C, p, "status")? {
+        Some(text) => parse_status(C, &text)?,
+        None => CommentStatus::Open,
+    };
+    let round: Option<u32> = opt(C, p, "round")?;
+    if round == Some(0) {
+        return Err(bad(C, "`round` must be at least 1"));
+    }
+    let id = match opt::<String>(C, p, "id")? {
+        Some(id) => {
+            let id = id.trim().to_owned();
+            if id.is_empty() || id.chars().count() > MAX_COMMENT_ID_CHARS || has_bad_control(&id) {
+                return Err(bad(
+                    C,
+                    "`id` must be 1..=128 characters with no control characters",
+                ));
+            }
+            if s.course.comment(&id).is_some() {
+                return Err(bad(C, format!("a comment with id {id:?} already exists")));
+            }
+            id
+        }
+        None => fresh_comment_id(s),
+    };
+    let source_course_id: String = opt::<String>(C, p, "course_id")?
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| s.course.id.clone());
+    let source_course_version: String = opt(C, p, "course_version")?.unwrap_or_default();
+    let comment = Comment {
+        id,
+        reply_to: None,
+        slide_id,
+        layer_id,
+        x,
+        y,
+        time_ms,
+        reviewer: reviewer_param(C, p)?,
+        date: date_param(C, p)?,
+        text,
+        status,
+        round: round.unwrap_or(1),
+        source_course_id,
+        source_course_version,
+    };
+    let out = comment_json(&comment)?;
+    s.course.comments.push(comment);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": s.course.comments.last().map_or("", |c| c.id.as_str()), "comment": out }))
+}
+
+/// `comment.reply`: add a comment that replies to an existing one. The reply
+/// inherits the parent's slide, layer and round unless params give its own.
+pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.reply";
+    let was_valid = s.is_playable();
+    require_room(C, s)?;
+    let parent_id: String = req(C, p, "reply_to")?;
+    let parent =
+        s.course.comment(&parent_id).cloned().ok_or_else(|| {
+            EngineError::NotFound(format!("comment {parent_id:?} does not exist"))
+        })?;
+    let text: String = req(C, p, "text")?;
+    check_text(C, "text", &text)?;
+    let slide_id: String = opt(C, p, "slide_id")?.unwrap_or_else(|| parent.slide_id.clone());
+    if slide_id.trim().is_empty() {
+        return Err(bad(C, "`slide_id` must not be empty"));
+    }
+    let layer_id = match p.get("layer_id") {
+        Some(_) => layer_param(C, p)?,
+        None => parent.layer_id.clone(),
+    };
+    if p.get("slide_id").is_some_and(|v| !v.is_null()) {
+        if s.course.slide(&slide_id).is_none() {
+            return Err(EngineError::NotFound(format!(
+                "slide {slide_id:?} does not exist"
+            )));
+        }
+        check_layer(C, s, &slide_id, layer_id.as_deref())?;
+    }
+    let (x, y, time_ms) = position_params(C, p)?;
+    let id = match opt::<String>(C, p, "id")? {
+        Some(id) => {
+            let id = id.trim().to_owned();
+            if id.is_empty() || id.chars().count() > MAX_COMMENT_ID_CHARS || has_bad_control(&id) {
+                return Err(bad(
+                    C,
+                    "`id` must be 1..=128 characters with no control characters",
+                ));
+            }
+            if s.course.comment(&id).is_some() {
+                return Err(bad(C, format!("a comment with id {id:?} already exists")));
+            }
+            id
+        }
+        None => fresh_comment_id(s),
+    };
+    if id == parent_id {
+        return Err(bad(C, "a comment must not reply to itself"));
+    }
+    let status = match opt::<String>(C, p, "status")? {
+        Some(text) => parse_status(C, &text)?,
+        None => CommentStatus::Open,
+    };
+    let round: Option<u32> = opt(C, p, "round")?;
+    if round == Some(0) {
+        return Err(bad(C, "`round` must be at least 1"));
+    }
+    let comment = Comment {
+        id,
+        reply_to: Some(parent_id),
+        slide_id,
+        layer_id,
+        x,
+        y,
+        time_ms,
+        reviewer: reviewer_param(C, p)?,
+        date: date_param(C, p)?,
+        text,
+        status,
+        round: round.unwrap_or(parent.round),
+        source_course_id: s.course.id.clone(),
+        source_course_version: opt(C, p, "course_version")?.unwrap_or_default(),
+    };
+    let out = comment_json(&comment)?;
+    s.course.comments.push(comment);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": s.course.comments.last().map_or("", |c| c.id.as_str()), "comment": out }))
+}
+
+/// Whether params carry `key` at all (present and not null).
+fn present(p: &Json, key: &str) -> bool {
+    p.get(key).is_some_and(|v| !v.is_null())
+}
+
+/// `comment.update`: edit a comment's text and pin. Absent fields keep their
+/// value; `x`, `y`, `time_ms` and `layer_id` set to null clear that part.
+pub(super) fn comment_update(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.update";
+    let was_valid = s.is_playable();
+    let id: String = req(C, p, "id")?;
+    if s.course.comment(&id).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "comment {id:?} does not exist"
+        )));
+    }
+    if present(p, "text") {
+        let text: String = req(C, p, "text")?;
+        check_text(C, "text", &text)?;
+    }
+    if present(p, "reviewer") {
+        reviewer_param(C, p)?;
+    }
+    if present(p, "date") {
+        date_param(C, p)?;
+    }
+    if present(p, "round") {
+        let round: u32 = req(C, p, "round")?;
+        if round == 0 {
+            return Err(bad(C, "`round` must be at least 1"));
+        }
+    }
+    if present(p, "status") {
+        let status: String = req(C, p, "status")?;
+        parse_status(C, &status)?;
+    }
+    let new_slide: Option<String> = if present(p, "slide_id") {
+        let slide_id: String = req(C, p, "slide_id")?;
+        if slide_id.trim().is_empty() {
+            return Err(bad(C, "`slide_id` must not be empty"));
+        }
+        if s.course.slide(&slide_id).is_none() {
+            return Err(EngineError::NotFound(format!(
+                "slide {slide_id:?} does not exist"
+            )));
+        }
+        Some(slide_id)
+    } else {
+        None
+    };
+    let new_layer: Option<Option<String>> = if p.get("layer_id").is_some() {
+        Some(layer_param(C, p)?)
+    } else {
+        None
+    };
+    let (x, y, time_ms) = position_params(C, p)?;
+    {
+        let current = s
+            .course
+            .comment(&id)
+            .cloned()
+            .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
+        let target_slide = new_slide.as_deref().unwrap_or(current.slide_id.as_str());
+        let target_layer = new_layer.clone().unwrap_or(current.layer_id.clone());
+        check_layer(C, s, target_slide, target_layer.as_deref())?;
+    }
+    let comment = s
+        .course
+        .comment_mut(&id)
+        .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
+    if present(p, "text") {
+        comment.text = req(C, p, "text")?;
+    }
+    if present(p, "reviewer") {
+        comment.reviewer = reviewer_param(C, p)?;
+    }
+    if present(p, "date") {
+        comment.date = date_param(C, p)?;
+    }
+    if present(p, "slide_id")
+        && let Some(slide_id) = new_slide
+    {
+        comment.slide_id = slide_id;
+    }
+    if let Some(layer) = new_layer {
+        comment.layer_id = layer;
+    }
+    if p.get("x").is_some() {
+        comment.x = x;
+    }
+    if p.get("y").is_some() {
+        comment.y = y;
+    }
+    if p.get("time_ms").is_some() {
+        comment.time_ms = time_ms;
+    }
+    if present(p, "status") {
+        let status: String = req(C, p, "status")?;
+        comment.status = parse_status(C, &status)?;
+    }
+    if present(p, "round") {
+        comment.round = req(C, p, "round")?;
+    }
+    let out = comment_json(comment)?;
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": id, "comment": out }))
+}
+
+/// `comment.set_status`: set a comment's status.
+pub(super) fn comment_set_status(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.set_status";
+    let was_valid = s.is_playable();
+    let id: String = req(C, p, "id")?;
+    let status_text: String = req(C, p, "status")?;
+    let status = parse_status(C, &status_text)?;
+    let comment = s
+        .course
+        .comment_mut(&id)
+        .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
+    if comment.status == status {
+        s.skip_undo = true;
+        return Ok(json!({ "id": id, "status": status.as_str(), "changed": false }));
+    }
+    comment.status = status;
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": id, "status": status.as_str(), "changed": true }))
+}
+
+/// `comment.delete`: remove a comment. Replies to it stay, pointing at the
+/// deleted id.
+pub(super) fn comment_delete(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.delete";
+    let was_valid = s.is_playable();
+    let id: String = req(C, p, "id")?;
+    let index = s
+        .course
+        .comments
+        .iter()
+        .position(|c| c.id == id)
+        .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
+    s.course.comments.remove(index);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "deleted": id }))
+}
+
+fn status_to_review(status: CommentStatus) -> ReviewStatus {
+    match status {
+        CommentStatus::Open => ReviewStatus::Open,
+        CommentStatus::Fixed => ReviewStatus::Fixed,
+        CommentStatus::WontFix => ReviewStatus::WontFix,
+    }
+}
+
+fn status_from_review(status: ReviewStatus) -> CommentStatus {
+    match status {
+        ReviewStatus::Open => CommentStatus::Open,
+        ReviewStatus::Fixed => CommentStatus::Fixed,
+        ReviewStatus::WontFix => CommentStatus::WontFix,
+    }
+}
+
+/// The `slide` display label for an exported row: `Slide 3: Title` for a
+/// slide in play order, the slide title or id for another slide, and empty
+/// when the slide was deleted.
+fn slide_label(s: &Session, slide_id: &str) -> String {
+    if let Some(index) = s.course.slide_index(slide_id) {
+        let slide = s.course.slides().nth(index);
+        let title = slide.map_or("", |sl| sl.title.as_str());
+        let name = if title.trim().is_empty() {
+            slide_id
+        } else {
+            title.trim()
+        };
+        return format!("Slide {}: {}", index.saturating_add(1), name);
+    }
+    s.course.slide(slide_id).map_or_else(String::new, |slide| {
+        if slide.title.trim().is_empty() {
+            slide.id.clone()
+        } else {
+            slide.title.trim().to_owned()
+        }
+    })
+}
+
+fn comment_to_row(s: &Session, comment: &Comment) -> ReviewCommentRow {
+    ReviewCommentRow {
+        id: comment.id.clone(),
+        reply_to: comment.reply_to.clone().unwrap_or_default(),
+        slide_id: comment.slide_id.clone(),
+        slide: slide_label(s, &comment.slide_id),
+        layer: comment.layer_id.clone().unwrap_or_default(),
+        x: comment.x,
+        y: comment.y,
+        time_ms: comment.time_ms,
+        reviewer: comment.reviewer.clone(),
+        date: comment.date.clone(),
+        comment: comment.text.clone(),
+        status: status_to_review(comment.status),
+        course_id: if comment.source_course_id.is_empty() {
+            s.course.id.clone()
+        } else {
+            comment.source_course_id.clone()
+        },
+        course_version: comment.source_course_version.clone(),
+    }
+}
+
+/// `comments.export_csv`: every comment as a review CSV (see
+/// `docs/spec/review-csv.md`). Does not change the course.
+pub(super) fn comments_export_csv(s: &mut Session, _p: &Json) -> Result<Json> {
+    let rows: Vec<ReviewCommentRow> = s
+        .course
+        .comments
+        .iter()
+        .map(|comment| comment_to_row(s, comment))
+        .collect();
+    let bytes = write_review_csv(&rows)
+        .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+    let csv = String::from_utf8(bytes)
+        .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+    Ok(json!({ "csv": csv, "count": rows.len() }))
+}
+
+/// Whether `version` reads as a dotted-number version below this build's
+/// course schema version. Non-numeric versions are opaque and never count.
+fn version_is_older(version: &str) -> bool {
+    if version.trim().is_empty() {
+        return false;
+    }
+    let mut parts = version.trim().split('.');
+    let first = match parts.next().and_then(|p| p.parse::<u64>().ok()) {
+        Some(v) => v,
+        None => return false,
+    };
+    if parts.any(|p| p.parse::<u64>().is_err()) {
+        return false;
+    }
+    first < u64::from(SCHEMA_VERSION)
+}
+
+/// The CSV texts of an import: `csvs` (array) or `csv` (string or array).
+fn import_texts(cmd: &str, p: &Json) -> Result<Vec<String>> {
+    if let Some(value) = p.get("csvs") {
+        let texts: Vec<String> =
+            serde_json::from_value(value.clone()).map_err(|e| bad(cmd, format!("`csvs`: {e}")))?;
+        return Ok(texts);
+    }
+    match p.get("csv") {
+        Some(Json::String(text)) => Ok(vec![text.clone()]),
+        Some(Json::Array(_)) => {
+            let texts: Vec<String> =
+                serde_json::from_value(p.get("csv").cloned().unwrap_or(Json::Null))
+                    .map_err(|e| bad(cmd, format!("`csv`: {e}")))?;
+            Ok(texts)
+        }
+        _ => Err(bad(
+            cmd,
+            "missing `csv` (a CSV text, or an array of them) or `csvs`",
+        )),
+    }
+}
+
+fn row_problem(row: &ReviewCommentRow) -> Option<String> {
+    if row.id.chars().count() > MAX_COMMENT_ID_CHARS || has_bad_control(&row.id) {
+        return Some("the comment_id is too long or contains control characters".to_owned());
+    }
+    if row.comment.trim().is_empty() {
+        return Some("the comment cell is empty".to_owned());
+    }
+    if row.comment.len() > MAX_COMMENT_TEXT_BYTES {
+        return Some(format!(
+            "the comment is longer than {MAX_COMMENT_TEXT_BYTES} bytes"
+        ));
+    }
+    if has_bad_control(&row.comment) {
+        return Some("the comment contains control characters".to_owned());
+    }
+    if row.reviewer.len() > MAX_COMMENT_REVIEWER_BYTES || has_bad_control(&row.reviewer) {
+        return Some("the reviewer name is too long or contains control characters".to_owned());
+    }
+    if row.date.chars().count() > MAX_COMMENT_DATE_CHARS || has_bad_control(&row.date) {
+        return Some("the date is too long or contains control characters".to_owned());
+    }
+    None
+}
+
+/// Whether a parsed row and the stored comment agree on every field the CSV
+/// carries (the round is not in a CSV and never counts as a change).
+fn same_as_row(comment: &Comment, row: &ReviewCommentRow) -> bool {
+    comment.reply_to.as_deref().unwrap_or("") == row.reply_to
+        && comment.slide_id == row.slide_id
+        && comment.layer_id.as_deref().unwrap_or("") == row.layer
+        && comment.x == row.x
+        && comment.y == row.y
+        && comment.time_ms == row.time_ms
+        && comment.reviewer == row.reviewer
+        && comment.date == row.date
+        && comment.text == row.comment
+        && comment.status == status_from_review(row.status)
+        && comment.source_course_id == row.course_id
+        && comment.source_course_version == row.course_version
+}
+
+fn apply_row(comment: &mut Comment, row: &ReviewCommentRow) {
+    comment.reply_to = (!row.reply_to.is_empty()).then(|| row.reply_to.clone());
+    comment.slide_id.clone_from(&row.slide_id);
+    comment.layer_id = (!row.layer.is_empty()).then(|| row.layer.clone());
+    comment.x = row.x;
+    comment.y = row.y;
+    comment.time_ms = row.time_ms;
+    comment.reviewer.clone_from(&row.reviewer);
+    comment.date.clone_from(&row.date);
+    comment.text.clone_from(&row.comment);
+    comment.status = status_from_review(row.status);
+    comment.source_course_id.clone_from(&row.course_id);
+    comment
+        .source_course_version
+        .clone_from(&row.course_version);
+}
+
+/// `comments.import_csv`: merge one or many review CSV texts into the course.
+/// Merging is by comment id and never duplicates. A row identical to the
+/// stored comment is unchanged; a different row replaces it only when its
+/// date is strictly newer (ISO dates compare as text), so re-importing an
+/// older round cannot undo edits made since. The whole batch is one undo
+/// step. Returns a summary with counts and the rejected rows.
+pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comments.import_csv";
+    let was_valid = s.is_playable();
+    let texts = import_texts(C, p)?;
+    if texts.is_empty() {
+        return Err(bad(C, "no CSV text was given"));
+    }
+    if texts.len() > MAX_IMPORT_FILES {
+        return Err(bad(
+            C,
+            format!("at most {MAX_IMPORT_FILES} CSV files can be imported at once"),
+        ));
+    }
+    let mut new_count = 0usize;
+    let mut changed = 0usize;
+    let mut unchanged = 0usize;
+    let mut replies = 0usize;
+    let mut slide_deleted = 0usize;
+    let mut other_course = 0usize;
+    let mut older_version = 0usize;
+    let mut rejected: Vec<Json> = Vec::new();
+    let mut index_by_id: BTreeMap<String, usize> = s
+        .course
+        .comments
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.id.clone(), i))
+        .collect();
+    for (file, text) in texts.iter().enumerate() {
+        let parsed = match parse_review_csv(text.as_bytes()) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                rejected.push(json!({ "file": file, "row": 0, "message": error.to_string() }));
+                continue;
+            }
+        };
+        for error in &parsed.errors {
+            rejected.push(json!({
+                "file": file,
+                "row": error.row,
+                "message": error.message,
+            }));
+        }
+        for row in &parsed.rows {
+            if let Some(problem) = row_problem(row) {
+                rejected.push(json!({ "file": file, "message": problem }));
+                continue;
+            }
+            let is_reply = !row.reply_to.is_empty();
+            match index_by_id.get(row.id.as_str()).copied() {
+                Some(index) => {
+                    let stored = s
+                        .course
+                        .comments
+                        .get(index)
+                        .ok_or_else(|| EngineError::Invalid("comment index is stale".into()))?;
+                    if same_as_row(stored, row) {
+                        unchanged = unchanged.saturating_add(1);
+                        continue;
+                    }
+                    // Keep the newest edit: a strictly newer date wins; an
+                    // equal or older date leaves the stored comment alone.
+                    if row.date.as_str() <= stored.date.as_str() {
+                        unchanged = unchanged.saturating_add(1);
+                        continue;
+                    }
+                    let stored = s
+                        .course
+                        .comments
+                        .get_mut(index)
+                        .ok_or_else(|| EngineError::Invalid("comment index is stale".into()))?;
+                    apply_row(stored, row);
+                    changed = changed.saturating_add(1);
+                }
+                None => {
+                    if s.course.comments.len() >= MAX_COMMENTS {
+                        rejected.push(json!({
+                            "file": file,
+                            "message": format!("the course already holds the maximum of {MAX_COMMENTS} comments")
+                        }));
+                        continue;
+                    }
+                    let round = if is_reply {
+                        index_by_id
+                            .get(row.reply_to.as_str())
+                            .and_then(|parent_index| {
+                                s.course.comments.get(*parent_index).map(|c| c.round)
+                            })
+                            .unwrap_or(1)
+                    } else {
+                        1
+                    };
+                    let comment = Comment {
+                        id: row.id.clone(),
+                        reply_to: (!row.reply_to.is_empty()).then(|| row.reply_to.clone()),
+                        slide_id: row.slide_id.clone(),
+                        layer_id: (!row.layer.is_empty()).then(|| row.layer.clone()),
+                        x: row.x,
+                        y: row.y,
+                        time_ms: row.time_ms,
+                        reviewer: row.reviewer.clone(),
+                        date: row.date.clone(),
+                        text: row.comment.clone(),
+                        status: status_from_review(row.status),
+                        round,
+                        source_course_id: row.course_id.clone(),
+                        source_course_version: row.course_version.clone(),
+                    };
+                    index_by_id.insert(comment.id.clone(), s.course.comments.len());
+                    s.course.comments.push(comment);
+                    new_count = new_count.saturating_add(1);
+                    if is_reply {
+                        replies = replies.saturating_add(1);
+                    }
+                }
+            }
+            // Flags describe the rows this import applied (new or changed).
+            let applied_slide = row.slide_id.clone();
+            if !s.course.all_slide_ids().any(|id| id == applied_slide) {
+                slide_deleted = slide_deleted.saturating_add(1);
+            }
+            if !row.course_id.is_empty() && row.course_id != s.course.id {
+                other_course = other_course.saturating_add(1);
+            }
+            if version_is_older(&row.course_version) {
+                older_version = older_version.saturating_add(1);
+            }
+        }
+    }
+    if new_count == 0 && changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({
+        "new": new_count,
+        "changed": changed,
+        "unchanged": unchanged,
+        "replies": replies,
+        "slide_deleted": slide_deleted,
+        "other_course": other_course,
+        "older_version": older_version,
+        "rejected": rejected,
+    }))
+}

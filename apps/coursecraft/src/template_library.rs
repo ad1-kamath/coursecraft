@@ -117,6 +117,7 @@ pub fn save_template(
         fonts: Vec::new(),
         background_audio: None,
         text_styles: Vec::new(),
+        comments: Vec::new(),
         resources: Vec::new(),
         glossary: Vec::new(),
         editor: EditorSettings::default(),
