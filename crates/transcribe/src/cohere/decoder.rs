@@ -37,7 +37,9 @@ use crate::safetensors_safe::{
 };
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
-use super::encoder::{CohereAudioEncoder, linear_with_optional_bias, rms_norm};
+use super::encoder::{
+    CohereAudioEncoder, build_rope_cache, cohere_compute_dtype, linear_with_optional_bias, rms_norm,
+};
 
 /// Hard cap on generated tokens per chunk, whatever the model says.
 pub const MAX_DECODE_TOKENS: usize = 1024;
@@ -369,14 +371,15 @@ impl DecoderLayerNet {
     }
 }
 
-/// Rotary embeddings for a single position (incremental decoding), applied
-/// to `[batch, heads, 1, head_dim]` tensors in rotate-half convention.
-fn apply_rope_single(
+/// Rotary embeddings for a single position (incremental decoding) from
+/// precomputed `[1, 1, 1, head_dim]` `(cos, sin)` slices of the
+/// decoder's rope table, applied to `[batch, heads, 1, head_dim]`
+/// tensors in rotate-half convention.
+fn apply_rope_single_cached(
     q: &Tensor,
     k: &Tensor,
-    position: usize,
-    theta: f64,
-    device: &Device,
+    cos: &Tensor,
+    sin: &Tensor,
 ) -> Result<(Tensor, Tensor), TranscribeError> {
     let dims = q.dims();
     let head_dim = dims.get(3).copied().unwrap_or(0);
@@ -384,77 +387,62 @@ fn apply_rope_single(
         return Ok((q.clone(), k.clone()));
     }
     let half = head_dim / 2;
-    let mut cos_values: Vec<f32> = Vec::with_capacity(head_dim);
-    let mut sin_values: Vec<f32> = Vec::with_capacity(head_dim);
-    let mut angles: Vec<f64> = Vec::with_capacity(half);
-    for i in 0..half {
-        let exponent = -2.0 * i as f64 / head_dim as f64;
-        angles.push(position as f64 * theta.powf(exponent));
-    }
-    for &angle in &angles {
-        cos_values.push(angle.cos() as f32);
-    }
-    for &angle in &angles {
-        cos_values.push(angle.cos() as f32);
-    }
-    for &angle in &angles {
-        sin_values.push(angle.sin() as f32);
-    }
-    for &angle in &angles {
-        sin_values.push(angle.sin() as f32);
-    }
-    let cos = Tensor::from_vec(cos_values, (1, 1, 1, head_dim), device).map_err(run_err)?;
-    let sin = Tensor::from_vec(sin_values, (1, 1, 1, head_dim), device).map_err(run_err)?;
     let rotate = |x: &Tensor| -> Result<Tensor, TranscribeError> {
         let first = x.narrow(3, 0, half).map_err(run_err)?;
         let second = x.narrow(3, half, half).map_err(run_err)?;
-        let neg_second = (second * -1.0).map_err(run_err)?;
-        let rotated = Tensor::cat(&[neg_second, first], 3).map_err(run_err)?;
-        let straight = x.broadcast_mul(&cos).map_err(run_err)?;
-        let spun = rotated.broadcast_mul(&sin).map_err(run_err)?;
+        let neg_second = second.neg().map_err(run_err)?;
+        let rotated = Tensor::cat(&[&neg_second, &first], 3).map_err(run_err)?;
+        let straight = x.broadcast_mul(cos).map_err(run_err)?;
+        let spun = rotated.broadcast_mul(sin).map_err(run_err)?;
         straight.broadcast_add(&spun).map_err(run_err)
     };
     Ok((rotate(q)?, rotate(k)?))
 }
 
-/// Attention for one new query position: `q` is `[batch, q_heads, 1, hd]`,
-/// `k`/`v` are `[batch, kv_heads, T, hd]` (KV cache or precomputed cross
-/// K/V). Returns merged heads `[batch, 1, q_heads * hd]`.
+/// Batched attention for one new query position across all heads at
+/// once: `q` is `[batch, q_heads, 1, hd]`, `k`/`v` are
+/// `[batch, kv_heads, T, hd]` (KV cache or precomputed cross K/V).
+/// Under grouped-query attention (`q_heads > kv_heads`) each KV head
+/// is repeated to its group of query heads in one vectorized op.
+/// Returns merged heads `[batch, 1, q_heads * hd]`.
 fn attention_step(q: &Tensor, k: &Tensor, v: &Tensor) -> Result<Tensor, TranscribeError> {
     let q_dims = q.dims();
     let (batch, heads, head_dim) = (q_dims[0], q_dims[1], q_dims.get(3).copied().unwrap_or(0));
-    let kv_heads = k.dims().get(1).copied().unwrap_or(0);
+    let k_dims = k.dims();
+    let (kv_heads, t_len) = (
+        k_dims.get(1).copied().unwrap_or(0),
+        k_dims.get(2).copied().unwrap_or(0),
+    );
     if kv_heads == 0 || heads == 0 || !heads.is_multiple_of(kv_heads) {
         return Err(run_err_msg("invalid attention head layout"));
     }
     let group = heads / kv_heads;
-    let scale = (head_dim as f64).sqrt().max(1.0);
-    let mut heads_out: Vec<Tensor> = Vec::with_capacity(heads);
-    for head in 0..heads {
-        let kv_head = head / group;
-        let q_head = q
-            .narrow(1, head, 1)
-            .map_err(run_err)?
-            .contiguous_on_metal()
-            .map_err(run_err)?;
-        let k_head = k.narrow(1, kv_head, 1).map_err(run_err)?;
-        let v_head = v
-            .narrow(1, kv_head, 1)
-            .map_err(run_err)?
-            .contiguous_on_metal()
-            .map_err(run_err)?;
-        let k_t = k_head
-            .transpose(2, 3)
-            .map_err(run_err)?
-            .contiguous_on_metal()
-            .map_err(run_err)?;
-        let scores = q_head.matmul(&k_t).map_err(run_err)?;
-        let scores = (scores / scale).map_err(run_err)?;
-        let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
-        heads_out.push(weights.matmul(&v_head).map_err(run_err)?);
-    }
-    let merged = Tensor::cat(&heads_out, 1).map_err(run_err)?;
-    merged
+    let inv_scale = 1.0 / (head_dim as f64).sqrt().max(1.0);
+    let (k_eff, v_eff) = if group == 1 {
+        (k.clone(), v.clone())
+    } else {
+        // [batch, kv, T, hd] -> [batch, kv, group, T, hd] -> [batch, heads, T, hd]
+        let repeat = |t: &Tensor| -> Result<Tensor, TranscribeError> {
+            t.unsqueeze(2)
+                .map_err(run_err)?
+                .expand((batch, kv_heads, group, t_len, head_dim))
+                .map_err(run_err)?
+                .contiguous()
+                .map_err(run_err)?
+                .reshape((batch, heads, t_len, head_dim))
+                .map_err(run_err)
+        };
+        (repeat(k)?, repeat(v)?)
+    };
+    let k_t = k_eff
+        .transpose(2, 3)
+        .map_err(run_err)?
+        .contiguous_on_metal()
+        .map_err(run_err)?;
+    let scores = (q.matmul(&k_t).map_err(run_err)? * inv_scale).map_err(run_err)?;
+    let weights = candle_nn::ops::softmax_last_dim(&scores).map_err(run_err)?;
+    let context = weights.matmul(&v_eff).map_err(run_err)?;
+    context
         .transpose(1, 2)
         .map_err(run_err)?
         .contiguous_on_metal()
@@ -488,6 +476,10 @@ pub struct CohereDecoder {
     embed_t: Option<Tensor>,
     final_norm: Tensor,
     layers: Vec<DecoderLayerNet>,
+    /// Rotary `(cos, sin)` tables built once at load, shaped
+    /// `[1, 1, positions, head_dim]`; [`Self::step`] slices its row.
+    rope_cos: Tensor,
+    rope_sin: Tensor,
     device: Device,
 }
 
@@ -643,6 +635,18 @@ impl CohereDecoder {
                 config,
             )?);
         }
+        // One rotary table for every decode step (was rebuilt with
+        // trig on the CPU and re-uploaded per layer per token).
+        let max_rope_pos = config
+            .max_position_embeddings
+            .min(MAX_DECODE_TOKENS.saturating_add(64));
+        let (rope_cos, rope_sin) = build_rope_cache(
+            max_rope_pos,
+            config.decoder_head_dim(),
+            config.rope_theta,
+            embed.dtype(),
+            &device,
+        )?;
         Ok(Self {
             config: config.clone(),
             embed,
@@ -650,6 +654,8 @@ impl CohereDecoder {
             embed_t,
             final_norm,
             layers,
+            rope_cos,
+            rope_sin,
             device,
         })
     }
@@ -734,6 +740,29 @@ impl CohereDecoder {
             return Err(run_err_msg("the decoder position limit was reached"));
         }
         let eps = self.config.rms_norm_eps;
+        // This position's rotary slice from the load-time table; a
+        // prompt longer than the table (positions only advance by
+        // decode steps, and the table covers the decode budget)
+        // rebuilds a table that reaches it.
+        let rope_len = self.rope_cos.dims().get(2).copied().unwrap_or(0);
+        let (cos_pos, sin_pos) = if position < rope_len {
+            (
+                self.rope_cos.narrow(2, position, 1).map_err(run_err)?,
+                self.rope_sin.narrow(2, position, 1).map_err(run_err)?,
+            )
+        } else {
+            let (c, s) = build_rope_cache(
+                position.saturating_add(1),
+                self.config.decoder_head_dim(),
+                self.config.rope_theta,
+                self.embed.dtype(),
+                &self.device,
+            )?;
+            (
+                c.narrow(2, position, 1).map_err(run_err)?,
+                s.narrow(2, position, 1).map_err(run_err)?,
+            )
+        };
         let mut h = self
             .embed
             .narrow(0, token, 1)
@@ -770,8 +799,7 @@ impl CohereDecoder {
                 .contiguous_on_metal()
                 .map_err(run_err)?;
             let k_new = rms_norm(&k_new, &layer.self_attn.k_norm, eps, 3)?;
-            let (q, k_new) =
-                apply_rope_single(&q, &k_new, position, self.config.rope_theta, &self.device)?;
+            let (q, k_new) = apply_rope_single_cached(&q, &k_new, &cos_pos, &sin_pos)?;
             let v_new = layer
                 .self_attn
                 .v_proj
@@ -855,6 +883,8 @@ impl CohereDecoder {
         };
         logits
             .squeeze(0)
+            .map_err(run_err)?
+            .to_dtype(DType::F32)
             .map_err(run_err)?
             .to_vec1::<f32>()
             .map_err(run_err)
@@ -1233,6 +1263,8 @@ impl BoundaryHead {
         let sub = vb
             .get((8, BOUNDARY_HIDDEN), "aux_ctc.boundary_head.sub")
             .map_err(weight_err)?
+            .to_dtype(DType::F32)
+            .map_err(weight_err)?
             .to_vec2::<f32>()
             .map_err(weight_err)?;
         let mut blocks: Vec<BoundaryBlock> = Vec::with_capacity(BOUNDARY_DILATIONS.len());
@@ -1288,7 +1320,7 @@ impl BoundaryHead {
             return None;
         }
         let enc = self.enc_proj.forward(boundary_state).ok()?;
-        let enc_rows = enc.to_vec3::<f32>().ok()?;
+        let enc_rows = enc.to_dtype(DType::F32).ok()?.to_vec3::<f32>().ok()?;
         let enc_row = enc_rows.first()?;
         if enc_row.len() != enc_frames {
             return None;
@@ -1296,6 +1328,8 @@ impl BoundaryHead {
         let upsampled = upsample_boundary(enc_row, &self.sub, mel_frames)?;
         let device = mel.device();
         let up = Tensor::from_vec(upsampled, (mel_frames, BOUNDARY_HIDDEN), device)
+            .ok()?
+            .to_dtype(mel.dtype())
             .ok()?
             .unsqueeze(0)
             .ok()?;
@@ -1318,7 +1352,7 @@ impl BoundaryHead {
             return None;
         }
         let logits = self.out.forward(&h).ok()?;
-        let values = logits.to_vec3::<f32>().ok()?;
+        let values = logits.to_dtype(DType::F32).ok()?.to_vec3::<f32>().ok()?;
         let channels = values.first()?;
         let scores = |channel: &[f32]| -> Option<Vec<f32>> {
             if channel.len() != mel_frames || channel.iter().any(|x| !x.is_finite()) {
@@ -1401,7 +1435,10 @@ impl CohereAlignmentHead {
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
-        let log_probs = candle_nn::ops::log_softmax(&logits, 1).ok()?;
+        // Log-softmax in F32: in BF16 it loses the small probabilities
+        // the alignment depends on.
+        let logits_f32 = logits.to_dtype(DType::F32).ok()?;
+        let log_probs = candle_nn::ops::log_softmax(&logits_f32, 1).ok()?;
         let frame_major = log_probs.transpose(1, 2).ok()?.contiguous_on_metal().ok()?; // [1, T, vocab]
         if cancel.load(Ordering::Relaxed) {
             return None;
@@ -2048,10 +2085,11 @@ fn load_inner(
     // One streamed load shared by encoder, decoder and alignment heads
     // (the 4 GB Full checkpoint is never read twice), bounded by the
     // selected model's own registered resident size.
-    let options = options_for_model(id, DType::F32, &device);
+    let dtype = cohere_compute_dtype(&device);
+    let options = options_for_model(id, dtype, &device);
     let (vb, quantized_map) =
         load_registered_weights_with_options(id, model_dir, options, &device)?
-            .into_parts(DType::F32, &device)?;
+            .into_parts(dtype, &device)?;
     let quantized = QuantizedWeights::new(quantized_map);
     let encoder = CohereAudioEncoder::new_with_quantized(&vb, &quantized, &config, device.clone())?;
     let decoder = CohereDecoder::new_with_quantized(&vb, &quantized, &config, device)?;
@@ -2662,12 +2700,22 @@ fn m101_t5b_incremental_grouped_attention_logits() {
     config.decoder_key_value_heads = 1;
     config.decoder_layers = 1;
     config.vocab_size = 6;
+    let (rope_cos, rope_sin) = build_rope_cache(
+        64,
+        config.decoder_head_dim(),
+        config.rope_theta,
+        DType::F32,
+        &device,
+    )
+    .unwrap();
     let decoder = CohereDecoder {
         config,
         lm_head: None,
         embed_t: Some(embed.transpose(0, 1).unwrap()),
         embed,
         final_norm: norm(4),
+        rope_cos,
+        rope_sin,
         device: device.clone(),
         layers: vec![DecoderLayerNet {
             self_norm: norm(4),
@@ -2795,12 +2843,22 @@ fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
     config.decoder_key_value_heads = 2;
     config.decoder_layers = 1;
     config.vocab_size = dim;
+    let (rope_cos, rope_sin) = build_rope_cache(
+        64,
+        config.decoder_head_dim(),
+        config.rope_theta,
+        DType::F32,
+        &device,
+    )
+    .unwrap();
     let mut decoder = CohereDecoder {
         config,
         lm_head: None,
         embed_t: Some(embed.clone()),
         embed: embed.clone(),
         final_norm: norm(dim),
+        rope_cos,
+        rope_sin,
         device: device.clone(),
         layers: vec![DecoderLayerNet {
             self_norm: norm(dim),
@@ -2836,4 +2894,86 @@ fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
             .enumerate()
             .all(|(i, t)| t.id as usize == (i + 1) % 9)
     );
+}
+
+#[test]
+fn m107_s7_batched_attention_matches_per_head_loop() {
+    // Reference: the old one-head-at-a-time attention, computed with a
+    // narrow + matmul per head over the shared KV head.
+    let device = Device::Cpu;
+    let q = Tensor::randn(0f32, 1.0, (1, 4, 1, 8), &device).unwrap();
+    let k = Tensor::randn(0f32, 1.0, (1, 2, 5, 8), &device).unwrap();
+    let v = Tensor::randn(0f32, 1.0, (1, 2, 5, 8), &device).unwrap();
+    let actual = attention_step(&q, &k, &v).unwrap();
+    let scale = 8f64.sqrt();
+    let mut heads_out = Vec::new();
+    for head in 0..4 {
+        let kv_head = head / 2;
+        let q_head = q.narrow(1, head, 1).unwrap();
+        let k_head = k.narrow(1, kv_head, 1).unwrap();
+        let v_head = v.narrow(1, kv_head, 1).unwrap();
+        let scores = q_head
+            .matmul(&k_head.transpose(2, 3).unwrap().contiguous().unwrap())
+            .unwrap();
+        let weights = candle_nn::ops::softmax(&(&scores / scale).unwrap(), 3).unwrap();
+        heads_out.push(weights.matmul(&v_head).unwrap());
+    }
+    let expected = Tensor::cat(&heads_out, 1)
+        .unwrap()
+        .transpose(1, 2)
+        .unwrap()
+        .reshape((1, 1, 32))
+        .unwrap();
+    let max_diff: f32 = (&actual - &expected)
+        .unwrap()
+        .abs()
+        .unwrap()
+        .flatten_all()
+        .unwrap()
+        .max(0)
+        .unwrap()
+        .to_scalar()
+        .unwrap();
+    assert!(max_diff < 1e-6, "max_diff={max_diff}");
+}
+
+#[test]
+fn m107_s7_cached_rope_matches_scalar_rotation() {
+    // The cached tables must reproduce the rotate-half rotation the
+    // per-position trig used to compute, including position 0 (angles
+    // all zero, so q/k pass through unchanged).
+    let device = Device::Cpu;
+    let (cos, sin) = build_rope_cache(4, 4, 10_000.0, DType::F32, &device).unwrap();
+    let x = Tensor::new(&[[[[1f32, 2., 3., 4.], [5., 6., 7., 8.]]]], &device).unwrap();
+    let (q, _k) = apply_rope_single_cached(
+        &x,
+        &x,
+        &cos.narrow(2, 0, 1).unwrap(),
+        &sin.narrow(2, 0, 1).unwrap(),
+    )
+    .unwrap();
+    let flat = |t: &Tensor| t.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+    assert_eq!(flat(&q), flat(&x));
+    // Position 1, head_dim 4: angles are [1, 0.01], so the rotation is
+    // [x0*c0 - x2*s0, x1*c1 - x3*s1, x2*c0 + x0*s0, x3*c1 + x1*s1].
+    let (q1, _k1) = apply_rope_single_cached(
+        &x,
+        &x,
+        &cos.narrow(2, 1, 1).unwrap(),
+        &sin.narrow(2, 1, 1).unwrap(),
+    )
+    .unwrap();
+    let all = flat(&q1);
+    let row = &all[4..8];
+    let (s0, c0) = 1f32.sin_cos();
+    let (s1, c1) = 0.01f32.sin_cos();
+    let expected = [
+        5. * c0 - 7. * s0,
+        6. * c1 - 8. * s1,
+        7. * c0 + 5. * s0,
+        8. * c1 + 6. * s1,
+    ];
+    for (actual, want) in row.iter().zip(expected) {
+        assert!((actual - want).abs() < 1e-6, "{row:?} vs {expected:?}");
+    }
 }

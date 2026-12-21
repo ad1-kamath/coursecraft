@@ -24,6 +24,7 @@ pub mod chunk;
 pub(crate) mod cohere;
 pub mod device;
 pub mod download;
+pub(crate) mod fast_ops;
 pub mod mel;
 pub(crate) mod parakeet;
 pub(crate) mod qlinear;
