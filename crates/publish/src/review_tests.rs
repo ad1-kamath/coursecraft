@@ -321,6 +321,32 @@ fn m105_s4_review_web_folder_files_stay_outside_the_html() {
 }
 
 #[test]
+fn m105_s5_review_page_serves_picked_folder_media_by_object_url() {
+    let course = course_with_comment_and_audio("Folder media", "a.mp3");
+    let player_files = review_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "a.mp3").then(|| Arc::from(b"AAAAAA".as_slice()))
+    };
+    let input = review_input(&course, &player_files, &course_json, &media);
+    let build = build_review_files(
+        &input,
+        &|_| None,
+        &ReviewOptions {
+            inline_cap_bytes: 3,
+        },
+    )
+    .expect("review build");
+    let html = file_text(&build, "review.html");
+    assert!(html.contains("\"folderMedia\": {}"), "{html}");
+    assert!(
+        html.contains("review.folderMedia[key]"),
+        "fetch answers must serve picked folder media:\n{html}"
+    );
+    assert!(html.contains("\"externalMedia\": [\"a.mp3\"]"), "{html}");
+}
+
+#[test]
 fn m105_s4_review_bundle_rejects_unbundlable_player_scripts() {
     let mut player = review_player();
     // A second main script makes the bundle ambiguous.

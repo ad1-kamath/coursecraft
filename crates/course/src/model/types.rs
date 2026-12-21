@@ -174,6 +174,41 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("watchOnYouTube", "Watch on YouTube"),
     ("watchOnVimeo", "Watch on Vimeo"),
     ("dialogUnnamed", "Dialog"),
+    ("reviewNameLabel", "Your name"),
+    (
+        "reviewNamePrompt",
+        "Add your name so the author knows who wrote each comment.",
+    ),
+    ("commentsTitle", "Comments"),
+    ("addComment", "Add comment"),
+    ("addCommentOnSlide", "Add comment on whole slide"),
+    ("exportComments", "Export comments (CSV)"),
+    ("chooseCourseFolder", "Choose the course folder"),
+    ("commentTextLabel", "Comment"),
+    ("wholeSlide", "Whole slide"),
+    ("thisSlide", "This slide"),
+    ("allSlides", "All slides"),
+    ("replyComment", "Reply"),
+    ("editComment", "Edit"),
+    ("deleteComment", "Delete"),
+    ("saveComment", "Save"),
+    ("cancelText", "Cancel"),
+    ("commentStatusOpen", "Open"),
+    ("commentStatusFixed", "Fixed"),
+    ("commentStatusWontFix", "Won't fix"),
+    ("slideDeleted", "Slide deleted"),
+    (
+        "reviewStorageUnavailable",
+        "Browser storage is unavailable. Comments will only last until this page closes. Export them before you close it.",
+    ),
+    (
+        "reviewPickHint",
+        "Click a spot on the slide to pin your comment there.",
+    ),
+    (
+        "commentExportFailed",
+        "Comments could not be written as a CSV file.",
+    ),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].

@@ -522,16 +522,22 @@ pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     // hand it the data URL here. Media the review page left in its `media/`
     // folder is not in the map and keeps the relative URL.
     #[cfg(target_arch = "wasm32")]
-    if let Some(data_url) = review_media_data_url(src) {
+    if let Some(object_url) = review_media_url(src, "folderMedia") {
+        return Some(object_url);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(data_url) = review_media_url(src, "media").filter(|text| text.starts_with("data:"))
+    {
         return Some(data_url);
     }
     coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
 }
 
-/// The embedded data URL for `src` when this page is a review copy, if the
-/// review page carries that media inline.
+/// The URL a review page holds for `src` in one of its maps: a `data:` URL
+/// for media carried inline (`media`), or a blob object URL for media the
+/// reviewer picked from the course folder (`folderMedia`).
 #[cfg(target_arch = "wasm32")]
-fn review_media_data_url(src: &str) -> Option<String> {
+fn review_media_url(src: &str, map: &str) -> Option<String> {
     let window = web_sys::window()?;
     let review = js_sys::Reflect::get(
         window.as_ref(),
@@ -542,14 +548,13 @@ fn review_media_data_url(src: &str) -> Option<String> {
         return None;
     }
     let media =
-        js_sys::Reflect::get(&review, &eframe::wasm_bindgen::JsValue::from_str("media")).ok()?;
+        js_sys::Reflect::get(&review, &eframe::wasm_bindgen::JsValue::from_str(map)).ok()?;
     if media.is_null() || media.is_undefined() {
         return None;
     }
-    let data_url =
-        js_sys::Reflect::get(&media, &eframe::wasm_bindgen::JsValue::from_str(src)).ok()?;
-    let text = data_url.as_string()?;
-    text.starts_with("data:").then_some(text)
+    let url = js_sys::Reflect::get(&media, &eframe::wasm_bindgen::JsValue::from_str(src)).ok()?;
+    let text = url.as_string()?;
+    (!text.is_empty()).then_some(text)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -698,6 +703,18 @@ impl WebMediaSource {
                 ctx_cb.request_repaint();
                 Self::maybe_start_next(&state_cb, &ctx_cb);
             });
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl WebMediaSource {
+    /// Forget failed fetches of `srcs` and fetch them again, for media the
+    /// reviewer just picked from the course folder in a review page.
+    pub fn retry_srcs(&self, srcs: &[String]) {
+        for src in srcs {
+            <Self as MediaSource>::retry(self, src);
+            let _ = <Self as MediaSource>::get(self, src);
         }
     }
 }

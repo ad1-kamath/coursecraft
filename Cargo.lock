@@ -1569,6 +1569,7 @@ version = "0.18.0"
 dependencies = [
  "boa_engine",
  "coursecraft-course",
+ "coursecraft-format",
  "coursecraft-lms",
  "coursecraft-logic",
  "coursecraft-playback",
@@ -1579,6 +1580,7 @@ dependencies = [
  "ehttp",
  "js-sys",
  "log",
+ "serde",
  "serde_json",
  "wasm-bindgen-futures",
  "web-sys",

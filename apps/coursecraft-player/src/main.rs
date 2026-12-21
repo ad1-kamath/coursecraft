@@ -86,6 +86,9 @@ mod media;
 mod media_prompt;
 #[cfg(target_arch = "wasm32")]
 mod print;
+// Browser chrome: most of it is exercised only on wasm and in tests.
+#[allow(dead_code)]
+mod review;
 mod swipe;
 #[cfg(any(target_arch = "wasm32", test))]
 mod video_controls_dom;

@@ -724,6 +724,9 @@ fn assemble_review_html(page: &ReviewPage<'_>) -> Result<String, PublishError> {
         scripts.push_str(&format!("{}: {}", js_string(src), js_string(data)));
     }
     scripts.push_str("},\n");
+    // Object URLs for media the reviewer picks from the course folder; the
+    // player fills it in and the fetch answers below serve from it.
+    scripts.push_str("  \"folderMedia\": {},\n");
     scripts.push_str("  \"externalMedia\": [");
     for (index, src) in external_media.iter().enumerate() {
         if index > 0 {
@@ -803,6 +806,10 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
       }
       if (rel && rel.indexOf("media/") === 0) {
         var key = rel.slice(6);
+        var folderUrl = review.folderMedia && review.folderMedia[key];
+        if (folderUrl) {
+          return originalFetch(folderUrl);
+        }
         var dataUrl = review.media[key];
         if (dataUrl) {
           return Promise.resolve(new Response(dataUrlBytes(dataUrl), {

@@ -147,6 +147,9 @@ pub struct Playing {
     pub log: Vec<String>,
     /// Whether the effect log panel is visible.
     pub show_log: bool,
+    /// Reviewer commenting state on a review page; `None` everywhere else,
+    /// so an LMS or web package never carries it.
+    pub review: Option<crate::review::ReviewState>,
     /// Whether the course has ended ([`Effect::Exit`]).
     pub ended: bool,
     /// Whether to log each effect to stdout on desktop.
@@ -276,6 +279,7 @@ impl Playing {
             media: MediaDriver::new(),
             log: Vec::new(),
             show_log: false,
+            review: None,
             ended: false,
             log_effects,
             caption_prefs_saved: caption_prefs,
@@ -363,6 +367,7 @@ impl Playing {
             media,
             log: Vec::new(),
             show_log: false,
+            review: None,
             ended: false,
             log_effects,
             lms,
@@ -1123,6 +1128,13 @@ impl PlayerApp {
                     match crate::load::parse_course(&web.course_json, "course.json") {
                         Ok(course) => {
                             crate::errors::set_strings(&course);
+                            // A review page (Publish › For review) plays
+                            // standalone with commenting and no reporting;
+                            // it never takes an LMS or web-resume path.
+                            if crate::review::is_review_page(web.standard_meta.as_deref()) {
+                                self.start_review(course);
+                                return;
+                            }
                             match standard {
                                 coursecraft_lms::ReportingStandard::Scorm(standard) => {
                                     self.start_scorm(course, standard)
@@ -1178,6 +1190,42 @@ impl PlayerApp {
                 playing.frame.reduced_motion = prefers_reduced_motion();
                 playing.frame.awaiting_start = true;
                 maybe_start_external_lrs(&mut playing, &self.ctx);
+                self.state = State::Playing(Box::new(playing));
+            }
+            Err(err) => {
+                self.state = State::Failed(err);
+            }
+        }
+    }
+
+    /// Begin a review-page session: standalone play (no LMS, no resume, no
+    /// external reporting) with the reviewer's comments restored from
+    /// browser storage over the course's embedded earlier-round comments.
+    fn start_review(&mut self, course: Course) {
+        let course: &'static Course = Box::leak(Box::new(course));
+        match Playing::standalone(course, self.ctx.clone(), self.log_effects) {
+            Ok(mut playing) => {
+                playing.frame.reduced_motion = prefers_reduced_motion();
+                playing.frame.awaiting_start = true;
+                let key = crate::review::storage_key(
+                    &course.id,
+                    &crate::review::course_version_of(course),
+                );
+                let storage_ok = crate::review::probe_storage();
+                let saved = if storage_ok {
+                    crate::review::load_saved_text(&key)
+                        .and_then(|text| crate::review::parse_saved(&text))
+                        .unwrap_or_default()
+                } else {
+                    crate::review::SavedReview::default()
+                };
+                playing.review = Some(crate::review::ReviewState::new(
+                    course.comments.clone(),
+                    saved,
+                    storage_ok,
+                    crate::review::external_media_from_window(),
+                    key,
+                ));
                 self.state = State::Playing(Box::new(playing));
             }
             Err(err) => {
@@ -1609,6 +1657,519 @@ impl Playing {
         }
     }
 
+    /// The review toolbar, comments drawer and editors (review pages only;
+    /// a no-op when `review` is `None`). All text comes from the course's
+    /// player string table.
+    #[cfg(target_arch = "wasm32")]
+    fn show_review_chrome(&mut self, ui: &mut egui::Ui) {
+        if self.review.is_none() {
+            return;
+        }
+        // Media picked from the course folder: forget failed fetches so
+        // the picked files load now.
+        let picked = crate::review::take_folder_picked();
+        if !picked.is_empty() {
+            self.media_source.retry_srcs(&picked);
+            if let Some(review) = self.review.as_mut() {
+                review.folder_picked = true;
+            }
+            ui.ctx().request_repaint();
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape))
+            && let Some(review) = self.review.as_mut()
+        {
+            review.placing = false;
+        }
+
+        let course = self.player.course();
+        let text = |key: &str| course.chrome_string(key).to_owned();
+        let comments_title = text("commentsTitle");
+        let add_comment = text("addComment");
+        let add_on_slide = text("addCommentOnSlide");
+        let export_comments = text("exportComments");
+        let export_failed_text = text("commentExportFailed");
+        let choose_folder = text("chooseCourseFolder");
+        let storage_unavailable = text("reviewStorageUnavailable");
+        let pick_hint = text("reviewPickHint");
+        let cancel_text = text("cancelText");
+        let this_slide = text("thisSlide");
+        let all_slides = text("allSlides");
+        let status_open = text("commentStatusOpen");
+        let status_fixed = text("commentStatusFixed");
+        let status_wont_fix = text("commentStatusWontFix");
+        let slide_deleted = text("slideDeleted");
+        let reply_text = text("replyComment");
+        let edit_text = text("editComment");
+        let delete_text = text("deleteComment");
+        let save_text = text("saveComment");
+        let whole_slide_text = text("wholeSlide");
+        let name_label = text("reviewNameLabel");
+        let name_prompt = text("reviewNamePrompt");
+        let comment_label = text("commentTextLabel");
+
+        let current_slide_id = self.player.current_slide().map(|slide| slide.id.clone());
+        let top_layer = self.player.state().visible_layers.last().cloned();
+        let playable: std::collections::HashSet<String> = self
+            .player
+            .play_order()
+            .iter()
+            .map(|slide| slide.id.clone())
+            .collect();
+        let whole_slide_time = self.review_pin_time(top_layer.as_deref());
+
+        let mut dirty = false;
+        let mut export_clicked = false;
+        let mut open_picker = false;
+        let mut pending_goto: Option<String> = None;
+
+        egui::Panel::top("review_toolbar").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let Some(review) = self.review.as_mut() else {
+                    return;
+                };
+                if ui.button(&comments_title).clicked() {
+                    review.show_drawer = !review.show_drawer;
+                }
+                if review.name.trim().is_empty() {
+                    if ui.button(&add_comment).clicked() {
+                        review.name_dismissed = false;
+                    }
+                } else if ui.button(&add_comment).clicked() {
+                    review.placing = true;
+                    review.show_drawer = false;
+                }
+                if review.placing {
+                    ui.label(&pick_hint);
+                    if ui.button(&cancel_text).clicked() {
+                        review.placing = false;
+                    }
+                    if ui.button(&add_on_slide).clicked() {
+                        if let Some(slide_id) = current_slide_id.clone() {
+                            review.begin_new(crate::review::PinDraft {
+                                slide_id,
+                                layer_id: top_layer.clone(),
+                                x: None,
+                                y: None,
+                                time_ms: whole_slide_time,
+                            });
+                        }
+                    }
+                }
+                if ui.button(&export_comments).clicked() {
+                    export_clicked = true;
+                }
+                if review.export_failed {
+                    ui.label(&export_failed_text);
+                }
+                if !review.external_media.is_empty() && !review.folder_picked {
+                    if ui.button(&choose_folder).clicked() {
+                        open_picker = true;
+                    }
+                }
+                if !review.storage_ok {
+                    ui.label(&storage_unavailable);
+                }
+            });
+        });
+
+        let show_drawer = self
+            .review
+            .as_ref()
+            .is_some_and(|review| review.show_drawer);
+        if show_drawer {
+            egui::Panel::right("review_comments_panel")
+                .default_size(300.0)
+                .show(ui, |ui| {
+                    let Some(review) = self.review.as_mut() else {
+                        return;
+                    };
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut review.all_slides, false, &this_slide);
+                        ui.radio_value(&mut review.all_slides, true, &all_slides);
+                    });
+                    let current = current_slide_id.clone();
+                    let ids: Vec<String> = review
+                        .comments
+                        .iter()
+                        .filter(|comment| {
+                            review.all_slides
+                                || current.as_deref() == Some(comment.slide_id.as_str())
+                        })
+                        .map(|comment| comment.id.clone())
+                        .collect();
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for id in ids {
+                            let Some(comment) = review.comment(&id).cloned() else {
+                                continue;
+                            };
+                            let own = review.is_own(&id);
+                            ui.separator();
+                            let status = match comment.status {
+                                coursecraft_course::CommentStatus::Open => &status_open,
+                                coursecraft_course::CommentStatus::Fixed => &status_fixed,
+                                coursecraft_course::CommentStatus::WontFix => &status_wont_fix,
+                            };
+                            let header =
+                                format!("{} · {} · {}", comment.reviewer, comment.date, status);
+                            ui.label(egui::RichText::new(header).strong());
+                            if review.all_slides {
+                                let label = crate::review::slide_label(course, &comment.slide_id);
+                                if label.trim().is_empty() {
+                                    ui.label(&slide_deleted);
+                                } else if playable.contains(&comment.slide_id)
+                                    && ui.button(&label).clicked()
+                                {
+                                    pending_goto = Some(comment.slide_id.clone());
+                                } else {
+                                    ui.label(&label);
+                                }
+                            }
+                            ui.add(egui::Label::new(comment.text.as_str()).wrap());
+                            ui.horizontal(|ui| {
+                                if ui.button(&reply_text).clicked() {
+                                    review.begin_reply(&id);
+                                }
+                                if own {
+                                    if ui.button(&edit_text).clicked() {
+                                        review.begin_edit(&id);
+                                    }
+                                    if ui.button(&delete_text).clicked() {
+                                        if review.delete(&id) {
+                                            dirty = true;
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    });
+                });
+        }
+
+        let needs_name = self
+            .review
+            .as_ref()
+            .is_some_and(|review| review.name.trim().is_empty() && !review.name_dismissed);
+        if needs_name {
+            let mut save_name_clicked = false;
+            let mut cancel_name_clicked = false;
+            egui::Window::new(&name_label)
+                .collapsible(false)
+                .resizable(false)
+                .show(ui.ctx(), |ui| {
+                    let Some(review) = self.review.as_mut() else {
+                        return;
+                    };
+                    ui.label(&name_prompt);
+                    ui.add(egui::TextEdit::singleline(&mut review.name_draft));
+                    ui.horizontal(|ui| {
+                        let enabled = !review.name_draft.trim().is_empty();
+                        if ui
+                            .add_enabled(enabled, egui::Button::new(&save_text))
+                            .clicked()
+                        {
+                            save_name_clicked = true;
+                        }
+                        if ui.button(&cancel_text).clicked() {
+                            cancel_name_clicked = true;
+                        }
+                    });
+                });
+            if save_name_clicked && let Some(review) = self.review.as_mut() {
+                let draft = review.name_draft.clone();
+                if review.save_name(&draft) {
+                    dirty = true;
+                }
+            }
+            if cancel_name_clicked && let Some(review) = self.review.as_mut() {
+                review.name_dismissed = true;
+            }
+        }
+
+        let has_composer = self
+            .review
+            .as_ref()
+            .is_some_and(|review| review.composer.is_some());
+        if has_composer {
+            let mut save_clicked = false;
+            let mut cancel_clicked = false;
+            let composer_title = self
+                .review
+                .as_ref()
+                .and_then(|review| review.composer.as_ref())
+                .map_or_else(
+                    || add_comment.clone(),
+                    |composer| match &composer.kind {
+                        crate::review::ComposerKind::New => add_comment.clone(),
+                        crate::review::ComposerKind::Reply(_) => reply_text.clone(),
+                        crate::review::ComposerKind::Edit(_) => edit_text.clone(),
+                    },
+                );
+            egui::Window::new(&composer_title)
+                .collapsible(false)
+                .show(ui.ctx(), |ui| {
+                    let Some(review) = self.review.as_mut() else {
+                        return;
+                    };
+                    let Some(composer) = review.composer.as_mut() else {
+                        return;
+                    };
+                    let place_label = crate::review::slide_label(course, &composer.pin.slide_id);
+                    let info = match (&composer.pin.layer_id, composer.whole_slide) {
+                        (Some(layer), true) => format!("{place_label} · {layer}"),
+                        (Some(layer), false) => format!("{place_label} · {layer}"),
+                        (None, _) => place_label,
+                    };
+                    if !info.is_empty() {
+                        ui.label(&info);
+                    }
+                    ui.label(&comment_label);
+                    ui.add(
+                        egui::TextEdit::multiline(&mut composer.text)
+                            .desired_rows(4)
+                            .desired_width(320.0),
+                    );
+                    if matches!(composer.kind, crate::review::ComposerKind::New) {
+                        ui.checkbox(&mut composer.whole_slide, &whole_slide_text);
+                    }
+                    ui.horizontal(|ui| {
+                        let enabled =
+                            !composer.text.trim().is_empty() && !review.name.trim().is_empty();
+                        if ui
+                            .add_enabled(enabled, egui::Button::new(&save_text))
+                            .clicked()
+                        {
+                            save_clicked = true;
+                        }
+                        if ui.button(&cancel_text).clicked() {
+                            cancel_clicked = true;
+                        }
+                    });
+                });
+            if cancel_clicked && let Some(review) = self.review.as_mut() {
+                review.cancel_composer();
+            }
+            if save_clicked && let Some(review) = self.review.as_mut() {
+                let id = crate::review::new_comment_id();
+                let secs = (crate::lms::now_ms() / 1000.0) as i64;
+                let date = crate::review::iso8601_from_unix_secs(secs);
+                if review.commit_composer(&id, &date).is_ok() {
+                    dirty = true;
+                }
+            }
+        }
+
+        if export_clicked {
+            let result = self.review.as_ref().map(|review| review.export_csv(course));
+            match result {
+                Some(Ok(bytes)) => {
+                    crate::review::download_csv(&bytes);
+                    if let Some(review) = self.review.as_mut() {
+                        review.export_failed = false;
+                    }
+                }
+                Some(Err(_)) => {
+                    if let Some(review) = self.review.as_mut() {
+                        review.export_failed = true;
+                    }
+                }
+                None => {}
+            }
+        }
+        if open_picker {
+            let external = self
+                .review
+                .as_ref()
+                .map_or_else(Vec::new, |review| review.external_media.clone());
+            crate::review::open_folder_picker(&external, ui.ctx());
+        }
+        if let Some(slide_id) = pending_goto
+            && self.player.slide_position(&slide_id).is_some()
+            && self.player.state().started
+        {
+            self.handle_input(&Input::GoTo { slide: slide_id }, Some(ui.ctx()));
+        }
+        if dirty && let Some(review) = self.review.as_mut() {
+            review.persist();
+        }
+    }
+
+    /// The current clock for a pin on `layer` (or the base slide): the
+    /// layer's own clock when a layer is given, else the base clock. A
+    /// slide with no length carries no time.
+    #[allow(dead_code)]
+    fn review_pin_time(&self, layer: Option<&str>) -> Option<u64> {
+        let state = self.player.state();
+        match layer {
+            Some(layer) => state
+                .layer_clocks
+                .get(layer)
+                .map(|clock| u64::from(clock.ms)),
+            None => {
+                let duration = self
+                    .player
+                    .current_slide()
+                    .map_or(0, |slide| slide.duration_ms);
+                (duration > 0).then(|| u64::from(state.base.ms))
+            }
+        }
+    }
+
+    /// Paint this slide's comment pins and take the frame's click when it
+    /// places a pin or picks one, so the course under the click does not
+    /// also fire. Returns whether the click was taken.
+    fn review_overlay(&mut self, ui: &egui::Ui) -> bool {
+        if self.review.is_none()
+            || self.frame.awaiting_start
+            || self.ended
+            || self.frame.drawer_open()
+            || !self.player.state().started
+        {
+            return false;
+        }
+        let Some(slide) = self.player.current_slide() else {
+            return false;
+        };
+        let slide_id = slide.id.clone();
+        let Some(transform) = self.view.last_transform() else {
+            return false;
+        };
+        let slide_rect = transform.slide_rect();
+        let size = self.player.course().slide_size;
+        let state = self.player.state();
+        let base_ms = u64::from(state.base.ms);
+        let layer_clocks = state.layer_clocks.clone();
+        let visible_layers = state.visible_layers.clone();
+        let visible: Vec<coursecraft_course::Comment> = {
+            let Some(review) = self.review.as_ref() else {
+                return false;
+            };
+            review
+                .visible_pins(&slide_id, &visible_layers, |comment| {
+                    comment
+                        .layer_id
+                        .as_ref()
+                        .and_then(|layer| layer_clocks.get(layer))
+                        .map_or(base_ms, |clock| u64::from(clock.ms))
+                })
+                .into_iter()
+                .cloned()
+                .collect()
+        };
+        // Screen positions of the positioned pins, in list order.
+        let mut points: Vec<(f32, f32)> = Vec::new();
+        let mut point_of: Vec<Option<usize>> = vec![None; visible.len()];
+        for (index, comment) in visible.iter().enumerate() {
+            if let (Some(x), Some(y)) = (comment.x, comment.y)
+                && x.is_finite()
+                && y.is_finite()
+            {
+                let screen = transform.to_screen_pos(egui::pos2(x as f32, y as f32));
+                if screen.x.is_finite() && screen.y.is_finite() {
+                    point_of[index] = Some(points.len());
+                    points.push((screen.x, screen.y));
+                }
+            }
+        }
+        let groups = crate::review::group_pins(&points, 22.0);
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            ui.make_persistent_id("review_pins"),
+        ));
+        let accent = egui::Color32::from_rgb(47, 111, 235);
+        for group in &groups {
+            let Some(&first) = group.first() else {
+                continue;
+            };
+            let Some(&(x, y)) = points.get(first) else {
+                continue;
+            };
+            let center = egui::pos2(x, y);
+            painter.circle_filled(center, 11.0, accent);
+            painter.circle_stroke(center, 11.0, egui::Stroke::new(1.5, egui::Color32::WHITE));
+            let label = if group.len() > 1 {
+                group.len().to_string()
+            } else {
+                let number = point_of
+                    .iter()
+                    .position(|slot| *slot == Some(first))
+                    .map_or(1, |index| index + 1);
+                number.to_string()
+            };
+            painter.text(
+                center,
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(12.0),
+                egui::Color32::WHITE,
+            );
+        }
+
+        let clicked = ui.input(|i| {
+            i.pointer
+                .primary_clicked()
+                .then(|| i.pointer.interact_pos())
+                .flatten()
+        });
+        let Some(review) = self.review.as_mut() else {
+            return false;
+        };
+        if review.placing {
+            if let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+                && slide_rect.contains(pos)
+            {
+                painter.circle_stroke(pos, 10.0, egui::Stroke::new(1.5, accent));
+            }
+            let Some(pos) = clicked.filter(|pos| slide_rect.contains(*pos)) else {
+                return false;
+            };
+            let slide_pos = transform.to_slide_pos(pos);
+            let max_x = size.w as f32;
+            let max_y = size.h as f32;
+            let layer_id = visible_layers.last().cloned();
+            let time_ms = layer_id.as_deref().map_or_else(
+                || (slide.duration_ms > 0).then(|| u64::from(self.player.state().base.ms)),
+                |layer| {
+                    self.player
+                        .state()
+                        .layer_clocks
+                        .get(layer)
+                        .map(|clock| u64::from(clock.ms))
+                },
+            );
+            review.begin_new(crate::review::PinDraft {
+                slide_id: slide_id.clone(),
+                layer_id,
+                x: Some(f64::from(slide_pos.x.clamp(0.0, max_x.max(0.0)))),
+                y: Some(f64::from(slide_pos.y.clamp(0.0, max_y.max(0.0)))),
+                time_ms,
+            });
+            return true;
+        }
+        if let Some(pos) = clicked {
+            for group in groups.iter().rev() {
+                let Some(&first) = group.first() else {
+                    continue;
+                };
+                let Some(&(x, y)) = points.get(first) else {
+                    continue;
+                };
+                let dx = pos.x - x;
+                let dy = pos.y - y;
+                if dx * dx + dy * dy <= 14.0 * 14.0 {
+                    let number = point_of.iter().position(|slot| *slot == Some(first));
+                    if let Some(number) = number
+                        && let Some(comment) = visible.get(number)
+                    {
+                        review.selected_id = Some(comment.id.clone());
+                        review.show_drawer = true;
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Render one frame of the active player UI inside `ui`.
     pub(crate) fn show_ui(&mut self, ui: &mut egui::Ui) {
         let playing = self;
@@ -1662,6 +2223,9 @@ impl Playing {
                 });
         }
 
+        #[cfg(target_arch = "wasm32")]
+        playing.show_review_chrome(ui);
+
         // Central area runs the player frame (slide, strip, rule, drawer)
         let mut frame_output = coursecraft_render::FrameOutput::default();
         egui::CentralPanel::default()
@@ -1708,6 +2272,9 @@ impl Playing {
                 .filter(|r| r.is_finite() && r.is_positive())
                 .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
         );
+        // Review pins paint over the slide; a click that placed or picked
+        // a pin is taken here so the course under it does not fire too.
+        let review_click_consumed = playing.review_overlay(ui);
         // The learner's caption size and background: the DOM caption box follows
         // the frame, and the choice is kept per course (browser storage or the desktop prefs file).
         let caption_prefs = playing.frame.caption_prefs();
@@ -1799,6 +2366,18 @@ impl Playing {
             post_paint_dispatched = true;
         }
         for input in frame_output.inputs {
+            if review_click_consumed
+                && matches!(
+                    input,
+                    Input::Click { .. }
+                        | Input::DoubleClick { .. }
+                        | Input::SlideBackgroundClick
+                        | Input::MarkerToggled { .. }
+                        | Input::MarkersClosed
+                )
+            {
+                continue;
+            }
             if swipe.is_some()
                 && matches!(
                     input,
