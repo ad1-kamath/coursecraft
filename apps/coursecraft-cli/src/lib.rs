@@ -29,6 +29,9 @@ use serde::Deserialize;
 mod batch;
 #[cfg(test)]
 mod batch_tests;
+pub(crate) mod bench_speech;
+#[cfg(test)]
+mod bench_speech_tests;
 #[cfg(test)]
 mod m104_s9_tests;
 #[cfg(test)]
@@ -475,6 +478,36 @@ enum Cmd {
         /// Print JSON instead of plain text.
         #[arg(long)]
         json: bool,
+    },
+    /// Measure the local speech models (load, run time, memory, accuracy).
+    #[command(name = "bench-speech")]
+    BenchSpeech {
+        /// Model to measure: whisper-tiny-en, whisper-base-en,
+        /// whisper-small-en, parakeet, cohere-nano, cohere-full, aligner,
+        /// kokoro, or all (default).
+        #[arg(long, default_value = "all")]
+        model: String,
+        /// Folder holding the downloaded models (default `~/Models/coursecraft`).
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Folder holding the sample narrations (default `<models-dir>/samples`).
+        #[arg(long)]
+        samples: Option<PathBuf>,
+        /// Compute device: cpu, metal, or auto (default).
+        #[arg(long, value_enum, default_value = "auto")]
+        device: bench_speech::BenchDevice,
+        /// Measured runs per sample after one warm-up (default 3).
+        #[arg(long, default_value_t = 3)]
+        repeats: u32,
+        /// Also write the full report as JSON to this file.
+        #[arg(long)]
+        json: Option<PathBuf>,
+        /// Reference Kokoro WAV to compare new audio against.
+        #[arg(long)]
+        reference: Option<PathBuf>,
+        /// Also write the Kokoro audio to this WAV file.
+        #[arg(long)]
+        wav_out: Option<PathBuf>,
     },
 }
 
@@ -3762,6 +3795,25 @@ fn run(cli: Cli) -> Res<ExitCode> {
             },
             transcribe_input,
         ),
+        Cmd::BenchSpeech {
+            model,
+            models_dir,
+            samples,
+            device,
+            repeats,
+            json,
+            reference,
+            wav_out,
+        } => bench_speech::run_bench_speech(&bench_speech::BenchSpeechArgs {
+            model,
+            models_dir,
+            samples,
+            device,
+            repeats,
+            json,
+            reference,
+            wav_out,
+        }),
     }
 }
 

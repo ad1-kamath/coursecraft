@@ -1,0 +1,1544 @@
+//! `bench-speech`: measure the local speech models (load time, run time,
+//! real-time factor, peak memory, and word error / word-onset error on the
+//! sample narrations). This is the yardstick for milestone 107: every later
+//! step must keep transcripts, onsets and Kokoro audio within the tolerances
+//! in `docs/testing/m107-bench-baseline.md`.
+//!
+//! Transcription models are measured on their own (Whisper without the
+//! word-timing helper, which is measured separately as `aligner`), so load
+//! and run times stay attributable to one model.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
+
+use coursecraft_transcribe::registry::ModelId;
+
+/// Compute device asked for with `--device`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum BenchDevice {
+    Cpu,
+    Metal,
+    #[default]
+    Auto,
+}
+
+impl BenchDevice {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Metal => "metal",
+            Self::Auto => "auto",
+        }
+    }
+}
+
+/// Arguments for `bench-speech`.
+#[derive(Debug, Clone)]
+pub struct BenchSpeechArgs {
+    pub model: String,
+    pub models_dir: Option<PathBuf>,
+    pub samples: Option<PathBuf>,
+    pub device: BenchDevice,
+    pub repeats: u32,
+    pub json: Option<PathBuf>,
+    pub reference: Option<PathBuf>,
+    pub wav_out: Option<PathBuf>,
+}
+
+/// Every bench model id, in the order `all` runs them.
+pub const BENCH_MODELS: &[&str] = &[
+    "whisper-tiny-en",
+    "whisper-base-en",
+    "whisper-small-en",
+    "parakeet",
+    "cohere-nano",
+    "cohere-full",
+    "aligner",
+    "kokoro",
+];
+
+/// Fixed Kokoro paragraph used when no samples can be read.
+const FALLBACK_KOKORO_TEXT: &str =
+    "Welcome to CourseCraft. Let's sync this slide to your narration.";
+
+/// The canonical bench ids for `requested` (`all` expands to every model).
+/// Registry slugs are accepted as aliases.
+///
+/// # Errors
+/// A plain sentence naming the accepted ids.
+pub fn bench_model_ids(requested: &str) -> Result<Vec<String>, String> {
+    let known = BENCH_MODELS.join(", ");
+    match requested {
+        "all" => Ok(BENCH_MODELS.iter().map(|id| (*id).to_owned()).collect()),
+        "whisper-tiny-en" | "whisper-base-en" | "whisper-small-en" | "kokoro" => {
+            Ok(vec![requested.to_owned()])
+        }
+        "parakeet" | "parakeet-tdt-0.6b-v2" => Ok(vec!["parakeet".to_owned()]),
+        "cohere-nano" | "cohere-transcribe-2-nano" => Ok(vec!["cohere-nano".to_owned()]),
+        "cohere-full" | "cohere-transcribe-2" => Ok(vec!["cohere-full".to_owned()]),
+        "aligner" | "wav2vec2-base-960h" => Ok(vec!["aligner".to_owned()]),
+        other => Err(format!(
+            "unknown bench-speech model {other:?}; expected one of: all, {known}"
+        )),
+    }
+}
+
+/// The registry model behind a bench id (none for Kokoro).
+#[must_use]
+pub fn registry_id(bench_id: &str) -> Option<ModelId> {
+    match bench_id {
+        "whisper-tiny-en" => Some(ModelId::WhisperTinyEn),
+        "whisper-base-en" => Some(ModelId::WhisperBaseEn),
+        "whisper-small-en" => Some(ModelId::WhisperSmallEn),
+        "parakeet" => Some(ModelId::ParakeetTdt06bV2),
+        "cohere-nano" => Some(ModelId::CohereTranscribe2Nano),
+        "cohere-full" => Some(ModelId::CohereTranscribe2),
+        "aligner" => Some(ModelId::Wav2vec2Base960h),
+        _ => None,
+    }
+}
+
+/// `~/Models/coursecraft`, or a relative fallback when there is no home.
+#[must_use]
+pub fn default_models_dir() -> PathBuf {
+    let home = ["HOME", "USERPROFILE"]
+        .iter()
+        .find_map(std::env::var_os)
+        .filter(|value| !value.is_empty());
+    match home {
+        Some(home) => PathBuf::from(home).join("Models").join("coursecraft"),
+        None => PathBuf::from(".coursecraft-models"),
+    }
+}
+
+/// Resolves the compute device: `(use the loaders' Metal switch, label)`.
+/// `auto` prefers Metal where it starts and otherwise uses the CPU; an
+/// explicit `metal` request fails when Metal is unavailable.
+///
+/// # Errors
+/// A plain sentence when Metal was asked for but cannot start.
+pub fn resolve_device(requested: BenchDevice) -> Result<(bool, &'static str), String> {
+    match requested {
+        BenchDevice::Cpu => Ok((false, "cpu")),
+        BenchDevice::Metal => {
+            if coursecraft_transcribe::device::metal_available() {
+                Ok((true, "metal"))
+            } else {
+                Err("Metal is not available on this machine.".to_owned())
+            }
+        }
+        BenchDevice::Auto => {
+            if coursecraft_transcribe::device::metal_available() {
+                Ok((true, "metal"))
+            } else {
+                Ok((false, "cpu"))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers: statistics, word error, onset error
+
+/// Median of `values` (non-finite values are dropped).
+#[must_use]
+pub fn median_f64(values: &[f64]) -> Option<f64> {
+    let mut sorted: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if sorted.is_empty() {
+        return None;
+    }
+    sorted.sort_by(f64::total_cmp);
+    let mid = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        sorted.get(mid).copied()
+    } else {
+        let lo = sorted.get(mid - 1).copied().unwrap_or(0.0);
+        let hi = sorted.get(mid).copied().unwrap_or(0.0);
+        Some((lo + hi) / 2.0)
+    }
+}
+
+/// The 95th percentile: the smallest value `v` with at least 95% of the
+/// values at or below it (nearest-rank), or none for empty input.
+#[must_use]
+pub fn percentile95(values: &[f64]) -> Option<f64> {
+    let mut sorted: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if sorted.is_empty() {
+        return None;
+    }
+    sorted.sort_by(f64::total_cmp);
+    let rank = (sorted.len() * 95).div_ceil(100).max(1);
+    sorted.get(rank - 1).copied()
+}
+
+/// One word, normalised for comparison: lower case, with punctuation
+/// removed ("U.K." and "UK" compare equal) but apostrophes kept ("let's").
+#[must_use]
+pub fn normalize_word(word: &str) -> String {
+    let cleaned: String = word
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '\'' || *c == '\u{2019}')
+        .map(|c| if c == '\u{2019}' { '\'' } else { c })
+        .collect();
+    cleaned.trim_matches('\'').to_owned()
+}
+
+fn normalized_words(words: &[String]) -> Vec<String> {
+    words
+        .iter()
+        .map(|w| normalize_word(w))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// Word-level edit distance between two normalised sequences.
+#[must_use]
+pub fn word_edit_distance(reference: &[String], hypothesis: &[String]) -> usize {
+    let reference = normalized_words(reference);
+    let hypothesis = normalized_words(hypothesis);
+    if reference.is_empty() {
+        return hypothesis.len();
+    }
+    if hypothesis.is_empty() {
+        return reference.len();
+    }
+    let mut previous: Vec<usize> = (0..=hypothesis.len()).collect();
+    let mut current: Vec<usize> = vec![0; hypothesis.len() + 1];
+    for (i, ref_word) in reference.iter().enumerate() {
+        current[0] = i + 1;
+        for (j, hyp_word) in hypothesis.iter().enumerate() {
+            let substitution = previous
+                .get(j)
+                .copied()
+                .unwrap_or(usize::MAX)
+                .saturating_add(usize::from(ref_word != hyp_word));
+            let deletion = previous
+                .get(j + 1)
+                .copied()
+                .unwrap_or(usize::MAX)
+                .saturating_add(1);
+            let insertion = current
+                .get(j)
+                .copied()
+                .unwrap_or(usize::MAX)
+                .saturating_add(1);
+            if let Some(slot) = current.get_mut(j + 1) {
+                *slot = substitution.min(deletion).min(insertion);
+            }
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+    previous.last().copied().unwrap_or(0)
+}
+
+/// Word error rate: word edit distance over the number of reference words.
+/// An empty reference scores 0 for an empty hypothesis and 1 otherwise.
+#[must_use]
+pub fn word_error_rate(reference: &[String], hypothesis: &[String]) -> f64 {
+    let reference_len = normalized_words(reference).len();
+    if reference_len == 0 {
+        return if normalized_words(hypothesis).is_empty() {
+            0.0
+        } else {
+            1.0
+        };
+    }
+    word_edit_distance(reference, hypothesis) as f64 / reference_len as f64
+}
+
+/// Absolute word-onset errors in milliseconds. The two sequences are aligned
+/// word by word (optimal edit alignment over normalised words); every
+/// reference word paired with a hypothesis word — matched or substituted —
+/// contributes `|hypothesis start − reference start|`. Inserted and deleted
+/// words contribute nothing.
+#[must_use]
+pub fn onset_errors(reference: &[(String, u64)], hypothesis: &[(String, u64)]) -> Vec<f64> {
+    let reference: Vec<(String, u64)> = reference
+        .iter()
+        .map(|(w, t)| (normalize_word(w), *t))
+        .filter(|(w, _)| !w.is_empty())
+        .collect();
+    let hypothesis: Vec<(String, u64)> = hypothesis
+        .iter()
+        .map(|(w, t)| (normalize_word(w), *t))
+        .filter(|(w, _)| !w.is_empty())
+        .collect();
+    let (n, m) = (reference.len(), hypothesis.len());
+    if n == 0 || m == 0 {
+        return Vec::new();
+    }
+    // DP table of edit costs.
+    let mut cost = vec![vec![0usize; m + 1]; n + 1];
+    for j in 0..=m {
+        if let Some(first_row) = cost.first_mut()
+            && let Some(slot) = first_row.get_mut(j)
+        {
+            *slot = j;
+        }
+    }
+    for i in 1..=n {
+        if let Some(first) = cost.get_mut(i).and_then(|row| row.first_mut()) {
+            *first = i;
+        }
+        for j in 1..=m {
+            let substitute = cost
+                .get(i - 1)
+                .and_then(|row| row.get(j - 1))
+                .copied()
+                .unwrap_or(0)
+                + usize::from(
+                    reference.get(i - 1).map_or("", |(w, _)| w.as_str())
+                        != hypothesis.get(j - 1).map_or("", |(w, _)| w.as_str()),
+                );
+            let delete = cost
+                .get(i - 1)
+                .and_then(|row| row.get(j))
+                .copied()
+                .unwrap_or(usize::MAX)
+                .saturating_add(1);
+            let insert = cost
+                .get(i)
+                .and_then(|row| row.get(j - 1))
+                .copied()
+                .unwrap_or(usize::MAX)
+                .saturating_add(1);
+            if let Some(slot) = cost.get_mut(i).and_then(|row| row.get_mut(j)) {
+                *slot = substitute.min(delete).min(insert);
+            }
+        }
+    }
+    // Backtrack the alignment, preferring pairs, then deletions, then inserts.
+    let mut paired: Vec<f64> = Vec::new();
+    let (mut i, mut j) = (n, m);
+    while i > 0 || j > 0 {
+        let here = cost.get(i).and_then(|row| row.get(j)).copied().unwrap_or(0);
+        let pair_cost = if i > 0 && j > 0 {
+            let words_differ = reference.get(i - 1).map_or("", |(w, _)| w.as_str())
+                != hypothesis.get(j - 1).map_or("", |(w, _)| w.as_str());
+            Some(
+                cost.get(i - 1)
+                    .and_then(|row| row.get(j - 1))
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(usize::from(words_differ)),
+            )
+        } else {
+            None
+        };
+        if pair_cost == Some(here)
+            && let (Some((_, ref_start)), Some((_, hyp_start))) =
+                (reference.get(i - 1), hypothesis.get(j - 1))
+        {
+            let error = ref_start.abs_diff(*hyp_start) as f64;
+            paired.push(error);
+            i -= 1;
+            j -= 1;
+            continue;
+        }
+        let delete_cost = if i > 0 {
+            Some(
+                cost.get(i - 1)
+                    .and_then(|row| row.get(j))
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1),
+            )
+        } else {
+            None
+        };
+        if delete_cost == Some(here) && i > 0 {
+            i -= 1;
+            continue;
+        }
+        if j > 0 {
+            j -= 1;
+            continue;
+        }
+        break;
+    }
+    paired.reverse();
+    paired
+}
+
+/// Root-mean-square level of `samples` (non-finite samples count as silence).
+#[must_use]
+pub fn rms(samples: &[f32]) -> f64 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let sum: f64 = samples
+        .iter()
+        .map(|s| {
+            let v = if s.is_finite() { f64::from(*s) } else { 0.0 };
+            v * v
+        })
+        .sum();
+    (sum / samples.len() as f64).sqrt()
+}
+
+/// `(max absolute difference, mean absolute difference)` over the common
+/// prefix of two signals, or none when there is no common sample.
+#[must_use]
+pub fn signal_diff(a: &[f32], b: &[f32]) -> Option<(f64, f64)> {
+    let n = a.len().min(b.len());
+    if n == 0 {
+        return None;
+    }
+    let (mut max, mut total) = (0.0_f64, 0.0_f64);
+    for index in 0..n {
+        let x = a.get(index).copied().unwrap_or(0.0);
+        let y = b.get(index).copied().unwrap_or(0.0);
+        let delta = (f64::from(x) - f64::from(y)).abs();
+        if delta.is_finite() {
+            max = max.max(delta);
+            total += delta;
+        }
+    }
+    Some((max, total / n as f64))
+}
+
+// ---------------------------------------------------------------------------
+// WAV reading (PCM16 / float32, mono or multi-channel downmixed)
+
+/// Decodes a WAV file to mono `f32` samples plus its sample rate.
+///
+/// # Errors
+/// A plain sentence when the file is not a supported WAV.
+pub fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+    let chunk = |offset: usize, len: usize| -> Result<&[u8], String> {
+        bytes
+            .get(offset..offset.saturating_add(len))
+            .ok_or_else(|| "The WAV file is truncated.".to_owned())
+    };
+    if bytes.len() < 44 || chunk(0, 4)? != b"RIFF" || chunk(8, 4)? != b"WAVE" {
+        return Err("The reference is not a WAV file.".to_owned());
+    }
+    let (mut format, mut channels, mut sample_rate, mut bits) = (0u16, 0u16, 0u32, 0u16);
+    let mut data: Option<&[u8]> = None;
+    let mut offset = 12usize;
+    while offset + 8 <= bytes.len() {
+        let id = chunk(offset, 4)?;
+        let size = u32::from_le_bytes([
+            bytes.get(offset + 4).copied().unwrap_or(0),
+            bytes.get(offset + 5).copied().unwrap_or(0),
+            bytes.get(offset + 6).copied().unwrap_or(0),
+            bytes.get(offset + 7).copied().unwrap_or(0),
+        ]) as usize;
+        let body_start = offset + 8;
+        let body = chunk(body_start, size)?;
+        if id == b"fmt " {
+            format = u16::from_le_bytes([
+                body.first().copied().unwrap_or(0),
+                body.get(1).copied().unwrap_or(0),
+            ]);
+            channels = u16::from_le_bytes([
+                body.get(2).copied().unwrap_or(0),
+                body.get(3).copied().unwrap_or(0),
+            ]);
+            sample_rate = u32::from_le_bytes([
+                body.get(4).copied().unwrap_or(0),
+                body.get(5).copied().unwrap_or(0),
+                body.get(6).copied().unwrap_or(0),
+                body.get(7).copied().unwrap_or(0),
+            ]);
+            bits = u16::from_le_bytes([
+                body.get(14).copied().unwrap_or(0),
+                body.get(15).copied().unwrap_or(0),
+            ]);
+        } else if id == b"data" {
+            data = Some(body);
+        }
+        offset = body_start.saturating_add(size).saturating_add(size % 2);
+    }
+    let Some(data) = data else {
+        return Err("The WAV file has no audio data.".to_owned());
+    };
+    let channels = usize::from(channels.max(1));
+    let mut samples = Vec::new();
+    match (format, bits) {
+        (1, 16) => {
+            let frame_bytes = channels.saturating_mul(2);
+            if frame_bytes == 0 {
+                return Err("The WAV file has no audio data.".to_owned());
+            }
+            for frame in data.chunks_exact(frame_bytes) {
+                let mut sum = 0.0_f32;
+                for channel in 0..channels {
+                    let at = channel.saturating_mul(2);
+                    let value = i16::from_le_bytes([
+                        frame.get(at).copied().unwrap_or(0),
+                        frame.get(at + 1).copied().unwrap_or(0),
+                    ]);
+                    sum += f32::from(value) / 32_768.0;
+                }
+                samples.push(sum / channels as f32);
+            }
+        }
+        (3, 32) => {
+            let frame_bytes = channels.saturating_mul(4);
+            if frame_bytes == 0 {
+                return Err("The WAV file has no audio data.".to_owned());
+            }
+            for frame in data.chunks_exact(frame_bytes) {
+                let mut sum = 0.0_f32;
+                for channel in 0..channels {
+                    let at = channel.saturating_mul(4);
+                    let value = f32::from_le_bytes([
+                        frame.get(at).copied().unwrap_or(0),
+                        frame.get(at + 1).copied().unwrap_or(0),
+                        frame.get(at + 2).copied().unwrap_or(0),
+                        frame.get(at + 3).copied().unwrap_or(0),
+                    ]);
+                    sum += if value.is_finite() { value } else { 0.0 };
+                }
+                samples.push(sum / channels as f32);
+            }
+        }
+        _ => return Err("The reference WAV must be 16-bit PCM or 32-bit float.".to_owned()),
+    }
+    Ok((samples, sample_rate.max(1)))
+}
+
+// ---------------------------------------------------------------------------
+// Memory measurement (no new crates; "not measured" where a platform has
+// no safe way to read it)
+
+#[derive(Debug, Default, Clone, Copy)]
+struct PeakMemory {
+    rss_bytes: Option<u64>,
+    footprint_bytes: Option<u64>,
+}
+
+impl PeakMemory {
+    fn observe_rss(&mut self, bytes: Option<u64>) {
+        if let Some(bytes) = bytes {
+            self.rss_bytes = Some(self.rss_bytes.map_or(bytes, |peak| peak.max(bytes)));
+        }
+    }
+    fn observe_footprint(&mut self, bytes: Option<u64>) {
+        if let Some(bytes) = bytes {
+            self.footprint_bytes = Some(self.footprint_bytes.map_or(bytes, |peak| peak.max(bytes)));
+        }
+    }
+}
+
+/// Parses `VmRSS:      1234 kB` out of `/proc/self/status`.
+#[must_use]
+#[allow(dead_code)]
+pub fn parse_vm_rss_kb(status: &str) -> Option<u64> {
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            return rest.split_whitespace().next()?.parse::<u64>().ok();
+        }
+    }
+    None
+}
+
+/// Parses the `Footprint: 1234 MB` headline out of macOS `footprint` output.
+#[must_use]
+pub fn parse_footprint_bytes(text: &str) -> Option<u64> {
+    for line in text.lines() {
+        let Some(at) = line.find("Footprint:") else {
+            continue;
+        };
+        let rest = &line[at + "Footprint:".len()..];
+        let mut fields = rest.split_whitespace();
+        let number: f64 = fields.next()?.parse().ok()?;
+        let unit = fields.next().unwrap_or("B");
+        let multiplier = match unit {
+            "KB" => 1024.0,
+            "MB" => 1024.0 * 1024.0,
+            "GB" => 1024.0 * 1024.0 * 1024.0,
+            _ => 1.0,
+        };
+        let bytes = number * multiplier;
+        if bytes.is_finite() && bytes >= 0.0 {
+            return Some(bytes as u64);
+        }
+        return None;
+    }
+    None
+}
+
+/// Parses tasklist CSV memory (`"1,234 K"`) from Windows.
+#[must_use]
+#[allow(dead_code)]
+pub fn parse_tasklist_kb(csv: &str) -> Option<u64> {
+    for line in csv.lines() {
+        // Each field is quoted, and the memory figure itself contains a
+        // comma ("1,234 K"), so read the quoted fields, not comma fields.
+        let quoted: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+        if let Some(field) = quoted.last() {
+            let cleaned: String = field.chars().filter(|c| c.is_ascii_digit()).collect();
+            if let Ok(kb) = cleaned.parse::<u64>() {
+                return Some(kb);
+            }
+        }
+    }
+    None
+}
+
+fn current_rss_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status")
+            && let Some(kb) = parse_vm_rss_kb(&status)
+        {
+            return Some(kb.saturating_mul(1024));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let pid = std::process::id().to_string();
+        let filter = format!("PID eq {pid}");
+        let output = std::process::Command::new("tasklist")
+            .args(["/FI", &filter, "/FO", "CSV", "/NH"])
+            .output()
+            .ok()?;
+        if output.status.success()
+            && let Some(kb) = parse_tasklist_kb(&String::from_utf8_lossy(&output.stdout))
+        {
+            return Some(kb.saturating_mul(1024));
+        }
+        return None;
+    }
+    #[cfg(not(windows))]
+    {
+        let pid = std::process::id().to_string();
+        let output = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let kb: u64 = text.trim().parse().ok()?;
+        Some(kb.saturating_mul(1024))
+    }
+}
+
+fn current_footprint_bytes() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("footprint")
+            .arg(std::process::id().to_string())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        parse_footprint_bytes(&String::from_utf8_lossy(&output.stdout))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Polls resident memory in the background while a model loads and runs and
+/// remembers the peak. Stopping also takes a final macOS footprint reading
+/// while the model is still loaded.
+struct MemorySampler {
+    stop: Arc<AtomicBool>,
+    peak: Arc<Mutex<PeakMemory>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl MemorySampler {
+    fn start() -> Self {
+        let peak = Arc::new(Mutex::new(PeakMemory {
+            rss_bytes: current_rss_bytes(),
+            footprint_bytes: None,
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_peak = Arc::clone(&peak);
+        let thread_stop = Arc::clone(&stop);
+        let handle = std::thread::spawn(move || {
+            while !thread_stop.load(Ordering::Relaxed) {
+                let rss = current_rss_bytes();
+                let mut guard = match thread_peak.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                guard.observe_rss(rss);
+                drop(guard);
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        Self {
+            stop,
+            peak,
+            handle: Some(handle),
+        }
+    }
+
+    fn stop(mut self) -> PeakMemory {
+        // Final readings while the model is still in memory.
+        let footprint = current_footprint_bytes();
+        let rss = current_rss_bytes();
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+        let mut guard = match self.peak.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.observe_rss(rss);
+        guard.observe_footprint(footprint);
+        *guard
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Samples and model folders
+
+#[derive(Debug, Deserialize)]
+struct GroundTruth {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    words: Vec<GroundTruthWord>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GroundTruthWord {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    start_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct BenchSample {
+    id: String,
+    wav_path: PathBuf,
+    ground: std::sync::Arc<GroundTruth>,
+}
+
+fn read_ground_truth(path: &Path) -> Result<GroundTruth, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Every sample under `samples_dir`: either the folder itself (it holds
+/// `spliced.wav` and `ground_truth.json`) or each subfolder that does,
+/// sorted by name.
+///
+/// # Errors
+/// A plain sentence when no usable sample is found.
+pub fn load_samples(samples_dir: &Path) -> Result<Vec<BenchSample>, String> {
+    let mut found = Vec::new();
+    let direct = (
+        samples_dir.join("spliced.wav"),
+        samples_dir.join("ground_truth.json"),
+    );
+    if direct.0.is_file() && direct.1.is_file() {
+        let id = samples_dir.file_name().map_or_else(
+            || "sample".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        found.push(BenchSample {
+            id,
+            wav_path: direct.0,
+            ground: std::sync::Arc::new(read_ground_truth(&direct.1)?),
+        });
+        return Ok(found);
+    }
+    let entries =
+        std::fs::read_dir(samples_dir).map_err(|e| format!("{}: {e}", samples_dir.display()))?;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", samples_dir.display()))?;
+        let path = entry.path();
+        if path.is_dir()
+            && path.join("spliced.wav").is_file()
+            && path.join("ground_truth.json").is_file()
+        {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    for path in paths {
+        let id = path.file_name().map_or_else(
+            || "sample".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        found.push(BenchSample {
+            id,
+            wav_path: path.join("spliced.wav"),
+            ground: std::sync::Arc::new(read_ground_truth(&path.join("ground_truth.json"))?),
+        });
+    }
+    if found.is_empty() {
+        return Err(format!(
+            "no samples (a spliced.wav and ground_truth.json) found in {}",
+            samples_dir.display()
+        ));
+    }
+    Ok(found)
+}
+
+fn looks_like_model_dir(dir: &Path, bench_id: &str) -> bool {
+    if bench_id == "kokoro" {
+        dir.join(coursecraft_kokoro::WEIGHTS_FILE).is_file()
+            && dir.join(coursecraft_kokoro::CONFIG_FILE).is_file()
+    } else {
+        dir.join("model.safetensors").is_file()
+    }
+}
+
+/// Where a bench model's files are expected, in the order they are tried.
+fn model_dir_candidates(models_dir: &Path, bench_id: &str) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    let mut push = |path: PathBuf| {
+        if !candidates.contains(&path) {
+            candidates.push(path);
+        }
+    };
+    match bench_id {
+        "kokoro" => {
+            push(models_dir.join("kokoro-82m"));
+            push(models_dir.join("kokoro"));
+            push(models_dir.to_path_buf());
+        }
+        "parakeet" => {
+            for name in ["parakeet-tdt-0.6b-v2-mlx", "parakeet-tdt-0.6b-v2"] {
+                push(models_dir.join("stt").join(name));
+                push(models_dir.join(name));
+            }
+        }
+        "aligner" => {
+            push(models_dir.join("stt").join("wav2vec2-base-960h"));
+            push(models_dir.join("wav2vec2-base-960h"));
+        }
+        "cohere-nano" => {
+            push(models_dir.join("stt").join("cohere-transcribe-2-nano"));
+            push(models_dir.join("cohere-transcribe-2-nano"));
+        }
+        "cohere-full" => {
+            push(models_dir.join("stt").join("cohere-transcribe-2"));
+            push(models_dir.join("cohere-transcribe-2"));
+        }
+        other => {
+            // Whisper sizes: the folder is the registry slug.
+            push(models_dir.join("stt").join(other));
+            push(models_dir.join(other));
+        }
+    }
+    candidates
+}
+
+/// The first candidate folder that holds the model's files, if any.
+#[must_use]
+pub fn resolve_model_dir(models_dir: &Path, bench_id: &str) -> Option<PathBuf> {
+    model_dir_candidates(models_dir, bench_id)
+        .into_iter()
+        .find(|dir| looks_like_model_dir(dir, bench_id))
+}
+
+// ---------------------------------------------------------------------------
+// Report shapes
+
+#[derive(Debug, Serialize)]
+pub struct BenchReport {
+    pub schema_version: u32,
+    pub device_requested: String,
+    pub repeats: u32,
+    pub models_dir: String,
+    pub samples_dir: String,
+    pub results: Vec<ModelBenchResult>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ModelBenchResult {
+    pub model: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peak_rss_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peak_footprint_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<SampleBenchResult>,
+    // Kokoro only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median_run_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real_time_factor: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_samples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_secs: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_to_first_audio_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_max_abs_diff: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_mean_abs_diff: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_samples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_length_matches: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wav_out: Option<String>,
+}
+
+impl ModelBenchResult {
+    fn failed(model: &str, kind: &str, error: String) -> Self {
+        Self {
+            model: model.to_owned(),
+            kind: kind.to_owned(),
+            device: None,
+            status: "failed".to_owned(),
+            error: Some(error),
+            load_ms: None,
+            peak_rss_bytes: None,
+            peak_footprint_bytes: None,
+            samples: Vec::new(),
+            median_run_ms: None,
+            real_time_factor: None,
+            audio_samples: None,
+            audio_secs: None,
+            rms: None,
+            time_to_first_audio_ms: None,
+            reference_max_abs_diff: None,
+            reference_mean_abs_diff: None,
+            reference_samples: None,
+            reference_length_matches: None,
+            wav_out: None,
+        }
+    }
+
+    fn ok(model: &str, kind: &str, device: &str) -> Self {
+        let mut result = Self::failed(model, kind, String::new());
+        result.error = None;
+        result.status = "ok".to_owned();
+        result.device = Some(device.to_owned());
+        result
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SampleBenchResult {
+    pub sample: String,
+    pub audio_secs: f64,
+    pub median_run_ms: f64,
+    pub real_time_factor: f64,
+    pub runs_ms: Vec<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word_error_rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median_onset_error_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p95_onset_error_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_words: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hypothesis_words: Option<usize>,
+}
+
+/// One model as plain text for the terminal.
+#[must_use]
+pub fn format_result(result: &ModelBenchResult) -> String {
+    let mut lines = Vec::new();
+    if result.status != "ok" {
+        let reason = result
+            .error
+            .clone()
+            .unwrap_or_else(|| "unknown error".to_owned());
+        lines.push(format!("{}: failed: {reason}", result.model));
+        return lines.join("\n");
+    }
+    let device = result.device.as_deref().unwrap_or("?");
+    let load = result.load_ms.unwrap_or(0.0);
+    let rss = result.peak_rss_bytes.map_or_else(
+        || "rss not measured".to_owned(),
+        |b| format!("rss {:.1} MiB", b as f64 / 1_048_576.0),
+    );
+    let footprint = result.peak_footprint_bytes.map_or_else(
+        || "footprint not measured".to_owned(),
+        |b| format!("footprint {:.1} MiB", b as f64 / 1_048_576.0),
+    );
+    lines.push(format!(
+        "{} ({}, {}): load {load:.0} ms, peak {rss}, {footprint}",
+        result.model, result.kind, device
+    ));
+    for sample in &result.samples {
+        let wer = sample
+            .word_error_rate
+            .map_or_else(|| "wer n/a".to_owned(), |v| format!("wer {v:.4}"));
+        let onset = match (sample.median_onset_error_ms, sample.p95_onset_error_ms) {
+            (Some(median), Some(p95)) => format!("onset median {median:.1} ms, p95 {p95:.1} ms"),
+            _ => "onset n/a".to_owned(),
+        };
+        lines.push(format!(
+            "  {}: {:.2}s audio, run median {:.0} ms, rtf {:.3}, {wer}, {onset}",
+            sample.sample, sample.audio_secs, sample.median_run_ms, sample.real_time_factor
+        ));
+    }
+    if result.kind == "kokoro" {
+        lines.push(format!(
+            "  audio: {} samples ({:.2}s), rms {:.4}, time to first audio {:.0} ms, run median {:.0} ms, rtf {:.3}",
+            result.audio_samples.unwrap_or(0),
+            result.audio_secs.unwrap_or(0.0),
+            result.rms.unwrap_or(0.0),
+            result.time_to_first_audio_ms.unwrap_or(0.0),
+            result.median_run_ms.unwrap_or(0.0),
+            result.real_time_factor.unwrap_or(0.0),
+        ));
+        if let (Some(max), Some(mean)) = (
+            result.reference_max_abs_diff,
+            result.reference_mean_abs_diff,
+        ) {
+            lines.push(format!(
+                "  vs reference: max abs diff {max:.6}, mean abs diff {mean:.6}"
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Runners
+
+fn decode_sample_audio(sample: &BenchSample) -> Result<Vec<f32>, String> {
+    let bytes = std::fs::read(&sample.wav_path)
+        .map_err(|e| format!("{}: {e}", sample.wav_path.display()))?;
+    coursecraft_transcribe::audio::decode_to_16k_mono(&bytes, Some("wav"))
+        .map_err(|e| e.to_string())
+}
+
+fn quality_for(
+    ground: &GroundTruth,
+    words: &[(String, u64)],
+    with_text: bool,
+) -> (Option<f64>, Option<f64>, Option<f64>) {
+    let reference: Vec<(String, u64)> = ground
+        .words
+        .iter()
+        .map(|w| (w.text.clone(), w.start_ms))
+        .collect();
+    let errors = onset_errors(&reference, words);
+    let wer = if with_text {
+        let hyp: Vec<String> = words.iter().map(|(text, _)| text.clone()).collect();
+        let reference_texts: Vec<String> = reference.iter().map(|(text, _)| text.clone()).collect();
+        Some(word_error_rate(&reference_texts, &hyp))
+    } else {
+        None
+    };
+    (wer, median_f64(&errors), percentile95(&errors))
+}
+
+fn bench_transcriber(
+    bench_id: &str,
+    models_dir: &Path,
+    samples: &[BenchSample],
+    use_metal: bool,
+    device_label: &str,
+    repeats: u32,
+) -> ModelBenchResult {
+    let kind = "transcriber";
+    let Some(model_id) = registry_id(bench_id) else {
+        return ModelBenchResult::failed(bench_id, kind, "not a transcription model".to_owned());
+    };
+    let Some(model_dir) = resolve_model_dir(models_dir, bench_id) else {
+        return ModelBenchResult::failed(bench_id, kind, model_not_found(models_dir, bench_id));
+    };
+    // Decode once per sample, outside the timed runs.
+    let mut decoded: Vec<Vec<f32>> = Vec::new();
+    for sample in samples {
+        match decode_sample_audio(sample) {
+            Ok(audio) => decoded.push(audio),
+            Err(e) => return ModelBenchResult::failed(bench_id, kind, e),
+        }
+    }
+    let sampler = MemorySampler::start();
+    let started = Instant::now();
+    let transcriber =
+        match coursecraft_transcribe::load_transcriber(model_id, &model_dir, use_metal) {
+            Ok(transcriber) => transcriber,
+            Err(e) => {
+                let peak = sampler.stop();
+                let mut failed = ModelBenchResult::failed(bench_id, kind, e.to_string());
+                failed.peak_rss_bytes = peak.rss_bytes;
+                failed.peak_footprint_bytes = peak.footprint_bytes;
+                return failed;
+            }
+        };
+    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let options = coursecraft_transcribe::TranscribeOptions {
+        language: Some("en".to_owned()),
+        chunk_secs: 30,
+        overlap_secs: 5,
+        ..coursecraft_transcribe::TranscribeOptions::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let mut sample_results: Vec<SampleBenchResult> = Vec::new();
+    let mut failure: Option<String> = None;
+    for (sample, audio) in samples.iter().zip(decoded.iter()) {
+        // One warm-up run, then the measured repeats.
+        let run_once = |transcriber: &dyn coursecraft_transcribe::Transcriber| {
+            coursecraft_transcribe::transcribe_samples(
+                audio,
+                Some(transcriber),
+                None,
+                &options,
+                &cancel,
+                &mut |_, _| {},
+            )
+            .map_err(|e| e.to_string())
+        };
+        if let Err(e) = run_once(transcriber.as_ref()) {
+            failure = Some(e);
+            break;
+        }
+        let mut runs_ms = Vec::new();
+        let mut last_words: Vec<(String, u64)> = Vec::new();
+        for _ in 0..repeats {
+            let run_started = Instant::now();
+            match run_once(transcriber.as_ref()) {
+                Ok(transcript) => {
+                    runs_ms.push(run_started.elapsed().as_secs_f64() * 1000.0);
+                    last_words = transcript
+                        .words
+                        .iter()
+                        .map(|w| (w.text.clone(), w.start_ms))
+                        .collect();
+                }
+                Err(e) => {
+                    failure = Some(e);
+                    break;
+                }
+            }
+        }
+        if failure.is_some() {
+            break;
+        }
+        let audio_secs = audio.len() as f64 / f64::from(coursecraft_transcribe::SAMPLE_RATE);
+        let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
+        let (wer, median_onset, p95_onset) = quality_for(&sample.ground, &last_words, true);
+        sample_results.push(SampleBenchResult {
+            sample: sample.id.clone(),
+            audio_secs,
+            median_run_ms: median_ms,
+            real_time_factor: if audio_secs > 0.0 {
+                (median_ms / 1000.0) / audio_secs
+            } else {
+                0.0
+            },
+            runs_ms,
+            word_error_rate: wer,
+            median_onset_error_ms: median_onset,
+            p95_onset_error_ms: p95_onset,
+            reference_words: Some(sample.ground.words.len()),
+            hypothesis_words: Some(last_words.len()),
+        });
+    }
+    let peak = sampler.stop();
+    drop(transcriber);
+    if let Some(error) = failure {
+        let mut failed = ModelBenchResult::failed(bench_id, kind, error);
+        failed.peak_rss_bytes = peak.rss_bytes;
+        failed.peak_footprint_bytes = peak.footprint_bytes;
+        failed.load_ms = Some(load_ms);
+        return failed;
+    }
+    let mut result = ModelBenchResult::ok(bench_id, kind, device_label);
+    result.load_ms = Some(load_ms);
+    result.peak_rss_bytes = peak.rss_bytes;
+    result.peak_footprint_bytes = peak.footprint_bytes;
+    result.samples = sample_results;
+    result
+}
+
+fn bench_aligner(
+    models_dir: &Path,
+    samples: &[BenchSample],
+    use_metal: bool,
+    device_label: &str,
+    repeats: u32,
+) -> ModelBenchResult {
+    let bench_id = "aligner";
+    let kind = "aligner";
+    let Some(model_dir) = resolve_model_dir(models_dir, bench_id) else {
+        return ModelBenchResult::failed(bench_id, kind, model_not_found(models_dir, bench_id));
+    };
+    let mut decoded: Vec<Vec<f32>> = Vec::new();
+    for sample in samples {
+        match decode_sample_audio(sample) {
+            Ok(audio) => decoded.push(audio),
+            Err(e) => return ModelBenchResult::failed(bench_id, kind, e),
+        }
+    }
+    let sampler = MemorySampler::start();
+    let started = Instant::now();
+    let aligner = match coursecraft_transcribe::load_aligner(&model_dir, use_metal) {
+        Ok(aligner) => aligner,
+        Err(e) => {
+            let peak = sampler.stop();
+            let mut failed = ModelBenchResult::failed(bench_id, kind, e.to_string());
+            failed.peak_rss_bytes = peak.rss_bytes;
+            failed.peak_footprint_bytes = peak.footprint_bytes;
+            return failed;
+        }
+    };
+    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let cancel = AtomicBool::new(false);
+    let mut sample_results: Vec<SampleBenchResult> = Vec::new();
+    let mut failure: Option<String> = None;
+    for (sample, audio) in samples.iter().zip(decoded.iter()) {
+        let words: Vec<String> = sample.ground.words.iter().map(|w| w.text.clone()).collect();
+        // One warm-up run, then the measured repeats.
+        if let Err(e) = aligner.align(audio, &words, &cancel) {
+            failure = Some(e.to_string());
+            break;
+        }
+        let mut runs_ms = Vec::new();
+        let mut last_words: Vec<(String, u64)> = Vec::new();
+        for _ in 0..repeats {
+            let run_started = Instant::now();
+            match aligner.align(audio, &words, &cancel) {
+                Ok(aligned) => {
+                    runs_ms.push(run_started.elapsed().as_secs_f64() * 1000.0);
+                    last_words = aligned
+                        .iter()
+                        .map(|w| (w.text.clone(), w.start_ms))
+                        .collect();
+                }
+                Err(e) => {
+                    failure = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        if failure.is_some() {
+            break;
+        }
+        let audio_secs = audio.len() as f64 / f64::from(coursecraft_transcribe::SAMPLE_RATE);
+        let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
+        let (_, median_onset, p95_onset) = quality_for(&sample.ground, &last_words, false);
+        sample_results.push(SampleBenchResult {
+            sample: sample.id.clone(),
+            audio_secs,
+            median_run_ms: median_ms,
+            real_time_factor: if audio_secs > 0.0 {
+                (median_ms / 1000.0) / audio_secs
+            } else {
+                0.0
+            },
+            runs_ms,
+            word_error_rate: None,
+            median_onset_error_ms: median_onset,
+            p95_onset_error_ms: p95_onset,
+            reference_words: Some(sample.ground.words.len()),
+            hypothesis_words: Some(last_words.len()),
+        });
+    }
+    let peak = sampler.stop();
+    drop(aligner);
+    if let Some(error) = failure {
+        let mut failed = ModelBenchResult::failed(bench_id, kind, error);
+        failed.peak_rss_bytes = peak.rss_bytes;
+        failed.peak_footprint_bytes = peak.footprint_bytes;
+        failed.load_ms = Some(load_ms);
+        return failed;
+    }
+    let mut result = ModelBenchResult::ok(bench_id, kind, device_label);
+    result.load_ms = Some(load_ms);
+    result.peak_rss_bytes = peak.rss_bytes;
+    result.peak_footprint_bytes = peak.footprint_bytes;
+    result.samples = sample_results;
+    result
+}
+
+fn bench_kokoro(
+    args: &BenchSpeechArgs,
+    models_dir: &Path,
+    samples: Option<&[BenchSample]>,
+    use_metal: bool,
+    device_label: &str,
+) -> ModelBenchResult {
+    let bench_id = "kokoro";
+    let kind = "kokoro";
+    let Some(model_dir) = resolve_model_dir(models_dir, bench_id) else {
+        return ModelBenchResult::failed(bench_id, kind, model_not_found(models_dir, bench_id));
+    };
+    let text = samples
+        .filter(|samples| !samples.is_empty())
+        .map(|samples| {
+            samples
+                .iter()
+                .map(|sample| {
+                    let text = sample.ground.text.trim();
+                    if text.is_empty() {
+                        sample
+                            .ground
+                            .words
+                            .iter()
+                            .map(|w| w.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    } else {
+                        text.to_owned()
+                    }
+                })
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or_else(|| FALLBACK_KOKORO_TEXT.to_owned());
+    let reference = match &args.reference {
+        Some(path) => {
+            let bytes = match std::fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    return ModelBenchResult::failed(
+                        bench_id,
+                        kind,
+                        format!("{}: {e}", path.display()),
+                    );
+                }
+            };
+            match parse_wav(&bytes) {
+                Ok((samples, _rate)) => Some(samples),
+                Err(e) => return ModelBenchResult::failed(bench_id, kind, e),
+            }
+        }
+        None => None,
+    };
+    let sampler = MemorySampler::start();
+    let started = Instant::now();
+    let kokoro = match coursecraft_kokoro::Kokoro::load_with_device(&model_dir, use_metal) {
+        Ok(kokoro) => kokoro,
+        Err(e) => {
+            let peak = sampler.stop();
+            let mut failed = ModelBenchResult::failed(bench_id, kind, e.to_string());
+            failed.peak_rss_bytes = peak.rss_bytes;
+            failed.peak_footprint_bytes = peak.footprint_bytes;
+            return failed;
+        }
+    };
+    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let resolved = if kokoro.is_metal() { "metal" } else { "cpu" };
+    let cancel = AtomicBool::new(false);
+    let synthesize = |progress: &mut dyn FnMut(usize, usize)| {
+        kokoro
+            .synthesize_deterministic_with_progress(&text, "af_heart", 1.0, &cancel, progress)
+            .map_err(|e| e.to_string())
+    };
+    // One warm-up run, then the measured repeats.
+    let mut failure: Option<String> = None;
+    if let Err(e) = synthesize(&mut |_, _| {}) {
+        failure = Some(e);
+    }
+    let mut runs_ms = Vec::new();
+    let mut first_audio_ms: Vec<f64> = Vec::new();
+    let mut last_samples: Vec<f32> = Vec::new();
+    if failure.is_none() {
+        for _ in 0..args.repeats {
+            let run_started = Instant::now();
+            let mut first: Option<f64> = None;
+            let mut progress = |done: usize, _total: usize| {
+                if done >= 1 && first.is_none() {
+                    first = Some(run_started.elapsed().as_secs_f64() * 1000.0);
+                }
+            };
+            match synthesize(&mut progress) {
+                Ok(samples) => {
+                    runs_ms.push(run_started.elapsed().as_secs_f64() * 1000.0);
+                    if let Some(at) = first {
+                        first_audio_ms.push(at);
+                    }
+                    last_samples = samples;
+                }
+                Err(e) => {
+                    failure = Some(e);
+                    break;
+                }
+            }
+        }
+    }
+    let peak = sampler.stop();
+    drop(kokoro);
+    if let Some(error) = failure {
+        let mut failed = ModelBenchResult::failed(bench_id, kind, error);
+        failed.peak_rss_bytes = peak.rss_bytes;
+        failed.peak_footprint_bytes = peak.footprint_bytes;
+        failed.load_ms = Some(load_ms);
+        return failed;
+    }
+    let audio_secs = last_samples.len() as f64 / f64::from(coursecraft_kokoro::SAMPLE_RATE);
+    let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
+    let mut result = ModelBenchResult::ok(bench_id, kind, resolved);
+    // The requested label is kept when it agrees; `resolved` from the model
+    // itself wins for the report.
+    let _ = device_label;
+    result.load_ms = Some(load_ms);
+    result.peak_rss_bytes = peak.rss_bytes;
+    result.peak_footprint_bytes = peak.footprint_bytes;
+    result.median_run_ms = Some(median_ms);
+    result.real_time_factor = Some(if audio_secs > 0.0 {
+        (median_ms / 1000.0) / audio_secs
+    } else {
+        0.0
+    });
+    result.audio_samples = Some(last_samples.len());
+    result.audio_secs = Some(audio_secs);
+    result.rms = Some(rms(&last_samples));
+    result.time_to_first_audio_ms = median_f64(&first_audio_ms);
+    if let Some(reference) = &reference {
+        result.reference_samples = Some(reference.len());
+        result.reference_length_matches = Some(reference.len() == last_samples.len());
+        if let Some((max, mean)) = signal_diff(reference, &last_samples) {
+            result.reference_max_abs_diff = Some(max);
+            result.reference_mean_abs_diff = Some(mean);
+        }
+    }
+    if let Some(wav_out) = &args.wav_out {
+        let bytes = coursecraft_kokoro::encode_wav(&last_samples, coursecraft_kokoro::SAMPLE_RATE);
+        let write_result = (|| -> Result<(), String> {
+            if let Some(parent) = wav_out.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            std::fs::write(wav_out, bytes).map_err(|e| format!("{}: {e}", wav_out.display()))
+        })();
+        if let Err(e) = write_result {
+            let mut failed = ModelBenchResult::failed(bench_id, kind, e);
+            failed.load_ms = Some(load_ms);
+            failed.peak_rss_bytes = peak.rss_bytes;
+            failed.peak_footprint_bytes = peak.footprint_bytes;
+            return failed;
+        }
+        result.wav_out = Some(wav_out.display().to_string());
+    }
+    result
+}
+
+fn model_not_found(models_dir: &Path, bench_id: &str) -> String {
+    format!(
+        "model files not found under {} (expected a folder such as {})",
+        models_dir.display(),
+        bench_id
+    )
+}
+
+/// Runs the benchmark for every requested model. A model that fails is
+/// reported and the rest still run; the exit code is 1 when any model failed.
+///
+/// # Errors
+/// A plain sentence for argument problems (unknown model, bad repeats) and
+/// for failing to write the JSON report.
+pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
+    if args.repeats == 0 {
+        return Err("--repeats must be at least 1".to_owned());
+    }
+    let ids = bench_model_ids(&args.model)?;
+    let models_dir = args.models_dir.clone().unwrap_or_else(default_models_dir);
+    let samples_dir = args
+        .samples
+        .clone()
+        .unwrap_or_else(|| models_dir.join("samples"));
+    let samples = load_samples(&samples_dir);
+    let (sample_list, samples_error): (Vec<BenchSample>, Option<String>) = match &samples {
+        Ok(list) => (list.clone(), None),
+        Err(e) => (Vec::new(), Some(e.clone())),
+    };
+    let mut results: Vec<ModelBenchResult> = Vec::new();
+    let mut any_failed = false;
+    for bench_id in &ids {
+        let kind = if bench_id == "kokoro" {
+            "kokoro"
+        } else if bench_id == "aligner" {
+            "aligner"
+        } else {
+            "transcriber"
+        };
+        let result = match resolve_device(args.device) {
+            Err(e) => ModelBenchResult::failed(bench_id, kind, e),
+            Ok((use_metal, device_label)) => {
+                if bench_id == "kokoro" {
+                    bench_kokoro(
+                        args,
+                        &models_dir,
+                        Some(&sample_list),
+                        use_metal,
+                        device_label,
+                    )
+                } else if resolve_model_dir(&models_dir, bench_id).is_none() {
+                    // A missing model is reported before missing samples.
+                    ModelBenchResult::failed(bench_id, kind, model_not_found(&models_dir, bench_id))
+                } else if let Some(error) = &samples_error {
+                    ModelBenchResult::failed(bench_id, kind, error.clone())
+                } else if bench_id == "aligner" {
+                    bench_aligner(
+                        &models_dir,
+                        &sample_list,
+                        use_metal,
+                        device_label,
+                        args.repeats,
+                    )
+                } else {
+                    bench_transcriber(
+                        bench_id,
+                        &models_dir,
+                        &sample_list,
+                        use_metal,
+                        device_label,
+                        args.repeats,
+                    )
+                }
+            }
+        };
+        if result.status != "ok" {
+            any_failed = true;
+        }
+        println!("{}", format_result(&result));
+        results.push(result);
+    }
+    if let Some(json_path) = &args.json {
+        let report = BenchReport {
+            schema_version: 1,
+            device_requested: args.device.as_str().to_owned(),
+            repeats: args.repeats,
+            models_dir: models_dir.display().to_string(),
+            samples_dir: samples_dir.display().to_string(),
+            results,
+        };
+        let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        if let Some(parent) = json_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(json_path, format!("{text}\n"))
+            .map_err(|e| format!("{}: {e}", json_path.display()))?;
+        println!("Wrote bench-speech report to {}", json_path.display());
+    }
+    Ok(if any_failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}

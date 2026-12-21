@@ -209,6 +209,8 @@ pub struct Kokoro {
     model: vendor::KModel,
     config: vendor::ModelConfig,
     dir: PathBuf,
+    device: Device,
+    on_metal: bool,
     g2p: Mutex<HashMap<bool, Arc<G2p>>>,
     packs: Mutex<HashMap<String, Arc<VoicePack>>>,
 }
@@ -220,6 +222,15 @@ impl Kokoro {
     /// # Errors
     /// Returns [`KokoroError::Model`] when a file is missing or damaged.
     pub fn load(model_dir: &Path) -> Result<Self, KokoroError> {
+        Self::load_with_device(model_dir, false)
+    }
+
+    /// Load the model, preferring Metal on macOS when `use_metal` is set and
+    /// falling back to the CPU when Metal cannot start.
+    ///
+    /// # Errors
+    /// Returns [`KokoroError::Model`] when a file is missing or damaged.
+    pub fn load_with_device(model_dir: &Path, use_metal: bool) -> Result<Self, KokoroError> {
         let bad = |what: &str| {
             KokoroError::Model(format!(
                 "The Kokoro voice files are {what}. Remove and download them again."
@@ -236,7 +247,7 @@ impl Kokoro {
         let config: vendor::ModelConfig =
             serde_json::from_str(&config_text).map_err(|_| bad("damaged"))?;
         let weights = std::fs::read(model_dir.join(WEIGHTS_FILE)).map_err(|_| bad("missing"))?;
-        let device = Device::Cpu;
+        let (device, on_metal) = select_kokoro_device(use_metal);
         let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, &device)
             .map_err(|_| bad("damaged"))?;
         let model = catch_unwind(AssertUnwindSafe(|| vendor::KModel::load(&config, vb)))
@@ -246,9 +257,17 @@ impl Kokoro {
             model,
             config,
             dir: model_dir.to_path_buf(),
+            device,
+            on_metal,
             g2p: Mutex::new(HashMap::new()),
             packs: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Whether this model is running on Metal (macOS) rather than the CPU.
+    #[must_use]
+    pub fn is_metal(&self) -> bool {
+        self.on_metal
     }
 
     /// The voices that are on the offered list and have a pack file in the folder.
@@ -303,6 +322,36 @@ impl Kokoro {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<SynthesisOutput, KokoroError> {
+        self.synthesize_timed_inner(text, voice, speed, cancel, progress, false)
+    }
+
+    /// Make speech with the decoder's random sources switched off, so the
+    /// same text always gives the same audio. Used for measurements.
+    ///
+    /// # Errors
+    /// See [`KokoroError`].
+    pub fn synthesize_deterministic_with_progress(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Vec<f32>, KokoroError> {
+        Ok(self
+            .synthesize_timed_inner(text, voice, speed, cancel, progress, true)?
+            .samples)
+    }
+
+    fn synthesize_timed_inner(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(usize, usize),
+        deterministic: bool,
+    ) -> Result<SynthesisOutput, KokoroError> {
         let speed = check_speed(speed)?;
         let cleaned = prepare_text(text)?;
         let chunks = self.plan(&cleaned, voice)?;
@@ -321,7 +370,8 @@ impl Kokoro {
             }
             let chunk_offset_ms =
                 (audio.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
-            let (samples, pred_dur) = self.run_chunk_timed(&chunk.tokens, &pack, speed)?;
+            let (samples, pred_dur) =
+                self.run_chunk_timed(&chunk.tokens, &pack, speed, deterministic)?;
             words.extend(token_durations_to_word_timings(
                 &chunk.word_spans,
                 &pred_dur,
@@ -437,24 +487,25 @@ impl Kokoro {
         ids: &[i64],
         pack: &VoicePack,
         speed: f32,
+        deterministic: bool,
     ) -> Result<(Vec<f32>, Vec<i64>), KokoroError> {
         let run_error = || {
             KokoroError::Run(
                 "The Kokoro voice couldn't make this audio. Try other text.".to_string(),
             )
         };
-        let device = Device::Cpu;
+        let mode = if deterministic {
+            vendor::SynthesisMode::Deterministic
+        } else {
+            vendor::SynthesisMode::Stochastic
+        };
         let style = pack.style_for(ids.len());
         let result = catch_unwind(AssertUnwindSafe(
             || -> candle_core::Result<(Vec<f32>, Vec<i64>)> {
-                let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), &device)?;
-                let (audio, pred_dur) = self.model.forward_with_durations(
-                    ids,
-                    &ref_s,
-                    speed,
-                    &device,
-                    vendor::SynthesisMode::Stochastic,
-                )?;
+                let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), &self.device)?;
+                let (audio, pred_dur) =
+                    self.model
+                        .forward_with_durations(ids, &ref_s, speed, &self.device, mode)?;
                 Ok((audio.to_vec1::<f32>()?, pred_dur))
             },
         ));
@@ -475,6 +526,24 @@ impl Kokoro {
             _ => Err(run_error()),
         }
     }
+}
+
+/// Picks the compute device: Metal on macOS when asked and it starts,
+/// otherwise the CPU.
+fn select_kokoro_device(use_metal: bool) -> (Device, bool) {
+    #[cfg(target_os = "macos")]
+    {
+        if use_metal {
+            if let Ok(device) = Device::new_metal(0) {
+                return (device, true);
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = use_metal;
+    }
+    (Device::Cpu, false)
 }
 
 /// The offered voices that have a pack file in `model_dir/voices`.
@@ -631,6 +700,37 @@ mod tests {
         );
     }
 
+    /// Runs the real model deterministically twice and compares every sample.
+    #[test]
+    #[ignore = "needs the downloaded Kokoro files"]
+    fn m107_s1_kokoro_deterministic_output_repeats_identically() {
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
+        let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
+        let cancel = AtomicBool::new(false);
+        let sample = "Welcome to CourseCraft. Let's sync this slide to your narration.";
+        let first = kokoro
+            .synthesize_deterministic_with_progress(
+                sample,
+                "af_heart",
+                1.0,
+                &cancel,
+                &mut |_, _| {},
+            )
+            .expect("first deterministic run");
+        let second = kokoro
+            .synthesize_deterministic_with_progress(
+                sample,
+                "af_heart",
+                1.0,
+                &cancel,
+                &mut |_, _| {},
+            )
+            .expect("second deterministic run");
+        assert!(!first.is_empty());
+        assert_eq!(first, second);
+    }
+
     fn assert_monotonic(words: &[WordTiming]) {
         for word in words {
             assert!(word.start_ms <= word.end_ms);
@@ -753,7 +853,9 @@ mod tests {
                     .all(|s| *s == 0.0));
                 offset_samples += pause;
             }
-            let (samples, durations) = kokoro.run_chunk_timed(&chunk.tokens, &pack, 1.0).unwrap();
+            let (samples, durations) = kokoro
+                .run_chunk_timed(&chunk.tokens, &pack, 1.0, false)
+                .unwrap();
             assert_eq!(durations.len(), chunk.tokens.len() + 2);
             let frames: u64 = durations.iter().map(|d| (*d).max(0) as u64).sum();
             assert!(frames > 0);

@@ -19,3 +19,29 @@ pub fn select_device(use_metal: bool) -> Device {
     }
     Device::Cpu
 }
+
+/// Whether Metal can start on this machine (always false off macOS).
+#[must_use]
+pub fn metal_available() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        Device::new_metal(0).is_ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metal_available;
+
+    #[test]
+    fn m107_s1_metal_availability_is_false_off_macos() {
+        #[cfg(not(target_os = "macos"))]
+        assert!(!metal_available());
+        #[cfg(target_os = "macos")]
+        let _ = metal_available();
+    }
+}
