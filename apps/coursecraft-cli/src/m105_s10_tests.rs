@@ -243,7 +243,6 @@ fn m105_s10_cli_parses_comments_subcommands_and_import_feedback() {
 }
 
 #[test]
-#[ignore = "M105 Part B b1: break-it hunt finding"]
 fn hunt0190_a_comments_export_refuses_hardlink_to_course() {
     let dir = scratch_dir("hunt0190-hardlink");
     let course_path = dir.join("course.json");

@@ -16,8 +16,8 @@
 //! the reviewer to choose that folder.
 //!
 //! Nothing here is an LMS package: a review build is only ever
-//! `review.html`, a `README.txt` for the reviewer, and (only when needed)
-//! the `media/` files that did not fit.
+//! `review.html`, a `coursecraft-review.json` marker, a `README.txt` for the
+//! reviewer, and (only when needed) the `media/` files that did not fit.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -46,8 +46,8 @@ impl Default for ReviewOptions {
 /// The files of a review copy, plus the size accounting behind them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewBuild {
-    /// `review.html` and `README.txt`, plus any `media/…` files that did not
-    /// fit, sorted by path.
+    /// `review.html`, its [`crate::REVIEW_MARKER`] and `README.txt`, plus any
+    /// `media/…` files that did not fit, sorted by path.
     pub files: Vec<PackageFile>,
     /// Media `src`s (relative to `media/`) embedded in `review.html`.
     pub inlined_media: Vec<String>,
@@ -195,6 +195,10 @@ pub(super) fn build_with_tracker(
     })?;
 
     let mut files = external_files;
+    files.push(PackageFile {
+        path: crate::REVIEW_MARKER.to_string(),
+        bytes: Arc::from(b"{\"standard\":\"review\"}".as_slice()),
+    });
     files.push(PackageFile {
         path: "README.txt".to_string(),
         bytes: Arc::from(review_readme(&input.course.title, &external_media).into_bytes()),

@@ -2383,6 +2383,18 @@ impl EditorApp {
         }
     }
 
+    /// The refusal to show when a picked publish or export destination is the
+    /// open course itself (by path or by file identity, such as a hard link):
+    /// writing there would overwrite the course the person is editing.
+    fn course_output_conflict(&self, out: &Path) -> Option<String> {
+        let project = self.project.path.as_deref()?;
+        if coursecraft_publish::output_conflicts_with_course(project, out) {
+            Some("That destination is the course file itself. Choose another file.".to_string())
+        } else {
+            None
+        }
+    }
+
     /// Ask for a destination and start a background publish. Never changes the session.
     fn start_publish(
         &mut self,
@@ -2404,6 +2416,10 @@ impl EditorApp {
         let Some(path) = files::pick_publish_save_file(&title, standard.file_stem()) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.set_publish_failure(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let job = publish::PublishJob {
             course,
@@ -2795,6 +2811,10 @@ impl EditorApp {
         let Some(path) = self.pick_export_path(&title) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.ui.export_status = Some(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let job = export::ExportMp4Job {
@@ -2853,6 +2873,10 @@ impl EditorApp {
         let Some(path) = self.pick_review_export_path(&title, format) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.ui.export_status = Some(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let job = export::ExportReviewJob {
             course,

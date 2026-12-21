@@ -53,6 +53,103 @@ mod transcode_tests;
 /// Root marker naming the package standard. Missing means SCORM 1.2.
 pub const PACKAGE_MARKER: &str = "coursecraft-package.json";
 
+/// Root marker of an offline review copy. A folder holding it is a review
+/// copy one of ours wrote, so a later publish into that folder may prune it.
+pub const REVIEW_MARKER: &str = "coursecraft-review.json";
+
+/// Resolve `p` for a same-file check even when it does not exist yet: the
+/// parent is resolved and the file name added back.
+fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
+    if let Ok(real) = std::fs::canonicalize(p) {
+        return real;
+    }
+    let parent = p
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    match (std::fs::canonicalize(parent), p.file_name()) {
+        (Ok(dir), Some(name)) => dir.join(name),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Whether two existing paths name the same file, by identity (device and
+/// inode on Unix, volume and file index on Windows), so a hard link or a
+/// symbolic-link alias counts as the same file. Paths that cannot be read
+/// fall back to the canonical-path comparison in the callers.
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    ma.dev() == mb.dev() && ma.ino() == mb.ino()
+}
+
+/// Windows twin of [`same_file_identity`].
+#[cfg(all(not(target_arch = "wasm32"), windows))]
+fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    match (ma.file_index(), mb.file_index()) {
+        (Some(x), Some(y)) => x == y && ma.volume_serial_number() == mb.volume_serial_number(),
+        _ => false,
+    }
+}
+
+/// No file identity to compare on this target; paths decide.
+#[cfg(all(not(target_arch = "wasm32"), not(unix), not(windows)))]
+fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+    false
+}
+
+/// No filesystem targets exist in the browser build.
+#[cfg(target_arch = "wasm32")]
+fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+    false
+}
+
+/// The `course.json` a course path names: the file itself, or the one inside
+/// a project folder.
+fn course_source_file(course: &std::path::Path) -> std::path::PathBuf {
+    if course.is_dir() {
+        course.join("course.json")
+    } else {
+        course.to_path_buf()
+    }
+}
+
+/// Whether writing `out` (a file, or a folder) would land on the course at
+/// `course` (a `.ccraft`, a `.json` or a project folder): `out` is the course
+/// or its `course.json`, by path or by file identity.
+#[must_use]
+pub fn output_conflicts_with_course(course: &std::path::Path, out: &std::path::Path) -> bool {
+    let source = course_source_file(course);
+    let source_resolved = resolve_for_compare(&source);
+    let course_resolved = resolve_for_compare(course);
+    let out_resolved = resolve_for_compare(out);
+    let out_course_file = resolve_for_compare(&out.join("course.json"));
+    out_resolved == course_resolved
+        || out_resolved == source_resolved
+        || out_course_file == source_resolved
+        || same_file_identity(out, course)
+        || same_file_identity(out, &source)
+        || same_file_identity(&out.join("course.json"), &source)
+}
+
+/// Whether the folder `dir` is the course's folder or holds the course file
+/// at `course` anywhere inside it, so publishing into `dir` (and pruning an
+/// old publish there) could overwrite or delete the source course.
+#[must_use]
+pub fn output_folder_contains_course(course: &std::path::Path, dir: &std::path::Path) -> bool {
+    let source = course_source_file(course);
+    let source_resolved = resolve_for_compare(&source);
+    let dir_resolved = resolve_for_compare(dir);
+    source_resolved.starts_with(&dir_resolved) || same_file_identity(dir, course)
+}
+
 /// A package standard: SCORM, one of the xAPI flavors, LTI, or standalone Web.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageStandard {

@@ -587,32 +587,36 @@ fn is_ccraft_path(p: &Path) -> bool {
     coursecraft_format::is_ccraft_path(p)
 }
 
-/// Resolve `p` for a same-file check even when it does not exist yet: the
-/// parent is resolved and the file name added back.
-fn resolve_for_compare(p: &Path) -> PathBuf {
-    if let Ok(real) = std::fs::canonicalize(p) {
-        return real;
-    }
-    let parent = p
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    match (std::fs::canonicalize(parent), p.file_name()) {
-        (Ok(dir), Some(name)) => dir.join(name),
-        _ => p.to_path_buf(),
-    }
-}
-
 /// Refuse an output path that is the input course, or the `course.json` inside
-/// an input project folder. Commands that promise "a copy" use this.
+/// an input project folder. The comparison uses file identity as well as
+/// paths, so a hard link to the course counts too. Commands that promise "a
+/// copy" use this.
 fn refuse_input_as_output(input: &Path, out: &Path) -> Res<()> {
-    let target = resolve_for_compare(out);
-    let target_file = resolve_for_compare(&course_file(out));
-    let input_file = resolve_for_compare(&course_file(input));
-    if target == resolve_for_compare(input) || target == input_file || target_file == input_file {
+    if coursecraft_publish::output_conflicts_with_course(input, out) {
         return Err(format!(
             "{}: the output must not be the input course; choose another path",
             out.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Refuse publish outputs that would overwrite the source course: a zip file
+/// that is the course, or a folder that is the course's folder or holds the
+/// source `course.json` anywhere inside it. Checked before anything is
+/// written or pruned, for every standard.
+fn refuse_publish_outputs(course: &Path, out: Option<&Path>, out_dir: Option<&Path>) -> Res<()> {
+    if let Some(zip) = out {
+        refuse_input_as_output(course, zip)?;
+    }
+    if let Some(dir) = out_dir
+        && (coursecraft_publish::output_folder_contains_course(course, dir)
+            || coursecraft_publish::output_conflicts_with_course(course, dir))
+    {
+        return Err(format!(
+            "{}: publishing into the course folder would overwrite the course; \
+             choose another folder",
+            dir.display()
         ));
     }
     Ok(())
@@ -738,6 +742,7 @@ fn load_with_media(p: &Path) -> Res<(Course, Option<coursecraft_course::MediaHas
 
 /// `unpack <a.ccraft> -o <dir>`: the folder holds exactly what the zip held.
 fn run_unpack(archive: &Path, out: &Path) -> Res<ExitCode> {
+    refuse_input_as_output(archive, out)?;
     let project = open_ccraft_file(archive)?;
     let occupied = std::fs::read_dir(out).is_ok_and(|mut entries| entries.next().is_some());
     if occupied || (out.exists() && !out.is_dir()) {
@@ -760,6 +765,7 @@ fn run_unpack(archive: &Path, out: &Path) -> Res<ExitCode> {
 
 /// `pack <dir> -o <a.ccraft>`: read the folder as the app does, write the zip.
 fn run_pack(folder: &Path, out: &Path) -> Res<ExitCode> {
+    refuse_input_as_output(folder, out)?;
     if !folder.is_dir() {
         return Err(format!("{}: not a project folder", folder.display()));
     }
@@ -1005,6 +1011,7 @@ fn run_render(
     at_ms: Option<u32>,
     out: PathBuf,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let render_mode = match mode.to_ascii_lowercase().as_str() {
         "authoring" => coursecraft_render::RenderMode::Authoring,
         "player" => coursecraft_render::RenderMode::Player,
@@ -1173,6 +1180,9 @@ fn run_snapshot_editor(
     let Some(out) = out else {
         return Err("snapshot-editor needs -o <png> (or --list-windows)".to_owned());
     };
+    if let Some(course_path) = course.as_deref() {
+        refuse_input_as_output(course_path, &out)?;
+    }
     if let Some(name) = window.as_deref()
         && coursecraft_ui_egui::window_spec(name).is_none()
     {
@@ -1314,6 +1324,7 @@ fn run_snapshot_player(
     state: String,
     out: PathBuf,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let select = match state.to_ascii_lowercase().as_str() {
         "playing" => coursecraft_render::PlayerSnapshotSelect::Playing,
         "paused" => coursecraft_render::PlayerSnapshotSelect::Paused,
@@ -1592,6 +1603,9 @@ fn run_publish(
     if out.is_none() && out_dir.is_none() {
         return Err("at least one of -o/--out or --out-dir is required".to_string());
     }
+    // Refuse before building, writing or pruning anything: neither output may
+    // land on the source course, for any standard.
+    refuse_publish_outputs(&course, out.as_deref(), out_dir.as_deref())?;
 
     let player = resolve_player_dir(player)?;
     let course = course_file(&course);
@@ -1700,15 +1714,11 @@ fn run_publish(
         cancel: None,
     };
 
+    let mut review_external_media: Vec<String> = Vec::new();
     let files = if standard == StandardArg::Review {
         let build = build_review_files(&pkg_input, &web_folders, &ReviewOptions::default())
             .map_err(|e| format!("publish error: {e}"))?;
-        if !build.external_media.is_empty() {
-            println!(
-                "review media beside review.html: {}",
-                build.external_media.join(", ")
-            );
-        }
+        review_external_media = build.external_media;
         build.files
     } else {
         let Some(package_standard) = standard.as_package_standard() else {
@@ -1723,6 +1733,20 @@ fn run_publish(
     }
     for w in &font_warnings {
         eprintln!("warning: {w}");
+    }
+
+    if !review_external_media.is_empty() {
+        if out_dir.is_some() {
+            println!(
+                "review media beside review.html: {}",
+                review_external_media.join(", ")
+            );
+        } else if out.is_some() {
+            println!(
+                "review media in the zip file: {}",
+                review_external_media.join(", ")
+            );
+        }
     }
 
     if let Some(dir) = &out_dir {
@@ -1747,7 +1771,11 @@ fn run_publish(
         0
     };
 
-    println!("published {} file(s), {} bytes zip", files.len(), zip_len);
+    if out.is_some() {
+        println!("published {} file(s), {} bytes zip", files.len(), zip_len);
+    } else if let Some(dir) = &out_dir {
+        println!("published {} file(s) to {}", files.len(), dir.display());
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1842,6 +1870,7 @@ fn run_export_mp4(
     width: u32,
     fps: u32,
 ) -> Res<(ExitCode, Option<String>)> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -1912,6 +1941,7 @@ fn run_export_pdf(
     no_text: bool,
     width: u32,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -1956,6 +1986,7 @@ fn run_export_docx(
     no_text: bool,
     width: u32,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -2001,13 +2032,59 @@ fn sibling_temp_path(target: &Path, fallback: &str) -> PathBuf {
     target.with_file_name(format!(".{name}.tmp-{}-{seq}", std::process::id()))
 }
 
+/// Whether `dir` holds an older review copy written by CourseCraft: its own
+/// marker, or (for review copies published before the marker existed) a
+/// `review.html` beside the review `README.txt`.
+fn is_review_dir(dir: &Path) -> bool {
+    if dir.join(coursecraft_publish::REVIEW_MARKER).is_file() {
+        return true;
+    }
+    if !dir.join("review.html").is_file() {
+        return false;
+    }
+    is_legacy_review_readme(&dir.join("README.txt"))
+}
+
+/// The first line of a review note, read only up to its end so a hostile or
+/// huge README cannot make publish scan the whole file.
+fn is_legacy_review_readme(path: &Path) -> bool {
+    use std::io::Read as _;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut first: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 64];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Some(at) = buf[..n].iter().position(|&b| b == b'\n') {
+                    first.extend_from_slice(&buf[..at]);
+                    break;
+                }
+                first.extend_from_slice(&buf[..n]);
+                if first.len() > 128 {
+                    break;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    matches!(std::str::from_utf8(&first), Ok("CourseCraft review copy"))
+}
+
+/// Whether `dir` holds a publish this tool wrote before, by its marker file
+/// (`coursecraft-package.json`, the review marker) or a manifest it wrote
+/// (`imsmanifest.xml`, `tincan.xml`, `cmi5.xml`). A folder that merely holds
+/// a `course.json` and an `index.html` is an authoring folder, not a publish,
+/// and is never pruned. SCORM 1.2 packages carry no marker file, but their
+/// manifest is one of ours naming every file in the package.
 fn is_previous_publish_dir(dir: &Path) -> bool {
     dir.join("coursecraft-package.json").is_file()
-        || (dir.join("course.json").is_file()
-            && (dir.join("imsmanifest.xml").is_file()
-                || dir.join("tincan.xml").is_file()
-                || dir.join("cmi5.xml").is_file()
-                || dir.join("index.html").is_file()))
+        || dir.join("imsmanifest.xml").is_file()
+        || dir.join("tincan.xml").is_file()
+        || dir.join("cmi5.xml").is_file()
+        || is_review_dir(dir)
 }
 
 fn prune_stale_publish_files(
@@ -2150,6 +2227,7 @@ fn write_course_output<B: AsRef<[u8]> + Sync>(
 }
 
 fn run_export_xliff(course: PathBuf, target_language: String, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     let text = coursecraft_format::xliff::export_xliff(&loaded.course, &target_language)
         .map_err(|e| format!("export xliff error: {e}"))?;
@@ -2845,6 +2923,7 @@ fn write_imported(
 }
 
 fn run_import_story(project: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&project, &out)?;
     let font_index =
         coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
     let text = import_story_to(&project, &out, &|name| font_index.has_family(name))?;
@@ -2914,11 +2993,13 @@ fn import_scorm_to_with_cap(package: &Path, out: &Path, max_bytes: u64) -> Res<S
 }
 
 fn run_import_scorm(package: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&package, &out)?;
     println!("{}", import_scorm_to(&package, &out)?);
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_import_pptx(deck: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&deck, &out)?;
     let bytes = std::fs::read(&deck).map_err(|e| format!("{}: {e}", deck.display()))?;
     let title = deck
         .file_stem()
@@ -3121,6 +3202,9 @@ fn run_report(
     use coursecraft_engine::autopilot::{AutopilotOptions, prove_course};
     use coursecraft_engine::course_report::{ReportView, course_report};
 
+    if let Some(out_path) = &args.out {
+        refuse_input_as_output(course_path, out_path)?;
+    }
     let course = load(course_path)?;
     let target = test_standard(&course, args.standard);
     let test = if args.no_test {
@@ -3819,6 +3903,14 @@ fn run_transcribe(
         print!("{}", transcribe_list_output(&models_dir, args.json)?);
         return Ok(ExitCode::SUCCESS);
     }
+    if let Some(input) = args.input.as_deref() {
+        if let Some(out_path) = args.out.as_deref() {
+            refuse_input_as_output(input, out_path)?;
+        }
+        if let Some(vtt_path) = args.vtt.as_deref() {
+            refuse_input_as_output(input, vtt_path)?;
+        }
+    }
     let result = infer(&args, &models_dir)?;
     // Persist the transcript before attempting optional caption output.
     let (wrote, json_bytes) = store_transcript(
@@ -3921,6 +4013,9 @@ fn run(cli: Cli) -> Res<ExitCode> {
             script,
             out,
         } => {
+            // No input-as-output refusal here: `run` may write back over its
+            // own course (the recipe does `-o course.json`), and it writes
+            // atomically, so a hard link beside the course is not truncated.
             let loaded = load_project_any(&course)?;
             let mut s = Session::new(loaded.course);
             let steps: Vec<Step> =

@@ -640,7 +640,11 @@ fn process(
     }
     let package = build_publish(job, &name, &edited, warnings)?
         .map(|(target, files)| (unique_package_path(target, taken), files));
+    if let Some((target, _)) = &package {
+        crate::refuse_input_as_output(path, target)?;
+    }
     if let Some(out_dir) = &job.args.out_dir {
+        crate::refuse_input_as_output(path, &out_dir.join(&name))?;
         if !taken.insert(name.clone()) {
             return Err(format!(
                 "another course is already written to {name:?} in the output folder"

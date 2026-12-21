@@ -810,6 +810,22 @@ fn publish_for_review_dispatches_review_package() {
 }
 
 #[test]
+fn m105_b1_publish_window_shows_the_refusal_to_overwrite_the_course() {
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    h.editor
+        .set_publish_failure("That destination is the course file itself. Choose another file.");
+    h.idle_frame();
+    assert!(
+        h.find_text("That destination is the course file itself. Choose another file.")
+            .is_some(),
+        "the Publish window must show why publishing refused the destination"
+    );
+}
+
+#[test]
 #[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_b_review_then_web_destination_selects_web_package() {
     use crate::publish::PublishDestination;

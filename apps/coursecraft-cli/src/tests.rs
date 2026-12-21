@@ -867,7 +867,6 @@ fn m105_s4_cli_publish_review_writes_one_self_contained_page() {
 }
 
 #[test]
-#[ignore = "M105 Part B b1: break-it hunt finding"]
 fn hunt0190_b_lms_publish_after_review_leaves_review_copy_in_package_folder() {
     let scratch = scratch_dir("hunt0190-b-review-leak");
     let course_path =
@@ -938,6 +937,135 @@ fn hunt0190_b_lms_publish_after_review_leaves_review_copy_in_package_folder() {
             );
         }
     }
+}
+
+/// A fake player good for both a package build and a review bundle.
+fn m105_b1_fake_player(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir.join("snippets/eframe-test")).expect("player dirs");
+    std::fs::write(
+        dir.join("index.html"),
+        "<!DOCTYPE html><html><head><title>Player</title><link rel=\"preload\" href=\"course.json\"></head><body><canvas id=\"coursecraft_canvas\"></canvas><script type=\"module\">import init from './app.js';</script></body></html>",
+    )
+    .expect("index");
+    std::fs::write(
+        dir.join("app.js"),
+        "import { start } from './snippets/eframe-test/inline0.js';\nasync function __wbg_init(m) { return m; }\nconst u = new URL('app_bg.wasm', import.meta.url);\nexport { __wbg_init as default };\n",
+    )
+    .expect("app.js");
+    std::fs::write(
+        dir.join("snippets/eframe-test/inline0.js"),
+        "export function start() {}\n",
+    )
+    .expect("snippet");
+    std::fs::write(dir.join("app_bg.wasm"), b"\0asm fake review wasm").expect("wasm");
+    std::fs::write(dir.join("loading_guard.js"), "window.__guard = true;\n").expect("guard");
+    dir.to_path_buf()
+}
+
+fn m105_b1_publish_cli(
+    course: &Path,
+    player: &Path,
+    out_dir: &Path,
+    standard: StandardArg,
+) -> Result<ExitCode, String> {
+    run(Cli {
+        cmd: Cmd::Publish {
+            course: course.to_path_buf(),
+            player: Some(player.to_path_buf()),
+            out: None,
+            out_dir: Some(out_dir.to_path_buf()),
+            standard,
+        },
+    })
+}
+
+#[test]
+fn m105_b1_publish_into_course_folder_with_index_html_is_refused() {
+    for (label, standard) in [("review", StandardArg::Review), ("web", StandardArg::Web)] {
+        let scratch = scratch_dir(&format!("m105-b1-into-course-{label}"));
+        let course_dir = scratch.join("course");
+        std::fs::create_dir_all(course_dir.join("media")).expect("course media dir");
+        let course_path = course_dir.join("course.json");
+        std::fs::write(&course_path, HELLO_JSON).expect("course");
+        std::fs::write(course_dir.join("index.html"), "my own page").expect("index");
+        std::fs::write(course_dir.join("notes.txt"), "keep me").expect("notes");
+        std::fs::write(course_dir.join("media/pic.png"), b"pic").expect("media");
+        let player = m105_b1_fake_player(&scratch.join("fake-player"));
+
+        let result = m105_b1_publish_cli(&course_path, &player, &course_dir, standard);
+        let message = result.expect_err(&format!(
+            "{label} publish into the course folder must be refused"
+        ));
+        assert!(
+            message.contains("course folder"),
+            "{label} refusal must say why: {message}"
+        );
+        assert_eq!(
+            std::fs::read(&course_path).expect("course after"),
+            HELLO_JSON.as_bytes(),
+            "{label} publish must not touch course.json"
+        );
+        assert_eq!(
+            std::fs::read_to_string(course_dir.join("index.html")).expect("index after"),
+            "my own page"
+        );
+        assert_eq!(
+            std::fs::read_to_string(course_dir.join("notes.txt")).expect("notes after"),
+            "keep me"
+        );
+        assert!(course_dir.join("media/pic.png").is_file());
+        assert!(!course_dir.join("review.html").exists());
+        assert!(!course_dir.join("coursecraft-review.json").exists());
+    }
+}
+
+#[test]
+fn m105_b1_review_publish_into_old_package_folder_prunes_the_package() {
+    let scratch = scratch_dir("m105-b1-review-over-package");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+
+    let code = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web).expect("web");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(out_dir.join("coursecraft-package.json").is_file());
+
+    let code =
+        m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Review).expect("review");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(out_dir.join("review.html").is_file());
+    assert!(out_dir.join("coursecraft-review.json").is_file());
+    assert!(!out_dir.join("index.html").exists());
+    assert!(!out_dir.join("course.json").exists());
+    assert!(!out_dir.join("coursecraft-package.json").exists());
+}
+
+#[test]
+fn m105_b1_legacy_review_folder_is_pruned_by_an_lms_publish() {
+    let scratch = scratch_dir("m105-b1-legacy-review");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = scratch.join("fake-player");
+    std::fs::create_dir_all(&player).expect("player dir");
+    std::fs::write(player.join("index.html"), "<!doctype html><html></html>").expect("index");
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(out_dir.join("media")).expect("review media");
+    std::fs::write(out_dir.join("review.html"), "secret comments").expect("review html");
+    std::fs::write(
+        out_dir.join("README.txt"),
+        "CourseCraft review copy\n=======================\n",
+    )
+    .expect("review readme");
+    std::fs::write(out_dir.join("media/big.bin"), b"big").expect("review media file");
+
+    let code =
+        m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Scorm12).expect("scorm");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(out_dir.join("imsmanifest.xml").is_file());
+    assert!(!out_dir.join("review.html").exists());
+    assert!(!out_dir.join("README.txt").exists());
+    assert!(!out_dir.join("media/big.bin").exists());
 }
 
 struct LocalMediaSource {

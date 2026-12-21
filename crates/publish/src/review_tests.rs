@@ -1,6 +1,8 @@
 //! M105 s4: the self-contained review copy.
 
 use super::*;
+use crate::output_conflicts_with_course;
+use crate::output_folder_contains_course;
 use crate::tests::minimal_course;
 use coursecraft_course::{BackgroundAudio, Comment, CommentStatus, Course};
 use std::sync::Arc;
@@ -169,7 +171,15 @@ fn m105_s4_review_html_is_self_contained_and_keeps_comments() {
         build_review_files(&input, &|_| None, &ReviewOptions::default()).expect("review build");
 
     let paths: Vec<&str> = build.files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["README.txt", "review.html"], "{paths:?}");
+    assert_eq!(
+        paths,
+        ["README.txt", "coursecraft-review.json", "review.html"],
+        "{paths:?}"
+    );
+    assert_eq!(
+        file_text(&build, "coursecraft-review.json"),
+        "{\"standard\":\"review\"}"
+    );
     assert_eq!(build.inlined_media, ["music.mp3"]);
     assert!(build.external_media.is_empty());
     assert_eq!(build.inlined_bytes, 11);
@@ -287,7 +297,12 @@ fn m105_s4_review_cap_leaves_large_media_beside_the_html() {
     let paths: Vec<&str> = build.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(
         paths,
-        ["README.txt", "media/a.mp3", "review.html"],
+        [
+            "README.txt",
+            "coursecraft-review.json",
+            "media/a.mp3",
+            "review.html"
+        ],
         "{paths:?}"
     );
     let html = file_text(&build, "review.html");
@@ -596,6 +611,40 @@ fn hunt0190_b_review_mount_does_not_set_placeholder_srcdoc_before_resolving() {
         placeholder > entry,
         "review.mount sets frame.srcdoc to the offline placeholder before resolving the media; in Chrome the later srcdoc assignment is ignored, so every web-object folder shows the offline label instead of its content"
     );
+}
+
+#[test]
+fn m105_b1_output_conflicts_detect_a_hard_link_to_the_course() {
+    let dir = std::env::temp_dir().join(format!("coursecraft-b1-identity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("course/media")).expect("course dirs");
+    let course_path = dir.join("course/course.json");
+    std::fs::write(&course_path, "{}").expect("course file");
+    let link = dir.join("copy.json");
+    std::fs::hard_link(&course_path, &link).expect("hard link");
+    assert!(
+        output_conflicts_with_course(&course_path, &link),
+        "a hard link to the course must count as the course file"
+    );
+    assert!(output_conflicts_with_course(&course_path, &course_path));
+    assert!(output_conflicts_with_course(
+        &dir.join("course"),
+        &dir.join("course")
+    ));
+    assert!(output_folder_contains_course(
+        &course_path,
+        &dir.join("course")
+    ));
+    assert!(output_folder_contains_course(&course_path, &dir));
+    assert!(!output_folder_contains_course(
+        &course_path,
+        &dir.join("course/media")
+    ));
+    assert!(!output_conflicts_with_course(
+        &course_path,
+        &dir.join("elsewhere.zip")
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
