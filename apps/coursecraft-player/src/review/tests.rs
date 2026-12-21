@@ -334,7 +334,7 @@ fn m105_s5_iso8601_from_unix_secs_formats_utc() {
         iso8601_from_unix_secs(1_766_000_000),
         "2025-12-17T19:33:20Z"
     );
-    assert_eq!(iso8601_from_unix_secs(-5), "1970-01-01T00:00:00Z");
+    assert_eq!(iso8601_from_unix_secs(-5), "1969-12-31T23:59:55Z");
 }
 
 #[test]
@@ -896,7 +896,6 @@ fn m105_b2_name_prompt_pending_focus_and_checked_state() {
 }
 
 #[test]
-#[ignore = "M105 Part B b3: break-it hunt finding"]
 fn hunt0190_c_save_draft_formats_a_pre_epoch_clock_as_utc() {
     let mut review = state();
     assert!(review.save_name("Jo"));
@@ -909,4 +908,74 @@ fn hunt0190_c_save_draft_formats_a_pre_epoch_clock_as_utc() {
         review.comment("own-neg").expect("comment").date,
         "1969-12-31T23:59:59.999Z"
     );
+}
+
+#[test]
+fn m105_b3_pins_paint_below_review_windows_but_above_the_slide() {
+    // M3: canvas pins used to paint in the foreground layer, over the
+    // comment box and name prompt that overlap the slide. Pins now sit
+    // above the slide's background layer and below every review window.
+    assert!(PIN_LAYER_ORDER > egui::Order::Background);
+    assert!(PIN_LAYER_ORDER < REVIEW_WINDOW_ORDER);
+}
+
+#[test]
+fn m105_b3_toolbar_wraps_at_320px_and_cancel_is_touch_sized() {
+    // M4: at 320 px wide the placing toolbar ran off the right edge, and
+    // the only way out was Escape (which a touch screen has not got).
+    // Lay the same buttons out in the production wrapping layout and
+    // check every one of them lands inside the screen.
+    let ctx = egui::Context::default();
+    let mut button_rects: Vec<egui::Rect> = Vec::new();
+    let mut cancel_rect = egui::Rect::NOTHING;
+    for _ in 0..2 {
+        button_rects.clear();
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                ui.with_layout(toolbar_layout(false), |ui| {
+                    button_rects.push(ui.button("Comments").rect);
+                    button_rects.push(ui.button("Add comment").rect);
+                    let cancel =
+                        ui.add(egui::Button::new("Cancel").min_size(PLACING_CANCEL_MIN_SIZE));
+                    cancel_rect = cancel.rect;
+                    button_rects.push(cancel.rect);
+                    button_rects.push(ui.button("Add comment on whole slide").rect);
+                    button_rects.push(ui.button("Export comments (CSV)").rect);
+                    button_rects.push(ui.button("Choose the course folder").rect);
+                });
+            },
+        );
+        out.drop_without_applying_deltas();
+    }
+    for rect in &button_rects {
+        assert!(
+            rect.min.x >= 0.0 && rect.max.x <= 320.0,
+            "toolbar button {rect:?} runs off a 320 px screen"
+        );
+    }
+    assert_eq!(button_rects.len(), 6);
+    assert!(
+        cancel_rect.width() >= PIN_TAP_SIZE && cancel_rect.height() >= PIN_TAP_SIZE,
+        "placing Cancel is {cancel_rect:?}, smaller than a tap target"
+    );
+    // Escape still cancels placing for keyboard reviewers.
+    assert_eq!(placing_key(egui::Key::Escape, false), PlacingKey::Cancel);
+    assert_eq!(placing_key(egui::Key::Escape, true), PlacingKey::Cancel);
+}
+
+#[test]
+fn m105_b3_pre_epoch_dates_use_floor_division() {
+    assert_eq!(iso8601_from_unix_secs(-1), "1969-12-31T23:59:59Z");
+    assert_eq!(iso8601_from_unix_secs(-86_400), "1969-12-31T00:00:00Z");
+    assert_eq!(iso8601_from_unix_secs(-86_401), "1969-12-30T23:59:59Z");
+    // Far outside years 1–9999 still reads as the epoch, never a panic.
+    assert_eq!(iso8601_from_unix_secs(i64::MIN), "1970-01-01T00:00:00Z");
+    assert_eq!(iso8601_from_unix_secs(i64::MAX), "1970-01-01T00:00:00Z");
 }

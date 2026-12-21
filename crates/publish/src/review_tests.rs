@@ -601,7 +601,6 @@ fn m105_s11_review_cap_is_cumulative_in_path_order() {
 }
 
 #[test]
-#[ignore = "M105 Part B b3: break-it hunt finding"]
 fn hunt0190_b_review_mime_handles_media_names_with_query_or_hash_after_extension() {
     // `?` and `#` are legal characters in a course media path, but `mime_for`
     // looks at everything after the last `.`, so it returns octet-stream and
@@ -613,7 +612,23 @@ fn hunt0190_b_review_mime_handles_media_names_with_query_or_hash_after_extension
 }
 
 #[test]
-#[ignore = "M105 Part B b3: break-it hunt finding"]
+fn m105_b3_review_mime_ignores_case_spaces_and_suffixes_and_sniffs_unknown() {
+    assert_eq!(mime_for("TONE.WAV?draft=1"), "audio/wav");
+    assert_eq!(mime_for("clip.MP4#t=3"), "video/mp4");
+    assert_eq!(mime_for("sound.wav "), "audio/wav");
+    assert_eq!(mime_for("sound.wav?draft#1"), "audio/wav");
+    assert_eq!(mime_for("media/clip.mp4 "), "video/mp4");
+    assert_eq!(mime_for("folder.with.dots/clip.webm"), "video/webm");
+    // No extension, or a dot only in a folder name: no claimed type, so
+    // the browser sniffs the bytes instead of refusing octet-stream data.
+    assert_eq!(mime_for("sound"), "");
+    assert_eq!(mime_for("folder.name/sound"), "");
+    assert_eq!(mime_for("sound.mystery"), "");
+    let url = data_url("sound.mystery", b"RIFF");
+    assert!(url.starts_with("data:;base64,"), "{url}");
+}
+
+#[test]
 fn hunt0190_b_review_mount_does_not_set_placeholder_srcdoc_before_resolving() {
     // Chrome ignores a second `iframe.srcdoc` assignment once the first
     // navigation has begun (verified in probes/B/mount_probe.out): the page

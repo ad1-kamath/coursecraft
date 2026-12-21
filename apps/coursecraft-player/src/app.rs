@@ -1742,7 +1742,7 @@ impl Playing {
         egui::Window::new(prompt)
             .collapsible(false)
             .resizable(false)
-            .order(egui::Order::Foreground)
+            .order(crate::review::REVIEW_WINDOW_ORDER)
             .show(ui.ctx(), |ui| {
                 ui.label(prompt);
                 ui.horizontal(|ui| {
@@ -1887,7 +1887,7 @@ impl Playing {
         egui::Window::new(name_label)
             .collapsible(false)
             .resizable(false)
-            .order(egui::Order::Foreground)
+            .order(crate::review::REVIEW_WINDOW_ORDER)
             .show(ui.ctx(), |ui| {
                 let Some(review) = review.as_mut() else {
                     return;
@@ -1988,6 +1988,7 @@ impl Playing {
         };
         egui::Window::new(&composer_title)
             .collapsible(false)
+            .order(crate::review::REVIEW_WINDOW_ORDER)
             .show(ui.ctx(), |ui| {
                 let Some(review) = review.as_mut() else {
                     return;
@@ -2175,8 +2176,11 @@ impl Playing {
         let mut open_picker = false;
         let mut pending_goto: Option<String> = None;
 
+        let placing_now = self.review.as_ref().is_some_and(|review| review.placing);
         egui::Panel::top("review_toolbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // Wrapped, so every button stays on screen at narrow widths
+            // instead of running off the right edge.
+            ui.horizontal_wrapped(|ui| {
                 let mut row = |ui: &mut egui::Ui| {
                     let Some(review) = self.review.as_mut() else {
                         return;
@@ -2216,14 +2220,13 @@ impl Playing {
                         }
                     }
                     if review.placing {
-                        ui.label(&pick_hint);
-                        ui.label(&pin_keys_hint);
-                        if activate(
-                            access,
-                            "placing-cancel",
-                            &cancel_text,
-                            &ui.button(&cancel_text),
-                        ) {
+                        // Touch-sized, so cancelling placement never needs
+                        // the keyboard's Escape key (which still works).
+                        let cancel = ui.add(
+                            egui::Button::new(&cancel_text)
+                                .min_size(crate::review::PLACING_CANCEL_MIN_SIZE),
+                        );
+                        if activate(access, "placing-cancel", &cancel_text, &cancel) {
                             review.cancel_placing();
                         }
                         if activate(access, "whole", &add_on_slide, &ui.button(&add_on_slide))
@@ -2268,14 +2271,21 @@ impl Playing {
                         ui.label(&storage_unavailable);
                     }
                 };
-                // Right-to-left courses mirror the row like the rest of
-                // the player chrome.
+                // Right-to-left courses mirror the (still wrapping) row
+                // like the rest of the player chrome.
                 if rtl {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), &mut row);
+                    ui.with_layout(crate::review::toolbar_layout(true), &mut row);
                 } else {
                     row(ui);
                 }
             });
+            // The placing hints sit on their own lines under the buttons,
+            // so they can never push Cancel, Whole slide or Export off a
+            // narrow screen.
+            if placing_now {
+                ui.label(&pick_hint);
+                ui.label(&pin_keys_hint);
+            }
         });
 
         let show_drawer = self
@@ -2568,7 +2578,7 @@ impl Playing {
         // every pin keeps a full-size target at any zoom.
         let groups = crate::review::group_pins(&points, crate::review::PIN_TAP_SIZE);
         let painter = ui.ctx().layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
+            crate::review::PIN_LAYER_ORDER,
             ui.make_persistent_id("review_pins"),
         ));
         let accent = egui::Color32::from_rgb(47, 111, 235);

@@ -33,6 +33,27 @@ pub(crate) const PIN_STEP_PX: f64 = 10.0;
 pub(crate) const PIN_STEP_LARGE_PX: f64 = 50.0;
 /// Screen points a pin stays tappable at, whatever the slide zoom is.
 pub(crate) const PIN_TAP_SIZE: f32 = 44.0;
+/// Smallest size of the placing Cancel button, so it stays easy to tap
+/// on a touch screen where there is no Escape key.
+pub(crate) const PLACING_CANCEL_MIN_SIZE: egui::Vec2 = egui::vec2(PIN_TAP_SIZE, PIN_TAP_SIZE);
+/// Layer the canvas pins paint on: above the slide (which paints in the
+/// background layer) but below the review windows, so a pin never draws
+/// over the name prompt, the comment box or the discard question.
+pub(crate) const PIN_LAYER_ORDER: egui::Order = egui::Order::Middle;
+/// Layer every review window paints on, above the pins.
+pub(crate) const REVIEW_WINDOW_ORDER: egui::Order = egui::Order::Foreground;
+
+/// Layout of the review toolbar row: it wraps onto the next line instead
+/// of running off the edge of a narrow screen, mirrored for
+/// right-to-left courses like the rest of the player chrome.
+#[must_use]
+pub(crate) fn toolbar_layout(rtl: bool) -> egui::Layout {
+    if rtl {
+        egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+    }
+}
 /// At or below this screen width the comments drawer is a bottom sheet
 /// instead of a side panel, so it stays reachable at large zoom too (egui
 /// coordinates shrink as the page zoom grows).
@@ -722,7 +743,9 @@ impl ReviewState {
     }
 
     pub(crate) fn save_draft(&mut self, id: Option<String>, millis: i64) -> bool {
-        let date = iso8601_from_unix_secs(millis / 1000);
+        // Floor division, so a clock before the epoch still lands on the
+        // right second (and millisecond) instead of truncating toward 0.
+        let date = iso8601_from_unix_secs(millis.div_euclid(1000));
         let date = format!(
             "{}.{:03}Z",
             date.trim_end_matches('Z'),
@@ -1160,16 +1183,22 @@ pub(crate) fn match_picked_file(picked: &str, external: &[String]) -> Option<Str
 }
 
 /// ISO 8601 text (`YYYY-MM-DDTHH:MM:SSZ`, UTC) for a Unix time in seconds.
-/// Out-of-range values read as the epoch rather than failing.
+/// Times before 1970 format as themselves (a browser clock set badly must
+/// not move a comment's date by a second); values outside years 1–9999
+/// read as the epoch rather than failing.
 #[must_use]
 pub(crate) fn iso8601_from_unix_secs(secs: i64) -> String {
-    let secs = secs.max(0);
-    let date = coursecraft_logic::civil_date(secs);
-    let date = if date.is_empty() {
-        "1970-01-01".to_owned()
+    // The shared civil_date helper covers 1970–9999 (the range the course
+    // date variable promises); a review timestamp can fall before 1970,
+    // so the earlier years are worked out here with the same arithmetic.
+    let date = if secs >= 0 {
+        coursecraft_logic::civil_date(secs)
     } else {
-        date
+        civil_date_before_epoch(secs).unwrap_or_default()
     };
+    if date.is_empty() {
+        return "1970-01-01T00:00:00Z".to_owned();
+    }
     let day_secs = u64::try_from(secs.rem_euclid(86_400)).unwrap_or(0);
     format!(
         "{date}T{:02}:{:02}:{:02}Z",
@@ -1177,6 +1206,30 @@ pub(crate) fn iso8601_from_unix_secs(secs: i64) -> String {
         (day_secs % 3600) / 60,
         day_secs % 60
     )
+}
+
+/// `YYYY-MM-DD` for a Unix time in seconds before the epoch, or `None`
+/// when the year falls outside 1–9999. Pure arithmetic, no panic.
+fn civil_date_before_epoch(unix_secs: i64) -> Option<String> {
+    let days = unix_secs.div_euclid(86_400);
+    let z = days.checked_add(719_468)?;
+    let era = if z >= 0 {
+        z / 146_097
+    } else {
+        (z - 146_096) / 146_097
+    };
+    let doe = z.checked_sub(era.checked_mul(146_097)?)?;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe.checked_add(era.checked_mul(400)?)?;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y.checked_add(i64::from(month <= 2))?;
+    if !(1..=9999).contains(&year) {
+        return None;
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
 }
 
 // ------------------------------------------------------------ browser glue

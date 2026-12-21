@@ -252,11 +252,15 @@ fn data_url(src: &str, bytes: &[u8]) -> String {
 }
 
 fn mime_for(src: &str) -> &'static str {
-    let ext = src
-        .rsplit('.')
-        .next()
-        .filter(|e| !e.is_empty() && e.len() <= 8)
-        .unwrap_or("");
+    // The real extension ends the file name: drop any `?`/`#` suffix and
+    // trailing spaces first (`tone.wav?draft`, `clip.mp4#1`), then match
+    // case-insensitively. Unknown extensions get no type at all, so the
+    // browser sniffs the bytes instead of refusing an octet-stream.
+    let clean = src.split(['?', '#']).next().unwrap_or(src).trim_end();
+    let ext = clean.rsplit_once('.').map_or("", |(_, e)| e);
+    if ext.is_empty() || ext.len() > 8 || ext.contains('/') {
+        return "";
+    }
     match ext.to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -289,7 +293,7 @@ fn mime_for(src: &str) -> &'static str {
         "js" | "mjs" => "text/javascript",
         "html" | "htm" => "text/html",
         "txt" => "text/plain",
-        _ => "application/octet-stream",
+        _ => "",
     }
 }
 
@@ -823,13 +827,15 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
   };
 
   // A sandboxed srcdoc has no local directory. Resolve static references
-  // against the package path before attaching any authored markup.
+  // against the package path before attaching any authored markup. The
+  // frame's srcdoc is set exactly once, after the content is ready (a
+  // browser ignores a second srcdoc assignment once navigation starts),
+  // and the offline label appears only when the content is really missing.
   review.mount = async function (frame, path, fallback) {
     var label = document.createElement("p");
     label.textContent = fallback;
-    frame.srcdoc = label.outerHTML;
     var entry = review.resolve(path);
-    if (!entry) return;
+    if (!entry) { frame.srcdoc = label.outerHTML; return; }
     function dependency(base, ref) {
       try {
         var url = new URL(ref, new URL(base, "https://package.invalid/"));
