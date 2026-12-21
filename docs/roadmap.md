@@ -1212,7 +1212,7 @@ and several kinds and quiz options have no place in the model yet.
 Rarely used in practice; revisit only once the core is complete and stable.
 
 - `.story` export (interop only; needs the legal check in `contributing.md`). Import is built (`coursecraft-story`, File › Open and `import-story`) and experimental since 0.8.0; what it covers: `docs/formats/story/knowledge-roadmap.md`; what it still needs: "`.story` import parity (M56–M65)" above.
-- Screen recording, characters, 360° images, review/comment workflow.
+- Screen recording, characters, 360° images. (The review/comment workflow was built in M105.)
 - A free content library of templates, interactions and illustrations.
 
 ## M104 Languages and scripts ✅
@@ -1223,10 +1223,10 @@ Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to le
 
 The [M106 plan](testing/m106-plan.md) covers all 34 bugs from the [0.18.0 hunt](bug-hunt/2026-12-21-break-it-0.18.0.md) (9 high, 20 medium, 5 low). Muse Ember 1.1 (high) completed nine steps with reviews after steps 4, 8 and 9. Step 9 completed M12 by preserving font layout tables during subsetting. See the [M106 report](testing/m106-report.md). Released in 0.18.0 with M104.
 
-## M105 Review and comments (planned)
+## M105 Review and comments ✅ (done, pending release)
 
 Plan: `docs/testing/m105-plan.md`. Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server. Part A (11 steps and a break-it hunt), Part B (hunt fixes); ships with M107 in 0.19.0.
 
-## M107 Faster speech models (planned)
+## M107 Faster speech models ✅ (done, pending release)
 
 Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, CPU gains on Windows and Linux (measured on their runners), models unloaded right after use on small machines. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
