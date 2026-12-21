@@ -1893,12 +1893,6 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
                     ),
                     &[("family", family)],
                 ),
-                FontWarning::SpacingMayDiffer(family) => craft_i18n::fmt(
-                    tl!(
-                        "CourseCraft subset the {family} font to save space; spacing may differ slightly from the editor."
-                    ),
-                    &[("family", family)],
-                ),
                 FontWarning::Uncovered { code, ch } => {
                     let code_text = format!("{code:04X}");
                     let ch_text = ch.to_string();

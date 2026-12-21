@@ -10,6 +10,7 @@ rust-version.workspace = true
 subsetter.workspace = true
 skrifa.workspace = true
 skera.workspace = true
+read-fonts.workspace = true
 coursecraft-course.workspace = true
 coursecraft-format.workspace = true
 coursecraft-scorm.workspace = true

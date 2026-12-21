@@ -2432,16 +2432,29 @@ fn m106_s6_validate_and_publish_name_the_same_fallback() {
 
     // Without the course's font files the scan disagrees (the old
     // validate behaviour): ƀ also goes to a fallback, named Arial here.
+    // Changed expectation (M106 s9, M12): Arial's bytes are Lato, which
+    // maps ƀ, so that fallback subsets silently; only the Geeza Pro
+    // (Arabic) group warns, because Lato maps none of it and subsetting
+    // fails, embedding the whole face.
     let svg_only = collect_svg_media(&course, None, &dir);
     let old_validate_side =
         coursecraft_publish::auto_embed_fonts_with_media(&course, &svg_only, Some(&provider));
     assert!(
-        old_validate_side
+        !old_validate_side
             .warnings
             .iter()
             .any(|w| w.contains("Arial")),
-        "the font-file-free scan names the other fallback: {:?}",
+        "the Arial fallback subsets silently: {:?}",
         old_validate_side.warnings
+    );
+    let arial = old_validate_side
+        .fallback_files
+        .iter()
+        .find(|(face, _)| face.family == "Arial")
+        .expect("the font-file-free scan still embeds the Arial fallback");
+    assert!(
+        arial.1.len() < provider.bytes.len(),
+        "the Arial fallback is a subset, not the whole face"
     );
 }
 
@@ -3823,12 +3836,23 @@ fn m104_s5_caption_only_fallback_in_folder_and_archive() {
             Course::from_json(&std::fs::read_to_string(out.join("course.json")).unwrap()).unwrap();
         let face = packaged.fonts.iter().find(|f| f.fallback).unwrap();
         let bytes = std::fs::read(out.join("media").join(&face.src)).unwrap();
-        // Changed expectation (M106 s6, M12): Lato has GPOS/GSUB and is
-        // under 8 MiB, so the caption fallback is embedded whole instead
-        // of subset to just ƀ; the whole face also covers ƃ.
+        // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB,
+        // so the caption fallback is subset to the used characters (ƀ)
+        // instead of embedding the whole Lato face.
         assert_eq!(
-            coursecraft_media::font_covers_chars(&bytes, 0, &['ƀ', 'ƃ']),
-            [true, true]
+            coursecraft_media::font_covers_chars(&bytes, 0, &['ƀ']),
+            [true]
+        );
+        let lato_len = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../crates/open-fonts/fonts/lato/regular.ttf"),
+        )
+        .unwrap()
+        .len();
+        assert!(
+            bytes.len() < lato_len,
+            "caption fallback is subset ({} bytes vs whole {lato_len})",
+            bytes.len()
         );
     }
 }

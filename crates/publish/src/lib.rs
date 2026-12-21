@@ -1399,8 +1399,6 @@ pub enum FontWarning {
     NoSubsetting(String),
     #[error("{0} is embedded whole because subsetting failed.")]
     SubsetFailed(String),
-    #[error("{0} is subset to save space; spacing may differ slightly from the editor.")]
-    SpacingMayDiffer(String),
     #[error(
         "no bundled font can draw U+{code:04X} ({ch}); it shows as an empty box unless the font is embedded"
     )]
@@ -1644,6 +1642,40 @@ impl EmbedState {
                 if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
                     return EmbedAttempt::NotEmbeddable;
                 }
+                // Subset author faces too (M106 s9, M12): skera keeps the
+                // layout tables, so size drops without spacing drift. The
+                // whole face ships only when the licence forbids subsetting,
+                // the face carries Apple AAT shaping skera cannot carry
+                // over, the bytes are not a parseable font, or subsetting
+                // fails (the last case is warned about, as for fallbacks).
+                let mut bytes = bytes;
+                let mut extension = extension;
+                {
+                    use skrifa::raw::TableProvider as _;
+                    if let Ok(font) = skrifa::FontRef::new(&bytes) {
+                        let flags = font.os2().map_or(0, |os2| os2.fs_type());
+                        if flags & 0x0100 == 0
+                            && !font_has_aat_shaping_table(&bytes, 0)
+                            && !font_has_legacy_kern_only(&bytes, 0)
+                        {
+                            let chars = author_face_chars(&self.course, family);
+                            if !chars.is_empty() {
+                                match subset_face(&bytes, 0, &chars) {
+                                    Some(subset) => {
+                                        if subset.starts_with(b"OTTO") {
+                                            extension = "otf";
+                                        }
+                                        bytes = subset;
+                                    }
+                                    None => {
+                                        self.fallback_warnings
+                                            .push(FontWarning::SubsetFailed(family.to_owned()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 let slug = sanitize_font_slug(family);
                 let tag = match face_weight {
                     Some(w) => format!("{}-w{w}", actual_style.as_str()),
@@ -1818,27 +1850,22 @@ impl EmbedState {
             push_unique_ci(&mut self.unembedded_families, &family);
             return;
         }
-        // The subsetter crate cannot keep GPOS/GSUB (its scope is PDF CID
-        // fonts: it writes only glyf/CFF/head/hmtx/maxp/name/post), so
-        // subsetting would drop kerning, `palt` and ligatures and published
-        // text would space differently from the editor (M106 s6, M12).
-        // Subsetting drops the shaping tables Arabic joining and Indic
-        // conjuncts need outright, so a face serving those scripts is
-        // embedded whole at any size. Any other face that carries shaping
-        // tables (GPOS/GSUB, or Apple AAT morx/kerx as in Geeza Pro) is
-        // embedded whole while it is at most 8 MiB; a larger one is
-        // subset and the author is warned that spacing may differ.
-        const MAX_WHOLE_FALLBACK_BYTES: usize = 8 * 1024 * 1024;
-        let has_shaping_tables = font_has_shaping_table(bytes, face.face_index);
-        let needs_shaping = chars.iter().any(|ch| needs_shaping_tables(*ch)) && has_shaping_tables;
-        let keep_whole_for_spacing = has_shaping_tables && bytes.len() <= MAX_WHOLE_FALLBACK_BYTES;
+        // Subset with skera (M106 s9, M12): it keeps the layout tables the
+        // editor shapes with (GSUB/GPOS/GDEF, cmap, glyf/CFF, hmtx/hhea,
+        // vmtx/vhea, OS/2, name, post) and closes over them, so published
+        // text spaces and joins as in the editor at subset size. A face is
+        // embedded whole only when its licence forbids subsetting, when it
+        // carries Apple AAT shaping (morx/mort/kerx, as in Geeza Pro) that
+        // skera does not carry over, or when subsetting fails.
+        let has_aat_tables = font_has_aat_shaping_table(bytes, face.face_index)
+            || font_has_legacy_kern_only(bytes, face.face_index);
         let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
             (
                 bytes.to_vec(),
                 face.extension,
                 Some(FontWarning::NoSubsetting(family.clone())),
             )
-        } else if needs_shaping || keep_whole_for_spacing {
+        } else if has_aat_tables {
             (
                 bytes.to_vec(),
                 face.extension,
@@ -1850,11 +1877,9 @@ impl EmbedState {
                     let extension = if subset.starts_with(b"OTTO") {
                         "otf"
                     } else {
-                        "ttf"
+                        face.extension
                     };
-                    let warning =
-                        has_shaping_tables.then(|| FontWarning::SpacingMayDiffer(family.clone()));
-                    (subset, extension, warning)
+                    (subset, extension, None)
                 }
                 None => (
                     bytes.to_vec(),
@@ -2116,30 +2141,34 @@ fn matching_face_index(bytes: &[u8], face: &FontFace) -> Option<u32> {
     ))
 }
 
-/// True for characters whose shaping needs GSUB/GPOS lookups (Arabic joining,
-/// Indic conjuncts and reordering, Thai/Lao/Khmer marks, Hebrew points,
-/// Hangul jamo composition, Mongolian joining).
-fn needs_shaping_tables(ch: char) -> bool {
-    matches!(ch,
-        '\u{0590}'..='\u{05ff}' // Hebrew
-        | '\u{0600}'..='\u{06ff}' // Arabic
-        | '\u{0750}'..='\u{077f}'
-        | '\u{08a0}'..='\u{08ff}'
-        | '\u{0900}'..='\u{0d7f}' // Devanagari through Malayalam (Indic)
-        | '\u{0d80}'..='\u{0dff}' // Sinhala
-        | '\u{0e00}'..='\u{0e7f}' // Thai
-        | '\u{0e80}'..='\u{0eff}' // Lao
-        | '\u{0f00}'..='\u{0fff}' // Tibetan
-        | '\u{1000}'..='\u{109f}' // Myanmar
-        | '\u{1100}'..='\u{11ff}' // Hangul jamo
-        | '\u{1780}'..='\u{17ff}' // Khmer
-        | '\u{1800}'..='\u{18af}' // Mongolian
-        | '\u{a960}'..='\u{a97f}'
-        | '\u{d7b0}'..='\u{d7ff}'
-        | '\u{fb1d}'..='\u{fb4f}'
-        | '\u{fb50}'..='\u{fdff}'
-        | '\u{fe70}'..='\u{feff}'
-    )
+/// Every distinct character an author face for `family` may be asked to
+/// draw: the face's own runs (any weight, a safe superset), the player
+/// chrome strings, and marker/variable text. Controls need no glyph;
+/// spaces do.
+fn author_face_chars(course: &Course, family: &str) -> Vec<char> {
+    let mut seen: HashSet<char> = HashSet::new();
+    let mut chars: Vec<char> = Vec::new();
+    let push_text = |text: &str, seen: &mut HashSet<char>, chars: &mut Vec<char>| {
+        for ch in text.chars() {
+            if !ch.is_control() && seen.insert(ch) {
+                chars.push(ch);
+            }
+        }
+    };
+    coursecraft_course::visit_text_runs(course, |_, text, run_family, _, _| {
+        if run_family.trim().eq_ignore_ascii_case(family.trim()) {
+            push_text(text, &mut seen, &mut chars);
+        }
+    });
+    for text in course.strings.values() {
+        push_text(text, &mut seen, &mut chars);
+    }
+    let mut texts: Vec<String> = Vec::new();
+    collect_marker_and_variable_text(course, &mut texts);
+    for text in &texts {
+        push_text(text, &mut seen, &mut chars);
+    }
+    chars
 }
 
 fn be_u16(bytes: &[u8], offset: usize) -> Option<u16> {
@@ -2165,8 +2194,24 @@ fn sfnt_offset(bytes: &[u8], face_index: u32) -> Option<usize> {
     }
 }
 
+/// True when the face carries Apple AAT shaping tables (`morx`/`mort`/
+/// `kerx`, as in Geeza Pro) that skera does not carry over.
+fn font_has_aat_shaping_table(bytes: &[u8], face_index: u32) -> bool {
+    [b"morx", b"mort", b"kerx"]
+        .iter()
+        .any(|tag| font_has_table(bytes, face_index, tag))
+}
+
+/// True when the face's kerning lives only in the legacy `kern` table:
+/// skera keeps the GPOS `kern` feature but drops the old table, so such a
+/// face embeds whole rather than losing its spacing.
+fn font_has_legacy_kern_only(bytes: &[u8], face_index: u32) -> bool {
+    font_has_table(bytes, face_index, b"kern") && !font_has_table(bytes, face_index, b"GPOS")
+}
+
 /// True when the face carries any shaping table subsetting would drop:
 /// OpenType `GSUB`/`GPOS`, Apple AAT `morx`/`mort`/`kerx`, or `GDEF`.
+#[cfg(test)]
 fn font_has_shaping_table(bytes: &[u8], face_index: u32) -> bool {
     [b"GSUB", b"GPOS", b"morx", b"mort", b"kerx", b"GDEF"]
         .iter()
@@ -2186,53 +2231,87 @@ fn font_has_table(bytes: &[u8], face_index: u32, tag: &[u8; 4]) -> bool {
     })
 }
 
-/// Subset the face at `face_index` to glyph 0 plus the glyphs for `chars`,
-/// returning a font the player can shape with: subsetter drops the cmap
-/// (it targets PDF CID fonts), so a format-12 cmap mapping each character
-/// to its new glyph id is rebuilt and spliced back in, with correct table
-/// checksums. `None` when the face does not parse, maps none of the
-/// characters, or subsetting fails; the caller embeds the whole face then.
+/// Every table record of the face points inside `bytes`. Hostile or
+/// truncated faces that fail this are never handed to the subsetter.
+fn tables_within_bounds(bytes: &[u8], face_index: u32) -> bool {
+    let Some(base) = sfnt_offset(bytes, face_index) else {
+        return false;
+    };
+    let Some(count) = be_u16(bytes, base.saturating_add(4)) else {
+        return false;
+    };
+    (0..usize::from(count)).all(|i| {
+        let at = base.saturating_add(12).saturating_add(i.saturating_mul(16));
+        match (
+            be_u32(bytes, at.saturating_add(8)),
+            be_u32(bytes, at.saturating_add(12)),
+        ) {
+            (Some(offset), Some(len)) => offset
+                .checked_add(len)
+                .is_some_and(|end| (end as usize) <= bytes.len()),
+            _ => false,
+        }
+    })
+}
+
+/// Subset the face at `face_index` to glyph 0 plus the glyphs the editor's
+/// shaping can reach from `chars`, with skera (M106 s9, M12): GSUB/GPOS/
+/// GDEF and the other shaping tables survive, and glyphs reachable only
+/// through layout (ligatures, contextual and joining forms, Indic
+/// conjuncts, `palt`/`vert` alternates) are kept by closure over the
+/// default layout features. `None` when the face does not parse, maps none
+/// of the characters, a table range runs past the input, subsetting fails,
+/// or a character the face draws is lost in the result; the caller embeds
+/// the whole face then.
 pub(crate) fn subset_face(bytes: &[u8], face_index: u32, chars: &[char]) -> Option<Vec<u8>> {
+    use read_fonts::collections::IntSet;
+    use read_fonts::types::{NameId, Tag};
     use skrifa::MetadataProvider as _;
-    let font = skrifa::FontRef::from_index(bytes, face_index).ok()?;
-    let charmap = font.charmap();
-    let mut remapper = subsetter::GlyphRemapper::new();
-    let mut pairs: Vec<(char, u16)> = Vec::new();
-    for ch in chars {
-        if pairs.iter().any(|(seen, _)| seen == ch) {
-            continue;
-        }
-        if let Some(gid) = charmap.map(*ch) {
-            let old = u16::try_from(gid.to_u32()).ok()?;
-            remapper.remap(old);
-            pairs.push((*ch, old));
-        }
-        if pairs.len() > 30_000 {
-            return None;
-        }
-    }
-    if pairs.is_empty() {
+    use skrifa::raw::TableProvider as _;
+    if chars.len() > 30_000 {
         return None;
     }
-    let subset = subsetter::subset(bytes, face_index, &remapper).ok()?;
-    let mut mappings: Vec<(char, u32)> = Vec::new();
-    for (ch, old) in &pairs {
-        mappings.push((*ch, u32::from(remapper.get(*old)?)));
+    let font = skrifa::FontRef::from_index(bytes, face_index).ok()?;
+    font.maxp().ok()?;
+    let charmap = font.charmap();
+    let mut mapped: Vec<char> = Vec::new();
+    for ch in chars {
+        if !mapped.contains(ch) && charmap.map(*ch).is_some_and(|gid| gid.to_u32() != 0) {
+            mapped.push(*ch);
+        }
     }
-    let cmap = build_cmap_format12(&mappings)?;
-    let rebuilt = rebuild_font_with_cmap(&subset, cmap)?;
-    let check = skrifa::FontRef::new(&rebuilt).ok()?;
-    let rebuilt_charmap = check.charmap();
-    for (ch, gid) in &mappings {
-        if rebuilt_charmap.map(*ch).map(|g| g.to_u32()) != Some(*gid) {
+    if mapped.is_empty() || !tables_within_bounds(bytes, face_index) {
+        return None;
+    }
+    let read_font = read_fonts::FontRef::from_index(bytes, face_index).ok()?;
+    let unicodes: IntSet<u32> = mapped.iter().map(|ch| u32::from(*ch)).collect();
+    let layout_features: IntSet<Tag> = skera::DEFAULT_LAYOUT_FEATURES.iter().copied().collect();
+    let plan = skera::Plan::new(
+        &IntSet::empty(),
+        &unicodes,
+        &read_font,
+        skera::SubsetFlags::default(),
+        &IntSet::empty(),
+        &IntSet::all(),
+        &layout_features,
+        &IntSet::<NameId>::all(),
+        &IntSet::all(),
+    );
+    let subset = skera::subset_font(&read_font, &plan).ok()?;
+    // The result must still draw every character the face drew before.
+    let check = skrifa::FontRef::new(&subset).ok()?;
+    let check_charmap = check.charmap();
+    for ch in &mapped {
+        if !check_charmap.map(*ch).is_some_and(|gid| gid.to_u32() != 0) {
             return None;
         }
     }
-    Some(rebuilt)
+    Some(subset)
 }
 
 /// A Unicode cmap table (platform 3, encoding 10, format 12) mapping each
 /// character to `gid`, merging runs of consecutive characters and glyphs.
+#[cfg(test)]
 fn build_cmap_format12(mappings: &[(char, u32)]) -> Option<Vec<u8>> {
     let mut sorted: Vec<(u32, u32)> = mappings
         .iter()
@@ -2274,6 +2353,7 @@ fn build_cmap_format12(mappings: &[(char, u32)]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+#[cfg(test)]
 fn table_checksum(bytes: &[u8]) -> u32 {
     let mut sum = 0u32;
     for chunk in bytes.chunks(4) {
@@ -2286,6 +2366,7 @@ fn table_checksum(bytes: &[u8]) -> u32 {
 
 /// Rebuild the single-face font `subset` with `cmap` spliced into its table
 /// directory, recomputing checksums and the head adjustment.
+#[cfg(test)]
 fn rebuild_font_with_cmap(subset: &[u8], cmap: Vec<u8>) -> Option<Vec<u8>> {
     let scalar: [u8; 4] = subset.get(0..4)?.try_into().ok()?;
     if scalar == *b"ttcf" {

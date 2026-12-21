@@ -6799,12 +6799,11 @@ fn assert_inter_draws(course: &Course, bytes: &[u8], text: &str) {
 }
 
 #[test]
-fn m104_s5_publish_embeds_whole_fallback_for_undrawable_latin_chars() {
+fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
     // U+0180/U+0183 are in Lato but no bundled font draws them.
-    // Changed expectation (M106 s6, M12): Lato carries GPOS/GSUB and is
-    // under 8 MiB, and the subsetter cannot keep those tables, so the
-    // fallback is embedded whole (with a Shaping warning) instead of
-    // subset, keeping the editor's spacing in the published package.
+    // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB, so
+    // the fallback is subset (not embedded whole) with no warning, at a
+    // fraction of the size, keeping the editor's spacing.
     let course = m104_s5_course_with_text("ƀƃ test");
     let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
     let result = auto_embed_fonts(&course, Some(&provider));
@@ -6813,15 +6812,23 @@ fn m104_s5_publish_embeds_whole_fallback_for_undrawable_latin_chars() {
     let (face, bytes) = &result.fallback_files[0];
     assert!(face.fallback, "registered as a fallback face");
     assert_inter_draws(&result.course, bytes, "ƀƃ");
-    assert_eq!(
-        bytes.as_slice(),
-        m104_s5_lato_bytes().as_slice(),
-        "whole face, so GPOS kerning is kept"
+    assert!(
+        bytes.as_slice() != m104_s5_lato_bytes().as_slice(),
+        "subset, not the whole face"
+    );
+    assert!(
+        bytes.len() < m104_s5_lato_bytes().len(),
+        "subset is smaller than the whole face"
     );
     assert!(font_has_table(bytes, 0, b"GPOS"), "GPOS survives publish");
-    assert_eq!(
-        result.warning_details[0],
-        FontWarning::Shaping("Lato".into())
+    assert!(font_has_table(bytes, 0, b"GSUB"), "GSUB survives publish");
+    assert!(
+        !result
+            .warning_details
+            .iter()
+            .any(|w| matches!(w, FontWarning::Shaping(_))),
+        "no whole-face shaping warning: {:?}",
+        result.warning_details
     );
     let font = skrifa::FontRef::new(bytes).expect("whole face parses");
     let mapped: Vec<char> = {
@@ -6861,13 +6868,16 @@ fn m104_s5_publish_embeds_whole_fallback_for_undrawable_latin_chars() {
         package
             .iter()
             .any(|file| file.path == format!("media/{}", face.src)),
-        "whole fallback face ships in the package"
+        "subset fallback face ships in the package"
     );
 }
 
 #[test]
 fn m104_s5_shaping_guard_preserves_bytes_only() {
-    // This fake exercises the decision only. Lato has no Arabic or Indic glyphs.
+    // This fake exercises the decision only. Lato has no Arabic or Indic
+    // glyphs, so no character maps into the face: the skera subset has
+    // nothing to keep, subsetting fails, and the whole face ships (M106
+    // s9: SubsetFailed, not the old shaping guard).
     let course = m104_s5_course_with_text("مرحبا بالعالم नमस्ते दुनिया");
     let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
     let result = auto_embed_fonts(&course, Some(&provider));
@@ -6878,7 +6888,7 @@ fn m104_s5_shaping_guard_preserves_bytes_only() {
     assert_eq!(face.family, "Lato");
     assert_eq!(
         result.warning_details[0],
-        FontWarning::Shaping("Lato".into())
+        FontWarning::SubsetFailed("Lato".into())
     );
     assert_eq!(
         bytes.as_slice(),
@@ -6982,12 +6992,13 @@ fn m104_s5_embedding_flags_and_failed_subset() {
         .find(|r| &r[..4] == b"OS/2")
         .unwrap();
     let at = be_u32(record, 8).unwrap() as usize + 8;
-    // The middle case changed with M106 s6 (M12): Lato has GPOS/GSUB and
-    // is under 8 MiB, so it is embedded whole for spacing (Shaping) before
-    // subsetting is ever attempted, instead of failing the subset.
+    // The middle case changed again with M106 s9 (M12): skera subsets keep
+    // GPOS/GSUB, so there is no whole-for-spacing path; a character the
+    // face does not map (界 in Lato) makes the subset fail, and the whole
+    // face ships with the SubsetFailed warning.
     for (flags, ch, reason) in [
         (0x100u16, 'ƀ', FontWarning::NoSubsetting("Lato".into())),
-        (0, '界', FontWarning::Shaping("Lato".into())),
+        (0, '界', FontWarning::SubsetFailed("Lato".into())),
         (2, 'ƀ', FontWarning::Missing("Lato".into())),
     ] {
         bytes[at..at + 2].copy_from_slice(&flags.to_be_bytes());
@@ -7275,12 +7286,25 @@ fn hunt0180_publish_subset_drops_kerning_tables() {
     // so published text lays out slightly differently from the editor
     // (APNG-diff proof in findings-C: 19k pixels, up to 3 px drift).
     //
-    // Changed expectation (M106 s6, M12): the `subsetter` crate cannot keep
-    // GPOS/GSUB at all (PDF CID scope), so asserting GPOS survives a raw
-    // subset encodes the wrong expectation. The publish-level result is
-    // what matters: a fallback face with shaping tables is embedded whole
-    // (while at most 8 MiB), so the published font keeps its GPOS.
+    // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB, so
+    // the hunter's original assertion stands at the subset level: a raw
+    // subset of the face keeps its kerning table, and publish ships that
+    // subset (smaller, no whole-face warning) instead of embedding whole.
     let bytes = m104_s5_lato_bytes();
+    let subset = subset_face(&bytes, 0, &['a', 'v']).expect("skera subset succeeds");
+    assert!(
+        font_has_table(&subset, 0, b"GPOS"),
+        "subset lost GPOS kerning/shaping table"
+    );
+    assert!(
+        font_has_table(&subset, 0, b"GSUB"),
+        "subset lost GSUB shaping table"
+    );
+    assert!(
+        subset.len() < bytes.len(),
+        "subset is smaller than the face"
+    );
+
     let mut state = EmbedState::new(&minimal_course("T"));
     state.embed_fallback_group(
         PublishCoveringFont {
@@ -7301,12 +7325,13 @@ fn hunt0180_publish_subset_drops_kerning_tables() {
     );
     assert_eq!(
         published.as_slice(),
-        bytes.as_slice(),
-        "a face with GPOS/GSUB is embedded whole so spacing is kept"
+        subset.as_slice(),
+        "publish ships the skera subset, spacing tables kept"
     );
-    assert_eq!(
-        state.fallback_warnings,
-        [FontWarning::Shaping("Lato".into())]
+    assert!(
+        state.fallback_warnings.is_empty(),
+        "no warning: {:?}",
+        state.fallback_warnings
     );
 }
 
@@ -7370,9 +7395,10 @@ fn m106_s6_covering_embedded_font_gets_no_fallback_warning() {
 }
 
 #[test]
-fn m106_s6_large_shaping_font_subsets_with_spacing_warning() {
-    // Over the 8 MiB whole-embed limit a face with GPOS/GSUB is subset
-    // instead, and the warning names the font and the spacing risk (M12).
+fn m106_s6_large_shaping_font_subsets_without_spacing_warning() {
+    // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB, so
+    // a large face with shaping tables is subset at any size with no
+    // spacing warning; the 8 MiB whole-embed rule is gone.
     let mut bytes = m104_s5_lato_bytes();
     bytes.resize(8 * 1024 * 1024 + 1, 0);
     let mut state = EmbedState::new(&minimal_course("T"));
@@ -7394,13 +7420,212 @@ fn m106_s6_large_shaping_font_subsets_with_spacing_warning() {
         published.len() < bytes.len(),
         "the oversized face is subset, not embedded whole"
     );
-    assert_eq!(
-        state.fallback_warnings,
-        [FontWarning::SpacingMayDiffer("Lato".into())]
+    assert!(
+        state.fallback_warnings.is_empty(),
+        "no spacing warning: skera keeps the layout tables: {:?}",
+        state.fallback_warnings
+    );
+    assert!(
+        font_has_table(published, 0, b"GPOS"),
+        "the subset keeps GPOS"
     );
     assert!(
         coursecraft_media::font_covers_chars(published, 0, &['\u{0180}'])[0],
         "the subset still draws the needed character"
+    );
+}
+
+/// Shape `text` with `bytes` installed as the course's Lato face, through
+/// the same egui path the editor uses. Returns (char, advance) per glyph.
+fn m106_s9_shaped_glyphs(bytes: &[u8], text: &str) -> Vec<(char, f32)> {
+    struct Media(Arc<[u8]>);
+    impl coursecraft_render::MediaSource for Media {
+        fn get(&self, _: &str) -> coursecraft_render::MediaFetch {
+            coursecraft_render::MediaFetch::Ready(self.0.clone())
+        }
+    }
+    let mut course = minimal_course("M106 s9 shaping");
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "fonts/test-face.ttf".into(),
+        fallback: false,
+    });
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    coursecraft_render::install_course_fonts(&ctx, &course, &Media(Arc::from(bytes)));
+    ctx.run_ui(Default::default(), |_| {})
+        .drop_without_applying_deltas();
+    let family = coursecraft_render::font::course_weight_family("Lato", 400, false);
+    let id = egui::FontId::new(20.0, family);
+    ctx.fonts_mut(|fonts| {
+        let galley = fonts.layout_job(egui::text::LayoutJob::simple(
+            text.to_owned(),
+            id,
+            egui::Color32::BLACK,
+            f32::INFINITY,
+        ));
+        galley
+            .rows
+            .iter()
+            .flat_map(|row| {
+                row.glyphs
+                    .iter()
+                    .map(|glyph| (glyph.chr, glyph.advance_width))
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn m106_s9_subset_shapes_like_the_full_face() {
+    // No repo font covers Arabic, Devanagari or CJK, so the proof runs on
+    // Lato: kerning pairs and a ligature must shape identically (same
+    // glyph sequence and advances) in the subset as in the full face.
+    let bytes = m104_s5_lato_bytes();
+    let strings = ["AV", "fi", "Hello, World!", "To Wa"];
+    let mut chars: Vec<char> = Vec::new();
+    for text in strings {
+        for ch in text.chars() {
+            if !chars.contains(&ch) {
+                chars.push(ch);
+            }
+        }
+    }
+    let subset = subset_face(&bytes, 0, &chars).expect("skera subset succeeds");
+    for text in strings {
+        let full = m106_s9_shaped_glyphs(&bytes, text);
+        let shrunk = m106_s9_shaped_glyphs(&subset, text);
+        assert_eq!(
+            full.len(),
+            shrunk.len(),
+            "{text}: glyph count differs (full {full:?}, subset {shrunk:?})"
+        );
+        for ((full_chr, full_adv), (sub_chr, sub_adv)) in full.iter().zip(shrunk.iter()) {
+            assert_eq!(full_chr, sub_chr, "{text}: glyph sequence differs");
+            assert!(
+                (full_adv - sub_adv).abs() < 0.01,
+                "{text}: advance differs ({full_adv} vs {sub_adv})"
+            );
+        }
+    }
+    // The equality above is only meaningful if the full face kerns: the
+    // "AV" pair must be narrower than its parts in both faces.
+    for face in [&bytes, &subset] {
+        let pair: f32 = m106_s9_shaped_glyphs(face, "AV")
+            .iter()
+            .map(|(_, advance)| *advance)
+            .sum();
+        let parts: f32 = m106_s9_shaped_glyphs(face, "A")
+            .iter()
+            .chain(m106_s9_shaped_glyphs(face, "V").iter())
+            .map(|(_, advance)| *advance)
+            .sum();
+        assert!(pair < parts, "AV kerns ({pair} < {parts})");
+    }
+}
+
+#[test]
+fn m106_s9_gsub_closure_keeps_the_ligature_glyph() {
+    // The "fi" ligature glyph has no Unicode of its own: only GSUB closure
+    // over the requested f and i can keep it. A cmap-only subset would
+    // hold exactly .notdef, f and i.
+    use skrifa::MetadataProvider as _;
+    use skrifa::raw::TableProvider as _;
+    let bytes = m104_s5_lato_bytes();
+    let subset = subset_face(&bytes, 0, &['f', 'i']).expect("skera subset succeeds");
+    let font = skrifa::FontRef::new(&subset).expect("subset parses");
+    let mapped: Vec<char> = font
+        .charmap()
+        .mappings()
+        .filter_map(|(cp, _)| char::from_u32(cp))
+        .collect();
+    assert_eq!(mapped, ['f', 'i'], "cmap holds exactly the used chars");
+    assert!(
+        font.maxp().expect("subset has maxp").num_glyphs() > 3,
+        "GSUB closure kept glyphs beyond cmap (ligature): {} glyphs",
+        font.maxp().expect("subset has maxp").num_glyphs()
+    );
+    assert!(font_has_table(&subset, 0, b"GSUB"), "GSUB kept");
+}
+
+#[test]
+fn m106_s9_subset_keeps_layout_tables_and_is_deterministic() {
+    let bytes = m104_s5_lato_bytes();
+    let chars = ['a', 'v', 'A', 'V', 'f', 'i', ' '];
+    let first = subset_face(&bytes, 0, &chars).expect("skera subset succeeds");
+    let second = subset_face(&bytes, 0, &chars).expect("skera subset succeeds again");
+    assert_eq!(first, second, "publishing twice gives identical bytes");
+    assert!(
+        first.len() < bytes.len(),
+        "subset ({} bytes) is smaller than the whole face ({} bytes)",
+        first.len(),
+        bytes.len()
+    );
+    for tag in [
+        b"GPOS", b"GSUB", b"cmap", b"glyf", b"loca", b"hmtx", b"hhea", b"OS/2", b"name", b"post",
+        b"maxp", b"head",
+    ] {
+        assert!(
+            font_has_table(&first, 0, tag),
+            "subset keeps {}",
+            String::from_utf8_lossy(tag)
+        );
+    }
+}
+
+#[test]
+fn m106_s9_hostile_and_truncated_fonts_do_not_subset() {
+    let bytes = m104_s5_lato_bytes();
+    assert_eq!(subset_face(&bytes[..bytes.len() / 2], 0, &['a']), None);
+    assert_eq!(subset_face(&bytes[..200], 0, &['a']), None);
+    assert_eq!(subset_face(b"not a font at all", 0, &['a']), None);
+    assert_eq!(subset_face(&[], 0, &['a']), None);
+    assert_eq!(subset_face(&bytes, 0, &[]), None);
+}
+
+#[test]
+fn m106_s9_author_font_subsets_at_publish() {
+    struct BrandProvider;
+    impl PublishFontProvider for BrandProvider {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Found {
+                style: FontStyle::Regular,
+                weight: None,
+                bytes: m104_s5_lato_bytes(),
+                extension: "ttf",
+            }
+        }
+    }
+    let mut course = m104_s5_course_with_text("AV fi");
+    if let coursecraft_course::ObjectKind::Text { style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.font = "Brand".into();
+    }
+    let result = auto_embed_fonts(&course, Some(&BrandProvider));
+    let publish_again = auto_embed_fonts(&course, Some(&BrandProvider));
+    assert_eq!(result.embedded_files.len(), 1, "the Brand face embeds");
+    let (_, bytes) = &result.embedded_files[0];
+    assert!(
+        bytes.len() < m104_s5_lato_bytes().len(),
+        "author face is subset, not whole ({} bytes)",
+        bytes.len()
+    );
+    assert!(
+        font_has_table(bytes, 0, b"GPOS"),
+        "author subset keeps GPOS"
+    );
+    assert_eq!(
+        bytes, &publish_again.embedded_files[0].1,
+        "publishing twice gives identical author bytes"
+    );
+    assert!(
+        coursecraft_media::font_covers_chars(bytes, 0, &['A', 'V', 'f', 'i', ' '])
+            .iter()
+            .all(|covered| *covered),
+        "the subset still draws every used character"
     );
 }
 
@@ -7410,7 +7635,10 @@ fn m106_s6_validate_and_publish_share_the_same_fallback_answer() {
     // (the CLI now collects it through one shared function), so they name
     // the same fallback font and reason (M106 s6, M17/L2). The embedded
     // Lato draws ƀ; only the Arabic remainder needs a fallback, named
-    // Geeza Pro by the provider in both runs.
+    // Geeza Pro by the provider in both runs. Changed expectation (M106
+    // s9, M12): the fake Geeza bytes are Lato, which maps ƀ in the
+    // uncovered set, so the fallback subsets cleanly and neither run
+    // warns about a whole-face embed; both runs agree exactly.
     let mut course = m104_s5_course_with_text("ƀ مرحبا");
     course.fonts.push(FontFace {
         family: "Lato".into(),
@@ -7431,12 +7659,16 @@ fn m106_s6_validate_and_publish_share_the_same_fallback_answer() {
     assert_eq!(validate_side.fallback_files.len(), 1);
     assert_eq!(publish_side.fallback_files[0].0.family, "Geeza Pro");
     assert!(
-        validate_side
+        !validate_side
             .warnings
             .iter()
-            .any(|w| w.contains("Geeza Pro") && w.contains("embedded whole")),
-        "both name the same fallback and reason: {:?}",
+            .any(|w| w.contains("Geeza Pro")),
+        "both runs subset the fallback silently: {:?}",
         validate_side.warnings
+    );
+    assert!(
+        validate_side.fallback_files[0].1.len() < bytes.len(),
+        "the shared fallback answer is a subset, not the whole face"
     );
 }
 

@@ -1617,6 +1617,7 @@ dependencies = [
  "craft-image-codecs",
  "egui",
  "log",
+ "read-fonts 0.47.0",
  "serde_json",
  "sha2",
  "skera",
