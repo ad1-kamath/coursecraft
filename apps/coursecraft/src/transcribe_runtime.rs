@@ -1233,6 +1233,7 @@ mod tests {
             display_name: "Test",
             family: ModelFamily::Whisper,
             role: ModelRole::Transcriber,
+            cpu_weights: coursecraft_transcribe::registry::CpuWeights::Dense,
             repo: "test/test",
             revision: "test",
             licence: "test",
