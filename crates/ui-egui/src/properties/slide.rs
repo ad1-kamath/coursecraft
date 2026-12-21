@@ -1044,6 +1044,13 @@ fn show_slide_player_chrome_controls(
             "Hide",
         ),
         (
+            "show_submit",
+            "Submit button",
+            overrides.show_submit,
+            "Show",
+            "Hide",
+        ),
+        (
             "show_seekbar",
             "Seekbar",
             overrides.show_seekbar,
@@ -1058,6 +1065,10 @@ fn show_slide_player_chrome_controls(
             "Hide",
         ),
     ] {
+        // Only a slide with a question, or one that draws them, has a Submit.
+        if key == "show_submit" && slide.question.is_none() && slide.draw.is_none() {
+            continue;
+        }
         player_override_row(
             ui,
             &slide.id,

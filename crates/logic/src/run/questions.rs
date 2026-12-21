@@ -591,7 +591,7 @@ impl<'c> Player<'c> {
                     self.st
                         .drops
                         .get(&d.item)
-                        .map(|t| (d.item.clone(), *t == d.target))
+                        .map(|t| (d.item.clone(), d.is_right_on(Some(t))))
                 })
                 .collect();
             for (item, on_own) in placed {
@@ -1321,13 +1321,20 @@ fn awarded_points(
                 }
                 QuestionKind::DragDrop => {
                     let mut right: i64 = 0;
+                    let mut total: i64 = 0;
                     for drag in &question.drag_items {
-                        if drops.get(&drag.item).map(String::as_str) == Some(drag.target.as_str()) {
-                            right = right.saturating_add(1);
+                        let on = drops.get(&drag.item).map(String::as_str);
+                        if drag.target.is_some() {
+                            total = total.saturating_add(1);
+                            if drag.is_right_on(on) {
+                                right = right.saturating_add(1);
+                            }
+                        } else if on.is_some() {
+                            // A distractor on a target cancels one right item.
+                            right = right.saturating_sub(1);
                         }
                     }
-                    let total = question.drag_items.len() as i64;
-                    (right, total)
+                    (right.max(0), total)
                 }
                 QuestionKind::WordBank => {
                     let blanks = question.word_bank_blanks();
@@ -1519,9 +1526,10 @@ fn grade_answer(
             if drops.is_empty() {
                 GradeCheck::Required
             } else {
-                let correct = question.drag_items.iter().all(|drag| {
-                    drops.get(&drag.item).map(String::as_str) == Some(drag.target.as_str())
-                });
+                let correct = question
+                    .drag_items
+                    .iter()
+                    .all(|drag| drag.is_right_on(drops.get(&drag.item).map(String::as_str)));
                 GradeCheck::Graded(correct)
             }
         }

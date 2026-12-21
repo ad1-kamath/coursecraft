@@ -1101,6 +1101,15 @@ fn drag_drop(
     if items.is_empty() {
         return Err("it has no correct pairs".to_owned());
     }
+    // A choice no correct pair names is a distractor: it belongs on no target.
+    for c in choices {
+        if let Some(item) = ix.base_object(b, c.id)
+            && !item_ids.contains(&item)
+        {
+            items.push(json!({ "item": item }));
+            item_ids.push(item);
+        }
+    }
     if targets.iter().any(|t| item_ids.contains(t)) {
         return Ok(None);
     }
@@ -1440,7 +1449,7 @@ fn hide_others(slide: &mut Map<String, Value>, linked: &[(String, bool)]) {
 // ------------------------------------------------------------------ triggers
 
 /// `submit_question` where Storyline evaluated the question: a click on the object, or the
-/// slide's `submit` event (the player's Submit button, which only scripts send in CourseCraft).
+/// slide's `submit` event (the player's Submit button, which the slide then shows).
 ///
 /// Storyline keeps Submit disabled until a choice is picked. A Submit object that starts
 /// `disabled` becomes `normal` on a click on any of `enablers` (choice objects with their
@@ -1490,10 +1499,10 @@ fn submits(
         }
     }
     if player {
-        b.slide_note(
-            "The question was submitted with the player's Submit button; CourseCraft has no such button, so add one with a submit_question trigger."
-                .to_owned(),
-        );
+        let settings = slide.entry("player").or_insert_with(|| json!({}));
+        if let Some(settings) = settings.as_object_mut() {
+            settings.insert("show_submit".into(), json!(true));
+        }
     }
     refused
 }

@@ -313,20 +313,25 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
         });
         return;
     }
+    // `loc` holds the path's two ends measured from the place where the object sits:
+    // it runs from left, top to right, bottom, so one that ends at zero brings the
+    // object back home. With a relative start only its length counts.
     let (l, t, r, b) = ltrb(el);
-    let (dx, dy) = (r - l, b - t);
-    // A reversed path runs from its far end back to where the object sits, so the
-    // object arrives at its authored place.
-    let reversed = flag(el, "reverse") == Some(true);
-    let points = if reversed {
-        json!([{ "x": dx, "y": dy }, { "x": 0.0, "y": 0.0 }])
+    let (from, to) = if flag(el, "relativeStart") == Some(true) {
+        ((0.0, 0.0), (r - l, b - t))
     } else {
-        json!([{ "x": 0.0, "y": 0.0 }, { "x": dx, "y": dy }])
+        ((l, t), (r, b))
     };
+    // A reversed path runs from its far end back, so one that starts at zero lets the
+    // object arrive at its authored place.
+    let reversed = flag(el, "reverse") == Some(true);
+    let (from, to) = if reversed { (to, from) } else { (from, to) };
+    let points = json!([{ "x": from.0, "y": from.1 }, { "x": to.0, "y": to.1 }]);
     let value = path_value(el, points, &[], duration, false);
     // A path that comes back cannot stand in for an entrance.
-    let arrive = (reversed && flag(el, "autoReverse") != Some(true)).then_some(Arrival {
-        offset: (dx, dy),
+    let arrives = reversed && to == (0.0, 0.0) && flag(el, "autoReverse") != Some(true);
+    let arrive = arrives.then_some(Arrival {
+        offset: from,
         duration_ms: duration,
         easing: easing(el),
     });
@@ -507,8 +512,8 @@ pub(crate) fn thin(points: Vec<Point>, max: usize) -> Vec<Point> {
         .collect()
 }
 
-/// Move an absolute path (`relative: false`, points relative to its first) so it starts
-/// at the object's frame origin.
+/// Move an absolute path (`relative: false`, points measured from the object's place)
+/// onto the object's frame origin.
 fn place_absolute(value: &mut Value, origin: (f64, f64)) {
     if value.get("relative").and_then(Value::as_bool) != Some(false) {
         return;

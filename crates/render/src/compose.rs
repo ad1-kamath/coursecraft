@@ -4658,7 +4658,7 @@ fn mark_drag_items(view: &QuestionCompose<'_>, items: &mut [DrawItem]) {
         return;
     };
     for drag in &view.question.drag_items {
-        let mark = if drops.get(&drag.item) == Some(&drag.target) {
+        let mark = if drag.is_right_on(drops.get(&drag.item).map(String::as_str)) {
             ReviewMark::Correct
         } else {
             ReviewMark::Incorrect
@@ -5858,7 +5858,8 @@ fn compose_inner(
     // centred on it and clamped inside the slide, or directly below when there is
     // no room above — so both labels stay fully readable. The label moves only
     // while a drag item overlaps it, so an empty target keeps its label where the
-    // author put it. Drag items draw above everything, so an item still wins
+    // author put it, and a text that mostly lies outside the target (a passage with
+    // the targets as blanks) is not its label and never moves. Drag items draw above everything, so an item still wins
     // wherever it happens to overlap a moved label.
     if !base_hidden
         && let Some(q) = &slide.question
@@ -5898,7 +5899,7 @@ fn compose_inner(
                 && matches!(item.visual, Visual::Text { .. })
                 && target_rects
                     .iter()
-                    .any(|target| target.intersects(item.rect))
+                    .any(|target| is_label_of(item.rect, *target))
                 && drag_rects.iter().any(|drag| drag.intersects(item.rect))
         };
         let (drag, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| is_drag_item(i));
@@ -5907,7 +5908,7 @@ fn compose_inner(
         for mut label in labels {
             if let Some(pill_rect) = target_rects
                 .iter()
-                .find(|target| target.intersects(label.rect))
+                .find(|target| is_label_of(label.rect, **target))
                 .and_then(|target| moved_label_rect(label.rect, *target, slide_w, slide_h))
             {
                 // While it is out of the way the label is chrome: the item it was
@@ -6283,6 +6284,13 @@ fn apply_panels(
     for (position, chrome) in scrollbars.into_iter().rev() {
         items.insert(position.min(items.len()), chrome);
     }
+}
+
+/// Whether a text is a drop target's label: at least half of it lies on the target.
+/// A passage with the targets as blanks in it is not, so it never moves.
+fn is_label_of(text: egui::Rect, target: egui::Rect) -> bool {
+    let shared = text.intersect(target);
+    shared.is_positive() && shared.area() * 2.0 >= text.area()
 }
 
 /// The pill rect for a target label moved out of its target's way: directly above

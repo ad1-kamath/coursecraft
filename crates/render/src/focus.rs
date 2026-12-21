@@ -54,6 +54,8 @@ pub enum ChromeButton {
     Speed,
     Previous,
     Next,
+    /// Submit the slide's question.
+    Submit,
     /// Toggle full screen.
     Fullscreen,
     /// The drawer's close button.
@@ -117,6 +119,8 @@ pub struct ChromeVisibility {
     pub outline: bool,
     pub previous: bool,
     pub next: bool,
+    /// The Submit button, on a slide whose question is still open.
+    pub submit: bool,
     pub speed: bool,
     pub fullscreen: bool,
     pub can_restart: bool,
@@ -140,6 +144,7 @@ impl ChromeVisibility {
             outline: false,
             previous: false,
             next: false,
+            submit: false,
             speed: false,
             fullscreen: false,
             can_restart: false,
@@ -162,6 +167,7 @@ impl Default for ChromeVisibility {
             outline: true,
             previous: true,
             next: true,
+            submit: true,
             // Opt-in controls: only a layout that placed them turns these on.
             speed: false,
             fullscreen: false,
@@ -490,6 +496,9 @@ fn push_strip_targets(
         if !is_last {
             list.push(FocusTarget::Chrome(ChromeButton::Next));
         }
+    }
+    if visibility.submit && player.can_submit() {
+        list.push(FocusTarget::Chrome(ChromeButton::Submit));
     }
     if started && visibility.fullscreen && player.course().player.show_fullscreen {
         list.push(FocusTarget::Chrome(ChromeButton::Fullscreen));
@@ -2875,6 +2884,11 @@ impl FocusManager {
             Some(FocusTarget::Chrome(ChromeButton::Next)) => {
                 if player.can_next() {
                     inputs.push(Input::Next);
+                }
+            }
+            Some(FocusTarget::Chrome(ChromeButton::Submit)) => {
+                if player.can_submit() {
+                    inputs.push(Input::Submit);
                 }
             }
             Some(FocusTarget::Chrome(ChromeButton::DrawerClose)) => *drawer_open = false,

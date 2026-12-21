@@ -513,6 +513,14 @@ fn show_preview_bar(
                     );
                 }
             });
+            if course.player.show_submit {
+                ui.label(
+                    egui::RichText::new(course.chrome_string("submit"))
+                        .color(bar_fg)
+                        .strong()
+                        .size(coursecraft_render::SIZE_SMALL),
+                );
+            }
             if course.player.show_nav {
                 ui.horizontal(|ui| {
                     ui.add(

@@ -214,7 +214,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 |---|---|---|---|---|---|
 | (element) | 10668 (33) |  | Player-frame button the trigger belongs to | ✅ | parsed |
 | `@acc` | 1 (1) | bool |  | ❓ | ignored |
-| `@actionG` | 574 (21) | guid | The player's Prev / Next / Submit button; such slide triggers are dropped | ✅ | parsed |
+| `@actionG` | 574 (21) | guid | The player's Prev / Next / Submit button (`0ec0db78…` Next, `ae475cc5…` Prev, `ded656e9…` Submit, the same in every project); Prev and Next triggers are dropped, Submit actions other than the submit itself become `submit` triggers | ✅ | parsed |
 | `@autoFit` | 1 (1) | token |  | ❓ | unreviewed |
 | `@cx` | 1 (1) | float [0.014477124 … 0.014477124] |  | ❓ | ignored |
 | `@defHorzAlign` | 1 (1) | token |  | ❓ | ignored |

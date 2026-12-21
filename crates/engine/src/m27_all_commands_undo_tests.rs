@@ -1210,11 +1210,11 @@ fn fixture_session() -> Session {
     q_dnd.drag_items = vec![
         DragItem {
             item: "dnd_item1".into(),
-            target: "dnd_target1".into(),
+            target: Some("dnd_target1".into()),
         },
         DragItem {
             item: "dnd_item2".into(),
-            target: "dnd_target2".into(),
+            target: Some("dnd_target2".into()),
         },
     ];
     q_dnd.drop_targets = vec!["dnd_target1".into(), "dnd_target2".into()];

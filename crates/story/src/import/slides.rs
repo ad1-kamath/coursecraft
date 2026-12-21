@@ -457,6 +457,10 @@ fn layer_json(
     let on = |k: &str| matches!(l.attr(k), Some("true" | "True"));
     m.insert("pause_base_timeline".into(), json!(on("pause")));
     m.insert("prevent_base_clicks".into(), json!(on("modal")));
+    // `stop` is the "hide other slide layers" option; layers hide the others unless told not to.
+    if matches!(l.attr("stop"), Some("false" | "False")) {
+        m.insert("hide_other_layers".into(), json!(false));
+    }
     if on("hideEnd") {
         m.insert("hide_when_timeline_ends".into(), json!(true));
     }

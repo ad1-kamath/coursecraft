@@ -536,6 +536,7 @@ pub struct CourseSettingsState {
     pub language: String,
     pub show_bar: bool,
     pub show_nav: bool,
+    pub show_submit: bool,
     pub show_menu: bool,
     pub show_seekbar: bool,
     pub show_speed: bool,
@@ -595,6 +596,7 @@ impl CourseSettingsState {
         self.language = course.language.clone().unwrap_or_default();
         self.show_bar = course.player.show_bar;
         self.show_nav = course.player.show_nav;
+        self.show_submit = course.player.show_submit;
         self.show_menu = course.player.show_menu;
         self.show_seekbar = course.player.show_seekbar;
         self.show_speed = course.player.show_speed;
@@ -658,6 +660,7 @@ pub(crate) fn course_player_params(
     let mut params = serde_json::json!({
         "show_bar": state.show_bar,
         "show_nav": state.show_nav,
+        "show_submit": state.show_submit,
         "show_menu": state.show_menu,
         "show_seekbar": state.show_seekbar,
         "show_speed": state.show_speed,
@@ -1199,6 +1202,25 @@ pub(crate) fn show_player_bar_toggles(
             ui,
             &editor.session.course,
             PlayerOverrideField::ShowNav,
+            None,
+        ));
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_submit,
+                crate::tl!("Submit button on question slides"),
+            )
+            .on_disabled_hover_text(bar_off_tooltip())
+            .on_hover_text(crate::tl!(
+                "The player bar shows Submit in place of Previous and Next until the question is answered. It grades the question and runs the triggers set to When the user submits. Slides can turn it on or off."
+            ))
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::ShowSubmit,
             None,
         ));
         if ui

@@ -481,7 +481,7 @@ Events sit in `events[]` on an object, a layer or the slide, and in `timeline.ev
 | `onmediacomplete` | An audio or video ended | | 🟡 | `media_ends` (on `audiolib` entries and video) |
 | `ondragstart`, `ondragover`, `ondragout`, `ondragend`, `ondragconnect` | Drag events | | 🟡 | `ondragconnect`: one `dropped_on {object, target}` per target its `$DropTargetId` tests name, those tests folded to true or false; a drop with no target, or of a group, is left out. The rest left out |
 | `onnextslide`, `onprevslide` | The next or previous button was pressed | | 🟡 | left out (player buttons), counted when it holds real actions |
-| `onsubmitslide` | The question was submitted | | 🟡 | `submit` (slide events only) |
+| `onsubmitslide` | The question was submitted | | 🟡 | `submit` (slide events only), and the slide shows the player bar's Submit |
 | `onobjectevent` | A course-level button event; `eventName` is `prev_pressed`, `next_pressed`, `finish_pressed`, `submit_pressed`, `submitall_pressed` | `eventName` | 🟡 | left out |
 
 An action in a slide-level event list may be real author work (`adjustvar`, `show_slidelayer`) or

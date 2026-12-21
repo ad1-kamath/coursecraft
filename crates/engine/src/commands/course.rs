@@ -163,6 +163,9 @@ pub(super) fn course_set_player(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(v) = opt::<bool>(C, p, "show_nav")? {
         s.course.player.show_nav = v;
     }
+    if let Some(v) = opt::<bool>(C, p, "show_submit")? {
+        s.course.player.show_submit = v;
+    }
     if let Some(v) = opt::<bool>(C, p, "show_menu")? {
         s.course.player.show_menu = v;
     }
@@ -328,7 +331,7 @@ pub(super) fn course_clear_slide_player_overrides(s: &mut Session, p: &Json) -> 
             || {
                 bad(
                     C,
-                    "`field` must be next_requires, show_bar, show_nav, show_seekbar, show_menu, swipe_prev or swipe_next",
+                    "`field` must be next_requires, show_bar, show_nav, show_submit, show_seekbar, show_menu, swipe_prev or swipe_next",
                 )
             },
         )?],

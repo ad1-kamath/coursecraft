@@ -107,27 +107,34 @@ fn check_drag_drop(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
                 drag.item
             ));
         }
-        if base_object(slide, &drag.target).is_none() {
-            cx.err(format!(
-                "drag target {:?} is not a base-layer object",
-                drag.target
-            ));
+        // An item without a target is a distractor: nothing more to check.
+        let Some(target) = &drag.target else {
+            if cx.should_stop() {
+                return;
+            }
+            continue;
+        };
+        if base_object(slide, target).is_none() {
+            cx.err(format!("drag target {target:?} is not a base-layer object"));
         }
-        if drag.item == drag.target || q.drag_items.iter().any(|other| other.item == drag.target) {
+        if drag.item == *target || q.drag_items.iter().any(|other| other.item == *target) {
             cx.err(format!(
                 "drag item {:?} cannot target itself or another drag item",
                 drag.item
             ));
         }
-        if !q.drop_targets.iter().any(|id| id == &drag.target) {
+        if !q.drop_targets.iter().any(|id| id == target) {
             cx.err(format!(
-                "drag item {:?} target {:?} is not in drop_targets",
-                drag.item, drag.target
+                "drag item {:?} target {target:?} is not in drop_targets",
+                drag.item
             ));
         }
         if cx.should_stop() {
             return;
         }
+    }
+    if n > 0 && q.drag_items.iter().all(|drag| drag.target.is_none()) {
+        cx.err("drag_drop needs at least one drag item with a target");
     }
     let t = q.drop_targets.len();
     if !(1..=20).contains(&t) {
@@ -161,9 +168,13 @@ fn check_drag_drop(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
     if q.one_per_target {
         let mut used = BTreeSet::new();
         let mut shared = BTreeSet::new();
-        for drag in &q.drag_items {
-            if !used.insert(drag.target.as_str()) {
-                shared.insert(drag.target.as_str());
+        for target in q
+            .drag_items
+            .iter()
+            .filter_map(|drag| drag.target.as_deref())
+        {
+            if !used.insert(target) {
+                shared.insert(target);
             }
         }
         for target in shared {
@@ -588,7 +599,7 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
             check_question_layers(cx, slide, q);
         }
         if !cx.skip_warnings && !cx.should_stop() {
-            check_question_submit(cx, slide);
+            check_question_submit(course, cx, slide);
         }
     });
 }
@@ -855,8 +866,8 @@ fn check_matching(cx: &mut Ctx<'_>, q: &crate::Question) {
     }
 }
 
-pub(super) fn check_question_submit(cx: &mut Ctx<'_>, slide: &Slide) {
-    if cx.skip_warnings || cx.should_stop() {
+pub(super) fn check_question_submit(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    if cx.skip_warnings || cx.should_stop() || course.bar_submits(slide) {
         return;
     }
     let mut has_submit = false;
@@ -876,6 +887,6 @@ pub(super) fn check_question_submit(cx: &mut Ctx<'_>, slide: &Slide) {
     if !has_submit {
         cx.warn("no trigger runs submit_question, so this question can never be graded");
     } else if all_from_submit_event {
-        cx.warn("no control on this slide submits the question: add a Submit button");
+        cx.warn("no control on this slide submits the question: add a Submit button or turn on the player bar's Submit");
     }
 }

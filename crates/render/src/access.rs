@@ -3356,6 +3356,20 @@ fn target_node(
                         None,
                     )
                 }
+                ChromeButton::Submit => {
+                    disabled = !player.can_submit();
+                    (
+                        course.chrome_string("submit").to_owned(),
+                        frame
+                            .chrome_rect(button)
+                            .or_else(|| frame.strip_rect())
+                            .unwrap_or(Rect::NOTHING),
+                        AccessRole::Button,
+                        None,
+                        None,
+                        None,
+                    )
+                }
                 ChromeButton::Speed => (
                     course.chrome_string("playbackSpeed").to_owned(),
                     frame
@@ -3562,6 +3576,7 @@ fn chrome_key(button: &ChromeButton) -> String {
         ChromeButton::Outline => "outline".to_owned(),
         ChromeButton::Previous => "previous".to_owned(),
         ChromeButton::Next => "next".to_owned(),
+        ChromeButton::Submit => "submit".to_owned(),
         ChromeButton::Speed => "speed".to_owned(),
         ChromeButton::DrawerTab(tab) => format!("drawer-tab:{}", tab.label_key()),
         ChromeButton::ResourceRow(id) => format!("resource:{id}"),

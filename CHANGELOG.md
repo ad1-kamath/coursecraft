@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### New
+- The player bar can show a Submit button on question slides, in place of Previous and Next until the question is answered. It grades the question and runs the triggers set to when the learner submits. Turn it on in Course settings › Player, or per slide in Properties › Slide › Player on this slide. Storyline projects keep the Submit button their slides show.
+- Drag-and-drop questions can have items that belong nowhere: choose No target (distractor) for the item.
+
+### Fixes
+- A Storyline drag-and-drop question with extra words that match no target is imported instead of being left out.
+- A passage with drop targets over its blanks stays in place when an item is dropped on one of them; only a target's own label moves aside.
+- A Storyline line motion path that ends where the object sits now brings it back there instead of moving it away by the same distance.
+- A Storyline layer set not to hide other slide layers keeps them shown when it opens.
+- Storyline feedback titles and texts the author moved or resized keep their own place on the feedback layer, and a title on two lines no longer gains an empty line between them.
+
 ## 0.18.0
 
 Initial support for course text in other languages and scripts: Arabic, Hebrew, Persian and Urdu (right to left), Hindi and other Indic scripts, Chinese, Japanese, Korean and Thai, in the editor, the published player, translation files and PowerPoint import. This is a first version: some text, fonts or editing in these scripts may still look or behave wrong, so check your course in Preview and in the published package, and please report anything that breaks. The shape gallery also had every shape checked and 73 drawing bugs fixed. Built in M104 and M106, with every bug from a deliberate attempt to break it fixed.

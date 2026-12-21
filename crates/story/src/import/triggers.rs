@@ -67,6 +67,38 @@ pub(crate) fn convert(
     }
 }
 
+/// `frame@actionG` of the player's own Submit button, the same in every project.
+const SUBMIT_BUTTON: &str = "ded656e9-96d2-4bb0-825c-2290fa8c4a2b";
+
+/// What a trigger has to do with the player's own Prev / Next / Submit buttons.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlayerClick {
+    /// Nothing: an ordinary trigger.
+    No,
+    /// It is what CourseCraft's player already does by itself.
+    Provided,
+    /// Another action on the Submit button: it runs when the learner submits.
+    Submit,
+}
+
+/// A slide-level click with a player-frame button (`frame@actionG`) is a click on the
+/// player's own Prev / Next / Submit button.
+fn player_click(info: &SlideInfo<'_>, p: &PendingTrigger<'_>, data: &Data) -> Res<PlayerClick> {
+    let button = data.first::<Frame>().and_then(|f| g(&f.action_g));
+    let Some(button) =
+        button.filter(|_| p.owner.is_none() && data.event == Some(DataEvent::OnClick))
+    else {
+        return Ok(PlayerClick::No);
+    };
+    match data.action {
+        Some(DataAction::SubmitInteraction) => Ok(PlayerClick::Provided),
+        _ if button == SUBMIT_BUTTON && info.has_question => Ok(PlayerClick::Submit),
+        Some(DataAction::JumpToSlide) => Ok(PlayerClick::Provided),
+        _ if button == SUBMIT_BUTTON => skip("submit trigger on a slide without a question"),
+        _ => skip("player button trigger"),
+    }
+}
+
 fn build(
     cx: &mut Ctx<'_>,
     scx: &SlideCx<'_>,
@@ -92,19 +124,16 @@ fn build(
     {
         return Ok(Vec::new());
     }
-    // A slide-level click with a player-frame button (`frame@actionG`) is the player's
-    // own Prev / Next / Submit button, which CourseCraft's player already provides.
-    let frame_button = data.first::<Frame>().and_then(|f| g(&f.action_g)).is_some();
-    if p.owner.is_none() && data.event == Some(DataEvent::OnClick) && frame_button {
-        if jump_to_slide || data.action == Some(DataAction::SubmitInteraction) {
-            return Ok(Vec::new());
-        }
-        return skip("player button trigger");
+    let click = player_click(info, p, data)?;
+    if click == PlayerClick::Provided {
+        return Ok(Vec::new());
     }
     let whens = if data.event == Some(DataEvent::OnStateChange) {
         state_change_events(scx, info, p, data, event)?
     } else if data.event == Some(DataEvent::OnDrop) {
         drop_events(scx, p, data, event)?
+    } else if click == PlayerClick::Submit {
+        vec![(json!({ "event": "submit" }), None)]
     } else {
         vec![(event_json(cx, scx, info, p, data, event)?, None)]
     };

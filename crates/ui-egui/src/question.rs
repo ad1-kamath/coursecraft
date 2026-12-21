@@ -759,16 +759,17 @@ fn show_question_editor_body(
     let mut structural: Vec<(&'static str, Json)> = Vec::new();
     let overlaps = prompt_overlap_names(&editor.session.course, slide_clone);
 
-    // A question can only be graded by a control the learner can click. A
-    // submit-event trigger is dead because no player control produces `submit`.
+    // A question can only be graded by a control the learner can click: a
+    // click trigger, or the player bar's Submit button where it shows. A
+    // submit-event trigger is dead without that button.
     let submit_triggers: Vec<&Trigger> = slide_clone
         .triggers
         .iter()
         .chain(slide_clone.layers.iter().flat_map(|l| l.triggers.iter()))
         .filter(|t| t.action == Action::SubmitQuestion && !t.disabled)
         .collect();
-    let needs_submit_button = submit_triggers.is_empty()
-        || submit_triggers
+    let needs_submit_button = !editor.session.course.bar_submits(slide_clone)
+        && submit_triggers
             .iter()
             .all(|trigger| trigger.when == Event::Submit);
 
@@ -3102,19 +3103,47 @@ fn show_drag_drop(
              max_combo: f32,
              remove_item: &mut Option<String>,
              structural: &mut Vec<(&'static str, Json)>| {
-                let current_target_name = obj_name(&d.target);
+                let no_target = crate::tl!("No target (distractor)");
+                let current_target_name = d
+                    .target
+                    .as_deref()
+                    .map_or_else(|| no_target.to_string(), &obj_name);
                 ui.label("→");
                 let combo_w = (ui.available_width() - 34.0).clamp(90.0, max_combo);
                 crate::widgets::styled_combo(ui, format!("target_combo_{}", d.item), combo_w)
                     .truncate()
                     .selected_text(current_target_name)
                     .show_ui(ui, |ui| {
+                        // The last item with a target keeps it: the question
+                        // needs one right answer.
+                        let can_clear = drag_items
+                            .iter()
+                            .any(|other| other.item != d.item && other.target.is_some());
+                        let clear = ui
+                            .add_enabled(
+                                can_clear || d.target.is_none(),
+                                egui::Button::selectable(d.target.is_none(), no_target),
+                            )
+                            .on_hover_text(crate::tl!(
+                                "A wrong answer: it is right only when it stays off every target"
+                            ))
+                            .on_disabled_hover_text(crate::tl!("At least one item needs a target"));
+                        if clear.clicked() && d.target.is_some() {
+                            structural.push((
+                                "question.update_drag_item",
+                                serde_json::json!({
+                                    "slide": sid,
+                                    "item": d.item,
+                                    "target": null,
+                                }),
+                            ));
+                        }
                         for t_id in &target_candidates {
                             if t_id == &d.item {
                                 continue;
                             }
                             let name = obj_name(t_id);
-                            let is_selected = t_id == &d.target;
+                            let is_selected = d.target.as_ref() == Some(t_id);
                             if ui.selectable_label(is_selected, name).clicked() && !is_selected {
                                 structural.push((
                                     "question.update_drag_item",
@@ -3185,9 +3214,9 @@ fn show_drag_drop(
     if editor.ui.question.one_per_target {
         let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
         let mut shared: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-        for d in &drag_items {
-            if !seen.insert(d.target.as_str()) {
-                shared.insert(d.target.as_str());
+        for target in drag_items.iter().filter_map(|d| d.target.as_deref()) {
+            if !seen.insert(target) {
+                shared.insert(target);
             }
         }
         for target in shared {
@@ -3230,7 +3259,7 @@ fn show_drag_drop(
         if blocked.contains(&o.id) && !updated_targets.contains(&o.id) {
             continue;
         }
-        let is_required = drag_items.iter().any(|d| d.target == o.id);
+        let is_required = drag_items.iter().any(|d| d.target.as_ref() == Some(&o.id));
         let mut is_checked = updated_targets.contains(&o.id);
         let name = if o.name.is_empty() { &o.id } else { &o.name };
 

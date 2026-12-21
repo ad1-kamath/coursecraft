@@ -5398,6 +5398,86 @@ fn drop_states_on_submit_wait_for_the_submit() {
     assert!(state_changes(&fx).contains(&("card".into(), "drop_incorrect".into())));
 }
 
+fn drop_on(p: &mut Player<'_>, item: &str, target: &str) {
+    p.handle(&Input::DragDropped {
+        item: item.into(),
+        target: Some(target.into()),
+        x: 1.0,
+        y: 1.0,
+    });
+}
+
+/// A drag item without a target is a distractor: right only on no target, and it
+/// takes away one right item's share when it sits on one.
+#[test]
+fn a_distractor_drag_item_is_right_only_off_every_target() {
+    let c = drag_course(serde_json::json!({
+        "drag_items": [{ "item": "card", "target": "box" }, { "item": "chip" }],
+        "scoring": "partial"
+    }));
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    assert_eq!(answered(&submit(&mut p)).map(|a| a.0), Some(true));
+
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    drop_on(&mut p, "chip", "decoy");
+    let fx = submit(&mut p);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false));
+    assert!(
+        fx.iter()
+            .any(|e| matches!(e, Effect::QuestionAnswered { points: 0, .. }))
+    );
+}
+
+/// The player bar's Submit: it grades with no trigger of its own, stands in for
+/// Previous / Next while the question is open, and hands them back once locked.
+#[test]
+fn the_bar_submit_grades_and_gives_way_to_navigation() {
+    let mut c = drag_course(serde_json::json!({ "attempts": 1 }));
+    c.player.show_submit = true;
+    for slide in c.scenes.iter_mut().flat_map(|s| s.slides.iter_mut()) {
+        slide
+            .triggers
+            .retain(|t| t.action != coursecraft_course::Action::SubmitQuestion);
+        if slide.question.is_some() {
+            slide.triggers.push(coursecraft_course::Trigger {
+                when: coursecraft_course::Event::Submit,
+                action: coursecraft_course::Action::ChangeState {
+                    object: "decoy".into(),
+                    state: "hidden".into(),
+                },
+                condition: None,
+                disabled: false,
+            });
+        }
+    }
+    let mut p = open_quiz(&c);
+    let now = p.effective_player();
+    assert!(now.show_submit && !now.show_nav);
+    assert!(p.can_submit());
+
+    // No answer yet: it asks for one and is not a submit, so no trigger runs.
+    let fx = p.handle(&Input::Submit);
+    assert!(fx.iter().any(|e| matches!(e, Effect::AnswerRequired)));
+    assert!(state_changes(&fx).is_empty());
+
+    drop_on(&mut p, "card", "box");
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false));
+    assert!(state_changes(&fx).contains(&("decoy".into(), "hidden".into())));
+    let now = p.effective_player();
+    assert!(!now.show_submit && now.show_nav);
+    assert!(!p.can_submit());
+
+    // Off for the course: Submit does nothing by itself, as before.
+    c.player.show_submit = false;
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    assert_eq!(answered(&p.handle(&Input::Submit)), None);
+    assert!(p.effective_player().show_nav);
+}
+
 #[test]
 fn drag_drop_grading_requires_every_item_on_its_target() {
     let c = drag_course(serde_json::json!({}));
@@ -10308,6 +10388,7 @@ fn effective_player_applies_every_slide_override() {
         show_bar: Some(false),
         next_requires: Some(NextRequirement::TimelineEnds),
         show_nav: Some(false),
+        show_submit: Some(true),
         show_seekbar: Some(false),
         show_menu: Some(false),
         swipe_prev: Some(false),

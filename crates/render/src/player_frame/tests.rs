@@ -3221,6 +3221,60 @@ const REVIEW_SLIDES: &str = r#"[{
     ]
 }]"#;
 
+/// The bar's Submit takes the place of Previous / Next while the question is
+/// open: a click or the keyboard submits, then the two come back.
+#[test]
+fn the_bar_submit_button_submits_and_then_gives_way_to_navigation() {
+    let slides = serde_json::json!([
+        { "id": "q1", "title": "Q1", "duration_ms": 1000, "objects": [],
+          "question": { "kind": "true_false", "prompt": "One", "points": 10,
+            "choices": [ { "id": "true", "text": "True", "correct": true }, { "id": "false", "text": "False" } ] } },
+        { "id": "s2", "title": "S2", "duration_ms": 1000, "objects": [] }
+    ]);
+    let mut course = neon_course(slides, serde_json::json!([])).clone();
+    course.player.show_submit = true;
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::SelectChoice {
+        choice: "true".to_owned(),
+    });
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    harness.run(&player, Vec::new());
+    assert!(harness.frame.chrome_rect(&ChromeButton::Next).is_none());
+    let at = harness
+        .frame
+        .chrome_rect(&ChromeButton::Submit)
+        .expect("Submit on the bar")
+        .center();
+    let mut inputs = harness
+        .run(&player, vec![egui::Event::PointerMoved(at)])
+        .inputs;
+    for pressed in [true, false] {
+        let event = egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        inputs.extend(harness.run(&player, vec![event]).inputs);
+    }
+    assert!(inputs.contains(&Input::Submit), "{inputs:?}");
+    player.handle(&Input::Submit);
+    assert!(player.question_locked());
+    harness.run(&player, Vec::new());
+    harness.run(&player, Vec::new());
+    assert!(harness.frame.chrome_rect(&ChromeButton::Submit).is_none());
+    assert!(harness.frame.chrome_rect(&ChromeButton::Next).is_some());
+
+    // The narrowest strip that still has buttons keeps Submit.
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let mut narrow = Harness::new(240.0, 400.0);
+    narrow.run(&player, Vec::new());
+    assert!(narrow.frame.chrome_rect(&ChromeButton::Submit).is_some());
+}
+
 #[test]
 fn n29_next_stays_enabled_on_the_last_answered_question_in_review() {
     let slides: serde_json::Value = serde_json::from_str(REVIEW_SLIDES).expect("json");

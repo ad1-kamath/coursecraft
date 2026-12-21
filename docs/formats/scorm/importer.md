@@ -158,8 +158,9 @@ the choice; and "answer required" is never raised.
 
 Left out, with a note where it matters:
 
-- The player: menus, resources, glossary, seekbar, its colours and texts, and its Next, Previous
-  and Submit buttons. Triggers on the player's buttons are dropped and counted.
+- The player: menus, resources, glossary, seekbar, its colours and texts, and its Next and
+  Previous buttons. Triggers on those buttons are dropped and counted. A question the package
+  submitted with the player's Submit button shows it on the bar (`slide.player.show_submit`).
 - Slide masters and layouts: the package flattens them into each slide, so they come back as
   ordinary objects.
 - Motion paths, tables, 360° images, JavaScript (`user.js` is not run; a note names it), and

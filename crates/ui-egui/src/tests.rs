@@ -8052,7 +8052,10 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
             .expect("object")
     };
     assert_eq!(name_of(&harness, &q.drag_items[0].item), "Target A");
-    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target B");
+    assert_eq!(
+        name_of(&harness, q.drag_items[0].target.as_deref().expect("target")),
+        "Target B"
+    );
 
     // Open the target combo for this drag item and pick Target C
     let combo_pos = scroll_question_to_text(&mut harness, "Target B");
@@ -8065,7 +8068,10 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     harness.idle_frame();
 
     let q = quiz_question(&harness);
-    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target C");
+    assert_eq!(
+        name_of(&harness, q.drag_items[0].target.as_deref().expect("target")),
+        "Target C"
+    );
 }
 
 #[test]
@@ -8143,7 +8149,7 @@ fn drag_drop_panel_warns_when_two_items_share_a_target() {
             .find(|o| {
                 !blocked.contains(&o.id)
                     && o.id != q.drag_items[0].item
-                    && o.id != target
+                    && Some(&o.id) != target.as_ref()
                     && !q.drop_targets.contains(&o.id)
             })
             .map(|o| o.id.clone())

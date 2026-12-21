@@ -367,8 +367,8 @@ fn submit_button_frame(slide_size: Size) -> Rect {
     }
 }
 
-/// Remove submit-event `submit_question` triggers, which no player control can
-/// ever fire, and add a Submit button plus a click trigger that grades the question.
+/// Remove submit-event `submit_question` triggers, which only the player bar's
+/// Submit button could fire, and add a Submit button plus a click trigger that grades the question.
 pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
     let is_dead_submit = |trigger: &Trigger| {
         trigger.action == Action::SubmitQuestion && trigger.when == Event::Submit
@@ -1209,7 +1209,7 @@ pub fn apply_question_kind(
             clear_kind_payload(q);
             q.drag_items = vec![DragItem {
                 item: item_id,
-                target: target_id.clone(),
+                target: Some(target_id.clone()),
             }];
             q.drop_targets = vec![target_id];
             q.snap_to_center = true;

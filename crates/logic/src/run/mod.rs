@@ -1099,13 +1099,46 @@ impl<'c> Player<'c> {
         self.set_speed(rate);
     }
 
-    /// Submit from player chrome; refused while a dialog layer is open.
+    /// Submit from player chrome; refused while a dialog layer is open. Where the
+    /// player bar's Submit button is available it grades the question itself,
+    /// before any `submit` trigger, unless such a trigger grades it. Pressed with
+    /// no answer it only asks for one: that is not a submit, so no trigger runs.
     fn submit_input(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
         if self.dialog_layer_open() {
             warn(out, "submit is disabled while a dialog layer is open");
             return;
         }
+        if self.can_submit() && !self.submit_trigger_grades() {
+            let before = out.len();
+            self.grade(q, out);
+            if out
+                .iter()
+                .skip(before)
+                .any(|effect| matches!(effect, Effect::AnswerRequired))
+            {
+                return;
+            }
+        }
         self.push(q, Event::Submit);
+    }
+
+    /// Whether an enabled trigger on the slide or a visible layer already grades
+    /// the question on `submit`.
+    fn submit_trigger_grades(&self) -> bool {
+        let Some(slide) = self.slide() else {
+            return false;
+        };
+        slide
+            .triggers
+            .iter()
+            .chain(
+                slide
+                    .layers
+                    .iter()
+                    .filter(|layer| self.st.visible_layers.contains(&layer.id))
+                    .flat_map(|layer| layer.triggers.iter()),
+            )
+            .any(|t| !t.disabled && t.when == Event::Submit && t.action == Action::SubmitQuestion)
     }
 
     /// Pause or resume from player chrome; ignored while a dialog layer is open.

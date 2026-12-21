@@ -252,8 +252,8 @@ course.audit         -                        -          {}
 course.update        Project/Course settings… -          {"title"?: string, "id"?: string, "start_slide"?: id|null, "language"?: string|null}
 course.set_default_shape -                    -          {"slide"?: id, "object"?: id, "style"?: DefaultShapeStyle|null}
 course.set_title     -                        -          {"title": string}
-course.set_player    Project/Player settings… -          {"show_bar"?: bool, "show_nav"?: bool, "show_menu"?: bool, "show_seekbar"?: bool, "show_speed"?: bool, "show_fullscreen"?: bool, "show_transcript"?: bool, "show_title"?: bool, "show_volume"?: bool, "show_captions"?: bool, "swipe_to_navigate"?: bool, "swipe_prev"?: bool, "swipe_next"?: bool, "logo"?: string|null, "cover"?: string|null, "layout"?: "classic"|"sidebar", "navigation"?: "free"|"restricted"|"locked", "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}, "seekbar"?: "free"|"locked"|"until_timeline_ends", "caption_style"?: {"font"?: string|null, "size_permille"?: int 15..=150, "text_color"?: "#RRGGBB", "background_color"?: "#RRGGBB", "background_opacity"?: int 0..=100, "position"?: "bottom"|"top"}|null}
-course.clear_slide_player_overrides -               -          {"field"?: "next_requires"|"show_bar"|"show_nav"|"show_seekbar"|"show_menu"|"swipe_prev"|"swipe_next"}  (clears that per-slide override, or all of them, on every slide; returns {cleared})
+course.set_player    Project/Player settings… -          {"show_bar"?: bool, "show_nav"?: bool, "show_submit"?: bool, "show_menu"?: bool, "show_seekbar"?: bool, "show_speed"?: bool, "show_fullscreen"?: bool, "show_transcript"?: bool, "show_title"?: bool, "show_volume"?: bool, "show_captions"?: bool, "swipe_to_navigate"?: bool, "swipe_prev"?: bool, "swipe_next"?: bool, "logo"?: string|null, "cover"?: string|null, "layout"?: "classic"|"sidebar", "navigation"?: "free"|"restricted"|"locked", "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}, "seekbar"?: "free"|"locked"|"until_timeline_ends", "caption_style"?: {"font"?: string|null, "size_permille"?: int 15..=150, "text_color"?: "#RRGGBB", "background_color"?: "#RRGGBB", "background_opacity"?: int 0..=100, "position"?: "bottom"|"top"}|null}
+course.clear_slide_player_overrides -               -          {"field"?: "next_requires"|"show_bar"|"show_nav"|"show_submit"|"show_seekbar"|"show_menu"|"swipe_prev"|"swipe_next"}  (clears that per-slide override, or all of them, on every slide; returns {cleared})
 course.set_strings   -                        -          {"strings": {key: string|null}}  (set or reset player chrome string overrides by CHROME_STRINGS key)
 course.export_player -                        -          {}  (export player settings, player chrome theme and strings as a versioned PlayerPreset JSON)
 course.import_player -                        -          {"json": string|object, "available_media"?: [string]}  (apply a PlayerPreset JSON; returns {applied, skipped})
@@ -291,7 +291,7 @@ slide.set_duration   -                        -          {"slide": id, "ms": u32
 slide.set_background -                        -          {"slide": id, "background"?: color|null, "fill_style"?: FillStyle|null}
 slide.set_transition -                        -          {"slide": id, "transition": Transition|null}
 slide.set_transition_all -                    -          {"transition": Transition|null}
-slide.set_player_overrides -                  -          {"slide": id, "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}|null, "show_bar"?: bool|null, "show_nav"?: bool|null, "show_seekbar"?: bool|null, "show_menu"?: bool|null, "swipe_prev"?: bool|null, "swipe_next"?: bool|null}
+slide.set_player_overrides -                  -          {"slide": id, "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}|null, "show_bar"?: bool|null, "show_nav"?: bool|null, "show_submit"?: bool|null, "show_seekbar"?: bool|null, "show_menu"?: bool|null, "swipe_prev"?: bool|null, "swipe_next"?: bool|null}
 slide.add_cue        -                        -          {"slide": id, "layer"?: id, "at_ms"?: number, "name"?: string, "id"?: id}
 slide.set_cue        -                        -          {"slide": id, "layer"?: id, "cue": id, "patch": {"at_ms"?: number, "name"?: string}}
 slide.remove_cue     -                        -          {"slide": id, "layer"?: id, "cue": id}
@@ -500,8 +500,8 @@ question.set_choice_picture -                  -          {"slide": id, "choice"
 question.set_prompt_frame -                    -          {"slide": id, "frame": {x,y,w,h}|null}
 question.set_choice_object -                   -          {"slide": id, "choice": id, "object": id|null}
 question.reset_layout -                        -          {"slide": id}
-question.add_drag_item -                        -          {"slide": id, "item": string, "target": string}
-question.update_drag_item -                        -          {"slide": id, "item": string, "target": string, "new_item"?: string}
+question.add_drag_item -                        -          {"slide": id, "item": string, "target": string|null}
+question.update_drag_item -                        -          {"slide": id, "item": string, "target": string|null, "new_item"?: string}
 question.remove_drag_item -                        -          {"slide": id, "item": string}
 question.set_drop_targets -                        -          {"slide": id, "targets": [string]}
 question.set_drag_options -                        -          {"slide": id, "snap_to_center"?: bool, "return_if_wrong"?: bool, "one_per_target"?: bool, "drop_states_on_submit"?: bool}

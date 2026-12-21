@@ -51,6 +51,7 @@ impl PlayerPreset {
 pub enum PlayerOverrideField {
     ShowBar,
     ShowNav,
+    ShowSubmit,
     ShowSeekbar,
     ShowMenu,
     NextRequires,
@@ -60,10 +61,11 @@ pub enum PlayerOverrideField {
 
 impl PlayerOverrideField {
     /// Every override, in inspector order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::NextRequires,
         Self::ShowBar,
         Self::ShowNav,
+        Self::ShowSubmit,
         Self::ShowSeekbar,
         Self::ShowMenu,
         Self::SwipePrev,
@@ -76,6 +78,7 @@ impl PlayerOverrideField {
         match self {
             Self::ShowBar => "show_bar",
             Self::ShowNav => "show_nav",
+            Self::ShowSubmit => "show_submit",
             Self::ShowSeekbar => "show_seekbar",
             Self::ShowMenu => "show_menu",
             Self::NextRequires => "next_requires",
@@ -98,6 +101,7 @@ impl SlidePlayerOverrides {
             show_bar,
             next_requires,
             show_nav,
+            show_submit,
             show_seekbar,
             show_menu,
             swipe_prev,
@@ -111,6 +115,9 @@ impl SlidePlayerOverrides {
         }
         if let Some(value) = show_nav {
             settings.show_nav = *value;
+        }
+        if let Some(value) = show_submit {
+            settings.show_submit = *value;
         }
         if let Some(value) = show_seekbar {
             settings.show_seekbar = *value;
@@ -132,6 +139,7 @@ impl SlidePlayerOverrides {
         match field {
             PlayerOverrideField::ShowBar => self.show_bar.is_some(),
             PlayerOverrideField::ShowNav => self.show_nav.is_some(),
+            PlayerOverrideField::ShowSubmit => self.show_submit.is_some(),
             PlayerOverrideField::ShowSeekbar => self.show_seekbar.is_some(),
             PlayerOverrideField::ShowMenu => self.show_menu.is_some(),
             PlayerOverrideField::NextRequires => self.next_requires.is_some(),
@@ -145,6 +153,7 @@ impl SlidePlayerOverrides {
         match field {
             PlayerOverrideField::ShowBar => self.show_bar = None,
             PlayerOverrideField::ShowNav => self.show_nav = None,
+            PlayerOverrideField::ShowSubmit => self.show_submit = None,
             PlayerOverrideField::ShowSeekbar => self.show_seekbar = None,
             PlayerOverrideField::ShowMenu => self.show_menu = None,
             PlayerOverrideField::NextRequires => self.next_requires = None,
@@ -169,6 +178,7 @@ impl SlidePlayerOverrides {
             show_bar,
             next_requires,
             show_nav,
+            show_submit,
             show_seekbar,
             show_menu,
             swipe_prev,
@@ -184,6 +194,11 @@ impl SlidePlayerOverrides {
         for (field, value, base) in [
             (PlayerOverrideField::ShowBar, show_bar, course.show_bar),
             (PlayerOverrideField::ShowNav, show_nav, course.show_nav),
+            (
+                PlayerOverrideField::ShowSubmit,
+                show_submit,
+                course.show_submit,
+            ),
             (
                 PlayerOverrideField::ShowSeekbar,
                 show_seekbar,
@@ -228,6 +243,13 @@ impl PlayerSettings {
         self.show_bar && self.show_nav
     }
 
+    /// Whether the player bar's Submit button is available: it lives on the
+    /// player bar and only a slide with a question has something to submit.
+    #[must_use]
+    pub const fn submit_available(&self) -> bool {
+        self.show_bar && self.show_submit
+    }
+
     /// Whether the slide menu (outline button, `M`, drawer) is available.
     #[must_use]
     pub const fn menu_available(&self) -> bool {
@@ -269,6 +291,12 @@ impl Course {
     #[must_use]
     pub fn player_for(&self, slide: &Slide) -> PlayerSettings {
         self.player.for_slide(Some(slide))
+    }
+
+    /// Whether the player bar's Submit button grades `slide`'s question.
+    #[must_use]
+    pub fn bar_submits(&self, slide: &Slide) -> bool {
+        slide.question.is_some() && self.player_for(slide).submit_available()
     }
 
     /// Slides whose overrides change a course player setting, in course order.

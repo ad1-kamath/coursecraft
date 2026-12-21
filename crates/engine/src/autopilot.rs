@@ -918,7 +918,9 @@ fn question_ready_ms(slide: &Slide, question: &Question) -> u32 {
     }
     for drag in &question.drag_items {
         consider(&drag.item);
-        consider(&drag.target);
+        if let Some(target) = &drag.target {
+            consider(target);
+        }
     }
     ready
 }
@@ -1480,18 +1482,20 @@ fn build_question_inputs(
         QuestionKind::DragDrop => question
             .drag_items
             .iter()
+            // A distractor belongs on no target, so a right answer leaves it be.
+            .filter(|d| !want_correct || d.target.is_some())
             .map(|d| {
                 if want_correct {
                     let (x, y) = slide
                         .objects
                         .iter()
-                        .find(|o| o.id == d.target)
+                        .find(|o| d.target.as_ref() == Some(&o.id))
                         .map_or((0.0, 0.0), |o| {
                             (o.frame.x + o.frame.w * 0.5, o.frame.y + o.frame.h * 0.5)
                         });
                     Input::DragDropped {
                         item: d.item.clone(),
-                        target: Some(d.target.clone()),
+                        target: d.target.clone(),
                         x,
                         y,
                     }

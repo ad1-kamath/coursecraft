@@ -1081,6 +1081,10 @@ fn no_learner_facing_english_default_remains_with_overrides() {
         let tree = build_access_tree(&player, &frame, &items, true, true);
         for node in &tree.nodes {
             for default in &defaults {
+                // Authors label their own buttons "Submit".
+                if *default == "Submit" && node.key.starts_with("object:") {
+                    continue;
+                }
                 if !default.contains(' ') && !node.key.starts_with("chrome:") {
                     assert_ne!(
                         node.label.trim(),

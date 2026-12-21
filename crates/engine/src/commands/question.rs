@@ -350,9 +350,14 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     if custom && let Some(follow) = follow {
         follow.apply_source(&mut s.course, &sid);
     }
+    // The player bar's Submit button already grades it: no second one on the slide.
+    let bar_submits = s
+        .course
+        .slide(&sid)
+        .is_some_and(|sl| s.course.bar_submits(sl));
     let slide = slide_mut(s, &sid)?;
     add_feedback_layers(slide, &theme, slide_size);
-    let button = add_submit_button(slide, &theme, slide_size);
+    let button = (!bar_submits).then(|| add_submit_button(slide, &theme, slide_size));
     super::feedback_layouts::fill_generated(
         s,
         &sid,
@@ -1377,20 +1382,53 @@ pub(super) fn question_set_markers(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// The `target` of a drag item: an object id, or null for a distractor, which
+/// belongs on no target.
+fn drag_target(command: &str, p: &Json) -> Result<Option<String>> {
+    match p.get("target") {
+        Some(Json::Null) => Ok(None),
+        _ => req(command, p, "target").map(Some),
+    }
+}
+
+/// Refuse `target` when it is itself a drag item.
+fn refuse_item_as_target(command: &str, q: &Question, target: Option<&str>) -> Result<()> {
+    match target {
+        Some(target) if q.drag_items.iter().any(|d| d.item == target) => {
+            Err(bad(command, format!("target {target:?} is a drag item")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Put a drag item's target in the question's drop targets when it is new there.
+fn list_drop_target(command: &str, q: &mut Question, target: Option<&String>) -> Result<()> {
+    let Some(target) = target.filter(|t| !q.drop_targets.contains(t)) else {
+        return Ok(());
+    };
+    if q.drop_targets.len() >= 20 {
+        return Err(bad(command, "cannot exceed 20 drop targets"));
+    }
+    q.drop_targets.push(target.clone());
+    Ok(())
+}
+
 pub(super) fn question_add_drag_item(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.add_drag_item";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let item: String = req(C, p, "item")?;
-    let target: String = req(C, p, "target")?;
-    if item == target {
+    let target = drag_target(C, p)?;
+    if target.as_ref() == Some(&item) {
         return Err(bad(C, "drag item cannot target itself"));
     }
     let slide = slide_mut(s, &sid)?;
     if base_object(slide, &item).is_none() {
         return Err(bad(C, format!("item {item:?} is not a base-layer object")));
     }
-    if base_object(slide, &target).is_none() {
+    if let Some(target) = &target
+        && base_object(slide, target).is_none()
+    {
         return Err(bad(
             C,
             format!("target {target:?} is not a base-layer object"),
@@ -1407,18 +1445,11 @@ pub(super) fn question_add_drag_item(s: &mut Session, p: &Json) -> Result<Json> 
     if q.drag_items.iter().any(|d| d.item == item) {
         return Err(bad(C, format!("drag item {item:?} already exists")));
     }
-    if q.drag_items.iter().any(|d| d.item == target) {
-        return Err(bad(C, format!("target {target:?} is a drag item")));
-    }
+    refuse_item_as_target(C, q, target.as_deref())?;
     if q.drop_targets.contains(&item) {
         return Err(bad(C, format!("item {item:?} is already a drop target")));
     }
-    if !q.drop_targets.contains(&target) {
-        if q.drop_targets.len() >= 20 {
-            return Err(bad(C, "cannot exceed 20 drop targets"));
-        }
-        q.drop_targets.push(target.clone());
-    }
+    list_drop_target(C, q, target.as_ref())?;
     q.drag_items.push(DragItem { item, target });
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -1429,15 +1460,17 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let item: String = req(C, p, "item")?;
-    let target: String = req(C, p, "target")?;
+    let target = drag_target(C, p)?;
     // Optional: replace the dragged object with another one.
     let new_item: Option<String> = opt(C, p, "new_item")?;
     let final_item = new_item.clone().unwrap_or_else(|| item.clone());
-    if final_item == target {
+    if target.as_ref() == Some(&final_item) {
         return Err(bad(C, "drag item cannot target itself"));
     }
     let slide = slide_mut(s, &sid)?;
-    if base_object(slide, &target).is_none() {
+    if let Some(target) = &target
+        && base_object(slide, target).is_none()
+    {
         return Err(bad(
             C,
             format!("target {target:?} is not a base-layer object"),
@@ -1462,9 +1495,7 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
         .as_mut()
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} has no question")))?;
     require_kind(q, QuestionKind::DragDrop, C)?;
-    if q.drag_items.iter().any(|d| d.item == target) {
-        return Err(bad(C, format!("target {target:?} is a drag item")));
-    }
+    refuse_item_as_target(C, q, target.as_deref())?;
     if final_item != item {
         if q.drag_items.iter().any(|d| d.item == final_item) {
             return Err(bad(C, format!("drag item {final_item:?} already exists")));
@@ -1482,13 +1513,8 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
         )));
     };
     drag.item = final_item;
-    drag.target = target.clone();
-    if !q.drop_targets.contains(&target) {
-        if q.drop_targets.len() >= 20 {
-            return Err(bad(C, "cannot exceed 20 drop targets"));
-        }
-        q.drop_targets.push(target);
-    }
+    drag.target.clone_from(&target);
+    list_drop_target(C, q, target.as_ref())?;
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -1551,12 +1577,12 @@ pub(super) fn question_set_drop_targets(s: &mut Session, p: &Json) -> Result<Jso
                 ),
             ));
         }
-        if !targets.contains(&d.target) {
+        if let Some(target) = d.target.as_ref().filter(|t| !targets.contains(t)) {
             return Err(bad(
                 C,
                 format!(
-                    "target {:?} used by drag item {:?} must be in drop_targets",
-                    d.target, d.item
+                    "target {target:?} used by drag item {:?} must be in drop_targets",
+                    d.item
                 ),
             ));
         }

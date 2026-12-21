@@ -3948,6 +3948,7 @@ mod tests {
                 show_bar: Some(false),
                 next_requires: None,
                 show_nav: Some(false),
+                show_submit: Some(true),
                 show_seekbar: None,
                 show_menu: None,
                 swipe_prev: Some(false),

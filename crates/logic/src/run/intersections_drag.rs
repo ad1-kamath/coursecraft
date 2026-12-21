@@ -156,7 +156,7 @@ impl<'c> Player<'c> {
             self.send_home(item, q, out);
             return;
         };
-        if return_if_wrong && target_id != correct_target {
+        if return_if_wrong && correct_target.as_ref() != Some(&target_id) {
             self.send_home(item, q, out);
             return;
         }
@@ -187,7 +187,7 @@ impl<'c> Player<'c> {
             return;
         }
         let states_now = !question.drop_states_on_submit;
-        let on_own = target_id == correct_target;
+        let on_own = correct_target.as_ref() == Some(&target_id);
         let offset = if snap {
             // Predict the immediate state without reordering drop and state effects.
             let frame = if states_now && let Some(state) = self.drop_state(item, Some(on_own)) {

@@ -790,10 +790,22 @@ pub struct ObjectFeedback {
     pub layer: String,
 }
 
-/// A drag item and the drop target that grades as correct.
+/// A drag item and the drop target that grades as correct. An item without a
+/// target is a distractor: it is right while it sits on no drop target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DragItem {
     pub item: String,
-    pub target: String,
+    /// The drop target this item belongs on; `None` marks a distractor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+impl DragItem {
+    /// Whether the item is right where it is: on its own target, or on no
+    /// target for a distractor.
+    #[must_use]
+    pub fn is_right_on(&self, target: Option<&str>) -> bool {
+        self.target.as_deref() == target
+    }
 }

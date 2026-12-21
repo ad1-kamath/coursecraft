@@ -709,9 +709,9 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
         scx.input_vars.insert(id.clone(), var.to_string());
     }
     obj.insert("kind".into(), kind);
-    // A feedback text box sits where its master's placeholder of the same kind
-    // does; its own place is not kept up to date.
-    let place = if el.local() == "feedbackTextBox" {
+    // A feedback text box the author never moved or resized sits where its master's
+    // placeholder of the same kind does; its own place is not kept up to date.
+    let place = if el.local() == "feedbackTextBox" && !own_place(el) {
         master_placeholder(scx, el).unwrap_or(el)
     } else {
         el
@@ -991,7 +991,7 @@ fn rich_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Option<RichText> {
         base.insert("size".into(), json!(BUTTON_TEXT_PX));
     }
     // Normal Text's spacing reaches text boxes and placeholders, not drawn shapes.
-    let normal = matches!(el.local(), "textBox" | "ph" | "intrTitleTextBox");
+    let normal = is_text_box(el);
     let own = el
         .child("parLst")
         .and_then(|pl| text::read_paragraphs_on(pl, scx.palette, scx.fonts, &base, normal))
@@ -1048,6 +1048,14 @@ fn placeholder_style(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Map<String, Val
         }
     }
     style
+}
+
+/// Whether the author moved or resized an object made from a placeholder
+/// (`@state` bits `0x100` and `0x200`), so its own place counts.
+fn own_place(el: &Item) -> bool {
+    el.attr("state")
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .is_some_and(|bits| bits & 0x300 != 0)
 }
 
 /// The master placeholder of the same kind (`ph@type`) as `el`'s layout

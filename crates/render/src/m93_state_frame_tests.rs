@@ -727,3 +727,50 @@ fn m93_t4_drag_drop_label_avoidance_uses_target_state_frame() {
         moved_label.rect
     );
 }
+
+/// A passage with the drop targets laid over its blanks is not a target's label:
+/// it keeps its place and its look when an item lands on a target.
+#[test]
+fn a_passage_under_the_drop_targets_never_moves() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-dd-passage",
+        "title": "Passage",
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1",
+            "title": "Drag",
+            "objects": [
+                { "id": "passage", "name": "Passage",
+                  "frame": { "x": 60.0, "y": 140.0, "w": 900.0, "h": 340.0 },
+                  "kind": { "type": "text", "text": "One ____ two" } },
+                { "id": "blank", "name": "Blank",
+                  "frame": { "x": 500.0, "y": 150.0, "w": 160.0, "h": 40.0 },
+                  "kind": { "type": "shape", "shape": "rectangle", "fill": "#F2F2F2" } },
+                { "id": "word", "name": "Word",
+                  "frame": { "x": 80.0, "y": 540.0, "w": 160.0, "h": 40.0 },
+                  "kind": { "type": "shape", "shape": "rectangle", "fill": "#FFFFFF" } }
+            ],
+            "question": { "kind": "drag_drop", "prompt": "", "choices": [],
+                "drag_items": [{ "item": "word", "target": "blank" }],
+                "drop_targets": ["blank"] }
+        }] }]
+    }))
+    .expect("valid course");
+    let mut player = Player::new(&course).expect("valid player");
+    player.handle(&Input::Start);
+    let passage = |player: &Player<'_>| {
+        compose(player)
+            .into_iter()
+            .find(|i| matches!(&i.hit, Hit::Object(id) if id == "passage"))
+            .map(|i| i.rect)
+    };
+    let before = passage(&player);
+    assert!(before.is_some());
+    player.handle(&Input::DragDropped {
+        item: "word".into(),
+        target: Some("blank".into()),
+        x: 500.0,
+        y: 150.0,
+    });
+    assert_eq!(passage(&player), before);
+}

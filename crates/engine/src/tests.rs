@@ -3009,7 +3009,7 @@ fn question_set_kind_drag_drop_never_picks_the_submit_button() {
     );
     let q = quiz(&s);
     assert_eq!(q.drag_items[0].item, a);
-    assert_eq!(q.drag_items[0].target, b);
+    assert_eq!(q.drag_items[0].target.as_ref(), Some(&b));
     assert!(!q.drag_items.iter().any(|d| d.item == submit));
     assert!(!q.drop_targets.contains(&submit));
 }
@@ -3076,7 +3076,7 @@ fn question_update_drag_item_can_change_the_dragged_object() {
     );
     assert_eq!(quiz(&s).drag_items[0].item, spare);
     // The target, the old item's replacement and unknown objects are refused.
-    for bad in [first.target.clone(), "nope".to_owned()] {
+    for bad in [first.target.clone().expect("target"), "nope".to_owned()] {
         assert!(
             s.execute(
                 "question.update_drag_item",
@@ -3088,6 +3088,50 @@ fn question_update_drag_item_can_change_the_dragged_object() {
     assert_eq!(quiz(&s).drag_items[0].item, spare);
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(quiz(&s).drag_items[0].item, first.item);
+}
+
+#[test]
+fn a_drag_item_target_may_be_cleared_but_not_every_one() {
+    let mut s = mc_session();
+    let extra = add_rect(&mut s, 500.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let item = quiz(&s).drag_items[0].item.clone();
+    let clear = json!({ "slide": "slide1", "item": item, "target": null });
+    assert!(s.execute("question.update_drag_item", &clear).is_err());
+    ok(
+        &mut s,
+        "question.add_drag_item",
+        json!({ "slide": "slide1", "item": extra, "target": null }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.drag_items.len(), 2);
+    assert_eq!(q.drag_items[1].target, None);
+    assert_eq!(q.drop_targets.len(), 1);
+}
+
+#[test]
+fn the_bar_submit_setting_and_override_are_commands_and_spare_a_second_button() {
+    let mut s = mc_session();
+    ok(&mut s, "course.set_player", json!({ "show_submit": true }));
+    assert!(s.course.player.show_submit);
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": "slide1", "show_submit": false }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(!s.course.bar_submits(slide));
+    ok(
+        &mut s,
+        "course.clear_slide_player_overrides",
+        json!({ "field": "show_submit" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(s.course.bar_submits(slide));
 }
 
 #[test]
@@ -3155,7 +3199,7 @@ fn question_drag_drop_lifecycle_and_undo() {
         "question.update_drag_item",
         json!({ "slide": "slide1", "item": item_id, "target": obj3 }),
     );
-    assert_eq!(quiz(&s).drag_items[0].target, obj3);
+    assert_eq!(quiz(&s).drag_items[0].target.as_deref(), Some(&*obj3));
     assert!(quiz(&s).drop_targets.contains(&obj3));
 
     // Set options
@@ -14638,10 +14682,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 39_497, "registry golden table byte length");
+    assert_eq!(table.len(), 39_570, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        13_815_877_141_881_897_457,
+        5_694_497_853_904_681_540,
         "registry golden table FNV-1a hash"
     );
 }

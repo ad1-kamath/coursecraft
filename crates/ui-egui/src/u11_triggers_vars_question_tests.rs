@@ -634,7 +634,7 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
         require_all_regions: true,
         drag_items: vec![coursecraft_course::DragItem {
             item: "dd_0".to_owned(),
-            target: "dd_1".to_owned(),
+            target: Some("dd_1".to_owned()),
         }],
         drop_targets: (1..16).map(|i| format!("dd_{i}")).collect(),
         snap_to_center: true,

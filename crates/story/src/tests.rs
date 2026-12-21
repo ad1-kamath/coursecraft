@@ -2077,6 +2077,54 @@ fn a_true_false_question_lists_its_rows_top_down_and_keeps_choice_clicks() {
     )));
 }
 
+/// An item whose match is empty, or names nothing on the slide, belongs on no
+/// target. One that names an object the importer left out still drops the question.
+#[test]
+fn a_drag_item_with_no_target_becomes_a_distractor() {
+    let slide = |other: &str| {
+        let shapes = format!(
+            r#"<dragDropIntr g="q"><loc l="30" t="30" r="1890" b="1050" /><intrProps attempts="two" corPts="10" />
+<choices><intrFreeChoice shpG="ia" matchShpG="ta" /><intrFreeChoice shpG="ib" matchShpG="00000000-0000-0000-0000-000000000000" /><intrFreeChoice shpG="ic" matchShpG="{other}" /></choices>
+<dragDrop onlyOne="true" /></dragDropIntr>
+<rect g="ia" name="A"><loc l="0" t="0" r="50" b="50" /></rect><rect g="ib" name="B"><loc l="60" t="0" r="110" b="50" /></rect>
+<rect g="ic" name="C"><loc l="120" t="0" r="170" b="50" /></rect><rect g="ta" name="T"><loc l="0" t="200" r="50" b="250" /></rect>
+<unknownThing g="gone" name="X"><loc l="0" t="300" r="50" b="350" /></unknownThing>"#
+        );
+        import_story(&one_slide("", &shapes), "T").unwrap().course
+    };
+    let course = slide("nowhere");
+    let q = course.scenes[0].slides[0].question.as_ref().expect("kept");
+    let has_target: Vec<bool> = q.drag_items.iter().map(|d| d.target.is_some()).collect();
+    assert_eq!(has_target, vec![true, false, false]);
+    assert_eq!(q.drop_targets.len(), 1);
+    assert!(slide("gone").scenes[0].slides[0].question.is_none());
+}
+
+/// A question slide submits with the player's own button: it shows on the bar, its
+/// own trigger needs no copy, and another action on it runs on submit.
+#[test]
+fn a_question_slide_shows_the_player_submit_button_and_keeps_its_triggers() {
+    use coursecraft_course::Action;
+    let shapes = r#"<dragDropIntr g="q"><loc l="30" t="30" r="1890" b="1050" /><intrProps attempts="two" corPts="10" subm="plyr" />
+<choices><intrFreeChoice shpG="ia" matchShpG="ta" /></choices><dragDrop onlyOne="true" /></dragDropIntr>
+<rect g="ia" name="A"><loc l="0" t="0" r="50" b="50" /></rect><rect g="ta" name="T"><loc l="0" t="200" r="50" b="250" /></rect>"#;
+    let head = r#"<navData prev="false" next="false" submit="true" /><trigLst>
+<trig type="user"><data event="OnClick" action="submitInteraction"><interaction submitG="q" /><frame actionG="ded656e9-96d2-4bb0-825c-2290fa8c4a2b" /></data></trig>
+<trig type="user"><data event="OnClick" action="changeShapeState"><shape setStateG="ta" setStateName="Hidden" /><frame actionG="ded656e9-96d2-4bb0-825c-2290fa8c4a2b" /></data></trig>
+</trigLst>"#;
+    let imported = import_story(&one_slide(head, shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let own = s.player.as_ref().expect("player settings");
+    assert_eq!((own.show_nav, own.show_submit), (Some(false), Some(true)));
+    assert!(imported.course.bar_submits(s));
+    assert_eq!(s.triggers.len(), 1, "{:?}", s.triggers);
+    assert_eq!(s.triggers[0].when, Event::Submit);
+    assert!(matches!(s.triggers[0].action, Action::ChangeState { .. }));
+    // Without a question there is nothing to submit.
+    let plain = import_story(&one_slide(r#"<navData submit="true" />"#, ""), "T").unwrap();
+    assert!(plain.course.scenes[0].slides[0].player.is_none());
+}
+
 #[test]
 fn a_drag_and_drop_question_pairs_items_with_targets_and_keeps_drop_triggers() {
     use coursecraft_course::{Action, QuestionKind};
@@ -2124,8 +2172,8 @@ fn a_drag_and_drop_question_pairs_items_with_targets_and_keeps_drop_triggers() {
     assert_eq!(
         pairs,
         vec![
-            (id("Item ia"), id("Target ta")),
-            (id("Item ib"), id("Target tb"))
+            (id("Item ia"), Some(id("Target ta"))),
+            (id("Item ib"), Some(id("Target tb")))
         ]
     );
     assert_eq!(q.drop_targets, vec![id("Target ta"), id("Target tb")]);
@@ -3348,6 +3396,75 @@ fn a_layer_on_a_feedback_masters_blank_layout_draws_neither_the_master_nor_its_w
         .map(|o| o.name.as_str())
         .collect();
     assert_eq!(names, ["Own"]);
+}
+
+#[test]
+fn a_layer_hides_the_others_unless_its_stop_flag_is_off() {
+    let head = r#"</shapeLst><sldLayerLst><sldLayer g="la" name="A" stop="true"><shapeLst /></sldLayer><sldLayer g="lb" name="B" stop="false"><shapeLst /></sldLayer><sldLayer g="lc" name="C"><shapeLst /></sldLayer></sldLayerLst><shapeLst>"#;
+    let imported = import_story(&one_slide("", head), "T").unwrap();
+    let hides: Vec<bool> = imported.course.scenes[0].slides[0]
+        .layers
+        .iter()
+        .map(|l| l.hide_other_layers)
+        .collect();
+    assert_eq!(hides, [true, false, true]);
+}
+
+/// A line path's `loc` holds its two ends measured from the object's place: one that
+/// ends at zero brings the object home, forwards or reversed.
+#[test]
+fn a_line_path_runs_between_the_ends_its_loc_names() {
+    let ends = |attrs: &str, loc: &str| {
+        let shapes = format!(
+            r#"<rect g="o1" name="Card"><loc l="100" t="500" r="200" b="540" /><trigLst><trig type="user"><data event="OnClick" action="Move"><other moveG="p1" /></data></trig></trigLst></rect><linePath g="p1" shapeG="o1" aniDur="PT0.1S" relativeStart="false" {attrs}><loc {loc} /></linePath>"#
+        );
+        let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+        let object = &imported.course.scenes[0].slides[0].objects[0];
+        let points = &object.motion_paths[0].points;
+        [(points[0].x, points[0].y), (points[1].x, points[1].y)]
+    };
+    let home = (100.0, 500.0);
+    assert_eq!(
+        ends("", r#"l="0" t="-135" r="0" b="0""#),
+        [(100.0, 365.0), home]
+    );
+    assert_eq!(
+        ends("", r#"l="0" t="0" r="40" b="-30""#),
+        [home, (140.0, 470.0)]
+    );
+    assert_eq!(
+        ends(r#"reverse="true""#, r#"l="0" t="-135" r="0" b="0""#),
+        [home, (100.0, 365.0)]
+    );
+}
+
+/// A feedback title takes its master placeholder's place until the author moves or
+/// resizes it (`@state` bits `0x100` and `0x200`); its paragraphs end like a text
+/// box's, with no empty line between them.
+#[test]
+fn a_moved_feedback_title_keeps_its_own_place() {
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><noFill /></bg><shapeLst><ph g="mt" name="Title"><loc l="160" t="226" r="560" b="264" /><ph g="x" type="title" /></ph></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Correct Feedback"><shapeLst /></layout>"#;
+    let text = r#"<Document><Content><Block><Style LineSpacing="18" /><Span Text="Well &#xA;"><Style FontSize="12" /></Span></Block><Block><Style LineSpacing="18" /><Span Text="done"><Style FontSize="12" /></Span></Block></Content></Document>"#
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let title = |state: u32| {
+        let slide = format!(
+            r#"<sld g="{SLIDE_A}" name="Test"><shapeLst /><sldLayerLst><feedBackLayer g="fb" name="Right" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst><feedbackTextBox g="ft" name="Title" state="{state}"><loc l="1000" t="140" r="1280" b="240" /><text>{text}</text><ph g="mt" type="title" /></feedbackTextBox></shapeLst></feedBackLayer></sldLayerLst></sld>"#
+        );
+        let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+        imported.course.scenes[0].slides[0].layers[0].objects[0].clone()
+    };
+    assert_eq!(title(0x18007).frame.x, 160.0);
+    for state in [0x18107, 0x18207, 0x1A307] {
+        let moved = title(state);
+        assert_eq!((moved.frame.x, moved.frame.w), (1000.0, 280.0));
+        let ObjectKind::Text { text, .. } = &moved.kind else {
+            panic!("a text, got {:?}", moved.kind)
+        };
+        assert_eq!(text, "Well \ndone");
+    }
 }
 
 #[test]

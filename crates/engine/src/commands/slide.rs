@@ -863,6 +863,7 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
         flag_override(C, map, "show_menu")?,
         flag_override(C, map, "swipe_prev")?,
         flag_override(C, map, "swipe_next")?,
+        flag_override(C, map, "show_submit")?,
     ];
     let sl = slide_mut(s, &sid)?;
     let mut overrides = sl.player.take().unwrap_or_default();
@@ -886,6 +887,9 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
     }
     if let Some(value) = flags[5] {
         overrides.swipe_next = value;
+    }
+    if let Some(value) = flags[6] {
+        overrides.show_submit = value;
     }
     sl.player = if overrides == coursecraft_course::SlidePlayerOverrides::default() {
         None
@@ -3903,7 +3907,9 @@ fn outline_slide(
                 coursecraft_course::FeedbackKind::Incorrect,
             ],
         );
-        add_submit_button(&mut slide, theme, size);
+        if !course.bar_submits(&slide) {
+            add_submit_button(&mut slide, theme, size);
+        }
     }
     slide
 }
@@ -4726,13 +4732,14 @@ fn copy_slide(
         }
         remap_question_objects(question, &object_map);
         question.drag_items.retain_mut(|drag| {
-            match (object_map.get(&drag.item), object_map.get(&drag.target)) {
-                (Some(item), Some(target)) => {
+            let target = drag.target.as_ref().map(|t| object_map.get(t));
+            match (object_map.get(&drag.item), target) {
+                (_, Some(None)) | (None, _) => false,
+                (Some(item), target) => {
                     drag.item = item.clone();
-                    drag.target = target.clone();
+                    drag.target = target.flatten().cloned();
                     true
                 }
-                _ => false,
             }
         });
         let mut targets = Vec::with_capacity(question.drop_targets.len());
