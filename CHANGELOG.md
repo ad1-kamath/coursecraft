@@ -7,6 +7,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ### New
 - `bench-speech` command measures the downloaded speech models (Whisper, Parakeet, Cohere, the word-timing helper and Kokoro): load time, run time, real-time factor, peak memory, and word accuracy and word-timing error on the sample narrations, with an optional JSON report.
 - Transcription and audio importing are faster: the mel spectrogram step (30 seconds of audio) now takes about 15–17 ms instead of 97–125 ms, and resampling 60 seconds of 48 kHz stereo audio to 16 kHz took about 66 ms instead of 107 ms through decode. The sounds heard and transcribed are unchanged.
+- Speech-to-text models load faster: the weight loader reuses one read buffer and loads each tensor straight onto the chosen device, so whisper-small-en loads in about 280 ms instead of about 360 ms and cohere-nano in about 410 ms instead of about 490 ms on this Mac (CPU). The words and word timings are unchanged. An option to store linear weights compressed to 8-bit while they load is ready for a later step to switch on per model.
 
 ## 0.18.0
 
