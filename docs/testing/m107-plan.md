@@ -29,19 +29,21 @@ x86_64 Windows or Linux yet: step s11 measures it on GitHub's Linux and Windows 
 
 | Step | What | Platforms |
 |---|---|---|
-| s1 | Audio front end: mel FFT and sparse filters (patch 01), resampling inner loop (patch 08) | all |
-| s2 | Model loading: reused read buffer, direct-to-device load with dtype (patch 02); quantise linear weights to Q8_0 while streaming, dropping the F32 copy | all |
-| s3 | Device choice: Metal contiguity fixes for Parakeet, Cohere and the aligner; one device policy for the app and the CLI (GPU when available, CPU fallback on any GPU error, a setting to force CPU); Kokoro gets the same | Mac GPU, all fallback |
-| s4 | Whisper: incremental self-attention cache and last-token projection (patch 03), F16 on Metal | all; F16 Mac |
-| s5 | CPU precision policy: Q8_0 for Whisper base.en/small.en (tiny.en stays F32), Cohere and Parakeet where word error and word timing hold on samples A–C; picks per model, recorded in the model registry | all |
-| s6 | Cohere fast path (patch 04): folded batch norm, Linear pointwise convs, cached RoPE, batched attention everywhere; vectorised depthwise convs and BF16 on Metal only | all; Metal parts Mac |
-| s7 | Parakeet fast path (patch 05): folded batch norm, no per-frame GPU→CPU syncs, cached joint projection; vectorised convs and F16 on Metal only | all; Metal parts Mac |
-| s8 | Word aligner (patch 06): BF16 on Metal (never F16: it breaks word timings), F32 log-softmax, 20 s window on machines with 8 GB or less | all; BF16 Mac |
-| s9 | Kokoro vocoder (patch 07): GEMM transposed conv, no im2col dilated conv, fused AdaIN, index-select BiLSTM and alignment; Metal F32 on Mac; thread count capped at the performance cores | all; Metal Mac |
-| s10 | Kokoro: first sentence plays while the rest is made (preview and the voice dialogs); sentence-level G2P with word offsets so "read" and similar words are said right | all |
-| s11 | Chunk overlap 2 s; `coursecraft-cli bench-speech` (load time, time to first audio, real-time factor, peak memory, word error on samples A–C); a manual `speech-bench` workflow running it on macOS, Ubuntu and Windows runners and uploading the numbers | all |
-| s12 | Memory on small machines: on computers with 8 GB of memory or less, unload a speech model as soon as its job ends (others keep the 5-minute idle unload); a test that measures process memory before loading, after the job and after unloading, for Kokoro, Whisper and the aligner, and proves the memory is returned | all |
+| s1 | `coursecraft-cli bench-speech` (load time, run time, real-time factor, peak memory, word error and onset error on samples A–C, Kokoro time to first audio and difference from a reference) and the measured baseline with tolerances (`docs/testing/m107-bench-baseline.md`) | all |
+| s2 | Audio front end: mel FFT and sparse filters (patch 01), resampling inner loop (patch 08), bit-exact | all |
+| s3 | Model loading: reused read buffer, direct-to-device load with dtype (patch 02); optional Q8_0 while streaming, dropping the F32 copy | all |
+| s4 | One device policy: Metal contiguity fixes for Parakeet, Cohere and the aligner; Metal on Macs when it works, CPU fallback, a setting to force CPU; app, CLI and Kokoro | Mac GPU, all fallback |
+| s5 | Whisper: incremental self-attention cache, last-token projection (patch 03), F16 on Metal | all; F16 Mac |
+| s6 | CPU precision policy: Q8_0 for Whisper base.en/small.en (tiny.en stays F32), and for Parakeet, Cohere nano and the aligner only where quality holds; per model in the registry | all |
+| s7 | Cohere fast path (patch 04): device-independent parts everywhere, vectorised convs and BF16 on Metal | all; Metal Mac |
+| s8 | Parakeet fast path (patch 05): folded batch norm, no per-frame syncs, cached joint projection; vectorised convs and F16 on Metal | all; Metal Mac |
+| s9 | Word aligner (patch 06): BF16 on Metal (never F16), F32 log-softmax, 20 s window on machines with 8 GB or less | all; BF16 Mac |
+| s10 | Kokoro vocoder (patch 07): GEMM transposed conv, no im2col, fused AdaIN, index-select BiLSTM; Metal F32; checked with the real weights | all; Metal Mac |
+| s11 | Kokoro: first chunk plays while the rest is made; sentence-level G2P with word offsets | all |
+| s12 | Chunk overlap 2 s; unload right after a job on machines with 8 GB or less, with a memory test; manual `speech-bench` workflow on macOS, Ubuntu and Windows; "after" bench table | all |
 | s13 | Break-it hunt on everything above | |
+
+Reviews by Astra after s4, s8 and s12, with a full gate after each.
 
 Every step keeps transcripts, word timings and speech output within the limits Neon measured; a step
 that changes them fails. Kokoro F16 and aligner F16 are rejected (Neon measured underflow and 5–10×
