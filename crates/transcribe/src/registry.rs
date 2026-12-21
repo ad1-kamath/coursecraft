@@ -100,6 +100,38 @@ impl ModelId {
     pub fn is_whisper(self) -> bool {
         self.family() == ModelFamily::Whisper
     }
+
+    /// The measured chunk overlap for this model (step b2); 2 s when the
+    /// model has no registry entry.
+    #[must_use]
+    pub fn chunk_overlap_secs(self) -> u32 {
+        model_spec(self).map_or(2, |spec| spec.chunk_overlap_secs)
+    }
+}
+
+/// How a model's two-dimensional linear weights are stored when it runs
+/// on the CPU. Metal never uses Q8_0: F16/BF16 dense weights are faster
+/// there, so the CPU choice below only applies off Metal.
+///
+/// The decision is per model, measured on samples A–C against the
+/// s1 baseline in `docs/testing/m107-bench-baseline.md` (step s6):
+/// a model keeps Q8 only when its transcripts, word error and word
+/// onsets stay within those tolerances.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CpuWeights {
+    /// Dense F32 weights on the CPU.
+    Dense,
+    /// Q8_0 weights on the CPU, quantized while loading.
+    Q8,
+}
+
+impl CpuWeights {
+    /// Whether this choice means Q8_0 storage on a CPU device.
+    #[must_use]
+    pub const fn is_q8(self) -> bool {
+        matches!(self, Self::Q8)
+    }
 }
 
 /// One model's download manifest and credit text.
@@ -111,6 +143,12 @@ pub struct ModelSpec {
     pub revision: &'static str,
     pub family: ModelFamily,
     pub role: ModelRole,
+    /// CPU weight storage decision (step s6; see [`CpuWeights`]).
+    pub cpu_weights: CpuWeights,
+    /// Chunk overlap in seconds for long recordings, measured per model
+    /// in step b2 (`docs/testing/m107-bench-baseline.md`): the smallest
+    /// overlap that keeps word onsets within the 5 ms tolerance.
+    pub chunk_overlap_secs: u32,
     pub licence: &'static str,
     pub credit: &'static str,
     pub speed_note: &'static str,
@@ -122,6 +160,14 @@ impl ModelSpec {
     #[must_use]
     pub fn total_bytes(&self) -> u64 {
         self.files.iter().map(|f| f.size).sum()
+    }
+
+    /// Whether linear weights should load as Q8_0 while streaming on
+    /// this run: the registry picked Q8 for this model and the device
+    /// is not Metal.
+    #[must_use]
+    pub fn quantizes_on_cpu(self, is_metal: bool) -> bool {
+        !is_metal && self.cpu_weights.is_q8()
     }
 
     /// The Hugging Face model page.
@@ -379,6 +425,9 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "87c7102498dcde7456f24cfd30239ca606ed9063",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
+        // Q8_0 measurably drifts on tiny.en sample B; dense stays.
+        cpu_weights: CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Fastest Whisper; rough word times that the helper then sharpens.",
@@ -392,6 +441,9 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "911407f4214e0e1d82085af863093ec0b66f9cd6",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
+        // Q8_0 exceeds the unassisted onset limits on samples B and C.
+        cpu_weights: CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Small download; rough word times that the helper then sharpens.",
@@ -405,6 +457,8 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "e8727524f962ee844a7319d92be39ac1bd25655a",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
+        cpu_weights: CpuWeights::Q8,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "A balanced Whisper size; rough word times that the helper then sharpens.",
@@ -418,6 +472,9 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "2e98eb6279edf5095af0c8dedb36bdec0acd172b",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
+        // Not measured in step s6 (no bench weights); dense until proven.
+        cpu_weights: CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Large download and slower; rough word times that the helper then sharpens.",
@@ -431,6 +488,9 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
+        // Not measured in step s6 (no bench weights); dense until proven.
+        cpu_weights: CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Large download; fast for its size, with rough word times the helper sharpens.",
@@ -444,6 +504,11 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "8ae155301e23d820d82aa60d24817c900e69e487",
         family: ModelFamily::Parakeet,
         role: ModelRole::Transcriber,
+        cpu_weights: CpuWeights::Q8,
+        // Step b2 measured: at 2 s overlap sample B's median onset
+        // error rises past the 5 ms tolerance (56 ms CPU / 58 ms Metal
+        // against the 44 ms baseline); 3 s holds it on both devices.
+        chunk_overlap_secs: 3,
         licence: "CC-BY-4.0",
         credit: PARAKEET_CREDIT,
         speed_note: "Very fast native timing; a large download.",
@@ -457,6 +522,8 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "d99838e261282b5198596c33d7a106ca66230ff0",
         family: ModelFamily::Cohere,
         role: ModelRole::Transcriber,
+        cpu_weights: CpuWeights::Q8,
+        chunk_overlap_secs: 2,
         licence: "Apache-2.0",
         credit: COHERE_CREDIT,
         speed_note: "Fast native timing at a moderate download size.",
@@ -470,6 +537,9 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "e7a14c47621a0b2f905fe22e42f601ac0e218201",
         family: ModelFamily::Cohere,
         role: ModelRole::Transcriber,
+        // Step s6 tried the Nano checkpoint only; Full stays dense.
+        cpu_weights: CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "Apache-2.0",
         credit: COHERE_CREDIT,
         speed_note: "Largest download and heaviest memory use; 16 GB of RAM or more is recommended.",
@@ -483,6 +553,8 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "22aad52d435eb6dbaf354bdad9b0da84ce7d6156",
         family: ModelFamily::Aligner,
         role: ModelRole::Aligner,
+        cpu_weights: CpuWeights::Q8,
+        chunk_overlap_secs: 2,
         licence: "Apache-2.0",
         credit: ALIGNER_CREDIT,
         speed_note: "Aligns known words to the audio; downloaded automatically with a Whisper model.",
@@ -516,4 +588,47 @@ pub fn combined_download_bytes(id: ModelId, is_installed: &dyn Fn(ModelId) -> bo
         total = total.saturating_add(aligner.total_bytes());
     }
     total
+}
+
+#[cfg(test)]
+#[test]
+fn m107_s6_cpu_weight_decisions_match_the_measured_policy() {
+    let q8 = |id: ModelId| {
+        model_spec(id).is_some_and(|s| s.quantizes_on_cpu(false)) && {
+            let spec = model_spec(id).unwrap_or_else(|| panic!("{id:?} must be registered"));
+            !spec.quantizes_on_cpu(true)
+        }
+    };
+    // Only Small passed both token and onset checks with Q8.
+    assert!(!q8(ModelId::WhisperBaseEn));
+    assert!(q8(ModelId::WhisperSmallEn));
+    assert!(!q8(ModelId::WhisperTinyEn));
+    assert!(!q8(ModelId::WhisperMediumEn));
+    assert!(!q8(ModelId::WhisperLargeV3Turbo));
+    assert!(!CpuWeights::Dense.is_q8());
+    assert!(CpuWeights::Q8.is_q8());
+    // Every spec carries a decision, whichever way it landed in s6
+    // measuring; Q8 is never on for Metal.
+    for spec in MODELS {
+        assert!(!spec.quantizes_on_cpu(true), "{}", spec.id.as_str());
+    }
+}
+
+#[test]
+fn m107_b2_chunk_overlap_values_match_the_measured_table() {
+    // Measured in step b2 on samples A-C (CPU and Metal where it
+    // differs): the smallest overlap holding the 5 ms onset tolerance
+    // against the s1 baseline. Whisper Tiny's sample B median is
+    // 361 ms at 2, 3 and 5 s alike, so no measured overlap holds its
+    // tolerance; it keeps the smallest, 2 s, recorded in
+    // `docs/testing/m107-bench-baseline.md`.
+    for spec in MODELS {
+        let want = if spec.id == ModelId::ParakeetTdt06bV2 {
+            3
+        } else {
+            2
+        };
+        assert_eq!(spec.chunk_overlap_secs, want, "{}", spec.id.as_str());
+        assert_eq!(spec.id.chunk_overlap_secs(), want, "{}", spec.id.as_str());
+    }
 }

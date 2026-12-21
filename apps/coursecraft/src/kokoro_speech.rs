@@ -2,20 +2,28 @@
 //!
 //! Runs on a worker thread started by [`crate::ai::AiClient::begin_kokoro_speech`].
 //! The loaded model is kept warm in memory and evicted after 5 minutes of idle
-//! time (or immediately when the model files are removed).
+//! time (or immediately when the model files are removed). On machines with
+//! 8 GB or less of memory the model is not kept warm at all (step s12).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
-use coursecraft_kokoro::{Kokoro, SAMPLE_RATE, encode_wav};
+use coursecraft_kokoro::{ChunkAudio, Kokoro, SAMPLE_RATE, encode_wav};
 
 /// The text limit, the same one the other narration sources use.
 const MAX_TEXT_CHARS: usize = coursecraft_ai::MAX_SPEECH_CHARS;
 
 /// How long an idle Kokoro model stays warm in memory before eviction.
 const IDLE_TTL: Duration = Duration::from_secs(300);
+
+/// How long a loaded Kokoro model stays warm: zero on machines with 8 GB or
+/// less of memory, so its model is unloaded as soon as its job ends (step
+/// s12); the five-minute idle rule everywhere else.
+fn idle_ttl(low_memory: bool) -> Duration {
+    if low_memory { Duration::ZERO } else { IDLE_TTL }
+}
 
 struct WarmEntry<T> {
     dir: PathBuf,
@@ -48,8 +56,13 @@ impl<T> WarmCache<T> {
         });
     }
 
-    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+    fn evict_if_idle_with(
+        &mut self,
+        now: Instant,
+        ttl: impl FnOnce() -> Duration,
+    ) -> Option<Duration> {
         let entry = self.0.as_ref()?;
+        let ttl = ttl();
         let elapsed = now.saturating_duration_since(entry.last_used);
         if elapsed >= ttl {
             self.0 = None;
@@ -57,6 +70,11 @@ impl<T> WarmCache<T> {
         } else {
             Some(ttl.saturating_sub(elapsed))
         }
+    }
+
+    #[cfg(test)]
+    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+        self.evict_if_idle_with(now, || ttl)
     }
 
     fn evict(&mut self) {
@@ -72,9 +90,10 @@ static KOKORO_CACHE: Mutex<WarmCache<Kokoro>> = Mutex::new(WarmCache::new());
 /// the cache. Returns `Some(remaining)` if a model is still warm so the caller
 /// can schedule a delayed wake.
 pub fn evict_if_idle(now: Instant) -> Option<Duration> {
+    let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
     match KOKORO_CACHE.try_lock() {
-        Ok(mut cache) => cache.evict_if_idle(now, IDLE_TTL),
-        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now, IDLE_TTL),
+        Ok(mut cache) => cache.evict_if_idle_with(now, ttl),
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle_with(now, ttl),
         Err(TryLockError::WouldBlock) => None,
     }
 }
@@ -144,6 +163,52 @@ pub fn synthesize_wav_timed(
     if text.chars().count() > MAX_TEXT_CHARS {
         return Err("Shorten the text to fit the character limit".to_string());
     }
+    let mut no_chunks = |_: &ChunkAudio| {};
+    synthesize_wav_timed_inner(
+        model_dir,
+        text,
+        voice,
+        speed,
+        cancel,
+        progress,
+        &mut no_chunks,
+    )
+}
+
+/// Like [`synthesize_wav_timed`], also handing every finished chunk to
+/// `on_chunk` while the rest is still being made, so a preview can start
+/// with the first chunk. The returned WAV is the same one file as
+/// before, with the same word timings.
+///
+/// # Errors
+/// A plain sentence. A cancelled run says "Cancelled.".
+pub fn synthesize_wav_timed_streaming(
+    model_dir: &Path,
+    text: &str,
+    voice: &str,
+    speed: f32,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+    on_chunk: &mut dyn FnMut(&ChunkAudio),
+) -> Result<TimedWav, String> {
+    if text.trim().is_empty() {
+        return Err("Type the words to speak.".to_string());
+    }
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err("Shorten the text to fit the character limit".to_string());
+    }
+    synthesize_wav_timed_inner(model_dir, text, voice, speed, cancel, progress, on_chunk)
+}
+
+fn synthesize_wav_timed_inner(
+    model_dir: &Path,
+    text: &str,
+    voice: &str,
+    speed: f32,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+    on_chunk: &mut dyn FnMut(&ChunkAudio),
+) -> Result<TimedWav, String> {
     let run = || -> Result<TimedWav, String> {
         let cached = {
             let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
@@ -151,12 +216,24 @@ pub fn synthesize_wav_timed(
         };
         let kokoro = match cached {
             Some(model) => model,
+            // CPU load on purpose: Kokoro's Metal output is outside the
+            // measured tolerance until the vocoder step (see
+            // `Kokoro::load`), so the app does not use Metal for this
+            // model yet. The force-CPU setting evicts this cache.
             None => Arc::new(Kokoro::load(model_dir).map_err(|error| error.to_string())?),
         };
         let out = kokoro
-            .synthesize_timed_with_progress(text, voice, speed, cancel, progress)
+            .synthesize_timed_streaming_with_progress(
+                text, voice, speed, cancel, progress, on_chunk,
+            )
             .map_err(|error| error.to_string())?;
-        {
+        // On low-memory machines the job is over, so unload right away
+        // instead of keeping the model warm (step s12): skip the cache and
+        // drop this worker's copy before the WAV is encoded.
+        let low_memory = coursecraft_transcribe::device::is_low_memory_machine();
+        if low_memory {
+            drop(kokoro);
+        } else {
             let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
             cache.put(model_dir.to_path_buf(), kokoro, Instant::now());
         }
@@ -244,5 +321,47 @@ mod tests {
         cache.evict();
         assert!(cache.get(&dir_a, t3).is_none());
         assert_eq!(cache.evict_if_idle(t3, ttl), None);
+    }
+
+    #[test]
+    fn m107_s12_kokoro_idle_ttl_is_zero_on_low_memory_machines() {
+        assert_eq!(idle_ttl(true), Duration::ZERO);
+        assert_eq!(idle_ttl(false), Duration::from_secs(300));
+
+        // With the low-memory TTL even a just-used entry evicts at once.
+        let mut cache: WarmCache<u32> = WarmCache::new();
+        let now = Instant::now();
+        cache.put(PathBuf::from("/models/a"), Arc::new(1_u32), now);
+        assert_eq!(cache.evict_if_idle(now, idle_ttl(true)), None);
+        assert!(cache.get(Path::new("/models/a"), now).is_none());
+
+        // And with the normal TTL the same entry stays warm.
+        cache.put(PathBuf::from("/models/a"), Arc::new(1_u32), now);
+        assert!(cache.evict_if_idle(now, idle_ttl(false)).is_some());
+    }
+
+    #[test]
+    fn m107_s12_empty_kokoro_cache_skips_ttl_lookup() {
+        let mut cache: WarmCache<u32> = WarmCache::new();
+        let now = Instant::now();
+        let mut calls = 0_usize;
+        assert_eq!(
+            cache.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            None
+        );
+        assert_eq!(calls, 0, "empty cache must not invoke TTL/memory lookup");
+
+        cache.put(PathBuf::from("/models/a"), Arc::new(1_u32), now);
+        assert_eq!(
+            cache.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            Some(IDLE_TTL)
+        );
+        assert_eq!(calls, 1, "non-empty cache must invoke TTL lookup");
     }
 }

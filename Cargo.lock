@@ -1342,6 +1342,7 @@ dependencies = [
  "coursecraft-engine",
  "coursecraft-export",
  "coursecraft-format",
+ "coursecraft-kokoro",
  "coursecraft-lms",
  "coursecraft-logic",
  "coursecraft-lti",

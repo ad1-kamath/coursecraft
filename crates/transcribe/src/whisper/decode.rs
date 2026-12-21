@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::{Device, Tensor};
-use candle_transformers::models::whisper::model::Whisper;
 
 use crate::TranscribeError;
 
+use super::fast_model::FastWhisper;
 use super::timestamps::DecodedToken;
 
 /// Hard cap on generated tokens per chunk, whatever the model config says.
@@ -206,10 +206,13 @@ pub struct DecodeParams<'a> {
     pub resolve_text: &'a dyn Fn(u32) -> String,
 }
 
-/// Decodes one chunk greedily. Returns the generated tokens with their
-/// probabilities, excluding the prompt and the end token.
+/// Decodes one chunk greedily with the incremental decoder: the prompt
+/// is fed once, then one token per step, and only the last hidden row
+/// goes through the vocabulary head. Returns the generated tokens with
+/// their probabilities, excluding the prompt and the end token. The
+/// caller must have reset the model caches for this chunk.
 pub fn decode_chunk(
-    model: &mut Whisper,
+    model: &mut FastWhisper,
     params: &DecodeParams<'_>,
 ) -> Result<Vec<DecodedToken>, TranscribeError> {
     let DecodeParams {
@@ -229,13 +232,11 @@ pub fn decode_chunk(
     }
     let run_err =
         |e: candle_core::Error| TranscribeError::Run(format!("Whisper decoding failed: {e}"));
-    let budget = MAX_DECODE_TOKENS.min(
-        model
-            .config
-            .max_target_positions
-            .saturating_sub(prompt.len()),
-    );
-    let mut tokens: Vec<u32> = prompt.to_vec();
+    let budget = MAX_DECODE_TOKENS.min(model.max_target_positions.saturating_sub(prompt.len()));
+    // Rows still to feed: the whole prompt on the first step, then the
+    // one generated token per step. `past_len` counts rows already fed.
+    let mut past_len = 0usize;
+    let mut next_input: Vec<u32> = prompt.to_vec();
     let mut generated: Vec<(u32, f32)> = Vec::new();
     let mut state = GrammarState {
         has_timestamps: !timestamp_ms.is_empty(),
@@ -248,36 +249,49 @@ pub fn decode_chunk(
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
         }
-        let input = Tensor::new(tokens.as_slice(), device).and_then(|t| t.unsqueeze(0));
-        let input = match input {
+        let input = match Tensor::new(next_input.as_slice(), device).and_then(|t| t.unsqueeze(0)) {
             Ok(t) => t,
             Err(e) => return Err(run_err(e)),
         };
-        let hidden = match model.decoder.forward(&input, encoder_out, step == 0) {
+        let hidden = match model
+            .decoder
+            .forward_step(&input, encoder_out, past_len, step == 0)
+        {
             Ok(h) => h,
             Err(e) => return Err(run_err(e)),
         };
-        let logits = match model.decoder.final_linear(&hidden) {
-            Ok(l) => l,
+        let t_new = next_input.len();
+        past_len += t_new;
+        let last_hidden = if t_new == 1 {
+            hidden.clone()
+        } else {
+            match hidden.narrow(1, t_new - 1, 1) {
+                Ok(t) => t,
+                Err(e) => return Err(run_err(e)),
+            }
+        };
+        let mut row: Vec<f32> = match model.decoder.project_single(&last_hidden) {
+            Ok(v) => v,
             Err(e) => return Err(run_err(e)),
         };
         // no_speech skip: judged on the raw distribution right after
         // `<|startoftranscript|>` (position 0) for both `.en` (`<|nocaptions|>`)
-        // and multilingual (`<|nospeech|>`) models.
+        // and multilingual (`<|nospeech|>`) models. On a multi-token prompt
+        // that row is projected separately; otherwise it is `row` itself.
         if step == 0
             && let Some(id) = specials.nospeech.or(specials.nocaptions)
         {
-            let sot_logits = match logits.narrow(1, 0, 1) {
-                Ok(t) => t,
-                Err(e) => return Err(run_err(e)),
-            };
-            let sot_row: Vec<f32> = match sot_logits
-                .squeeze(0)
-                .and_then(|t| t.squeeze(0))
-                .and_then(|t| t.to_vec1())
-            {
-                Ok(v) => v,
-                Err(e) => return Err(run_err(e)),
+            let sot_row: Vec<f32> = if t_new == 1 {
+                row.clone()
+            } else {
+                let sot_hidden = match hidden.narrow(1, 0, 1) {
+                    Ok(t) => t,
+                    Err(e) => return Err(run_err(e)),
+                };
+                match model.decoder.project_single(&sot_hidden) {
+                    Ok(v) => v,
+                    Err(e) => return Err(run_err(e)),
+                }
             };
             let probs = softmax(&sot_row);
             let p = probs.get(id as usize).copied().unwrap_or(0.0);
@@ -285,19 +299,6 @@ pub fn decode_chunk(
                 return Ok(Vec::new());
             }
         }
-        let seq = tokens.len();
-        let last = match logits.narrow(1, seq - 1, 1) {
-            Ok(t) => t,
-            Err(e) => return Err(run_err(e)),
-        };
-        let mut row: Vec<f32> = match last
-            .squeeze(0)
-            .and_then(|t| t.squeeze(0))
-            .and_then(|t| t.to_vec1())
-        {
-            Ok(v) => v,
-            Err(e) => return Err(run_err(e)),
-        };
         if row.is_empty() {
             break;
         }
@@ -311,7 +312,6 @@ pub fn decode_chunk(
             break;
         }
         let prob = probs.get(next).copied().unwrap_or(0.0);
-        tokens.push(next_id);
         generated.push((next_id, prob));
         if let Some(&ms) = timestamp_ms.get(&next_id) {
             state.last_timestamp_ms = Some(ms);
@@ -333,6 +333,8 @@ pub fn decode_chunk(
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
         }
+        next_input.clear();
+        next_input.push(next_id);
     }
 
     let mut out = Vec::with_capacity(generated.len());

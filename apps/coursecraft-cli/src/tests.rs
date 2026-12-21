@@ -4264,6 +4264,7 @@ fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
         out: None,
         vtt: None,
         json: false,
+        device: crate::bench_speech::BenchDevice::Auto,
     });
     let message = result.expect_err("missing model must fail");
     assert!(
@@ -4285,6 +4286,7 @@ fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
         out: None,
         vtt: None,
         json: false,
+        device: crate::bench_speech::BenchDevice::Auto,
     })
     .expect_err("missing aligner for --script must fail");
     assert!(
@@ -4307,6 +4309,7 @@ fn m101_t1b_cli_transcribe_list_models_and_missing_model_error() {
         out: None,
         vtt: None,
         json: false,
+        device: crate::bench_speech::BenchDevice::Auto,
     })
     .expect_err("aligner model without --script must fail");
     assert!(
@@ -4450,6 +4453,7 @@ fn m101_final_cli_store_refuses_unreadable_transcripts_and_unsafe_implicit_paths
         out: None,
         vtt: None,
         json: false,
+        device: crate::bench_speech::BenchDevice::Auto,
     };
     t.words = vec![
         coursecraft_course::TranscriptWord {
@@ -4541,6 +4545,7 @@ fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
         out: Some(out.clone()),
         vtt: Some(dir.clone()),
         json: false,
+        device: crate::bench_speech::BenchDevice::Auto,
     };
     let error = crate::run_transcribe(args, |_, _| {
         Ok(crate::Transcription {

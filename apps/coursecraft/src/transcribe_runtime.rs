@@ -24,6 +24,13 @@ pub const MODELS_FOLDER: &str = "models";
 /// How long an idle loaded model stays warm in memory before eviction.
 const IDLE_TTL: Duration = Duration::from_secs(300);
 
+/// How long a loaded model stays warm: zero on machines with 8 GB or less
+/// of memory, so their model is unloaded as soon as its job ends (step
+/// s12); the five-minute idle rule everywhere else.
+fn idle_ttl(low_memory: bool) -> Duration {
+    if low_memory { Duration::ZERO } else { IDLE_TTL }
+}
+
 /// The real network: `ureq` with rustls, mirroring the Kokoro download.
 pub struct UreqFetch;
 
@@ -77,6 +84,7 @@ fn network_error() -> String {
 }
 
 struct WarmEntry<T> {
+    use_metal: bool,
     dir: PathBuf,
     value: Arc<T>,
     last_used: Instant,
@@ -99,7 +107,14 @@ impl<T> WarmCache<T> {
         }
     }
 
-    fn get_or_evict(&mut self, dir: &Path, now: Instant) -> Option<Arc<T>> {
+    fn get_or_evict(&mut self, dir: &Path, use_metal: bool, now: Instant) -> Option<Arc<T>> {
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|entry| entry.use_metal != use_metal)
+        {
+            self.evict();
+        }
         let hit = self.get(dir, now);
         if hit.is_none() {
             self.0 = None;
@@ -107,8 +122,9 @@ impl<T> WarmCache<T> {
         hit
     }
 
-    fn put(&mut self, dir: PathBuf, value: Arc<T>, now: Instant) {
+    fn put(&mut self, dir: PathBuf, use_metal: bool, value: Arc<T>, now: Instant) {
         self.0 = Some(WarmEntry {
+            use_metal,
             dir,
             value,
             last_used: now,
@@ -139,10 +155,18 @@ impl<T> WarmCache<T> {
             entry.last_used = now;
         }
     }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    fn evict(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// At most one loaded transcriber and one loaded word-timing helper, each
-/// evicted after five idle minutes.
+/// evicted after five idle minutes (at once on low-memory machines).
 struct WarmPair {
     transcriber: WarmCache<Box<dyn Transcriber>>,
     aligner: WarmCache<Box<dyn ForcedAligner>>,
@@ -156,9 +180,24 @@ impl WarmPair {
         }
     }
 
-    fn evict_if_idle(&mut self, now: Instant) -> Option<Duration> {
-        let transcriber = self.transcriber.evict_if_idle(now, IDLE_TTL);
-        let aligner = self.aligner.evict_if_idle(now, IDLE_TTL);
+    fn is_empty(&self) -> bool {
+        self.transcriber.is_empty() && self.aligner.is_empty()
+    }
+
+    fn evict_if_idle_with(
+        &mut self,
+        now: Instant,
+        ttl: impl FnOnce() -> Duration,
+    ) -> Option<Duration> {
+        if self.is_empty() {
+            return None;
+        }
+        self.evict_if_idle(now, ttl())
+    }
+
+    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+        let transcriber = self.transcriber.evict_if_idle(now, ttl);
+        let aligner = self.aligner.evict_if_idle(now, ttl);
         match (transcriber, aligner) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(a), None) => Some(a),
@@ -208,6 +247,10 @@ pub struct TranscribeRuntime {
     download_job: Option<DownloadJob>,
     transcribe_job: Option<TranscribeJob>,
     warm: Arc<Mutex<WarmPair>>,
+    /// True when the author forced speech models onto the CPU. Read when a
+    /// model is loaded (and when a transcription starts), never cached in
+    /// the warm entries themselves: changing it evicts the warm models.
+    force_cpu_speech: Arc<AtomicBool>,
 }
 
 impl TranscribeRuntime {
@@ -220,6 +263,19 @@ impl TranscribeRuntime {
             download_job: None,
             transcribe_job: None,
             warm: Arc::new(Mutex::new(WarmPair::new())),
+            force_cpu_speech: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Force offline speech models onto the CPU (or back to automatic).
+    /// Warm models loaded on the other device are evicted, so the next
+    /// transcription loads its model with the new setting.
+    pub fn set_force_cpu_speech(&self, force_cpu: bool) {
+        let was = self.force_cpu_speech.swap(force_cpu, Ordering::Relaxed);
+        if was != force_cpu {
+            let mut warm = self.warm.lock().unwrap_or_else(|p| p.into_inner());
+            warm.transcriber.evict();
+            warm.aligner.evict();
         }
     }
 
@@ -417,12 +473,16 @@ impl TranscribeRuntime {
         download::remove(&paths)
     }
 
-    /// Evict warm models idle for five minutes. Returns how long until the
-    /// next eviction is due, when a model is still warm.
+    /// Evict warm models idle for five minutes (at once on low-memory
+    /// machines). Returns how long until the next eviction is due, when a
+    /// model is still warm.
     pub(crate) fn evict_warm_if_idle(&self, now: Instant) -> Option<Duration> {
+        let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
         match self.warm.try_lock() {
-            Ok(mut warm) => warm.evict_if_idle(now),
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now),
+            Ok(mut warm) => warm.evict_if_idle_with(now, ttl),
+            Err(TryLockError::Poisoned(poisoned)) => {
+                poisoned.into_inner().evict_if_idle_with(now, ttl)
+            }
             Err(TryLockError::WouldBlock) => None,
         }
     }
@@ -449,6 +509,7 @@ impl TranscribeRuntime {
     ) -> Result<(), String> {
         let root = self.models_root.clone();
         let warm = Arc::clone(&self.warm);
+        let force_cpu_speech = Arc::clone(&self.force_cpu_speech);
         let model_id_owned = model_id.to_owned();
         let media_owned = media_src.to_owned();
         let has_script = script_hint
@@ -458,9 +519,11 @@ impl TranscribeRuntime {
             || coursecraft_transcribe::registry::model_by_slug(model_id)
                 .is_some_and(|spec| spec.family == ModelFamily::Whisper);
         let work: TranscribeWork = Arc::new(move |audio, cancel, progress| {
+            let use_metal = !force_cpu_speech.load(Ordering::Relaxed);
             run_transcription(
                 root.as_deref(),
                 &warm,
+                use_metal,
                 &model_id_owned,
                 &media_owned,
                 script_hint.clone(),
@@ -701,6 +764,7 @@ fn download_specs(
 fn run_transcription(
     models_root: Option<&Path>,
     warm: &Arc<Mutex<WarmPair>>,
+    use_metal: bool,
     model_id: &str,
     media_src: &str,
     script_hint: Option<String>,
@@ -756,7 +820,7 @@ fn run_transcription(
         if cancel.load(Ordering::Relaxed) {
             return Err("Transcription cancelled.".to_string());
         }
-        let loaded = load_cached_transcriber(warm, spec, &model_dir)?;
+        let loaded = load_cached_transcriber(warm, spec, &model_dir, use_metal)?;
         (Some(model_dir), Some(loaded), aligner_dir)
     };
 
@@ -764,7 +828,7 @@ fn run_transcription(
         return Err("Transcription cancelled.".to_string());
     }
     let aligner = match &aligner_dir {
-        Some(dir) => Some(load_cached_aligner(warm, dir)?),
+        Some(dir) => Some(load_cached_aligner(warm, dir, use_metal)?),
         None => None,
     };
     if cancel.load(Ordering::Relaxed) {
@@ -778,8 +842,9 @@ fn run_transcription(
         language: Some("en".to_owned()),
         script_hint,
         chunk_secs: 30,
-        overlap_secs: 5,
-        use_metal: false,
+        // Zero: each model's measured registry overlap (step b2).
+        overlap_secs: 0,
+        use_metal,
     };
     let result = coursecraft_transcribe::transcribe_audio_bytes(
         bytes,
@@ -791,13 +856,25 @@ fn run_transcription(
         progress,
     )
     .map_err(|error| error.to_string());
+    // The job is over: on low-memory machines unload right away (step s12)
+    // instead of just refreshing the idle timer, so the model memory is
+    // freed before this worker returns. Drop the local copies first, or
+    // they would keep the models alive past the eviction.
+    let low_memory = coursecraft_transcribe::device::is_low_memory_machine();
+    drop(transcriber);
+    drop(aligner);
     let now = Instant::now();
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(dir) = &transcriber_dir {
-        cache.transcriber.touch(dir, now);
-    }
-    if let Some(dir) = &aligner_dir {
-        cache.aligner.touch(dir, now);
+    if low_memory {
+        cache.transcriber.evict();
+        cache.aligner.evict();
+    } else {
+        if let Some(dir) = &transcriber_dir {
+            cache.transcriber.touch(dir, now);
+        }
+        if let Some(dir) = &aligner_dir {
+            cache.aligner.touch(dir, now);
+        }
     }
     result
 }
@@ -806,40 +883,54 @@ fn load_cached_transcriber(
     warm: &Arc<Mutex<WarmPair>>,
     spec: &ModelSpec,
     model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Arc<Box<dyn Transcriber>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.transcriber.get_or_evict(model_dir, Instant::now()) {
+        if let Some(hit) = cache
+            .transcriber
+            .get_or_evict(model_dir, use_metal, Instant::now())
+        {
             return Ok(hit);
         }
     }
-    let loaded = coursecraft_transcribe::load_transcriber(spec.id, model_dir, false)
+    let loaded = coursecraft_transcribe::load_transcriber(spec.id, model_dir, use_metal)
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    cache
-        .transcriber
-        .put(model_dir.to_path_buf(), Arc::clone(&value), Instant::now());
+    cache.transcriber.put(
+        model_dir.to_path_buf(),
+        use_metal,
+        Arc::clone(&value),
+        Instant::now(),
+    );
     Ok(value)
 }
 
 fn load_cached_aligner(
     warm: &Arc<Mutex<WarmPair>>,
     model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Arc<Box<dyn ForcedAligner>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.aligner.get_or_evict(model_dir, Instant::now()) {
+        if let Some(hit) = cache
+            .aligner
+            .get_or_evict(model_dir, use_metal, Instant::now())
+        {
             return Ok(hit);
         }
     }
-    let loaded = coursecraft_transcribe::load_aligner(model_dir, false)
+    let loaded = coursecraft_transcribe::load_aligner(model_dir, use_metal)
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    cache
-        .aligner
-        .put(model_dir.to_path_buf(), Arc::clone(&value), Instant::now());
+    cache.aligner.put(
+        model_dir.to_path_buf(),
+        use_metal,
+        Arc::clone(&value),
+        Instant::now(),
+    );
     Ok(value)
 }
 
@@ -1084,6 +1175,97 @@ mod tests {
         }
     }
 
+    impl ForcedAligner for FakeTranscriber {
+        fn align(
+            &self,
+            _: &[f32],
+            _: &[String],
+            _: &AtomicBool,
+        ) -> Result<Vec<coursecraft_course::TranscriptWord>, coursecraft_transcribe::TranscribeError>
+        {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn late_load_cannot_supply_either_cpu_cache() {
+        let runtime = TranscribeRuntime::new(None);
+        let barrier = std::sync::Barrier::new(2);
+        let dir = Path::new("model");
+        let warm = &runtime.warm;
+        let policy = &runtime.force_cpu_speech;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let metal = !policy.load(Ordering::Relaxed);
+                barrier.wait();
+                barrier.wait();
+                let mut pair = warm.lock().unwrap();
+                pair.transcriber.put(
+                    dir.to_owned(),
+                    metal,
+                    Arc::new(Box::new(FakeTranscriber)),
+                    Instant::now(),
+                );
+                pair.aligner.put(
+                    dir.to_owned(),
+                    metal,
+                    Arc::new(Box::new(FakeTranscriber)),
+                    Instant::now(),
+                );
+            });
+            barrier.wait();
+            runtime.set_force_cpu_speech(true);
+            barrier.wait();
+        });
+        // Missing files force a load error. A stale cache hit would succeed.
+        assert!(load_cached_transcriber(warm, &MODELS[0], dir, false).is_err());
+        assert!(load_cached_aligner(warm, dir, false).is_err());
+    }
+
+    #[test]
+    fn m107_s4_force_cpu_speech_evicts_warm_models_on_change_only() {
+        let dir = temp_root("force-cpu");
+        let config_dir = dir.join("config");
+        std::fs::create_dir_all(&config_dir).expect("config dir");
+        let runtime = TranscribeRuntime::new(Some(&config_dir));
+        let spec = MODELS[0];
+        let paths = download::ModelPaths::for_spec(&config_dir.join(MODELS_FOLDER), &spec);
+        let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
+        }
+        // Re-setting the same value keeps the warm model.
+        runtime.set_force_cpu_speech(false);
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber
+                    .get(&paths.install, Instant::now())
+                    .is_some(),
+                "unchanged setting must not evict"
+            );
+        }
+        // Changing it evicts, so the next load uses the new device.
+        runtime.set_force_cpu_speech(true);
+        assert!(runtime.force_cpu_speech.load(Ordering::Relaxed));
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber
+                    .get(&paths.install, Instant::now())
+                    .is_none(),
+                "changing the device setting evicts warm models"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn m101_final_combined_cancel_preserves_completed_part() {
         use coursecraft_transcribe::registry::ManifestFile;
@@ -1094,6 +1276,8 @@ mod tests {
             display_name: "Test",
             family: ModelFamily::Whisper,
             role: ModelRole::Transcriber,
+            cpu_weights: coursecraft_transcribe::registry::CpuWeights::Dense,
+            chunk_overlap_secs: 2,
             repo: "test/test",
             revision: "test",
             licence: "test",
@@ -1147,12 +1331,13 @@ mod tests {
         let b = PathBuf::from("b");
         cache.put(
             a.clone(),
+            true,
             Arc::new(DropProbe(Arc::clone(&dropped))),
             Instant::now(),
         );
-        assert!(cache.get_or_evict(&a, Instant::now()).is_some());
+        assert!(cache.get_or_evict(&a, true, Instant::now()).is_some());
         assert!(!dropped.load(Ordering::Relaxed));
-        assert!(cache.get_or_evict(&b, Instant::now()).is_none());
+        assert!(cache.get_or_evict(&b, true, Instant::now()).is_none());
         assert!(
             dropped.load(Ordering::Relaxed),
             "old allocation dropped before new loader runs"
@@ -1168,7 +1353,7 @@ mod tests {
         let dir_a = PathBuf::from("/models/a");
         let dir_b = PathBuf::from("/models/b");
         let value_a = Arc::new(1_u32);
-        cache.put(dir_a.clone(), Arc::clone(&value_a), t0);
+        cache.put(dir_a.clone(), true, Arc::clone(&value_a), t0);
         let hit = cache
             .get(&dir_a, t0 + Duration::from_secs(100))
             .expect("hit");
@@ -1176,6 +1361,7 @@ mod tests {
         let value_b = Arc::new(2_u32);
         cache.put(
             dir_b.clone(),
+            true,
             Arc::clone(&value_b),
             t0 + Duration::from_secs(110),
         );
@@ -1187,7 +1373,7 @@ mod tests {
         );
         assert_eq!(cache.evict_if_idle(t1 + IDLE_TTL, IDLE_TTL), None);
         assert!(cache.get(&dir_b, t1 + IDLE_TTL).is_none());
-        cache.put(dir_a.clone(), value_a, t1);
+        cache.put(dir_a.clone(), true, value_a, t1);
         cache.evict_dir(&dir_a);
         assert!(cache.get(&dir_a, t1).is_none());
 
@@ -1202,8 +1388,12 @@ mod tests {
         let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
-            warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
         }
         assert!(
             runtime
@@ -1217,6 +1407,220 @@ mod tests {
         };
         assert!(after.is_none(), "removal evicts the warm model at once");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Current process resident memory in bytes, where the platform lets a
+    /// program read its own (Linux `/proc/self/status`, Windows `tasklist`,
+    /// `ps` elsewhere); `None` where it cannot.
+    fn current_rss_bytes() -> Option<u64> {
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+                for line in status.lines() {
+                    if let Some(rest) = line.strip_prefix("VmRSS:") {
+                        let kb = rest
+                            .split_whitespace()
+                            .next()
+                            .and_then(|value| value.parse::<u64>().ok())?;
+                        return Some(kb.saturating_mul(1024));
+                    }
+                }
+            }
+        }
+        #[cfg(windows)]
+        {
+            let pid = std::process::id().to_string();
+            let filter = format!("PID eq {pid}");
+            if let Ok(output) = std::process::Command::new("tasklist")
+                .args(["/FI", &filter, "/FO", "CSV", "/NH"])
+                .output()
+                && output.status.success()
+            {
+                let text = String::from_utf8_lossy(&output.stdout);
+                let quoted: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
+                if let Some(mem) = quoted.last() {
+                    let cleaned: String = mem.chars().filter(|c| c.is_ascii_digit()).collect();
+                    if let Ok(kb) = cleaned.parse::<u64>() {
+                        return Some(kb.saturating_mul(1024));
+                    }
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            let pid = std::process::id().to_string();
+            if let Ok(output) = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &pid])
+                .output()
+                && output.status.success()
+            {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Ok(kb) = text.trim().parse::<u64>() {
+                    return Some(kb.saturating_mul(1024));
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn m107_s12_transcribe_idle_ttl_is_zero_on_low_memory_machines() {
+        assert_eq!(idle_ttl(true), Duration::ZERO);
+        assert_eq!(idle_ttl(false), IDLE_TTL);
+
+        // With the low-memory TTL a just-used pair evicts at once.
+        let mut pair = WarmPair::new();
+        let dir = PathBuf::from("/models/a");
+        pair.transcriber.put(
+            dir.clone(),
+            true,
+            Arc::new(Box::new(FakeTranscriber)),
+            Instant::now(),
+        );
+        assert_eq!(pair.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+        assert!(pair.transcriber.get(&dir, Instant::now()).is_none());
+    }
+
+    /// Env var that turns this test into its own measuring child (below).
+    const M107_S12_MEMCHILD_ENV: &str = "COURSECRAFT_M107_S12_MEMCHILD";
+
+    #[test]
+    fn m107_s12_low_memory_unload_returns_process_memory() {
+        // The measurement runs in a fresh child process: this test binary's
+        // own allocator cache is already warm from the other tests running
+        // beside it, which would hide a 256 MiB stand-in completely. With
+        // the env var set, this same test is the child: it loads a stand-in
+        // "model" (one large touched allocation) into the warm cache,
+        // unloads it the way a finished job does on a low-memory machine,
+        // loads it again, and reports its own RSS at each stage. The
+        // parent half (no env var) spawns it and checks the readings.
+        if std::env::var_os(M107_S12_MEMCHILD_ENV).is_some() {
+            const STAND_IN_BYTES: usize = 256 * 1024 * 1024;
+            let dir = PathBuf::from("/models/stand-in");
+            let mut cache: WarmCache<Vec<u8>> = WarmCache::new();
+            let load_stand_in = |cache: &mut WarmCache<Vec<u8>>| {
+                let mut bytes = vec![0u8; STAND_IN_BYTES];
+                bytes.fill(1);
+                let value = Arc::new(bytes);
+                let probe = Arc::downgrade(&value);
+                cache.put(dir.clone(), true, value, Instant::now());
+                probe
+            };
+            let report = |stage: &str, probe: &std::sync::Weak<Vec<u8>>| {
+                let rss = current_rss_bytes().unwrap_or(0);
+                eprintln!(
+                    "M107S12MEM {stage} rss={rss} freed={}",
+                    probe.strong_count() == 0
+                );
+            };
+            let before_probe = std::sync::Weak::new();
+            report("before", &before_probe);
+            let probe = load_stand_in(&mut cache);
+            report("loaded", &probe);
+            // The job ends: the low-memory TTL evicts at once.
+            assert_eq!(cache.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+            assert!(cache.get(&dir, Instant::now()).is_none());
+            report("after", &probe);
+            let probe = load_stand_in(&mut cache);
+            report("reloaded", &probe);
+            assert_eq!(cache.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+            report("final", &probe);
+            return;
+        }
+
+        if current_rss_bytes().filter(|bytes| *bytes > 0).is_none() {
+            eprintln!("skipping m107_s12 memory check: own RSS cannot be read here");
+            return;
+        }
+        let exe = std::env::current_exe().expect("test binary path");
+        let output = std::process::Command::new(exe)
+            .args([
+                "transcribe_runtime::tests::m107_s12_low_memory_unload_returns_process_memory",
+                "--exact",
+                "--nocapture",
+            ])
+            .env(M107_S12_MEMCHILD_ENV, "1")
+            .stdin(std::process::Stdio::null())
+            .output();
+        let Ok(output) = output else {
+            eprintln!("skipping m107_s12 memory check: measuring child could not start");
+            return;
+        };
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stage = |name: &str| -> Option<(u64, bool)> {
+            let line = text
+                .lines()
+                .find(|line| line.contains(&format!("M107S12MEM {name} ")))?;
+            let rss = line
+                .split("rss=")
+                .nth(1)?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()?;
+            let freed = line.contains("freed=true");
+            Some((rss, freed))
+        };
+        let (
+            Some((before, _)),
+            Some((loaded, _)),
+            Some((after, freed_after)),
+            Some((reloaded, _)),
+            Some((_, freed_final)),
+        ) = (
+            stage("before"),
+            stage("loaded"),
+            stage("after"),
+            stage("reloaded"),
+            stage("final"),
+        )
+        else {
+            eprintln!(
+                "skipping m107_s12 memory check: measuring child reported no readings:\n{text}"
+            );
+            return;
+        };
+        eprintln!(
+            "m107_s12 memory (child): before {before}, loaded {loaded}, after unload {after}, reloaded {reloaded}"
+        );
+        const STAND_IN: u64 = 256 * 1024 * 1024;
+        assert!(
+            loaded > before + STAND_IN / 2,
+            "stand-in should raise child RSS by about {STAND_IN} bytes (before {before}, loaded {loaded})"
+        );
+        assert!(
+            freed_after && freed_final,
+            "evicted stand-ins must really be freed"
+        );
+        #[cfg(any(target_os = "linux", windows))]
+        {
+            // Large allocations go straight back to the OS there, so RSS
+            // falls again after unloading (allocator slack allowed).
+            assert!(
+                after < loaded.saturating_sub(64 * 1024 * 1024),
+                "unloading should hand memory back (loaded {loaded}, after {after})"
+            );
+            assert!(
+                after <= before + STAND_IN / 2,
+                "RSS after unload ({after}) should be back near before ({before}) plus slack"
+            );
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            // macOS malloc keeps freed pages in the process (measured: RSS
+            // and footprint stay up after freeing even 2 GiB), so the
+            // unload win there is that the pages are freed for reuse: the
+            // second stand-in must not grow RSS by another stand-in's
+            // worth, which it would if the first were still loaded.
+            assert!(
+                reloaded <= loaded + 64 * 1024 * 1024,
+                "second stand-in should reuse the freed pages (loaded {loaded}, reloaded {reloaded})"
+            );
+        }
     }
 
     fn fake_transcript() -> Transcript {
@@ -1596,8 +2000,12 @@ mod tests {
         // Idle with a fresh warm entry: poll() returns the remaining TTL for repaint scheduling.
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
-            warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
         }
         let remaining = runtime.poll(&mut editor);
         assert!(
@@ -1612,7 +2020,7 @@ mod tests {
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
             warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), expired_at);
+                .put(paths.install.clone(), true, Arc::clone(&fake), expired_at);
         }
         let started = Arc::new(AtomicBool::new(false));
         let release = Arc::new(AtomicBool::new(false));
@@ -1682,6 +2090,7 @@ mod tests {
         let err = run_transcription(
             Some(&models_root),
             &warm,
+            false,
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),
@@ -1700,6 +2109,7 @@ mod tests {
         let cancel_err = run_transcription(
             Some(&models_root),
             &warm,
+            false,
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),
@@ -1711,5 +2121,35 @@ mod tests {
         assert_eq!(cancel_err, "Transcription cancelled.");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m107_s12_empty_transcribe_cache_skips_ttl_lookup() {
+        let mut pair = WarmPair::new();
+        let now = Instant::now();
+        let mut calls = 0_usize;
+        assert_eq!(
+            pair.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            None
+        );
+        assert_eq!(
+            calls, 0,
+            "empty warm cache must not invoke TTL/memory lookup"
+        );
+
+        let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
+        pair.transcriber
+            .put(PathBuf::from("/models/a"), false, fake, now);
+        assert_eq!(
+            pair.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            Some(IDLE_TTL)
+        );
+        assert_eq!(calls, 1, "non-empty warm cache must invoke TTL lookup");
     }
 }

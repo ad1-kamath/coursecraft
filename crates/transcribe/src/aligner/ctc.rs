@@ -87,45 +87,52 @@ pub fn normalize_word_to_tokens(word: &str, vocab: &CtcVocab) -> Vec<usize> {
         let ch = chars[i];
         if ch.is_ascii_digit() {
             // Gather the whole digit run so 0..=99 (and beyond) reads as a
-            // spoken number rather than isolated digits.
+            // spoken number rather than isolated digits. A run longer than
+            // one digit that starts with zero is a code, not a quantity:
+            // it is read digit by digit, so `007` matches spoken
+            // "zero zero seven" (step b2).
+            const DIGIT_NAMES: [&str; 10] = [
+                "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE",
+            ];
             let mut value: u64 = 0;
-            let mut digits = 0usize;
+            let mut run: Vec<char> = Vec::new();
             while i < chars.len() && chars[i].is_ascii_digit() {
                 value = value
                     .saturating_mul(10)
                     .saturating_add(u64::from(chars[i] as u32 - '0' as u32));
-                digits += 1;
+                run.push(chars[i]);
                 i += 1;
-                if digits >= 6 {
-                    break;
-                }
             }
-            let last_digit = chars[i.saturating_sub(1)];
+            let digits = run.len();
+            let last_digit = run.last().copied().unwrap_or('0');
             if digits == 1
                 && vocab.token_to_id("ZERO").is_none()
                 && let Some(digit_id) = vocab.token_to_id(&last_digit.to_string())
             {
                 out.push(digit_id);
             } else {
-                let spelled: Vec<&'static str> = if value <= 999 {
+                let spelled: Vec<&'static str> = if digits > 1 && run.first() == Some(&'0') {
+                    // Leading zero: read every digit as written.
+                    run.iter()
+                        .filter_map(|d| d.to_digit(10))
+                        .map(|n| DIGIT_NAMES[n as usize])
+                        .collect()
+                } else if value <= 999 {
                     number_words(value as u32)
                 } else {
-                    // Very long runs: speak digit by digit.
-                    const DIGIT_NAMES: [&str; 10] = [
-                        "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT",
-                        "NINE",
-                    ];
-                    let mut v = Vec::new();
-                    for d in value.to_string().chars() {
-                        if let Some(n) = d.to_digit(10) {
-                            v.push(DIGIT_NAMES[n as usize]);
-                        }
-                    }
-                    v
+                    // Very long runs: speak digit by digit, as written.
+                    run.iter()
+                        .filter_map(|d| d.to_digit(10))
+                        .map(|n| DIGIT_NAMES[n as usize])
+                        .collect()
                 };
                 for name in spelled {
                     for letter in name.chars() {
                         push_char_token(&mut out, letter, vocab);
+                        if out.len() >= 256 {
+                            out.truncate(256);
+                            return out;
+                        }
                     }
                 }
             }
@@ -488,6 +495,41 @@ pub(super) fn align_checked(
         }
     }
     out
+}
+
+#[cfg(test)]
+fn spelled(word: &str) -> String {
+    let mut tokens = vec!["<pad>".to_string(), "|".to_string(), "<unk>".to_string()];
+    for c in 'A'..='Z' {
+        tokens.push(c.to_string());
+    }
+    tokens.extend(["0".to_string(), "1".to_string(), "2".to_string()]);
+    let vocab = CtcVocab::from_tokens(tokens).expect("vocab");
+    normalize_word_to_tokens(word, &vocab)
+        .iter()
+        .filter_map(|id| vocab.id_to_token(*id))
+        .collect()
+}
+
+#[test]
+fn m107_b2_leading_zero_numbers_read_digit_by_digit() {
+    assert_eq!(spelled("000123"), "ZEROZEROZEROONETWOTHREE");
+    assert_eq!(spelled("007"), "ZEROZEROSEVEN");
+    assert_eq!(spelled("00"), "ZEROZERO");
+    assert_eq!(spelled("0123"), "ZEROONETWOTHREE");
+    assert_eq!(spelled("010"), "ZEROONEZERO");
+    assert_eq!(spelled("00000012"), "ZEROZEROZEROZEROZEROZEROONETWO");
+    assert_eq!(spelled("080012345"), "ZEROEIGHTZEROZEROONETWOTHREEFOURFIVE");
+}
+
+#[test]
+fn m107_b2_plain_numbers_still_read_as_cardinals() {
+    assert_eq!(spelled("123"), "ONEHUNDREDTWENTYTHREE");
+    assert_eq!(spelled("12"), "TWELVE");
+    // A lone 0 uses the digit token when the vocabulary has no ZERO
+    // token (this scratch vocab spells words letter by letter).
+    assert_eq!(spelled("0"), "0");
+    assert_eq!(spelled("1000"), "ONEZEROZEROZERO");
 }
 
 #[test]

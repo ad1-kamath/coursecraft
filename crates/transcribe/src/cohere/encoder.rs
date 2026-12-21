@@ -17,9 +17,10 @@
 //! RMSNorm names are probed under the spellings the checkpoints use.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_registered_weights`] inside a
-//! `catch_unwind`, converted to F32 compute tensors, and every failure
-//! becomes [`TranscribeError::Model`].
+//! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
+//! `catch_unwind`, in the compute dtype for the device (F32 on the
+//! CPU and for Full, BF16 for Nano on Metal), and every failure becomes
+//! [`TranscribeError::Model`].
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,8 +29,12 @@ use candle_core::{DType, Device, Tensor};
 use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Linear, Module, VarBuilder};
 
 use crate::TranscribeError;
-use crate::device::select_device;
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::device::{MetalLayout, strict_device};
+use crate::fast_ops::{FastDepthwiseConv1d, FastDepthwiseConv2dS2K3, fold_batch_norm};
+use crate::qlinear::{QLinear, QuantizedWeights};
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 
@@ -56,39 +61,62 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
     }
 }
 
+/// Full needs F32 even on Metal to keep sample A's p95 onset error in budget.
+pub(crate) fn cohere_compute_dtype(id: crate::ModelId, is_metal: bool) -> DType {
+    if is_metal && id == crate::ModelId::CohereTranscribe2Nano {
+        DType::BF16
+    } else {
+        DType::F32
+    }
+}
+
 /// RMSNorm over the last dimension's axis `dim`: `x * w / sqrt(mean(x^2) + eps)`
-/// with a weight-only gain, as in the published checkpoints.
+/// with a weight-only gain, as in the published checkpoints. The
+/// variance is computed in F32 when `x` is BF16, so `eps` (2^-32 in the
+/// checkpoints) never underflows and squares never overflow.
 pub(crate) fn rms_norm(
     x: &Tensor,
     weight: &Tensor,
     eps: f64,
     dim: usize,
 ) -> Result<Tensor, TranscribeError> {
-    let mean_sq = x
-        .sqr()
-        .map_err(run_err)?
-        .mean_keepdim(dim)
-        .map_err(run_err)?;
-    let denom = (mean_sq + eps).map_err(run_err)?.sqrt().map_err(run_err)?;
-    x.broadcast_div(&denom)
-        .map_err(run_err)?
-        .broadcast_mul(weight)
-        .map_err(run_err)
+    if x.dtype() == DType::F32 {
+        let mean_sq = x
+            .sqr()
+            .map_err(run_err)?
+            .mean_keepdim(dim)
+            .map_err(run_err)?;
+        let denom = (mean_sq + eps).map_err(run_err)?.sqrt().map_err(run_err)?;
+        x.broadcast_div(&denom)
+            .map_err(run_err)?
+            .broadcast_mul(weight)
+            .map_err(run_err)
+    } else {
+        let orig_dtype = x.dtype();
+        let xf = x.to_dtype(DType::F32).map_err(run_err)?;
+        let mean_sq = xf
+            .sqr()
+            .map_err(run_err)?
+            .mean_keepdim(dim)
+            .map_err(run_err)?;
+        let denom = (mean_sq + eps).map_err(run_err)?.sqrt().map_err(run_err)?;
+        let normed = xf
+            .broadcast_div(&denom)
+            .map_err(run_err)?
+            .to_dtype(orig_dtype)
+            .map_err(run_err)?;
+        normed.broadcast_mul(weight).map_err(run_err)
+    }
 }
 
 pub(crate) fn linear_with_optional_bias(
     vb: &VarBuilder,
+    quantized: &QuantizedWeights,
     in_dim: usize,
     out_dim: usize,
     biased: bool,
-) -> Result<Linear, TranscribeError> {
-    let weight = vb.get((out_dim, in_dim), "weight").map_err(weight_err)?;
-    let bias = if biased {
-        Some(vb.get(out_dim, "bias").map_err(weight_err)?)
-    } else {
-        None
-    };
-    Ok(Linear::new(weight, bias))
+) -> Result<QLinear, TranscribeError> {
+    QLinear::load(vb, quantized, in_dim, out_dim, biased).map_err(weight_err)
 }
 
 /// Loads the RMSNorm weight `[dim]` stored under the first candidate `name`
@@ -112,17 +140,40 @@ fn rms_weight_from(
 /// A SwiGLU feed-forward block: `down(silu(gate(x)) * up(x))`.
 #[derive(Debug)]
 struct SwiGlu {
-    gate: Linear,
-    up: Linear,
-    down: Linear,
+    gate: QLinear,
+    up: QLinear,
+    down: QLinear,
 }
 
 impl SwiGlu {
-    fn load(vb: &VarBuilder, in_dim: usize, intermediate: usize) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        in_dim: usize,
+        intermediate: usize,
+    ) -> Result<Self, TranscribeError> {
         Ok(Self {
-            gate: linear_with_optional_bias(&vb.pp("gate_proj"), in_dim, intermediate, true)?,
-            up: linear_with_optional_bias(&vb.pp("up_proj"), in_dim, intermediate, true)?,
-            down: linear_with_optional_bias(&vb.pp("down_proj"), intermediate, in_dim, true)?,
+            gate: linear_with_optional_bias(
+                &vb.pp("gate_proj"),
+                &quantized.pp("gate_proj"),
+                in_dim,
+                intermediate,
+                true,
+            )?,
+            up: linear_with_optional_bias(
+                &vb.pp("up_proj"),
+                &quantized.pp("up_proj"),
+                in_dim,
+                intermediate,
+                true,
+            )?,
+            down: linear_with_optional_bias(
+                &vb.pp("down_proj"),
+                &quantized.pp("down_proj"),
+                intermediate,
+                in_dim,
+                true,
+            )?,
         })
     }
 
@@ -138,61 +189,100 @@ impl SwiGlu {
 /// Multi-head self-attention with q/k RMSNorm and rotary positions.
 #[derive(Debug)]
 struct RotaryAttention {
-    q_proj: Linear,
-    k_proj: Linear,
-    v_proj: Linear,
-    out_proj: Linear,
+    q_proj: QLinear,
+    k_proj: QLinear,
+    v_proj: QLinear,
+    out_proj: QLinear,
     q_norm: Tensor,
     k_norm: Tensor,
     heads: usize,
     head_dim: usize,
-    rope_theta: f64,
+    inv_scale: f64,
     eps: f64,
 }
 
 impl RotaryAttention {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let hidden = config.encoder_hidden_size;
         let head_dim = config.encoder_head_dim();
         let attn = vb.pp("self_attn");
+        let qattn = quantized.pp("self_attn");
         Ok(Self {
-            q_proj: linear_with_optional_bias(&attn.pp("linear_q"), hidden, hidden, false)?,
-            k_proj: linear_with_optional_bias(&attn.pp("linear_k"), hidden, hidden, false)?,
-            v_proj: linear_with_optional_bias(&attn.pp("linear_v"), hidden, hidden, false)?,
-            out_proj: linear_with_optional_bias(&attn.pp("linear_out"), hidden, hidden, true)?,
+            q_proj: linear_with_optional_bias(
+                &attn.pp("linear_q"),
+                &qattn.pp("linear_q"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            k_proj: linear_with_optional_bias(
+                &attn.pp("linear_k"),
+                &qattn.pp("linear_k"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            v_proj: linear_with_optional_bias(
+                &attn.pp("linear_v"),
+                &qattn.pp("linear_v"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            out_proj: linear_with_optional_bias(
+                &attn.pp("linear_out"),
+                &qattn.pp("linear_out"),
+                hidden,
+                hidden,
+                true,
+            )?,
             q_norm: rms_weight_from(&attn, &["q_norm"], head_dim)?,
             k_norm: rms_weight_from(&attn, &["k_norm"], head_dim)?,
             heads: config.encoder_attention_heads,
             head_dim,
-            rope_theta: config.rope_theta,
+            inv_scale: 1.0 / (head_dim as f64).sqrt().max(1.0),
             eps: config.rms_norm_eps,
         })
     }
 
-    fn forward(&self, x: &Tensor, device: &Device) -> Result<Tensor, TranscribeError> {
+    fn forward(
+        &self,
+        x: &Tensor,
+        rope_cos: &Tensor,
+        rope_sin: &Tensor,
+    ) -> Result<Tensor, TranscribeError> {
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let split = |t: &Tensor| -> Result<Tensor, TranscribeError> {
-            let r = t
-                .reshape((batch, frames, self.heads, self.head_dim))
-                .map_err(run_err)?;
-            r.transpose(1, 2).map_err(run_err)
+            t.reshape((batch, frames, self.heads, self.head_dim))
+                .map_err(run_err)?
+                .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous_on_metal()
+                .map_err(run_err)
         };
         let q = split(&self.q_proj.forward(x).map_err(run_err)?)?;
         let q = rms_norm(&q, &self.q_norm, self.eps, 3)?;
         let k = split(&self.k_proj.forward(x).map_err(run_err)?)?;
         let k = rms_norm(&k, &self.k_norm, self.eps, 3)?;
         let v = split(&self.v_proj.forward(x).map_err(run_err)?)?;
-        let (q, k) = apply_rope(&q, &k, self.rope_theta, device)?;
-        let scores = q
-            .matmul(&k.transpose(2, 3).map_err(run_err)?)
+        let (q, k) = apply_rope_cached(&q, &k, rope_cos, rope_sin)?;
+        let k_t = k
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous_on_metal()
             .map_err(run_err)?;
-        let scale = (self.head_dim as f64).sqrt().max(1.0);
-        let scores = (scores / scale).map_err(run_err)?;
-        let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
+        let scores = (q.matmul(&k_t).map_err(run_err)? * self.inv_scale).map_err(run_err)?;
+        let weights = candle_nn::ops::softmax_last_dim(&scores).map_err(run_err)?;
         let context = weights.matmul(&v).map_err(run_err)?;
         let merged = context
             .transpose(1, 2)
+            .map_err(run_err)?
+            .contiguous_on_metal()
             .map_err(run_err)?
             .reshape((batch, frames, self.heads * self.head_dim))
             .map_err(run_err)?;
@@ -200,13 +290,63 @@ impl RotaryAttention {
     }
 }
 
-/// Applies rotary embeddings (rotate-half convention) to `q` and `k`, both
-/// `[batch, heads, frames, head_dim]`.
-fn apply_rope(
+/// Precomputes rotary `(cos, sin)` tables shaped
+/// `[1, 1, frames, head_dim]` once, so every layer in a chunk (or every
+/// decoder step, for the decoder's table) reuses them instead of
+/// rebuilding angles per layer. An odd or zero `head_dim` (rejected by
+/// the config validator anyway) yields zero tables that
+/// [`apply_rope_cached`] never reads.
+pub(crate) fn build_rope_cache(
+    frames: usize,
+    head_dim: usize,
+    theta: f64,
+    dtype: DType,
+    device: &Device,
+) -> Result<(Tensor, Tensor), TranscribeError> {
+    if head_dim == 0 || !head_dim.is_multiple_of(2) {
+        let zeros = Tensor::zeros((1, 1, frames, head_dim), dtype, device).map_err(run_err)?;
+        return Ok((zeros.clone(), zeros));
+    }
+    let half = head_dim / 2;
+    let inv_freq: Vec<f64> = (0..half)
+        .map(|i| theta.powf(-2.0 * i as f64 / head_dim as f64))
+        .collect();
+    let mut cos_values: Vec<f32> = Vec::with_capacity(frames.saturating_mul(head_dim));
+    let mut sin_values: Vec<f32> = Vec::with_capacity(frames.saturating_mul(head_dim));
+    let mut half_cos = vec![0.0f32; half];
+    let mut half_sin = vec![0.0f32; half];
+    for pos in 0..frames {
+        for (i, &freq) in inv_freq.iter().enumerate() {
+            let angle = pos as f64 * freq;
+            if let (Some(c), Some(s)) = (half_cos.get_mut(i), half_sin.get_mut(i)) {
+                *c = angle.cos() as f32;
+                *s = angle.sin() as f32;
+            }
+        }
+        cos_values.extend_from_slice(&half_cos);
+        cos_values.extend_from_slice(&half_cos);
+        sin_values.extend_from_slice(&half_sin);
+        sin_values.extend_from_slice(&half_sin);
+    }
+    let cos = Tensor::from_vec(cos_values, (1, 1, frames, head_dim), device)
+        .map_err(run_err)?
+        .to_dtype(dtype)
+        .map_err(run_err)?;
+    let sin = Tensor::from_vec(sin_values, (1, 1, frames, head_dim), device)
+        .map_err(run_err)?
+        .to_dtype(dtype)
+        .map_err(run_err)?;
+    Ok((cos, sin))
+}
+
+/// Applies precomputed rotary embeddings (rotate-half convention) to
+/// `q` and `k`, both `[batch, heads, frames, head_dim]`, with `cos`/
+/// `sin` from [`build_rope_cache`].
+fn apply_rope_cached(
     q: &Tensor,
     k: &Tensor,
-    theta: f64,
-    device: &Device,
+    cos: &Tensor,
+    sin: &Tensor,
 ) -> Result<(Tensor, Tensor), TranscribeError> {
     let dims = q.dims();
     let (frames, head_dim) = (dims[2], dims[3]);
@@ -214,52 +354,68 @@ fn apply_rope(
         return Ok((q.clone(), k.clone()));
     }
     let half = head_dim / 2;
-    let mut cos_values: Vec<f32> = Vec::with_capacity(frames * head_dim);
-    let mut sin_values: Vec<f32> = Vec::with_capacity(frames * head_dim);
-    for pos in 0..frames {
-        let mut angles: Vec<f64> = Vec::with_capacity(half);
-        for i in 0..half {
-            let exponent = -2.0 * i as f64 / head_dim as f64;
-            angles.push(pos as f64 * theta.powf(exponent));
-        }
-        for &angle in &angles {
-            cos_values.push(angle.cos() as f32);
-        }
-        for &angle in &angles {
-            cos_values.push(angle.cos() as f32);
-        }
-        for &angle in &angles {
-            sin_values.push(angle.sin() as f32);
-        }
-        for &angle in &angles {
-            sin_values.push(angle.sin() as f32);
-        }
-    }
-    let cos = Tensor::from_vec(cos_values, (1, 1, frames, head_dim), device).map_err(run_err)?;
-    let sin = Tensor::from_vec(sin_values, (1, 1, frames, head_dim), device).map_err(run_err)?;
     let rotate = |x: &Tensor| -> Result<Tensor, TranscribeError> {
         let first = x.narrow(3, 0, half).map_err(run_err)?;
         let second = x.narrow(3, half, half).map_err(run_err)?;
-        let neg_second = (second * -1.0).map_err(run_err)?;
-        let rotated = Tensor::cat(&[neg_second, first], 3).map_err(run_err)?;
-        let straight = x.broadcast_mul(&cos).map_err(run_err)?;
-        let spun = rotated.broadcast_mul(&sin).map_err(run_err)?;
+        let neg_second = second.neg().map_err(run_err)?;
+        let rotated = Tensor::cat(&[&neg_second, &first], 3).map_err(run_err)?;
+        let straight = x.broadcast_mul(cos).map_err(run_err)?;
+        let spun = rotated.broadcast_mul(sin).map_err(run_err)?;
         straight.broadcast_add(&spun).map_err(run_err)
     };
     Ok((rotate(q)?, rotate(k)?))
 }
 
+/// The depthwise conv inside the conformer convolution module, with
+/// batch norm already folded into its weights (step s7): the regular
+/// grouped `Conv1d` on the CPU, the vectorized
+/// [`FastDepthwiseConv1d`] on Metal, where the grouped conv would
+/// launch one kernel per channel.
+#[derive(Debug)]
+enum DepthwiseConv1d {
+    Candle(Conv1d),
+    Fast(FastDepthwiseConv1d),
+}
+
+impl DepthwiseConv1d {
+    fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
+        match self {
+            Self::Candle(conv) => conv.forward(x).map_err(run_err),
+            Self::Fast(conv) => conv.forward(x).map_err(run_err),
+        }
+    }
+}
+
+/// Loads a kernel-1 pointwise conv (`[out, in, 1]` weight) as a plain
+/// `Linear`, which skips the conv's im2col buffer and transposes.
+fn pointwise_linear(
+    vb: &VarBuilder,
+    out_channels: usize,
+    in_channels: usize,
+) -> Result<Linear, TranscribeError> {
+    let weight = vb
+        .get((out_channels, in_channels, 1), "weight")
+        .map_err(weight_err)?
+        .squeeze(2)
+        .map_err(weight_err)?
+        .contiguous_on_metal()
+        .map_err(weight_err)?;
+    let bias = vb.get(out_channels, "bias").map_err(weight_err)?;
+    Ok(Linear::new(weight, Some(bias)))
+}
+
 /// The conformer convolution module: pointwise expansion with a GLU,
-/// depthwise convolution, batch norm, SiLU and the output pointwise.
+/// depthwise convolution with folded batch norm, SiLU and the output
+/// pointwise linear.
+///
+/// The pointwise stages run as `Linear` on the time-major tensor
+/// (no initial transpose, no im2col); only the depthwise stage works
+/// channel-major, as before.
 #[derive(Debug)]
 struct ConvModule {
-    pointwise1: Conv1d,
-    depthwise: Conv1d,
-    pointwise2: Conv1d,
-    bn_weight: Tensor,
-    bn_bias: Tensor,
-    bn_mean: Tensor,
-    bn_var: Tensor,
+    pointwise1: Linear,
+    depthwise: DepthwiseConv1d,
+    pointwise2: Linear,
     hidden: usize,
 }
 
@@ -267,88 +423,81 @@ impl ConvModule {
     fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
         let hidden = config.encoder_hidden_size;
         let kernel = config.conv_kernel_size;
+        let padding = kernel.saturating_sub(1) / 2;
         let conv = vb.pp("conv");
-        let pointwise1 = conv1d_from(&conv.pp("pointwise_conv1"), 2 * hidden, hidden, 1, 1, 0)?;
-        let depthwise = conv1d_from(
-            &conv.pp("depthwise_conv"),
-            hidden,
-            1,
-            kernel,
-            hidden,
-            (kernel - 1) / 2,
-        )?;
-        let pointwise2 = conv1d_from(&conv.pp("pointwise_conv2"), hidden, hidden, 1, 1, 0)?;
+        let pointwise1 = pointwise_linear(&conv.pp("pointwise_conv1"), 2 * hidden, hidden)?;
+        let dw_vb = conv.pp("depthwise_conv");
+        let dw_weight = dw_vb
+            .get((hidden, 1, kernel), "weight")
+            .map_err(weight_err)?;
+        let dw_bias = dw_vb.get(hidden, "bias").map_err(weight_err)?;
         let bn = conv.pp("batch_norm");
+        // Batch norm folded into the conv weight/bias once, here;
+        // both branches below run the same folded conv.
+        let (folded_weight, folded_bias) = fold_batch_norm(
+            &dw_weight,
+            Some(&dw_bias),
+            &bn.get(hidden, "weight").map_err(weight_err)?,
+            &bn.get(hidden, "bias").map_err(weight_err)?,
+            &bn.get(hidden, "running_mean").map_err(weight_err)?,
+            &bn.get(hidden, "running_var").map_err(weight_err)?,
+            BATCH_NORM_EPS,
+        )
+        .map_err(weight_err)?;
+        let depthwise = if dw_weight.device().is_metal() {
+            DepthwiseConv1d::Fast(
+                FastDepthwiseConv1d::new(&folded_weight, Some(&folded_bias), padding)
+                    .map_err(weight_err)?,
+            )
+        } else {
+            // The regular grouped conv is faster than the shifted
+            // taps on the CPU (measured in the research run).
+            DepthwiseConv1d::Candle(Conv1d::new(
+                folded_weight,
+                Some(folded_bias),
+                Conv1dConfig {
+                    padding,
+                    stride: 1,
+                    dilation: 1,
+                    groups: hidden,
+                    cudnn_fwd_algo: None,
+                },
+            ))
+        };
+        let pointwise2 = pointwise_linear(&conv.pp("pointwise_conv2"), hidden, hidden)?;
         Ok(Self {
             pointwise1,
             depthwise,
             pointwise2,
-            bn_weight: bn.get(hidden, "weight").map_err(weight_err)?,
-            bn_bias: bn.get(hidden, "bias").map_err(weight_err)?,
-            bn_mean: bn.get(hidden, "running_mean").map_err(weight_err)?,
-            bn_var: bn.get(hidden, "running_var").map_err(weight_err)?,
             hidden,
         })
     }
 
     fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
-        // [B, T, D] -> [B, D, T]
-        let mut h = x.transpose(1, 2).map_err(run_err)?;
-        h = self.pointwise1.forward(&h).map_err(run_err)?;
+        // [B, T, D] -> [B, T, 2D] via Linear (no im2col, no transpose).
+        let h = self.pointwise1.forward(x).map_err(run_err)?;
         // GLU over the channel axis: first half gated by sigmoid of the second.
-        let first = h.narrow(1, 0, self.hidden).map_err(run_err)?;
-        let second = h.narrow(1, self.hidden, self.hidden).map_err(run_err)?;
+        let first = h.narrow(2, 0, self.hidden).map_err(run_err)?;
+        let second = h.narrow(2, self.hidden, self.hidden).map_err(run_err)?;
         let gate = candle_nn::ops::sigmoid(&second).map_err(run_err)?;
-        h = first.broadcast_mul(&gate).map_err(run_err)?;
-        h = self.depthwise.forward(&h).map_err(run_err)?;
-        // Batch norm over [B, D, T] with broadcast [1, D, 1] statistics.
-        let shape3 = (1, self.hidden, 1);
-        let mean = self.bn_mean.reshape(shape3).map_err(run_err)?;
-        let var = self.bn_var.reshape(shape3).map_err(run_err)?;
-        let denom = (var + BATCH_NORM_EPS)
+        let gated = first.broadcast_mul(&gate).map_err(run_err)?;
+        // [B, T, D] -> [B, D, T] for the depthwise conv (batch norm is
+        // already folded into its weights).
+        let h = gated
+            .transpose(1, 2)
             .map_err(run_err)?
-            .sqrt()
+            .contiguous_on_metal()
             .map_err(run_err)?;
-        let weight = self.bn_weight.reshape(shape3).map_err(run_err)?;
-        let bias = self.bn_bias.reshape(shape3).map_err(run_err)?;
-        h = h
-            .broadcast_sub(&mean)
+        let h = self.depthwise.forward(&h)?;
+        let h = h
+            .silu()
             .map_err(run_err)?
-            .broadcast_div(&denom)
+            .transpose(1, 2)
             .map_err(run_err)?
-            .broadcast_mul(&weight)
-            .map_err(run_err)?
-            .broadcast_add(&bias)
+            .contiguous_on_metal()
             .map_err(run_err)?;
-        h = h.silu().map_err(run_err)?;
-        h = self.pointwise2.forward(&h).map_err(run_err)?;
-        h.transpose(1, 2).map_err(run_err)
+        self.pointwise2.forward(&h).map_err(run_err)
     }
-}
-
-fn conv1d_from(
-    vb: &VarBuilder,
-    out_channels: usize,
-    in_per_group: usize,
-    kernel: usize,
-    groups: usize,
-    padding: usize,
-) -> Result<Conv1d, TranscribeError> {
-    let weight = vb
-        .get((out_channels, in_per_group, kernel), "weight")
-        .map_err(weight_err)?;
-    let bias = Some(vb.get(out_channels, "bias").map_err(weight_err)?);
-    Ok(Conv1d::new(
-        weight,
-        bias,
-        Conv1dConfig {
-            padding,
-            stride: 1,
-            dilation: 1,
-            groups,
-            cudnn_fwd_algo: None,
-        },
-    ))
 }
 
 fn conv2d_from(
@@ -392,7 +541,11 @@ struct EncoderLayerNet {
 }
 
 impl EncoderLayerNet {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let hidden = config.encoder_hidden_size;
         let intermediate = config.encoder_intermediate_size;
         Ok(Self {
@@ -401,7 +554,12 @@ impl EncoderLayerNet {
                 &["norm_feed_forward1", "feed_forward1_norm", "norm_ff1"],
                 hidden,
             )?,
-            ff1: SwiGlu::load(&vb.pp("feed_forward1"), hidden, intermediate)?,
+            ff1: SwiGlu::load(
+                &vb.pp("feed_forward1"),
+                &quantized.pp("feed_forward1"),
+                hidden,
+                intermediate,
+            )?,
             norm_attn: rms_weight_from(
                 vb,
                 &[
@@ -412,7 +570,7 @@ impl EncoderLayerNet {
                 ],
                 hidden,
             )?,
-            attn: RotaryAttention::load(vb, config)?,
+            attn: RotaryAttention::load(vb, quantized, config)?,
             norm_conv: rms_weight_from(vb, &["norm_conv", "conv_layer_norm"], hidden)?,
             conv: ConvModule::load(vb, config)?,
             norm_ff2: rms_weight_from(
@@ -420,7 +578,12 @@ impl EncoderLayerNet {
                 &["norm_feed_forward2", "feed_forward2_norm", "norm_ff2"],
                 hidden,
             )?,
-            ff2: SwiGlu::load(&vb.pp("feed_forward2"), hidden, intermediate)?,
+            ff2: SwiGlu::load(
+                &vb.pp("feed_forward2"),
+                &quantized.pp("feed_forward2"),
+                hidden,
+                intermediate,
+            )?,
         })
     }
 
@@ -428,7 +591,8 @@ impl EncoderLayerNet {
         &self,
         x: &Tensor,
         config: &CohereTranscribeConfig,
-        device: &Device,
+        rope_cos: &Tensor,
+        rope_sin: &Tensor,
     ) -> Result<Tensor, TranscribeError> {
         let eps = config.rms_norm_eps;
         let scale = config.feed_forward_residual_scale;
@@ -438,7 +602,7 @@ impl EncoderLayerNet {
         let mut h = x.broadcast_add(&ff_scaled).map_err(run_err)?;
 
         let normed = rms_norm(&h, &self.norm_attn, eps, 2)?;
-        let attended = self.attn.forward(&normed, device)?;
+        let attended = self.attn.forward(&normed, rope_cos, rope_sin)?;
         h = h.broadcast_add(&attended).map_err(run_err)?;
 
         let normed = rms_norm(&h, &self.norm_conv, eps, 2)?;
@@ -452,21 +616,65 @@ impl EncoderLayerNet {
     }
 }
 
+/// A stride-2 depthwise 3x3 stage of the subsampler: the regular
+/// grouped `Conv2d` on the CPU, the vectorized
+/// [`FastDepthwiseConv2dS2K3`] on Metal (step s7).
+#[derive(Debug)]
+enum DepthwiseConv2d {
+    Candle(Conv2d),
+    Fast(FastDepthwiseConv2dS2K3),
+}
+
+impl DepthwiseConv2d {
+    fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
+        match self {
+            Self::Candle(conv) => conv.forward(x).map_err(run_err),
+            Self::Fast(conv) => conv.forward(x).map_err(run_err),
+        }
+    }
+}
+
+fn depthwise2d_from(vb: &VarBuilder, channels: usize) -> Result<DepthwiseConv2d, TranscribeError> {
+    let weight = vb.get((channels, 1, 3, 3), "weight").map_err(weight_err)?;
+    let bias = vb.get(channels, "bias").map_err(weight_err)?;
+    if weight.device().is_metal() {
+        Ok(DepthwiseConv2d::Fast(
+            FastDepthwiseConv2dS2K3::new(&weight, Some(&bias)).map_err(weight_err)?,
+        ))
+    } else {
+        Ok(DepthwiseConv2d::Candle(Conv2d::new(
+            weight,
+            Some(bias),
+            Conv2dConfig {
+                padding: 1,
+                stride: 2,
+                dilation: 1,
+                groups: channels,
+                cudnn_fwd_algo: None,
+            },
+        )))
+    }
+}
+
 /// The 3-stage depthwise-separable mel subsampler (stride 2 each, SiLU).
 #[derive(Debug)]
 struct PreEncode {
     conv0: Conv2d,
-    conv2: Conv2d,
+    conv2: DepthwiseConv2d,
     conv3: Conv2d,
-    conv5: Conv2d,
+    conv5: DepthwiseConv2d,
     conv6: Conv2d,
-    out: Linear,
+    out: QLinear,
     subsampling_channels: usize,
     freq_out: usize,
 }
 
 impl PreEncode {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let sub = config.subsampling_channels;
         let pre = vb.pp("conv");
         let mut freq = config.n_mels;
@@ -475,12 +683,13 @@ impl PreEncode {
         }
         Ok(Self {
             conv0: conv2d_from(&pre.pp("0"), sub, 1, 3, 1)?,
-            conv2: conv2d_from(&pre.pp("2"), sub, 1, 3, sub)?,
+            conv2: depthwise2d_from(&pre.pp("2"), sub)?,
             conv3: conv2d_from(&pre.pp("3"), sub, sub, 1, 1)?,
-            conv5: conv2d_from(&pre.pp("5"), sub, 1, 3, sub)?,
+            conv5: depthwise2d_from(&pre.pp("5"), sub)?,
             conv6: conv2d_from(&pre.pp("6"), sub, sub, 1, 1)?,
             out: linear_with_optional_bias(
                 &vb.pp("out"),
+                &quantized.pp("out"),
                 config.pre_encode_in_features(),
                 config.encoder_hidden_size,
                 true,
@@ -495,6 +704,8 @@ impl PreEncode {
         let x = mel
             .transpose(1, 2)
             .map_err(run_err)?
+            .contiguous_on_metal()
+            .map_err(run_err)?
             .unsqueeze(1)
             .map_err(run_err)?;
         let x = self
@@ -503,14 +714,14 @@ impl PreEncode {
             .map_err(run_err)?
             .silu()
             .map_err(run_err)?;
-        let x = self.conv2.forward(&x).map_err(run_err)?;
+        let x = self.conv2.forward(&x)?;
         let x = self
             .conv3
             .forward(&x)
             .map_err(run_err)?
             .silu()
             .map_err(run_err)?;
-        let x = self.conv5.forward(&x).map_err(run_err)?;
+        let x = self.conv5.forward(&x)?;
         let x = self
             .conv6
             .forward(&x)
@@ -518,7 +729,11 @@ impl PreEncode {
             .silu()
             .map_err(run_err)?;
         // [1, C, T, F] -> [1, T, C * F]
-        let x = x.permute((0, 2, 1, 3)).map_err(run_err)?;
+        let x = x
+            .permute((0, 2, 1, 3))
+            .map_err(run_err)?
+            .contiguous_on_metal()
+            .map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let width = self.subsampling_channels.saturating_mul(self.freq_out);
@@ -542,7 +757,7 @@ pub struct CohereAudioEncoder {
     pre_encode: PreEncode,
     layers: Vec<EncoderLayerNet>,
     final_norm: Tensor,
-    projector: Linear,
+    projector: QLinear,
     device: Device,
 }
 
@@ -591,10 +806,22 @@ impl CohereAudioEncoder {
         config: &CohereTranscribeConfig,
         device: Device,
     ) -> Result<Self, TranscribeError> {
+        Self::new_with_quantized(vb, &QuantizedWeights::default(), config, device)
+    }
+
+    /// [`Self::new`] with Q8_0 linears from a streamed CPU load.
+    pub(crate) fn new_with_quantized(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+        device: Device,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         let frontend = vb.pp("preprocessor.featurizer");
         let window = frontend
             .get(config.win_length, "window")
+            .map_err(weight_err)?
+            .to_dtype(DType::F32)
             .map_err(weight_err)?
             .to_vec1::<f32>()
             .map_err(weight_err)?;
@@ -603,6 +830,8 @@ impl CohereAudioEncoder {
             .get((1, config.n_mels, bins), "fb")
             .map_err(weight_err)?
             .squeeze(0)
+            .map_err(weight_err)?
+            .to_dtype(DType::F32)
             .map_err(weight_err)?
             .to_vec2::<f32>()
             .map_err(weight_err)?;
@@ -616,19 +845,25 @@ impl CohereAudioEncoder {
             ));
         }
         let encoder = vb.pp("encoder");
+        let qencoder = quantized.pp("encoder");
         let mut layers: Vec<EncoderLayerNet> = Vec::with_capacity(config.encoder_layers);
         for i in 0..config.encoder_layers {
             layers.push(EncoderLayerNet::load(
                 &encoder.pp(format!("layers.{i}")),
+                &qencoder.pp(format!("layers.{i}")),
                 config,
             )?);
         }
-        let projector = projector_from(vb, config)?;
+        let projector = projector_from(vb, quantized, config)?;
         Ok(Self {
             config: config.clone(),
             window,
             filters,
-            pre_encode: PreEncode::load(&encoder.pp("pre_encode"), config)?,
+            pre_encode: PreEncode::load(
+                &encoder.pp("pre_encode"),
+                &qencoder.pp("pre_encode"),
+                config,
+            )?,
             layers,
             final_norm: encoder
                 .pp("final_norm")
@@ -699,7 +934,10 @@ impl CohereAudioEncoder {
         for row in &mel {
             flat.extend(row.iter().take(frames).copied());
         }
+        let compute_dtype = self.final_norm.dtype();
         let mel_tensor = Tensor::from_vec(flat, (1, self.config.n_mels, frames), &self.device)
+            .map_err(run_err)?
+            .to_dtype(compute_dtype)
             .map_err(run_err)?;
         check_cancel(cancel)?;
         let mut x = self.pre_encode.forward(&mel_tensor)?;
@@ -709,11 +947,20 @@ impl CohereAudioEncoder {
                 "The Cohere audio encoder produced no frames.".to_owned(),
             ));
         }
+        // One rotary table for the whole chunk, shared by every layer
+        // (was rebuilt per layer).
+        let (rope_cos, rope_sin) = build_rope_cache(
+            frames_enc,
+            self.config.encoder_head_dim(),
+            self.config.rope_theta,
+            compute_dtype,
+            &self.device,
+        )?;
         let mut timestamp_state: Option<Tensor> = None;
         let mut boundary_state: Option<Tensor> = None;
         for (index, layer) in self.layers.iter().enumerate() {
             check_cancel(cancel)?;
-            x = layer.forward(&x, &self.config, &self.device)?;
+            x = layer.forward(&x, &self.config, &rope_cos, &rope_sin)?;
             if index == self.config.word_timestamp_layer {
                 timestamp_state = Some(x.clone());
             }
@@ -749,7 +996,9 @@ impl CohereAudioEncoder {
 }
 
 /// Replaces any non-finite output value with 0 so hostile audio can never
-/// emit NaNs downstream.
+/// emit NaNs downstream. On Metal that check would need a GPU-to-CPU
+/// round trip on every chunk, so the tensor goes through as-is there
+/// (step s7); the CPU path still scans and cleans.
 fn sanitize_output(tensor: Tensor, frames: usize, width: usize) -> Result<Tensor, TranscribeError> {
     let dims = tensor.dims();
     if dims != [1, frames, width] {
@@ -757,11 +1006,16 @@ fn sanitize_output(tensor: Tensor, frames: usize, width: usize) -> Result<Tensor
             "The Cohere encoder output does not match the config.".to_owned(),
         ));
     }
-    if tensor.dtype() != DType::F32 {
-        let converted = tensor.to_dtype(DType::F32).map_err(run_err)?;
-        return sanitize_output(converted, frames, width);
+    if tensor.device().is_metal() {
+        return Ok(tensor);
     }
-    let mut values = tensor
+    let orig_dtype = tensor.dtype();
+    let f32_tensor = if orig_dtype == DType::F32 {
+        tensor.clone()
+    } else {
+        tensor.to_dtype(DType::F32).map_err(run_err)?
+    };
+    let mut values = f32_tensor
         .reshape((frames.saturating_mul(width),))
         .map_err(run_err)?
         .to_vec1::<f32>()
@@ -776,15 +1030,19 @@ fn sanitize_output(tensor: Tensor, frames: usize, width: usize) -> Result<Tensor
     if !dirty {
         return Ok(tensor);
     }
-    Tensor::from_vec(values, (1, frames, width), tensor.device()).map_err(run_err)
+    Tensor::from_vec(values, (1, frames, width), tensor.device())
+        .map_err(run_err)?
+        .to_dtype(orig_dtype)
+        .map_err(run_err)
 }
 
 /// The modality projector (`encoder_bridge`): encoder-hidden ->
 /// decoder-hidden, bias-free in the published checkpoints.
 fn projector_from(
     vb: &VarBuilder,
+    quantized: &QuantizedWeights,
     config: &CohereTranscribeConfig,
-) -> Result<Linear, TranscribeError> {
+) -> Result<QLinear, TranscribeError> {
     for name in [
         "transf_decoder._decoder.encoder_bridge",
         "transf_decoder.encoder_bridge",
@@ -792,9 +1050,11 @@ fn projector_from(
         "modality_projector",
         "projector",
     ] {
-        if vb.pp(name).contains_tensor("weight") {
+        // Under Q8 the weight may live only in the quantized map.
+        if vb.pp(name).contains_tensor("weight") || quantized.pp(name).get("weight").is_some() {
             return linear_with_optional_bias(
                 &vb.pp(name),
+                &quantized.pp(name),
                 config.encoder_hidden_size,
                 config.decoder_hidden_size,
                 false,
@@ -811,7 +1071,7 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
         String::from_utf8(read_model_json(model_dir, "config.json", MAX_CONFIG_BYTES)?)
             .map_err(weight_err)?;
     let config = CohereTranscribeConfig::parse(&config_text)?;
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     // This entry point has no selected model id, so the published Full
     // dimensions (hidden 1280 across 48 layers, against Nano's 768 across
     // 24) pick that checkpoint's registered resident bound; anything else
@@ -821,8 +1081,11 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
     } else {
         crate::ModelId::CohereTranscribe2Nano
     };
-    let vb = load_registered_weights(id, model_dir, &device)?;
-    CohereAudioEncoder::new(&vb, &config, device)
+    let dtype = cohere_compute_dtype(id, device.is_metal());
+    let options = options_for_model(id, dtype, &device);
+    let (vb, quantized) = load_registered_weights_with_options(id, model_dir, options, &device)?
+        .into_parts(dtype, &device)?;
+    CohereAudioEncoder::new_with_quantized(&vb, &QuantizedWeights::new(quantized), &config, device)
 }
 
 #[cfg(test)]
@@ -835,9 +1098,19 @@ fn m101_t5a_zero_sublayers_preserve_residual() {
         ..super::config::nano_config()
     };
     let vb = VarBuilder::zeros(DType::F32, &Device::Cpu);
-    let layer = EncoderLayerNet::load(&vb, &config).unwrap();
+    let layer = EncoderLayerNet::load(&vb, &QuantizedWeights::default(), &config).unwrap();
     let input = Tensor::new(&[[[1f32, -2., 3., 4.], [2., 0., -1., 6.]]], &Device::Cpu).unwrap();
-    let residual = layer.forward(&input, &config, &Device::Cpu).unwrap();
+    let (rope_cos, rope_sin) = build_rope_cache(
+        2,
+        config.encoder_head_dim(),
+        config.rope_theta,
+        DType::F32,
+        &Device::Cpu,
+    )
+    .unwrap();
+    let residual = layer
+        .forward(&input, &config, &rope_cos, &rope_sin)
+        .unwrap();
     assert_eq!(
         residual.to_vec3::<f32>().unwrap(),
         input.to_vec3::<f32>().unwrap()
@@ -875,11 +1148,11 @@ fn m101_t5a_subsampling_uses_time_first_and_channel_major_frequency() {
     let identity = [1f32, 0., 0., 1.];
     let pre = PreEncode {
         conv0: conv(&asymmetric, (2, 1, 3, 3), 2, 1, 1),
-        conv2: conv(&depthwise, (2, 1, 3, 3), 2, 1, 2),
+        conv2: DepthwiseConv2d::Candle(conv(&depthwise, (2, 1, 3, 3), 2, 1, 2)),
         conv3: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
-        conv5: conv(&depthwise, (2, 1, 3, 3), 2, 1, 2),
+        conv5: DepthwiseConv2d::Candle(conv(&depthwise, (2, 1, 3, 3), 2, 1, 2)),
         conv6: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
-        out: Linear::new(Tensor::eye(4, DType::F32, device).unwrap(), None),
+        out: QLinear::dense(Tensor::eye(4, DType::F32, device).unwrap(), None),
         subsampling_channels: 2,
         freq_out: 2,
     };
@@ -903,4 +1176,44 @@ fn m101_t5a_subsampling_uses_time_first_and_channel_major_frequency() {
         }
     }
     assert_eq!(actual[0].len(), 2);
+}
+
+#[test]
+fn m107_s7_only_nano_on_metal_uses_bf16() {
+    use crate::ModelId::{CohereTranscribe2 as Full, CohereTranscribe2Nano as Nano};
+
+    assert_eq!(cohere_compute_dtype(Full, true), DType::F32);
+    assert_eq!(cohere_compute_dtype(Full, false), DType::F32);
+    assert_eq!(cohere_compute_dtype(Nano, true), DType::BF16);
+    assert_eq!(cohere_compute_dtype(Nano, false), DType::F32);
+}
+
+#[test]
+fn m107_s7_rms_norm_bf16_matches_f32_reference() {
+    // With BF16 activations the variance must be computed in F32
+    // (eps = 2^-32 underflows in BF16); the result, read back in F32,
+    // matches the pure-F32 computation to BF16 rounding.
+    let device = Device::Cpu;
+    let values = [1f32, -2., 3., 4., 0.5, -0.25, 8., -8.];
+    let x_f32 = Tensor::from_slice(&values, (1, 2, 4), &device).unwrap();
+    let x_bf16 = x_f32.to_dtype(DType::BF16).unwrap();
+    let gain = Tensor::ones(4, DType::F32, &device).unwrap();
+    let gain_bf16 = gain.to_dtype(DType::BF16).unwrap();
+    let eps = 2f64.powi(-32);
+    let expected = rms_norm(&x_f32, &gain, eps, 2).unwrap();
+    let actual = rms_norm(&x_bf16, &gain_bf16, eps, 2)
+        .unwrap()
+        .to_dtype(DType::F32)
+        .unwrap();
+    let max_diff: f32 = (&actual - &expected)
+        .unwrap()
+        .abs()
+        .unwrap()
+        .flatten_all()
+        .unwrap()
+        .max(0)
+        .unwrap()
+        .to_scalar()
+        .unwrap();
+    assert!(max_diff < 0.02, "max_diff={max_diff}");
 }

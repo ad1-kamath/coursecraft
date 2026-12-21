@@ -52,6 +52,29 @@ fn tone(seconds: f32, freq: f32) -> Vec<f32> {
 // ---------------------------------------------------------------- chunking
 
 #[test]
+fn m107_b2_default_overlap_uses_each_models_registry_value() {
+    // The default options ask for the per-model registry overlap (zero
+    // is the sentinel `transcribe_samples` resolves), and `for_model`
+    // fills the measured value in explicitly.
+    let options = TranscribeOptions::default();
+    assert_eq!(options.chunk_secs, 30);
+    assert_eq!(options.overlap_secs, 0);
+    for spec in MODELS {
+        assert!(
+            (2..=5).contains(&spec.chunk_overlap_secs),
+            "{}",
+            spec.id.as_str()
+        );
+        assert_eq!(
+            TranscribeOptions::for_model(spec.id).overlap_secs,
+            spec.chunk_overlap_secs,
+            "{}",
+            spec.id.as_str()
+        );
+    }
+}
+
+#[test]
 fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
     // Five seconds of tone with a silent gap straddling the 2 s boundary.
     let mut samples = tone(5.0, 440.0);
@@ -100,6 +123,88 @@ fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
     assert_eq!(texts, vec!["no", "no", "wide", "world", "again", "now"]);
     assert_eq!(merged[3].start_ms, 800);
     assert!(merged.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
+}
+
+#[test]
+fn m107_b1_overlap_merge_ignores_case_and_punctuation() {
+    // The second chunk hears the same word as "to," where the first wrote
+    // "To", and the two timings abut with a 60 ms gap instead of
+    // overlapping. It is still one spoken word.
+    let chunks_words: Vec<(u64, Vec<TranscriptWord>)> = vec![
+        (0, vec![word("To", 0, 200)]),
+        (0, vec![word("to,", 260, 400)]),
+    ];
+    let merged = merge_chunk_words(&chunks_words, 2000);
+    let texts: Vec<&str> = merged.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["To"]);
+}
+
+#[test]
+fn m107_b1_overlap_merge_keeps_genuine_repeated_word_at_boundary() {
+    // The speaker really says "very very" across the boundary: the second
+    // chunk's first "very" repeats the kept one and is dropped, but its
+    // second "very" is the genuine repeat and stays, even though it abuts
+    // the kept word.
+    let chunks_words: Vec<(u64, Vec<TranscriptWord>)> = vec![
+        (0, vec![word("very", 1000, 1300)]),
+        (1000, vec![word("very", 0, 300), word("very", 300, 600)]),
+    ];
+    let merged = merge_chunk_words(&chunks_words, 2000);
+    let texts: Vec<&str> = merged.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["very", "very"]);
+    let starts: Vec<u64> = merged.iter().map(|w| w.start_ms).collect();
+    assert_eq!(starts, vec![1000, 1300]);
+}
+
+#[test]
+fn m107_b1_place_fallback_words_stays_between_neighbours() {
+    // Fallback at the start is pulled before the first aligned word.
+    let mut words = vec![word("a", 500, 600), word("b", 200, 300)];
+    crate::place_fallback_words(&mut words, &[true, false], 1000);
+    let starts: Vec<u64> = words.iter().map(|w| w.start_ms).collect();
+    assert_eq!(starts, vec![100, 200]);
+    assert_eq!(words[0].end_ms, 200);
+
+    // Two fallbacks that do not fit between their neighbours are squeezed
+    // proportionally into the gap, in order.
+    let mut words = vec![
+        word("slide", 300, 400),
+        word("x", 0, 50),
+        word("y", 0, 50),
+        word("nine", 420, 500),
+    ];
+    crate::place_fallback_words(&mut words, &[false, true, true, false], 1000);
+    let spans: Vec<(u64, u64)> = words
+        .iter()
+        .map(|w| (w.start_ms, w.end_ms))
+        .collect::<Vec<_>>();
+    assert_eq!(spans, vec![(300, 400), (400, 410), (410, 420), (420, 500)]);
+
+    // Fallback at the end is pushed after the previous word.
+    let mut words = vec![word("a", 0, 100), word("b", 50, 150)];
+    crate::place_fallback_words(&mut words, &[false, true], 1000);
+    assert_eq!((words[1].start_ms, words[1].end_ms), (100, 200));
+
+    // Abutting aligned neighbours (zero span): fallback words with non-zero
+    // rough durations collapse cleanly onto the join without pushing past
+    // the following aligned word.
+    let mut words = vec![
+        word("slide", 300, 400),
+        word("x", 0, 50),
+        word("y", 0, 50),
+        word("nine", 400, 500),
+    ];
+    crate::place_fallback_words(&mut words, &[false, true, true, false], 1000);
+    let spans: Vec<(u64, u64)> = words
+        .iter()
+        .map(|w| (w.start_ms, w.end_ms))
+        .collect::<Vec<_>>();
+    assert_eq!(spans, vec![(300, 400), (400, 400), (400, 400), (400, 500)]);
+    assert!(
+        words
+            .windows(2)
+            .all(|pair| pair[0].start_ms <= pair[1].start_ms)
+    );
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -277,6 +382,52 @@ fn m101_t1b_transcribe_pipeline_silence_cancel_and_aligner_rule() {
     assert_eq!(whisper.calls.load(Ordering::Relaxed), 0);
     assert_eq!(aligner.calls.load(Ordering::Relaxed), 1);
     assert_eq!(scripted.model, "wav2vec2-base-960h");
+}
+
+#[test]
+fn m107_b1_near_empty_clip_returns_no_words_for_any_model() {
+    // One non-zero sample, a 50 ms burst and a single click inside a second
+    // of silence hold under 100 ms of audible signal: no model runs and no
+    // words come back, whichever model was chosen.
+    let mut click = vec![0.0f32; 16_000];
+    click[8000] = 0.9;
+    let cases: Vec<Vec<f32>> = vec![vec![0.9], vec![0.9; 800], click];
+    for id in [
+        ModelId::WhisperSmallEn,
+        ModelId::ParakeetTdt06bV2,
+        ModelId::CohereTranscribe2Nano,
+        ModelId::CohereTranscribe2,
+    ] {
+        for samples in &cases {
+            let model = MockTranscriber::new(id, vec![word("invented", 0, 100)]);
+            let transcript = transcribe_samples(
+                samples,
+                Some(&model),
+                None,
+                &TranscribeOptions::default(),
+                &AtomicBool::new(false),
+                &mut |_: usize, _: usize| {},
+            )
+            .expect("near-empty clip");
+            assert!(transcript.words.is_empty(), "{id:?} invented words");
+            assert_eq!(model.calls.load(Ordering::Relaxed), 0, "{id:?} ran");
+        }
+    }
+
+    // Exactly 100 ms of audible signal is not under the threshold: the
+    // model runs as before.
+    let model = MockTranscriber::new(ModelId::CohereTranscribe2Nano, vec![word("hi", 0, 100)]);
+    let transcript = transcribe_samples(
+        &tone(0.1, 440.0),
+        Some(&model),
+        None,
+        &TranscribeOptions::default(),
+        &AtomicBool::new(false),
+        &mut |_: usize, _: usize| {},
+    )
+    .expect("100 ms clip");
+    assert_eq!(transcript.words.len(), 1);
+    assert_eq!(model.calls.load(Ordering::Relaxed), 1);
 }
 
 // ---------------------------------------------------------------- mel
@@ -513,6 +664,8 @@ fn test_spec(body: &[u8]) -> (ModelSpec, &'static [ManifestFile]) {
         revision: "0123456789abcdef0123456789abcdef01234567",
         family: ModelFamily::Whisper,
         role: crate::registry::ModelRole::Transcriber,
+        cpu_weights: crate::registry::CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: "test",
         speed_note: "test",
@@ -1588,9 +1741,12 @@ fn m101_t2_whisper_repetition_guard_and_cancel() {
         &device,
     )
     .expect("vb");
-    let mut model =
-        candle_transformers::models::whisper::model::Whisper::load(&vb, cfg.to_candle_config())
-            .expect("whisper");
+    let mut model = crate::whisper::fast_model::FastWhisper::load(
+        &vb,
+        &cfg,
+        crate::whisper::fast_model::WhisperPrecision::F32,
+    )
+    .expect("whisper");
     let encoder_out =
         candle_core::Tensor::zeros((1, 1500, cfg.d_model), candle_core::DType::F32, &device)
             .expect("enc");
@@ -1656,6 +1812,120 @@ fn m101_t2_whisper_repetition_guard_and_cancel() {
     );
     assert!(matches!(loop_cancelled, Err(TranscribeError::Cancelled)));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m107_s5_incremental_decode_matches_full_prefix() {
+    use candle_core::{Device, Tensor};
+
+    let dir = whisper_temp_dir("m107-s5-incremental");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let cfg = crate::whisper::WhisperConfig::parse(
+        &std::fs::read_to_string(dir.join("config.json")).expect("cfg"),
+    )
+    .expect("parse cfg");
+    let device = Device::Cpu;
+    let vb = crate::safetensors_safe::load_safetensors_files(
+        &[dir.join("model.safetensors")],
+        candle_core::DType::F32,
+        &device,
+    )
+    .expect("vb");
+    let mut model = crate::whisper::fast_model::FastWhisper::load(
+        &vb,
+        &cfg,
+        crate::whisper::fast_model::WhisperPrecision::F32,
+    )
+    .expect("whisper");
+    let xa = Tensor::zeros((1, 5, cfg.d_model), candle_core::DType::F32, &device).expect("xa");
+    let ids: &[u32] = &[1, 2, 3];
+    let input = Tensor::new(ids, &device)
+        .expect("input")
+        .unsqueeze(0)
+        .expect("unsqueeze");
+    model.reset_kv_cache();
+    let full = model
+        .decoder
+        .forward_step(&input, &xa, 0, true)
+        .expect("full prefix");
+
+    // One token per step against the self-attention cache must land on
+    // the same hidden rows as feeding the whole prefix at once.
+    model.reset_kv_cache();
+    let mut rows = Vec::new();
+    for (step, id) in ids.iter().enumerate() {
+        let one = Tensor::new(&[*id], &device)
+            .expect("one")
+            .unsqueeze(0)
+            .expect("unsqueeze");
+        rows.push(
+            model
+                .decoder
+                .forward_step(&one, &xa, step, step == 0)
+                .expect("step"),
+        );
+    }
+    let stepped = Tensor::cat(&rows, 1).expect("cat");
+    let diff = (&full - &stepped)
+        .expect("subtract")
+        .abs()
+        .expect("abs")
+        .max_all()
+        .expect("max")
+        .to_scalar::<f32>()
+        .expect("scalar");
+    assert!(diff < 1e-4, "stepped decode differs by {diff}");
+
+    // The vocabulary head on the last row agrees either way.
+    let last_full = full.narrow(1, 2, 1).expect("narrow");
+    let last_stepped = stepped.narrow(1, 2, 1).expect("narrow");
+    let logits_full = model.decoder.project_single(&last_full).expect("project");
+    let logits_stepped = model
+        .decoder
+        .project_single(&last_stepped)
+        .expect("project");
+    let logit_diff = logits_full
+        .iter()
+        .zip(&logits_stepped)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(logit_diff < 1e-4, "logits differ by {logit_diff}");
+
+    // After a reset the cross-attention cache is rebuilt, so the same
+    // prefix reproduces the same rows instead of reusing stale keys.
+    model.reset_kv_cache();
+    let again = model
+        .decoder
+        .forward_step(&input, &xa, 0, true)
+        .expect("again");
+    let diff = (&full - &again)
+        .expect("subtract")
+        .abs()
+        .expect("abs")
+        .max_all()
+        .expect("max")
+        .to_scalar::<f32>()
+        .expect("scalar");
+    assert!(diff < 1e-4, "reset decode differs by {diff}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m107_s5_precision_is_f32_on_cpu_and_f16_only_on_metal() {
+    use crate::whisper::fast_model::WhisperPrecision;
+
+    assert_eq!(
+        WhisperPrecision::F32.compute_dtype(),
+        candle_core::DType::F32
+    );
+    assert_eq!(
+        WhisperPrecision::F16.compute_dtype(),
+        candle_core::DType::F16
+    );
+    assert_eq!(
+        WhisperPrecision::for_device(&candle_core::Device::Cpu),
+        WhisperPrecision::F32
+    );
 }
 
 #[test]
@@ -4115,6 +4385,37 @@ fn m101_t5b_cohere_real_model_transcribes() {
     assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].end_ms));
 }
 
+#[test]
+#[ignore = "needs downloaded Cohere model in COURSECRAFT_COHERE_DIR"]
+fn m107_b1_cohere_near_empty_clip_returns_no_words() {
+    let dir = std::env::var("COURSECRAFT_COHERE_DIR").expect("set COURSECRAFT_COHERE_DIR");
+    let config = crate::CohereTranscribeConfig::parse(
+        &std::fs::read_to_string(std::path::Path::new(&dir).join("config.json")).expect("config"),
+    )
+    .expect("real config");
+    let id = match config.encoder_layers {
+        24 => ModelId::CohereTranscribe2Nano,
+        48 => ModelId::CohereTranscribe2,
+        depth => panic!("unexpected Cohere encoder depth {depth}"),
+    };
+    let transcriber = load_transcriber(id, std::path::Path::new(&dir), false)
+        .expect("real Cohere model should load");
+    let mut click = vec![0.0f32; 16_000];
+    click[8000] = 0.9;
+    for samples in [vec![0.9f32], click] {
+        let transcript = transcribe_samples(
+            &samples,
+            Some(transcriber.as_ref()),
+            None,
+            &TranscribeOptions::default(),
+            &AtomicBool::new(false),
+            &mut |_: usize, _: usize| {},
+        )
+        .expect("near-empty clip");
+        assert!(transcript.words.is_empty(), "{transcript:?}");
+    }
+}
+
 // ---------------------------------------------------------------- hunt 0.17.0 (area A)
 
 #[cfg(unix)]
@@ -4236,6 +4537,74 @@ fn probe_wav(fmt: u16, channels: u16, rate: u32, bits: u16, declared: u32, data:
     out.extend_from_slice(&declared.to_le_bytes());
     out.extend_from_slice(data);
     out
+}
+
+#[test]
+fn hunt0190s_b_aligner_reads_leading_zero_numbers_digit_by_digit() {
+    let mut tokens = vec!["<pad>".to_string(), "|".to_string(), "<unk>".to_string()];
+    for c in 'A'..='Z' {
+        tokens.push(c.to_string());
+    }
+    tokens.extend(["0".to_string(), "1".to_string(), "2".to_string()]);
+    let vocab = CtcVocab::from_tokens(tokens).expect("vocab");
+    let spelled: String = normalize_word_to_tokens("000123", &vocab)
+        .iter()
+        .filter_map(|id| vocab.id_to_token(*id))
+        .collect();
+    assert_eq!(
+        spelled, "ZEROZEROZEROONETWOTHREE",
+        "a six-digit code with leading zeros was not read digit by digit"
+    );
+}
+
+#[test]
+#[ignore = "needs COURSECRAFT_ALIGNER_DIR and COURSECRAFT_ALIGNER_WAV (spliced sample A) with its ground_truth.json beside it"]
+fn m107_b2_long_audio_short_script_lands_where_spoken() {
+    let dir = std::env::var("COURSECRAFT_ALIGNER_DIR")
+        .expect("Set COURSECRAFT_ALIGNER_DIR to the downloaded model directory");
+    let path = std::env::var("COURSECRAFT_ALIGNER_WAV")
+        .expect("Set COURSECRAFT_ALIGNER_WAV to spliced sample A");
+    let wav_path = PathBuf::from(&path);
+    let ground_path = wav_path.with_file_name("ground_truth.json");
+    let ground: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(ground_path).expect("ground truth"))
+            .expect("ground truth JSON");
+    let truth_words = ground
+        .get("words")
+        .and_then(serde_json::Value::as_array)
+        .expect("ground truth words");
+    let words: Vec<String> = truth_words
+        .iter()
+        .filter_map(|w| w.get("text").and_then(serde_json::Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    let truth_starts: Vec<u64> = truth_words
+        .iter()
+        .filter_map(|w| w.get("start_ms").and_then(serde_json::Value::as_u64))
+        .collect();
+    let spoken =
+        crate::audio::decode_to_16k_mono(&std::fs::read(&wav_path).expect("wav"), Some("wav"))
+            .expect("decode sample A");
+    // The same eight seconds of speech, then silence out to 901 s: the
+    // short script must land in the first seconds, not the last window.
+    let mut samples = spoken;
+    samples.resize(901 * 16_000, 0.0);
+    let aligner = load_aligner(std::path::Path::new(&dir), true).expect("real aligner loads");
+    let aligned = aligner
+        .align(&samples, &words, &AtomicBool::new(false))
+        .expect("real aligner runs on long audio");
+    assert_eq!(aligned.len(), words.len());
+    let mut errors: Vec<u64> = aligned
+        .iter()
+        .zip(truth_starts.iter())
+        .map(|(word, truth_start)| word.start_ms.abs_diff(*truth_start))
+        .collect();
+    errors.sort_unstable();
+    let median = errors.get(errors.len() / 2).copied().unwrap_or(u64::MAX);
+    assert!(
+        median <= 150,
+        "median onset error on long audio was {median} ms: {aligned:?}"
+    );
 }
 
 #[test]

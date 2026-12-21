@@ -96,10 +96,10 @@ impl AdaLayerNorm {
         // Layer norm on [B, T, C] over last dim
         let x_normed = layer_norm_no_affine(&xt.contiguous()?, self.channels, self.eps)?;
 
-        // (1 + gamma) * x + beta, broadcast over T
-        let out = x_normed
-            .broadcast_mul(&(&gamma.contiguous()? + &Tensor::ones_like(&gamma.contiguous()?)?)?)?
-            .broadcast_add(&beta)?;
+        // (1 + gamma) * x + beta, broadcast over T (adding the scalar 1.0
+        // avoids allocating an ones-like tensor of gamma's shape).
+        let gamma_p1 = (gamma.contiguous()? + 1.0)?;
+        let out = x_normed.broadcast_mul(&gamma_p1)?.broadcast_add(&beta)?;
 
         // back to [B, C, T]
         out.transpose(1, 2)
@@ -132,17 +132,27 @@ impl AdaIN1d {
         let gamma = &chunks[0]; // [B, C, 1]
         let beta = &chunks[1]; // [B, C, 1]
 
-        // Instance norm: normalize over T dimension (dim=2)
-        let mean = x.mean_keepdim(2)?;
-        let x_centered = x.broadcast_sub(&mean)?;
-        let var = x_centered.sqr()?.mean_keepdim(2)?;
-        let eps = (Tensor::ones_like(&var)? * 1e-5f64)?;
-        let x_norm = x_centered.broadcast_div(&(var + eps)?.sqrt()?)?;
+        // Instance norm over T (dim=2). On Metal, candle-nn's fused
+        // layer_norm over the last dim replaces two slow mean reductions
+        // along dim 2 and their intermediate buffers; on CPU the plain
+        // mean/variance path stays, since it measured faster there.
+        let x_norm = if x.device().is_metal() {
+            let t = x.dim(2)?;
+            let x_c = x.contiguous()?;
+            let ones = Tensor::ones(t, x.dtype(), x.device())?;
+            let zeros = Tensor::zeros(t, x.dtype(), x.device())?;
+            nn::ops::layer_norm(&x_c, &ones, &zeros, 1e-5f32)?
+        } else {
+            // Instance norm: normalize over T dimension (dim=2)
+            let mean = x.mean_keepdim(2)?;
+            let x_centered = x.broadcast_sub(&mean)?;
+            let var = x_centered.sqr()?.mean_keepdim(2)?;
+            let eps = (Tensor::ones_like(&var)? * 1e-5f64)?;
+            x_centered.broadcast_div(&(var + eps)?.sqrt()?)?
+        };
 
-        let gamma_c = gamma.contiguous()?;
+        let gamma_p1 = (gamma.contiguous()? + 1.0)?;
         let beta_c = beta.contiguous()?;
-        let ones = Tensor::ones_like(&gamma_c)?;
-        let gamma_p1 = (&gamma_c + &ones)?;
         x_norm.broadcast_mul(&gamma_p1)?.broadcast_add(&beta_c)
     }
 }
@@ -216,6 +226,60 @@ pub fn load_weight_norm_conv_transpose1d(
 // AdainResBlk1d — residual block with AdaIN conditioning (from istftnet.py)
 // ---------------------------------------------------------------------------
 
+/// Depthwise transposed convolution (`groups == C`, kernel 3, stride 2,
+/// padding 1, output_padding 1) done as a few whole-tensor operations.
+/// candle's grouped conv_transpose1d loops once per channel (512 to 1090
+/// tiny launches per call here); this form is the same arithmetic:
+///
+/// ```text
+/// y[2k]     = x[k] * w[1]
+/// y[2k + 1] = x[k] * w[2] + x[k + 1] * w[0]   (with x[T] treated as 0)
+/// ```
+pub struct FastDepthwisePool {
+    w0: Tensor, // [1, C, 1]
+    w1: Tensor, // [1, C, 1]
+    w2: Tensor, // [1, C, 1]
+    bias: Option<Tensor>,
+}
+
+impl FastDepthwisePool {
+    fn load(dim: usize, vb: VarBuilder) -> Result<Self> {
+        let weight_v = vb.get((dim, 1, 3), "weight_v")?;
+        let weight_g = vb.get((dim, 1, 1), "weight_g")?;
+        let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+        let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+        let bias = vb
+            .get(dim, "bias")
+            .ok()
+            .map(|b| b.reshape((1, dim, 1)))
+            .transpose()?;
+        let w0 = weight.narrow(2, 0, 1)?.reshape((1, dim, 1))?.contiguous()?;
+        let w1 = weight.narrow(2, 1, 1)?.reshape((1, dim, 1))?.contiguous()?;
+        let w2 = weight.narrow(2, 2, 1)?.reshape((1, dim, 1))?.contiguous()?;
+        Ok(Self { w0, w1, w2, bias })
+    }
+
+    /// x: [B, C, T] -> [B, C, 2*T]
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        let (b, c, t) = x.dims3()?;
+        let even = x.broadcast_mul(&self.w1)?;
+        let odd_main = x.broadcast_mul(&self.w2)?;
+        let odd = if t > 1 {
+            let shifted = x.narrow(2, 1, t - 1)?;
+            let z = Tensor::zeros((b, c, 1), x.dtype(), x.device())?;
+            let x_next = Tensor::cat(&[&shifted, &z], 2)?;
+            (odd_main + x_next.broadcast_mul(&self.w0)?)?
+        } else {
+            odd_main
+        };
+        let interleaved = Tensor::stack(&[&even, &odd], 3)?.reshape((b, c, 2 * t))?;
+        match &self.bias {
+            Some(bias) => interleaved.broadcast_add(bias),
+            None => Ok(interleaved),
+        }
+    }
+}
+
 pub struct AdainResBlk1d {
     conv1: nn::Conv1d,
     conv2: nn::Conv1d,
@@ -223,7 +287,7 @@ pub struct AdainResBlk1d {
     norm2: AdaIN1d,
     conv1x1: Option<nn::Conv1d>,
     pub upsample: bool,
-    pool: Option<nn::ConvTranspose1d>,
+    pool: Option<FastDepthwisePool>,
 }
 
 impl AdainResBlk1d {
@@ -256,20 +320,7 @@ impl AdainResBlk1d {
         };
 
         let pool = if upsample {
-            let pool_cfg = nn::ConvTranspose1dConfig {
-                stride: 2,
-                padding: 1,
-                output_padding: 1,
-                groups: dim_in,
-                ..Default::default()
-            };
-            Some(load_weight_norm_conv_transpose1d(
-                dim_in,
-                dim_in,
-                3,
-                pool_cfg,
-                vb.pp("pool"),
-            )?)
+            Some(FastDepthwisePool::load(dim_in, vb.pp("pool"))?)
         } else {
             None
         };
@@ -666,4 +717,70 @@ pub fn layer_norm_no_affine(x: &Tensor, channels: usize, eps: f32) -> Result<Ten
     let ones = Tensor::ones(channels, dtype, device)?;
     let zeros = Tensor::zeros(channels, dtype, device)?;
     nn::ops::layer_norm(x, &ones, &zeros, eps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FastDepthwisePool;
+    use candle_core::{Device, Module, Result, Tensor};
+    use candle_nn::{self as nn, VarBuilder};
+    use std::collections::HashMap;
+
+    #[test]
+    fn m107_s10_fast_depthwise_pool_matches_grouped_conv_transpose1d() -> Result<()> {
+        let device = Device::Cpu;
+        let dim = 5usize;
+        let mut state = 41u32;
+        let mut next = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((state >> 8) as f32 / 16_777_216.0) - 0.5
+        };
+        let weight_v_data: Vec<f32> = (0..dim * 3).map(|_| next()).collect();
+        let weight_g_data: Vec<f32> = (0..dim).map(|_| next().abs() + 0.5).collect();
+        let bias_data: Vec<f32> = (0..dim).map(|_| next()).collect();
+        let weight_v = Tensor::from_vec(weight_v_data, (dim, 1, 3), &device)?;
+        let weight_g = Tensor::from_vec(weight_g_data, (dim, 1, 1), &device)?;
+        let bias = Tensor::from_vec(bias_data, (dim,), &device)?;
+        let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+        let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+
+        let stock = nn::ConvTranspose1d::new(
+            weight.clone(),
+            Some(bias.clone()),
+            nn::ConvTranspose1dConfig {
+                stride: 2,
+                padding: 1,
+                output_padding: 1,
+                groups: dim,
+                ..Default::default()
+            },
+        );
+
+        let mut tensors = HashMap::new();
+        tensors.insert("weight_v".to_string(), weight_v);
+        tensors.insert("weight_g".to_string(), weight_g);
+        tensors.insert("bias".to_string(), bias);
+        let vb = VarBuilder::from_tensors(tensors, candle_core::DType::F32, &device);
+        let fast = FastDepthwisePool::load(dim, vb)?;
+
+        // Length 1 would overflow inside candle's own grouped
+        // conv_transpose1d, so the stock comparison starts at length 2;
+        // the fast form just needs the right output shape at length 1.
+        let single = Tensor::from_vec(
+            (0..2 * dim).map(|_| next()).collect::<Vec<f32>>(),
+            (2, dim, 1),
+            &device,
+        )?;
+        assert_eq!(fast.forward(&single)?.dims(), &[2, dim, 2]);
+        for t in [2usize, 9] {
+            let x_data: Vec<f32> = (0..2 * dim * t).map(|_| next()).collect();
+            let x = Tensor::from_vec(x_data, (2, dim, t), &device)?;
+            let expected = stock.forward(&x)?;
+            let got = fast.forward(&x)?;
+            assert_eq!(got.dims(), expected.dims(), "t={t}");
+            let diff = (got - expected)?.abs()?.max_all()?.to_scalar::<f32>()?;
+            assert!(diff < 1e-5, "t={t} diff={diff}");
+        }
+        Ok(())
+    }
 }

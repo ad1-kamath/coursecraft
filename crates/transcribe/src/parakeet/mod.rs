@@ -11,8 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use candle_core::Device;
 
 use crate::TranscribeError;
-use crate::device::select_device;
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::device::strict_device;
+use crate::qlinear::QuantizedWeights;
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 
 pub mod config;
 pub mod decoder;
@@ -97,6 +100,20 @@ impl ParakeetTranscriber {
         vocab: ParakeetVocab,
         device: Device,
     ) -> Result<Self, TranscribeError> {
+        Self::new_with_quantized(vb, &QuantizedWeights::default(), config, vocab, device)
+    }
+
+    /// [`Self::new`] with Q8_0 encoder/joint linears from a streamed
+    /// CPU load. The LSTM prediction net stays dense: its `Wx`/`Wh`
+    /// weights are not `.weight` tensors, so the streaming loader
+    /// never quantizes them.
+    pub(crate) fn new_with_quantized(
+        vb: &candle_nn::VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+        vocab: ParakeetVocab,
+        device: Device,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         if vocab.is_empty() || vocab.len() != config.vocab_size {
             return Err(model_err(format!(
@@ -107,9 +124,9 @@ impl ParakeetTranscriber {
         }
         vocab.validate_pieces()?;
         Ok(Self {
-            encoder: FastConformerEncoder::new(vb, config, device)?,
+            encoder: FastConformerEncoder::new_with_quantized(vb, quantized, config, device)?,
             pred_net: PredictionNet::load(vb, config)?,
-            joint: JointNet::load(vb, config)?,
+            joint: JointNet::load_with_quantized(vb, quantized, config)?,
             vocab,
             config: config.clone(),
         })
@@ -128,12 +145,28 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<ParakeetTranscriber, 
             .map_err(weight_err)?;
     let config = ParakeetConfig::parse(&config_text)?;
     let vocab = ParakeetVocab::load(model_dir, config.vocab_size)?;
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     // One streamed load shared by encoder, prediction net and joint
     // net (the 2.5 GB checkpoint is never read twice), bounded by this
-    // model's own registered resident size.
-    let vb = load_registered_weights(crate::ModelId::ParakeetTdt06bV2, model_dir, &device)?;
-    ParakeetTranscriber::new(&vb, &config, vocab, device)
+    // model's own registered resident size. The compute dtype is
+    // F16 on Metal and F32 on the CPU (step s8), so the encoder and
+    // the TDT decoder run on the same device and dtype.
+    let dtype = encoder::parakeet_compute_dtype(&device);
+    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, dtype, &device);
+    let (vb, quantized) = load_registered_weights_with_options(
+        crate::ModelId::ParakeetTdt06bV2,
+        model_dir,
+        options,
+        &device,
+    )?
+    .into_parts(dtype, &device)?;
+    ParakeetTranscriber::new_with_quantized(
+        &vb,
+        &QuantizedWeights::new(quantized),
+        &config,
+        vocab,
+        device,
+    )
 }
 
 impl crate::Transcriber for ParakeetTranscriber {

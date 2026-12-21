@@ -400,6 +400,8 @@ pub enum EditorRequest {
     CheckForUpdates,
     /// Persist whether CourseCraft checks for updates automatically on desktop startup.
     SetAutoCheckUpdates(bool),
+    /// Persist whether offline speech models are forced onto the CPU.
+    SetForceCpuSpeech(bool),
     /// Persist whether hovering gallery/picker choices previews them live on the slide.
     SetPreviewOnHover(bool),
     /// Show or hide the slide-flow arrows in the Scenes panel (saved in the preferences).

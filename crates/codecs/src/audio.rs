@@ -597,10 +597,23 @@ impl Filter {
         let phase = (pos % up).saturating_mul(self.phases) / up;
         let start = phase as usize * taps;
         let row = self.table.get(start..start + taps).unwrap_or(&[]);
-        let first = center - self.half as i64 + 1;
+        let first = center - self.half as i64 + 1 - base as i64;
+        // Interior fast path: one bounds check for the whole tap range, so
+        // the contiguous slice dot product can vectorise. The accumulation
+        // order is the same as the per-tap loop below, so the result is
+        // bit-identical; out-of-range taps at the edges keep the old loop.
+        if let Ok(lo) = usize::try_from(first)
+            && let Some(hi) = lo.checked_add(row.len())
+            && let Some(window) = input.get(lo..hi)
+        {
+            return window
+                .iter()
+                .zip(row.iter())
+                .fold(0.0f32, |acc, (&x, &c)| acc + x * c);
+        }
         let mut acc = 0.0f32;
         for (j, c) in row.iter().enumerate() {
-            let k = first + j as i64 - base as i64;
+            let k = first + j as i64;
             if let Some(x) = usize::try_from(k).ok().and_then(|k| input.get(k)) {
                 acc += x * c;
             }
@@ -755,4 +768,95 @@ fn m101_final_compressed_audio_budget_refuses_before_full_pcm() {
     ));
     let result = decode_mono_with_budget(&opus, Some("opus"), 16_000, 5, 16_001, || false).unwrap();
     assert!(result.len().abs_diff(16_000) <= 1);
+}
+
+#[test]
+fn m107_s2_resample_matches_reference_bit_exact() {
+    // The pre-m107 per-tap loop, kept as the reference: bounds-checked one
+    // tap at a time, in tap order.
+    fn sample_old(filter: &Filter, input: &[f32], base: u64, n: u64, up: u64, down: u64) -> f32 {
+        let pos = n.saturating_mul(down);
+        let centre = (pos / up) as i64;
+        let taps = 2 * filter.half;
+        let phase = (pos % up).saturating_mul(filter.phases) / up;
+        let start = phase as usize * taps;
+        let row = filter.table.get(start..start + taps).unwrap_or(&[]);
+        let first = centre - filter.half as i64 + 1;
+        let mut acc = 0.0f32;
+        for (j, c) in row.iter().enumerate() {
+            let k = first + j as i64 - base as i64;
+            if let Some(x) = usize::try_from(k).ok().and_then(|k| input.get(k)) {
+                acc += x * c;
+            }
+        }
+        acc
+    }
+
+    let mut state = 0x2545_F491u32;
+    let mut next_sample = move || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0
+    };
+    let inputs: Vec<Vec<f32>> = [0usize, 1, 2, 17, 100, 1000, 20_003]
+        .iter()
+        .map(|&len| (0..len).map(|_| next_sample()).collect())
+        .collect();
+
+    // Downsampling, upsampling and same-rate-ish ratios, at base 0 and at a
+    // nonzero base (the streaming filter drains consumed input, so later
+    // blocks run with base > 0 and taps hanging off the left edge).
+    for (up, down) in [(1u64, 3u64), (3, 1), (1, 1), (160, 441), (441, 160), (2, 3)] {
+        let filter = Filter::new(up, down).unwrap();
+        for input in &inputs {
+            let out_len = (input.len() as u64).saturating_mul(up).div_ceil(down);
+            for base in [0u64, 5, 999] {
+                for n in 0..out_len {
+                    assert_eq!(
+                        filter.sample(input, base, n, up, down),
+                        sample_old(&filter, input, base, n, up, down),
+                        "up {up} down {down} len {} base {base} n {n}",
+                        input.len()
+                    );
+                }
+            }
+        }
+    }
+
+    // End to end through the public resampler, edges included.
+    let make_buf = |rate: u32, channels: usize, frames: usize, seed: &mut u32| {
+        let mut channels_data = Vec::new();
+        for _ in 0..channels {
+            let mut row = Vec::with_capacity(frames);
+            for _ in 0..frames {
+                *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                row.push((*seed >> 8) as f32 / 16_777_216.0 * 2.0 - 1.0);
+            }
+            channels_data.push(row);
+        }
+        AudioBuffer {
+            sample_rate: rate,
+            channels: channels_data,
+        }
+    };
+    let mut seed = 0x9e37_79b9u32;
+    for (from, to) in [(48_000u32, 16_000u32), (16_000, 48_000), (44_100, 16_000)] {
+        let buf = make_buf(from, 2, 5000, &mut seed);
+        let got = resample(&buf, to).unwrap();
+        let g = gcd(u64::from(from), u64::from(to));
+        let (up, down) = (u64::from(to) / g, u64::from(from) / g);
+        let filter = Filter::new(up, down).unwrap();
+        for (got_ch, want_ch) in got.channels.iter().zip(buf.channels.iter()) {
+            let want: Vec<f32> = filter
+                .run(want_ch, up, down)
+                .into_iter()
+                .enumerate()
+                .map(|(n, v)| {
+                    let reference = sample_old(&filter, want_ch, 0, n as u64, up, down);
+                    assert_eq!(v, reference, "run vs old loop");
+                    reference
+                })
+                .collect();
+            assert_eq!(got_ch.as_slice(), want.as_slice(), "{from}->{to}");
+        }
+    }
 }

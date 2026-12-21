@@ -8,6 +8,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use candle_core::quantized::{GgmlDType, QMatMul, QTensor};
 use candle_core::safetensors::Load;
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
@@ -29,6 +30,86 @@ const MAX_TENSORS: usize = 32_768;
 
 fn model_error(e: impl std::fmt::Display) -> TranscribeError {
     TranscribeError::Model(format!("Couldn't read the model: {e}"))
+}
+
+/// How one streamed load stores the weights it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WeightLoadOptions {
+    /// Dense tensors are loaded in this dtype, on the target device. A
+    /// tensor already in this dtype is not cast a second time.
+    pub(crate) dtype: DType,
+    /// Turn each eligible two-dimensional `weight` tensor into a Q8_0
+    /// [`QMatMul`] as it is streamed, dropping its owning dense tensor
+    /// rather than keeping the full-size copy. Set per model on the
+    /// CPU only (step s6, via [`options_for_model`]); loaders for
+    /// such models must consume every eligible weight from the
+    /// quantized map, because no dense copy of it exists.
+    pub(crate) quantize_linear_q8: bool,
+}
+
+impl WeightLoadOptions {
+    /// Dense-only loading in `dtype`.
+    pub(crate) fn dense(dtype: DType) -> Self {
+        Self {
+            dtype,
+            quantize_linear_q8: false,
+        }
+    }
+}
+
+/// One streamed load: dense tensors by name, plus any weights that were
+/// quantized while loading, also by name. A name is in at most one map.
+#[derive(Default)]
+pub(crate) struct LoadedWeights {
+    pub(crate) tensors: HashMap<String, Tensor>,
+    pub(crate) quantized: HashMap<String, QMatMul>,
+}
+
+impl LoadedWeights {
+    /// The dense tensors as a [`VarBuilder`]. Fails when quantized weights
+    /// are present, because those have no dense tensor to hand out; the
+    /// caller must use the `quantized` map for them instead.
+    pub(crate) fn into_var_builder(
+        self,
+        dtype: DType,
+        device: &Device,
+    ) -> Result<VarBuilder<'static>, TranscribeError> {
+        if !self.quantized.is_empty() {
+            return Err(model_error(
+                "Quantized weights were loaded without a caller for them.",
+            ));
+        }
+        Ok(VarBuilder::from_tensors(self.tensors, dtype, device))
+    }
+
+    /// Splits the load into the dense [`VarBuilder`] plus the map of
+    /// weights that were streamed as Q8_0, for loaders that consume
+    /// quantized linears through [`crate::qlinear::QuantizedWeights`].
+    pub(crate) fn into_parts(
+        self,
+        dtype: DType,
+        device: &Device,
+    ) -> Result<(VarBuilder<'static>, HashMap<String, QMatMul>), TranscribeError> {
+        let vb = VarBuilder::from_tensors(self.tensors, dtype, device);
+        Ok((vb, self.quantized))
+    }
+}
+
+/// The [`WeightLoadOptions`] the registry policy picks for `id` on
+/// `device`: Q8_0 linears streamed while loading on the CPU for
+/// models whose registry entry says Q8, dense everywhere else
+/// (Metal always dense; see [`crate::registry::CpuWeights`]).
+pub(crate) fn options_for_model(
+    id: crate::ModelId,
+    dtype: DType,
+    device: &Device,
+) -> WeightLoadOptions {
+    let quantize = crate::registry::model_spec(id)
+        .is_some_and(|spec| spec.quantizes_on_cpu(device.is_metal()));
+    WeightLoadOptions {
+        dtype,
+        quantize_linear_q8: quantize,
+    }
 }
 
 /// Resolve model files before opening them, including links, and disallow
@@ -81,17 +162,17 @@ pub fn load_safetensors_files(
             "No model weight files were given.".to_owned(),
         ));
     }
-    let tensors = load_paths_into_map(paths, dtype, device)?;
-    Ok(VarBuilder::from_tensors(tensors, dtype, device))
+    let loaded = load_paths_into_map(paths, WeightLoadOptions::dense(dtype), device)?;
+    loaded.into_var_builder(dtype, device)
 }
 
 /// Loads shard files one at a time into a single tensor map, dropping each
 /// shard's raw bytes before the next shard is read.
 fn load_paths_into_map(
     paths: &[PathBuf],
-    dtype: DType,
+    options: WeightLoadOptions,
     device: &Device,
-) -> Result<HashMap<String, Tensor>, TranscribeError> {
+) -> Result<LoadedWeights, TranscribeError> {
     let mut weights = StreamedWeights::default();
     if paths.len() > MAX_SHARDS {
         return Err(model_error("Too many weight files."));
@@ -105,9 +186,12 @@ fn load_paths_into_map(
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| model_error("Invalid weight file name."))?;
-        weights.load_file(dir, name, None, dtype, device)?;
+        weights.load_file(dir, name, None, options, device)?;
     }
-    Ok(weights.tensors)
+    Ok(LoadedWeights {
+        tensors: weights.tensors,
+        quantized: weights.quantized,
+    })
 }
 
 /// Loads a model folder that may hold either one `model.safetensors` file or
@@ -139,6 +223,23 @@ pub(crate) fn load_sharded_or_single_limited(
     device: &Device,
     resident_limit: u64,
 ) -> Result<VarBuilder<'static>, TranscribeError> {
+    load_sharded_or_single_with_options(
+        model_dir,
+        WeightLoadOptions::dense(dtype),
+        device,
+        resident_limit,
+    )?
+    .into_var_builder(dtype, device)
+}
+
+/// [`load_sharded_or_single_limited`] with [`WeightLoadOptions`], returning
+/// dense and quantized weights side by side instead of a `VarBuilder`.
+pub(crate) fn load_sharded_or_single_with_options(
+    model_dir: &Path,
+    options: WeightLoadOptions,
+    device: &Device,
+    resident_limit: u64,
+) -> Result<LoadedWeights, TranscribeError> {
     let index_path = model_dir.join("model.safetensors.index.json");
     let shards = match index_path.symlink_metadata() {
         Ok(_) => {
@@ -158,22 +259,28 @@ pub(crate) fn load_sharded_or_single_limited(
     };
     if let Some(shards) = shards {
         for (name, expected) in shards {
-            weights.load_file(model_dir, &name, Some(&expected), dtype, device)?;
+            weights.load_file(model_dir, &name, Some(&expected), options, device)?;
         }
     } else {
-        weights.load_file(model_dir, "model.safetensors", None, dtype, device)?;
+        weights.load_file(model_dir, "model.safetensors", None, options, device)?;
     }
-    Ok(VarBuilder::from_tensors(weights.tensors, dtype, device))
+    Ok(LoadedWeights {
+        tensors: weights.tensors,
+        quantized: weights.quantized,
+    })
 }
 
-pub(crate) fn load_registered_weights(
+/// Loads a registered model with [`WeightLoadOptions`], returning dense
+/// and quantized weights side by side instead of a `VarBuilder`.
+pub(crate) fn load_registered_weights_with_options(
     id: crate::ModelId,
     dir: &Path,
+    options: WeightLoadOptions,
     device: &Device,
-) -> Result<VarBuilder<'static>, TranscribeError> {
+) -> Result<LoadedWeights, TranscribeError> {
     let spec = crate::registry::model_spec(id).ok_or_else(|| model_error("Unknown model."))?;
     let limit = spec.total_bytes().saturating_mul(2);
-    load_sharded_or_single_limited(dir, DType::F32, device, limit)
+    load_sharded_or_single_with_options(dir, options, device, limit)
 }
 
 /// JSON maps in the header and index must not silently discard duplicate keys.
@@ -227,6 +334,7 @@ fn shards_from_index(bytes: &[u8]) -> Result<BTreeMap<String, HashSet<String>>, 
 
 struct StreamedWeights {
     tensors: HashMap<String, Tensor>,
+    quantized: HashMap<String, QMatMul>,
     names: HashSet<String>,
     resident_bytes: u64,
     resident_limit: u64,
@@ -235,6 +343,7 @@ impl Default for StreamedWeights {
     fn default() -> Self {
         Self {
             tensors: HashMap::new(),
+            quantized: HashMap::new(),
             names: HashSet::new(),
             resident_bytes: 0,
             resident_limit: MAX_MODEL_BYTES,
@@ -255,7 +364,7 @@ impl StreamedWeights {
         model_dir: &Path,
         name: &str,
         expected: Option<&HashSet<String>>,
-        dtype: DType,
+        options: WeightLoadOptions,
         device: &Device,
     ) -> Result<(), TranscribeError> {
         let path = regular_model_file(model_dir, name)?;
@@ -264,7 +373,7 @@ impl StreamedWeights {
         if !meta.is_file() {
             return Err(model_error("The weights must be a regular file."));
         }
-        self.load_reader(&mut file, meta.len(), expected, dtype, device)
+        self.load_reader(&mut file, meta.len(), expected, options, device)
     }
 
     fn load_reader(
@@ -272,7 +381,7 @@ impl StreamedWeights {
         reader: &mut (impl Read + Seek),
         file_len: u64,
         expected: Option<&HashSet<String>>,
-        dtype: DType,
+        options: WeightLoadOptions,
         device: &Device,
     ) -> Result<(), TranscribeError> {
         if !(8..=MAX_FILE_BYTES.min(self.resident_limit)).contains(&file_len) {
@@ -324,8 +433,15 @@ impl StreamedWeights {
                 .checked_mul(info.dtype.bitsize())
                 .ok_or_else(|| model_error("Tensor size overflow."))?;
             let converted = (elements as u64)
-                .checked_mul(dtype.size_in_bytes() as u64)
+                .checked_mul(options.dtype.size_in_bytes() as u64)
                 .ok_or_else(|| model_error("Tensor size overflow."))?;
+            // A tensor streamed straight into Q8_0 storage keeps only its
+            // quantized bytes resident; its dense copy never counts.
+            let stored = if options.quantize_linear_q8 {
+                q8_0_stored_bytes(name, info, elements).unwrap_or(converted)
+            } else {
+                converted
+            };
             if start != end
                 || stop < start
                 || bits % 8 != 0
@@ -346,7 +462,7 @@ impl StreamedWeights {
             if !is_batch_counter(name, info) {
                 self.resident_bytes = self
                     .resident_bytes
-                    .checked_add(converted)
+                    .checked_add(stored)
                     .filter(|n| *n <= self.resident_limit)
                     .ok_or_else(|| model_error("The model tensors are too large."))?;
             }
@@ -355,28 +471,86 @@ impl StreamedWeights {
         if end as u64 != file_len - data_start || infos.is_empty() {
             return Err(model_error("Incomplete safetensors data."));
         }
+        // One reused read buffer for the whole file, and the reader is
+        // already positioned at `data_start` after the header, so a seek
+        // is needed only after a skipped tensor breaks the sequence.
+        let mut buf: Vec<u8> = Vec::new();
+        let mut cursor: usize = 0;
         for (name, info) in infos {
             if is_batch_counter(&name, &info) {
                 continue;
             }
             let (start, stop) = info.data_offsets;
-            reader
-                .seek(SeekFrom::Start(data_start + start as u64))
-                .map_err(model_error)?;
-            let mut bytes = vec![0; stop - start];
-            reader.read_exact(&mut bytes).map_err(model_error)?;
-            let view = TensorView::new(info.dtype, info.shape, &bytes).map_err(model_error)?;
-            let tensor = view.load(&Device::Cpu).map_err(model_error)?;
-            drop(bytes);
-            let tensor = tensor
-                .to_dtype(dtype)
-                .map_err(model_error)?
-                .to_device(device)
-                .map_err(model_error)?;
+            if cursor != start {
+                reader
+                    .seek(SeekFrom::Start(data_start + start as u64))
+                    .map_err(model_error)?;
+            }
+            let len = stop - start;
+            if buf.len() < len {
+                buf.resize(len, 0);
+            }
+            let slice = &mut buf[..len];
+            reader.read_exact(slice).map_err(model_error)?;
+            cursor = stop;
+            let elements = info
+                .shape
+                .iter()
+                .try_fold(1usize, |n, d| n.checked_mul(*d))
+                .filter(|n| *n > 0)
+                .ok_or_else(|| model_error("Invalid tensor shape."))?;
+            if options.quantize_linear_q8 && q8_0_stored_bytes(&name, &info, elements).is_some() {
+                // Quantize from the CPU copy, then let that copy drop:
+                // only the Q8_0 blocks stay resident.
+                let quantized = {
+                    let view =
+                        TensorView::new(info.dtype, info.shape, slice).map_err(model_error)?;
+                    let cpu = view.load(&Device::Cpu).map_err(model_error)?;
+                    let cpu_f32 = if cpu.dtype() == DType::F32 {
+                        cpu
+                    } else {
+                        cpu.to_dtype(DType::F32).map_err(model_error)?
+                    };
+                    let qtensor = QTensor::quantize_onto(&cpu_f32, GgmlDType::Q8_0, device)
+                        .map_err(model_error)?;
+                    QMatMul::QTensor(std::sync::Arc::new(qtensor))
+                };
+                self.quantized.insert(name, quantized);
+                continue;
+            }
+            let view = TensorView::new(info.dtype, info.shape, slice).map_err(model_error)?;
+            let loaded = view.load(device).map_err(model_error)?;
+            drop(view);
+            let tensor = if loaded.dtype() == options.dtype {
+                loaded
+            } else {
+                loaded.to_dtype(options.dtype).map_err(model_error)?
+            };
             self.tensors.insert(name, tensor);
         }
         Ok(())
     }
+}
+
+/// Resident bytes when `info` is streamed straight into Q8_0 storage, or
+/// `None` when it is not an eligible linear weight. Eligible means a
+/// two-dimensional `weight` tensor (never an embedding, which models look
+/// up by index rather than matmul) whose last dimension is a whole number
+/// of Q8_0 blocks, and whose full-size F32 copy fits the one-tensor cap.
+/// A Q8_0 block holds 32 values in 34 bytes (32 int8 plus a half scale).
+fn q8_0_stored_bytes(name: &str, info: &TensorInfo, elements: usize) -> Option<u64> {
+    if !(name == "weight" || name.ends_with(".weight")) || name.contains("embed") {
+        return None;
+    }
+    match info.shape.as_slice() {
+        [rows, cols] if *rows > 0 && *cols > 0 && cols.is_multiple_of(32) => {}
+        _ => return None,
+    }
+    let f32_bytes = (elements as u64).checked_mul(4)?;
+    if f32_bytes > MAX_TENSOR_BYTES || !elements.is_multiple_of(32) {
+        return None;
+    }
+    (elements as u64 / 32).checked_mul(34)
 }
 
 fn is_batch_counter(name: &str, info: &TensorInfo) -> bool {
@@ -448,7 +622,13 @@ fn m101_t5a_streams_each_tensor_and_validates_before_reading_data() {
     };
     let mut weights = StreamedWeights::default();
     weights
-        .load_reader(&mut reader, len, None, DType::F32, &Device::Cpu)
+        .load_reader(
+            &mut reader,
+            len,
+            None,
+            WeightLoadOptions::dense(DType::F32),
+            &Device::Cpu,
+        )
         .unwrap();
     assert_eq!(reader.largest_read, 2048);
     assert_eq!(
@@ -508,7 +688,13 @@ fn m101_t5a_streams_each_tensor_and_validates_before_reading_data() {
         };
         let mut weights = StreamedWeights::default();
         assert!(matches!(
-            weights.load_reader(&mut reader, len, None, DType::F32, &Device::Cpu),
+            weights.load_reader(
+                &mut reader,
+                len,
+                None,
+                WeightLoadOptions::dense(DType::F32),
+                &Device::Cpu,
+            ),
             Err(TranscribeError::Model(_))
         ));
         assert!(weights.tensors.is_empty());
@@ -526,8 +712,174 @@ fn m101_t5a_streams_each_tensor_and_validates_before_reading_data() {
     };
     let mut weights = StreamedWeights::default();
     assert!(matches!(
-        weights.load_reader(&mut reader, len, None, DType::F32, &Device::Cpu),
+        weights.load_reader(
+            &mut reader,
+            len,
+            None,
+            WeightLoadOptions::dense(DType::F32),
+            &Device::Cpu,
+        ),
         Err(TranscribeError::Model(_))
     ));
     assert!(reader.largest_read < 2048);
+}
+
+#[test]
+fn m107_s3_quantise_while_loading_drops_the_f32_copy() {
+    use candle_core::Module;
+    use std::io::Cursor;
+
+    fn f32_bytes(values: &[f32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+    // The hand-made file, plus the two known linear rows in it. Two rows
+    // of 32: one rising through zero, one falling. The largest magnitude
+    // is 1.24, so each Q8_0 block scale is 1.24 / 127 and the dequantized
+    // error stays within half a step, 0.005, plus float dust.
+    fn test_file() -> (Vec<u8>, Vec<f32>, Vec<f32>) {
+        // BF16 1.0 is the bit pattern 0x3f80, little endian 0x80, 0x3f.
+        let bf16_ones: Vec<u8> = [0x80, 0x3f].repeat(32);
+        let row_a: Vec<f32> = (0..32).map(|i| (i as f32 - 15.5) * 0.08).collect();
+        let row_b: Vec<f32> = (0..32).map(|i| (15.5 - i as f32) * 0.08).collect();
+        let mut linear = row_a.clone();
+        linear.extend_from_slice(&row_b);
+        let embed = vec![0.5f32; 64];
+        let bias = vec![1.0f32, -1.0];
+        let narrow = vec![0.25f32; 48];
+        let bytes = safetensors::serialize(
+            [
+                (
+                    "encoder.linear.weight",
+                    TensorView::new(Dtype::F32, vec![2, 32], &f32_bytes(&linear)).unwrap(),
+                ),
+                (
+                    "bf16.linear.weight",
+                    TensorView::new(Dtype::BF16, vec![1, 32], &bf16_ones).unwrap(),
+                ),
+                (
+                    "encoder.linear.bias",
+                    TensorView::new(Dtype::F32, vec![2], &f32_bytes(&bias)).unwrap(),
+                ),
+                (
+                    "decoder.embed_tokens.weight",
+                    TensorView::new(Dtype::F32, vec![2, 32], &f32_bytes(&embed)).unwrap(),
+                ),
+                (
+                    "small.weight",
+                    TensorView::new(Dtype::F32, vec![3, 16], &f32_bytes(&narrow)).unwrap(),
+                ),
+            ],
+            None,
+        )
+        .unwrap();
+        (bytes, row_a, row_b)
+    }
+    let (bytes, row_a, row_b) = test_file();
+    let linear: Vec<f32> = row_a.iter().chain(row_b.iter()).copied().collect();
+    let len = bytes.len() as u64;
+    let options = WeightLoadOptions {
+        dtype: DType::F32,
+        quantize_linear_q8: true,
+    };
+
+    let mut weights = StreamedWeights::default();
+    weights
+        .load_reader(
+            &mut Cursor::new(bytes.clone()),
+            len,
+            None,
+            options,
+            &Device::Cpu,
+        )
+        .unwrap();
+
+    // Eligible linear weights are quantized; everything else stays dense.
+    // No dense copy of a quantized weight is kept anywhere.
+    assert!(weights.quantized.contains_key("encoder.linear.weight"));
+    assert!(weights.quantized.contains_key("bf16.linear.weight"));
+    assert!(!weights.tensors.contains_key("encoder.linear.weight"));
+    assert!(!weights.tensors.contains_key("bf16.linear.weight"));
+    assert!(weights.tensors.contains_key("encoder.linear.bias"));
+    assert!(weights.tensors.contains_key("decoder.embed_tokens.weight"));
+    assert!(weights.tensors.contains_key("small.weight"));
+    assert_eq!(weights.tensors.len(), 3);
+    assert_eq!(weights.quantized.len(), 2);
+    assert!(
+        weights
+            .quantized
+            .values()
+            .all(|q| matches!(q, QMatMul::QTensor(_)))
+    );
+
+    // Resident bytes count Q8_0 blocks (34 bytes per 32 values) for the
+    // quantized weights, not their 4-bytes-per-value F32 size:
+    // 68 + 34 quantized, 256 + 192 + 8 dense.
+    assert_eq!(weights.resident_bytes, 68 + 34 + 256 + 192 + 8);
+
+    let qmm = &weights.quantized["encoder.linear.weight"];
+    let QMatMul::QTensor(qtensor) = qmm else {
+        panic!("expected a quantized tensor, found {qmm:?}");
+    };
+    assert_eq!(qtensor.dtype(), GgmlDType::Q8_0);
+    assert_eq!(qtensor.shape().dims(), &[2, 32]);
+    fn dequantized_close(qtensor: &QTensor, want_flat: &[f32]) -> Vec<Vec<f32>> {
+        let back = qtensor
+            .dequantize(&Device::Cpu)
+            .unwrap()
+            .to_vec2::<f32>()
+            .unwrap();
+        for (want_row, got_row) in want_flat.chunks(32).zip(back.iter()) {
+            assert_eq!(got_row.len(), 32);
+            for (want, got) in want_row.iter().zip(got_row.iter()) {
+                assert!(
+                    (want - got).abs() <= 0.006,
+                    "dequantized {got} differs from {want} by more than Q8_0 error"
+                );
+            }
+        }
+        back
+    }
+    let back = dequantized_close(qtensor, &linear);
+    // And the quantized matmul itself agrees with the dense one on ones.
+    fn row_sums_close(qmm: &QMatMul, back: &[Vec<f32>]) {
+        let ones_in = Tensor::ones((1, 32), DType::F32, &Device::Cpu).unwrap();
+        let out = qmm.forward(&ones_in).unwrap().to_vec2::<f32>().unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].len(), 2);
+        for (got, want_row) in out[0].iter().zip(back.iter()) {
+            let want: f32 = want_row.iter().sum();
+            assert!((got - want).abs() <= 1e-3, "matmul {got} vs row sum {want}");
+        }
+    }
+    row_sums_close(qmm, &back);
+
+    // The same file without the option loads fully dense.
+    let mut dense_weights = StreamedWeights::default();
+    dense_weights
+        .load_reader(
+            &mut Cursor::new(bytes),
+            len,
+            None,
+            WeightLoadOptions::dense(DType::F32),
+            &Device::Cpu,
+        )
+        .unwrap();
+    assert!(dense_weights.quantized.is_empty());
+    assert_eq!(dense_weights.tensors.len(), 5);
+    assert_eq!(
+        dense_weights.tensors["encoder.linear.weight"]
+            .to_vec2::<f32>()
+            .unwrap(),
+        vec![row_a, row_b]
+    );
+
+    // A quantized result cannot be handed out as a dense VarBuilder.
+    let loaded = LoadedWeights {
+        tensors: HashMap::new(),
+        quantized: weights.quantized,
+    };
+    assert!(matches!(
+        loaded.into_var_builder(DType::F32, &Device::Cpu),
+        Err(TranscribeError::Model(_))
+    ));
 }

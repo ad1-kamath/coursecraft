@@ -138,14 +138,68 @@ fn quietest_cut(samples: &[f32], nominal: usize, search_radius: usize, floor: us
         .clamp(floor + 1, samples.len())
 }
 
+/// One word normalised for duplicate comparison: lower case, with
+/// punctuation removed ("9." and "9" compare equal, "To" and "to" compare
+/// equal) but apostrophes kept ("let's"). This matches the word
+/// normalisation the speech bench uses for word error rate.
 fn normalized(text: &str) -> String {
-    text.trim().to_lowercase()
+    let cleaned: String = text
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '\'' || *c == '\u{2019}')
+        .map(|c| if c == '\u{2019}' { '\'' } else { c })
+        .collect();
+    cleaned.trim_matches('\'').to_owned()
+}
+
+/// How far apart two timings for the same spoken word may be and still count
+/// as one occurrence at a chunk boundary. Two chunks align the same word
+/// independently, so their timings can merely abut instead of overlapping
+/// (the hunt found a 10 ms gap on sample B). Each alignment can be out by
+/// a few 20 ms frames and rough word times are coarser still, so 120 ms
+/// covers that shift with margin. It only ever applies inside the overlap
+/// zone and each kept word can be matched once (see `merge_one_chunk`), so
+/// a genuinely repeated word ("very very") away from a boundary, or
+/// repeated a second time at one, is still kept.
+const DUPLICATE_GAP_MS: u64 = 120;
+
+/// The gap between two time spans: 0 when they overlap or touch, otherwise
+/// the milliseconds between the nearer edges.
+fn interval_gap_ms(a_start: u64, a_end: u64, b_start: u64, b_end: u64) -> u64 {
+    if a_start < b_end && b_start < a_end {
+        0
+    } else if a_end <= b_start {
+        b_start - a_end
+    } else {
+        a_start - b_end
+    }
+}
+
+/// Keeps `words` in the order they are given while making their times never
+/// go backwards: a word whose start is earlier than its predecessor's is
+/// moved to its predecessor's start, and no word ends before it starts.
+pub(crate) fn clamp_monotonic_times(words: &mut [TranscriptWord]) {
+    let mut previous_start = 0u64;
+    for word in words.iter_mut() {
+        if word.start_ms < previous_start {
+            word.start_ms = previous_start;
+        }
+        if word.end_ms < word.start_ms {
+            word.end_ms = word.start_ms;
+        }
+        previous_start = word.start_ms;
+    }
 }
 
 /// Merges per-chunk words (chunk-relative times, with each chunk's absolute
-/// start in milliseconds) into one monotonic list. A word in a later chunk's
-/// overlap zone that repeats a kept word with an overlapping interval is
-/// dropped. Blank words are skipped and the total is capped.
+/// start in milliseconds) into one list in transcript order. A word in a
+/// later chunk's overlap zone that repeats a kept word (compared without
+/// punctuation or case) whose time span overlaps or touches it within
+/// [`DUPLICATE_GAP_MS`] is dropped, and each kept word can match only once.
+/// Blank words are skipped and the total is capped. The result is never
+/// re-sorted by time, so word order is the transcript order; times that
+/// would go backwards are clamped instead.
 #[must_use]
 pub fn merge_chunk_words(
     chunks_words: &[(u64, Vec<TranscriptWord>)],
@@ -158,7 +212,7 @@ pub fn merge_chunk_words(
             break;
         }
     }
-    out.sort_by_key(|w| w.start_ms);
+    clamp_monotonic_times(&mut out);
     out
 }
 
@@ -169,6 +223,11 @@ pub(crate) fn merge_one_chunk(
     overlap_ms: u64,
 ) {
     let prev_len = out.len();
+    // Kept words from earlier chunks that a word in this chunk has already
+    // matched as its duplicate. One kept word can only be the duplicate of
+    // one incoming word, so a genuinely repeated word ("very very") keeps
+    // its second copy even when it abuts the first.
+    let mut consumed = vec![false; prev_len];
     for word in words {
         if out.len() >= MAX_TRANSCRIPT_WORDS {
             break;
@@ -180,13 +239,33 @@ pub(crate) fn merge_one_chunk(
         let end_ms = offset_ms.saturating_add(word.end_ms).max(start_ms);
         let text_norm = normalized(&word.text);
         let in_overlap = start_ms < offset_ms.saturating_add(overlap_ms.max(1));
-        let duplicate = in_overlap
-            && out[..prev_len].iter().rev().take(64).any(|kept| {
-                normalized(&kept.text) == text_norm
-                    && ((start_ms < kept.end_ms && kept.start_ms < end_ms)
-                        || (start_ms == kept.start_ms && end_ms == kept.end_ms))
-            });
-        if duplicate {
+        let mut duplicate_of: Option<usize> = None;
+        if in_overlap && !text_norm.is_empty() {
+            let window_start = prev_len.saturating_sub(64);
+            let mut best_gap = u64::MAX;
+            for kept_index in window_start..prev_len {
+                if consumed.get(kept_index).copied().unwrap_or(false) {
+                    continue;
+                }
+                let Some(kept) = out.get(kept_index) else {
+                    continue;
+                };
+                if normalized(&kept.text) != text_norm {
+                    continue;
+                }
+                let gap = interval_gap_ms(start_ms, end_ms, kept.start_ms, kept.end_ms);
+                // On ties the latest kept word wins: it sits nearest the
+                // boundary this chunk starts at.
+                if gap <= DUPLICATE_GAP_MS && (duplicate_of.is_none() || gap <= best_gap) {
+                    duplicate_of = Some(kept_index);
+                    best_gap = gap;
+                }
+            }
+        }
+        if let Some(kept_index) = duplicate_of {
+            if let Some(flag) = consumed.get_mut(kept_index) {
+                *flag = true;
+            }
             continue;
         }
         out.push(TranscriptWord {

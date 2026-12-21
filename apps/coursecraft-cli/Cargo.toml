@@ -33,6 +33,7 @@ coursecraft-render.workspace = true
 coursecraft-ui-egui.workspace = true
 coursecraft-control.workspace = true
 coursecraft-transcribe.workspace = true
+coursecraft-kokoro.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

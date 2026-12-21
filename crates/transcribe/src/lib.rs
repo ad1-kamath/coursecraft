@@ -24,8 +24,10 @@ pub mod chunk;
 pub(crate) mod cohere;
 pub mod device;
 pub mod download;
+pub(crate) mod fast_ops;
 pub mod mel;
 pub(crate) mod parakeet;
+pub(crate) mod qlinear;
 pub mod registry;
 pub mod safetensors_safe;
 pub mod whisper;
@@ -83,7 +85,8 @@ pub struct TranscribeOptions {
     pub script_hint: Option<String>,
     /// Chunk length in seconds (30 by default in the pipeline).
     pub chunk_secs: u32,
-    /// Overlap between chunks in seconds.
+    /// Overlap between chunks in seconds. Zero means the model's
+    /// registry overlap (see [`ModelId::chunk_overlap_secs`]).
     pub overlap_secs: u32,
     /// Prefer the GPU (Metal on macOS) when available.
     pub use_metal: bool,
@@ -95,8 +98,25 @@ impl Default for TranscribeOptions {
             language: None,
             script_hint: None,
             chunk_secs: 30,
-            overlap_secs: 5,
-            use_metal: false,
+            // Zero: use each model's measured registry overlap (step b2).
+            // Most models measured 2 s in step s12; the ones whose word
+            // onsets moved past the 5 ms tolerance at 2 s use more.
+            overlap_secs: 0,
+            // Automatic: Metal on macOS when it works, CPU otherwise (the
+            // loaders and their session fallback enforce this).
+            use_metal: true,
+        }
+    }
+}
+
+impl TranscribeOptions {
+    /// Default options with this model's measured registry overlap
+    /// (step b2) filled in explicitly.
+    #[must_use]
+    pub fn for_model(model: ModelId) -> Self {
+        Self {
+            overlap_secs: model.chunk_overlap_secs(),
+            ..Self::default()
         }
     }
 }
@@ -144,6 +164,120 @@ fn duration_ms(samples: &[f32]) -> u64 {
     (samples.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE)
 }
 
+/// Places words the timing helper could not find (replaced by the
+/// transcriber's own rough times) between their neighbours in transcript
+/// order. A run of such words is kept inside the span from the previous
+/// kept word's end (or the chunk start) to the next kept word's start (or
+/// the chunk end): their rough times are kept where they already sit
+/// inside that span, clamped so the order holds, and squeezed
+/// proportionally when they do not fit. Times never go backwards.
+fn place_fallback_words(words: &mut [TranscriptWord], fallback: &[bool], chunk_end_ms: u64) {
+    let mut run_start = 0usize;
+    while run_start < words.len() {
+        if !fallback.get(run_start).copied().unwrap_or(false) {
+            run_start += 1;
+            continue;
+        }
+        let mut run_end = run_start + 1;
+        while run_end < words.len() && fallback.get(run_end).copied().unwrap_or(false) {
+            run_end += 1;
+        }
+        let lower = if run_start > 0 {
+            words
+                .get(run_start - 1)
+                .map_or(0, |previous| previous.end_ms)
+        } else {
+            0
+        };
+        let upper = if run_end < words.len() {
+            words
+                .get(run_end)
+                .map_or(lower, |next| next.start_ms.max(lower))
+        } else {
+            chunk_end_ms.max(lower)
+        };
+        let span = upper.saturating_sub(lower);
+        let durations: Vec<u64> = (run_start..run_end)
+            .map(|index| {
+                words
+                    .get(index)
+                    .map_or(0, |word| word.end_ms.saturating_sub(word.start_ms))
+            })
+            .collect();
+        let total: u64 = durations
+            .iter()
+            .fold(0u64, |sum, duration| sum.saturating_add(*duration));
+        if total > span {
+            // Squeeze the run proportionally so it ends by `upper`.
+            let mut cursor = lower;
+            let mut assigned = 0u64;
+            for (offset, duration) in durations.iter().enumerate() {
+                let scaled = if offset + 1 == durations.len() {
+                    span.saturating_sub(assigned)
+                } else {
+                    duration.saturating_mul(span) / total
+                };
+                let scaled = scaled.min(span.saturating_sub(assigned));
+                assigned = assigned.saturating_add(scaled);
+                cursor = cursor.saturating_add(scaled);
+                if let Some(word) = words.get_mut(run_start + offset) {
+                    word.start_ms = cursor.saturating_sub(scaled);
+                    word.end_ms = cursor;
+                }
+            }
+        } else {
+            let mut cursor = lower;
+            for (offset, duration) in durations.iter().enumerate() {
+                let remaining: u64 = durations[offset..]
+                    .iter()
+                    .fold(0u64, |sum, value| sum.saturating_add(*value));
+                let latest = upper.saturating_sub(remaining).max(cursor);
+                if let Some(word) = words.get_mut(run_start + offset) {
+                    let start = word.start_ms.clamp(cursor, latest);
+                    word.start_ms = start;
+                    word.end_ms = start.saturating_add(*duration);
+                    cursor = word.end_ms;
+                }
+            }
+        }
+        run_start = run_end;
+    }
+}
+
+/// The least audible signal worth sending to a model, in 16 kHz samples:
+/// 100 ms. One non-zero sample, a click, or any clip with under 100 ms of
+/// audible signal has no real speech in it, and models only invent words
+/// for such clips (Cohere Nano produced five words for a one-sample click).
+const MIN_SPEECH_SAMPLES: usize = (SAMPLE_RATE / 10) as usize;
+
+/// Counts how many samples sit in audible 10 ms windows (window RMS at
+/// least 1e-5, the same threshold the silence short-circuit below uses).
+/// Stops early once [`MIN_SPEECH_SAMPLES`] is reached.
+fn count_audible_samples(samples: &[f32], cancel: &AtomicBool) -> Result<usize, TranscribeError> {
+    const WINDOW: usize = (SAMPLE_RATE / 100) as usize;
+    let mut audible = 0usize;
+    for (index, window) in samples.chunks(WINDOW).enumerate() {
+        if index % 1024 == 0 && is_cancelled(cancel) {
+            return Err(TranscribeError::Cancelled);
+        }
+        if window.is_empty() {
+            continue;
+        }
+        let mean_square = window
+            .iter()
+            .map(|sample| f64::from(*sample).powi(2))
+            .sum::<f64>()
+            / window.len() as f64;
+        if mean_square >= 1e-10 {
+            audible += window.len();
+            if audible >= MIN_SPEECH_SAMPLES {
+                return Ok(audible);
+            }
+        }
+    }
+    Ok(audible)
+}
+
 fn empty_transcript(model: &str, options: &TranscribeOptions, samples: &[f32]) -> Transcript {
     Transcript {
         schema_version: TRANSCRIPT_SCHEMA_VERSION,
@@ -161,7 +295,8 @@ fn empty_transcript(model: &str, options: &TranscribeOptions, samples: &[f32]) -
 
 /// Transcribes already-decoded 16 kHz mono samples.
 ///
-/// Rules: silence (RMS below 1e-5) short-circuits to no words; a non-empty
+/// Rules: silence (RMS below 1e-5), or under 100 ms of audible signal,
+/// short-circuits to no words for every model; a non-empty
 /// `script_hint` aligns that exact text with the helper directly; a Whisper
 /// model's rough times are sharpened with the helper when one is available,
 /// while Parakeet and Cohere keep their native times. `progress` is called
@@ -230,7 +365,13 @@ pub fn transcribe_samples(
         }
         energy += block.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
     }
-    if energy < samples.len().max(1) as f64 * 1e-10 {
+    let too_quiet = energy < samples.len().max(1) as f64 * 1e-10;
+    let audible = if too_quiet {
+        0
+    } else {
+        count_audible_samples(samples, cancel)?
+    };
+    if too_quiet || audible < MIN_SPEECH_SAMPLES {
         progress(1, 1);
         let mut t = empty_transcript(&model_name, options, samples);
         if script.is_some() {
@@ -278,8 +419,14 @@ pub fn transcribe_samples(
         ));
     };
     let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
+    // Zero overlap means this model's measured registry overlap (step b2).
+    let requested_overlap = if options.overlap_secs == 0 {
+        transcriber.model_id().chunk_overlap_secs()
+    } else {
+        options.overlap_secs
+    };
     let (chunk_secs, overlap_secs) =
-        chunk::clamp_chunk_params(options.chunk_secs, options.overlap_secs);
+        chunk::clamp_chunk_params(options.chunk_secs, requested_overlap);
     let chunks = chunk::split_chunks_cancellable(samples, chunk_secs, overlap_secs, || {
         is_cancelled(cancel)
     })?;
@@ -307,13 +454,21 @@ pub fn transcribe_samples(
                         && !aligned.is_empty()
                         && aligned.iter().any(|w| w.confidence != Some(0.0)) =>
                 {
-                    for (slot, raw) in aligned.iter_mut().zip(words.iter()) {
+                    let mut fallback = vec![false; aligned.len()];
+                    for (index, (slot, raw)) in aligned.iter_mut().zip(words.iter()).enumerate() {
                         if slot.confidence == Some(0.0) {
+                            if let Some(flag) = fallback.get_mut(index) {
+                                *flag = true;
+                            }
                             *slot = raw.clone();
                         } else if slot.confidence.is_none() {
                             slot.confidence = raw.confidence;
                         }
                     }
+                    // The transcriber's rough times can sit before the
+                    // previous aligned word; place each fallback word
+                    // between its neighbours so transcript order holds.
+                    place_fallback_words(&mut aligned, &fallback, duration_ms(audio_chunk.samples));
                     words = aligned;
                     used_aligner = true;
                 }
@@ -336,7 +491,10 @@ pub fn transcribe_samples(
     if used_aligner {
         transcript.aligner = Some(ALIGNER_SLUG.to_owned());
     }
-    collected.sort_by_key(|w| w.start_ms);
+    // Keep transcript order (chunk order, then word order within a chunk);
+    // clamp any time that would go backwards instead of re-sorting words
+    // into a different order.
+    chunk::clamp_monotonic_times(&mut collected);
     transcript.words = collected;
     Ok(transcript)
 }
@@ -355,12 +513,11 @@ pub fn transcribe_audio_bytes(
     transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
 }
 
-/// Loads a transcriber model from its install folder.
+/// Load without any device fallback, for benchmarking.
 ///
 /// # Errors
-/// [`TranscribeError::Model`] when the model files are missing or damaged;
-/// [`TranscribeError::Unsupported`] for model families not yet implemented.
-pub fn load_transcriber(
+/// Returns an error if the requested device or model cannot be loaded.
+pub fn load_transcriber_strict(
     id: ModelId,
     model_dir: &Path,
     use_metal: bool,
@@ -386,7 +543,162 @@ pub fn load_transcriber(
     }
 }
 
+/// Loads a transcriber model from its install folder.
+///
+/// With `use_metal` on macOS the model loads on Metal when it starts; if
+/// loading on Metal fails, the model is loaded again on the CPU and the
+/// failure is remembered for the session, so the next load of the same
+/// model goes straight to the CPU. A model that loads on Metal but fails
+/// its first run is replaced by a CPU copy on that run and retried once
+/// (see `MetalFallbackTranscriber`).
+///
+/// # Errors
+/// [`TranscribeError::Model`] when the model files are missing or damaged;
+/// [`TranscribeError::Unsupported`] for model families not yet implemented.
+pub fn load_transcriber(
+    id: ModelId,
+    model_dir: &Path,
+    use_metal: bool,
+) -> Result<Box<dyn Transcriber>, TranscribeError> {
+    let key = id.as_str();
+    let wanted = cfg!(target_os = "macos") && use_metal && !device::metal_disabled_for(key);
+    match load_transcriber_strict(id, model_dir, wanted) {
+        Ok(model) => Ok(Box::new(MetalFallbackTranscriber {
+            inner: std::sync::Mutex::new(Loaded {
+                model,
+                on_metal: wanted,
+            }),
+            id,
+            dir: model_dir.to_path_buf(),
+        })),
+        Err(_) if wanted => {
+            device::remember_metal_failure(key);
+            load_transcriber_strict(id, model_dir, false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether a guarded model call failed in a way a CPU retry could fix:
+/// anything except the author cancelling.
+fn metal_retryable(error: &TranscribeError) -> bool {
+    !matches!(error, TranscribeError::Cancelled)
+}
+
+/// Runs one chunk, turning a model panic into a plain run error.
+fn run_chunk_guarded(
+    model: &dyn Transcriber,
+    samples: &[f32],
+    cancel: &AtomicBool,
+) -> Result<Vec<TranscriptWord>, TranscribeError> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        model.transcribe_chunk(samples, cancel)
+    })) {
+        Ok(result) => result,
+        Err(_) => Err(TranscribeError::Run(
+            "The model stopped unexpectedly.".to_owned(),
+        )),
+    }
+}
+
+struct Loaded<M> {
+    model: M,
+    on_metal: bool,
+}
+
+impl<M> Loaded<M> {
+    fn run<T>(
+        &mut self,
+        key: &str,
+        run: impl Fn(&M) -> Result<T, TranscribeError>,
+        cpu: impl FnOnce() -> Result<M, TranscribeError>,
+    ) -> Result<T, TranscribeError> {
+        match run(&self.model) {
+            Err(error) if self.on_metal && metal_retryable(&error) => {
+                device::remember_metal_failure(key);
+                self.model = cpu().map_err(|_| error)?;
+                self.on_metal = false;
+                run(&self.model)
+            }
+            result => result,
+        }
+    }
+}
+
+#[test]
+fn cpu_error_after_retry_does_not_reload() {
+    let mut loaded = Loaded {
+        model: true,
+        on_metal: true,
+    };
+    let mut loads = 0;
+    let mut cpu = || {
+        loads += 1;
+        Ok(false)
+    };
+    let fail = || TranscribeError::Run("failed".to_owned());
+    let key = "m107-retry-test";
+    loaded
+        .run(
+            key,
+            |metal| if *metal { Err(fail()) } else { Ok(()) },
+            &mut cpu,
+        )
+        .unwrap();
+    assert!(loaded.run::<()>(key, |_| Err(fail()), cpu).is_err());
+    assert_eq!(loads, 1);
+}
+
+/// A transcriber that, when its first Metal run fails, remembers the
+/// failure for the session, swaps in a CPU copy of the same model and
+/// retries that chunk once. CPU models and later chunks never pay for the
+/// check beyond the lock they already need.
+struct MetalFallbackTranscriber {
+    inner: std::sync::Mutex<Loaded<Box<dyn Transcriber>>>,
+    id: ModelId,
+    dir: std::path::PathBuf,
+}
+
+impl Transcriber for MetalFallbackTranscriber {
+    fn model_id(&self) -> ModelId {
+        self.id
+    }
+
+    fn transcribe_chunk(
+        &self,
+        samples: &[f32],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.run(
+            self.id.as_str(),
+            |model| run_chunk_guarded(model.as_ref(), samples, cancel),
+            || load_transcriber_strict(self.id, &self.dir, false),
+        )
+    }
+}
+
+/// Load the aligner without device fallback.
+///
+/// # Errors
+/// Returns an error if the device or weights are unavailable.
+pub fn load_aligner_strict(
+    model_dir: &Path,
+    use_metal: bool,
+) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
+    Ok(Box::new(aligner::Wav2Vec2Aligner::load(
+        model_dir, use_metal,
+    )?))
+}
+
 /// Loads the wav2vec2 word-timing helper from its install folder.
+///
+/// The Metal policy is the same as [`load_transcriber`]'s: load on Metal
+/// when asked and it starts, fall back to the CPU (and remember it for the
+/// session) when loading or the first run on Metal fails.
 ///
 /// # Errors
 /// [`TranscribeError::Model`] when the model files are missing or damaged.
@@ -394,7 +706,51 @@ pub fn load_aligner(
     model_dir: &Path,
     use_metal: bool,
 ) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
-    Ok(Box::new(aligner::Wav2Vec2Aligner::load(
-        model_dir, use_metal,
-    )?))
+    let wanted =
+        cfg!(target_os = "macos") && use_metal && !device::metal_disabled_for(ALIGNER_SLUG);
+    match aligner::Wav2Vec2Aligner::load(model_dir, wanted) {
+        Ok(model) => Ok(Box::new(MetalFallbackAligner {
+            inner: std::sync::Mutex::new(Loaded {
+                model,
+                on_metal: wanted,
+            }),
+            dir: model_dir.to_path_buf(),
+        })),
+        Err(_) if wanted => {
+            device::remember_metal_failure(ALIGNER_SLUG);
+            Ok(Box::new(aligner::Wav2Vec2Aligner::load(model_dir, false)?))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The aligner twin of [`MetalFallbackTranscriber`].
+struct MetalFallbackAligner {
+    inner: std::sync::Mutex<Loaded<aligner::Wav2Vec2Aligner>>,
+    dir: std::path::PathBuf,
+}
+
+impl ForcedAligner for MetalFallbackAligner {
+    fn align(
+        &self,
+        samples: &[f32],
+        words: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let run = |model: &aligner::Wav2Vec2Aligner| match std::panic::catch_unwind(
+            std::panic::AssertUnwindSafe(|| model.align(samples, words, cancel)),
+        ) {
+            Ok(result) => result,
+            Err(_) => Err(TranscribeError::Run(
+                "The model stopped unexpectedly.".to_owned(),
+            )),
+        };
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.run(ALIGNER_SLUG, run, || {
+            aligner::Wav2Vec2Aligner::load(&self.dir, false)
+        })
+    }
 }

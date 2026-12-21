@@ -222,6 +222,8 @@ impl EditorApp {
         editor.set_automation_available(true);
         editor.set_updates_available(true);
         editor.set_auto_check_updates(prefs.auto_check_updates);
+        editor.set_force_cpu_speech(prefs.speech_force_cpu);
+        transcribe.set_force_cpu_speech(prefs.speech_force_cpu);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
         editor.set_flow_arrows(prefs.flow_arrows);
         editor.ui.prefs.show_off_slide_objects = prefs.show_off_slide_objects;
@@ -1835,6 +1837,9 @@ impl EditorApp {
             }
             EditorRequest::CheckForUpdates => self.check_for_updates(),
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
+            EditorRequest::SetForceCpuSpeech(force_cpu) => {
+                self.set_force_cpu_speech(force_cpu);
+            }
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
             EditorRequest::SetFlowArrows(enabled) => {
                 self.prefs.flow_arrows = enabled;
@@ -2694,6 +2699,7 @@ impl EditorApp {
         if progress != self.editor.ui.kokoro.progress {
             self.editor.set_kokoro_progress(progress);
         }
+        self.drain_kokoro_preview_chunks(ctx);
         if !self.ai.is_pending()
             && let Some(remaining) = crate::kokoro_speech::evict_if_idle(std::time::Instant::now())
         {
@@ -3157,6 +3163,18 @@ impl EditorApp {
     fn set_auto_check_updates(&mut self, enabled: bool) {
         self.prefs.auto_check_updates = enabled;
         self.editor.set_auto_check_updates(enabled);
+        self.save_prefs();
+    }
+
+    /// Persist the force-CPU-for-speech-models setting and apply it at
+    /// once: warm transcription models reload on the new device, and the
+    /// cached Kokoro voice is dropped (it loads on the CPU either way
+    /// until its Metal output is within tolerance; see `coursecraft-kokoro`).
+    fn set_force_cpu_speech(&mut self, force_cpu: bool) {
+        self.prefs.speech_force_cpu = force_cpu;
+        self.editor.set_force_cpu_speech(force_cpu);
+        self.transcribe.set_force_cpu_speech(force_cpu);
+        crate::kokoro_speech::evict_cached_model();
         self.save_prefs();
     }
 

@@ -62,9 +62,25 @@ pub struct EmittedToken {
     pub confidence: f32,
 }
 
+#[cfg(test)]
+thread_local! {
+    // (sanitization scans, greedy logits reads) on this decoder thread.
+    static READBACKS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 /// Replaces any non-finite value with 0 so hostile weights or encoder
 /// states can never propagate NaNs through the decoder state.
+///
+/// On a non-CPU device (Metal, step s8) the tensor goes through
+/// as-is: scanning it would force a GPU-to-CPU round trip on every
+/// LSTM and joint step. The final logits are still validated for
+/// finiteness on the CPU by `argmax_finite` in the greedy loop. On
+/// the CPU the scan runs in F32 and the result is cast back to the
+/// tensor's own dtype.
 fn sanitize_tensor(tensor: Tensor) -> Result<Tensor, TranscribeError> {
+    if !tensor.device().is_cpu() {
+        return Ok(tensor);
+    }
     let dims = tensor.dims().to_vec();
     let count = dims
         .iter()
@@ -73,7 +89,15 @@ fn sanitize_tensor(tensor: Tensor) -> Result<Tensor, TranscribeError> {
     if count == 0 {
         return Err(run_err("decoder tensor is empty"));
     }
-    let mut values = tensor
+    let orig_dtype = tensor.dtype();
+    let f32_tensor = if orig_dtype == DType::F32 {
+        tensor.clone()
+    } else {
+        tensor.to_dtype(DType::F32).map_err(run_err)?
+    };
+    #[cfg(test)]
+    READBACKS.with(|counts| counts.set((counts.get().0 + 1, counts.get().1)));
+    let mut values = f32_tensor
         .reshape((count,))
         .map_err(run_err)?
         .to_vec1::<f32>()
@@ -88,7 +112,10 @@ fn sanitize_tensor(tensor: Tensor) -> Result<Tensor, TranscribeError> {
     if !dirty {
         return Ok(tensor);
     }
-    Tensor::from_vec(values, dims.as_slice(), tensor.device()).map_err(run_err)
+    Tensor::from_vec(values, dims.as_slice(), tensor.device())
+        .map_err(run_err)?
+        .to_dtype(orig_dtype)
+        .map_err(run_err)
 }
 
 fn sigmoid(tensor: &Tensor) -> Result<Tensor, TranscribeError> {
@@ -171,12 +198,13 @@ impl PredictionNet {
     /// # Errors
     /// [`TranscribeError::Run`] when the zero tensors cannot be built.
     pub fn initial_state(&self) -> Result<LstmState, TranscribeError> {
+        // The state dtype follows the weights: F16 on Metal (step
+        // s8), where F32 zeros would mismatch every gate.
+        let dtype = self.embedding.dtype();
         let mut state = Vec::with_capacity(self.layers.len());
         for _ in &self.layers {
-            let h =
-                Tensor::zeros((1, self.pred_hidden), DType::F32, &self.device).map_err(run_err)?;
-            let c =
-                Tensor::zeros((1, self.pred_hidden), DType::F32, &self.device).map_err(run_err)?;
+            let h = Tensor::zeros((1, self.pred_hidden), dtype, &self.device).map_err(run_err)?;
+            let c = Tensor::zeros((1, self.pred_hidden), dtype, &self.device).map_err(run_err)?;
             state.push((h, c));
         }
         Ok(state)
@@ -243,9 +271,9 @@ impl PredictionNet {
 /// duration logits.
 #[derive(Debug)]
 pub struct JointNet {
-    enc: Linear,
-    pred: Linear,
-    out: Linear,
+    enc: crate::qlinear::QLinear,
+    pred: crate::qlinear::QLinear,
+    out: crate::qlinear::QLinear,
     joint_hidden: usize,
 }
 
@@ -257,33 +285,48 @@ impl JointNet {
     /// [`TranscribeError::Model`] when the tensors are missing or do
     /// not match `config`.
     pub fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+        Self::load_with_quantized(vb, &crate::qlinear::QuantizedWeights::default(), config)
+    }
+
+    /// [`Self::load`] with Q8_0 linears from a streamed CPU load.
+    pub(crate) fn load_with_quantized(
+        vb: &VarBuilder,
+        quantized: &crate::qlinear::QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         let joint = vb.pp("joint");
+        let qjoint = quantized.pp("joint");
         let out_dim = config
             .vocab_size
             .checked_add(1)
             .and_then(|n| n.checked_add(config.durations.len()))
             .ok_or_else(|| weight_err("joint output size overflow"))?;
-        let enc = joint.pp("enc");
-        let pred = joint.pp("pred");
-        let output = joint.pp("joint_net").pp("2");
         Ok(Self {
-            enc: Linear::new(
-                enc.get((config.joint_hidden, config.d_model), "weight")
-                    .map_err(weight_err)?,
-                Some(enc.get(config.joint_hidden, "bias").map_err(weight_err)?),
-            ),
-            pred: Linear::new(
-                pred.get((config.joint_hidden, config.pred_hidden), "weight")
-                    .map_err(weight_err)?,
-                Some(pred.get(config.joint_hidden, "bias").map_err(weight_err)?),
-            ),
-            out: Linear::new(
-                output
-                    .get((out_dim, config.joint_hidden), "weight")
-                    .map_err(weight_err)?,
-                Some(output.get(out_dim, "bias").map_err(weight_err)?),
-            ),
+            enc: crate::qlinear::QLinear::load(
+                &joint.pp("enc"),
+                &qjoint.pp("enc"),
+                config.d_model,
+                config.joint_hidden,
+                true,
+            )
+            .map_err(weight_err)?,
+            pred: crate::qlinear::QLinear::load(
+                &joint.pp("pred"),
+                &qjoint.pp("pred"),
+                config.pred_hidden,
+                config.joint_hidden,
+                true,
+            )
+            .map_err(weight_err)?,
+            out: crate::qlinear::QLinear::load(
+                &joint.pp("joint_net").pp("2"),
+                &qjoint.pp("joint_net").pp("2"),
+                config.joint_hidden,
+                out_dim,
+                true,
+            )
+            .map_err(weight_err)?,
             joint_hidden: config.joint_hidden,
         })
     }
@@ -297,6 +340,39 @@ impl JointNet {
         sanitize_tensor(self.enc.forward(encoder_out).map_err(run_err)?)
     }
 
+    /// Projects one prediction output `[1, pred_hidden]` into the
+    /// joint hidden space `[1, joint_hidden]`. The result only
+    /// changes when the prediction network steps (a non-blank token
+    /// was emitted), so the decode loop caches it between blank
+    /// frames instead of re-running this projection every frame
+    /// (step s8).
+    ///
+    /// # Errors
+    /// [`TranscribeError::Run`] when the projection fails.
+    pub fn project_prediction(&self, prediction: &Tensor) -> Result<Tensor, TranscribeError> {
+        self.pred.forward(prediction).map_err(run_err)
+    }
+
+    /// Computes the token + duration logits from an already-projected
+    /// encoder frame `[1, joint_hidden]` and an already-projected
+    /// prediction (`project_prediction` output). Unlike [`Self::logits`]
+    /// the result is not sanitized here; callers that need the
+    /// non-finite guard apply it themselves.
+    ///
+    /// # Errors
+    /// [`TranscribeError::Run`] when the joint computation fails.
+    pub fn logits_from_projected(
+        &self,
+        encoder_frame: &Tensor,
+        projected_pred: &Tensor,
+    ) -> Result<Tensor, TranscribeError> {
+        let summed = encoder_frame
+            .broadcast_add(projected_pred)
+            .map_err(run_err)?;
+        let activated = summed.relu().map_err(run_err)?;
+        self.out.forward(&activated).map_err(run_err)
+    }
+
     /// Computes the token + duration logits for one encoder frame
     /// (already projected, `[1, joint_hidden]`) and one prediction
     /// output (`[1, pred_hidden]`).
@@ -308,10 +384,8 @@ impl JointNet {
         encoder_frame: &Tensor,
         prediction: &Tensor,
     ) -> Result<Tensor, TranscribeError> {
-        let pred = self.pred.forward(prediction).map_err(run_err)?;
-        let summed = encoder_frame.broadcast_add(&pred).map_err(run_err)?;
-        let activated = summed.relu().map_err(run_err)?;
-        sanitize_tensor(self.out.forward(&activated).map_err(run_err)?)
+        let pred = self.project_prediction(prediction)?;
+        sanitize_tensor(self.logits_from_projected(encoder_frame, &pred)?)
     }
 
     /// The joint hidden width.
@@ -475,14 +549,18 @@ pub fn decode_encoder_output(
     let projected = joint.project_encoder(encoder_out)?;
     let joint_hidden = joint.joint_hidden();
     let mut state = pred_net.initial_state()?;
-    let (mut prediction, seeded) = pred_net.step(blank_id, &state)?;
+    let (prediction, seeded) = pred_net.step(blank_id, &state)?;
     state = seeded;
+    // Cache the projected prediction (step s8): it only changes when
+    // a non-blank token is emitted and the prediction network steps,
+    // so blank frames reuse it instead of re-projecting every frame.
+    let mut projected_pred = joint.project_prediction(&prediction)?;
     let projected_ref = &projected;
     let mut next_logits =
         |frame: usize, emitted: Option<usize>| -> Result<Vec<f32>, TranscribeError> {
             if let Some(token) = emitted {
                 let (output, next) = pred_net.step(token, &state)?;
-                prediction = output;
+                projected_pred = joint.project_prediction(&output)?;
                 state = next;
             }
             let encoder_frame = projected_ref
@@ -492,14 +570,19 @@ pub fn decode_encoder_output(
                 .map_err(run_err)?
                 .reshape((1, joint_hidden))
                 .map_err(run_err)?;
-            let logits = joint.logits(&encoder_frame, &prediction)?;
+            let logits =
+                sanitize_tensor(joint.logits_from_projected(&encoder_frame, &projected_pred)?)?;
             let count = logits
                 .dims()
                 .iter()
                 .try_fold(1usize, |n, &dim| n.checked_mul(dim))
                 .ok_or_else(|| run_err("joint logits size overflow"))?;
+            #[cfg(test)]
+            READBACKS.with(|counts| counts.set((counts.get().0, counts.get().1 + 1)));
             logits
                 .reshape((count,))
+                .map_err(run_err)?
+                .to_dtype(DType::F32)
                 .map_err(run_err)?
                 .to_vec1::<f32>()
                 .map_err(run_err)
@@ -512,8 +595,12 @@ mod tests {
     use std::collections::VecDeque;
     use std::sync::atomic::AtomicBool;
 
-    use super::{EmittedToken, MAX_SYMBOLS_PER_STEP, tdt_greedy_decode};
+    use super::{
+        EmittedToken, JointNet, MAX_SYMBOLS_PER_STEP, PredictionNet, decode_encoder_output,
+        sanitize_tensor, tdt_greedy_decode,
+    };
     use crate::TranscribeError;
+    use crate::parakeet::config::ParakeetConfig;
     use crate::parakeet::tokenizer::{ParakeetVocab, tokens_to_words};
 
     /// Builds joint logits: a hot token class and a hot duration.
@@ -691,5 +778,217 @@ mod tests {
             assert_eq!(token.dur_frames, 1, "duration 0 is stored as one frame");
         }
         assert_eq!(calls, t_enc * MAX_SYMBOLS_PER_STEP);
+    }
+
+    /// Small deterministic dims for the s8 joint/sanitize tests:
+    /// d_model 4, pred_hidden 3, joint_hidden 5, vocab 6 (blank 6),
+    /// durations [0, 1, 2], two prediction LSTM layers.
+    fn small_config() -> ParakeetConfig {
+        ParakeetConfig {
+            d_model: 4,
+            n_heads: 2,
+            pred_hidden: 3,
+            pred_layers: 2,
+            joint_hidden: 5,
+            vocab_size: 6,
+            durations: vec![0, 1, 2],
+            ..ParakeetConfig::standard()
+        }
+    }
+
+    fn small_joint_and_pred(device: &candle_core::Device) -> (JointNet, PredictionNet) {
+        use std::collections::HashMap;
+
+        use candle_core::{DType, Tensor};
+        use candle_nn::VarBuilder;
+
+        let config = small_config();
+        let value = |i: usize| ((i * 5) % 9) as f32 * 0.12 - 0.45;
+        let flat = |n: usize| (0..n).map(value).collect::<Vec<f32>>();
+        let out_dim = config.vocab_size + 1 + config.durations.len();
+        let mut tensors: HashMap<String, Tensor> = HashMap::from([
+            (
+                "joint.enc.weight".to_owned(),
+                Tensor::from_vec(flat(5 * 4), (5, 4), device).unwrap(),
+            ),
+            (
+                "joint.enc.bias".to_owned(),
+                Tensor::from_vec(flat(5), 5, device).unwrap(),
+            ),
+            (
+                "joint.pred.weight".to_owned(),
+                Tensor::from_vec(flat(5 * 3), (5, 3), device).unwrap(),
+            ),
+            (
+                "joint.pred.bias".to_owned(),
+                Tensor::from_vec(flat(5), 5, device).unwrap(),
+            ),
+            (
+                "joint.joint_net.2.weight".to_owned(),
+                Tensor::from_vec(flat(out_dim * 5), (out_dim, 5), device).unwrap(),
+            ),
+            (
+                "joint.joint_net.2.bias".to_owned(),
+                Tensor::from_vec(flat(out_dim), out_dim, device).unwrap(),
+            ),
+            (
+                "decoder.prediction.embed.weight".to_owned(),
+                Tensor::from_vec(flat(7 * 3), (7, 3), device).unwrap(),
+            ),
+        ]);
+        for layer in 0..2 {
+            let base = format!("decoder.prediction.dec_rnn.lstm.{layer}");
+            tensors.insert(
+                format!("{base}.Wx"),
+                Tensor::from_vec(flat(12 * 3), (12, 3), device).unwrap(),
+            );
+            tensors.insert(
+                format!("{base}.Wh"),
+                Tensor::from_vec(flat(12 * 3), (12, 3), device).unwrap(),
+            );
+            tensors.insert(
+                format!("{base}.bias"),
+                Tensor::from_vec(flat(12), 12, device).unwrap(),
+            );
+        }
+        let vb = VarBuilder::from_tensors(tensors, DType::F32, device);
+        let joint = JointNet::load(&vb, &config).expect("joint net");
+        let pred = PredictionNet::load(&vb, &config).expect("prediction net");
+        (joint, pred)
+    }
+
+    #[test]
+    fn m107_s8_joint_projected_logits_match_direct_logits() {
+        use candle_core::{DType, Device, Tensor};
+
+        let (joint, _pred) = small_joint_and_pred(&Device::Cpu);
+        let device = &Device::Cpu;
+        let frame = Tensor::from_vec(vec![0.3f32, -1.0, 2.0, 0.5, -0.25], (1, 5), device).unwrap();
+        let prediction = Tensor::from_vec(vec![1.0f32, -0.5, 0.25], (1, 3), device).unwrap();
+        let direct = joint
+            .logits(&frame, &prediction)
+            .expect("direct logits")
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        let projected = joint
+            .project_prediction(&prediction)
+            .expect("projected pred");
+        let cached = joint
+            .logits_from_projected(&frame, &projected)
+            .expect("projected logits")
+            .to_dtype(DType::F32)
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        assert_eq!(direct.len(), cached.len());
+        for (a, b) in direct.iter().zip(cached.iter()) {
+            assert!((a - b).abs() < 1e-6, "{a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn m107_s8_sanitize_tensor_cleans_nonfinite_on_cpu_and_keeps_dtype() {
+        use candle_core::{DType, Device, Tensor};
+
+        let device = &Device::Cpu;
+        let dirty =
+            Tensor::from_vec(vec![1.0f32, f32::NAN, f32::INFINITY, -2.0], (2, 2), device).unwrap();
+        let cleaned = sanitize_tensor(dirty).expect("sanitize f32");
+        assert_eq!(cleaned.dtype(), DType::F32);
+        assert_eq!(
+            cleaned.to_vec2::<f32>().unwrap(),
+            vec![vec![1.0, 0.0], vec![0.0, -2.0]]
+        );
+
+        let dirty16 = Tensor::from_vec(vec![f32::NEG_INFINITY, 1.5], (1, 2), device)
+            .unwrap()
+            .to_dtype(DType::F16)
+            .unwrap();
+        let cleaned16 = sanitize_tensor(dirty16).expect("sanitize f16");
+        assert_eq!(cleaned16.dtype(), DType::F16);
+        assert_eq!(
+            cleaned16
+                .to_dtype(DType::F32)
+                .unwrap()
+                .to_vec2::<f32>()
+                .unwrap(),
+            vec![vec![0.0, 1.5]]
+        );
+    }
+
+    #[test]
+    fn m107_s8_metal_reads_only_final_logits_on_blank_and_nonblank_steps() {
+        use candle_core::{DType, Tensor};
+
+        let device = crate::device::select_device(true);
+        let (mut joint, pred) = small_joint_and_pred(&device);
+        let encoder = Tensor::zeros((1, 3, 4), DType::F32, &device).unwrap();
+        // Force one frame per step, first all blanks, then all emissions.
+        for token in [6, 1] {
+            let bias = Tensor::new(logits(7, 3, token, 1), &device).unwrap();
+            joint.out = crate::qlinear::QLinear::dense(
+                Tensor::zeros((10, 5), DType::F32, &device).unwrap(),
+                Some(bias),
+            );
+            super::READBACKS.with(|counts| counts.set((0, 0)));
+            let cancel = AtomicBool::new(false);
+            let tokens =
+                decode_encoder_output(&encoder, &pred, &joint, &[0, 1, 2], 6, &cancel).unwrap();
+            assert_eq!(tokens.len(), if token == 6 { 0 } else { 3 });
+            let (scans, reads) = super::READBACKS.with(|counts| counts.get());
+            assert_eq!(reads, 3);
+            if device.is_metal() {
+                assert_eq!(scans, 0);
+            } else {
+                // CPU scans provide a positive control on hosts without Metal.
+                assert!(scans > 0);
+            }
+        }
+    }
+
+    #[test]
+    fn m107_s8_decode_with_cached_projection_runs_end_to_end() {
+        use candle_core::{Device, Tensor};
+
+        let (joint, pred) = small_joint_and_pred(&Device::Cpu);
+        let config = small_config();
+        let device = &Device::Cpu;
+        let encoder_out = Tensor::from_vec(
+            (0..3 * 4)
+                .map(|i| i as f32 * 0.1 - 0.5)
+                .collect::<Vec<f32>>(),
+            (1, 3, 4),
+            device,
+        )
+        .unwrap();
+        let tokens = decode_encoder_output(
+            &encoder_out,
+            &pred,
+            &joint,
+            &config.durations,
+            config.vocab_size,
+            &AtomicBool::new(false),
+        )
+        .expect("decode with cached projection");
+        for token in &tokens {
+            assert!(token.id < config.vocab_size);
+            assert!(token.confidence.is_finite() && (0.0..=1.0).contains(&token.confidence));
+        }
+        // Deterministic: a second run reuses the same cached path and
+        // produces the same tokens.
+        let again = decode_encoder_output(
+            &encoder_out,
+            &pred,
+            &joint,
+            &config.durations,
+            config.vocab_size,
+            &AtomicBool::new(false),
+        )
+        .expect("repeat decode");
+        assert_eq!(tokens, again);
     }
 }
