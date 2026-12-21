@@ -1557,7 +1557,7 @@ fn apply_unit(course: &mut Course, unit: &XliffUnit, report: &mut ImportReport) 
         return;
     };
     let source = unit.source.text();
-    if source != current {
+    if source != xml_safe_text(&current) {
         report.source_changed.push(unit.id.clone());
         return;
     }

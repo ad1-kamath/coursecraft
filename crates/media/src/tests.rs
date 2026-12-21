@@ -1134,6 +1134,12 @@ fn system_font_index_handles_lookup_fallback_ttc_corrupt_and_missing_dirs() {
     std::fs::write(dir.join("pair.ttc"), &ttc).expect("write ttc");
 
     let index = crate::system_fonts::SystemFontIndex::from_folders(std::slice::from_ref(&dir));
+    for ch in (0x10f000..0x10f000 + 3000).filter_map(char::from_u32) {
+        assert!(index.face_covering(ch, None).is_none());
+    }
+    crate::system_fonts::SCANS.with_borrow(|counts| {
+        assert_eq!(counts.get(&dir.join("pair.ttc")), Some(&(1, 2)));
+    });
     assert!(index.has_family("dm serif display"));
     assert!(index.has_family("  DM Serif Display  "));
     assert!(index.has_family("test family"));

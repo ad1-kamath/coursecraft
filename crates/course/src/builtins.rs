@@ -206,6 +206,17 @@ pub fn normalize_language_tag(tag: &str) -> Option<String> {
 pub fn language_is_right_to_left(tag: &str) -> bool {
     let mut parts = tag.split(['-', '_']);
     let primary = parts.next().unwrap_or_default();
+    let mut parts = parts.peekable();
+    if (2..=3).contains(&primary.len()) {
+        for _ in 0..3 {
+            if parts
+                .next_if(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_alphabetic()))
+                .is_none()
+            {
+                break;
+            }
+        }
+    }
     if let Some(script) = parts.next()
         && script.len() == 4
         && script.chars().all(|c| c.is_ascii_alphabetic())
@@ -274,6 +285,8 @@ mod tests {
     fn right_to_left_languages() {
         assert!(language_is_right_to_left("ar"));
         assert!(language_is_right_to_left("he-IL"));
+        assert!(language_is_right_to_left("ar-x-Latn"));
+        assert!(!language_is_right_to_left("ar-aao-Latn"));
         assert!(language_is_right_to_left("az-Arab"));
         assert!(language_is_right_to_left("ku-Arab"));
         assert!(!language_is_right_to_left("it-IT"));

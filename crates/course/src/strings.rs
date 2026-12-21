@@ -92,6 +92,17 @@ pub struct ReplaceOutcome {
 trait StringSink {
     const NEEDS_LABELS: bool;
     fn emit(&mut self, location: Location, label: impl FnOnce() -> String, text: &str);
+    fn styled(
+        &mut self,
+        location: Location,
+        label: impl FnOnce() -> String,
+        text: &str,
+        runs: &[TextRun],
+        _style: Option<&crate::TextStyle>,
+    ) {
+        self.emit_runs(location, label, text, runs);
+    }
+
     fn emit_runs(
         &mut self,
         location: Location,
@@ -99,6 +110,69 @@ trait StringSink {
         text: &str,
         runs: &[TextRun],
     );
+}
+
+/// Visit visible strings before joining runs, preserving font overrides.
+pub fn visit_text_runs(course: &Course, visit: impl FnMut(&Location, &str, &str, u16, bool)) {
+    struct Visitor<F>(F);
+    impl<F: FnMut(&Location, &str, &str, u16, bool)> StringSink for Visitor<F> {
+        const NEEDS_LABELS: bool = false;
+
+        fn emit(&mut self, loc: Location, _: impl FnOnce() -> String, text: &str) {
+            (self.0)(&loc, text, "Inter", 400, false);
+        }
+
+        fn emit_runs(
+            &mut self,
+            loc: Location,
+            label: impl FnOnce() -> String,
+            text: &str,
+            runs: &[TextRun],
+        ) {
+            self.styled(loc, label, text, runs, None);
+        }
+
+        fn styled(
+            &mut self,
+            loc: Location,
+            _: impl FnOnce() -> String,
+            text: &str,
+            runs: &[TextRun],
+            style: Option<&crate::TextStyle>,
+        ) {
+            let default;
+            let style = match style {
+                Some(style) => style,
+                None => {
+                    default = crate::TextStyle::default();
+                    &default
+                }
+            };
+            if runs.is_empty() {
+                (self.0)(
+                    &loc,
+                    text,
+                    &style.font,
+                    crate::effective_weight(style.bold, style.weight),
+                    style.italic,
+                );
+            }
+            for run in runs {
+                let weight = crate::effective_weight(
+                    run.bold.unwrap_or(style.bold),
+                    crate::run_weight(style, run),
+                );
+                (self.0)(
+                    &loc,
+                    &run.text,
+                    run.font.as_deref().unwrap_or(&style.font),
+                    weight,
+                    run.italic.unwrap_or(style.italic),
+                );
+            }
+        }
+    }
+    walk_course(course, &mut Visitor(visit));
 }
 
 impl StringSink for Vec<StringItem> {
@@ -344,18 +418,23 @@ fn walk_object<S: StringSink>(
     };
     let at = |field: String| slide_location(slide, Some(object.id.as_str()), layer, field);
     match &object.kind {
-        ObjectKind::Text { text, runs, .. } => {
-            out.emit_runs(
+        ObjectKind::Text {
+            text, runs, style, ..
+        } => {
+            out.styled(
                 at("text".to_owned()),
                 || format!("{object_place} ▸ Text"),
                 text,
                 runs,
+                Some(style),
             );
         }
-        ObjectKind::Button { label, .. } => out.emit(
+        ObjectKind::Button { label, style, .. } => out.styled(
             at("label".to_owned()),
             || format!("{object_place} ▸ Button label"),
             label,
+            &[],
+            style.as_ref(),
         ),
         ObjectKind::Hotspot { label, .. } => out.emit(
             at("label".to_owned()),
@@ -370,17 +449,18 @@ fn walk_object<S: StringSink>(
         ObjectKind::Shape {
             text: Some(text), ..
         } => {
-            out.emit_runs(
+            out.styled(
                 at("text".to_owned()),
                 || format!("{object_place} ▸ Shape text"),
                 &text.text,
                 &text.runs,
+                Some(&text.style),
             );
         }
         ObjectKind::Table { rows, .. } => {
             for (row_index, row) in rows.iter().enumerate() {
                 for (column, cell) in row.cells.iter().enumerate() {
-                    out.emit_runs(
+                    out.styled(
                         at(format!("table/{row_index}/{column}/text")),
                         || {
                             format!(
@@ -391,6 +471,7 @@ fn walk_object<S: StringSink>(
                         },
                         &cell.text,
                         &cell.runs,
+                        Some(&cell.style),
                     );
                 }
             }
@@ -454,11 +535,19 @@ fn walk_object<S: StringSink>(
         let runs = state.runs.as_deref().unwrap_or(&[]);
         let text = state.text.as_deref().unwrap_or("");
         if state.text.is_some() || !runs.is_empty() {
-            out.emit_runs(
+            out.styled(
                 at(format!("state/{}/text", state.name)),
                 || format!("{object_place} ▸ State \"{}\" text", state.name),
                 text,
                 runs,
+                state.text_style.as_ref().or(match &object.kind {
+                    ObjectKind::Text { style, .. } => Some(style),
+                    ObjectKind::Shape {
+                        text: Some(text), ..
+                    } => Some(&text.style),
+                    ObjectKind::Button { style, .. } => style.as_ref(),
+                    _ => None,
+                }),
             );
         }
         for extra in &state.extras {
@@ -468,7 +557,9 @@ fn walk_object<S: StringSink>(
                 extra.name.as_str()
             };
             match &extra.kind {
-                StateExtraKind::Text { text, runs, .. } => out.emit_runs(
+                StateExtraKind::Text {
+                    text, runs, style, ..
+                } => out.styled(
                     at(format!("state/{}/extra/{}/text", state.name, extra.id)),
                     || {
                         format!(
@@ -478,10 +569,11 @@ fn walk_object<S: StringSink>(
                     },
                     text,
                     runs,
+                    Some(style),
                 ),
                 StateExtraKind::Shape {
                     text: Some(text), ..
-                } => out.emit_runs(
+                } => out.styled(
                     at(format!("state/{}/extra/{}/text", state.name, extra.id)),
                     || {
                         format!(
@@ -491,6 +583,7 @@ fn walk_object<S: StringSink>(
                     },
                     &text.text,
                     &text.runs,
+                    Some(&text.style),
                 ),
                 StateExtraKind::Image { alt, .. } => out.emit(
                     at(format!("state/{}/extra/{}/alt", state.name, extra.id)),

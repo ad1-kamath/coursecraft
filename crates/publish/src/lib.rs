@@ -1685,10 +1685,15 @@ impl EmbedState {
         media: &[(String, Arc<[u8]>)],
         provider: Option<&dyn PublishFontProvider>,
     ) {
+        let chars = fallback_chars_needed(&self.course, media, &self.embedded_files);
         let Some(provider) = provider else {
+            self.fallback_warnings
+                .extend(chars.into_iter().map(|ch| FontWarning::Uncovered {
+                    ch,
+                    code: u32::from(ch),
+                }));
             return;
         };
-        let chars = fallback_chars_needed(&self.course, media, &self.embedded_files);
         if chars.is_empty() {
             return;
         }
@@ -1762,14 +1767,14 @@ impl EmbedState {
         }
     }
 
-    /// True when the faces embedded or added as fallbacks earlier in this
+    /// True when the fallback faces added earlier in this
     /// run already draw every character in `chars` (coverage, not names).
-    fn embedded_files_covers(&self, chars: &[char]) -> bool {
+    fn fallback_files_cover(&self, chars: &[char]) -> bool {
         if chars.is_empty() {
             return true;
         }
         let mut covered: HashSet<char> = HashSet::new();
-        for (face, bytes) in self.embedded_files.iter().chain(self.fallback_files.iter()) {
+        for (face, bytes) in &self.fallback_files {
             let index = matching_face_index(bytes, face).unwrap_or(0);
             let flags = coursecraft_media::font_covers_chars(bytes, index, chars);
             for (ch, ok) in chars.iter().zip(flags.iter()) {
@@ -1795,7 +1800,7 @@ impl EmbedState {
         // shares this family name but lacks the glyphs must not block the
         // embed. Faces embedded earlier in this same run are re-checked
         // by coverage so a second group they already draw is not doubled.
-        if self.embedded_files_covers(chars) {
+        if self.fallback_files_cover(chars) {
             return;
         }
         if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
@@ -1961,11 +1966,7 @@ fn fallback_chars_needed(
     media: &[(String, Arc<[u8]>)],
     embedded: &[(FontFace, Vec<u8>)],
 ) -> Vec<char> {
-    let mut texts: Vec<String> = coursecraft_course::course_strings(course)
-        .into_iter()
-        .map(|item| item.text)
-        .collect();
-    texts.extend(course.strings.values().cloned());
+    let mut texts = Vec::new();
     collect_marker_and_variable_text(course, &mut texts);
     for (name, bytes) in media {
         if name.trim().eq_ignore_ascii_case("vtt")
@@ -1978,54 +1979,123 @@ fn fallback_chars_needed(
             texts.push(String::from_utf8_lossy(bytes).into_owned());
         }
     }
-    let mut chars: Vec<char> = Vec::new();
-    let mut seen: HashSet<char> = HashSet::new();
-    for text in &texts {
+    let mut seen = HashSet::new();
+    let mut chars = Vec::new();
+    visit_missing(course, media, embedded, &texts, |_, ch| {
+        if seen.insert(ch) {
+            chars.push(ch);
+        }
+    });
+    chars
+}
+
+/// Report missing glyphs at their course locations after project fonts
+/// have been resolved. Captions and variables have no object location.
+pub fn visit_missing_glyphs(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    mut report: impl FnMut(&coursecraft_course::Location, char),
+) {
+    visit_missing(course, media, &[], &[], |loc, ch| {
+        if let Some(loc) = loc {
+            report(loc, ch);
+        }
+    });
+}
+
+fn visit_missing(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    embedded: &[(FontFace, Vec<u8>)],
+    extra: &[String],
+    mut report: impl FnMut(Option<&coursecraft_course::Location>, char),
+) {
+    use coursecraft_course::{Location, nearest_weight, visit_text_runs};
+    let mut files: HashMap<_, _> = media
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_ref()))
+        .collect();
+    files.extend(
+        embedded
+            .iter()
+            .map(|(face, bytes)| (face.src.as_str(), bytes.as_slice())),
+    );
+    let faces: Vec<_> = course
+        .fonts
+        .iter()
+        .filter_map(|face| {
+            let bytes = *files.get(face.src.as_str())?;
+            Some((face, bytes, matching_face_index(bytes, face)?))
+        })
+        .collect();
+    // Each named face belongs to one chain. Only fallback faces are
+    // visible to every run, including player chrome and captions.
+    let mut checked = HashMap::new();
+    let mut scan = |loc: Option<&Location>, text: &str, family: &str, weight, italic| {
+        let family = family.trim();
+        let named = |face: &FontFace| {
+            !face.fallback
+                && !family.eq_ignore_ascii_case("Inter")
+                && face.family.trim().eq_ignore_ascii_case(family)
+        };
+        let same = faces
+            .iter()
+            .any(|(f, _, _)| named(f) && f.style.is_italic() == italic);
+        let matches = |face: &FontFace| named(face) && (!same || face.style.is_italic() == italic);
+        let weights = faces
+            .iter()
+            .filter(|(f, _, _)| matches(f))
+            .map(|(f, _, _)| f.weight_value());
+        let chosen = nearest_weight(weights, weight);
+        let selected = faces
+            .iter()
+            .rposition(|(f, _, _)| matches(f) && Some(f.weight_value()) == chosen);
+        let mut pending = Vec::new();
         for ch in text.chars() {
             if ch.is_whitespace()
                 || ch.is_control()
                 || coursecraft_media::text_metrics::bundled_fonts_can_draw(ch)
-                || !seen.insert(ch)
             {
                 continue;
             }
-            chars.push(ch);
-        }
-    }
-    if chars.is_empty() {
-        return chars;
-    }
-    let mut covered: HashSet<char> = HashSet::new();
-    let media_map: HashMap<&str, &Arc<[u8]>> = media
-        .iter()
-        .map(|(name, bytes)| (name.as_str(), bytes))
-        .collect();
-    let mut sources: Vec<(&[u8], u32)> = Vec::new();
-    for face in &course.fonts {
-        if let Some(bytes) = media_map.get(face.src.as_str())
-            && let Some(index) = matching_face_index(bytes, face)
-        {
-            sources.push((bytes, index));
-        }
-    }
-    for (face, bytes) in embedded {
-        if let Some(index) = matching_face_index(bytes, face) {
-            sources.push((bytes.as_slice(), index));
-        }
-    }
-    for (bytes, index) in sources {
-        let flags = coursecraft_media::font_covers_chars(bytes, index, &chars);
-        for (ch, ok) in chars.iter().zip(flags.iter()) {
-            if *ok {
-                covered.insert(*ch);
+            if let std::collections::hash_map::Entry::Vacant(slot) = checked.entry((selected, ch)) {
+                slot.insert(false);
+                pending.push(ch);
             }
         }
-        if covered.len() == chars.len() {
-            break;
+        if !pending.is_empty() {
+            for (i, (face, bytes, index)) in faces.iter().enumerate() {
+                if face.fallback || Some(i) == selected {
+                    let flags = coursecraft_media::font_covers_chars(bytes, *index, &pending);
+                    for (&ch, covered) in pending.iter().zip(flags) {
+                        if covered {
+                            checked.insert((selected, ch), true);
+                        }
+                    }
+                }
+            }
         }
+        for ch in text.chars() {
+            if checked.get(&(selected, ch)) == Some(&false) {
+                report(loc, ch);
+            }
+        }
+    };
+    visit_text_runs(course, |loc, text, family, weight, italic| {
+        scan(Some(loc), text, family, weight, italic);
+    });
+    for (key, text) in &course.strings {
+        let loc = Location {
+            slide: None,
+            layer: None,
+            object: Some(format!("strings/{key}")),
+            field: key.clone(),
+        };
+        scan(Some(&loc), text, "Inter", 400, false);
     }
-    chars.retain(|ch| !covered.contains(ch));
-    chars
+    for text in extra {
+        scan(None, text, "Inter", 400, false);
+    }
 }
 
 /// The index of the face in `bytes` matching `face`'s family, style and
@@ -2038,23 +2108,12 @@ fn matching_face_index(bytes: &[u8], face: &FontFace) -> Option<u32> {
         coursecraft_media::FontFileStyle::Italic => FontStyle::Italic,
         coursecraft_media::FontFileStyle::BoldItalic => FontStyle::BoldItalic,
     };
-    let family_matches = |info: &coursecraft_media::FontInfo, aliases: &[String]| {
-        info.family.eq_ignore_ascii_case(&face.family)
-            || aliases.iter().any(|a| a.eq_ignore_ascii_case(&face.family))
-    };
-    faces
-        .iter()
-        .find(|(_, info, aliases)| {
-            family_matches(info, aliases)
-                && style_of(info.style) == face.style
-                && face.weight.is_none_or(|w| w == info.weight)
-        })
-        .or_else(|| {
-            faces
-                .iter()
-                .find(|(_, info, aliases)| family_matches(info, aliases))
-        })
-        .map(|(index, _, _)| *index)
+    Some(coursecraft_media::font::collection_face_index(
+        &faces,
+        &face.family,
+        face.weight,
+        |style| style_of(style) == face.style,
+    ))
 }
 
 /// True for characters whose shaping needs GSUB/GPOS lookups (Arabic joining,

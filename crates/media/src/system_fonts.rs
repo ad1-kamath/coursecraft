@@ -10,16 +10,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use skrifa::MetadataProvider as _;
 
-use crate::font::{FontFileStyle, MAX_FONT_BYTES, font_collection_info};
+use crate::font::{FontFileStyle, MAX_FONT_BYTES, inspect_collection};
 
 /// How deep below a font folder we walk before stopping.
 const MAX_DEPTH: u32 = 6;
 /// Maximum number of directory entries examined across all folders.
 const MAX_ENTRIES: usize = 10_000;
-/// Maximum number of never-before-read faces probed by one coverage lookup.
-/// Faces whose cmap is already cached do not count, so repeated lookups keep
-/// making progress through the index instead of stopping at the same place.
-const MAX_FACES_PROBED_PER_LOOKUP: usize = 192;
 /// Maximum number of cmap mappings collected for one face.
 const MAX_CMAP_MAPPINGS: usize = 300_000;
 
@@ -70,7 +66,13 @@ impl SystemFontFamily {
 /// Per-face character sets read from cmaps, keyed by `(path, face_index)`.
 /// Each set is a sorted, deduplicated list so coverage checks are a binary
 /// search and the memory per face stays at four bytes per codepoint.
-type CmapCache = Mutex<HashMap<(PathBuf, u32), Arc<[char]>>>;
+type CmapCache = HashMap<PathBuf, HashMap<u32, Box<[char]>>>;
+type RankOrders = Mutex<HashMap<(Option<String>, Vec<String>, u16), Arc<[(usize, usize)]>>>;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SCANS: std::cell::RefCell<HashMap<PathBuf, (usize, usize)>> = Default::default();
+}
 
 /// Lower-cased family data the coverage ranking needs, computed once per
 /// index instead of on every lookup.
@@ -139,10 +141,8 @@ pub struct SystemFontIndex {
     face_weights: HashMap<String, u16>,
     /// Cached file bytes keyed by path, loaded on first use.
     bytes_cache: Mutex<HashMap<PathBuf, Arc<[u8]>>>,
-    /// Character sets read from each probed face's cmap, keyed by
-    /// `(path, face_index)`. A face that does not parse caches an empty set,
-    /// so its file is opened at most once however often it is probed.
     cmap_cache: CmapCache,
+    orders: RankOrders,
     /// Lower-cased family names and ranking flags, built on first coverage
     /// lookup and reused by every later one.
     rank_data: OnceLock<RankData>,
@@ -254,11 +254,24 @@ impl SystemFontIndex {
         let mut lookup: HashMap<String, usize> = HashMap::new();
         let mut face_weights: HashMap<String, u16> = HashMap::new();
 
+        let mut cmap_cache = CmapCache::new();
         for path in files {
+            if cmap_cache.contains_key(&path) {
+                continue;
+            }
+            #[cfg(test)]
+            SCANS.with_borrow_mut(|counts| counts.entry(path.clone()).or_default().0 += 1);
             let Ok(bytes) = std::fs::read(&path) else {
                 continue;
             };
-            let Ok(faces) = font_collection_info(&bytes) else {
+            let Ok(faces) = inspect_collection(&bytes, |index, font| {
+                #[cfg(test)]
+                SCANS.with_borrow_mut(|counts| counts.entry(path.clone()).or_default().1 += 1);
+                cmap_cache
+                    .entry(path.clone())
+                    .or_default()
+                    .insert(index, charset_of(font).into_boxed_slice());
+            }) else {
                 continue;
             };
             for (face_index, info, aliases) in faces {
@@ -326,7 +339,8 @@ impl SystemFontIndex {
             lookup,
             face_weights,
             bytes_cache: Mutex::new(HashMap::new()),
-            cmap_cache: Mutex::new(HashMap::new()),
+            cmap_cache,
+            orders: Mutex::default(),
             rank_data: OnceLock::new(),
         }
     }
@@ -445,75 +459,17 @@ impl SystemFontIndex {
         out
     }
 
-    /// The cached character set of `face`, if it was read before.
-    fn cached_charset(&self, face: &SystemFontFace) -> Option<Arc<[char]>> {
-        let key = (face.path.clone(), face.face_index);
+    fn face_charset(&self, face: &SystemFontFace) -> &[char] {
         self.cmap_cache
-            .lock()
-            .ok()
-            .and_then(|cache| cache.get(&key).cloned())
+            .get(&face.path)
+            .and_then(|faces| faces.get(&face.face_index))
+            .map_or(&[], Box::as_ref)
     }
 
-    /// The bytes behind `face` for one cmap read. Bytes already cached for
-    /// a chosen face are reused, but probing a face never adds its bytes to
-    /// the cache: a lookup can walk hundreds of faces, and keeping every
-    /// probed file in memory cost hundreds of megabytes. The caller drops
-    /// the returned bytes as soon as the cmap is read; chosen faces are
-    /// loaded (and cached) later through [`Self::load_face_bytes`].
-    fn probe_bytes(&self, face: &SystemFontFace) -> Option<Arc<[u8]>> {
-        if let Ok(cache) = self.bytes_cache.lock()
-            && let Some(bytes) = cache.get(&face.path)
-        {
-            return Some(Arc::clone(bytes));
-        }
-        let meta = std::fs::metadata(&face.path).ok()?;
-        if meta.len() > MAX_FONT_BYTES as u64 {
-            return None;
-        }
-        std::fs::read(&face.path).ok().map(Arc::from)
-    }
-
-    /// The character set of `face`, read from its cmap on first use and
-    /// cached afterwards. A face that does not parse caches an empty set,
-    /// so its file is opened at most once however often it is probed.
-    fn face_charset(&self, face: &SystemFontFace) -> Arc<[char]> {
-        if let Some(set) = self.cached_charset(face) {
-            return set;
-        }
-        let set: Arc<[char]> = Arc::from(
-            self.probe_bytes(face)
-                .map_or_else(Vec::new, |bytes| charset_of(&bytes, face.face_index)),
-        );
-        if let Ok(mut cache) = self.cmap_cache.lock() {
-            cache.insert((face.path.clone(), face.face_index), Arc::clone(&set));
-        }
-        set
-    }
-
-    /// True when `face` has a glyph for `ch`, reading and caching its cmap
-    /// on first use. Garbage or oversized files cover nothing.
+    /// True when the indexed face has a glyph for `ch`.
     #[must_use]
     pub fn face_covers(&self, face: &SystemFontFace, ch: char) -> bool {
         self.face_charset(face).binary_search(&ch).is_ok()
-    }
-
-    /// Probe one face for every character in `chars`. Returns `None` only
-    /// when the probe budget ran out before this face could be read.
-    fn probe_face_chars(
-        &self,
-        face: &SystemFontFace,
-        chars: &[char],
-        probed_new: &mut usize,
-    ) -> Option<bool> {
-        if let Some(set) = self.cached_charset(face) {
-            return Some(chars.iter().all(|ch| set.binary_search(ch).is_ok()));
-        }
-        if *probed_new >= MAX_FACES_PROBED_PER_LOOKUP {
-            return None;
-        }
-        let set = self.face_charset(face);
-        *probed_new = probed_new.saturating_add(1);
-        Some(chars.iter().all(|ch| set.binary_search(ch).is_ok()))
     }
 
     /// Find an installed face that covers `ch`, preferring the weight nearest
@@ -524,8 +480,7 @@ impl SystemFontIndex {
     /// (under weight 300, when a regular-weight text is wanted) lose to a
     /// regular face; then the family named by `prefer`, then the well-known
     /// script fonts for the characters' scripts, then any covering face,
-    /// upright and nearest the wanted weight first. At most
-    /// [`MAX_FACES_PROBED_PER_LOOKUP`] never-read faces are opened.
+    /// upright and nearest the wanted weight first. Coverage queries never open files.
     #[must_use]
     pub fn covering_face(
         &self,
@@ -575,6 +530,39 @@ impl SystemFontIndex {
         let prefer_lower = prefer
             .map(|name| name.trim().to_lowercase())
             .filter(|name| !name.is_empty());
+        let key = (prefer_lower, pref_names, target_weight);
+        let cached = self
+            .orders
+            .lock()
+            .ok()
+            .and_then(|orders| orders.get(&key).cloned());
+        let order = cached.unwrap_or_else(|| {
+            let order = self.rank_faces(&key.0, &key.1, target_weight);
+            if let Ok(mut orders) = self.orders.lock() {
+                if orders.len() >= 64 {
+                    orders.clear();
+                }
+                orders.insert(key, Arc::clone(&order));
+            }
+            order
+        });
+        for &(family_idx, face_idx) in order.iter() {
+            let family = self.families.get(family_idx)?;
+            let face = family.faces.get(face_idx)?;
+            let set = self.face_charset(face);
+            if wanted.iter().all(|ch| set.binary_search(ch).is_ok()) {
+                return Some((family, face));
+            }
+        }
+        None
+    }
+
+    fn rank_faces(
+        &self,
+        prefer_lower: &Option<String>,
+        pref_names: &[String],
+        target_weight: u16,
+    ) -> Arc<[(usize, usize)]> {
         let pref_lowers: Vec<String> = pref_names
             .iter()
             .map(|name| name.trim().to_lowercase())
@@ -600,7 +588,7 @@ impl SystemFontIndex {
                 .get(family_idx)
                 .copied()
                 .unwrap_or(false);
-            let pref_rank = match &prefer_lower {
+            let pref_rank = match prefer_lower {
                 Some(wanted_name) if rank_data.matches(family_idx, wanted_name) => -1,
                 _ => pref_lowers
                     .iter()
@@ -634,19 +622,7 @@ impl SystemFontIndex {
                 })
                 .then_with(|| a.pos.cmp(&b.pos))
         });
-        let mut probed_new = 0usize;
-        for candidate in candidates {
-            let Some(family) = self.families.get(candidate.family) else {
-                continue;
-            };
-            let Some(face) = family.faces.get(candidate.face) else {
-                continue;
-            };
-            if self.probe_face_chars(face, &wanted, &mut probed_new) == Some(true) {
-                return Some((family, face));
-            }
-        }
-        None
+        candidates.into_iter().map(|c| (c.family, c.face)).collect()
     }
 
     /// Find an installed face that covers `ch`; see [`Self::covering_face`]
@@ -737,20 +713,13 @@ fn family_is_ui_interface(family: &SystemFontFamily) -> bool {
 }
 
 /// The characters a face can draw, from its cmap, sorted and deduplicated
-/// so callers can binary-search the list. Unreadable input, an oversized
-/// file and a collection index past the end all yield an empty list. The
-/// set of characters is the same one the old hash-set version held.
-fn charset_of(bytes: &[u8], face_index: u32) -> Vec<char> {
-    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
-        return Vec::new();
-    }
-    let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
-        return Vec::new();
-    };
+/// so callers can binary-search the list.
+fn charset_of(font: &skrifa::FontRef<'_>) -> Vec<char> {
     let mut chars: Vec<char> = font
         .charmap()
         .mappings()
         .take(MAX_CMAP_MAPPINGS)
+        .filter(|(_, gid)| *gid != skrifa::prelude::GlyphId::NOTDEF)
         .filter_map(|(codepoint, _)| char::from_u32(codepoint))
         .collect();
     chars.sort_unstable();
@@ -958,9 +927,17 @@ mod priority_tests {
     fn index_with(entries: &[(&str, u16, bool, &[u8])]) -> SystemFontIndex {
         let mut families = Vec::new();
         let mut lookup = HashMap::new();
+        let mut cmap_cache = CmapCache::new();
         let mut bytes: HashMap<PathBuf, Arc<[u8]>> = HashMap::new();
         for (name, weight, italic, font_bytes) in entries {
             let path = PathBuf::from(format!("{name}-{weight}-{italic}.ttf"));
+            let chars = skrifa::FontRef::new(font_bytes)
+                .map(|font| charset_of(&font))
+                .unwrap_or_default();
+            cmap_cache
+                .entry(path.clone())
+                .or_default()
+                .insert(0, chars.into_boxed_slice());
             bytes.insert(path.clone(), Arc::from(*font_bytes));
             lookup.insert(name.to_lowercase(), families.len());
             families.push(SystemFontFamily {
@@ -982,7 +959,8 @@ mod priority_tests {
             lookup,
             face_weights: HashMap::new(),
             bytes_cache: Mutex::new(bytes),
-            cmap_cache: Mutex::new(HashMap::new()),
+            cmap_cache,
+            orders: Mutex::default(),
             rank_data: OnceLock::new(),
         }
     }
@@ -999,7 +977,7 @@ mod priority_tests {
             cache.insert(face.path.clone(), Arc::from(&b"garbage"[..]));
         }
         assert!(index.face_covers(face, 'A'));
-        let cached = index.cmap_cache.lock().ok().map(|cache| cache.len());
+        let cached = Some(index.cmap_cache.len());
         assert_eq!(cached, Some(1));
     }
 
@@ -1046,24 +1024,26 @@ mod priority_tests {
     }
 
     #[test]
-    fn m104_s4_probe_budget_bounds_new_faces_read() {
-        let mut entries: Vec<(String, u16, bool, &[u8])> = (0..250)
+    fn m104_s4_cold_and_warm_lookup_reach_face_401() {
+        let mut entries: Vec<(String, u16, bool, &[u8])> = (0..400)
             .map(|i| (format!("Aaa{i:03}"), 400, false, &b"garbage"[..]))
             .collect();
         entries.push((
             "Zzz Good".to_owned(),
             400,
             false,
-            crate::text_metrics::INTER_REGULAR,
+            include_bytes!("../../open-fonts/fonts/lato/regular.ttf"),
         ));
         let refs: Vec<(&str, u16, bool, &[u8])> = entries
             .iter()
             .map(|(name, weight, italic, bytes)| (name.as_str(), *weight, *italic, *bytes))
             .collect();
         let index = index_with(&refs);
-        assert!(index.face_covering('A', None).is_none());
-        let probed = index.cmap_cache.lock().ok().map(|cache| cache.len());
-        assert_eq!(probed, Some(MAX_FACES_PROBED_PER_LOOKUP));
+        for _ in 0..3 {
+            let (family, face) = index.face_covering_chars(&['ƀ'], None, 400).unwrap();
+            assert_eq!(family.name, "Zzz Good");
+            assert!(index.face_covers(face, 'ƀ'));
+        }
     }
 
     #[test]
@@ -1241,7 +1221,7 @@ mod priority_tests {
             .collect();
         assert_eq!(names, ["Fake Sans", "Symbols"]);
         // Every face was probed many times above but read only once.
-        let cached = index.cmap_cache.lock().ok().map(|cache| cache.len());
+        let cached = Some(index.cmap_cache.len());
         assert_eq!(cached, Some(2));
     }
 
@@ -1269,7 +1249,7 @@ mod priority_tests {
                 assert!(index.face_covering(ch, None).is_none());
             }
         }
-        let probed = index.cmap_cache.lock().ok().map(|cache| cache.len());
+        let probed = Some(index.cmap_cache.len());
         assert_eq!(probed, Some(1), "the one face is read exactly once");
         let retained_bytes = index.bytes_cache.lock().ok().map(|cache| cache.len());
         assert_eq!(

@@ -2264,6 +2264,7 @@ fn m106_s6_course_with_embedded_lato(sub: &str, text: &str) -> (PathBuf, PathBuf
         "schema_version": 1,
         "id": "m106-s6",
         "title": "M106 s6",
+        "tracking": { "slides_viewed": { "mode": "all" } },
         "slide_size": { "w": 1280, "h": 720 },
         "fonts": [{ "family": "Lato", "style": "regular", "src": "fonts/lato.ttf" }],
         "scenes": [{
@@ -2319,9 +2320,56 @@ fn m106_s6_validate_scan_uses_embedded_covering_font() {
     assert_eq!(code, ExitCode::SUCCESS);
     let stdout = String::from_utf8(out).expect("utf8 output");
     assert!(
-        !stdout.contains("warning: /fonts"),
-        "no fallback warning when the embedded font covers the text: {stdout}"
+        stdout.contains("0 error(s), 0 warning(s)") && !stdout.contains("U+018"),
+        "{stdout}"
     );
+    let (_, path, _) =
+        m106_s6_course_with_embedded_lato("test-cli-m106-s6-missing", "ƀƃ\u{10ffff}");
+    let mut out = Vec::new();
+    assert_eq!(run_validate(&path, &mut out).unwrap(), ExitCode::SUCCESS);
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(stdout.contains("0 error(s), 1 warning(s)"), "{stdout}");
+    assert!(
+        stdout.contains("warning: /slides/s0/objects/t0"),
+        "{stdout}"
+    );
+    assert_eq!(stdout.matches("U+10FFFF").count(), 1);
+    assert!(!stdout.contains("U+018"), "{stdout}");
+}
+
+#[test]
+fn cold_and_warm_publish_find_face_401() {
+    use crate::{CliFontProvider, located_glyph_warnings};
+    use coursecraft_ui_egui::coursecraft_media::{system_fonts::SystemFontIndex, text_metrics};
+    let (dir, _, mut course) = m106_s6_course_with_embedded_lato("test-cli-m106-cold", "ƀ");
+    course.fonts.clear();
+    if let coursecraft_course::ObjectKind::Text { style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.font = "Inter".into();
+    }
+    let fonts = dir.join("media/fonts");
+    let first = fonts.join("inter.ttf");
+    std::fs::write(&first, text_metrics::INTER_REGULAR).unwrap();
+    for i in 1..400 {
+        let path = fonts.join(format!("inter-{i}.ttf"));
+        if !path.exists() {
+            std::fs::hard_link(&first, path).unwrap();
+        }
+    }
+    let index = coursecraft_render::IndexFontProvider(std::sync::Arc::new(
+        SystemFontIndex::from_folders(&[fonts]),
+    ));
+    let publish =
+        || coursecraft_publish::auto_embed_fonts(&course, Some(&CliFontProvider(&index.0)));
+    let cold = publish();
+    assert!(located_glyph_warnings(&course, &[], Some(&index)).is_empty());
+    let warm = publish();
+    assert_eq!(cold.fallback_files.len(), 1);
+    assert_eq!(cold.fallback_files[0].0.family, "Lato");
+    assert_eq!(cold.fallback_files, warm.fallback_files);
+    assert_eq!(cold.warnings, warm.warnings);
+    assert!(!cold.warnings.iter().any(|w| w.contains("U+0180")));
 }
 
 #[test]
@@ -2367,26 +2415,18 @@ fn m106_s6_validate_and_publish_name_the_same_fallback() {
 
     // Both sides scan the one shared collection.
     let shared = collect_font_scan_media(&course, None, &dir);
-    let validate_side =
-        coursecraft_publish::auto_embed_fonts_with_media(&course, &shared, Some(&provider));
+    let located = crate::located_glyph_warnings(&course, &shared, None);
+    assert_eq!(located.iter().map(|u| u.ch).collect::<String>(), "مرحبا");
     let publish_side =
         coursecraft_publish::auto_embed_fonts_with_media(&course, &shared, Some(&provider));
-    assert_eq!(validate_side.warnings, publish_side.warnings);
-    // Embedded Lato draws ƀ, so only the Arabic remainder is fallback,
-    // named Geeza Pro by both sides; Arial appears on neither side.
+    // The same Arabic remainder goes to the provider at publish time.
     assert!(
-        validate_side
+        publish_side
             .warnings
             .iter()
-            .any(|w| w.contains("Geeza Pro") && w.contains("embedded whole")),
-        "both name Geeza Pro: {:?}",
-        validate_side.warnings
+            .any(|w| { w.contains("Geeza Pro") && w.contains("embedded whole") })
     );
-    assert!(
-        !validate_side.warnings.iter().any(|w| w.contains("Arial")),
-        "the shared media keeps Arial out of both answers: {:?}",
-        validate_side.warnings
-    );
+    assert!(!publish_side.warnings.iter().any(|w| w.contains("Arial")));
     assert_eq!(publish_side.fallback_files.len(), 1);
     assert_eq!(publish_side.fallback_files[0].0.family, "Geeza Pro");
 

@@ -2837,7 +2837,8 @@ fn m104_s4_validation_uses_installed_faces() {
         Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
     course.title = "ƀƃ".into();
     let mut out = Vec::new();
-    assert_eq!(write_glyph_warnings(&course, Some(&Fake), &mut out), 1);
+    let warnings = located_glyph_warnings(&course, &[], Some(&Fake));
+    assert_eq!(write_glyph_warnings(&warnings, &mut out), 1);
     let output = String::from_utf8(out).unwrap();
     assert!(
         output.contains("U+0183") && !output.contains("U+0180"),
@@ -2845,13 +2846,35 @@ fn m104_s4_validation_uses_installed_faces() {
     );
 }
 
-fn write_glyph_warnings(
+fn located_glyph_warnings(
     course: &Course,
+    media: &[(String, std::sync::Arc<[u8]>)],
     provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+) -> Vec<coursecraft_render::UndrawableChar> {
+    let mut seen = std::collections::HashSet::new();
+    let mut installed = std::collections::HashMap::new();
+    let mut warnings = Vec::new();
+    coursecraft_publish::visit_missing_glyphs(course, media, |loc, ch| {
+        if !*installed
+            .entry(ch)
+            .or_insert_with(|| provider.is_some_and(|p| p.covers_char(ch, None)))
+            && seen.insert((loc.slide.clone(), loc.object.clone(), ch))
+        {
+            warnings.push(coursecraft_render::UndrawableChar {
+                slide: loc.slide.clone(),
+                object: loc.object.clone(),
+                ch,
+            });
+        }
+    });
+    warnings
+}
+
+fn write_glyph_warnings(
+    glyph_warnings: &[coursecraft_render::UndrawableChar],
     out: &mut impl std::io::Write,
 ) -> usize {
-    let glyph_warnings = coursecraft_render::undrawable_chars_with_provider(course, provider);
-    for u in &glyph_warnings {
+    for u in glyph_warnings {
         let place = match (&u.slide, &u.object) {
             (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
             (Some(s), None) => format!("/slides/{s}"),
@@ -2919,14 +2942,12 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         .then(coursecraft_render::IndexFontProvider::desktop);
     // Characters the glyph warnings below already report (with their
     // place in the course) are not repeated as `/fonts` warnings.
-    let glyph_chars: std::collections::HashSet<char> =
-        coursecraft_render::undrawable_chars_with_provider(
-            &c,
-            provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
-        )
-        .iter()
-        .map(|u| u.ch)
-        .collect();
+    let located = located_glyph_warnings(
+        &c,
+        &scan_media,
+        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
+    );
+    let glyph_chars: std::collections::HashSet<char> = located.iter().map(|u| u.ch).collect();
     let font_warnings: Vec<String> = if let Some(index) = provider {
         let font_index = &index.0;
         let auto = coursecraft_publish::auto_embed_fonts_with_media(
@@ -2952,11 +2973,7 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     for w in &font_warnings {
         let _ = writeln!(out, "warning: /fonts — {w}");
     }
-    let glyph_warnings = write_glyph_warnings(
-        &c,
-        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
-        out,
-    );
+    let glyph_warnings = write_glyph_warnings(&located, out);
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)

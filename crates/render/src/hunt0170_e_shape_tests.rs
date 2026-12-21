@@ -202,7 +202,10 @@ fn m106_s8_corner_shape_text_corners_stay_on_the_shape_at_max_adjust() {
 #[test]
 fn m106_s8_bent_line_callout_tail_inside_box_stays_outside_it() {
     let (w, h) = (200.0_f32, 120.0_f32);
-    let cases: [(ShapeKind, &[f32]); 3] = [
+    let cases: [(ShapeKind, &[f32]); 6] = [
+        (ShapeKind::CalloutLine, &[0.5, -0.5]),
+        (ShapeKind::CalloutLine, &[0.5, 0.7]),
+        (ShapeKind::CalloutLineBent, &[0.5, 0.7, 0.7, 1.1]),
         (ShapeKind::CalloutLine, &[0.5, 0.5]),
         (ShapeKind::CalloutLineBent, &[0.5, 0.5, 0.5, 0.5]),
         (
@@ -225,6 +228,14 @@ fn m106_s8_bent_line_callout_tail_inside_box_stays_outside_it() {
                 );
             }
         }
+        if adjust[1] < 0.0 {
+            assert!(
+                contours
+                    .iter()
+                    .flatten()
+                    .any(|&(x, y)| y <= -59.0 && (x - 100.0).abs() < 4.0)
+            );
+        }
         // The box interior stays filled (no even-odd hole).
         assert!(
             hunt0180_point_in_contours(&contours, w * 0.3, h * 0.6),
@@ -236,20 +247,30 @@ fn m106_s8_bent_line_callout_tail_inside_box_stays_outside_it() {
 /// The pie text centre sits in the wedge for other angle sweeps too,
 /// not only the hunt's upper-left case.
 #[test]
-fn m106_s8_pie_text_centre_follows_other_sweeps() {
-    let (w, h) = (200.0_f32, 120.0_f32);
-    for adjust in [
-        [0.0, std::f32::consts::FRAC_PI_2],
-        [std::f32::consts::FRAC_PI_2, std::f32::consts::PI],
-        [std::f32::consts::PI * 1.5, std::f32::consts::TAU],
-    ] {
-        let contours = shape_contours_adjusted(ShapeKind::Pie, w, h, &adjust);
-        let (x, y, tw, th) = shape_text_rect(ShapeKind::Pie, w, h, &adjust);
-        let centre = (x + tw * 0.5, y + th * 0.5);
-        assert!(
-            hunt0180_point_in_contours(&contours, centre.0, centre.1),
-            "Pie at {adjust:?}: text centre {centre:?} outside the wedge"
-        );
+fn m106_s8_pie_text_rect_fits_sweep() {
+    use std::f32::consts::PI;
+    for (w, h) in [(200.0, 120.0), (120.0, 200.0)] {
+        for adjust in [
+            [0.0, PI * 0.5],
+            [PI * 0.5, PI],
+            [PI, PI * 1.5],
+            [PI * 1.5, PI * 2.0],
+            [1.0, 1.08],
+            [5.8, 0.4],
+        ] {
+            let contours = shape_contours_adjusted(ShapeKind::Pie, w, h, &adjust);
+            let (x, y, tw, th) = shape_text_rect(ShapeKind::Pie, w, h, &adjust);
+            assert!(tw > 0.0 && th > 0.0);
+            for u in [0.0, 0.5, 1.0] {
+                for v in [0.0, 0.5, 1.0] {
+                    assert!(hunt0180_point_in_contours(
+                        &contours,
+                        x + u * tw,
+                        y + v * th
+                    ));
+                }
+            }
+        }
     }
 }
 

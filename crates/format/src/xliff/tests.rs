@@ -1698,6 +1698,16 @@ fn hunt0180_d_export_never_writes_xml_invalid_control_characters() {
     // The NUL is dropped on export (XML cannot carry it), so the exported
     // source is the title without it, not the title byte for byte.
     assert_eq!(title.source.text(), "HelloWorld");
+    let filled = xml.replace(
+        "HelloWorld</source>",
+        "HelloWorld</source><target>Bonjour</target>",
+    );
+    let doc = parse_xliff(filled.as_bytes()).unwrap();
+    assert_eq!(apply_xliff(&course, &doc).0.title, "Bonjour");
+    course.title.push('!');
+    let (unchanged, report) = apply_xliff(&course, &doc);
+    assert_eq!(unchanged.title, course.title);
+    assert!(report.source_changed.iter().any(|id| id == "course/title"));
 }
 
 #[test]

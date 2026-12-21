@@ -826,8 +826,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
     }
     uncovered.extend(pending.iter().filter(|ch| !covered.contains(ch)));
-    // Reuse existing face data before consulting the OS. Publish subtracts
-    // embedded cmaps, but a named face may be absent from this run's chain.
+    // Reuse existing face data before consulting the OS.
     let mut reuse = Vec::new();
     for index in 0..course_faces {
         if uncovered.is_empty() {
@@ -1174,21 +1173,12 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let Ok(faces) = coursecraft_media::font_collection_info(&bytes) else {
             continue;
         };
-        let face_index = faces
-            .iter()
-            .find(|(_, info, aliases)| {
-                (info.family.eq_ignore_ascii_case(&face.family)
-                    || aliases.iter().any(|a| a.eq_ignore_ascii_case(&face.family)))
-                    && to_course_style(info.style) == face.style
-                    && face.weight.is_none_or(|w| w == info.weight)
-            })
-            .or_else(|| {
-                faces.iter().find(|(_, info, aliases)| {
-                    info.family.eq_ignore_ascii_case(&face.family)
-                        || aliases.iter().any(|a| a.eq_ignore_ascii_case(&face.family))
-                })
-            })
-            .map_or(0, |(idx, _, _)| *idx);
+        let face_index = coursecraft_media::font::collection_face_index(
+            &faces,
+            &face.family,
+            face.weight,
+            |style| to_course_style(style) == face.style,
+        );
         course_font_bytes.push((face.family.clone(), Arc::clone(&bytes)));
         if let Some((_, info, aliases)) = faces.iter().find(|(idx, _, _)| *idx == face_index) {
             for extra in std::iter::once(&info.family).chain(aliases.iter()) {

@@ -2640,11 +2640,6 @@ fn line_callout_bands(raw: &[Pt], thickness: f32) -> Vec<Vec<Pt>> {
     out
 }
 
-/// The side of the callout box a segment first enters, if it does.
-///
-/// The box is `(0, 0)..(w, bh)`. A segment that only touches the box at
-/// its end (a bent leader's bend point on the bottom edge, say) does not
-/// count as entering: only a positive-length stretch inside the box does.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum BoxEdge {
     Top,
@@ -2653,100 +2648,19 @@ enum BoxEdge {
     Right,
 }
 
-fn box_entry(a: Pt, b: Pt, w: f32, bh: f32) -> Option<(f32, BoxEdge)> {
-    let dx = b.0 - a.0;
-    let dy = b.1 - a.1;
-    let slab = |from: f32, to: f32, delta: f32| -> Option<(f32, f32)> {
-        if delta.abs() <= 1e-12 {
-            if from < 0.0 || from > to {
-                None
-            } else {
-                Some((f32::NEG_INFINITY, f32::INFINITY))
-            }
-        } else {
-            let t0 = (0.0 - from) / delta;
-            let t1 = (to - from) / delta;
-            Some((t0.min(t1), t0.max(t1)))
-        }
-    };
-    let (tx_enter, tx_exit) = slab(a.0, w, dx)?;
-    let (ty_enter, ty_exit) = slab(a.1, bh, dy)?;
-    let t_enter = tx_enter.max(ty_enter);
-    let t_exit = tx_exit.min(ty_exit);
-    // The stretch of this segment that lies inside the box.
-    let inside_from = t_enter.max(0.0);
-    let inside_to = t_exit.min(1.0);
-    if inside_to - inside_from <= 1e-9 {
-        return None;
-    }
-    let edge = if tx_enter > ty_enter {
-        if dx > 0.0 {
-            BoxEdge::Left
-        } else {
-            BoxEdge::Right
-        }
-    } else if dy > 0.0 {
-        BoxEdge::Top
-    } else {
-        BoxEdge::Bottom
-    };
-    Some((inside_from, edge))
-}
-
-/// Stop a leader centreline where it first enters the callout box,
-/// returning the shortened line and the entry side. Dragging a tail
-/// inside the box must not run the leader through the box: with the
-/// even-odd fill that would cut a hole in the bubble and draw a seam
-/// across it. The leader simply stops at the box edge.
-fn stop_at_box(raw: &[Pt], w: f32, bh: f32) -> (Vec<Pt>, Option<BoxEdge>) {
-    let mut out: Vec<Pt> = Vec::with_capacity(raw.len());
-    for pair in raw.windows(2) {
-        let [a, b] = pair else {
-            continue;
-        };
-        if out.is_empty() {
-            out.push(*a);
-        }
-        if let Some((t, edge)) = box_entry(*a, *b, w, bh) {
-            let point = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            if out
-                .last()
-                .is_none_or(|last: &Pt| distance(*last, point) > 1e-6)
-            {
-                out.push(point);
-            }
-            return (out, Some(edge));
-        }
-        if out
-            .last()
-            .is_none_or(|last: &Pt| distance(*last, *b) > 1e-6)
-        {
-            out.push(*b);
-        }
-    }
-    if out.is_empty() {
-        out.extend(raw.iter().copied());
-    }
-    (out, None)
-}
-
 /// Clip a leader band to the half-plane outside `edge` of the box, so
 /// the band's end cap stops flush at the box edge instead of poking
 /// into the box and crossing its outline.
-fn clip_band_outside_edge(contour: &[Pt], edge: BoxEdge, w: f32, bh: f32) -> Vec<Pt> {
-    let inside = |p: Pt| match edge {
-        BoxEdge::Bottom => p.1 >= bh,
-        BoxEdge::Top => p.1 <= 0.0,
-        BoxEdge::Left => p.0 <= 0.0,
-        BoxEdge::Right => p.0 >= w,
+fn clip_band_outside_edge(contour: &[Pt], edge: BoxEdge, boundary: f32) -> Vec<Pt> {
+    let signed = |p: Pt| match edge {
+        BoxEdge::Bottom => p.1 - boundary,
+        BoxEdge::Top => boundary - p.1,
+        BoxEdge::Left => boundary - p.0,
+        BoxEdge::Right => p.0 - boundary,
     };
+    let inside = |p| signed(p) >= 0.0;
     let crossing = |a: Pt, b: Pt| -> Pt {
-        let t = match edge {
-            BoxEdge::Bottom => (bh - a.1) / (b.1 - a.1),
-            BoxEdge::Top => (0.0 - a.1) / (b.1 - a.1),
-            BoxEdge::Left => (0.0 - a.0) / (b.0 - a.0),
-            BoxEdge::Right => (w - a.0) / (b.0 - a.0),
-        };
+        let t = signed(a) / (signed(a) - signed(b));
         if finite(t) {
             (
                 a.0 + (b.0 - a.0) * t.clamp(0.0, 1.0),
@@ -2809,15 +2723,27 @@ fn callout_body(w: f32, h: f32, kind: ShapeKind, adjust: &[f32], ppu: f32) -> Ve
             let t = callout_line_thickness(w, h);
             let bh = h * 0.7;
             let mut contours = vec![rect_at(0.0, 0.0, w, bh)];
-            let (tail, entry) = stop_at_box(&line_callout_tail(w, h, kind, adjust), w, bh);
-            let mut bands = line_callout_bands(&tail, t);
-            if let Some(edge) = entry {
-                bands = bands
-                    .into_iter()
-                    .map(|band| clip_band_outside_edge(&band, edge, w, bh))
-                    .collect();
+            let tail = line_callout_tail(w, h, kind, adjust);
+            for band in line_callout_bands(&tail, t) {
+                // Partition the exterior into disjoint strips. A leader
+                // crossing the entire box can emerge on the other side.
+                use BoxEdge::{Bottom, Left, Right, Top};
+                for (edge, boundary) in [(Bottom, bh), (Top, 0.0)] {
+                    let piece = clip_band_outside_edge(&band, edge, boundary);
+                    if piece.len() >= 3 {
+                        contours.push(piece);
+                    }
+                }
+                // The side strips only include the box's vertical span.
+                let middle = clip_band_outside_edge(&band, Bottom, 0.0);
+                let middle = clip_band_outside_edge(&middle, Top, bh);
+                for (edge, boundary) in [(Left, 0.0), (Right, w)] {
+                    let piece = clip_band_outside_edge(&middle, edge, boundary);
+                    if piece.len() >= 3 {
+                        contours.push(piece);
+                    }
+                }
             }
-            contours.extend(bands);
             contours
         }
         _ => Vec::new(),
@@ -3921,10 +3847,15 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> (f32,
             let reach = 0.17 / std::f32::consts::FRAC_1_SQRT_2;
             let cx = w * 0.5 + w * reach * mid.cos();
             let cy = h * 0.5 + h * reach * mid.sin();
-            x = cx - w * 0.15;
-            y = cy - h * 0.15;
-            rw = w * 0.3;
-            rh = h * 0.3;
+            // In unit-frame coordinates, bound the half-diagonal by
+            // the distance to both the arc and the nearest radial edge.
+            let half_angle = ((end - start) * 0.5).min(std::f32::consts::FRAC_PI_2);
+            let radius = (0.5 - reach).min(reach * half_angle.sin());
+            let half = (radius * 0.70).min(0.15);
+            x = cx - w * half;
+            y = cy - h * half;
+            rw = w * half * 2.0;
+            rh = h * half * 2.0;
         }
         // In the crescent's thick middle part, between its outer edge
         // and its inner curve, where the crescent is widest; the
@@ -4032,15 +3963,19 @@ pub fn shape_text_rect(kind: ShapeKind, w: f32, h: f32, adjust: &[f32]) -> (f32,
     // medal disc below its star -- are exempt in the waived dimension
     // only: the half frame and corner keep the width floor, and each
     // of their rects stays inside the filled body instead.
-    let waive_width_floor = matches!(kind, ShapeKind::Moon | ShapeKind::Lock | ShapeKind::Medal);
-    let waive_height_floor = matches!(
-        kind,
-        ShapeKind::HalfFrame
-            | ShapeKind::Corner
-            | ShapeKind::Moon
-            | ShapeKind::Lock
-            | ShapeKind::Medal
-    );
+    let adjusted_pie = kind == ShapeKind::Pie
+        && (value(&adj, 0, 0.0) != 0.0 || value(&adj, 1, TAU * 0.75) != TAU * 0.75);
+    let waive_width_floor =
+        adjusted_pie || matches!(kind, ShapeKind::Moon | ShapeKind::Lock | ShapeKind::Medal);
+    let waive_height_floor = adjusted_pie
+        || matches!(
+            kind,
+            ShapeKind::HalfFrame
+                | ShapeKind::Corner
+                | ShapeKind::Moon
+                | ShapeKind::Lock
+                | ShapeKind::Medal
+        );
     let min_rw = w * 0.40;
     if rw < min_rw && !waive_width_floor {
         x = coursecraft_course::safe_clamp(x + rw * 0.5 - min_rw * 0.5, 0.0, w - min_rw);
