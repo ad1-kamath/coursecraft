@@ -1,0 +1,110 @@
+name: Review browser check
+
+# Builds the real web player (slow, so not part of the main CI gate),
+# publishes examples/hello-course as a review copy, and opens review.html
+# from file:// in a headless browser: the course must start, a comment must
+# be addable, and Export comments (CSV) must produce the comment. Chrome and
+# Firefox run on Linux, Edge on Windows. Safari cannot run headless; its
+# manual check is in docs/recipes/review-round.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'examples/hello-course/**'
+      - 'crates/publish/**'
+      - 'crates/format/**'
+      - 'crates/engine/src/commands/comments.rs'
+      - 'crates/course/**'
+      - 'apps/coursecraft-player/**'
+      - 'apps/coursecraft-cli/**'
+      - 'scripts/review_browser_check.py'
+      - '.github/workflows/review-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'examples/hello-course/**'
+      - 'crates/publish/**'
+      - 'crates/format/**'
+      - 'crates/engine/src/commands/comments.rs'
+      - 'crates/course/**'
+      - 'apps/coursecraft-player/**'
+      - 'apps/coursecraft-cli/**'
+      - 'scripts/review_browser_check.py'
+      - '.github/workflows/review-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libasound2-dev
+      - uses: dtolnay/rust-toolchain@1.99
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install trunk
+        run: cargo install trunk --locked
+      - name: Build the web player
+        run: cargo xtask build-player
+      - name: Publish hello-course for review
+        run: |
+          cargo run -p coursecraft-cli -- publish examples/hello-course/course.json \
+            --standard review --player target/player-dist \
+            --out-dir target/review-copy
+          ls -la target/review-copy
+      - name: Install browser test dependencies
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps firefox
+      - name: Chrome (headless, file://)
+        run: |
+          python3 scripts/review_browser_check.py --browser chrome \
+            target/review-copy/review.html \
+            --screenshot-on-failure target/review-copy/failure-chrome.png
+      - name: Firefox (headless, file://)
+        run: |
+          python3 scripts/review_browser_check.py --browser firefox \
+            target/review-copy/review.html \
+            --screenshot-on-failure target/review-copy/failure-firefox.png
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: review-browser-failure-linux
+          path: target/review-copy/failure-*.png
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install trunk
+        run: cargo install trunk --locked
+      - name: Build the web player
+        run: cargo xtask build-player
+      - name: Publish hello-course for review
+        run: |
+          cargo run -p coursecraft-cli -- publish examples/hello-course/course.json --standard review --player target/player-dist --out-dir target/review-copy
+          Get-ChildItem target/review-copy
+      - name: Install browser test dependencies
+        run: python -m pip install playwright
+      - name: Edge (headless, file://)
+        run: |
+          python scripts/review_browser_check.py --browser edge target/review-copy/review.html --screenshot-on-failure target/review-copy/failure-edge.png
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: review-browser-failure-windows
+          path: target/review-copy/failure-*.png
