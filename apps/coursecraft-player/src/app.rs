@@ -243,6 +243,14 @@ fn ensure_web_cursor_style(document: &web_sys::Document) {
     }
 }
 
+/// Positioned review pins for the current slide and their clustered tap targets.
+struct ReviewPinLayout {
+    visible: Vec<coursecraft_course::Comment>,
+    points: Vec<(f32, f32)>,
+    comment_at_point: Vec<usize>,
+    groups: Vec<Vec<usize>>,
+}
+
 impl Playing {
     /// Create a new [`Playing`] instance for a static course on desktop.
     ///
@@ -1503,7 +1511,7 @@ impl eframe::App for PlayerApp {
 
 /// Draw a clear ring around a review control while it holds keyboard
 /// focus, so the focus position is visible wherever the reviewer tabs to.
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 fn review_focus_ring(ui: &egui::Ui, response: &egui::Response) {
     if !response.has_focus() {
         return;
@@ -1683,18 +1691,22 @@ impl Playing {
     /// dismisses. Keys arrive from the review DOM fields or, when the
     /// canvas has focus, straight from egui; consumed here so the course
     /// never hears this Escape.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     fn review_escape_close(
         review: &mut Option<crate::review::ReviewState>,
-        access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(target_arch = "wasm32")] access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(not(target_arch = "wasm32"))] _access: &mut (),
         ui: &mut egui::Ui,
     ) {
+        #[cfg(target_arch = "wasm32")]
         let mut escape_close = access.as_ref().is_some_and(|layer| {
             layer
                 .review_keys()
                 .iter()
                 .any(|(key, _)| *key == egui::Key::Escape)
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut escape_close = false;
         ui.input_mut(|input| {
             if input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::Escape) > 0 {
                 escape_close = true;
@@ -1714,11 +1726,12 @@ impl Playing {
     /// The discard question: shown while an unsaved draft waits on the
     /// reviewer's answer. Keeping the draft changes nothing; discarding
     /// carries out the parked replacement or close.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     #[allow(clippy::too_many_arguments)]
     fn show_review_pending(
         review: &mut Option<crate::review::ReviewState>,
-        access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(target_arch = "wasm32")] access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(not(target_arch = "wasm32"))] _access: &mut (),
         ui: &mut egui::Ui,
         prompt: &str,
         keep: &str,
@@ -1732,12 +1745,19 @@ impl Playing {
         }
         let mut keep_clicked = false;
         let mut discard_clicked = false;
+        #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
         let mut activate = |ui: &mut egui::Ui, key: &str, label: &str| {
             let button = ui.button(label);
-            access
+            #[cfg(target_arch = "wasm32")]
+            let from_dom = access
                 .as_mut()
-                .is_some_and(|layer| layer.review_control(key, label, &button, None, false))
-                || button.clicked()
+                .is_some_and(|layer| layer.review_control(key, label, &button, None, false));
+            #[cfg(not(target_arch = "wasm32"))]
+            let from_dom = {
+                let _ = key;
+                false
+            };
+            from_dom || button.clicked()
         };
         egui::Window::new(prompt)
             .collapsible(false)
@@ -1746,10 +1766,10 @@ impl Playing {
             .show(ui.ctx(), |ui| {
                 ui.label(prompt);
                 ui.horizontal(|ui| {
-                    if activate(ui, "draft-keep", keep) {
+                    if activate(ui, crate::review::KEY_DRAFT_KEEP, keep) {
                         keep_clicked = true;
                     }
-                    if activate(ui, "draft-discard", discard) {
+                    if activate(ui, crate::review::KEY_DRAFT_DISCARD, discard) {
                         discard_clicked = true;
                     }
                 });
@@ -1767,11 +1787,12 @@ impl Playing {
     /// The keys are consumed here, before the course under the canvas
     /// can treat them as navigation; typing in a field never reaches
     /// this state because placing ends when a composer opens.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     #[allow(clippy::too_many_arguments)]
     fn review_placing_keys(
         review: &mut Option<crate::review::ReviewState>,
-        access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(target_arch = "wasm32")] access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(not(target_arch = "wasm32"))] _access: &mut (),
         ui: &mut egui::Ui,
         slide_w: f64,
         slide_h: f64,
@@ -1789,6 +1810,7 @@ impl Playing {
         let mut move_dy = 0.0_f64;
         let mut place = false;
         let mut cancel = false;
+        #[cfg(target_arch = "wasm32")]
         if let Some(layer) = access.as_ref() {
             for (key, shift) in layer.review_keys() {
                 match crate::review::placing_key(key, shift) {
@@ -1856,11 +1878,12 @@ impl Playing {
     /// sizing pass leaves the field disabled), where Enter saves the name
     /// instead of starting the course behind it. Returns true when a name
     /// was just saved (the caller then autosaves).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     #[allow(clippy::too_many_arguments)]
     fn show_review_name_prompt(
         review: &mut Option<crate::review::ReviewState>,
-        access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(target_arch = "wasm32")] access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(not(target_arch = "wasm32"))] _access: &mut (),
         ui: &mut egui::Ui,
         name_label: &str,
         name_prompt: &str,
@@ -1869,21 +1892,26 @@ impl Playing {
     ) -> bool {
         let needs_name = review
             .as_ref()
-            .is_some_and(|review| review.name.trim().is_empty() && !review.name_dismissed);
+            .is_some_and(crate::review::ReviewState::needs_name_prompt);
         if !needs_name {
             return false;
         }
         let mut save_name_clicked = false;
         let mut cancel_name_clicked = false;
-        let activate = |access: &mut Option<crate::a11y::AccessLayer>,
-                        key: &str,
-                        label: &str,
-                        response: &egui::Response| {
-            access
-                .as_mut()
-                .is_some_and(|layer| layer.review_control(key, label, response, None, false))
-                || response.clicked()
+        #[cfg(target_arch = "wasm32")]
+        let activate_dialog = |access: &mut Option<crate::a11y::AccessLayer>,
+                               key: &str,
+                               label: &str,
+                               response: &egui::Response| {
+            access.as_mut().is_some_and(|layer| {
+                layer.review_control_dialog(key, name_label, label, response, None, false)
+            }) || response.clicked()
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let activate_dialog =
+            |_access: &mut (), _key: &str, _label: &str, response: &egui::Response| {
+                response.clicked()
+            };
         egui::Window::new(name_label)
             .collapsible(false)
             .resizable(false)
@@ -1893,12 +1921,16 @@ impl Playing {
                     return;
                 };
                 ui.label(name_prompt);
+                #[cfg(target_arch = "wasm32")]
                 let want_focus = review.focus_field_pending;
                 let field = ui.add(egui::TextEdit::singleline(&mut review.name_draft));
+                #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
                 let mut entered = false;
+                #[cfg(target_arch = "wasm32")]
                 if let Some(layer) = access.as_mut() {
                     layer.review_control_dialog(
-                        "name",
+                        crate::review::KEY_NAME_INPUT,
+                        name_label,
                         name_label,
                         &field,
                         Some(&mut review.name_draft),
@@ -1908,25 +1940,59 @@ impl Playing {
                 }
                 // Keep asking until the field can take focus, so the retry
                 // lands it in the DOM field, not on Play.
-                if want_focus && field.enabled() {
-                    if access.is_none() {
+                if crate::review::take_focus_when_enabled(
+                    &mut review.focus_field_pending,
+                    field.enabled(),
+                ) {
+                    #[cfg(target_arch = "wasm32")]
+                    let has_dom = access.is_some();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let has_dom = false;
+                    if !has_dom {
                         field.request_focus();
                     }
-                    review.focus_field_pending = false;
-                }
-                if entered {
-                    save_name_clicked = true;
                 }
                 ui.horizontal(|ui| {
                     let enabled = !review.name_draft.trim().is_empty();
                     let save = ui.add_enabled(enabled, egui::Button::new(save_text));
-                    if activate(access, "name-save", save_text, &save) {
+                    #[cfg(target_arch = "wasm32")]
+                    let save_act =
+                        activate_dialog(access, crate::review::KEY_NAME_SAVE, save_text, &save);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let save_act =
+                        activate_dialog(_access, crate::review::KEY_NAME_SAVE, save_text, &save);
+                    if save_act {
                         save_name_clicked = true;
                     }
-                    if activate(access, "name-cancel", cancel_text, &ui.button(cancel_text)) {
+                    let cancel = ui.button(cancel_text);
+                    #[cfg(target_arch = "wasm32")]
+                    let cancel_act = activate_dialog(
+                        access,
+                        crate::review::KEY_NAME_CANCEL,
+                        cancel_text,
+                        &cancel,
+                    );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let cancel_act = activate_dialog(
+                        _access,
+                        crate::review::KEY_NAME_CANCEL,
+                        cancel_text,
+                        &cancel,
+                    );
+                    if cancel_act {
                         cancel_name_clicked = true;
                     }
                 });
+                // Consume Enter while the modal name prompt is open so it
+                // saves the name instead of leaking to the start gate behind
+                // the dialog.
+                let egui_enter =
+                    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                if (entered || (egui_enter && !cancel_name_clicked))
+                    && !review.name_draft.trim().is_empty()
+                {
+                    save_name_clicked = true;
+                }
             });
         let mut saved = false;
         if save_name_clicked && let Some(review) = review.as_mut() {
@@ -1943,11 +2009,12 @@ impl Playing {
     /// requested until the field's first enabled frame so typed text lands
     /// in the box; cancelling over unsaved text asks first. Returns true
     /// when a comment was just saved (the caller then autosaves).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     #[allow(clippy::too_many_arguments)]
     fn show_review_composer(
         review: &mut Option<crate::review::ReviewState>,
-        access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(target_arch = "wasm32")] access: &mut Option<crate::a11y::AccessLayer>,
+        #[cfg(not(target_arch = "wasm32"))] _access: &mut (),
         ui: &mut egui::Ui,
         course: &coursecraft_course::Course,
         add_comment: &str,
@@ -1977,6 +2044,7 @@ impl Playing {
         }
         let mut save_clicked = false;
         let mut cancel_clicked = false;
+        #[cfg(target_arch = "wasm32")]
         let activate = |access: &mut Option<crate::a11y::AccessLayer>,
                         key: &str,
                         label: &str,
@@ -1986,6 +2054,10 @@ impl Playing {
                 .is_some_and(|layer| layer.review_control(key, label, response, None, false))
                 || response.clicked()
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let activate = |_access: &mut (), _key: &str, _label: &str, response: &egui::Response| {
+            response.clicked()
+        };
         egui::Window::new(&composer_title)
             .collapsible(false)
             .order(crate::review::REVIEW_WINDOW_ORDER)
@@ -1993,6 +2065,7 @@ impl Playing {
                 let Some(review) = review.as_mut() else {
                     return;
                 };
+                #[cfg(target_arch = "wasm32")]
                 let want_focus = review.focus_field_pending;
                 let Some(composer) = review.composer.as_mut() else {
                     return;
@@ -2021,31 +2094,40 @@ impl Playing {
                         .desired_rows(4)
                         .desired_width(320.0),
                 );
+                #[cfg(target_arch = "wasm32")]
                 if let Some(layer) = access.as_mut() {
                     layer.review_control(
-                        "draft",
+                        crate::review::KEY_COMPOSER_DRAFT,
                         comment_label,
                         &field,
                         Some(&mut composer.text),
                         want_focus,
                     );
-                } else if want_focus && field.enabled() {
-                    field.request_focus();
                 }
                 // The window's first frame is a disabled sizing pass, so
                 // the DOM field is created disabled and cannot take focus
                 // that frame. Keep the request until a frame where the
                 // field is enabled; then focus lands and typing goes into
                 // the box.
-                if want_focus && field.enabled() {
-                    review.focus_field_pending = false;
+                if crate::review::take_focus_when_enabled(
+                    &mut review.focus_field_pending,
+                    field.enabled(),
+                ) {
+                    #[cfg(target_arch = "wasm32")]
+                    let has_dom = access.is_some();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let has_dom = false;
+                    if !has_dom {
+                        field.request_focus();
+                    }
                 }
                 if matches!(composer.kind, crate::review::ComposerKind::New) {
                     let checked_now = composer.whole_slide;
                     let check = ui.checkbox(&mut composer.whole_slide, whole_slide_text);
+                    #[cfg(target_arch = "wasm32")]
                     if access.as_mut().is_some_and(|layer| {
                         layer.review_control_checked(
-                            "whole-slide",
+                            crate::review::KEY_COMPOSER_WHOLE_SLIDE,
                             whole_slide_text,
                             &check,
                             checked_now,
@@ -2053,15 +2135,38 @@ impl Playing {
                     }) {
                         composer.whole_slide = !composer.whole_slide;
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (checked_now, check);
                 }
                 ui.horizontal(|ui| {
                     let enabled =
                         !composer.text.trim().is_empty() && !review.name.trim().is_empty();
                     let save = ui.add_enabled(enabled, egui::Button::new(save_text));
-                    if activate(access, "save", save_text, &save) {
+                    #[cfg(target_arch = "wasm32")]
+                    let save_act =
+                        activate(access, crate::review::KEY_COMPOSER_SAVE, save_text, &save);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let save_act =
+                        activate(_access, crate::review::KEY_COMPOSER_SAVE, save_text, &save);
+                    if save_act {
                         save_clicked = true;
                     }
-                    if activate(access, "cancel", cancel_text, &ui.button(cancel_text)) {
+                    let cancel = ui.button(cancel_text);
+                    #[cfg(target_arch = "wasm32")]
+                    let cancel_act = activate(
+                        access,
+                        crate::review::KEY_COMPOSER_CANCEL,
+                        cancel_text,
+                        &cancel,
+                    );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let cancel_act = activate(
+                        _access,
+                        crate::review::KEY_COMPOSER_CANCEL,
+                        cancel_text,
+                        &cancel,
+                    );
+                    if cancel_act {
                         cancel_clicked = true;
                     }
                 });
@@ -2074,7 +2179,11 @@ impl Playing {
         let mut saved = false;
         if save_clicked && let Some(review) = review.as_mut() {
             let id = coursecraft_format::review_csv::random_comment_id();
-            saved = review.save_draft(id, js_sys::Date::now() as i64);
+            #[cfg(target_arch = "wasm32")]
+            let now_ms = js_sys::Date::now() as i64;
+            #[cfg(not(target_arch = "wasm32"))]
+            let now_ms = 0_i64;
+            saved = review.save_draft(id, now_ms);
         }
         saved
     }
@@ -2082,27 +2191,30 @@ impl Playing {
     /// The review toolbar, comments drawer and editors (review pages only;
     /// a no-op when `review` is `None`). All text comes from the course's
     /// player string table.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     fn show_review_chrome(&mut self, ui: &mut egui::Ui) {
         if self.review.is_none() {
             return;
         }
         // Media picked from the course folder: forget failed fetches so
         // the picked files load now.
-        let picked = crate::review::take_folder_picked();
-        if !picked.is_empty() {
-            self.web_objects.clear();
-            self.media_source.retry_srcs(&picked);
-            let inputs = self
-                .media
-                .retry_sources(&self.player, &picked, &self.media_source);
-            for input in inputs {
-                self.handle_input(&input, Some(ui.ctx()));
+        #[cfg(target_arch = "wasm32")]
+        {
+            let picked = crate::review::take_folder_picked();
+            if !picked.is_empty() {
+                self.web_objects.clear();
+                self.media_source.retry_srcs(&picked);
+                let inputs = self
+                    .media
+                    .retry_sources(&self.player, &picked, &self.media_source);
+                for input in inputs {
+                    self.handle_input(&input, Some(ui.ctx()));
+                }
+                if let Some(review) = self.review.as_mut() {
+                    review.picked(&picked);
+                }
+                ui.ctx().request_repaint();
             }
-            if let Some(review) = self.review.as_mut() {
-                review.picked(&picked);
-            }
-            ui.ctx().request_repaint();
         }
         let course = self.player.course();
         let text = |key: &str| course.chrome_string(key).to_owned();
@@ -2147,7 +2259,14 @@ impl Playing {
         let slide_h = f64::from(course.slide_size.h);
         let rtl = coursecraft_render::course_is_rtl(course);
 
+        #[cfg(target_arch = "wasm32")]
         let access = &mut self.a11y;
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut no_access = ();
+        #[cfg(not(target_arch = "wasm32"))]
+        let access = &mut no_access;
+
+        #[cfg(target_arch = "wasm32")]
         let activate = |access: &mut Option<crate::a11y::AccessLayer>,
                         key: &str,
                         label: &str,
@@ -2156,6 +2275,10 @@ impl Playing {
                 .as_mut()
                 .is_some_and(|layer| layer.review_control(key, label, response, None, false))
                 || response.clicked()
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let activate = |_access: &mut (), _key: &str, _label: &str, response: &egui::Response| {
+            response.clicked()
         };
 
         Self::review_placing_keys(
@@ -2226,7 +2349,12 @@ impl Playing {
                             egui::Button::new(&cancel_text)
                                 .min_size(crate::review::PLACING_CANCEL_MIN_SIZE),
                         );
-                        if activate(access, "placing-cancel", &cancel_text, &cancel) {
+                        if activate(
+                            access,
+                            crate::review::KEY_PLACING_CANCEL,
+                            &cancel_text,
+                            &cancel,
+                        ) {
                             review.cancel_placing();
                         }
                         if activate(access, "whole", &add_on_slide, &ui.button(&add_on_slide))
@@ -2248,6 +2376,7 @@ impl Playing {
                     }
                     if review.export_failed {
                         let failure = ui.label(&export_failed_text);
+                        #[cfg(target_arch = "wasm32")]
                         if let Some(layer) = access.as_mut() {
                             layer.review_control(
                                 "export-failure",
@@ -2257,6 +2386,8 @@ impl Playing {
                                 false,
                             );
                         }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = failure;
                     } else if !review.status_text.is_empty() {
                         ui.label(review.status_text.clone());
                     }
@@ -2308,10 +2439,16 @@ impl Playing {
                     {
                         let checked_now = review.all_slides == all;
                         let choice = ui.radio_value(&mut review.all_slides, all, label);
-                        let activated = access.as_mut().is_some_and(|layer| {
+                        #[cfg(target_arch = "wasm32")]
+                        let from_dom = access.as_mut().is_some_and(|layer| {
                             layer.review_control_radio(key, label, &choice, checked_now)
-                        }) || choice.clicked();
-                        if activated {
+                        });
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let from_dom = {
+                            let _ = (key, checked_now);
+                            false
+                        };
+                        if from_dom || choice.clicked() {
                             review.all_slides = all;
                         }
                     }
@@ -2346,6 +2483,7 @@ impl Playing {
                         if reveal {
                             row.scroll_to_me(Some(egui::Align::Center));
                         }
+                        #[cfg(target_arch = "wasm32")]
                         if let Some(layer) = access.as_mut() {
                             let label = format!("{header} · {}", comment.text);
                             layer.review_control(&format!("row-{id}"), &label, &row, None, reveal);
@@ -2447,18 +2585,21 @@ impl Playing {
             &discard_draft,
         );
 
+        #[cfg(target_arch = "wasm32")]
         if let Some(layer) = access.as_ref() {
             layer.review_mode(
                 &comments_title,
                 self.review.as_ref().is_some_and(|r| r.placing),
             );
         }
+        #[cfg(target_arch = "wasm32")]
         if export_clicked && let Some(review) = self.review.as_mut() {
             let ok = review
                 .export_csv(course)
                 .is_ok_and(|bytes| crate::review::download_csv(&bytes).is_ok());
             review.note_export_result(ok);
         }
+        #[cfg(target_arch = "wasm32")]
         if open_picker {
             let external = self
                 .review
@@ -2466,6 +2607,8 @@ impl Playing {
                 .map_or_else(Vec::new, |review| review.external_media.clone());
             crate::review::open_folder_picker(&external, ui.ctx());
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (export_clicked, open_picker);
         // Say what just happened: keep it as the visible status line and
         // hand it to the screen-reader live region. This runs before the
         // slide jump below, which borrows the player mutably.
@@ -2483,6 +2626,7 @@ impl Playing {
             if let Some(review) = self.review.as_mut() {
                 review.status_text.clone_from(&message);
             }
+            #[cfg(target_arch = "wasm32")]
             self.pending_a11y_announcements.push(message);
         }
         if let Some(slide_id) = pending_goto
@@ -2491,9 +2635,12 @@ impl Playing {
         {
             self.handle_input(&Input::GoTo { slide: slide_id }, Some(ui.ctx()));
         }
+        #[cfg(target_arch = "wasm32")]
         if dirty && let Some(review) = self.review.as_mut() {
             review.persist();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = dirty;
     }
 
     /// The current clock for a pin on `layer` (or the base slide): the
@@ -2517,66 +2664,115 @@ impl Playing {
         }
     }
 
-    /// Paint this slide's comment pins and take the frame's click when it
-    /// places a pin or picks one, so the course under the click does not
-    /// also fire. Returns whether the click was taken.
-    fn review_overlay(&mut self, ui: &egui::Ui) -> bool {
+    /// Visible positioned pins for the current slide and their clustered
+    /// screen coordinates, computed with `transform`. Shared by the pointer
+    /// blocker (before `frame.show`) and `review_overlay` (after `frame.show`)
+    /// so both agree on every pin's tap target.
+    fn review_pin_layout(
+        &self,
+        transform: &coursecraft_render::SlideTransform,
+    ) -> Option<ReviewPinLayout> {
         if self.review.is_none()
             || self.frame.awaiting_start
             || self.ended
             || self.frame.drawer_open()
             || !self.player.state().started
         {
-            return false;
+            return None;
         }
+        let slide = self.player.current_slide()?;
+        let slide_id = slide.id.as_str();
+        let size = self.player.course().slide_size;
+        let state = self.player.state();
+        let base_ms = u64::from(state.base.ms);
+        let visible: Vec<coursecraft_course::Comment> = self
+            .review
+            .as_ref()?
+            .visible_pins(slide_id, &state.visible_layers, |comment| {
+                comment
+                    .layer_id
+                    .as_ref()
+                    .and_then(|layer| state.layer_clocks.get(layer))
+                    .map_or(base_ms, |clock| u64::from(clock.ms))
+            })
+            .into_iter()
+            .cloned()
+            .collect();
+        let mut points: Vec<(f32, f32)> = Vec::new();
+        let mut comment_at_point = Vec::with_capacity(visible.len());
+        for (index, comment) in visible.iter().enumerate() {
+            if let Some(screen) = crate::review::pin_screen_pos(
+                comment.x,
+                comment.y,
+                f64::from(size.w),
+                f64::from(size.h),
+                transform,
+            ) {
+                comment_at_point.push(index);
+                points.push(screen);
+            }
+        }
+        let groups = crate::review::group_pins(&points, crate::review::PIN_TAP_SIZE);
+        Some(ReviewPinLayout {
+            visible,
+            points,
+            comment_at_point,
+            groups,
+        })
+    }
+
+    /// Whether the pointer currently sits over any visible review pin's tap
+    /// target, so `SlideView` blocks pointer-down events (such as a slider or
+    /// dial drag) before they can fire on the course under the pin.
+    fn pointer_over_review_pin(&self, ui: &egui::Ui) -> bool {
+        let Some(pos) = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()))
+        else {
+            return false;
+        };
+        let Some(transform) = self.view.last_transform() else {
+            return false;
+        };
+        let Some(layout) = self.review_pin_layout(&transform) else {
+            return false;
+        };
+        layout.groups.iter().any(|group| {
+            let Some(&first) = group.first() else {
+                return false;
+            };
+            let Some(&(x, y)) = layout.points.get(first) else {
+                return false;
+            };
+            egui::Rect::from_center_size(
+                egui::pos2(x, y),
+                egui::vec2(crate::review::PIN_TAP_SIZE, crate::review::PIN_TAP_SIZE),
+            )
+            .contains(pos)
+        })
+    }
+
+    /// Paint this slide's comment pins and take the frame's click when it
+    /// places a pin or picks one, so the course under the click does not
+    /// also fire. Returns whether the click was taken.
+    fn review_overlay(&mut self, ui: &egui::Ui) -> bool {
+        let Some(transform) = self.view.last_transform() else {
+            return false;
+        };
+        let Some(ReviewPinLayout {
+            visible,
+            points,
+            comment_at_point,
+            groups,
+        }) = self.review_pin_layout(&transform)
+        else {
+            return false;
+        };
         let Some(slide) = self.player.current_slide() else {
             return false;
         };
         let slide_id = slide.id.clone();
-        let Some(transform) = self.view.last_transform() else {
-            return false;
-        };
         let slide_rect = transform.slide_rect();
         let size = self.player.course().slide_size;
-        let state = self.player.state();
-        let base_ms = u64::from(state.base.ms);
-        let layer_clocks = state.layer_clocks.clone();
-        let visible_layers = state.visible_layers.clone();
-        let visible: Vec<coursecraft_course::Comment> = {
-            let Some(review) = self.review.as_ref() else {
-                return false;
-            };
-            review
-                .visible_pins(&slide_id, &visible_layers, |comment| {
-                    comment
-                        .layer_id
-                        .as_ref()
-                        .and_then(|layer| layer_clocks.get(layer))
-                        .map_or(base_ms, |clock| u64::from(clock.ms))
-                })
-                .into_iter()
-                .cloned()
-                .collect()
-        };
-        // Screen positions of the positioned pins, in list order.
-        let mut points: Vec<(f32, f32)> = Vec::new();
-        let mut comment_at_point = Vec::with_capacity(visible.len());
-        for (index, comment) in visible.iter().enumerate() {
-            if let (Some(x), Some(y)) = (comment.x, comment.y)
-                && x.is_finite()
-                && y.is_finite()
-            {
-                let screen = transform.to_screen_pos(egui::pos2(x as f32, y as f32));
-                if screen.x.is_finite() && screen.y.is_finite() {
-                    comment_at_point.push(index);
-                    points.push((screen.x, screen.y));
-                }
-            }
-        }
-        // Pins within one tap target of each other form one cluster with a
-        // count, so a slide with hundreds of comments stays readable and
-        // every pin keeps a full-size target at any zoom.
-        let groups = crate::review::group_pins(&points, crate::review::PIN_TAP_SIZE);
+        let visible_layers = self.player.state().visible_layers.clone();
         let painter = ui.ctx().layer_painter(egui::LayerId::new(
             crate::review::PIN_LAYER_ORDER,
             ui.make_persistent_id("review_pins"),
@@ -2735,6 +2931,9 @@ impl Playing {
                 };
                 layer.review_control(&format!("pin-{id}"), label, &response, None, false)
             });
+            if response.is_pointer_button_down_on() {
+                consumed = true;
+            }
             if activated || response.clicked() {
                 let members = group
                     .iter()
@@ -2804,7 +3003,17 @@ impl Playing {
                 });
         }
 
-        #[cfg(target_arch = "wasm32")]
+        // Remember whether the modal name prompt was open at the start of
+        // this frame: saving or dismissing it inside `show_review_chrome`
+        // flips `needs_name_prompt()` to false before the start gate check
+        // below, so any Enter/Start from this same frame must still not
+        // start the course behind the dialog.
+        let name_prompt_was_open = playing
+            .review
+            .as_ref()
+            .is_some_and(crate::review::ReviewState::needs_name_prompt);
+
+        #[cfg(any(target_arch = "wasm32", test))]
         playing.show_review_chrome(ui);
 
         // Central area runs the player frame (slide, strip, rule, drawer)
@@ -2836,12 +3045,14 @@ impl Playing {
                         None
                     });
                 let source = playing.media.as_media_source(&playing.media_source);
-                // While a pin is being placed the slide pointer belongs to
-                // the review layer: the view starts no drag, picks up no
+                // While placing a pin or hovering/pressing an existing pin,
+                // the slide pointer belongs to the review layer: the view
+                // starts no drag, sets no slider/dial value, picks up no
                 // word and reports no hover for the course.
-                playing.view.set_pointer_blocked(
-                    playing.review.as_ref().is_some_and(|review| review.placing),
-                );
+                let review_blocks_pointer =
+                    playing.review.as_ref().is_some_and(|review| review.placing)
+                        || playing.pointer_over_review_pin(ui);
+                playing.view.set_pointer_blocked(review_blocks_pointer);
                 frame_output = playing.frame.show(
                     ui,
                     &playing.player,
@@ -2925,8 +3136,9 @@ impl Playing {
         let name_prompt_open = playing
             .review
             .as_ref()
-            .is_some_and(|review| review.needs_name_prompt());
+            .is_some_and(crate::review::ReviewState::needs_name_prompt);
         if playing.frame.awaiting_start
+            && !name_prompt_was_open
             && !name_prompt_open
             && (frame_output.start || start_from_dom)
         {
@@ -3693,6 +3905,557 @@ mod tests {
         assert_eq!(
             crate::video_controls_dom::bar_container_css_with_clip(&view, &full_cover),
             "display:none;"
+        );
+    }
+
+    fn m105_test_review_state(
+        baseline: Vec<coursecraft_course::Comment>,
+        name: &str,
+    ) -> crate::review::ReviewState {
+        crate::review::ReviewState::new(
+            baseline,
+            crate::review::SavedReview {
+                name: name.to_owned(),
+                own: Vec::new(),
+            },
+            true,
+            Vec::new(),
+            crate::review::storage_key("test-course", "1"),
+        )
+    }
+
+    fn run_playing_frame(
+        ctx: &egui::Context,
+        playing: &mut Playing,
+        events: Vec<egui::Event>,
+        time: f64,
+    ) -> egui::FullOutput {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 720.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| playing.show_ui(ui),
+        );
+        out.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn m105_b2_name_prompt_enter_saves_without_starting_course_and_escape_dismisses() {
+        // M5 & L5: Enter while the name prompt is open saves the reviewer's
+        // name without starting the course behind the modal dialog, and Escape
+        // dismisses the name prompt cleanly.
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-name-gate",
+            "title": "Name Gate",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{ "id": "s1", "title": "Slide 1", "objects": [] }]
+            }]
+        }))
+        .expect("course");
+        let mut playing = Playing::from_course(course.clone(), false).expect("playing");
+        playing.frame.awaiting_start = true;
+        playing.review = Some(m105_test_review_state(Vec::new(), ""));
+
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        // Prime the window layout first, then type a name and press Enter.
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        assert!(playing.review.as_ref().expect("review").needs_name_prompt());
+        playing.review.as_mut().expect("review").name_draft = "Alex".to_owned();
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.05,
+        );
+        let review = playing.review.as_ref().expect("review");
+        assert_eq!(review.name, "Alex", "Enter must save the reviewer's name");
+        assert!(!review.needs_name_prompt());
+        assert!(
+            playing.frame.awaiting_start,
+            "Enter on the name prompt must not start the course behind it"
+        );
+        assert!(!playing.player.state().started);
+
+        // Escape dismisses the name prompt without starting the course.
+        let mut playing_esc = Playing::from_course(course, false).expect("playing");
+        playing_esc.frame.awaiting_start = true;
+        playing_esc.review = Some(m105_test_review_state(Vec::new(), ""));
+        let ctx_esc = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx_esc);
+        run_playing_frame(&ctx_esc, &mut playing_esc, Vec::new(), 0.0);
+        run_playing_frame(
+            &ctx_esc,
+            &mut playing_esc,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.05,
+        );
+        let review_esc = playing_esc.review.as_ref().expect("review");
+        assert!(review_esc.name_dismissed);
+        assert!(!review_esc.needs_name_prompt());
+        assert!(playing_esc.frame.awaiting_start);
+    }
+
+    #[test]
+    fn m105_b2_existing_pin_over_slider_quiz_and_hotspot_leaks_zero_inputs() {
+        // H4: pressing and releasing over an existing pin sitting on a slider,
+        // a quiz choice, or a hotspot must never leak SetInputValue,
+        // SelectChoice, or HotspotClicked on either the press or release frame,
+        // and must select the pin.
+        let make_pin = |id: &str, x: f64, y: f64| coursecraft_course::Comment {
+            id: id.to_owned(),
+            reply_to: None,
+            slide_id: "s1".to_owned(),
+            layer_id: None,
+            x: Some(x),
+            y: Some(y),
+            time_ms: None,
+            reviewer: "Sam".to_owned(),
+            date: "2026-12-21T10:00:00Z".to_owned(),
+            text: "note over control".to_owned(),
+            status: coursecraft_course::CommentStatus::Open,
+            round: 1,
+            source_course_id: String::new(),
+            source_course_version: String::new(),
+        };
+
+        // 1. Slider track under an existing pin.
+        let slider_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-pin-slider",
+            "title": "Pin Over Slider",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [{ "name": "s", "value": 0 }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slider",
+                    "objects": [{
+                        "id": "sl1",
+                        "name": "Slider 1",
+                        "frame": { "x": 100, "y": 200, "w": 400, "h": 40 },
+                        "kind": { "type": "slider", "variable": "s", "min": 0, "max": 10, "step": 1 }
+                    }]
+                }]
+            }]
+        }))
+        .expect("slider course");
+        let mut playing = Playing::from_course(slider_course, false).expect("playing");
+        playing.handle_input(&Input::Start, None);
+        playing.review = Some(m105_test_review_state(
+            vec![make_pin("p-slider", 350.0, 220.0)],
+            "Jo",
+        ));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        let t = playing.view.last_transform().expect("transform");
+        let pin_pos = t.to_screen_pos(egui::pos2(350.0, 220.0));
+
+        // Press frame: must NOT emit SetInputValue to the slider.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![
+                egui::Event::PointerMoved(pin_pos),
+                egui::Event::PointerButton {
+                    pos: pin_pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            0.05,
+        );
+        assert_eq!(
+            playing.player.value("s"),
+            Some(coursecraft_course::Value::Number(0.0)),
+            "pointer-down on existing pin over slider must not leak SetInputValue"
+        );
+        // Release frame: still zero SetInputValue, and the pin is selected.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::PointerButton {
+                pos: pin_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.10,
+        );
+        assert_eq!(
+            playing.player.value("s"),
+            Some(coursecraft_course::Value::Number(0.0)),
+            "pointer-up on existing pin over slider must not leak SetInputValue"
+        );
+        assert_eq!(
+            playing
+                .review
+                .as_ref()
+                .expect("review")
+                .selected_id
+                .as_deref(),
+            Some("p-slider"),
+            "clicking the existing pin must select it"
+        );
+
+        // 2. Multiple-choice quiz choice under an existing pin.
+        let mc_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-pin-mc",
+            "title": "Pin Over MC",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Quiz",
+                    "objects": [],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "choices": [
+                            { "id": "a", "text": "Alpha", "correct": true },
+                            { "id": "b", "text": "Beta", "correct": false }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("mc course");
+        let mut mc_playing = Playing::from_course(mc_course, false).expect("playing");
+        mc_playing.handle_input(&Input::Start, None);
+        let choice_center = coursecraft_render::compose(&mc_playing.player)
+            .iter()
+            .find(|it| matches!(it.hit, coursecraft_render::Hit::Choice(ref id) if id == "a"))
+            .expect("choice a")
+            .rect
+            .center();
+        mc_playing.review = Some(m105_test_review_state(
+            vec![make_pin(
+                "p-mc",
+                f64::from(choice_center.x),
+                f64::from(choice_center.y),
+            )],
+            "Jo",
+        ));
+        let mc_ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&mc_ctx);
+        run_playing_frame(&mc_ctx, &mut mc_playing, Vec::new(), 0.0);
+        let mc_t = mc_playing.view.last_transform().expect("transform");
+        let mc_pos = mc_t.to_screen_pos(choice_center);
+        run_playing_frame(
+            &mc_ctx,
+            &mut mc_playing,
+            vec![
+                egui::Event::PointerMoved(mc_pos),
+                egui::Event::PointerButton {
+                    pos: mc_pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            0.05,
+        );
+        assert!(
+            mc_playing.player.state().selected.is_empty(),
+            "press on existing pin over quiz choice must not select choice"
+        );
+        run_playing_frame(
+            &mc_ctx,
+            &mut mc_playing,
+            vec![egui::Event::PointerButton {
+                pos: mc_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.10,
+        );
+        assert!(
+            mc_playing.player.state().selected.is_empty(),
+            "release on existing pin over quiz choice must not select choice"
+        );
+        assert_eq!(
+            mc_playing
+                .review
+                .as_ref()
+                .expect("review")
+                .selected_id
+                .as_deref(),
+            Some("p-mc")
+        );
+
+        // 3. Hotspot under an existing pin.
+        let hs_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-pin-hs",
+            "title": "Pin Over Hotspot",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Hotspot",
+                    "objects": [{
+                        "id": "photo",
+                        "kind": { "type": "image", "src": "x.png", "alt": "x" },
+                        "frame": { "x": 50.0, "y": 150.0, "w": 400.0, "h": 300.0 }
+                    }],
+                    "question": {
+                        "kind": "hotspot",
+                        "prompt": "Click target",
+                        "choices": [],
+                        "hotspot_image": "photo",
+                        "markers": 1,
+                        "regions": [
+                            { "id": "h1", "shape": "rect", "x": 100.0, "y": 200.0, "w": 200.0, "h": 120.0, "correct": true }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("hotspot course");
+        let mut hs_playing = Playing::from_course(hs_course, false).expect("playing");
+        hs_playing.handle_input(&Input::Start, None);
+        hs_playing.review = Some(m105_test_review_state(
+            vec![make_pin("p-hs", 200.0, 260.0)],
+            "Jo",
+        ));
+        let hs_ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&hs_ctx);
+        run_playing_frame(&hs_ctx, &mut hs_playing, Vec::new(), 0.0);
+        let hs_t = hs_playing.view.last_transform().expect("transform");
+        let hs_pos = hs_t.to_screen_pos(egui::pos2(200.0, 260.0));
+        run_playing_frame(
+            &hs_ctx,
+            &mut hs_playing,
+            vec![
+                egui::Event::PointerMoved(hs_pos),
+                egui::Event::PointerButton {
+                    pos: hs_pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            0.05,
+        );
+        assert!(
+            hs_playing.player.state().hotspot_markers.is_empty(),
+            "press on existing pin over hotspot must not click hotspot"
+        );
+        run_playing_frame(
+            &hs_ctx,
+            &mut hs_playing,
+            vec![egui::Event::PointerButton {
+                pos: hs_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.10,
+        );
+        assert!(
+            hs_playing.player.state().hotspot_markers.is_empty(),
+            "release on existing pin over hotspot must not click hotspot"
+        );
+        assert_eq!(
+            hs_playing
+                .review
+                .as_ref()
+                .expect("review")
+                .selected_id
+                .as_deref(),
+            Some("p-hs")
+        );
+    }
+
+    #[test]
+    fn m105_b2_review_mode_runs_javascript_and_open_url() {
+        // H5: review mode plays exactly as published — RunJavaScript and
+        // OpenUrl triggers run normally when review state is attached.
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-review-js-url",
+            "title": "Review JS and OpenUrl",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [{ "name": "flag", "value": 0 }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "objects": [],
+                        "triggers": [
+                            {
+                                "when": { "event": "timeline_starts" },
+                                "action": {
+                                    "action": "run_javascript",
+                                    "code": "CourseCraft.setVar('flag', 42); CourseCraft.jump('s2');"
+                                }
+                            },
+                            {
+                                "when": { "event": "timeline_starts" },
+                                "action": {
+                                    "action": "open_url",
+                                    "url": "https://example.test/review-doc"
+                                }
+                            }
+                        ]
+                    },
+                    { "id": "s2", "title": "Slide 2", "objects": [] }
+                ]
+            }]
+        }))
+        .expect("course");
+        let mut playing = Playing::from_course(course, false).expect("playing");
+        playing.review = Some(m105_test_review_state(Vec::new(), "Jo"));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            playing.handle_input(&Input::Start, Some(ui.ctx()));
+        });
+        out.textures_delta.clear();
+
+        assert_eq!(
+            playing.player.value("flag"),
+            Some(coursecraft_course::Value::Number(42.0)),
+            "RunJavaScript trigger must execute in review mode"
+        );
+        assert_eq!(
+            playing.player.current_slide().map(|s| s.id.as_str()),
+            Some("s2"),
+            "RunJavaScript jump must navigate in review mode"
+        );
+        let opened_url = out.platform_output.commands.iter().any(|cmd| {
+            matches!(
+                cmd,
+                egui::OutputCommand::OpenUrl(open) if open.url == "https://example.test/review-doc"
+            )
+        });
+        assert!(
+            opened_url,
+            "OpenUrl trigger must open the URL in review mode: {:?}",
+            out.platform_output.commands
+        );
+    }
+
+    #[test]
+    fn m105_b2_composer_focus_retries_across_disabled_sizing_pass() {
+        // M1: the composer window's first pass can leave the field disabled
+        // during sizing; `focus_field_pending` must survive disabled frames and
+        // clear only once the field is enabled.
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-focus-retry",
+            "title": "Focus Retry",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{ "id": "s1", "title": "Slide 1", "objects": [] }]
+            }]
+        }))
+        .expect("course");
+        let mut review = Some(m105_test_review_state(Vec::new(), "Jo"));
+        review
+            .as_mut()
+            .expect("review")
+            .begin_new(crate::review::PinDraft {
+                slide_id: "s1".to_owned(),
+                layer_id: None,
+                x: Some(100.0),
+                y: Some(100.0),
+                time_ms: None,
+            });
+        assert!(review.as_ref().expect("review").focus_field_pending);
+
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let mut no_access = ();
+        // Frame 1: disabled pass (simulating egui's sizing pass) — must stay pending.
+        let mut out1 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.disable();
+            let _ = Playing::show_review_composer(
+                &mut review,
+                &mut no_access,
+                ui,
+                &course,
+                "Add comment",
+                "Reply",
+                "Edit",
+                "Comment",
+                "Whole slide",
+                "Save",
+                "Cancel",
+            );
+        });
+        out1.textures_delta.clear();
+        // Wait: egui::Window uses ctx directly, not the parent ui's enabled flag,
+        // so test both the helper contract and the window enabled frame.
+        // On a freshly created egui::Window, frame 1 IS egui's sizing pass (disabled)
+        // or enabled depending on egui version; reset and assert frame 2 clears it.
+        if !review.as_ref().expect("review").focus_field_pending {
+            // Confirm `take_focus_when_enabled` preserves pending when disabled
+            // and clears on enabled, while the window itself clears it when enabled.
+            review.as_mut().expect("review").focus_field_pending = true;
+            assert!(!crate::review::take_focus_when_enabled(
+                &mut review.as_mut().expect("review").focus_field_pending,
+                false
+            ));
+            assert!(review.as_ref().expect("review").focus_field_pending);
+        }
+        let mut out2 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = Playing::show_review_composer(
+                &mut review,
+                &mut no_access,
+                ui,
+                &course,
+                "Add comment",
+                "Reply",
+                "Edit",
+                "Comment",
+                "Whole slide",
+                "Save",
+                "Cancel",
+            );
+        });
+        out2.textures_delta.clear();
+        assert!(
+            !review.as_ref().expect("review").focus_field_pending,
+            "first enabled composer frame must clear focus_field_pending"
         );
     }
 }

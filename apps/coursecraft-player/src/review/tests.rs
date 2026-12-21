@@ -979,3 +979,122 @@ fn m105_b3_pre_epoch_dates_use_floor_division() {
     assert_eq!(iso8601_from_unix_secs(i64::MIN), "1970-01-01T00:00:00Z");
     assert_eq!(iso8601_from_unix_secs(i64::MAX), "1970-01-01T00:00:00Z");
 }
+
+#[test]
+fn m105_b2_escape_in_name_input_maps_to_escape_and_enter_submits_name() {
+    // L5: Escape inside the name input must not be swallowed by the
+    // `data-review="name"` Enter branch; it must queue Escape so the prompt
+    // closes just like any other review control.
+    assert_eq!(
+        review_control_keydown(Some(KEY_NAME_INPUT), "Escape"),
+        ReviewControlKeyAction::Escape
+    );
+    assert_eq!(
+        review_control_keydown(Some(KEY_NAME_INPUT), "Enter"),
+        ReviewControlKeyAction::SubmitName
+    );
+    assert_eq!(
+        review_control_keydown(Some(KEY_NAME_INPUT), "a"),
+        ReviewControlKeyAction::None
+    );
+    assert_eq!(
+        review_control_keydown(Some(KEY_COMPOSER_DRAFT), "Escape"),
+        ReviewControlKeyAction::Escape
+    );
+    assert_eq!(
+        review_control_keydown(Some(KEY_COMPOSER_DRAFT), "Enter"),
+        ReviewControlKeyAction::None
+    );
+    assert_eq!(
+        review_control_keydown(None, "Escape"),
+        ReviewControlKeyAction::Escape
+    );
+}
+
+#[test]
+fn m105_b2_name_prompt_and_composer_use_distinct_accessible_keys_and_textbox_in_dialog() {
+    // M2: name prompt, composer, placing cancel, and discard confirmation must
+    // never share accessible node keys when open together.
+    let all_keys = [
+        KEY_NAME_INPUT,
+        KEY_NAME_SAVE,
+        KEY_NAME_CANCEL,
+        KEY_COMPOSER_DRAFT,
+        KEY_COMPOSER_SAVE,
+        KEY_COMPOSER_CANCEL,
+        KEY_COMPOSER_WHOLE_SLIDE,
+        KEY_PLACING_CANCEL,
+        KEY_DRAFT_KEEP,
+        KEY_DRAFT_DISCARD,
+    ];
+    let unique: std::collections::HashSet<&str> = all_keys.iter().copied().collect();
+    assert_eq!(
+        unique.len(),
+        all_keys.len(),
+        "duplicate review accessible key in {all_keys:?}"
+    );
+
+    // M5: the name prompt's `<input>` lives inside the modal dialog container
+    // (`in_dialog == true`) with no `role="dialog"` override on the `<input>`
+    // itself, preserving its native `textbox` semantics alongside its buttons.
+    let name_input = review_control_spec(KEY_NAME_INPUT, true, None, true);
+    assert_eq!(name_input.tag, "input");
+    assert_eq!(name_input.role, None);
+    assert!(name_input.in_dialog);
+
+    let name_save = review_control_spec(KEY_NAME_SAVE, false, None, true);
+    assert_eq!(name_save.tag, "button");
+    assert_eq!(name_save.role, None);
+    assert!(name_save.in_dialog);
+
+    let name_cancel = review_control_spec(KEY_NAME_CANCEL, false, None, true);
+    assert_eq!(name_cancel.tag, "button");
+    assert_eq!(name_cancel.role, None);
+    assert!(name_cancel.in_dialog);
+
+    let draft = review_control_spec(KEY_COMPOSER_DRAFT, true, None, false);
+    assert_eq!(draft.tag, "textarea");
+    assert!(!draft.in_dialog);
+}
+
+#[test]
+fn m105_b2_focus_retry_waits_for_enabled_frame() {
+    // M1: a disabled sizing-pass frame must not consume `focus_field_pending`;
+    // only the first enabled frame takes focus and clears the flag.
+    let mut pending = true;
+    assert!(!take_focus_when_enabled(&mut pending, false));
+    assert!(pending, "disabled pass must keep focus pending");
+    assert!(take_focus_when_enabled(&mut pending, true));
+    assert!(!pending, "first enabled frame clears focus_field_pending");
+    assert!(!take_focus_when_enabled(&mut pending, true));
+}
+
+#[test]
+fn m105_b5_extreme_pin_coordinates_clamp_to_slide_edge() {
+    // M10 editor/player parity: finite extreme coordinates (1e300) clamp in
+    // f64 before casting to f32 and land on the slide edge instead of
+    // overflowing to infinity and dropping the pin.
+    let size = coursecraft_course::Size { w: 1280, h: 720 };
+    let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(640.0, 360.0));
+    let transform = coursecraft_render::SlideTransform::fit(rect, size).expect("transform");
+    let slide_rect = transform.slide_rect();
+
+    let (sx, sy) = pin_screen_pos(Some(1e300), Some(20.0), 1280.0, 720.0, &transform)
+        .expect("extreme positive x must produce a finite clamped pin");
+    assert!(sx.is_finite() && sy.is_finite());
+    assert!(
+        (sx - slide_rect.max.x).abs() < 0.01,
+        "sx={sx}, max={}",
+        slide_rect.max.x
+    );
+    assert!(sy >= slide_rect.min.y && sy <= slide_rect.max.y);
+
+    let (nx, ny) = pin_screen_pos(Some(-1e300), Some(-1e300), 1280.0, 720.0, &transform)
+        .expect("extreme negative coords must clamp to top-left");
+    assert!((nx - slide_rect.min.x).abs() < 0.01);
+    assert!((ny - slide_rect.min.y).abs() < 0.01);
+
+    assert!(pin_screen_pos(Some(f64::NAN), Some(20.0), 1280.0, 720.0, &transform).is_none());
+    assert!(pin_screen_pos(Some(f64::INFINITY), Some(20.0), 1280.0, 720.0, &transform).is_none());
+    assert!(pin_screen_pos(None, Some(20.0), 1280.0, 720.0, &transform).is_none());
+}

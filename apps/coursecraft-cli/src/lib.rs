@@ -2074,16 +2074,18 @@ fn is_legacy_review_readme(path: &Path) -> bool {
 }
 
 /// Whether `dir` holds a publish this tool wrote before, by its marker file
-/// (`coursecraft-package.json`, the review marker) or a manifest it wrote
-/// (`imsmanifest.xml`, `tincan.xml`, `cmi5.xml`). A folder that merely holds
-/// a `course.json` and an `index.html` is an authoring folder, not a publish,
-/// and is never pruned. SCORM 1.2 packages carry no marker file, but their
-/// manifest is one of ours naming every file in the package.
+/// (`coursecraft-package.json`, the review marker) or a CourseCraft LMS
+/// manifest alongside `course.json` (`imsmanifest.xml`, `tincan.xml`,
+/// `cmi5.xml`). A folder that merely holds a `course.json` and an
+/// `index.html` is an authoring folder, not a publish, and a folder holding
+/// a third-party manifest without `course.json` is not one of ours; neither
+/// is pruned.
 fn is_previous_publish_dir(dir: &Path) -> bool {
     dir.join("coursecraft-package.json").is_file()
-        || dir.join("imsmanifest.xml").is_file()
-        || dir.join("tincan.xml").is_file()
-        || dir.join("cmi5.xml").is_file()
+        || (dir.join("course.json").is_file()
+            && (dir.join("imsmanifest.xml").is_file()
+                || dir.join("tincan.xml").is_file()
+                || dir.join("cmi5.xml").is_file()))
         || is_review_dir(dir)
 }
 

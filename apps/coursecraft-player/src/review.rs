@@ -63,6 +63,140 @@ pub(crate) const PIN_LABEL_MAX_CHARS: usize = 200;
 /// Most queued review events waiting for the host to announce them.
 const MAX_PENDING_EVENTS: usize = 16;
 
+/// Accessible control keys for the name prompt, comment composer, placing
+/// toolbar and discard confirmation. Distinct across windows so screen
+/// readers and the DOM layer never collide when two are open at once.
+pub(crate) const KEY_NAME_INPUT: &str = "name";
+pub(crate) const KEY_NAME_SAVE: &str = "name-save";
+pub(crate) const KEY_NAME_CANCEL: &str = "name-cancel";
+pub(crate) const KEY_COMPOSER_DRAFT: &str = "draft";
+pub(crate) const KEY_COMPOSER_SAVE: &str = "save";
+pub(crate) const KEY_COMPOSER_CANCEL: &str = "cancel";
+pub(crate) const KEY_COMPOSER_WHOLE_SLIDE: &str = "whole-slide";
+pub(crate) const KEY_PLACING_CANCEL: &str = "placing-cancel";
+pub(crate) const KEY_DRAFT_KEEP: &str = "draft-keep";
+pub(crate) const KEY_DRAFT_DISCARD: &str = "draft-discard";
+
+/// Action for a DOM `keydown` event on a review control (outside keyboard
+/// pin placement).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReviewControlKeyAction {
+    /// Enter in the name input asks to save the name.
+    SubmitName,
+    /// Escape anywhere in the review layer asks to close the active box.
+    Escape,
+    /// Let the browser handle the key natively (typing, Tab, etc.).
+    None,
+}
+
+/// Classify a `keydown` event inside the review accessibility layer outside
+/// keyboard pin placement. Escape always closes the active review box, even
+/// when focus is inside the name input.
+#[must_use]
+pub(crate) fn review_control_keydown(
+    data_review: Option<&str>,
+    key: &str,
+) -> ReviewControlKeyAction {
+    match key {
+        "Enter" if data_review == Some(KEY_NAME_INPUT) => ReviewControlKeyAction::SubmitName,
+        "Escape" => ReviewControlKeyAction::Escape,
+        _ => ReviewControlKeyAction::None,
+    }
+}
+
+/// Structural description of a review accessibility DOM node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReviewControlSpec {
+    pub tag: &'static str,
+    /// Explicit ARIA role on the control itself, if any. `None` keeps the
+    /// element's native implicit role (e.g. `textbox` for `<input>`).
+    pub role: Option<&'static str>,
+    /// Whether the control lives inside the `<div role="dialog" aria-modal="true">`
+    /// container rather than directly under `review_host`.
+    pub in_dialog: bool,
+}
+
+/// Determine the HTML element tag, optional ARIA role override, and container
+/// for a review control. Dialog controls (the name prompt's input and buttons)
+/// are placed inside a `<div role="dialog" aria-modal="true">` wrapper so the
+/// `<input>` retains its implicit `textbox` role.
+#[must_use]
+pub(crate) fn review_control_spec(
+    key: &str,
+    has_text_value: bool,
+    checked_role: Option<&'static str>,
+    in_dialog: bool,
+) -> ReviewControlSpec {
+    let tag = match (key, has_text_value) {
+        (KEY_COMPOSER_DRAFT, _) => "textarea",
+        ("export-failure", _) => "span",
+        _ if key.starts_with("row-") => "article",
+        (_, true) => "input",
+        _ => "button",
+    };
+    ReviewControlSpec {
+        tag,
+        role: checked_role,
+        in_dialog,
+    }
+}
+
+/// Resolve a pending focus request for a review text field. On egui's first
+/// sizing-pass frame the field is disabled and cannot take focus, so the
+/// request stays pending until the first enabled frame.
+#[must_use]
+pub(crate) fn take_focus_when_enabled(pending: &mut bool, enabled: bool) -> bool {
+    if *pending && enabled {
+        *pending = false;
+        true
+    } else {
+        false
+    }
+}
+
+/// Convert a comment's slide-space `(x, y)` coordinates to a finite screen
+/// position clamped to `transform.slide_rect()`. Clamps in `f64` before
+/// casting to `f32` so extreme finite coordinates (such as `1e300`) land on
+/// the slide edge instead of overflowing to infinity and dropping the pin.
+#[must_use]
+pub(crate) fn pin_screen_pos(
+    x: Option<f64>,
+    y: Option<f64>,
+    slide_w: f64,
+    slide_h: f64,
+    transform: &coursecraft_render::SlideTransform,
+) -> Option<(f32, f32)> {
+    let (x, y) = (x?, y?);
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let limit_x = if slide_w.is_finite() && slide_w > 0.0 {
+        slide_w * 2.0
+    } else {
+        1.0
+    };
+    let limit_y = if slide_h.is_finite() && slide_h > 0.0 {
+        slide_h * 2.0
+    } else {
+        1.0
+    };
+    let cx = x.clamp(-limit_x, limit_x) as f32;
+    let cy = y.clamp(-limit_y, limit_y) as f32;
+    if !cx.is_finite() || !cy.is_finite() {
+        return None;
+    }
+    let raw = transform.to_screen_pos(egui::pos2(cx, cy));
+    if !raw.x.is_finite() || !raw.y.is_finite() {
+        return None;
+    }
+    let clamped = transform.slide_rect().clamp(raw);
+    if clamped.x.is_finite() && clamped.y.is_finite() {
+        Some((clamped.x, clamped.y))
+    } else {
+        None
+    }
+}
+
 /// What a key press means while a pin is being placed by keyboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum PlacingKey {

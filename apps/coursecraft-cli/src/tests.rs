@@ -1068,6 +1068,26 @@ fn m105_b1_legacy_review_folder_is_pruned_by_an_lms_publish() {
     assert!(!out_dir.join("media/big.bin").exists());
 }
 
+#[test]
+fn m105_b1_third_party_manifest_folder_without_course_json_is_not_pruned() {
+    let scratch = scratch_dir("m105-b1-third-party-manifest");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::write(out_dir.join("imsmanifest.xml"), "<manifest/>").expect("third-party manifest");
+    std::fs::write(out_dir.join("keep.txt"), "do not delete").expect("user file");
+
+    let code =
+        m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Review).expect("review");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(
+        std::fs::read_to_string(out_dir.join("keep.txt")).expect("keep.txt must remain"),
+        "do not delete"
+    );
+}
+
 struct LocalMediaSource {
     dir: PathBuf,
 }

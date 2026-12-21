@@ -4290,6 +4290,137 @@ mod tests {
     }
 
     #[test]
+    fn m105_b2_pointer_blocked_swallows_quiz_choice_and_hotspot_clicks() {
+        let mc_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-mc-block",
+            "title": "MC Block",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Quiz",
+                    "objects": [],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "choices": [
+                            { "id": "a", "text": "Alpha", "correct": true },
+                            { "id": "b", "text": "Beta", "correct": false }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("mc course");
+        let mut mc_player = Player::new(&mc_course).expect("player");
+        mc_player.handle(&Input::Start);
+        let mc_items = crate::compose(&mc_player);
+        let choice_rect = mc_items
+            .iter()
+            .find(|it| matches!(it.hit, Hit::Choice(ref id) if id == "a"))
+            .expect("choice a")
+            .rect;
+        let t = SlideTransform::fit(
+            Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+            mc_course.slide_size,
+        )
+        .expect("transform");
+        let choice_pos = t.to_screen_pos(choice_rect.center());
+        let click = |pos: Pos2| {
+            [
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+        let covered = |_: Pos2| false;
+
+        let mut blocked = PointerState {
+            pointer_blocked: true,
+            ..Default::default()
+        };
+        let blocked_out = blocked.handle_events(&click(choice_pos), &t, &mc_items, &covered);
+        assert!(
+            blocked_out.is_empty(),
+            "blocked pointer must not select quiz choice: {blocked_out:?}"
+        );
+        let mut unblocked = PointerState::default();
+        let unblocked_out = unblocked.handle_events(&click(choice_pos), &t, &mc_items, &covered);
+        assert!(
+            unblocked_out
+                .iter()
+                .any(|i| matches!(i, Input::SelectChoice { choice } if choice == "a")),
+            "unblocked click must select choice a: {unblocked_out:?}"
+        );
+
+        let hs_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-hs-block",
+            "title": "Hotspot Block",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Hotspot",
+                    "objects": [{
+                        "id": "photo",
+                        "kind": { "type": "image", "src": "x.png", "alt": "x" },
+                        "frame": { "x": 50.0, "y": 150.0, "w": 400.0, "h": 300.0 }
+                    }],
+                    "question": {
+                        "kind": "hotspot",
+                        "prompt": "Click the target",
+                        "choices": [],
+                        "hotspot_image": "photo",
+                        "markers": 1,
+                        "regions": [
+                            { "id": "h1", "shape": "rect", "x": 100.0, "y": 200.0, "w": 200.0, "h": 120.0, "correct": true }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("hotspot course");
+        let mut hs_player = Player::new(&hs_course).expect("player");
+        hs_player.handle(&Input::Start);
+        let hs_items = crate::compose(&hs_player);
+        let hs_pos = t.to_screen_pos(Pos2::new(200.0, 260.0));
+
+        let mut hs_blocked = PointerState {
+            pointer_blocked: true,
+            ..Default::default()
+        };
+        let hs_blocked_out = hs_blocked.handle_events(&click(hs_pos), &t, &hs_items, &covered);
+        assert!(
+            hs_blocked_out.is_empty(),
+            "blocked pointer must not click hotspot: {hs_blocked_out:?}"
+        );
+        let mut hs_unblocked = PointerState::default();
+        let hs_unblocked_out = hs_unblocked.handle_events(&click(hs_pos), &t, &hs_items, &covered);
+        assert!(
+            hs_unblocked_out
+                .iter()
+                .any(|i| matches!(i, Input::HotspotClicked { .. })),
+            "unblocked click must click hotspot: {hs_unblocked_out:?}"
+        );
+    }
+
+    #[test]
     fn m54_i06_text_buffers_are_isolated_by_slide_id() {
         let raw = serde_json::json!({
             "schema_version": 1,

@@ -1526,6 +1526,80 @@ fn export_media_saves_the_entry_bytes_to_the_picked_file() {
 }
 
 #[test]
+fn m105_b1_desktop_exports_refuse_open_course_and_localize_message() {
+    let dir = scratch_dir("m105-b1-desktop-export-conflict");
+    let course_path = dir.join("course.json");
+    let original_course = std::fs::read("examples/hello-course/course.json")
+        .or_else(|_| std::fs::read("../../examples/hello-course/course.json"))
+        .expect("read hello course");
+    std::fs::write(&course_path, &original_course).expect("write course");
+    let hard_link = dir.join("course-link.json");
+    let linked = std::fs::hard_link(&course_path, &hard_link).is_ok();
+
+    let mut app = test_app(None);
+    app.project.path = Some(course_path.clone());
+
+    // Refusal message goes through tl! so pseudo-localization wraps it.
+    let prev_lang = coursecraft_ui_egui::i18n::current();
+    coursecraft_ui_egui::i18n::set_current(coursecraft_ui_egui::i18n::Lang::PSEUDO);
+    let pseudo_msg = app.course_output_conflict(&course_path);
+    coursecraft_ui_egui::i18n::set_current(prev_lang);
+    let pseudo_msg = pseudo_msg.expect("conflict on open course");
+    assert!(
+        pseudo_msg.starts_with('⟦'),
+        "refusal must be localized: {pseudo_msg}"
+    );
+
+    let targets: Vec<&Path> = if linked {
+        vec![course_path.as_path(), hard_link.as_path()]
+    } else {
+        vec![course_path.as_path()]
+    };
+    let media_bytes = include_bytes!("../../../examples/showcase/media/banner.png");
+    let src = app
+        .editor
+        .add_media_bytes("photo.png", media_bytes)
+        .expect("add media");
+    let ctx = egui::Context::default();
+
+    for target in targets {
+        app.error_modal = None;
+        app.save_text_to(target, "comment_id,comment\n", "comments.csv");
+        assert!(
+            app.error_modal.is_some(),
+            "save_text must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.write_translation(target, "<xliff/>");
+        assert!(
+            app.error_modal.is_some(),
+            "write_translation must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.save_image_to(target, media_bytes);
+        assert!(
+            app.error_modal.is_some(),
+            "save_image_to must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.test_export_media_path = Some(target.to_path_buf());
+        app.handle_request(EditorRequest::ExportMedia { src: src.clone() }, &ctx);
+        assert!(
+            app.error_modal.is_some(),
+            "export_media_file must refuse {target:?}"
+        );
+    }
+
+    assert_eq!(
+        std::fs::read(&course_path).expect("course unchanged"),
+        original_course
+    );
+}
+
+#[test]
 fn replace_media_file_preserves_shrunk_picture_notice() {
     let dir = scratch_dir("test-replace-media-shrunk");
     let replacement = dir.join("wide.png");

@@ -89,14 +89,7 @@ fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// Windows twin of [`same_file_identity`].
 #[cfg(all(not(target_arch = "wasm32"), windows))]
 fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
-    use std::os::windows::fs::MetadataExt as _;
-    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
-        return false;
-    };
-    match (ma.file_index(), mb.file_index()) {
-        (Some(x), Some(y)) => x == y && ma.volume_serial_number() == mb.volume_serial_number(),
-        _ => false,
-    }
+    same_file::is_same_file(a, b).unwrap_or(false)
 }
 
 /// No file identity to compare on this target; paths decide.

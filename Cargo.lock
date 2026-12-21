@@ -1624,6 +1624,7 @@ dependencies = [
  "harfrust",
  "log",
  "read-fonts 0.47.0",
+ "same-file",
  "serde_json",
  "sha2",
  "skera",

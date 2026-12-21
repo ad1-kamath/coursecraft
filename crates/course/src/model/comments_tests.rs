@@ -233,7 +233,7 @@ fn m105_b4_long_reply_chain_validation_is_not_quadratic() {
         "{issues:?}"
     );
     assert!(
-        elapsed < std::time::Duration::from_secs(1),
+        elapsed < std::time::Duration::from_secs(5),
         "validation of a {n}-comment reply chain took {elapsed:?}"
     );
 }

@@ -28,6 +28,9 @@ coursecraft-video.workspace = true
 log.workspace = true
 sha2.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+same-file = "1"
+
 [dev-dependencies]
 coursecraft-logic.workspace = true
 harfrust = "0.12"

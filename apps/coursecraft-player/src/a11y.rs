@@ -46,6 +46,8 @@ pub struct AccessLayer {
     dialog_host: Element,
     live: Element,
     review_host: Element,
+    review_dialog: Option<Element>,
+    review_dialog_seen: bool,
     review_nodes: BTreeMap<String, Element>,
     review_seen: BTreeSet<String>,
     review_entered: bool,
@@ -197,6 +199,8 @@ impl AccessLayer {
             dialog_host,
             live,
             review_host,
+            review_dialog: None,
+            review_dialog_seen: false,
             review_nodes: BTreeMap::new(),
             review_seen: BTreeSet::new(),
             review_entered: false,
@@ -390,6 +394,12 @@ impl AccessLayer {
             false
         });
         self.review_seen.clear();
+        if !self.review_dialog_seen
+            && let Some(dialog) = self.review_dialog.take()
+        {
+            dialog.remove();
+        }
+        self.review_dialog_seen = false;
         if !self
             .document
             .active_element()
@@ -472,24 +482,27 @@ impl AccessLayer {
                     }
                     // Enter in the single-line name field asks to save the
                     // name (the field's own review_control reports it);
-                    // Escape anywhere in the review layer asks the app to
-                    // close the box it belongs to.
-                    "keydown" if node.get_attribute("data-review").as_deref() == Some("name") => {
-                        let Some(key) = event.dyn_ref::<KeyboardEvent>() else {
-                            return;
-                        };
-                        if key.key() == "Enter" {
-                            let _ = node.set_attribute("enter", "");
-                        }
-                    }
+                    // Escape anywhere in the review layer (including inside
+                    // the name input) asks the app to close the active box.
                     "keydown" => {
                         let Some(key) = event.dyn_ref::<KeyboardEvent>() else {
                             return;
                         };
-                        if key.key() == "Escape"
-                            && let Ok(mut queue) = keys.try_borrow_mut()
-                        {
-                            queue.push((egui::Key::Escape, false));
+                        match crate::review::review_control_keydown(
+                            node.get_attribute("data-review").as_deref(),
+                            &key.key(),
+                        ) {
+                            crate::review::ReviewControlKeyAction::SubmitName => {
+                                event.prevent_default();
+                                let _ = node.set_attribute("enter", "");
+                            }
+                            crate::review::ReviewControlKeyAction::Escape => {
+                                event.prevent_default();
+                                if let Ok(mut queue) = keys.try_borrow_mut() {
+                                    queue.push((egui::Key::Escape, false));
+                                }
+                            }
+                            crate::review::ReviewControlKeyAction::None => return,
                         }
                     }
                     "click" | "input" | "focusin" => {
@@ -532,7 +545,7 @@ impl AccessLayer {
         value: Option<&mut String>,
         focus: bool,
     ) -> bool {
-        self.review_control_inner(key, label, response, value, focus, None, false)
+        self.review_control_inner(key, label, response, value, focus, None, None)
     }
 
     /// A review checkbox: reports activation like [`Self::review_control`]
@@ -551,7 +564,7 @@ impl AccessLayer {
             None,
             false,
             Some(("checkbox", checked)),
-            false,
+            None,
         )
     }
 
@@ -571,22 +584,24 @@ impl AccessLayer {
             None,
             false,
             Some(("radio", checked)),
-            false,
+            None,
         )
     }
 
     /// A review field or button inside a modal dialog (the name prompt):
-    /// its node carries the dialog role so assistive technology treats the
-    /// prompt as modal and Enter there never reaches the course behind it.
+    /// its node lives inside a `<div role="dialog" aria-modal="true">`
+    /// container so assistive technology treats the prompt as modal while
+    /// the `<input>` keeps its native `textbox` role.
     pub fn review_control_dialog(
         &mut self,
         key: &str,
+        dialog_label: &str,
         label: &str,
         response: &egui::Response,
         value: Option<&mut String>,
         focus: bool,
     ) -> bool {
-        self.review_control_inner(key, label, response, value, focus, None, true)
+        self.review_control_inner(key, label, response, value, focus, None, Some(dialog_label))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -597,39 +612,57 @@ impl AccessLayer {
         response: &egui::Response,
         value: Option<&mut String>,
         focus: bool,
-        checked: Option<(&str, bool)>,
-        dialog: bool,
+        checked: Option<(&'static str, bool)>,
+        dialog: Option<&str>,
     ) -> bool {
-        let tag = match (key, value.is_some()) {
-            ("draft", _) => "textarea",
-            ("export-failure", _) => "span",
-            _ if key.starts_with("row-") => "article",
-            (_, true) => "input",
-            _ => "button",
+        let spec = crate::review::review_control_spec(
+            key,
+            value.is_some(),
+            checked.map(|(role, _)| role),
+            dialog.is_some(),
+        );
+        let parent: Element = if let Some(dialog_label) = dialog {
+            let container = if let Some(el) = self.review_dialog.clone() {
+                el
+            } else {
+                let Ok(el) = self.document.create_element("div") else {
+                    return false;
+                };
+                let _ = el.set_attribute("role", "dialog");
+                let _ = el.set_attribute("aria-modal", "true");
+                let _ = el.set_attribute("data-review-dialog", "name");
+                let _ = self.review_host.append_child(&el);
+                self.review_dialog = Some(el.clone());
+                el
+            };
+            let _ = container.set_attribute("aria-label", dialog_label);
+            self.review_dialog_seen = true;
+            container
+        } else {
+            self.review_host.clone()
         };
         let node = if let Some(node) = self.review_nodes.get(key) {
+            if node.parent_element().as_ref() != Some(&parent) {
+                let _ = parent.append_child(node);
+            }
             node.clone()
         } else {
-            let Ok(node) = self.document.create_element(tag) else {
+            let Ok(node) = self.document.create_element(spec.tag) else {
                 return false;
             };
             let _ = node.set_attribute("data-review", key);
-            if tag == "article" {
+            if spec.tag == "article" {
                 let _ = node.set_attribute("tabindex", "0");
             }
-            let _ = self.review_host.append_child(&node);
+            let _ = parent.append_child(&node);
             self.review_nodes.insert(key.to_owned(), node.clone());
             node
         };
         self.review_seen.insert(key.to_owned());
-        if tag == "span" && node.text_content().as_deref() != Some(label) {
+        if spec.tag == "span" && node.text_content().as_deref() != Some(label) {
             node.set_text_content(Some(label));
         }
         let _ = node.set_attribute("aria-label", label);
-        if dialog {
-            let _ = node.set_attribute("role", "dialog");
-            let _ = node.set_attribute("aria-modal", "true");
-        }
         if let Some((role, state)) = checked {
             let _ = node.set_attribute("role", role);
             let _ = node.set_attribute("aria-checked", crate::review::checked_attr(state));

@@ -659,6 +659,10 @@ impl EditorApp {
         let Some(path) = picked else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(&path, &bytes) {
             Ok(()) => self
                 .editor
@@ -2100,6 +2104,10 @@ impl EditorApp {
         let Some(path) = files::pick_xliff_save_file(&title) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.error_modal = Some(message);
+            return;
+        }
         let result = self.editor.run(
             "course.export_xliff",
             serde_json::json!({ "target_language": target_language }),
@@ -2118,7 +2126,11 @@ impl EditorApp {
     }
 
     /// Write an XLIFF file and report the result.
-    fn write_translation(&mut self, path: &Path, xliff: &str) {
+    pub(crate) fn write_translation(&mut self, path: &Path, xliff: &str) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(path, xliff.as_bytes()) {
             Ok(()) => self
                 .editor
@@ -2132,7 +2144,17 @@ impl EditorApp {
         let Some(path) = files::pick_text_save_file(file_name) else {
             return;
         };
-        match files::write_atomic(&path, text.as_bytes()) {
+        self.save_text_to(&path, text, file_name);
+    }
+
+    /// Write a text file (such as exported comments CSV or course report) to
+    /// `path` and report the result.
+    pub(crate) fn save_text_to(&mut self, path: &Path, text: &str, file_name: &str) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
+        match files::write_atomic(path, text.as_bytes()) {
             Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
             Err(e) => self.error_modal = Some(format!("Failed to save {file_name}: {e}")),
         }
@@ -2148,6 +2170,10 @@ impl EditorApp {
 
     /// Write rendered PNG bytes to `path` and report the result.
     pub(crate) fn save_image_to(&mut self, path: &Path, png: &[u8]) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(path, png) {
             Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
             Err(e) => self.error_modal = Some(format!("Failed to save image: {e}")),
@@ -2386,10 +2412,15 @@ impl EditorApp {
     /// The refusal to show when a picked publish or export destination is the
     /// open course itself (by path or by file identity, such as a hard link):
     /// writing there would overwrite the course the person is editing.
-    fn course_output_conflict(&self, out: &Path) -> Option<String> {
+    pub(crate) fn course_output_conflict(&self, out: &Path) -> Option<String> {
         let project = self.project.path.as_deref()?;
         if coursecraft_publish::output_conflicts_with_course(project, out) {
-            Some("That destination is the course file itself. Choose another file.".to_string())
+            Some(
+                coursecraft_ui_egui::tl!(
+                    "That destination is the course file itself. Choose another file."
+                )
+                .to_owned(),
+            )
         } else {
             None
         }

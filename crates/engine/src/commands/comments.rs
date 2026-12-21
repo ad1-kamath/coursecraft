@@ -157,11 +157,14 @@ fn reviewer_param(cmd: &str, p: &Json) -> Result<String> {
 }
 
 fn date_param(cmd: &str, p: &Json) -> Result<String> {
-    let date: Option<String> = opt(cmd, p, "date")?;
+    let raw: String = opt(cmd, p, "date")?.unwrap_or_default();
+    if has_bad_control(&raw) {
+        return Err(bad(cmd, "`date` must not contain control characters"));
+    }
     // The CSV reader trims the date column, so trim here too: a stored
     // padded date would otherwise change (and outrank itself) on the
     // export then re-import round trip.
-    let date = date.unwrap_or_default().trim().to_owned();
+    let date = raw.trim().to_owned();
     check_capped(cmd, "date", &date, 512, MAX_COMMENT_DATE_CHARS)?;
     Ok(date)
 }
@@ -170,6 +173,44 @@ fn date_param(cmd: &str, p: &Json) -> Result<String> {
 /// trims these columns, so stored values are trimmed on the way in too.
 fn source_field(value: String) -> String {
     value.trim().to_owned()
+}
+
+fn course_id_param(cmd: &str, p: &Json, default: &str) -> Result<String> {
+    let value = match opt::<String>(cmd, p, "course_id")? {
+        Some(raw) => {
+            if has_bad_control(&raw) {
+                return Err(bad(cmd, "`course_id` must not contain control characters"));
+            }
+            let trimmed = source_field(raw);
+            check_capped(cmd, "course_id", &trimmed, 512, MAX_COMMENT_ID_CHARS)?;
+            trimmed
+        }
+        None => String::new(),
+    };
+    if value.is_empty() {
+        Ok(default.to_owned())
+    } else {
+        Ok(value)
+    }
+}
+
+fn course_version_param(cmd: &str, p: &Json) -> Result<String> {
+    let raw = opt::<String>(cmd, p, "course_version")?.unwrap_or_default();
+    if has_bad_control(&raw) {
+        return Err(bad(
+            cmd,
+            "`course_version` must not contain control characters",
+        ));
+    }
+    let value = source_field(raw);
+    check_capped(
+        cmd,
+        "course_version",
+        &value,
+        MAX_COMMENT_REVIEWER_BYTES,
+        MAX_COMMENT_REVIEWER_BYTES,
+    )?;
+    Ok(value)
 }
 
 fn position_params(cmd: &str, p: &Json) -> Result<(Option<f64>, Option<f64>, Option<u64>)> {
@@ -225,13 +266,8 @@ pub(super) fn comment_add(s: &mut Session, p: &Json) -> Result<Json> {
         }
         None => fresh_comment_id(s)?,
     };
-    let source_course_id: String = opt::<String>(C, p, "course_id")?
-        .map(source_field)
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| s.course.id.clone());
-    let source_course_version: String = opt::<String>(C, p, "course_version")?
-        .map(source_field)
-        .unwrap_or_default();
+    let source_course_id = course_id_param(C, p, &s.course.id)?;
+    let source_course_version = course_version_param(C, p)?;
     let comment = Comment {
         id,
         reply_to: None,
@@ -314,6 +350,8 @@ pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
     if round == Some(0) {
         return Err(bad(C, "`round` must be at least 1"));
     }
+    let source_course_id = course_id_param(C, p, &s.course.id)?;
+    let source_course_version = course_version_param(C, p)?;
     let comment = Comment {
         id,
         reply_to: Some(parent_id),
@@ -327,10 +365,8 @@ pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
         text,
         status,
         round: round.unwrap_or(parent.round),
-        source_course_id: s.course.id.clone(),
-        source_course_version: opt::<String>(C, p, "course_version")?
-            .map(source_field)
-            .unwrap_or_default(),
+        source_course_id,
+        source_course_version,
     };
     let out = comment_json(&comment)?;
     s.course.comments.push(comment);
@@ -578,8 +614,11 @@ fn comment_to_row(s: &Session, comment: &Comment) -> ReviewCommentRow {
     }
 }
 
-/// `comments.export_csv`: every comment as a review CSV (see
-/// `docs/spec/review-csv.md`). Does not change the course.
+/// `comments.export_csv`: every valid comment as a review CSV (see
+/// `docs/spec/review-csv.md`). Does not change the course. If a hand-edited
+/// `course.json` holds an invalid comment row, that row is isolated and
+/// reported in `skipped` so one corrupt comment never blocks exporting the
+/// rest.
 pub(super) fn comments_export_csv(s: &mut Session, _p: &Json) -> Result<Json> {
     let rows: Vec<ReviewCommentRow> = s
         .course
@@ -587,24 +626,52 @@ pub(super) fn comments_export_csv(s: &mut Session, _p: &Json) -> Result<Json> {
         .iter()
         .map(|comment| comment_to_row(s, comment))
         .collect();
-    let bytes = write_review_csv(&rows).map_err(|e| {
-        // Name the comment at fault when one row alone is refused, so a
-        // single bad stored comment points at itself instead of failing
-        // the whole export with no hint which comment it was.
-        let bad = rows
-            .iter()
-            .find(|row| write_review_csv(std::slice::from_ref(row)).is_err());
-        match bad {
-            Some(row) => EngineError::Invalid(format!(
-                "comments cannot be exported: comment {:?}: {e}",
-                row.id
-            )),
-            None => EngineError::Invalid(format!("comments cannot be exported: {e}")),
+    match write_review_csv(&rows) {
+        Ok(bytes) => {
+            let csv = String::from_utf8(bytes)
+                .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+            Ok(json!({
+                "csv": csv,
+                "count": rows.len(),
+                "skipped": [],
+                "skipped_count": 0,
+            }))
         }
-    })?;
-    let csv = String::from_utf8(bytes)
-        .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
-    Ok(json!({ "csv": csv, "count": rows.len() }))
+        Err(whole_err) => {
+            let mut valid_rows = Vec::with_capacity(rows.len());
+            let mut skipped = Vec::new();
+            let mut skipped_count = 0usize;
+            for row in rows {
+                match write_review_csv(std::slice::from_ref(&row)) {
+                    Ok(_) => valid_rows.push(row),
+                    Err(row_err) => {
+                        skipped_count = skipped_count.saturating_add(1);
+                        if skipped.len() < 1000 {
+                            skipped.push(json!({
+                                "id": row.id,
+                                "message": row_err.to_string(),
+                            }));
+                        }
+                    }
+                }
+            }
+            if skipped_count == 0 {
+                return Err(EngineError::Invalid(format!(
+                    "comments cannot be exported: {whole_err}"
+                )));
+            }
+            let bytes = write_review_csv(&valid_rows)
+                .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+            let csv = String::from_utf8(bytes)
+                .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+            Ok(json!({
+                "csv": csv,
+                "count": valid_rows.len(),
+                "skipped": skipped,
+                "skipped_count": skipped_count,
+            }))
+        }
+    }
 }
 
 fn version_is_older(version: &str, current: &str) -> bool {
@@ -658,6 +725,7 @@ fn reply_cycle(
             .get(parent)
             .and_then(|i| comments.get(*i))
             .and_then(|c| c.reply_to.as_deref())
+            .map(str::trim)
         else {
             return false;
         };
@@ -691,11 +759,30 @@ fn row_problem(row: &ReviewCommentRow) -> Option<String> {
 }
 
 /// Whether a parsed row and the stored comment agree on every field the CSV
-/// carries (the round is not in a CSV and never counts as a change).
-fn same_as_row(comment: &Comment, row: &ReviewCommentRow) -> bool {
+/// carries (the round is not in a CSV and never counts as a change). Empty
+/// stored `source_course_id` / `source_course_version` match the course's
+/// fallback values that `comment_to_row` emits on export.
+fn same_as_row(
+    comment: &Comment,
+    row: &ReviewCommentRow,
+    course_id: &str,
+    course_version: &str,
+) -> bool {
     // The reader trims the id-like fields, date and source fields, so a
     // stored padded value counts as the same when its trimmed form is
     // what the row carries (see `comment_to_row`).
+    let stored_course_id = comment.source_course_id.trim();
+    let stored_course_version = comment.source_course_version.trim();
+    let course_id_matches = if stored_course_id.is_empty() {
+        row.course_id.is_empty() || row.course_id == course_id
+    } else {
+        stored_course_id == row.course_id
+    };
+    let course_version_matches = if stored_course_version.is_empty() {
+        row.course_version.is_empty() || row.course_version == course_version
+    } else {
+        stored_course_version == row.course_version
+    };
     comment.reply_to.as_deref().unwrap_or("").trim() == row.reply_to
         && comment.slide_id.trim() == row.slide_id
         && comment.layer_id.as_deref().unwrap_or("").trim() == row.layer
@@ -706,8 +793,8 @@ fn same_as_row(comment: &Comment, row: &ReviewCommentRow) -> bool {
         && comment.date.trim() == row.date
         && comment.text == row.comment
         && comment.status == status_from_review(row.status)
-        && comment.source_course_id.trim() == row.course_id
-        && comment.source_course_version.trim() == row.course_version
+        && course_id_matches
+        && course_version_matches
 }
 
 fn apply_row(comment: &mut Comment, row: &ReviewCommentRow) {
@@ -757,20 +844,17 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
             rejected.push(problem);
         }
     };
-    let mut index_by_id: BTreeMap<String, usize> = s
-        .course
-        .comments
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.id.clone(), i))
-        .collect();
+    let mut index_by_id: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, c) in s.course.comments.iter().enumerate() {
+        index_by_id.entry(c.id.trim().to_owned()).or_insert(i);
+    }
     // A new leaf cannot close a cycle. Avoid traversing every ancestor
     // for each successive row of a long thread.
     let mut parents: BTreeSet<_> = s
         .course
         .comments
         .iter()
-        .filter_map(|c| c.reply_to.clone())
+        .filter_map(|c| c.reply_to.as_deref().map(|r| r.trim().to_owned()))
         .collect();
     for (file, text) in texts.iter().enumerate() {
         let parsed = match parse_review_csv(text.as_bytes()) {
@@ -826,14 +910,14 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
                         .comments
                         .get(index)
                         .ok_or_else(|| EngineError::Invalid("comment index is stale".into()))?;
-                    if same_as_row(stored, row) {
+                    if same_as_row(stored, row, s.course.id.trim(), current.trim()) {
                         unchanged = unchanged.saturating_add(1);
                         continue;
                     }
                     // Keep the newest edit: a strictly newer date wins; an
                     // equal or older date leaves the stored comment alone.
-                    if chrono::DateTime::parse_from_rfc3339(&row.date).ok()
-                        <= chrono::DateTime::parse_from_rfc3339(&stored.date).ok()
+                    if chrono::DateTime::parse_from_rfc3339(row.date.trim()).ok()
+                        <= chrono::DateTime::parse_from_rfc3339(stored.date.trim()).ok()
                     {
                         unchanged = unchanged.saturating_add(1);
                         continue;

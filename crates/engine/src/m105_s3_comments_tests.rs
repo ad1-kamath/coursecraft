@@ -792,3 +792,128 @@ fn m105_b4_noncharacter_round_trips_and_c1_is_refused() {
     assert_eq!(summary["new"], 0, "{summary}");
     assert_eq!(summary["rejected_count"], 1, "{summary}");
 }
+
+#[test]
+fn m105_b4_add_and_reply_reject_bad_course_fields_and_corrupt_row_does_not_block_export() {
+    use coursecraft_course::{Comment, CommentStatus};
+    let mut s = session();
+    // comment.add rejects C0/C1 controls and oversized course_id / course_version.
+    let bad_fields = [
+        ("course_id", "bad\u{0085}id".to_owned()),
+        ("course_id", "bad\u{0000}id".to_owned()),
+        (
+            "course_id",
+            "x".repeat(coursecraft_course::MAX_COMMENT_ID_CHARS + 1),
+        ),
+        ("course_version", "1\u{0085}".to_owned()),
+        ("course_version", "1\u{0000}".to_owned()),
+        (
+            "course_version",
+            "v".repeat(coursecraft_course::MAX_COMMENT_REVIEWER_BYTES + 1),
+        ),
+    ];
+    for (field, value) in &bad_fields {
+        let mut params = json!({ "slide_id": "slide1", "text": "hello" });
+        params[*field] = json!(value);
+        assert!(
+            s.execute("comment.add", &params).is_err(),
+            "comment.add must reject invalid {field} ({value:?})"
+        );
+    }
+
+    // Add a valid parent, then test comment.reply rejects the same invalid fields.
+    s.execute(
+        "comment.add",
+        &json!({ "id": "p1", "slide_id": "slide1", "text": "valid parent" }),
+    )
+    .expect("valid parent");
+    for (field, value) in &bad_fields {
+        let mut params = json!({ "reply_to": "p1", "text": "reply" });
+        params[*field] = json!(value);
+        assert!(
+            s.execute("comment.reply", &params).is_err(),
+            "comment.reply must reject invalid {field} ({value:?})"
+        );
+    }
+
+    // A hand-edited corrupt comment in course.comments must not block
+    // exporting the valid comments beside it.
+    s.course.comments.push(Comment {
+        id: "bad-row".to_owned(),
+        reply_to: None,
+        slide_id: "slide1".to_owned(),
+        layer_id: None,
+        x: None,
+        y: None,
+        time_ms: None,
+        reviewer: "Sam".to_owned(),
+        date: "2026-01-01T00:00:00Z".to_owned(),
+        text: "corrupt\u{0085}text".to_owned(),
+        status: CommentStatus::Open,
+        round: 1,
+        source_course_id: String::new(),
+        source_course_version: String::new(),
+    });
+    let exported = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export valid comments despite one corrupt row");
+    assert_eq!(exported["count"], 1, "{exported}");
+    assert_eq!(exported["skipped_count"], 1, "{exported}");
+    assert_eq!(exported["skipped"][0]["id"], json!("bad-row"), "{exported}");
+    let csv = exported["csv"].as_str().expect("csv");
+    assert!(csv.contains("valid parent"), "{csv}");
+    assert!(!csv.contains("bad-row"), "{csv}");
+}
+
+#[test]
+fn m105_b4_export_reimport_with_padded_date_empty_source_and_padded_id_is_noop() {
+    use coursecraft_course::{Comment, CommentStatus};
+    let mut s = session();
+    s.course.comments.push(Comment {
+        id: "c-empty-src".to_owned(),
+        reply_to: None,
+        slide_id: "slide1".to_owned(),
+        layer_id: None,
+        x: None,
+        y: None,
+        time_ms: None,
+        reviewer: "Sam".to_owned(),
+        date: " 2026-01-01T00:00:00Z ".to_owned(),
+        text: "padded date and omitted source fields".to_owned(),
+        status: CommentStatus::Open,
+        round: 1,
+        source_course_id: String::new(),
+        source_course_version: String::new(),
+    });
+    s.course.comments.push(Comment {
+        id: " c1 ".to_owned(),
+        reply_to: None,
+        slide_id: "slide1".to_owned(),
+        layer_id: None,
+        x: None,
+        y: None,
+        time_ms: None,
+        reviewer: "Alex".to_owned(),
+        date: " 2026-01-02T00:00:00Z ".to_owned(),
+        text: "padded id".to_owned(),
+        status: CommentStatus::Fixed,
+        round: 1,
+        source_course_id: String::new(),
+        source_course_version: String::new(),
+    });
+    let before = s.course.comments.clone();
+    let csv = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export")["csv"]
+        .as_str()
+        .expect("csv")
+        .to_owned();
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import");
+    assert_eq!(summary["new"], 0, "{summary}");
+    assert_eq!(summary["changed"], 0, "{summary}");
+    assert_eq!(summary["other_course"], 0, "{summary}");
+    assert_eq!(summary["unchanged"], 2, "{summary}");
+    assert_eq!(s.course.comments, before);
+}
