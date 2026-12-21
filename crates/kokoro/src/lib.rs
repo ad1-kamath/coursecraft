@@ -865,8 +865,7 @@ fn sentence_phonemes_inner(
     let mut piece_chars = 0_usize;
     for (index, unit) in units.iter().enumerate() {
         let unit_chars = unit.chars().count();
-        let has_markup = text::display_match_text(unit) != *unit;
-        if unit_chars > G2P_PIECE_CHARS && !has_markup {
+        if unit_chars > G2P_PIECE_CHARS {
             if !piece_units.is_empty() {
                 phonemize_piece(
                     g2p,
@@ -881,9 +880,7 @@ fn sentence_phonemes_inner(
                 piece_slots.clear();
                 piece_chars = 0;
             }
-            let chars: Vec<char> = unit.chars().collect();
-            for chunk in chars.chunks(G2P_PIECE_CHARS) {
-                let text: String = chunk.iter().collect();
+            for text in text::split_unit_for_g2p(unit, G2P_PIECE_CHARS) {
                 phonemize_piece(
                     g2p,
                     &text,
@@ -1579,35 +1576,41 @@ mod tests {
     #[test]
     fn m107_b3_g2p_bracket_runs_are_fast_and_cancellable() {
         let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
-        // A run of brackets used to take seconds in one phonemizer call;
-        // long sentences now go in bounded pieces.
-        for sentence in [
+        // A run of brackets (with or without inline markup) used to take
+        // seconds in one phonemizer call; long sentences now go in bounded
+        // pieces and markup scanning stays linear.
+        let cases = [
             "(".repeat(4_000),
             "[]()".repeat(1_000),
+            format!("{}[a](/a/)", "(".repeat(3_990)),
+            "[a]()".repeat(800),
+            format!("[{}](/a/)", "(".repeat(3_990)),
+            "[".repeat(4_000),
+            "[](".repeat(1_333),
             format!("{} read it yesterday.", "word ".repeat(300)),
-        ] {
+        ];
+        for sentence in &cases {
             let display: Vec<&str> = sentence.split_whitespace().collect();
             let started = std::time::Instant::now();
-            let phonemes = sentence_phonemes(&g2p, &sentence, &display).expect("phonemes");
+            let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("phonemes");
             let elapsed = started.elapsed();
             assert!(
-                phonemes.len() == text::display_words(&sentence).len(),
+                phonemes.len() == text::display_words(sentence).len(),
                 "one slot per display word for {} chars",
                 sentence.chars().count()
             );
             assert!(
-                elapsed < std::time::Duration::from_secs(2),
+                elapsed < std::time::Duration::from_secs(1),
                 "G2P on {} chars took {elapsed:?}",
                 sentence.chars().count()
             );
+            // Cancel is honoured on every long case.
+            let cancelled = AtomicBool::new(true);
+            assert_eq!(
+                sentence_phonemes_inner(&g2p, sentence, Some(&cancelled)),
+                Err(KokoroError::Cancelled)
+            );
         }
-        // Cancel is honoured before planning starts.
-        let cancelled = AtomicBool::new(true);
-        let sentence = "(".repeat(4_000);
-        assert_eq!(
-            sentence_phonemes_inner(&g2p, &sentence, Some(&cancelled)),
-            Err(KokoroError::Cancelled)
-        );
     }
 
     /// Runs the real model: a word longer than one chunk gets one

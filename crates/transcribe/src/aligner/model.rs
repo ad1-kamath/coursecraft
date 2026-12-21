@@ -847,46 +847,36 @@ impl Wav2Vec2Aligner {
             },
         )?;
         // Place each word in the decoded stream, in script order.
-        let mut anchors: Vec<Option<usize>> = vec![None; words.len()];
-        let mut at = 0usize;
-        for (index, tokens) in word_tokens.iter().enumerate() {
-            if index % 256 == 0 {
-                check_cancel(cancel)?;
-            }
-            if tokens.is_empty() {
-                continue;
-            }
-            if let Some((sample, next)) = match_word_in_decoded(&decoded, at, tokens) {
-                anchors[index] = Some(sample);
-                at = next;
-            }
-        }
+        let anchors = anchor_words_in_decoded(&decoded, &word_tokens, cancel)?;
         let approx = approximate_word_samples(&word_tokens, &anchors, samples.len());
-        // Exact pass: force-align each window with its own words only.
+        // Exact pass: force-align each window with its own words only,
+        // skipping neural-network inference on windows with no words.
         let mut out: Vec<TranscriptWord> = Vec::with_capacity(words.len());
-        let mut next_word = 0usize;
-        visit_windows(
+        visit_windows_if(
             samples.len(),
             config,
             self.net.windows,
+            |start, end| {
+                let first = approx.partition_point(|&at| at < start);
+                let last_word = approx.partition_point(|&at| at < end);
+                first < last_word
+            },
             |range| {
                 check_cancel(cancel)?;
                 self.net
                     .emissions(&crate::audio::sanitize_samples(&samples[range]), cancel)
             },
             |start, end, rows| {
-                let first = next_word;
-                while next_word < words.len() && approx.get(next_word).copied().unwrap_or(0) < end {
-                    next_word += 1;
-                }
-                if first == next_word {
+                let first = approx.partition_point(|&at| at < start);
+                let last_word = approx.partition_point(|&at| at < end);
+                if first == last_word {
                     return Ok(());
                 }
                 let offset = crate::duration_ms(&samples[..start]);
                 let limit = crate::duration_ms(&samples[..end]);
                 let mut aligned = ctc::align_checked(
                     &rows,
-                    &words[first..next_word],
+                    &words[first..last_word],
                     &self.vocab,
                     stride as u32,
                     limit.saturating_sub(offset),
@@ -936,56 +926,116 @@ fn argmax_token(row: &[f32], blank: usize) -> usize {
     best
 }
 
-/// Finds one word's tokens as a subsequence of the decoded stream,
-/// starting at `start` and looking ahead a bounded distance. Returns
-/// the sample the word's first token started at and the decoded index
-/// just past the word. A word the coarse decode misheard returns
-/// `None` and consumes nothing, so later words keep their place.
+/// Finds one word's tokens as a compact subsequence of the decoded
+/// stream starting at or after `start`. Searches forward across earlier
+/// speech or digressions, while requiring all tokens of the word to sit
+/// within a bounded index and time span so a stray earlier letter cannot
+/// pull a word spoken much later back into earlier audio. Returns the
+/// sample the word's first token started at and the decoded index just
+/// past the word.
 fn match_word_in_decoded(
     decoded: &[(usize, usize)],
     start: usize,
     tokens: &[usize],
 ) -> Option<(usize, usize)> {
-    if tokens.is_empty() || start >= decoded.len() {
+    let first_token = *tokens.first()?;
+    if start >= decoded.len() {
         return None;
     }
-    let limit = decoded.len().min(
-        start
-            .saturating_add(tokens.len().saturating_mul(4))
-            .saturating_add(64),
-    );
-    let mut matched = 0usize;
-    let mut first: Option<usize> = None;
-    let mut index = start;
-    while index < limit && matched < tokens.len() {
-        if let Some(&(sample, token)) = decoded.get(index)
-            && tokens.get(matched).copied() == Some(token)
-        {
-            if first.is_none() {
-                first = Some(sample);
-            }
-            matched += 1;
+    let rate = crate::SAMPLE_RATE as usize;
+    let max_index_span = tokens.len().saturating_mul(3).saturating_add(8);
+    let max_sample_span = tokens
+        .len()
+        .saturating_mul(rate)
+        .saturating_add(rate.saturating_mul(2));
+    for cand in start..decoded.len() {
+        let Some(&(first_sample, token)) = decoded.get(cand) else {
+            break;
+        };
+        if token != first_token {
+            continue;
         }
-        index += 1;
+        if tokens.len() == 1 {
+            return Some((first_sample, cand + 1));
+        }
+        let end_limit = decoded.len().min(cand.saturating_add(max_index_span));
+        let mut matched = 1usize;
+        let mut index = cand + 1;
+        while index < end_limit && matched < tokens.len() {
+            let Some(&(sample, cur)) = decoded.get(index) else {
+                break;
+            };
+            if sample.saturating_sub(first_sample) > max_sample_span {
+                break;
+            }
+            if tokens.get(matched).copied() == Some(cur) {
+                matched += 1;
+            }
+            index += 1;
+        }
+        if matched == tokens.len() {
+            return Some((first_sample, index));
+        }
     }
-    if matched == tokens.len() {
-        first.map(|sample| (sample, index))
-    } else {
-        None
+    None
+}
+
+/// Anchors each script word in `decoded` in order. A local match is
+/// accepted directly; a far jump across earlier speech or a digression
+/// is rejected only when the next non-empty script word matches earlier
+/// (meaning the current word was misheard locally rather than spoken
+/// later).
+fn anchor_words_in_decoded(
+    decoded: &[(usize, usize)],
+    word_tokens: &[Vec<usize>],
+    cancel: &AtomicBool,
+) -> Result<Vec<Option<usize>>, TranscribeError> {
+    let mut anchors: Vec<Option<usize>> = vec![None; word_tokens.len()];
+    let mut at = 0usize;
+    for (index, tokens) in word_tokens.iter().enumerate() {
+        check_cancel(cancel)?;
+        if tokens.is_empty() {
+            continue;
+        }
+        let Some((sample, next)) = match_word_in_decoded(decoded, at, tokens) else {
+            continue;
+        };
+        let local_limit = at
+            .saturating_add(tokens.len().saturating_mul(4))
+            .saturating_add(128);
+        if next > local_limit
+            && let Some(next_tokens) = word_tokens[index + 1..]
+                .iter()
+                .find(|candidate| !candidate.is_empty())
+            && match_word_in_decoded(&decoded[..next], at, next_tokens).is_some()
+        {
+            continue;
+        }
+        anchors[index] = Some(sample);
+        at = next;
     }
+    Ok(anchors)
 }
 
 /// The approximate speaking sample of every word: its coarse-decode
 /// anchor when one was found, otherwise interpolated between the
-/// neighbouring anchors by token share (from the clip start before the
-/// first anchor, to the clip end after the last, and across the whole
-/// clip proportionally when nothing was placed at all). The result is
+/// neighbouring anchors by token share, extrapolated locally before the
+/// first anchor and after the last anchor at a bounded speaking rate
+/// (so an unanchored edge word stays near its anchor rather than
+/// stretching across minutes of silence), and distributed across the
+/// clip proportionally when nothing was placed at all. The result is
 /// non-decreasing and stays inside the clip.
 fn approximate_word_samples(
     word_tokens: &[Vec<usize>],
     anchors: &[Option<usize>],
     total_samples: usize,
 ) -> Vec<usize> {
+    // Default 100 ms/token at 16 kHz, clamped to 50..=250 ms/token when
+    // estimated from two or more anchors.
+    const DEFAULT_SAMPLES_PER_TOKEN: u128 = 1_600;
+    const MIN_SAMPLES_PER_TOKEN: u128 = 800;
+    const MAX_SAMPLES_PER_TOKEN: u128 = 4_000;
+
     let count = word_tokens.len();
     let mut cumulative: Vec<u128> = Vec::with_capacity(count + 1);
     let mut running: u128 = 0;
@@ -996,6 +1046,27 @@ fn approximate_word_samples(
     cumulative.push(running);
     let total_tokens = running;
     let total = total_samples.max(1) as u128;
+    // Estimate a bounded per-token rate for local head/tail extrapolation.
+    let first_anchor = anchors.iter().position(Option::is_some);
+    let last_anchor = anchors.iter().rposition(Option::is_some);
+    let edge_rate = match (first_anchor, last_anchor) {
+        (Some(first), Some(last)) if first < last => {
+            let from = anchors.get(first).copied().flatten().unwrap_or(0);
+            let to = anchors.get(last).copied().flatten().unwrap_or(0);
+            let dt = to.saturating_sub(from) as u128;
+            let dk = cumulative
+                .get(last)
+                .copied()
+                .unwrap_or(0)
+                .saturating_sub(cumulative.get(first).copied().unwrap_or(0));
+            if dt > 0 && dk > 0 {
+                (dt / dk).clamp(MIN_SAMPLES_PER_TOKEN, MAX_SAMPLES_PER_TOKEN)
+            } else {
+                DEFAULT_SAMPLES_PER_TOKEN
+            }
+        }
+        _ => DEFAULT_SAMPLES_PER_TOKEN,
+    };
     // Previous and next anchored word for each position.
     let mut previous_anchor: Vec<Option<usize>> = vec![None; count];
     let mut last: Option<usize> = None;
@@ -1045,21 +1116,19 @@ fn approximate_word_samples(
                 }
                 (None, Some(next)) => {
                     let to = anchors.get(next).copied().flatten().unwrap_or(0).min(ceil);
-                    let span = cumulative.get(next).copied().unwrap_or(0);
-                    (to as u128)
-                        .saturating_mul(cum)
-                        .checked_div(span)
-                        .map_or(0, |value| value as usize)
+                    let cum_next = cumulative.get(next).copied().unwrap_or(0);
+                    let dist = cum_next.saturating_sub(cum);
+                    let back = dist.saturating_mul(edge_rate).min(to as u128) as usize;
+                    to.saturating_sub(back)
                 }
                 (Some(prev), None) => {
                     let from = anchors.get(prev).copied().flatten().unwrap_or(0).min(ceil);
                     let cum_from = cumulative.get(prev).copied().unwrap_or(0);
-                    let span = total_tokens.saturating_sub(cum_from);
                     let part = cum.saturating_sub(cum_from);
                     let extra = part
-                        .saturating_mul(total.saturating_sub(from as u128))
-                        .checked_div(span)
-                        .map_or(0, |value| value as usize);
+                        .saturating_mul(edge_rate)
+                        .min(ceil.saturating_sub(from) as u128)
+                        as usize;
                     from.saturating_add(extra)
                 }
                 (None, None) => total
@@ -1082,6 +1151,19 @@ fn visit_windows(
     samples: usize,
     config: &Wav2Vec2Config,
     plan: WindowPlan,
+    infer: impl FnMut(std::ops::Range<usize>) -> Result<Vec<Vec<f32>>, TranscribeError>,
+    consume: impl FnMut(usize, usize, Vec<Vec<f32>>) -> Result<(), TranscribeError>,
+) -> Result<(), TranscribeError> {
+    visit_windows_if(samples, config, plan, |_, _| true, infer, consume)
+}
+
+/// Like [`visit_windows`], but calls `infer` and `consume` only for window
+/// segments where `should_run(seg_start, seg_end)` returns `true`.
+fn visit_windows_if(
+    samples: usize,
+    config: &Wav2Vec2Config,
+    plan: WindowPlan,
+    mut should_run: impl FnMut(usize, usize) -> bool,
     mut infer: impl FnMut(std::ops::Range<usize>) -> Result<Vec<Vec<f32>>, TranscribeError>,
     mut consume: impl FnMut(usize, usize, Vec<Vec<f32>>) -> Result<(), TranscribeError>,
 ) -> Result<(), TranscribeError> {
@@ -1113,17 +1195,20 @@ fn visit_windows(
             } else {
                 step + (frames - step) / 2
             };
-        let mut rows = infer(start..end)?;
-        if rows.len() != frames || until < next {
+        if until < next {
             return Err(model_err("Unexpected word-timing frame count.".to_owned()));
         }
-        rows.truncate(until - base);
-        rows.drain(..next - base);
-        consume(
-            next * stride,
-            if last { samples } else { until * stride },
-            rows,
-        )?;
+        let seg_start = next * stride;
+        let seg_end = if last { samples } else { until * stride };
+        if should_run(seg_start, seg_end) {
+            let mut rows = infer(start..end)?;
+            if rows.len() != frames {
+                return Err(model_err("Unexpected word-timing frame count.".to_owned()));
+            }
+            rows.truncate(until - base);
+            rows.drain(..next - base);
+            consume(seg_start, seg_end, rows)?;
+        }
         if last {
             return Ok(());
         }
@@ -1387,6 +1472,95 @@ fn m107_b2_unplaced_long_audio_words_interpolate_between_anchors() {
     // Equal emission rows tie-break to the blank token.
     assert_eq!(argmax_token(&[0.0, 0.0, 0.0], 0), 0);
     assert_eq!(argmax_token(&[], 0), 0);
+}
+
+#[test]
+fn m107_b2_unanchored_edge_words_stay_near_anchor_and_partial_scripts_anchor_past_intro() {
+    let rate = 16_000usize;
+    let clip_samples = 901 * rate;
+
+    // 1. Unanchored trailing word in a short script at 0..8 s of a 901 s clip
+    // stays in the first window near 5 s instead of stretching to ~450 s.
+    let word_tokens = vec![vec![1usize; 5], vec![2usize; 5]];
+    let approx = approximate_word_samples(&word_tokens, &[Some(5 * rate), None], clip_samples);
+    assert_eq!(approx[0], 5 * rate);
+    assert!(
+        approx[1] >= 5 * rate && approx[1] < 10 * rate,
+        "trailing unanchored word drifted to {} s",
+        approx[1] / rate
+    );
+
+    // 2. Unanchored leading word in a short script at 890..892 s of a 901 s
+    // clip stays near 890 s instead of falling back to sample 0.
+    let approx = approximate_word_samples(&word_tokens, &[None, Some(891 * rate)], clip_samples);
+    assert_eq!(approx[1], 891 * rate);
+    assert!(
+        approx[0] >= 885 * rate && approx[0] <= 891 * rate,
+        "leading unanchored word drifted to {} s",
+        approx[0] / rate
+    );
+
+    // 3. Partial script spoken at 600 s after 200 decoded tokens of earlier
+    // speech (including a stray first letter 'H' at 10 s) anchors at 600 s,
+    // and the stray 'H' at 10 s does not pull "HELLO" back to 10 s.
+    let hello = [7usize, 4, 11, 11, 14];
+    let world = [22usize, 14, 17, 11, 3];
+    let mut decoded: Vec<(usize, usize)> = Vec::new();
+    // 200 tokens of unrelated earlier speech at 1..200 s, with a stray 'H' at 10 s.
+    for i in 0..200usize {
+        let sample = (i + 1) * rate;
+        let tok = if i == 9 { 7 } else { 25 }; // stray H at 10 s, else Z
+        decoded.push((sample, tok));
+    }
+    // Spoken "HELLO WORLD" at 600 s.
+    for (offset, &tok) in hello.iter().chain(world.iter()).enumerate() {
+        decoded.push((600 * rate + offset * 1_600, tok));
+    }
+    let cancel = AtomicBool::new(false);
+    let anchors = anchor_words_in_decoded(&decoded, &[hello.to_vec(), world.to_vec()], &cancel)
+        .expect("anchor");
+    assert_eq!(anchors[0], Some(600 * rate));
+    assert_eq!(anchors[1], Some(600 * rate + 5 * 1_600));
+
+    // A stray 'H' at 10 s plus only "ELLO" at 600 s must not match at 10 s.
+    let mut stray_only: Vec<(usize, usize)> = vec![(10 * rate, 7)];
+    for (offset, &tok) in hello[1..].iter().enumerate() {
+        stray_only.push((600 * rate + offset * 1_600, tok));
+    }
+    assert_eq!(match_word_in_decoded(&stray_only, 0, &hello), None);
+
+    // 4. Filtered window visits skip inference on windows with no words.
+    let config = Wav2Vec2Config::parse(
+        r#"{
+        "conv_dim":[512,512,512,512,512,512,512], "conv_kernel":[10,3,3,3,3,2,2],
+        "conv_stride":[5,2,2,2,2,2,2], "hidden_size":768, "num_hidden_layers":12,
+        "num_attention_heads":12, "intermediate_size":3072, "num_conv_pos_embeddings":128,
+        "vocab_size":32
+    }"#,
+    )
+    .unwrap();
+    let plan = WindowPlan {
+        direct_max_secs: DIRECT_MAX_SECS,
+        window_secs: WINDOW_SECS,
+    };
+    let word_samples = [5 * rate, 6 * rate];
+    let mut infer_calls = 0usize;
+    visit_windows_if(
+        clip_samples,
+        &config,
+        plan,
+        |start, end| {
+            word_samples.partition_point(|&at| at < start)
+                < word_samples.partition_point(|&at| at < end)
+        },
+        |range| {
+            infer_calls += 1;
+            Ok(vec![vec![0.0f32]; conv_frames(range.len(), &config)])
+        },
+        |_start, _end, _rows| Ok(()),
+    )
+    .expect("filtered visit");
+    assert_eq!(infer_calls, 1, "empty windows must not run inference");
 }
 
 #[test]

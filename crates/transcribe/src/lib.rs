@@ -207,7 +207,7 @@ fn place_fallback_words(words: &mut [TranscriptWord], fallback: &[bool], chunk_e
         let total: u64 = durations
             .iter()
             .fold(0u64, |sum, duration| sum.saturating_add(*duration));
-        if total > span && span > 0 {
+        if total > span {
             // Squeeze the run proportionally so it ends by `upper`.
             let mut cursor = lower;
             let mut assigned = 0u64;

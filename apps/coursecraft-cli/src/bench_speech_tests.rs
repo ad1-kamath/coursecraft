@@ -579,7 +579,15 @@ fn m107_b4_bench_outputs_checked_before_any_work() {
     assert!(error.contains("folder"), "{error}");
     let error = refused(&make_args(None, None, Some(not_a_folder.join("out.wav"))));
     assert!(error.contains("not a folder"), "{error}");
-    // A linked spelling of the reference is still the reference.
+    // A non-directory ancestor higher up the path is also caught up front.
+    let error = refused(&make_args(
+        Some(not_a_folder.join("nested").join("out.json")),
+        None,
+        None,
+    ));
+    assert!(error.contains("not a folder"), "{error}");
+    // A linked spelling of the reference, a symlinked model file, or a file
+    // inside a symlinked sample directory is still an input.
     #[cfg(unix)]
     {
         let link = root.join("reference-link.wav");
@@ -590,6 +598,37 @@ fn m107_b4_bench_outputs_checked_before_any_work() {
         let hard = root.join("reference-hard.wav");
         std::fs::hard_link(&reference, &hard).expect("hard link");
         let error = refused(&make_args(None, Some(reference.clone()), Some(hard)));
+        assert!(error.contains("same file as the input"), "{error}");
+
+        // Symlinked model weight inside models_dir (HuggingFace cache style).
+        let hf_blob = root.join("hf-blob.safetensors");
+        std::fs::write(&hf_blob, b"weights").expect("hf blob");
+        let linked_weight = models_dir
+            .join("stt")
+            .join("whisper-tiny-en")
+            .join("linked.safetensors");
+        std::os::unix::fs::symlink(&hf_blob, &linked_weight).expect("model symlink");
+        let error = refused(&make_args(Some(linked_weight), None, None));
+        assert!(error.contains("same file as the input"), "{error}");
+        let error = refused(&make_args(None, None, Some(hf_blob)));
+        assert!(error.contains("same file as the input"), "{error}");
+
+        // Symlinked sample directory inside samples_dir.
+        let external_sample = root.join("external-sample-B");
+        std::fs::create_dir_all(&external_sample).expect("mkdir");
+        let external_wav = external_sample.join("spliced.wav");
+        let external_truth = external_sample.join("ground_truth.json");
+        std::fs::write(&external_wav, b"RIFF").expect("wav");
+        std::fs::write(&external_truth, r#"{"text":"hi","words":[]}"#).expect("truth");
+        let linked_sample = samples_dir.join("B");
+        std::os::unix::fs::symlink(&external_sample, &linked_sample).expect("sample symlink");
+        let error = refused(&make_args(
+            Some(linked_sample.join("ground_truth.json")),
+            None,
+            None,
+        ));
+        assert!(error.contains("same file as the input"), "{error}");
+        let error = refused(&make_args(None, None, Some(external_wav)));
         assert!(error.contains("same file as the input"), "{error}");
     }
     // Fresh paths outside the inputs are fine.

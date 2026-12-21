@@ -137,8 +137,9 @@ fn is_single_dot_abbreviation(chars: &[char], dot: usize, run_end: usize) -> boo
     {
         return true;
     }
-    // A lone initial (`J. Smith`).
-    if core.chars().count() == 1 && core.chars().next().is_some_and(|c| c.is_alphabetic()) {
+    // A lone uppercase initial (`J. Smith`); lowercase single letters like
+    // `"option a. Then..."` end the sentence normally.
+    if core.chars().count() == 1 && core.chars().next().is_some_and(|c| c.is_uppercase()) {
         return true;
     }
     // Shortenings only hold the sentence open while it plainly continues.
@@ -392,31 +393,54 @@ pub fn pack_word_chunks(sentences: &[Vec<(String, Vec<i64>)>], target: usize) ->
     chunks
 }
 
-/// The end of an inline pronunciation annotation `[text](/phonemes/)`
-/// starting at `start` (which must hold `[`): when the four parts are
-/// present in order, returns `(text_start, text_end, after_paren)` as
-/// character indexes, where the text is the bracketed part. Anything
-/// else is ordinary text and returns `None`. Linear: each part is one
-/// scan for its closing character.
-fn markup_span(chars: &[char], start: usize) -> Option<(usize, usize, usize)> {
-    if chars.get(start) != Some(&'[') {
-        return None;
+/// Strictly linear scanner for inline pronunciation annotations
+/// `[text](/phonemes/)` when called at strictly increasing `start` indexes.
+///
+/// Tracks the earliest `']'` and `')'` seen so far; because both cursors
+/// only ever move forward, repeated unclosed `'['` or `"[a]("` runs never
+/// rescan the tail of the slice.
+struct MarkupScanner {
+    next_close: usize,
+    next_paren: usize,
+}
+
+impl MarkupScanner {
+    fn new() -> Self {
+        Self {
+            next_close: 0,
+            next_paren: 0,
+        }
     }
-    let mut close = start + 1;
-    while close < chars.len() && chars[close] != ']' {
-        close += 1;
+
+    fn span(&mut self, chars: &[char], start: usize) -> Option<(usize, usize, usize)> {
+        if chars.get(start) != Some(&'[') {
+            return None;
+        }
+        if self.next_close <= start {
+            let mut close = start + 1;
+            while close < chars.len() && chars[close] != ']' {
+                close += 1;
+            }
+            self.next_close = close;
+        }
+        let close = self.next_close;
+        if close >= chars.len() || close == start + 1 || chars.get(close + 1) != Some(&'(') {
+            return None;
+        }
+        let paren_start = close + 2;
+        if self.next_paren < paren_start {
+            let mut after = paren_start;
+            while after < chars.len() && chars[after] != ')' {
+                after += 1;
+            }
+            self.next_paren = after;
+        }
+        let after = self.next_paren;
+        if after >= chars.len() {
+            return None;
+        }
+        Some((start + 1, close, after + 1))
     }
-    if close >= chars.len() || close == start + 1 || chars.get(close + 1) != Some(&'(') {
-        return None;
-    }
-    let mut after = close + 2;
-    while after < chars.len() && chars[after] != ')' {
-        after += 1;
-    }
-    if after >= chars.len() {
-        return None;
-    }
-    Some((start + 1, close, after + 1))
 }
 
 /// Split a sentence into display words at white space, keeping inline
@@ -426,6 +450,7 @@ fn markup_span(chars: &[char], start: usize) -> Option<(usize, usize, usize)> {
 #[must_use]
 pub fn display_words(sentence: &str) -> Vec<String> {
     let chars: Vec<char> = sentence.chars().collect();
+    let mut scanner = MarkupScanner::new();
     let mut words: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut i = 0;
@@ -439,7 +464,7 @@ pub fn display_words(sentence: &str) -> Vec<String> {
             continue;
         }
         if c == '[' {
-            if let Some((_, _, after)) = markup_span(&chars, i) {
+            if let Some((_, _, after)) = scanner.span(&chars, i) {
                 current.extend(&chars[i..after]);
                 i = after;
                 continue;
@@ -461,11 +486,12 @@ pub fn display_words(sentence: &str) -> Vec<String> {
 #[must_use]
 pub fn display_match_text(word: &str) -> String {
     let chars: Vec<char> = word.chars().collect();
+    let mut scanner = MarkupScanner::new();
     let mut out = String::with_capacity(word.len());
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '[' {
-            if let Some((text_start, text_end, after)) = markup_span(&chars, i) {
+            if let Some((text_start, text_end, after)) = scanner.span(&chars, i) {
                 out.extend(&chars[text_start..text_end]);
                 i = after;
                 continue;
@@ -475,6 +501,64 @@ pub fn display_match_text(word: &str) -> String {
         i += 1;
     }
     out
+}
+
+/// Splits a single display unit into pieces of at most `max_chars`
+/// characters for bounded G2P calls: plain runs before, between and after
+/// markup spans are chunked to `max_chars`, markup spans up to `max_chars`
+/// stay unbroken, and an oversized single markup span is itself cut to
+/// `max_chars` so G2P never receives an unbounded run of punctuation.
+#[must_use]
+pub fn split_unit_for_g2p(unit: &str, max_chars: usize) -> Vec<String> {
+    let max_chars = max_chars.max(1);
+    let chars: Vec<char> = unit.chars().collect();
+    if chars.len() <= max_chars {
+        return if chars.is_empty() {
+            Vec::new()
+        } else {
+            vec![unit.to_string()]
+        };
+    }
+    let mut scanner = MarkupScanner::new();
+    let mut pieces: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut current_len = 0_usize;
+    let flush = |pieces: &mut Vec<String>, current: &mut String, current_len: &mut usize| {
+        if !current.is_empty() {
+            pieces.push(std::mem::take(current));
+            *current_len = 0;
+        }
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            if let Some((_, _, after)) = scanner.span(&chars, i) {
+                let span_len = after - i;
+                if span_len <= max_chars {
+                    if current_len + span_len > max_chars {
+                        flush(&mut pieces, &mut current, &mut current_len);
+                    }
+                    current.extend(&chars[i..after]);
+                    current_len += span_len;
+                } else {
+                    flush(&mut pieces, &mut current, &mut current_len);
+                    for chunk in chars[i..after].chunks(max_chars) {
+                        pieces.push(chunk.iter().collect());
+                    }
+                }
+                i = after;
+                continue;
+            }
+        }
+        if current_len == max_chars {
+            flush(&mut pieces, &mut current, &mut current_len);
+        }
+        current.push(chars[i]);
+        current_len += 1;
+        i += 1;
+    }
+    flush(&mut pieces, &mut current, &mut current_len);
+    pieces
 }
 
 /// Assign whole-sentence phoneme tokens to display words (which may hold
@@ -878,6 +962,10 @@ mod tests {
         assert_eq!(
             split_sentences("It costs 3.5 dollars. Really?"),
             vec!["It costs 3.5 dollars.", "Really?"]
+        );
+        assert_eq!(
+            split_sentences("Choose option a. Then click submit."),
+            vec!["Choose option a.", "Then click submit."]
         );
     }
 

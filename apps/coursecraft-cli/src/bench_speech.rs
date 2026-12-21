@@ -1475,8 +1475,13 @@ fn same_existing_file(_a: &Path, _b: &Path) -> bool {
     false
 }
 
-/// Every regular file under `dir`, without following linked folders.
+/// Every regular file (including linked files) under `dir`, following
+/// linked folders at most once per canonical directory so cycles never loop.
 fn collect_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut visited: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    if let Ok(canon) = std::fs::canonicalize(dir) {
+        visited.insert(canon);
+    }
     let mut pending: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
     while let Some((current, depth)) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&current) else {
@@ -1484,23 +1489,39 @@ fn collect_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            match entry.file_type() {
-                Ok(kind) if kind.is_file() => out.push(path),
-                Ok(kind) if kind.is_dir() && depth < 16 => pending.push((path, depth + 1)),
-                _ => {}
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_file() || (kind.is_symlink() && path.is_file()) {
+                out.push(path);
+            } else if depth < 16 && (kind.is_dir() || (kind.is_symlink() && path.is_dir())) {
+                if kind.is_symlink() {
+                    if let Ok(canon) = std::fs::canonicalize(&path)
+                        && visited.insert(canon)
+                    {
+                        pending.push((path, depth + 1));
+                    }
+                } else {
+                    if let Ok(canon) = std::fs::canonicalize(&path) {
+                        visited.insert(canon);
+                    }
+                    pending.push((path, depth + 1));
+                }
             }
         }
     }
 }
 
 /// The two files that make a sample folder a sample, for the folder itself
-/// and each folder inside it.
+/// and each folder (including linked folders, matching `load_samples`)
+/// inside it.
 fn sample_input_files(samples_dir: &Path) -> Vec<PathBuf> {
     let mut folders = vec![samples_dir.to_path_buf()];
     if let Ok(entries) = std::fs::read_dir(samples_dir) {
         for entry in entries.flatten() {
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                folders.push(entry.path());
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
             }
         }
     }
@@ -1537,15 +1558,20 @@ pub fn validate_bench_outputs(
                 path.display()
             ));
         }
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
-            && parent.exists()
-            && !parent.is_dir()
-        {
-            return Err(format!(
-                "{label} {}: {} is not a folder",
-                path.display(),
-                parent.display()
-            ));
+        for ancestor in path.ancestors().skip(1) {
+            if ancestor.as_os_str().is_empty() {
+                continue;
+            }
+            if ancestor.symlink_metadata().is_ok() {
+                if !ancestor.is_dir() {
+                    return Err(format!(
+                        "{label} {}: {} is not a folder",
+                        path.display(),
+                        ancestor.display()
+                    ));
+                }
+                break;
+            }
         }
     }
     if let (Some(json), Some(wav_out)) = (&args.json, &args.wav_out)

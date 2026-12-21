@@ -184,6 +184,27 @@ fn m107_b1_place_fallback_words_stays_between_neighbours() {
     let mut words = vec![word("a", 0, 100), word("b", 50, 150)];
     crate::place_fallback_words(&mut words, &[false, true], 1000);
     assert_eq!((words[1].start_ms, words[1].end_ms), (100, 200));
+
+    // Abutting aligned neighbours (zero span): fallback words with non-zero
+    // rough durations collapse cleanly onto the join without pushing past
+    // the following aligned word.
+    let mut words = vec![
+        word("slide", 300, 400),
+        word("x", 0, 50),
+        word("y", 0, 50),
+        word("nine", 400, 500),
+    ];
+    crate::place_fallback_words(&mut words, &[false, true, true, false], 1000);
+    let spans: Vec<(u64, u64)> = words
+        .iter()
+        .map(|w| (w.start_ms, w.end_ms))
+        .collect::<Vec<_>>();
+    assert_eq!(spans, vec![(300, 400), (400, 400), (400, 400), (400, 500)]);
+    assert!(
+        words
+            .windows(2)
+            .all(|pair| pair[0].start_ms <= pair[1].start_ms)
+    );
 }
 
 // ---------------------------------------------------------------- pipeline

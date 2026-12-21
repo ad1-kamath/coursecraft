@@ -102,9 +102,6 @@ pub fn normalize_word_to_tokens(word: &str, vocab: &CtcVocab) -> Vec<usize> {
                     .saturating_add(u64::from(chars[i] as u32 - '0' as u32));
                 run.push(chars[i]);
                 i += 1;
-                if run.len() >= 6 {
-                    break;
-                }
             }
             let digits = run.len();
             let last_digit = run.last().copied().unwrap_or('0');
@@ -132,6 +129,10 @@ pub fn normalize_word_to_tokens(word: &str, vocab: &CtcVocab) -> Vec<usize> {
                 for name in spelled {
                     for letter in name.chars() {
                         push_char_token(&mut out, letter, vocab);
+                        if out.len() >= 256 {
+                            out.truncate(256);
+                            return out;
+                        }
                     }
                 }
             }
@@ -517,6 +518,8 @@ fn m107_b2_leading_zero_numbers_read_digit_by_digit() {
     assert_eq!(spelled("00"), "ZEROZERO");
     assert_eq!(spelled("0123"), "ZEROONETWOTHREE");
     assert_eq!(spelled("010"), "ZEROONEZERO");
+    assert_eq!(spelled("00000012"), "ZEROZEROZEROZEROZEROZEROONETWO");
+    assert_eq!(spelled("080012345"), "ZEROEIGHTZEROZEROONETWOTHREEFOURFIVE");
 }
 
 #[test]
