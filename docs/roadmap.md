@@ -1219,7 +1219,7 @@ Rarely used in practice; revisit only once the core is complete and stable.
 
 Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to left), Hindi and the other Indic scripts, Chinese, Japanese, Korean and Thai in course text: the course language reaches text layout, paragraph direction with mirrored bullets and indents, line breaking for every script (craft-text), installed fonts found by character coverage, publish embeds those fonts subset to the glyphs used, editing details, translation and PowerPoint import, mirrored player controls, sample courses. The editor's own menus stay left to right. Built by Muse Ember 1.1 (high) in nine steps with batch reviews after steps 1–5 and 6–9.
 
-## M106 Fixes for the 0.18.0 break-it hunt (in progress)
+## M106 Fixes for the 0.18.0 break-it hunt ✅ (done, pending release)
 
 Plan: `docs/testing/m106-plan.md`. Fixes all 34 bugs from `docs/bug-hunt/2026-12-21-break-it-0.18.0.md` (9 high, 20 medium, 5 low) in eight steps, built by Muse Ember 1.1 (high) with one batch review after steps 1–4 and one after steps 5–8. Ships in 0.18.0 with M104.
 
