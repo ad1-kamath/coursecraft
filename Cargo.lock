@@ -1640,6 +1640,7 @@ dependencies = [
  "log",
  "peniko",
  "serde_json",
+ "unicode-general-category",
  "velato",
  "zip",
 ]

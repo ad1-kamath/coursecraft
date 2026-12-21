@@ -318,7 +318,7 @@ fn is_dictionary_word_char(c: char) -> bool {
 }
 
 /// Whether `c` is a Han ideograph.
-fn is_han_char(c: char) -> bool {
+pub(crate) fn is_han_char(c: char) -> bool {
     matches!(
         c as u32,
         0x3005 | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2EBEF
@@ -333,7 +333,7 @@ fn is_hiragana_char(c: char) -> bool {
 
 /// Whether `c` is Katakana (including halfwidth forms).
 fn is_katakana_char(c: char) -> bool {
-    matches!(c as u32, 0x30A0..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D)
+    matches!(c as u32, 0x30A1..=0x30FA | 0x30FC..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D)
 }
 
 /// Whether `c` is a Hangul syllable or jamo.
@@ -385,7 +385,11 @@ enum WordScript {
 }
 
 fn word_script_of(c: char) -> WordScript {
-    if is_han_char(c) {
+    if unicode_general_category::get_general_category(c)
+        == unicode_general_category::GeneralCategory::DecimalNumber
+    {
+        WordScript::Digit
+    } else if is_han_char(c) {
         WordScript::Han
     } else if is_hiragana_char(c) {
         WordScript::Hiragana
@@ -395,8 +399,6 @@ fn word_script_of(c: char) -> WordScript {
         WordScript::Hangul
     } else if is_dictionary_word_char(c) {
         WordScript::Complex
-    } else if c.is_ascii_digit() {
-        WordScript::Digit
     } else if matches!(c as u32, 0x00C0..=0x024F | 0x1E00..=0x1EFF | 0xFF21..=0xFF3A | 0xFF41..=0xFF5A)
         || c.is_ascii_uppercase()
         || c.is_ascii_lowercase()
@@ -3386,7 +3388,7 @@ impl ColumnFlowState<'_> {
             .filter_map(|(s, e, spec)| {
                 let lo = (*s).max(char_offset);
                 let hi = (*e).min(char_end);
-                (lo < hi).then_some((lo - char_offset, hi - char_offset, *spec))
+                (lo < hi).then(|| (lo - char_offset, hi - char_offset, *spec))
             })
             .collect();
         let slice_highlights: Vec<(usize, usize, Color32)> = self
@@ -3395,7 +3397,7 @@ impl ColumnFlowState<'_> {
             .filter_map(|(s, e, c)| {
                 let lo = (*s).max(char_offset);
                 let hi = (*e).min(char_end);
-                (lo < hi).then_some((lo - char_offset, hi - char_offset, *c))
+                (lo < hi).then(|| (lo - char_offset, hi - char_offset, *c))
             })
             .collect();
         let slice_spans: Vec<(usize, usize, Link, String, usize)> = self
@@ -4416,16 +4418,37 @@ pub fn inline_edit_galley(
     width: f32,
     unit: f32,
 ) -> Arc<egui::Galley> {
+    inline_edit_galley_at(ctx, job, paragraphs, align, width, unit, 0.0)
+}
+
+/// Lay out at the editor's screen origin for pixel-snapped justification.
+#[must_use]
+pub fn inline_edit_galley_at(
+    ctx: &Context,
+    job: LayoutJob,
+    paragraphs: &[Paragraph],
+    align: Align,
+    width: f32,
+    unit: f32,
+    origin_x: f32,
+) -> Arc<egui::Galley> {
     // Rebuild per paragraph when any paragraph carries an explicit direction
     // or resolves (Auto included, by the same rule the slide uses) to RTL, so
     // the editor mirrors alignment, indents and markers exactly like the slide.
-    let needs_rebuild = job.break_on_newline && width.is_finite() && {
-        let mut needed = paragraphs
-            .iter()
-            .any(|p| p.direction != ParagraphDirection::Auto);
+    let separator = if job.break_on_newline {
+        Some('\n')
+    } else {
+        None
+    };
+    let split = |c| Some(c) == separator;
+    let needs_rebuild = width.is_finite() && {
+        let mut needed = paragraphs.iter().any(|p| {
+            p.direction != ParagraphDirection::Auto
+                || (matches!(align, Align::Center | Align::Right) && p.list != ListKind::None)
+        });
         if !needed {
             let mut previous_rtl = false;
-            for (index, text) in job.text.split('\n').enumerate() {
+            for (index, text) in job.text.split(split).enumerate() {
                 let style = paragraphs.get(index).cloned().unwrap_or_default();
                 let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
                 previous_rtl = rtl;
@@ -4438,7 +4461,17 @@ pub fn inline_edit_galley(
         needed
     };
     if !needs_rebuild {
-        return ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        let justify = align == Align::Justify && job.wrap.max_width.is_finite();
+        let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        if justify {
+            justify_galley_snapped(
+                &mut galley,
+                width.max(1.0),
+                ctx.pixels_per_point(),
+                origin_x,
+            );
+        }
+        return galley;
     }
     let width = width.max(1.0);
     let mut result = ctx.fonts_mut(|fonts| fonts.layout_job(job));
@@ -4454,7 +4487,7 @@ pub fn inline_edit_galley(
     let mut top = 0.0;
     let mut previous_rtl = false;
     let mut start = 0;
-    for (index, text) in g.job.text.split('\n').enumerate() {
+    for (index, text) in g.job.text.split(split).enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
         let resolved = resolve_paragraph_direction(&style, text, previous_rtl);
         let rtl = resolved.rtl;
@@ -4533,7 +4566,7 @@ pub fn inline_edit_galley(
         apply_rtl_first_line_indent(&mut laid, align, rtl, wrap, first);
         let x = paragraph_origin(align, rtl, wrap, width, indent, laid.rect.width());
         if align == Align::Justify && wrap && !rtl {
-            justify_galley_snapped(&mut laid, available, ctx.pixels_per_point(), x);
+            justify_galley_snapped(&mut laid, available, ctx.pixels_per_point(), origin_x + x);
         }
         for mut row in laid.rows.iter().cloned() {
             row.pos += egui::vec2(x, top);
@@ -4554,7 +4587,7 @@ pub fn inline_edit_galley(
 
 /// The list markers to draw over the in-place editor, one per list paragraph. `galley` is the
 /// editor's laid-out text at `galley_pos`; each marker sits on its paragraph's first row.
-/// Only left-aligned text gets markers (the editor indents the first line only).
+/// Aligned lists use a full-width galley anchored at the text box's left edge.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn inline_edit_markers(
@@ -4563,13 +4596,10 @@ pub fn inline_edit_markers(
     shrink: f32,
     runs: &[ResolvedTextRun],
     paragraphs: &[Paragraph],
-    align: Align,
+    _align: Align,
     galley: &egui::Galley,
     galley_pos: Pos2,
 ) -> Vec<LaidMarker> {
-    if !matches!(align, Align::Left | Align::Justify) {
-        return Vec::new();
-    }
     let shrink = if shrink.is_finite() {
         shrink.clamp(AUTOFIT_MIN_SCALE, 1.0)
     } else {

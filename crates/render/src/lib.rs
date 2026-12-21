@@ -311,12 +311,13 @@ pub use text_layout::{
     AUTOFIT_MIN_SCALE, DEFAULT_TEXT_LAYOUT_CACHE_MAX, INDENT_STEP, IconMarker, LaidLink,
     LaidMarker, LaidParagraph, LaidText, UnderlinePrimitive, UnderlineSpec, caret_screen_rect,
     clear_text_layout_cache, fill_item_links, grapheme_boundaries, inline_edit_galley,
-    inline_edit_layout_job, inline_edit_layout_job_with_wrap, inline_edit_markers, justify_galley,
-    justify_galley_snapped, layout_text, layout_text_with_columns, layout_text_with_wrap,
-    layout_with_text_language, layout_with_text_language_rtl, next_word_boundary, paint_marker,
-    paint_underlines, prefix_within_byte_limit, previous_word_boundary, selection_rects,
-    set_text_language, set_text_layout_cache_limit, text_language,
-    text_needs_dictionary_word_breaks, underline_primitives, word_boundaries, word_range_at,
+    inline_edit_galley_at, inline_edit_layout_job, inline_edit_layout_job_with_wrap,
+    inline_edit_markers, justify_galley, justify_galley_snapped, layout_text,
+    layout_text_with_columns, layout_text_with_wrap, layout_with_text_language,
+    layout_with_text_language_rtl, next_word_boundary, paint_marker, paint_underlines,
+    prefix_within_byte_limit, previous_word_boundary, selection_rects, set_text_language,
+    set_text_layout_cache_limit, text_language, text_needs_dictionary_word_breaks,
+    underline_primitives, word_boundaries, word_range_at,
 };
 pub use ticker::Ticker;
 pub use video_controls::{

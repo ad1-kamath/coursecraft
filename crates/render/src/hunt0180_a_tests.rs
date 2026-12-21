@@ -278,6 +278,7 @@ fn hunt0180_a_line_breaker_does_not_break_after_ascii_open_paren() {
     for (language, text) in [
         ("ja", "こんにちは(世界)これはテストです"),
         ("zh", "你好(世界)这是一个测试"),
+        ("zh", "\u{30000}(\u{30001}"),
         ("ar", "مرحبا(العالم)هذااختبار"),
     ] {
         let open = text.find('(').expect("open paren");
@@ -299,6 +300,7 @@ fn hunt0180_a_line_breaker_never_breaks_inside_grapheme_cluster() {
     for (language, text, mark) in [
         ("ar", "مرحبا-\u{0301}العالم", "-\u{0301}"),
         ("ja", "こんにちは.\u{0301}世界", ".\u{0301}"),
+        ("zh", "\u{30000}-\u{301}\u{30001}", "-\u{301}"),
         ("th", "สวัสดี-\u{0301}ชาวโลก", "-\u{0301}"),
     ] {
         let after_mark_base =
@@ -396,6 +398,99 @@ fn hunt0180_a_mixed_thai_word_motion_skips_spaces() {
         11,
         "next word after the end of \"hello\" must be the end of \"world\""
     );
+}
+
+#[test]
+fn m106_s1_aligned_bullets_follow_slide_when_direction_changes() {
+    let ctx = text_ctx();
+    let runs = [run("שלום\nעולם\nLatin")];
+    let rect = Rect::from_min_size(pos2(37.0, 19.0), vec2(BOX_W, 400.0));
+    for align in [Align::Center, Align::Right] {
+        for direction in [ParagraphDirection::Auto, ParagraphDirection::Rtl] {
+            let mut styles = vec![
+                Paragraph {
+                    list: ListKind::Bullet,
+                    direction,
+                    ..Default::default()
+                };
+                3
+            ];
+            styles[2].direction = ParagraphDirection::Ltr;
+            let slide = crate::text_layout::layout_text(
+                &ctx,
+                rect,
+                1.0,
+                &runs,
+                &styles,
+                align,
+                VAlign::Top,
+                Autofit::None,
+            );
+            let job = crate::inline_edit_layout_job_with_wrap(
+                &ctx, 1.0, 1.0, &runs, &styles, align, BOX_W, true, true,
+            );
+            let galley = crate::inline_edit_galley(&ctx, job, &styles, align, BOX_W, 1.0);
+            let markers = crate::inline_edit_markers(
+                &ctx, 1.0, 1.0, &runs, &styles, align, &galley, rect.min,
+            );
+            assert_eq!(markers.len(), 3);
+            for (marker, paragraph) in markers.iter().zip(&slide.paragraphs) {
+                let expected = paragraph.marker.as_ref().expect("slide bullet");
+                assert!(
+                    marker.pos.distance(expected.pos) < 1.0,
+                    "{:?} {:?}",
+                    marker.pos,
+                    expected.pos
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn m106_s2_decorations_end_in_first_rtl_column() {
+    let ctx = text_ctx();
+    let mut first = run("שלום");
+    first.underline = true;
+    first.highlight = Some(Color32::RED);
+    let laid = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(BOX_W, 90.0)),
+        1.0,
+        &[first, run(&" עולם".repeat(40))],
+        &[Paragraph {
+            direction: ParagraphDirection::Rtl,
+            ..Default::default()
+        }],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+        true,
+        2,
+        0.0,
+    );
+    assert_eq!(laid.paragraphs.len(), 2);
+    assert_eq!(laid.paragraphs[0].underlines.len(), 1);
+    assert_eq!(laid.paragraphs[0].highlights.len(), 1);
+    assert!(laid.paragraphs[1].underlines.is_empty());
+    assert!(laid.paragraphs[1].highlights.is_empty());
+}
+
+#[test]
+fn m106_s4_japanese_punctuation_and_decimal_boundaries() {
+    for (text, first, prefix) in [("ア・イ", "ア", "ア・"), ("東京１２駅", "東京", "東京１２")]
+    {
+        let lang = Some("ja");
+        assert_eq!(crate::next_word_boundary(text, lang, 0), first.len());
+        assert_eq!(
+            crate::previous_word_boundary(text, lang, text.len()),
+            prefix.len()
+        );
+        assert_eq!(
+            crate::word_range_at(text, lang, prefix.len()),
+            (prefix.len(), text.len())
+        );
+    }
 }
 
 #[test]

@@ -157,6 +157,54 @@ fn m106_s4_thai_alt_delete_deletes_only_one_dictionary_word() {
 }
 
 #[test]
+fn m106_s4_option_backspace_keeps_punctuation_and_fullwidth_digits() {
+    for (text, expected) in [("ア・イ", "ア・"), ("東京１２駅", "東京１２")] {
+        let mut h = TestHarness::new_with_size(single_text_course(text), SIZE);
+        open_inline_edit(&mut h);
+        h.advance_time(0.6);
+        let right = painted_edges(&mut h, text).1;
+        let center = h
+            .find_text_in(text, h.editor.ui.last_slide_rect.unwrap())
+            .expect("label");
+        h.double_click_at(pos2(right - 2.0, center.y));
+        let selection = egui::TextEdit::load_state(&h.ctx, edit_id())
+            .and_then(|state| state.cursor.char_range())
+            .expect("double-click selection")
+            .as_sorted_char_range();
+        assert_eq!(
+            selection.start.0..selection.end.0,
+            expected.chars().count()..text.chars().count()
+        );
+        set_caret(&mut h, text.chars().count());
+        h.press(Key::Backspace, Modifiers::ALT);
+        assert_eq!(buffer(&h), expected);
+    }
+}
+
+#[test]
+fn m106_s4_escape_keeps_same_frame_commit() {
+    let mut h = TestHarness::new_with_size(single_text_course(JAPANESE), SIZE);
+    open_inline_edit(&mut h);
+    set_caret(&mut h, 2);
+    let preedit = |text: &str| {
+        Event::Ime(egui::ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    };
+    h.frame(vec![preedit("に")]);
+    h.frame(vec![
+        Event::Ime(egui::ImeEvent::Commit("日".into())),
+        preedit("ほ"),
+    ]);
+    assert_eq!(buffer(&h), "こん日ほにちは世界。");
+    h.press(Key::Escape, Modifiers::NONE);
+    assert_eq!(buffer(&h), "こん日にちは世界。");
+    h.type_text("X");
+    assert_eq!(buffer(&h), "こん日Xにちは世界。");
+}
+
+#[test]
 fn hunt0180_b_japanese_option_backspace_keeps_the_rest_of_the_sentence() {
     let mut h = TestHarness::new_with_size(single_text_course(JAPANESE), SIZE);
     open_inline_edit(&mut h);
@@ -238,6 +286,92 @@ fn hunt0180_b_over_limit_inline_edit_does_not_stay_attached_to_the_old_slide() {
             "an open inline edit must belong to the slide on screen (invisible edit trap: {edit:?})"
         );
     }
+}
+
+#[test]
+fn m106_s1_unwrapped_button_screen_edges() {
+    for label in ["مرحبا", "Hello"] {
+        let mut course = single_text_course(label);
+        course.scenes[0].slides[0].objects[0].kind = serde_json::from_value(json!({
+            "type": "button", "label": label,
+            "style": { "size": 24.0, "color": "#000000", "align": "left", "wrap": false }
+        }))
+        .unwrap();
+        let mut h = TestHarness::new_with_size(course, SIZE);
+        h.idle_frame();
+        h.idle_frame();
+        let slide = painted_edges(&mut h, label);
+        open_inline_edit(&mut h);
+        assert_edges(slide, painted_edges(&mut h, label));
+        if label == "مرحبا" {
+            // Button labels have no stored paragraphs. Exercise an explicit
+            // direction in the live editor against the same RTL slide.
+            h.editor.ui.inline_edit.as_mut().unwrap().live_paragraphs =
+                vec![coursecraft_course::Paragraph {
+                    direction: coursecraft_course::ParagraphDirection::Rtl,
+                    ..Default::default()
+                }];
+            assert_edges(slide, painted_edges(&mut h, label));
+        }
+    }
+}
+
+fn painted_edges(h: &mut TestHarness, prefix: &str) -> (f32, f32) {
+    fn find(shape: &egui::Shape, prefix: &str) -> Option<(f32, f32)> {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, prefix)),
+            egui::Shape::Text(t) => {
+                let row = t.galley.rows.iter().find(|row| {
+                    row.glyphs
+                        .iter()
+                        .map(|g| g.chr)
+                        .collect::<String>()
+                        .starts_with(prefix)
+                })?;
+                let x = t.pos.x + row.pos.x;
+                let mut edges = (f32::INFINITY, f32::NEG_INFINITY);
+                for glyph in row.glyphs.iter().filter(|g| !g.chr.is_whitespace()) {
+                    edges.0 = edges.0.min(x + glyph.pos.x);
+                    edges.1 = edges.1.max(x + glyph.pos.x + glyph.advance_width);
+                }
+                Some(edges)
+            }
+            _ => None,
+        }
+    }
+    let slide = h.editor.ui.last_slide_rect.unwrap();
+    h.frame_shapes(vec![])
+        .iter()
+        .rev()
+        .filter_map(|s| find(&s.shape, prefix))
+        .find(|&(left, right)| left >= slide.left() && right <= slide.right())
+        .expect("painted row")
+}
+
+fn assert_edges(slide: (f32, f32), edit: (f32, f32)) {
+    assert!(
+        (slide.0 - edit.0).abs() < 2.5 && (slide.1 - edit.1).abs() < 2.5,
+        "slide {slide:?}, editor {edit:?}"
+    );
+}
+
+#[test]
+fn m106_s1_mixed_auto_justifies_indented_row_once() {
+    let mut course = multiline_text_course(
+        "مرحبا\nAlpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron",
+        json!([{}, {"list": "bullet"}]),
+    );
+    if let coursecraft_course::ObjectKind::Text { style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.align = coursecraft_course::Align::Justify;
+    }
+    let mut h = TestHarness::new_with_size(course, SIZE);
+    h.idle_frame();
+    h.idle_frame();
+    let slide = painted_edges(&mut h, "Alpha");
+    open_inline_edit(&mut h);
+    assert_edges(slide, painted_edges(&mut h, "Alpha"));
 }
 
 #[test]

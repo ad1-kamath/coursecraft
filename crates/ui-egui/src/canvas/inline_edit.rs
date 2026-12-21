@@ -890,7 +890,7 @@ fn cancel_inline_edit(editor: &mut Editor) {
 /// that cancel: restoring only the buffer would leave egui's selection
 /// covering the removed pre-edit text, and the next typed character
 /// would replace real text.
-fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) {
+fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) -> Option<usize> {
     let target = (edit.slide.clone(), edit.object.clone());
     if editor.ui.inline_edit_ime_target.as_ref() != Some(&target) {
         editor.ui.inline_edit_ime_active = false;
@@ -898,36 +898,27 @@ fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) {
         editor.ui.inline_edit_ime_cursor_before = None;
         editor.ui.inline_edit_ime_target = Some(target);
     }
-    let events: Vec<egui::ImeEvent> = ui.input(|i| {
-        i.events
-            .iter()
-            .filter_map(|event| match event {
-                egui::Event::Ime(ime) => Some(ime.clone()),
-                _ => None,
-            })
-            .collect()
-    });
-    for event in events {
-        match event {
-            egui::ImeEvent::Preedit { text, .. } if !text.is_empty() => {
-                if !editor.ui.inline_edit_ime_active {
-                    editor.ui.inline_edit_ime_active = true;
-                    editor.ui.inline_edit_ime_before = edit.buffer.clone();
-                    // Remember where the caret was before this composition
-                    // started, so Escape can put it back there.
-                    editor.ui.inline_edit_ime_cursor_before =
-                        egui::TextEdit::load_state(ui.ctx(), inline_edit_id(edit))
-                            .and_then(|state| state.cursor.char_range());
+    ui.input(|i| {
+        let mut start = None;
+        for (index, event) in i.events.iter().enumerate() {
+            match event {
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) if !text.is_empty() => {
+                    if !editor.ui.inline_edit_ime_active {
+                        editor.ui.inline_edit_ime_active = true;
+                        start = Some(index);
+                    }
                 }
+                egui::Event::Ime(egui::ImeEvent::Preedit { .. } | egui::ImeEvent::Commit(_)) => {
+                    editor.ui.inline_edit_ime_active = false;
+                    editor.ui.inline_edit_ime_before.clear();
+                    editor.ui.inline_edit_ime_cursor_before = None;
+                    start = None;
+                }
+                _ => {}
             }
-            egui::ImeEvent::Preedit { .. } | egui::ImeEvent::Commit(_) => {
-                editor.ui.inline_edit_ime_active = false;
-                editor.ui.inline_edit_ime_before.clear();
-                editor.ui.inline_edit_ime_cursor_before = None;
-            }
-            _ => {}
         }
-    }
+        start
+    })
 }
 
 #[cfg(test)]
@@ -2696,7 +2687,6 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         }
         return;
     }
-    update_inline_edit_ime(editor, ui, &edit);
     let Some(slide) = editor.session.course.slide(&edit.slide) else {
         cancel_inline_edit(editor);
         return;
@@ -2875,36 +2865,20 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             is_multiline,
             wrap,
         );
-        let mut galley = coursecraft_render::inline_edit_galley(
+        let inner = if live_resize || insets.is_some() {
+            text_rect
+        } else {
+            text_rect - frame.total_margin()
+        };
+        coursecraft_render::inline_edit_galley_at(
             egui_ui.ctx(),
             job,
             &paras_for_s,
             course_align,
-            wrap_width,
+            if wrap { wrap_width } else { inner.width() },
             scale * shrink,
-        );
-        if course_align == coursecraft_course::Align::Justify
-            && is_multiline
-            && wrap
-            && paras_for_s
-                .iter()
-                .all(|p| p.direction == coursecraft_course::ParagraphDirection::Auto)
-        {
-            let ppp = egui_ui.ctx().pixels_per_point();
-            let origin_x = text_rect.left()
-                + if insets.is_some() {
-                    0.0
-                } else {
-                    f32::from(frame.inner_margin.left)
-                };
-            coursecraft_render::justify_galley_snapped(
-                &mut galley,
-                wrap_width.max(1.0),
-                ppp,
-                origin_x,
-            );
-        }
-        galley
+            inner.left(),
+        )
     };
     let popup_open = egui::Popup::is_any_open(ui.ctx());
     let popup_was_open = ui
@@ -2950,19 +2924,45 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     };
     let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
     let os = ui.ctx().os();
-    let mut output = if had_focus_before
-        && !editor.ui.inline_edit_yielded_to_panel
-        && ui.input(|i| {
-            i.events
-                .iter()
-                .any(|e| dictionary_word_edit(e, os).is_some())
-        })
-        && coursecraft_render::text_needs_dictionary_word_breaks(&buffer)
-    {
-        show_dictionary_edit(&mut child, edit_id, &mut buffer, show)
-    } else {
-        show(&mut child, &mut buffer)
+    let focused = had_focus_before && !editor.ui.inline_edit_yielded_to_panel;
+    let ime_start = update_inline_edit_ime(editor, ui, &edit);
+    let mut show_batch = |ui: &mut Ui, buffer: &mut String| {
+        if focused
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| dictionary_word_edit(e, os).is_some())
+            })
+            && coursecraft_render::text_needs_dictionary_word_breaks(buffer)
+        {
+            show_dictionary_edit(ui, edit_id, buffer, &mut show)
+        } else {
+            show(ui, buffer)
+        }
     };
+    // Process any commit (and other input) before remembering the state
+    // that Escape should restore for the new composition.
+    let prefix = ime_start
+        .filter(|&index| focused && index > 0)
+        .map(|index| {
+            let suffix = ui.input_mut(|i| i.events.split_off(index.min(i.events.len())));
+            let mut pass = child.new_child(egui::UiBuilder::new().max_rect(child.max_rect()));
+            pass.set_clip_rect(Rect::NOTHING);
+            show_batch(&mut pass, &mut buffer);
+            ui.input_mut(|i| std::mem::replace(&mut i.events, suffix))
+        });
+    if ime_start.is_some() {
+        editor.ui.inline_edit_ime_before.clone_from(&buffer);
+        editor.ui.inline_edit_ime_cursor_before = egui::TextEdit::load_state(ui.ctx(), edit_id)
+            .and_then(|state| state.cursor.char_range());
+    }
+    let mut output = show_batch(&mut child, &mut buffer);
+    if let Some(mut prefix) = prefix {
+        ui.input_mut(|i| {
+            prefix.append(&mut i.events);
+            i.events = prefix;
+        });
+    }
     if output.response.has_focus() && !editor.ui.inline_edit_yielded_to_panel {
         select_dictionary_word(ui, edit_id, &buffer, &mut output);
     }

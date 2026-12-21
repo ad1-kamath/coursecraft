@@ -121,38 +121,39 @@ fn ends_with_opening_bracket(text: &str, offset: usize) -> bool {
 /// expects, and keeps its breaks unchanged.
 pub(crate) fn needs_craft_line_breaks(text: &str) -> bool {
     text.chars().any(|c| {
-        matches!(
-            c as u32,
-            // Hebrew, Arabic (incl. Persian and Urdu), Syriac, Thaana, NKo,
-            // Samaritan, Mandaic and the Arabic extensions.
-            0x0590..=0x08FF
-            // Indic scripts, Tibetan, Myanmar, Thai, Lao, Ethiopic, Georgian,
-            // Hangul Jamo, Canadian Aboriginal, Tagalog and Mongolian.
-            | 0x0900..=0x18FF
-            // Tai Tham, Balinese, Sundanese, Batak, Lepcha and the Ol Chiki.
-            | 0x1A00..=0x1CFF
-            // CJK radicals, ideographic description, CJK symbols and
-            // punctuation, Hiragana, Katakana, Bopomofo, Hangul compatibility
-            // jamo, kanbun, enclosed CJK and CJK strokes/compatibility.
-            | 0x2E80..=0x33FF
-            // CJK Unified Ideographs extensions and the main block.
-            | 0x3400..=0x4DBF
-            | 0x4E00..=0x9FFF
-            // Saurashtra, Kayah Li, Javanese, Cham, Tai Viet, Meetei Mayek,
-            // Hangul Jamo Extended-A.
-            | 0xA880..=0xABFF
-            // Hangul Syllables.
-            | 0xAC00..=0xD7FF
-            // Compatibility ideographs and CJK compatibility forms.
-            | 0xF900..=0xFAFF
-            | 0xFE30..=0xFE6F
-            // Hebrew and Arabic presentation forms.
-            | 0xFB1D..=0xFDFF
-            | 0xFE70..=0xFEFF
-            // Fullwidth and halfwidth forms (、。！？, halfwidth kana, …).
-            | 0xFF00..=0xFFEF
-            // Supplementary ideographs (Extensions B and beyond, compatibility).
-            | 0x20000..=0x2FA1F
-        )
+        crate::text_layout::is_han_char(c)
+            || matches!(
+                c as u32,
+                // Hebrew, Arabic (incl. Persian and Urdu), Syriac, Thaana, NKo,
+                // Samaritan, Mandaic and the Arabic extensions.
+                0x0590..=0x08FF
+                // Indic scripts, Tibetan, Myanmar, Thai, Lao, Ethiopic, Georgian,
+                // Hangul Jamo, Canadian Aboriginal, Tagalog and Mongolian.
+                | 0x0900..=0x18FF
+                // Tai Tham, Balinese, Sundanese, Batak, Lepcha and the Ol Chiki.
+                | 0x1A00..=0x1CFF
+                // CJK radicals, ideographic description, CJK symbols and
+                // punctuation, Hiragana, Katakana, Bopomofo, Hangul compatibility
+                // jamo, kanbun, enclosed CJK and CJK strokes/compatibility.
+                | 0x2E80..=0x33FF
+                // CJK Unified Ideographs extensions and the main block.
+                | 0x3400..=0x4DBF
+                | 0x4E00..=0x9FFF
+                // Saurashtra, Kayah Li, Javanese, Cham, Tai Viet, Meetei Mayek,
+                // Hangul Jamo Extended-A.
+                | 0xA880..=0xABFF
+                // Hangul Syllables.
+                | 0xAC00..=0xD7FF
+                // Compatibility ideographs and CJK compatibility forms.
+                | 0xF900..=0xFAFF
+                | 0xFE30..=0xFE6F
+                // Hebrew and Arabic presentation forms.
+                | 0xFB1D..=0xFDFF
+                | 0xFE70..=0xFEFF
+                // Fullwidth and halfwidth forms (、。！？, halfwidth kana, …).
+                | 0xFF00..=0xFFEF
+                // Supplementary ideographs (Extensions B and beyond, compatibility).
+                | 0x20000..=0x2FA1F
+            )
     })
 }
