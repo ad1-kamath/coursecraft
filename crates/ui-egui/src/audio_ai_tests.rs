@@ -844,3 +844,42 @@ fn m107_s11_kokoro_preview_chunks_play_in_order_while_running() {
     h.editor.queue_speech_preview_chunk(b"RIFFchunk4".to_vec());
     assert!(h.editor.ui.speech.preview_chunks.is_empty());
 }
+
+#[test]
+fn m107_s11_stop_preview_button_is_localized_through_tl() {
+    let mut h = harness();
+    open_speech(&mut h);
+    h.editor.set_language("pseudo");
+    h.editor.ui.speech.player = Some(Box::new(coursecraft_playback::NullBackend::new()));
+    h.editor.ui.speech.phase = crate::audio_ai::AudioPhase::Running;
+    h.editor.ui.speech.playing = true;
+    h.idle_frame();
+    assert!(
+        h.find_text("⟦Stop preview⟧").is_some(),
+        "Stop preview button must be drawn through tl!"
+    );
+    assert!(
+        h.find_text("Stop preview").is_none(),
+        "Stop preview button must not bypass tl!"
+    );
+    h.editor.set_language("en");
+    h.idle_frame();
+}
+
+#[test]
+fn m107_s11_speech_error_clears_queued_preview_chunks() {
+    let mut h = harness();
+    open_speech(&mut h);
+    h.editor.ui.speech.player = Some(Box::new(coursecraft_playback::NullBackend::new()));
+    h.editor.ui.speech.phase = crate::audio_ai::AudioPhase::Running;
+    h.editor.ui.speech.course_epoch = h.editor.course_epoch();
+    h.editor.queue_speech_preview_chunk(b"RIFFchunk1".to_vec());
+    assert_eq!(h.editor.ui.speech.preview_chunks.len(), 1);
+    let slide = h.editor.ui.speech.slide.clone();
+    h.editor
+        .set_audio_result(AiPurpose::Speech { slide }, Err("Failed.".to_string()));
+    assert!(
+        h.editor.ui.speech.preview_chunks.is_empty(),
+        "error speech result must clear queued preview chunks"
+    );
+}

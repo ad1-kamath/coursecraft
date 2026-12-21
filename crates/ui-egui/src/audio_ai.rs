@@ -426,11 +426,13 @@ fn set_speech_result(editor: &mut Editor, slide: &str, result: Result<AiReply, S
         Ok(_) => {
             state.mp3 = None;
             state.transcript_json = None;
+            state.preview_chunks.clear();
             state.error = Some("The server didn't return audio.".to_string());
         }
         Err(message) => {
             state.mp3 = None;
             state.transcript_json = None;
+            state.preview_chunks.clear();
             state.error = Some(message);
         }
     }
@@ -890,7 +892,9 @@ pub fn show_speech_window(
                         ui.horizontal(|ui| {
                             crate::widgets::spinner(ui);
                             ui.label(crate::kokoro_voice::running_label(editor, source));
-                            if editor.ui.speech.playing && ui.button("Stop preview").clicked() {
+                            if editor.ui.speech.playing
+                                && ui.button(crate::tl!("Stop preview")).clicked()
+                            {
                                 stop_preview = true;
                             }
                             if ui.button("Cancel").clicked() {

@@ -685,4 +685,90 @@ mod tests {
         );
         fs::remove_dir_all(&root).ok();
     }
+
+    #[test]
+    fn m107_s12_speech_bench_workflow_matches_pinned_models_and_linux_deps() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let yml = fs::read_to_string(root.join(".github/workflows/speech-bench.yml"))
+            .expect("speech-bench.yml");
+
+        // Trigger must be manual-only (`workflow_dispatch:`) and nothing else.
+        let mut in_on = false;
+        let mut triggers = Vec::new();
+        for line in yml.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            if !line.starts_with(' ') && !line.starts_with('\t') {
+                in_on = trimmed == "on:";
+                continue;
+            }
+            if in_on {
+                triggers.push(trimmed);
+            }
+        }
+        assert_eq!(
+            triggers,
+            vec!["workflow_dispatch:"],
+            "speech-bench.yml must trigger only on workflow_dispatch"
+        );
+
+        // Linux runners need ALSA headers and pkg-config before building coursecraft-cli.
+        let build_at = yml
+            .find("Build the bench command")
+            .expect("build step present");
+        let before_build = &yml[..build_at];
+        assert!(
+            before_build.contains("if: runner.os == 'Linux'"),
+            "speech-bench.yml must gate Linux deps on runner.os == 'Linux'"
+        );
+        assert!(
+            before_build.contains("libasound2-dev") && before_build.contains("pkg-config"),
+            "speech-bench.yml must install libasound2-dev and pkg-config before building"
+        );
+
+        // Pinned Kokoro revision and SHA-256 hashes must match kokoro_download.rs.
+        assert!(
+            yml.contains(&format!("KOKORO_REV={REVISION}")),
+            "speech-bench.yml Kokoro revision out of sync with kokoro_download::REVISION"
+        );
+        for file in FILES {
+            let entry = format!(
+                "\"speech-models/kokoro-82m/{}\": \"{}\"",
+                file.path, file.sha256
+            );
+            assert!(
+                yml.contains(&entry),
+                "speech-bench.yml missing or mismatched Kokoro hash entry: {entry}"
+            );
+        }
+
+        // Pinned Whisper Base revision and SHA-256 hashes must match transcribe registry.
+        let whisper = coursecraft_transcribe::registry::model_spec(
+            coursecraft_transcribe::registry::ModelId::WhisperBaseEn,
+        )
+        .expect("whisper-base-en spec");
+        assert!(
+            yml.contains(&format!("WHISPER_REV={}", whisper.revision)),
+            "speech-bench.yml Whisper revision out of sync with transcribe registry"
+        );
+        assert!(
+            yml.contains(&format!(
+                "key: speech-models-kokoro-{REVISION}-whisper-{}",
+                whisper.revision
+            )),
+            "speech-bench.yml cache key must embed both pinned revisions"
+        );
+        for file in whisper.files {
+            let entry = format!(
+                "\"speech-models/stt/whisper-base-en/{}\": \"{}\"",
+                file.path, file.sha256
+            );
+            assert!(
+                yml.contains(&entry),
+                "speech-bench.yml missing or mismatched Whisper hash entry: {entry}"
+            );
+        }
+    }
 }

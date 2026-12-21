@@ -158,6 +158,9 @@ pub(crate) fn parse_memtotal_bytes(meminfo: &str) -> Option<u64> {
     for line in meminfo.lines() {
         if let Some(rest) = line.strip_prefix("MemTotal:") {
             let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            if kb == 0 {
+                return None;
+            }
             return kb.checked_mul(1024);
         }
     }
@@ -183,6 +186,9 @@ pub(crate) fn parse_systeminfo_total_bytes(text: &str) -> Option<u64> {
         let rest = &line[at + "Total Physical Memory:".len()..];
         let cleaned: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
         let value: u64 = cleaned.parse().ok()?;
+        if value == 0 {
+            return None;
+        }
         let multiplier = if rest.contains("GB") {
             1024 * 1024 * 1024
         } else if rest.contains("KB") {
@@ -217,7 +223,15 @@ fn read_total_memory_bytes() -> Option<u64> {
     }
     #[cfg(windows)]
     {
-        let output = std::process::Command::new("systeminfo").output().ok()?;
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let output = std::process::Command::new("systeminfo")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
         if output.status.success() {
             return parse_systeminfo_total_bytes(&String::from_utf8_lossy(&output.stdout));
         }
@@ -313,6 +327,7 @@ mod tests {
             Some(LOW_MEMORY_THRESHOLD_BYTES)
         );
         assert_eq!(parse_memtotal_bytes("MemFree: 1 kB\n"), None);
+        assert_eq!(parse_memtotal_bytes("MemTotal: 0 kB\n"), None);
         assert_eq!(
             parse_sysctl_memsize("8589934592\n"),
             Some(LOW_MEMORY_THRESHOLD_BYTES)
@@ -323,6 +338,10 @@ mod tests {
         assert_eq!(
             parse_systeminfo_total_bytes(systeminfo),
             Some(LOW_MEMORY_THRESHOLD_BYTES)
+        );
+        assert_eq!(
+            parse_systeminfo_total_bytes("Total Physical Memory: 0 MB\n"),
+            None
         );
         assert_eq!(parse_systeminfo_total_bytes("nothing here\n"), None);
 

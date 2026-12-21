@@ -56,8 +56,13 @@ impl<T> WarmCache<T> {
         });
     }
 
-    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+    fn evict_if_idle_with(
+        &mut self,
+        now: Instant,
+        ttl: impl FnOnce() -> Duration,
+    ) -> Option<Duration> {
         let entry = self.0.as_ref()?;
+        let ttl = ttl();
         let elapsed = now.saturating_duration_since(entry.last_used);
         if elapsed >= ttl {
             self.0 = None;
@@ -65,6 +70,11 @@ impl<T> WarmCache<T> {
         } else {
             Some(ttl.saturating_sub(elapsed))
         }
+    }
+
+    #[cfg(test)]
+    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+        self.evict_if_idle_with(now, || ttl)
     }
 
     fn evict(&mut self) {
@@ -80,10 +90,10 @@ static KOKORO_CACHE: Mutex<WarmCache<Kokoro>> = Mutex::new(WarmCache::new());
 /// the cache. Returns `Some(remaining)` if a model is still warm so the caller
 /// can schedule a delayed wake.
 pub fn evict_if_idle(now: Instant) -> Option<Duration> {
-    let ttl = idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
+    let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
     match KOKORO_CACHE.try_lock() {
-        Ok(mut cache) => cache.evict_if_idle(now, ttl),
-        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now, ttl),
+        Ok(mut cache) => cache.evict_if_idle_with(now, ttl),
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle_with(now, ttl),
         Err(TryLockError::WouldBlock) => None,
     }
 }
@@ -328,5 +338,30 @@ mod tests {
         // And with the normal TTL the same entry stays warm.
         cache.put(PathBuf::from("/models/a"), Arc::new(1_u32), now);
         assert!(cache.evict_if_idle(now, idle_ttl(false)).is_some());
+    }
+
+    #[test]
+    fn m107_s12_empty_kokoro_cache_skips_ttl_lookup() {
+        let mut cache: WarmCache<u32> = WarmCache::new();
+        let now = Instant::now();
+        let mut calls = 0_usize;
+        assert_eq!(
+            cache.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            None
+        );
+        assert_eq!(calls, 0, "empty cache must not invoke TTL/memory lookup");
+
+        cache.put(PathBuf::from("/models/a"), Arc::new(1_u32), now);
+        assert_eq!(
+            cache.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            Some(IDLE_TTL)
+        );
+        assert_eq!(calls, 1, "non-empty cache must invoke TTL lookup");
     }
 }

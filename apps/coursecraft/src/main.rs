@@ -593,6 +593,18 @@ impl EditorApp {
         }
     }
 
+    /// Drain finished Kokoro chunk WAVs into the speech dialog while it is
+    /// still running.
+    pub(crate) fn drain_kokoro_preview_chunks(&mut self, ctx: &egui::Context) {
+        let chunks = self.ai.take_kokoro_preview_chunks();
+        if !chunks.is_empty() {
+            for bytes in chunks {
+                self.editor.queue_speech_preview_chunk(bytes);
+            }
+            ctx.request_repaint();
+        }
+    }
+
     /// Hand a finished AI call back to the dialog, and keep polling until it
     /// arrives or the timeout drops it.
     fn poll_ai(&mut self, ctx: &egui::Context) {
@@ -605,10 +617,22 @@ impl EditorApp {
                 && self.ai_course_epoch != Some(self.editor.course_epoch());
             self.ai_course_epoch = None;
             if epoch_mismatch {
+                self.ai.clear_kokoro_preview();
                 return;
             }
             match purpose {
-                AiPurpose::Captions { .. } | AiPurpose::Speech { .. } => {
+                AiPurpose::Speech { .. } => {
+                    if result.is_ok() {
+                        // Drain any final chunk WAVs before transitioning the
+                        // dialog from Running to Ready so the last chunk (or
+                        // single-chunk narration) is never dropped.
+                        self.drain_kokoro_preview_chunks(ctx);
+                    } else {
+                        self.ai.clear_kokoro_preview();
+                    }
+                    self.editor.set_audio_result(purpose, result);
+                }
+                AiPurpose::Captions { .. } => {
                     self.editor.set_audio_result(purpose, result);
                 }
                 AiPurpose::ElevenLabsVoices { .. }
@@ -1938,4 +1962,149 @@ fn m100_s13a_ensure_png_filename_handles_bare_png_and_empty() {
     assert_eq!(ensure_png_filename("  .PNG  "), "picture.png");
     assert_eq!(ensure_png_filename(""), "picture.png");
     assert_eq!(ensure_png_filename("   "), "picture.png");
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn m107_s11_same_frame_kokoro_completion_keeps_final_chunk_and_error_clears_queue() {
+    use coursecraft_ai::AiReply;
+    use coursecraft_ui_egui::audio_ai::AudioPhase;
+
+    let mut app = EditorApp::new_desktop(initial_course(true), None);
+    let ctx = egui::Context::default();
+    let slide = app.editor.selection.slide.clone();
+    let transcript_json =
+        kokoro_speech::transcript_json_for_words(&[], 500).expect("valid transcript json");
+
+    let poll_frame = |app: &mut EditorApp, time: f64| {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            // Exact order in EditorApp::show_app: poll_ai runs before poll_kokoro.
+            app.poll_ai(ui.ctx());
+            app.poll_kokoro(ui.ctx());
+        });
+        out.textures_delta.clear();
+    };
+
+    // 1. Single-chunk narration: chunk WAV and TimedSpeech completion arrive
+    //    on the same frame; the chunk must be queued rather than dropped when
+    //    phase transitions from Running to Ready.
+    app.editor.open_speech_dialog();
+    app.editor.ui.speech.phase = AudioPhase::Running;
+    app.editor.ui.speech.course_epoch = app.editor.course_epoch();
+    app.ai_course_epoch = Some(app.editor.course_epoch());
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+    let (preview_tx, preview_rx) = std::sync::mpsc::channel();
+    preview_tx.send(b"RIFFchunk1".to_vec()).expect("send chunk");
+    reply_tx
+        .send(Ok(AiReply::TimedSpeech {
+            audio: b"RIFFfull".to_vec(),
+            transcript_json: transcript_json.clone(),
+        }))
+        .expect("send reply");
+    drop(preview_tx);
+    drop(reply_tx);
+    app.ai.install_pending_local_speech_for_test(
+        AiPurpose::Speech {
+            slide: slide.clone(),
+        },
+        0.0,
+        60.0,
+        reply_rx,
+        preview_rx,
+    );
+    poll_frame(&mut app, 1.0);
+    assert_eq!(app.editor.ui.speech.phase, AudioPhase::Ready);
+    assert_eq!(
+        app.editor
+            .ui
+            .speech
+            .preview_chunks
+            .front()
+            .map(Vec::as_slice),
+        Some(b"RIFFchunk1".as_slice()),
+        "1-chunk preview must be queued when completion arrives on the same frame"
+    );
+    assert!(!app.ai.has_kokoro_preview());
+
+    // 2. Multi-chunk narration: chunk 1 is still playing when the final chunk
+    //    and TimedSpeech completion arrive on the same frame; the final chunk
+    //    must stay queued for advance_speech_preview.
+    app.editor.ui.speech.phase = AudioPhase::Running;
+    app.editor.ui.speech.playing = true;
+    app.editor.ui.speech.preview_suppressed = false;
+    app.editor.ui.speech.preview_chunks.clear();
+    app.editor.ui.speech.course_epoch = app.editor.course_epoch();
+    app.ai_course_epoch = Some(app.editor.course_epoch());
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+    let (preview_tx, preview_rx) = std::sync::mpsc::channel();
+    preview_tx
+        .send(b"RIFFfinal_chunk".to_vec())
+        .expect("send final chunk");
+    reply_tx
+        .send(Ok(AiReply::TimedSpeech {
+            audio: b"RIFFfull2".to_vec(),
+            transcript_json,
+        }))
+        .expect("send reply");
+    drop(preview_tx);
+    drop(reply_tx);
+    app.ai.install_pending_local_speech_for_test(
+        AiPurpose::Speech {
+            slide: slide.clone(),
+        },
+        1.0,
+        60.0,
+        reply_rx,
+        preview_rx,
+    );
+    poll_frame(&mut app, 2.0);
+    assert_eq!(app.editor.ui.speech.phase, AudioPhase::Ready);
+    assert_eq!(
+        app.editor
+            .ui
+            .speech
+            .preview_chunks
+            .front()
+            .map(Vec::as_slice),
+        Some(b"RIFFfinal_chunk".as_slice()),
+        "final chunk must remain queued behind the currently playing chunk"
+    );
+    assert!(!app.ai.has_kokoro_preview());
+
+    // 3. Error reply clears any queued preview chunks and the preview channel.
+    app.editor.ui.speech.phase = AudioPhase::Running;
+    app.editor.ui.speech.playing = false;
+    app.editor.ui.speech.preview_suppressed = false;
+    app.editor.ui.speech.preview_chunks.clear();
+    app.editor.queue_speech_preview_chunk(b"RIFFstale".to_vec());
+    app.editor.ui.speech.course_epoch = app.editor.course_epoch();
+    app.ai_course_epoch = Some(app.editor.course_epoch());
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+    let (preview_tx, preview_rx) = std::sync::mpsc::channel();
+    preview_tx
+        .send(b"RIFFlate_before_err".to_vec())
+        .expect("send chunk");
+    reply_tx
+        .send(Err("Synthesis failed.".to_string()))
+        .expect("send error");
+    drop(preview_tx);
+    drop(reply_tx);
+    app.ai.install_pending_local_speech_for_test(
+        AiPurpose::Speech { slide },
+        2.0,
+        60.0,
+        reply_rx,
+        preview_rx,
+    );
+    poll_frame(&mut app, 3.0);
+    assert_eq!(app.editor.ui.speech.phase, AudioPhase::Idle);
+    assert!(
+        app.editor.ui.speech.preview_chunks.is_empty(),
+        "Err speech reply must clear queued preview chunks"
+    );
+    assert!(!app.ai.has_kokoro_preview());
 }

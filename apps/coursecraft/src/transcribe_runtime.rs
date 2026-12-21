@@ -156,6 +156,10 @@ impl<T> WarmCache<T> {
         }
     }
 
+    fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
     fn evict(&mut self) {
         self.0 = None;
     }
@@ -174,6 +178,21 @@ impl WarmPair {
             transcriber: WarmCache::new(),
             aligner: WarmCache::new(),
         }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.transcriber.is_empty() && self.aligner.is_empty()
+    }
+
+    fn evict_if_idle_with(
+        &mut self,
+        now: Instant,
+        ttl: impl FnOnce() -> Duration,
+    ) -> Option<Duration> {
+        if self.is_empty() {
+            return None;
+        }
+        self.evict_if_idle(now, ttl())
     }
 
     fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
@@ -458,10 +477,12 @@ impl TranscribeRuntime {
     /// machines). Returns how long until the next eviction is due, when a
     /// model is still warm.
     pub(crate) fn evict_warm_if_idle(&self, now: Instant) -> Option<Duration> {
-        let ttl = idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
+        let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
         match self.warm.try_lock() {
-            Ok(mut warm) => warm.evict_if_idle(now, ttl),
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now, ttl),
+            Ok(mut warm) => warm.evict_if_idle_with(now, ttl),
+            Err(TryLockError::Poisoned(poisoned)) => {
+                poisoned.into_inner().evict_if_idle_with(now, ttl)
+            }
             Err(TryLockError::WouldBlock) => None,
         }
     }
@@ -2098,5 +2119,35 @@ mod tests {
         assert_eq!(cancel_err, "Transcription cancelled.");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m107_s12_empty_transcribe_cache_skips_ttl_lookup() {
+        let mut pair = WarmPair::new();
+        let now = Instant::now();
+        let mut calls = 0_usize;
+        assert_eq!(
+            pair.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            None
+        );
+        assert_eq!(
+            calls, 0,
+            "empty warm cache must not invoke TTL/memory lookup"
+        );
+
+        let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
+        pair.transcriber
+            .put(PathBuf::from("/models/a"), false, fake, now);
+        assert_eq!(
+            pair.evict_if_idle_with(now, || {
+                calls += 1;
+                IDLE_TTL
+            }),
+            Some(IDLE_TTL)
+        );
+        assert_eq!(calls, 1, "non-empty warm cache must invoke TTL lookup");
     }
 }

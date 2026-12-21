@@ -548,10 +548,52 @@ impl AiClient {
             return Vec::new();
         };
         let mut out = Vec::new();
-        while let Ok(bytes) = rx.try_recv() {
-            out.push(bytes);
+        let mut disconnected = false;
+        loop {
+            match rx.try_recv() {
+                Ok(bytes) => out.push(bytes),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+        if disconnected || self.pending.is_none() {
+            self.kokoro_preview = None;
         }
         out
+    }
+
+    /// Discard any remaining Kokoro preview channel without queuing its chunks.
+    pub fn clear_kokoro_preview(&mut self) {
+        self.kokoro_preview = None;
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn has_kokoro_preview(&self) -> bool {
+        self.kokoro_preview.is_some()
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn install_pending_local_speech_for_test(
+        &mut self,
+        purpose: AiPurpose,
+        started: f64,
+        timeout: f64,
+        reply_rx: Receiver<Result<AiReply, String>>,
+        preview_rx: Receiver<Vec<u8>>,
+    ) {
+        self.kokoro_preview = Some(preview_rx);
+        self.pending = Some(Pending {
+            purpose,
+            kind: CallKind::Speech,
+            api_key: String::new(),
+            started,
+            timeout,
+            reply: PendingReply::Local(reply_rx),
+            cancel: None,
+        });
     }
 
     /// Chunks done and in all of the running Kokoro narration, when one runs.
@@ -622,6 +664,7 @@ impl AiClient {
     pub fn poll(&mut self, now: f64) -> Option<(AiPurpose, Result<AiReply, String>)> {
         let pending = self.pending.take()?;
         if now - pending.started >= pending.timeout {
+            self.kokoro_preview = None;
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(cancel) = &pending.cancel {
                 cancel.store(true, Ordering::Relaxed);
@@ -641,15 +684,23 @@ impl AiClient {
             PendingReply::Local(rx) => rx.try_recv(),
         };
         match outcome {
-            Ok(result) => Some((pending.purpose, result)),
+            Ok(result) => {
+                if result.is_err() || !matches!(pending.purpose, AiPurpose::Speech { .. }) {
+                    self.kokoro_preview = None;
+                }
+                Some((pending.purpose, result))
+            }
             Err(TryRecvError::Empty) => {
                 self.pending = Some(pending);
                 None
             }
-            Err(TryRecvError::Disconnected) => Some((
-                pending.purpose,
-                Err("The AI request stopped unexpectedly. Try again.".to_string()),
-            )),
+            Err(TryRecvError::Disconnected) => {
+                self.kokoro_preview = None;
+                Some((
+                    pending.purpose,
+                    Err("The AI request stopped unexpectedly. Try again.".to_string()),
+                ))
+            }
         }
     }
 
@@ -1344,5 +1395,66 @@ mod tests {
 
         let ok = read_body_capped(&data[..16], 16).expect("at limit must succeed");
         assert_eq!(ok.len(), 16);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn m107_s11_kokoro_preview_channel_clears_on_timeout_disconnect_and_drain() {
+        let fake = FakeTransport::default();
+        let purpose = AiPurpose::Speech {
+            slide: "s1".to_string(),
+        };
+
+        // Timeout clears kokoro_preview immediately.
+        let mut client = self::client(&fake);
+        let (_reply_tx, reply_rx) = mpsc::channel();
+        let (preview_tx, preview_rx) = mpsc::channel();
+        preview_tx.send(b"RIFFlate".to_vec()).expect("send");
+        client.install_pending_local_speech_for_test(
+            purpose.clone(),
+            0.0,
+            5.0,
+            reply_rx,
+            preview_rx,
+        );
+        assert!(client.has_kokoro_preview());
+        let (_, res) = client.poll(10.0).expect("timeout");
+        assert!(res.is_err());
+        assert!(!client.has_kokoro_preview());
+        assert!(client.take_kokoro_preview_chunks().is_empty());
+
+        // Disconnected reply channel clears kokoro_preview immediately.
+        let mut client = self::client(&fake);
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let (preview_tx, preview_rx) = mpsc::channel();
+        preview_tx.send(b"RIFForphan".to_vec()).expect("send");
+        drop(reply_tx);
+        client.install_pending_local_speech_for_test(
+            purpose.clone(),
+            0.0,
+            60.0,
+            reply_rx,
+            preview_rx,
+        );
+        let (_, res) = client.poll(1.0).expect("disconnect");
+        assert!(res.is_err());
+        assert!(!client.has_kokoro_preview());
+
+        // Ok speech reply keeps buffered chunks until drained, then clears the channel.
+        let mut client = self::client(&fake);
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let (preview_tx, preview_rx) = mpsc::channel();
+        preview_tx.send(b"RIFFfinal".to_vec()).expect("send");
+        reply_tx
+            .send(Ok(AiReply::Speech(b"RIFFfull".to_vec())))
+            .expect("send reply");
+        client.install_pending_local_speech_for_test(purpose, 0.0, 60.0, reply_rx, preview_rx);
+        let (_, res) = client.poll(1.0).expect("ok reply");
+        assert!(res.is_ok());
+        assert_eq!(
+            client.take_kokoro_preview_chunks(),
+            vec![b"RIFFfinal".to_vec()]
+        );
+        assert!(!client.has_kokoro_preview());
     }
 }
