@@ -1225,7 +1225,7 @@ The [M106 plan](testing/m106-plan.md) covers all 34 bugs from the [0.18.0 hunt](
 
 ## M105 Review and comments (planned)
 
-Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server.
+Plan: `docs/testing/m105-plan.md`. Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server. Part A (11 steps and a break-it hunt), Part B (hunt fixes); ships with M107 in 0.19.0.
 
 ## M107 Faster speech models (planned)
 

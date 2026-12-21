@@ -1,0 +1,57 @@
+# M105 plan: review and comments
+
+Reviewers comment on a course without installing anything and without a server: the author publishes
+one `review.html`, reviewers open it in a browser, pin comments on slides and export a CSV, and the
+author imports the CSVs into a Comments panel in CourseCraft. Agreed shape: owner, 2026-12-08 (no
+server, CSV only, one self-contained file); scheduled 2026-12-20; ships with M107 in 0.19.0.
+
+Follows the milestone rule: **Part A** builds the steps and ends with a break-it hunt; **Part B** fixes
+everything the hunt finds.
+
+## Decisions
+
+- **One self-contained file.** Chrome blocks the player's module script from `file://` (tested
+  2026-12-08), so `review.html` inlines the player (classic script), its wasm (base64), `course.json`,
+  fonts and media. Video above a size cap (default 50 MB in all) is left out of the file: the reviewer
+  gets a "Choose the course folder" button that reads the media from the published folder through the
+  browser's file picker. The review copy is a separate publish target, never inside an LMS package.
+- **CSV is the only exchange format,** readable in Excel. Columns: comment id, reply to, slide id,
+  slide ("Slide 3: Title"), layer, x, y (slide pixels), time (ms), reviewer, date (ISO 8601), comment,
+  status (open, fixed, won't fix), course id, course version. UTF-8 with BOM; reads `,` and `;`
+  delimiters and Excel's re-saved files; cells that start with `=`, `+`, `-`, `@`, tab or carriage
+  return are written with a leading `'` so spreadsheets don't run them as formulas, and the `'` is
+  removed on import.
+- **Comments live in `course.json`** as an optional `comments` list (skipped when empty, so existing
+  files load and save byte-identical), changed only through engine commands, one undo step per action,
+  and stripped from every LMS publish.
+- **Pins follow slide ids,** not slide numbers; a comment whose slide was deleted is listed as "slide
+  deleted" instead of dropped.
+- **UI:** File › Publish › For review…, File › Import feedback…, View › Comments (panel), and comment
+  pins on the canvas and timeline that the View tab can hide. No new ribbon tab.
+
+## Part A
+
+| Step | What |
+|---|---|
+| s1 | Patent and clean-room check for pinned review comments on rendered content and offline review files (Neon research or Claude); design-arounds written into this plan before s2 |
+| s2 | `docs/spec/review-csv.md` and the CSV reader/writer in `coursecraft-format`: hostile input (huge files, broken quoting, wrong encodings, formula cells, 100k rows), round trip through an Excel-style re-save, merge rules |
+| s3 | Course model and engine: `comments` with replies and status; `comment.add`, `comment.update`, `comment.set_status`, `comment.reply`, `comment.delete`, `comments.import_csv` (merge many files, no duplicates, report new, changed, duplicate, slide deleted); `docs/spec/course-model.md` |
+| s4 | Publish › For review: the self-contained `review.html` (player, wasm, course, fonts, media inlined; video cap and folder picker); CLI `publish --standard review`; checks that it opens from `file://` |
+| s5 | Reviewer mode in the web player: name prompt, pin a comment at a spot and time on a slide or layer, list, edit and delete own comments, reply to earlier rounds' threads, autosave in browser storage per course and version, Export CSV; never shown in LMS packages |
+| s6 | Reviewer mode details: keyboard-only pinning, screen reader labels, right-to-left courses (M104), player string overrides, small screens, many comments on one slide |
+| s7 | Editor: File › Import feedback… (several CSVs at once), the merge summary, warnings for comments from another course or an older version |
+| s8 | Comments panel: grouped by slide, filters (status, reviewer, round), click to jump to the slide, layer and time; set status, reply, delete; Export CSV |
+| s9 | Pins on the canvas and comment marks on the timeline, a View toggle to hide them, pins follow the object or spot when the slide size changes |
+| s10 | CLI and MCP: `comments list`, `comments export`, `import-feedback`; `docs/cli.md`; a recipe `docs/recipes/review-round.md` |
+| s11 | Cross-browser check of `review.html` from `file://` in Chrome, Edge, Firefox and Safari (macOS) and Chrome and Edge on Windows through CI, size limits, a sample review round in `examples/` |
+| s12 | Break-it hunt on everything above |
+
+## Part B
+
+Fix every bug from the s12 hunt.
+
+## Owner checks
+
+- Open a `review.html` from a zip on Windows and macOS by double-clicking, add comments, export, import
+  them back.
+- Re-save the exported CSV in Excel and import it again.
