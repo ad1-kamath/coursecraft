@@ -283,6 +283,18 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
         "course.prove" => dispatch_course_prove(id, host.course(), p_map),
         "course.report" => dispatch_course_report(id, host.course(), p_map),
 
+        "comments.list" => dispatch_comments_list(id, host.course(), p_map),
+        "comments.export" => match host.run("comments.export_csv", &serde_json::json!({})) {
+            Ok(res) => success(id, res),
+            Err(e) => match e {
+                HostError::Engine(msg) => error(id, CODE_ENGINE_ERROR, &msg),
+                HostError::BadParams(msg) => error(id, CODE_INVALID_PARAMS, &msg),
+                HostError::NotFound(msg) => error(id, CODE_NOT_FOUND, &msg),
+                other => error(id, CODE_ENGINE_ERROR, &other.to_string()),
+            },
+        },
+        "comments.import" => dispatch_comments_import(id, host, p_map),
+
         "selection.get" => {
             let sel = host.selection();
             match serde_json::to_value(sel) {
@@ -702,6 +714,7 @@ fn course_pointer_value(course: &Course, ptr: &str) -> Result<Option<Json>, serd
             Some(a) => serialize_pointer_tail(a, tail),
             None => Ok(None),
         },
+        "comments" => slice_pointer(&course.comments, tail, true),
         "text_styles" => slice_pointer(&course.text_styles, tail, true),
         "resources" => slice_pointer(&course.resources, tail, true),
         "glossary" => slice_pointer(&course.glossary, tail, true),
@@ -914,6 +927,156 @@ fn dispatch_course_report(
             success(id, val)
         }
         Err(e) => error(id, CODE_ENGINE_ERROR, &e.to_string()),
+    }
+}
+
+/// `comments.list {"status"?}`: the course's review comments as JSON, with
+/// every field present (the stored form omits defaults such as an open
+/// status) plus each comment's slide label and deleted-slide flag. The
+/// filter is `open`, `fixed`, or `won't fix`; anything else is refused.
+fn dispatch_comments_list(
+    id: Json,
+    course: &Course,
+    p_map: &serde_json::Map<String, Json>,
+) -> Json {
+    use coursecraft_course::CommentStatus;
+
+    let filter = match optional_str_param(p_map, "status", &id) {
+        Ok(None) => None,
+        Ok(Some(text)) => {
+            if text.trim().is_empty() {
+                return error(
+                    id.clone(),
+                    CODE_INVALID_PARAMS,
+                    "status must not be empty; expected open, fixed, or won't fix",
+                );
+            }
+            match CommentStatus::parse(text) {
+                Some(status) => Some(status),
+                None => {
+                    return error(
+                        id.clone(),
+                        CODE_INVALID_PARAMS,
+                        &format!("unknown status '{text}'; expected open, fixed, or won't fix"),
+                    );
+                }
+            }
+        }
+        Err(e) => return e,
+    };
+    let comments: Vec<Json> = course
+        .comments
+        .iter()
+        .filter(|comment| filter.is_none_or(|want| comment.status == want))
+        .map(|comment| {
+            let slide = if let Some(index) = course.slide_index(&comment.slide_id) {
+                let title = course
+                    .slides()
+                    .nth(index)
+                    .map_or("", |slide| slide.title.as_str());
+                let name = if title.trim().is_empty() {
+                    &comment.slide_id
+                } else {
+                    title.trim()
+                };
+                format!("Slide {}: {}", index.saturating_add(1), name)
+            } else {
+                course
+                    .slide(&comment.slide_id)
+                    .map_or_else(String::new, |slide| {
+                        if slide.title.trim().is_empty() {
+                            slide.id.clone()
+                        } else {
+                            slide.title.trim().to_owned()
+                        }
+                    })
+            };
+            serde_json::json!({
+                "id": comment.id,
+                "reply_to": comment.reply_to,
+                "slide_id": comment.slide_id,
+                "slide": slide,
+                "slide_deleted": course.comment_slide_deleted(comment),
+                "layer_id": comment.layer_id,
+                "x": comment.x,
+                "y": comment.y,
+                "time_ms": comment.time_ms,
+                "reviewer": comment.reviewer,
+                "date": comment.date,
+                "text": comment.text,
+                "status": comment.status.as_str(),
+                "round": comment.round,
+                "course_id": comment.source_course_id,
+                "course_version": comment.source_course_version,
+            })
+        })
+        .collect();
+    let count = comments.len();
+    success(
+        id,
+        serde_json::json!({ "count": count, "comments": comments }),
+    )
+}
+
+/// `comments.import {"csv": string|[string]}` or `{"csvs": [string]}`: merge
+/// review CSV texts into the course comments as one undo step (the engine
+/// command reports new, changed, unchanged, replies, slide-deleted,
+/// other-course, older-version and rejected rows).
+fn dispatch_comments_import(
+    id: Json,
+    host: &mut dyn ControlHost,
+    p_map: &serde_json::Map<String, Json>,
+) -> Json {
+    let check_texts = |value: &Json, key: &str| -> Result<(), Json> {
+        let bad = |message: String| error(id.clone(), CODE_INVALID_PARAMS, &message);
+        match value {
+            Json::String(text) => {
+                if text.is_empty() {
+                    Err(bad(format!("{key} must not be empty")))
+                } else {
+                    Ok(())
+                }
+            }
+            Json::Array(items) => {
+                if items.is_empty() {
+                    return Err(bad(format!("{key} must not be empty")));
+                }
+                if items.iter().all(|item| item.is_string()) {
+                    Ok(())
+                } else {
+                    Err(bad(format!("{key} entries must be strings")))
+                }
+            }
+            _ => Err(bad(format!(
+                "{key} must be a string or an array of strings"
+            ))),
+        }
+    };
+    let params = if let Some(csvs) = p_map.get("csvs") {
+        if let Err(e) = check_texts(csvs, "csvs") {
+            return e;
+        }
+        serde_json::json!({ "csvs": csvs })
+    } else if let Some(csv) = p_map.get("csv") {
+        if let Err(e) = check_texts(csv, "csv") {
+            return e;
+        }
+        serde_json::json!({ "csv": csv })
+    } else {
+        return error(
+            id.clone(),
+            CODE_INVALID_PARAMS,
+            "missing argument 'csv' (review CSV text, or an array of texts)",
+        );
+    };
+    match host.run("comments.import_csv", &params) {
+        Ok(res) => success(id, res),
+        Err(e) => match e {
+            HostError::Engine(msg) => error(id, CODE_ENGINE_ERROR, &msg),
+            HostError::BadParams(msg) => error(id, CODE_INVALID_PARAMS, &msg),
+            HostError::NotFound(msg) => error(id, CODE_NOT_FOUND, &msg),
+            other => error(id, CODE_ENGINE_ERROR, &other.to_string()),
+        },
     }
 }
 

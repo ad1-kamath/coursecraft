@@ -92,7 +92,7 @@ fn test_mcp_tools_list_contains_every_tool_with_schema() {
     let tools = responses[0]["result"]["tools"]
         .as_array()
         .expect("tools array");
-    assert_eq!(tools.len(), 16);
+    assert_eq!(tools.len(), 19);
 
     let expected_names = [
         "command_list",
@@ -110,6 +110,9 @@ fn test_mcp_tools_list_contains_every_tool_with_schema() {
         "session_info",
         "file_save",
         "file_open",
+        "comments_list",
+        "comments_export",
+        "import_feedback",
         "render_preview",
     ];
 
@@ -1039,4 +1042,105 @@ fn m93_t4_mcp_command_run_patches_state_frame() {
             h: 100.0,
         })
     );
+}
+
+#[test]
+fn m105_s10_mcp_comments_list_export_and_import_feedback() {
+    let mut host = HeadlessHost::new(Session::blank("Comments"), None);
+    let header = "comment_id,reply_to,slide_id,slide,layer,x,y,time_ms,reviewer,date,comment,status,course_id,course_version";
+    let feedback = format!(
+        "{header}\n\
+         c-mcp,,slide1,Slide 1: Welcome,,,,,Ana,2026-12-21T11:00:00Z,Imported note,open,,1\n"
+    );
+
+    let messages = vec![
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "import_feedback",
+                "arguments": { "csv": feedback }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "comments_list",
+                "arguments": { "status": "open" }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "comments_export",
+                "arguments": {}
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "comments_list",
+                "arguments": { "status": "done" }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "import_feedback",
+                "arguments": {}
+            }
+        }),
+    ];
+
+    let responses = run_mcp_exchange(&messages, &mut host);
+    assert_eq!(responses.len(), 5);
+    for res in &responses[..3] {
+        let r = &res["result"];
+        assert!(
+            r["isError"].is_null() || r["isError"] == false,
+            "unexpected MCP error: {res}"
+        );
+    }
+    let text = |i: usize| {
+        responses[i]["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text content")
+            .to_owned()
+    };
+
+    let imported: Json = serde_json::from_str(&text(0)).expect("import summary json");
+    assert_eq!(imported["new"], 1);
+    assert_eq!(imported["rejected_count"], 0);
+
+    let listed: Json = serde_json::from_str(&text(1)).expect("list json");
+    assert_eq!(listed["count"], 1);
+    assert_eq!(listed["comments"][0]["id"], "c-mcp");
+    assert_eq!(listed["comments"][0]["status"], "open");
+    assert_eq!(listed["comments"][0]["slide_deleted"], false);
+
+    let exported: Json = serde_json::from_str(&text(2)).expect("export json");
+    assert_eq!(exported["count"], 1);
+    assert!(
+        exported["csv"]
+            .as_str()
+            .is_some_and(|csv| csv.contains("Imported note")),
+        "{exported}"
+    );
+
+    // A bad status and a missing csv are errors, not silent no-ops.
+    assert_eq!(responses[3]["result"]["isError"], true);
+    assert!(text(3).contains("status"), "{}", text(3));
+    assert_eq!(responses[4]["result"]["isError"], true);
+    assert!(text(4).contains("csv"), "{}", text(4));
+
+    assert_eq!(host.session.course.comments.len(), 1);
 }

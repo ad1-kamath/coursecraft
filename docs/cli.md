@@ -118,6 +118,9 @@ Run `coursecraft-cli <command> --help` for every option. A `<course>` is a `cour
 | `import-scorm <package.zip> -o <out>` | Import a SCORM 1.2 or 2004 package into a `.ccraft` file or a project folder; prints "Restored" for a package CourseCraft published, else "Converted", and lists what was left out (`docs/formats/scorm/importer.md`) |
 | `import-story <project.story> -o <out>` | Experimental: import a Storyline project into a `.ccraft` file or a project folder, and list what was left out (partial support). Fonts the course uses that are not installed get open-licence stand-ins, and the summary ends with the Fonts lines (which stood in, which have none) |
 | `import-questions <course> <file.csv> -o <out> [--bank <name>]` | Add quiz questions from a spreadsheet; see `examples/questions.csv`. `<out>` is a `.ccraft`, a `.json` (media goes into `media/` beside it) or a project folder, and is never the input |
+| `comments list <course> [--status open\|fixed\|"won't fix"] [--json]` | List a course's review comments, one per line (id, status, slide, reviewer, text; a comment whose slide was deleted says so), or as JSON (`{count, comments}` with every field, the slide label and a `slide_deleted` flag). `--status` keeps only comments with that status. Comments live in `course.json` and are never written into LMS or Web packages; a review copy (`publish --standard review`) keeps them |
+| `comments export <course> -o <file.csv>` | Export a course's review comments as a review CSV (UTF-8 with BOM, comma-delimited; `docs/spec/review-csv.md`) and print how many were written |
+| `import-feedback <course> <file.csv>... [-o <out>]` | Merge one or more reviewers' CSV files into a course's comments by comment id (no duplicates; a newer edit replaces the stored text) and print the summary: new, changed, replies, duplicates skipped, on deleted slides, from another course, from an older version, and rejected rows with their file and row. Exit 1 when any rows were rejected (the rest still import). Without `-o` the course is updated in place; with `-o` (a `.ccraft`, `.json` or project folder, never the input) a copy is written instead. At most 100 files and 32 MiB in all. See the [review-round recipe](recipes/review-round.md) |
 | `export-xliff <course> --target-language <tag> -o <file>` | Export strings for translation |
 | `import-xliff <course> <file> -o <out>` | Apply a translation to a copy. `<out>` is a `.ccraft`, a `.json` (media goes into `media/` beside it) or a project folder. The command refuses an `<out>` that is the input course or its folder |
 | `player export <course> -o <file.ccplayer.json>` | Export a course's player settings, chrome theme and labels to a portable `.ccplayer.json` preset |
@@ -139,7 +142,7 @@ courses/ethics.ccraft  no change
 courses/old.ccraft     failed: step 0 (course.recolor): ...
 ```
 
-**Recipes** for agents are in `docs/recipes/`: [build-from-pdf](recipes/build-from-pdf.md), [accessibility-fix](recipes/accessibility-fix.md), [translate-and-check](recipes/translate-and-check.md), [rebrand-many](recipes/rebrand-many.md).
+**Recipes** for agents are in `docs/recipes/`: [build-from-pdf](recipes/build-from-pdf.md), [accessibility-fix](recipes/accessibility-fix.md), [translate-and-check](recipes/translate-and-check.md), [rebrand-many](recipes/rebrand-many.md), [review-round](recipes/review-round.md).
 
 **`import-questions`** reads a CSV with a header row (case-insensitive, any order): `type` (`multiple_choice`, `multiple_response`, `true_false`, `fill_in`, `numeric`, `word_bank`), `question`, `choice1` to `choice10`, `correct` (choice numbers such as `2` or `1;3`; `true` or `false`; accepted answers separated by `;` for fill-in; for numeric, accepted answers separated by `;`, each a plain number for an exact answer, `10:20` for a range with both ends included, or `>5`, `>=5`, `<5`, `<=5`, `!=5` — numbers use a point, as a comma would start a new column outside quotes; or, for word_bank, the extra bank words (distractors) separated by `;`, where `question` is the sentence with each blank's correct word in braces, like `The cat {sat} on the mat {ran}.` — at most 20 blanks and 40 bank words in all), and optional `feedback_correct`, `feedback_incorrect`, `points`, and (word bank only) `reuse` (`true` lets one bank word fill more than one blank; default false). Each row becomes a question slide in a new bank, or in the bank named by `--bank`. If any row is wrong nothing is imported and every problem is listed with its row number (the header is row 1). The file may be up to 5 MB and 2,000 rows. The app has File, Import, Questions from spreadsheet (CSV)…
 
@@ -193,6 +196,9 @@ $ echo $?
 | `course.validate` | Validation issues |
 | `course.prove` | Run Course Autopilot: `{"standard"?, "seeds"?}` |
 | `course.report` | Course report: `{"standard"?, "seeds"?, "test"?, "view"?}`. `test: false` skips Test course; `view` is `"issue"` or `"slide"`. Returns the report JSON plus `ready_to_publish` and a `markdown` copy |
+| `comments.list` | Review comments: `{"status"?}` (`open`, `fixed` or `won't fix`). Returns `{count, comments}` with every field, the slide label and a `slide_deleted` flag per comment |
+| `comments.export` | Every review comment as a review CSV: returns `{csv, count}` |
+| `comments.import` | Merge reviewer CSV text(s): `{"csv": string\|[string]}` or `{"csvs": [string]}`, as one undo step. Returns the merge summary (new, changed, unchanged, replies, slide-deleted, other-course, older-version, rejected rows) |
 | `selection.get`, `selection.set` | Read or change the selection |
 | `preview.run_inputs` | Simulate inputs against the open course |
 | `file.save`, `file.open` | Save or open a course |
@@ -207,7 +213,7 @@ Details and result formats are in [automation.md](automation.md#control-channel-
 
 ### MCP tools
 
-`command_list`, `command_run`, `command_batch`, `course_inspect`, `validate`, `prove`, `course_report`, `simulate`, `selection_get`, `selection_set`, `undo`, `redo`, `session_info`, `file_save`, `file_open`, `render_preview`.
+`command_list`, `command_run`, `command_batch`, `course_inspect`, `validate`, `prove`, `course_report`, `simulate`, `selection_get`, `selection_set`, `undo`, `redo`, `session_info`, `file_save`, `file_open`, `comments_list` (`{status?}`), `comments_export`, `import_feedback` (`{csv}` or `{csvs}`, review CSV text), `render_preview`.
 
 ## LTI 1.3
 

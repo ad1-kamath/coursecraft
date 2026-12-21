@@ -32,6 +32,8 @@ mod batch_tests;
 #[cfg(test)]
 mod m104_s9_tests;
 #[cfg(test)]
+mod m105_s10_tests;
+#[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
 mod tests;
@@ -216,6 +218,25 @@ enum Cmd {
         /// Write nothing; show what would change.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Review comments stored in a course: list them or export them as CSV.
+    Comments {
+        #[command(subcommand)]
+        action: CommentsCmd,
+    },
+    /// Merge reviewers' feedback CSV files into a course's comments and
+    /// print the merge summary; exits 1 when any rows were rejected. Without
+    /// `-o` the course is updated in place.
+    #[command(name = "import-feedback")]
+    ImportFeedback {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Reviewer export files (CSV). At most 100 files and 32 MiB in all.
+        #[arg(required = true, num_args = 1..)]
+        csvs: Vec<PathBuf>,
+        /// Write the updated course here instead of updating the input.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
     },
     /// List engine commands.
     Commands,
@@ -480,6 +501,29 @@ enum Cmd {
         /// Print JSON instead of plain text.
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CommentsCmd {
+    /// List a course's review comments, optionally only those with one status.
+    List {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Only list comments with this status: `open`, `fixed`, or `won't fix`.
+        #[arg(long)]
+        status: Option<String>,
+        /// Print JSON instead of plain text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export a course's review comments as a review CSV file.
+    Export {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Output CSV path.
+        #[arg(short, long)]
+        out: PathBuf,
     },
 }
 
@@ -2191,6 +2235,327 @@ fn run_import_questions(
     Ok(ExitCode::SUCCESS)
 }
 
+/// A status filter from `--status`: `open`, `fixed`, or `won't fix` (the
+/// usual spellings count, as they do in the CSV reader).
+fn parse_comment_status_filter(text: &str) -> Res<coursecraft_course::CommentStatus> {
+    if text.trim().is_empty() {
+        return Err("status must not be empty; expected open, fixed, or won't fix".to_owned());
+    }
+    coursecraft_course::CommentStatus::parse(text)
+        .ok_or_else(|| format!("unknown status '{text}'; expected open, fixed, or won't fix"))
+}
+
+/// The `slide` display label for a comment, as the review CSV writes it:
+/// `Slide 3: Title` in play order, the slide title or id for a slide outside
+/// play order, and empty when the slide was deleted.
+fn comment_slide_label(course: &Course, slide_id: &str) -> String {
+    if let Some(index) = course.slide_index(slide_id) {
+        let title = course
+            .slides()
+            .nth(index)
+            .map_or("", |slide| slide.title.as_str());
+        let name = if title.trim().is_empty() {
+            slide_id
+        } else {
+            title.trim()
+        };
+        return format!("Slide {}: {}", index.saturating_add(1), name);
+    }
+    course.slide(slide_id).map_or_else(String::new, |slide| {
+        if slide.title.trim().is_empty() {
+            slide.id.clone()
+        } else {
+            slide.title.trim().to_owned()
+        }
+    })
+}
+
+/// One comment as JSON, with every field present (the stored form omits
+/// defaults such as an open status) plus its slide label and deleted flag.
+fn comment_list_json(course: &Course, comment: &coursecraft_course::Comment) -> serde_json::Value {
+    serde_json::json!({
+        "id": comment.id,
+        "reply_to": comment.reply_to,
+        "slide_id": comment.slide_id,
+        "slide": comment_slide_label(course, &comment.slide_id),
+        "slide_deleted": course.comment_slide_deleted(comment),
+        "layer_id": comment.layer_id,
+        "x": comment.x,
+        "y": comment.y,
+        "time_ms": comment.time_ms,
+        "reviewer": comment.reviewer,
+        "date": comment.date,
+        "text": comment.text,
+        "status": comment.status.as_str(),
+        "round": comment.round,
+        "course_id": comment.source_course_id,
+        "course_version": comment.source_course_version,
+    })
+}
+
+/// The comments `comments list` shows: every comment, or only those with the
+/// filtered status.
+fn listed_comments(
+    course: &Course,
+    status: Option<coursecraft_course::CommentStatus>,
+) -> Vec<&coursecraft_course::Comment> {
+    course
+        .comments
+        .iter()
+        .filter(|comment| status.is_none_or(|want| comment.status == want))
+        .collect()
+}
+
+fn comments_list_text(
+    course: &Course,
+    status: Option<coursecraft_course::CommentStatus>,
+) -> String {
+    use std::fmt::Write as _;
+
+    let shown = listed_comments(course, status);
+    if shown.is_empty() {
+        return "No comments.".to_owned();
+    }
+    let mut out = String::new();
+    for comment in shown {
+        let slide = if course.comment_slide_deleted(comment) {
+            "Slide deleted".to_owned()
+        } else {
+            comment_slide_label(course, &comment.slide_id)
+        };
+        let who = if comment.reviewer.trim().is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", comment.reviewer)
+        };
+        let reply = comment
+            .reply_to
+            .as_deref()
+            .map_or_else(String::new, |parent| format!(" (reply to {parent})"));
+        let text: String = comment
+            .text
+            .chars()
+            .map(|c| {
+                if matches!(c, '\n' | '\r' | '\t') {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{} [{}] {} — {who}{text}{reply}",
+            comment.id,
+            comment.status.as_str(),
+            slide
+        );
+    }
+    out.trim_end().to_owned()
+}
+
+fn run_comments_list(course: PathBuf, status: Option<String>, json: bool) -> Res<ExitCode> {
+    let loaded = load(&course)?;
+    let filter = match &status {
+        Some(text) => Some(parse_comment_status_filter(text)?),
+        None => None,
+    };
+    if json {
+        let shown = listed_comments(&loaded, filter);
+        let value = serde_json::json!({
+            "count": shown.len(),
+            "comments": shown
+                .iter()
+                .map(|comment| comment_list_json(&loaded, comment))
+                .collect::<Vec<_>>(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("{}", comments_list_text(&loaded, filter));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_comments_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    let loaded = load(&course)?;
+    let mut session = Session::new(loaded);
+    let done = session
+        .execute("comments.export_csv", &serde_json::json!({}))
+        .map_err(|e| e.to_string())?;
+    let csv = done["csv"].as_str().unwrap_or_default();
+    let count = done["count"].as_u64().unwrap_or(0);
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&out, csv).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("Exported {count} comment(s) to {}", out.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Decode review CSV bytes as text: UTF-8 (a byte-order mark is kept; the
+/// format reader drops it) or UTF-16 with a BOM, as Excel's "Unicode text"
+/// re-save writes it. Anything else is refused instead of guessed at.
+fn decode_review_csv(bytes: &[u8]) -> Option<String> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Some(text.to_owned());
+    }
+    let (little_endian, body) = match bytes {
+        [0xFF, 0xFE, rest @ ..] => (true, rest),
+        [0xFE, 0xFF, rest @ ..] => (false, rest),
+        _ => return None,
+    };
+    if body.len() % 2 != 0 {
+        return None;
+    }
+    let units = body
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect::<Vec<_>>();
+    char::decode_utf16(units.iter().copied())
+        .collect::<Result<String, _>>()
+        .ok()
+}
+
+/// Read one feedback CSV file, refusing anything over the review CSV byte
+/// cap before it is read into memory.
+fn read_feedback_csv(path: &Path) -> Res<String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.len() > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES as u64 {
+        return Err(format!(
+            "{}: review CSV is too large (at most {} bytes)",
+            path.display(),
+            coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    decode_review_csv(&bytes)
+        .ok_or_else(|| format!("{}: not valid UTF-8 or UTF-16 text", path.display()))
+}
+
+/// The import summary as plain text. Rejected rows name the file they came
+/// from; a whole-file failure (row 0) names only the file.
+fn import_feedback_summary(result: &serde_json::Value, csvs: &[PathBuf]) -> String {
+    use std::fmt::Write as _;
+
+    let count = |key: &str| {
+        result
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+    };
+    let mut out = String::new();
+    let _ = writeln!(out, "New comments: {}", count("new"));
+    let _ = writeln!(out, "Changed comments: {}", count("changed"));
+    let _ = writeln!(out, "Replies: {}", count("replies"));
+    let _ = writeln!(out, "Duplicates skipped: {}", count("unchanged"));
+    let _ = writeln!(out, "On deleted slides: {}", count("slide_deleted"));
+    let _ = writeln!(out, "From another course: {}", count("other_course"));
+    let _ = writeln!(out, "From an older version: {}", count("older_version"));
+    let _ = writeln!(out, "Rejected rows: {}", count("rejected_count"));
+    if let Some(rows) = result.get("rejected").and_then(serde_json::Value::as_array) {
+        for row in rows {
+            let file = row
+                .get("file")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            let name = usize::try_from(file)
+                .ok()
+                .and_then(|i| csvs.get(i))
+                .map_or_else(
+                    || format!("file {}", file.saturating_add(1)),
+                    |p| p.display().to_string(),
+                );
+            let message = row
+                .get("message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            match row
+                .get("row")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+            {
+                0 => {
+                    let _ = writeln!(out, "{name}: {message}");
+                }
+                line => {
+                    let _ = writeln!(out, "{name}, row {line}: {message}");
+                }
+            }
+        }
+    }
+    out.trim_end().to_owned()
+}
+
+/// `import-feedback` without printing: returns the exit code (1 when rows
+/// were rejected) and the summary text.
+fn run_import_feedback_inner(
+    course: PathBuf,
+    csvs: &[PathBuf],
+    out: Option<PathBuf>,
+) -> Res<(ExitCode, String)> {
+    if csvs.len() > 100 {
+        return Err(format!(
+            "too many CSV files: at most 100, found {}",
+            csvs.len()
+        ));
+    }
+    if let Some(target) = &out {
+        refuse_input_as_output(&course, target)?;
+    }
+    let loaded = load_project_any(&course)?;
+    let mut texts = Vec::with_capacity(csvs.len());
+    let mut total = 0usize;
+    for path in csvs {
+        let text = read_feedback_csv(path)?;
+        total = total
+            .checked_add(text.len())
+            .ok_or_else(|| "feedback CSV files are too large in all".to_owned())?;
+        if total > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES {
+            return Err(format!(
+                "feedback CSV files are too large in all (at most {} bytes)",
+                coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES
+            ));
+        }
+        texts.push(text);
+    }
+    let mut session = Session::new(loaded.course);
+    let result = session
+        .execute("comments.import_csv", &serde_json::json!({ "csvs": texts }))
+        .map_err(|e| e.to_string())?;
+    let media = &loaded.media;
+    match &out {
+        Some(target) => write_course_output(target, &session.course, media)?,
+        None => write_course_output(&course, &session.course, media)?,
+    }
+    let rejected = result
+        .get("rejected_count")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let code = if rejected > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    };
+    Ok((code, import_feedback_summary(&result, csvs)))
+}
+
+fn run_import_feedback(course: PathBuf, csvs: Vec<PathBuf>, out: Option<PathBuf>) -> Res<ExitCode> {
+    let (code, summary) = run_import_feedback_inner(course, &csvs, out)?;
+    println!("{summary}");
+    Ok(code)
+}
+
 fn run_player_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
     refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
@@ -3630,6 +3995,15 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             bank,
         } => run_import_questions(course, &csv, out, bank),
+        Cmd::Comments { action } => match action {
+            CommentsCmd::List {
+                course,
+                status,
+                json,
+            } => run_comments_list(course, status, json),
+            CommentsCmd::Export { course, out } => run_comments_export(course, out),
+        },
+        Cmd::ImportFeedback { course, csvs, out } => run_import_feedback(course, csvs, out),
         Cmd::Commands => {
             for c in registry() {
                 let menu = if c.menu.is_empty() { "-" } else { c.menu };

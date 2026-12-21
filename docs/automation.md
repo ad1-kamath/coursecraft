@@ -684,6 +684,9 @@ The `coursecraft-mcp` binary provides standard Model Context Protocol (MCP) tool
 | `session_info` | `{}` | Get session metadata and dirty status |
 | `file_save` | `{path?: string}` | Save course to `.ccraft` or folder |
 | `file_open` | `{path: string, force?: boolean}` | Open course from disk |
+| `comments_list` | `{status?: string}` | List review comments (optionally only `open`, `fixed`, or `won't fix`), each with its slide label and deleted-slide flag |
+| `comments_export` | `{}` | Export every review comment as a review CSV text with its row count |
+| `import_feedback` | `{csv: string \| string[], csvs?: string[]}` | Merge review CSV text(s) into the comments as one undo step; returns the merge summary |
 | `render_preview` | `{slide?: string, width?: integer, mode?: string, layers?: string[], at_ms?: integer}` | Render slide to PNG and return image preview block and metadata |
 
 ### MCP `render_preview` Example
