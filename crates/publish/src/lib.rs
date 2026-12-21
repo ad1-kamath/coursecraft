@@ -1708,10 +1708,10 @@ impl EmbedState {
                             face.weight,
                         );
                         match by_key.get(&key) {
+                            // `chars` holds each character once, so a group
+                            // never needs a duplicate check here.
                             Some(&index) => {
-                                if let Some(group) = groups.get_mut(index)
-                                    && !group.chars.contains(&ch)
-                                {
+                                if let Some(group) = groups.get_mut(index) {
                                     group.chars.push(ch);
                                 }
                             }
@@ -1918,12 +1918,13 @@ fn fallback_chars_needed(
         }
     }
     let mut chars: Vec<char> = Vec::new();
+    let mut seen: HashSet<char> = HashSet::new();
     for text in &texts {
         for ch in text.chars() {
             if ch.is_whitespace()
                 || ch.is_control()
                 || coursecraft_media::text_metrics::bundled_fonts_can_draw(ch)
-                || chars.contains(&ch)
+                || !seen.insert(ch)
             {
                 continue;
             }

@@ -6687,6 +6687,51 @@ fn m104_s5_provider(mode: M104S5CoveringMode, family: &str) -> M104S5CoveringPro
     }
 }
 
+/// Counting provider for M106 s5: reports nothing installed, so publish
+/// must ask once per distinct uncovered character and embed nothing.
+struct M106S5CountingProvider {
+    covering_calls: std::cell::Cell<usize>,
+    covering_all_calls: std::cell::Cell<usize>,
+}
+
+impl PublishFontProvider for M106S5CountingProvider {
+    fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+        PublishFontLookup::Missing
+    }
+
+    fn lookup_covering(&self, _ch: char, _prefer: Option<&str>) -> PublishCoveringLookup {
+        self.covering_calls.set(self.covering_calls.get() + 1);
+        PublishCoveringLookup::Missing
+    }
+
+    fn lookup_covering_all(&self, _chars: &[char], _prefer: Option<&str>) -> PublishCoveringLookup {
+        self.covering_all_calls
+            .set(self.covering_all_calls.get() + 1);
+        PublishCoveringLookup::Missing
+    }
+}
+
+#[test]
+fn m106_s5_publish_asks_once_per_distinct_uncovered_char() {
+    // 3,000 distinct characters no bundled or course font draws, each
+    // written twice: publish tries one whole-run face, then asks per
+    // distinct character exactly once, and embeds nothing.
+    let mut text: String = (0..3000)
+        .filter_map(|i| char::from_u32(0x10f000 + i))
+        .collect();
+    let doubled = text.clone();
+    text.push_str(&doubled);
+    let course = m104_s5_course_with_text(&text);
+    let provider = M106S5CountingProvider {
+        covering_calls: std::cell::Cell::new(0),
+        covering_all_calls: std::cell::Cell::new(0),
+    };
+    let result = auto_embed_fonts_with_media(&course, &[], Some(&provider));
+    assert!(result.fallback_files.is_empty());
+    assert_eq!(provider.covering_all_calls.get(), 1);
+    assert_eq!(provider.covering_calls.get(), 3000);
+}
+
 #[test]
 fn m104_s5_subset_face_contains_exactly_the_requested_glyphs() {
     use skrifa::MetadataProvider as _;
