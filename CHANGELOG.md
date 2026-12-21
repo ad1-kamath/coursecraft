@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### New
+- Publish › For review now writes one `review.html` reviewers can open from their own disk with no server and nothing to install: the course (with earlier comments), its pictures and sounds, and the player all live inside the one file, with a short note for the reviewer beside it and any media too large to fit kept in a `media` folder next to it. The same copy comes from the command line as `publish --standard review`. It is never part of a learning-platform package.
 - Review comments can be exchanged as a spreadsheet-friendly CSV file (the format behind Publish › For review, coming in this milestone): CourseCraft can write and read it, including files Excel re-saves with semicolons.
 - Review comments now live in the course itself (pinned on slides, with replies and a status) and can be added, edited and answered in the editor, imported back from reviewers' CSV files without duplicating, and exported again as CSV; comments whose slide was deleted are kept and flagged instead of dropped. They are never included in a published package.
 

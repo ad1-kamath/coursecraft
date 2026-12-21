@@ -804,6 +804,68 @@ fn test_cli_publish_web_has_marker_and_no_manifest() {
     assert!(zip_out.exists());
 }
 
+#[test]
+fn m105_s4_cli_publish_review_writes_one_self_contained_page() {
+    let scratch = scratch_dir("test-cli-publish-review");
+    let course_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/hello-course/course.json");
+    let player_dir = scratch.join("fake-player");
+    std::fs::create_dir_all(player_dir.join("snippets/eframe-test")).expect("create player dirs");
+    std::fs::write(
+        player_dir.join("index.html"),
+        "<!DOCTYPE html><html><head><title>Player</title><link rel=\"preload\" href=\"course.json\"></head><body><canvas id=\"coursecraft_canvas\"></canvas><script type=\"module\">import init from './app.js';</script></body></html>",
+    )
+    .expect("write fake index.html");
+    std::fs::write(
+        player_dir.join("app.js"),
+        "import { start } from './snippets/eframe-test/inline0.js';\nasync function __wbg_init(m) { return m; }\nconst u = new URL('app_bg.wasm', import.meta.url);\nexport { __wbg_init as default };\n",
+    )
+    .expect("write fake player script");
+    std::fs::write(
+        player_dir.join("snippets/eframe-test/inline0.js"),
+        "export function start() {}\n",
+    )
+    .expect("write fake snippet");
+    std::fs::write(player_dir.join("app_bg.wasm"), b"\0asm fake review wasm")
+        .expect("write fake wasm");
+    std::fs::write(
+        player_dir.join("loading_guard.js"),
+        "window.__guard = true;\n",
+    )
+    .expect("write fake loading guard");
+
+    let out_dir = scratch.join("review");
+    let cli = <Cli as clap::Parser>::try_parse_from([
+        "coursecraft-cli",
+        "publish",
+        course_path.to_str().expect("utf8 course path"),
+        "--player",
+        player_dir.to_str().expect("utf8 player dir"),
+        "--out-dir",
+        out_dir.to_str().expect("utf8 out dir"),
+        "--standard",
+        "review",
+    ])
+    .expect("parse --standard review");
+
+    let code = run(cli).expect("run publish review");
+    assert_eq!(code, ExitCode::SUCCESS);
+
+    assert!(out_dir.join("review.html").is_file());
+    assert!(out_dir.join("README.txt").is_file());
+    assert!(!out_dir.join("imsmanifest.xml").exists());
+    assert!(!out_dir.join("coursecraft-package.json").exists());
+    assert!(!out_dir.join("course.json").exists());
+    let html = std::fs::read_to_string(out_dir.join("review.html")).expect("read review.html");
+    assert!(!html.contains("<script src"), "not self-contained:\n{html}");
+    assert!(
+        !html.contains("type=\"module\""),
+        "module script remains:\n{html}"
+    );
+    assert!(html.contains("content=\"review\""), "{html}");
+    assert!(html.contains("window.__coursecraftReview"), "{html}");
+}
+
 struct LocalMediaSource {
     dir: PathBuf,
 }
@@ -3828,7 +3890,7 @@ fn m104_s5_caption_only_fallback_in_folder_and_archive() {
             Some(player.clone()),
             None,
             Some(out.clone()),
-            StandardArg::Scorm12.into(),
+            StandardArg::Scorm12,
             Some(&index),
         )
         .unwrap();

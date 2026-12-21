@@ -515,7 +515,41 @@ pub(crate) fn web_media_url(src: &str) -> String {
 
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_stream_url(src: &str) -> Option<String> {
+    // A review page (Publish › For review) embeds its media as data URLs
+    // under `window.__coursecraftReview.media[src]`: a streamed element
+    // (`<video>`, `<audio>`) loads its `src` directly, bypassing the fetch
+    // answers the review page installs for the course and fetched media, so
+    // hand it the data URL here. Media the review page left in its `media/`
+    // folder is not in the map and keeps the relative URL.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(data_url) = review_media_data_url(src) {
+        return Some(data_url);
+    }
     coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
+}
+
+/// The embedded data URL for `src` when this page is a review copy, if the
+/// review page carries that media inline.
+#[cfg(target_arch = "wasm32")]
+fn review_media_data_url(src: &str) -> Option<String> {
+    let window = web_sys::window()?;
+    let review = js_sys::Reflect::get(
+        window.as_ref(),
+        &eframe::wasm_bindgen::JsValue::from_str("__coursecraftReview"),
+    )
+    .ok()?;
+    if review.is_null() || review.is_undefined() {
+        return None;
+    }
+    let media =
+        js_sys::Reflect::get(&review, &eframe::wasm_bindgen::JsValue::from_str("media")).ok()?;
+    if media.is_null() || media.is_undefined() {
+        return None;
+    }
+    let data_url =
+        js_sys::Reflect::get(&media, &eframe::wasm_bindgen::JsValue::from_str(src)).ok()?;
+    let text = data_url.as_string()?;
+    text.starts_with("data:").then_some(text)
 }
 
 #[cfg(target_arch = "wasm32")]

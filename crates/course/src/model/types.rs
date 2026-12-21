@@ -448,7 +448,8 @@ pub struct Course {
     pub build_id: Option<String>,
     /// Review comments pinned on slides, exchanged with reviewers as a review
     /// CSV (see `docs/spec/review-csv.md`). Authoring-only: publishing strips
-    /// them from every package, and play-time logic never reads them. Omitted
+    /// them from every package (a review copy keeps them, so earlier rounds
+    /// show), and play-time logic never reads them. Omitted
     /// when empty, so existing courses stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<Comment>,

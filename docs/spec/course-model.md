@@ -43,7 +43,7 @@ Course
 ├─ glossary[]?      {id, term, definition} (omitted when empty; shown A to Z, stored in author order)
 ├─ comments[]?      {id, reply_to?, slide_id, layer_id?, x?, y?, time_ms?, reviewer?, date?, text,
 │                   status="open" (open|fixed|won't fix), round=1, course_id?, course_version?}
-│                   (omitted when empty; review comments, stripped from every published package)
+│                   (omitted when empty; review comments, stripped from every package, kept in a review copy)
 ├─ text_styles[]?   {id, name, style: TextStyle, paragraphs?: Paragraph} (omitted when empty; at most 50)
 ├─ language?        BCP 47 tag for learner-facing text, e.g. "fr-CA" (default: en)
 ├─ strings          player chrome overrides keyed by CHROME_STRINGS (omitted when empty)
@@ -88,7 +88,7 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 
 ### Review comments
 
-`comments` (omitted when empty, so courses without comments save byte-identical) holds review comments pinned on slides, exchanged with reviewers as a review CSV (see [review-csv.md](review-csv.md)). It is authoring-only: publishing strips it from every SCORM, xAPI, cmi5, LTI and Web package, and play-time logic never reads it.
+`comments` (omitted when empty, so courses without comments save byte-identical) holds review comments pinned on slides, exchanged with reviewers as a review CSV (see [review-csv.md](review-csv.md)). It is authoring-only: publishing strips it from every SCORM, xAPI, cmi5, LTI and Web package, and play-time logic never reads it. The one copy that keeps it is a review copy (Publish › For review, `publish --standard review`): a single `review.html` for reviewers to open from disk, whose embedded course carries the comments from earlier rounds and never an external LRS endpoint or key.
 
 ```json
 { "id": "c1", "slide_id": "slide3", "layer_id": "layer2", "x": 120, "y": 84, "time_ms": 4500,

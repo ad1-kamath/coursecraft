@@ -81,13 +81,17 @@ pub fn web_cursor_css(resolved: Option<&coursecraft_render::ResolvedCursor>) -> 
             hotspot_x,
             hotspot_y,
         }) => {
-            if !coursecraft_course::is_safe_media_path(src) {
+            let Some(url) = crate::media::web_stream_url(src) else {
                 return "default".to_owned();
+            };
+            // A review page may inline the picture as a data URL (see
+            // `web_stream_url`); quote those, as their `;` and `,` should
+            // not be read as `url()` punctuation.
+            if url.starts_with("data:") {
+                format!("url(\"{url}\") {hotspot_x} {hotspot_y}, default")
+            } else {
+                format!("url({url}) {hotspot_x} {hotspot_y}, default")
             }
-            format!(
-                "url({}) {hotspot_x} {hotspot_y}, default",
-                coursecraft_course::media_url(src)
-            )
         }
     }
 }

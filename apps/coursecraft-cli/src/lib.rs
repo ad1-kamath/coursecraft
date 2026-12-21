@@ -19,8 +19,8 @@ use coursecraft_engine::{Session, registry};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_publish::{
     CachedTranscoder, MediaTranscoder, PackageFile, PackageInput, PackageStandard, PublishPhase,
-    PublishProgress, build_package_standard_with_folders, default_cache_dir,
-    zip_package_to_with_progress,
+    PublishProgress, ReviewOptions, build_package_standard_with_folders, build_review_files,
+    default_cache_dir, zip_package_to_with_progress,
 };
 use coursecraft_scorm::Standard;
 use coursecraft_xapi::Flavor;
@@ -37,7 +37,7 @@ mod render_layer_tests;
 mod tests;
 
 /// Package standard accepted by `--standard`.
-#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 enum StandardArg {
     #[default]
     Scorm12,
@@ -46,17 +46,22 @@ enum StandardArg {
     Xapi,
     Lti,
     Web,
+    /// A self-contained review copy (`review.html`), not an LMS package.
+    Review,
 }
 
-impl From<StandardArg> for PackageStandard {
-    fn from(value: StandardArg) -> Self {
-        match value {
-            StandardArg::Scorm12 => Self::Scorm(Standard::Scorm12),
-            StandardArg::Scorm2004 => Self::Scorm(Standard::Scorm2004),
-            StandardArg::Cmi5 => Self::Xapi(Flavor::Cmi5),
-            StandardArg::Xapi => Self::Xapi(Flavor::Xapi),
-            StandardArg::Lti => Self::Lti,
-            StandardArg::Web => Self::Web,
+impl StandardArg {
+    /// The LMS/web package standard, or `None` for `Review`, which is built
+    /// by [`build_review_files`] instead of the package builder.
+    fn as_package_standard(self) -> Option<PackageStandard> {
+        match self {
+            StandardArg::Scorm12 => Some(PackageStandard::Scorm(Standard::Scorm12)),
+            StandardArg::Scorm2004 => Some(PackageStandard::Scorm(Standard::Scorm2004)),
+            StandardArg::Cmi5 => Some(PackageStandard::Xapi(Flavor::Cmi5)),
+            StandardArg::Xapi => Some(PackageStandard::Xapi(Flavor::Xapi)),
+            StandardArg::Lti => Some(PackageStandard::Lti),
+            StandardArg::Web => Some(PackageStandard::Web),
+            StandardArg::Review => None,
         }
     }
 }
@@ -1537,7 +1542,7 @@ fn run_publish(
     player: Option<PathBuf>,
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
-    standard: PackageStandard,
+    standard: StandardArg,
     index: Option<&coursecraft_media::system_fonts::SystemFontIndex>,
 ) -> Res<ExitCode> {
     if out.is_none() && out_dir.is_none() {
@@ -1651,8 +1656,23 @@ fn run_publish(
         cancel: None,
     };
 
-    let files = build_package_standard_with_folders(&pkg_input, standard, &web_folders)
-        .map_err(|e| format!("publish error: {e}"))?;
+    let files = if standard == StandardArg::Review {
+        let build = build_review_files(&pkg_input, &web_folders, &ReviewOptions::default())
+            .map_err(|e| format!("publish error: {e}"))?;
+        if !build.external_media.is_empty() {
+            println!(
+                "review media beside review.html: {}",
+                build.external_media.join(", ")
+            );
+        }
+        build.files
+    } else {
+        let Some(package_standard) = standard.as_package_standard() else {
+            return Err("review is not a package standard".to_string());
+        };
+        build_package_standard_with_folders(&pkg_input, package_standard, &web_folders)
+            .map_err(|e| format!("publish error: {e}"))?
+    };
 
     if !embedded_families.is_empty() {
         println!("embedded fonts: {}", embedded_families.join(", "));
@@ -2734,7 +2754,7 @@ fn test_standard(
         Some(StandardArg::Scorm2004) => LmsTestStandard::Scorm2004,
         Some(StandardArg::Cmi5) => LmsTestStandard::Cmi5,
         Some(StandardArg::Xapi) => LmsTestStandard::Xapi,
-        Some(StandardArg::Lti | StandardArg::Web) => LmsTestStandard::Scorm12,
+        Some(StandardArg::Lti | StandardArg::Web | StandardArg::Review) => LmsTestStandard::Scorm12,
         None => course
             .editor
             .last_publish
@@ -3633,7 +3653,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             out_dir,
             standard,
-        } => run_publish(course, player, out, out_dir, standard.into(), None),
+        } => run_publish(course, player, out, out_dir, standard, None),
         Cmd::ImportPptx { deck, out } => run_import_pptx(deck, out),
         Cmd::ImportStory { project, out } => run_import_story(project, out),
         Cmd::ImportScorm { package, out } => run_import_scorm(package, out),

@@ -28,12 +28,14 @@ use coursecraft_xapi::{Flavor, MoveOn, PackageSpec, cmi5_xml, tincan_xml};
 #[cfg(not(target_arch = "wasm32"))]
 mod cache;
 mod progress;
+mod review;
 mod transcode;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use cache::{CachedTranscoder, default_cache_dir};
 pub use coursecraft_codecs::{Encoded, OutputQuality};
 pub use progress::{PublishPhase, PublishProgress};
+pub use review::{DEFAULT_REVIEW_INLINE_CAP_BYTES, ReviewBuild, ReviewOptions, build_review_files};
 pub use transcode::{
     DefaultTranscoder, MEDIA_KEYS, MediaTranscoder, TranscodeJob, estimate_package,
     rewrite_media_srcs,
@@ -294,6 +296,8 @@ pub enum PublishError {
     CourseJson(String),
     #[error("publishing was cancelled")]
     Cancelled,
+    #[error("review publish: {0}")]
+    Review(String),
 }
 
 impl From<zip::result::ZipError> for PublishError {
@@ -484,7 +488,7 @@ pub fn build_package_standard_with_folders(
     web_folder: &WebFolderFiles<'_>,
 ) -> Result<Vec<PackageFile>, PublishError> {
     let tracker = Tracker::new(input.progress, input.cancel);
-    build_package_entries(input, standard, web_folder, &tracker, false)
+    build_package_entries(input, standard, web_folder, &tracker, false, false)
 }
 
 /// Build a package and zip it into `out`, reporting progress over both steps (re-encoding and
@@ -501,7 +505,7 @@ pub fn write_package_to<W: std::io::Write + std::io::Seek>(
     out: W,
 ) -> Result<Vec<PackageFile>, PublishError> {
     let tracker = Tracker::new(input.progress, input.cancel);
-    let files = build_package_entries(input, standard, web_folder, &tracker, true)?;
+    let files = build_package_entries(input, standard, web_folder, &tracker, true, false)?;
     tracker.set_span(tracker.hi(), 1.0);
     zip_with_tracker(&files, out, &tracker)?;
     tracker.report(PublishPhase::Done, files.len(), files.len(), None, 1.0);
@@ -568,6 +572,7 @@ fn build_package_entries(
     web_folder: &WebFolderFiles<'_>,
     tracker: &Tracker<'_>,
     zip_follows: bool,
+    for_review: bool,
 ) -> Result<Vec<PackageFile>, PublishError> {
     let course = input.course;
     let input_course_json = input.course_json;
@@ -607,11 +612,14 @@ fn build_package_entries(
         return Err(PublishError::MissingIndexHtml);
     }
 
-    // 2. course.json. Templates, feedback layouts and review comments are authoring-only and never published. It is added after the
+    // 2. course.json. Templates, feedback layouts and (outside a review copy)
+    // review comments are authoring-only and never published. It is added after the
     // media, which may rename files. External LRS settings are kept only for SCORM 1.2,
     // SCORM 2004, and Web when enabled and valid (with activity_id_base filled in if empty),
-    // and stripped otherwise.
-    let course_json = prepare_published_course_json(course, input_course_json, standard);
+    // and stripped otherwise (a review copy goes to reviewers, so it never
+    // carries an LRS endpoint or key either).
+    let course_json =
+        prepare_published_course_json(course, input_course_json, standard, for_review);
 
     // 3. Collect media references from base objects and layer objects, and from
     // masters, which draw under every slide that names them. Template media is
@@ -1042,14 +1050,18 @@ fn prepare_published_course_json(
     course: &Course,
     input_course_json: &str,
     standard: PackageStandard,
+    for_review: bool,
 ) -> String {
+    // A review copy keeps its comments (earlier rounds show) but still loses
+    // any external LRS settings: reviewers must never receive an endpoint key.
+    let keep_lrs = !for_review && supports_external_lrs(standard);
     let needs_lrs_change = course
         .editor
         .last_publish
         .as_ref()
         .and_then(|p| p.external_lrs.as_ref())
         .is_some_and(|lrs| {
-            !supports_external_lrs(standard)
+            !keep_lrs
                 || !lrs.is_active_and_valid()
                 || lrs.endpoint.trim() != lrs.endpoint
                 || lrs.key.trim() != lrs.key
@@ -1058,7 +1070,7 @@ fn prepare_published_course_json(
         });
     if course.templates.is_empty()
         && course.feedback_layouts.is_none()
-        && course.comments.is_empty()
+        && (for_review || course.comments.is_empty())
         && !needs_lrs_change
     {
         return input_course_json.to_owned();
@@ -1066,12 +1078,15 @@ fn prepare_published_course_json(
     let mut published = course.clone();
     published.templates.clear();
     published.feedback_layouts = None;
-    // Review comments are authoring-only and never travel in a package.
-    published.comments.clear();
+    // Review comments are authoring-only and never travel in a package. A
+    // review copy is the one exception: it carries them so earlier rounds show.
+    if !for_review {
+        published.comments.clear();
+    }
     if let Some(lp) = published.editor.last_publish.as_mut()
         && let Some(lrs) = lp.external_lrs.as_mut()
     {
-        if supports_external_lrs(standard) && lrs.is_active_and_valid() {
+        if keep_lrs && lrs.is_active_and_valid() {
             lrs.endpoint = lrs.endpoint.trim().to_owned();
             lrs.key = lrs.key.trim().to_owned();
             let trimmed_base = lrs.activity_id_base.trim();
