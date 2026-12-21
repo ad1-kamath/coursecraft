@@ -412,3 +412,68 @@ fn m105_s2_row_cap_is_fatal_with_custom_limits() {
         Err(ReviewCsvError::TooManyRows)
     ));
 }
+
+#[test]
+fn bounded_records_and_excel_text() {
+    let limits = ReviewCsvLimits {
+        max_rows: 2,
+        max_columns: 14,
+        max_cell_bytes: 32,
+        ..Default::default()
+    };
+    let text = format!(
+        "{HEADER}\n{}{}\n{}\n",
+        "\n".repeat(1_000_000),
+        ",".repeat(100_000),
+        "x".repeat(100_000)
+    );
+    let parsed = parse_review_csv_with_limits(text.as_bytes(), &limits).expect("valid fixture");
+    assert_eq!(parsed.errors.len(), 2);
+    assert_eq!(parsed.errors[0].row, 1_000_002);
+    let text = "\u{feff}comment_id\tslide_id\tcomment\tstatus\nc\ts\t\"عربي\t日本\n語\"\topen";
+    let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(
+        parse_review_csv(&bytes).expect("valid fixture").rows[0].comment,
+        "عربي\t日本\n語"
+    );
+}
+
+#[test]
+fn exact_encoded_and_logical_limits() {
+    for lead in ['=', '+', '-', '@', '\t', '\r'] {
+        for count in 0..4 {
+            let mut row = sample_row();
+            row.comment = format!("{}{lead}\"{}", "'".repeat(count), "a".repeat(30 - count));
+            let rows = [row];
+            let bytes = write_review_csv(&rows).expect("valid fixture");
+            let mut limits = ReviewCsvLimits {
+                max_cell_bytes: 32,
+                max_bytes: bytes.len(),
+                ..Default::default()
+            };
+            assert_eq!(
+                write_review_csv_with_limits(&rows, &limits).expect("valid fixture"),
+                bytes
+            );
+            assert_eq!(
+                parse_review_csv_with_limits(&bytes, &limits)
+                    .expect("valid fixture")
+                    .rows,
+                rows
+            );
+            let excel = String::from_utf8(bytes)
+                .expect("valid fixture")
+                .replace(',', ";");
+            assert_eq!(
+                parse_review_csv(excel.as_bytes())
+                    .expect("valid fixture")
+                    .rows,
+                rows
+            );
+            limits.max_bytes -= 1;
+            assert!(write_review_csv_with_limits(&rows, &limits).is_err());
+            limits.max_bytes = 3;
+            assert!(write_review_csv_with_limits(&[], &limits).is_err());
+        }
+    }
+}

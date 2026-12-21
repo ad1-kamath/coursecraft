@@ -1430,7 +1430,28 @@ impl CourseHeaderPatch {
             total = total.saturating_add(estimate_vec_plain(&editor.guides));
         }
         if let Some(comments) = &self.comments {
-            total = total.saturating_add(estimate_vec_plain(comments));
+            total = total.saturating_add(
+                comments
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Comment>()),
+            );
+            for c in comments {
+                for field in [
+                    &c.id,
+                    &c.slide_id,
+                    &c.reviewer,
+                    &c.date,
+                    &c.text,
+                    &c.source_course_id,
+                    &c.source_course_version,
+                ]
+                .into_iter()
+                .chain(c.reply_to.iter())
+                .chain(c.layer_id.iter())
+                {
+                    total = total.saturating_add(field.capacity());
+                }
+            }
         }
         total
     }

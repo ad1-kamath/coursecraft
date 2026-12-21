@@ -341,6 +341,29 @@ impl MediaDriver {
             .map(|(object, failure)| (object.as_str(), *failure))
     }
 
+    /// Rebind failed streams whose files just became available.
+    pub fn retry_sources(
+        &mut self,
+        player: &Player<'_>,
+        picked: &[String],
+        source: &dyn MediaSource,
+    ) -> Vec<Input> {
+        let files: std::collections::HashSet<_> = picked.iter().collect();
+        let objects: Vec<_> = self
+            .issues
+            .iter()
+            .filter(|(id, failure)| {
+                **failure == MediaFailure::LoadFailed
+                    && find_media_target(player, id).is_some_and(|(src, _, _)| files.contains(&src))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        objects
+            .into_iter()
+            .flat_map(|id| self.retry(player, &id, Some(source)))
+            .collect()
+    }
+
     /// Try again after the learner asked to: play the object again.
     ///
     /// A blocked play re-plays the same track, so call this from the tap. A failed

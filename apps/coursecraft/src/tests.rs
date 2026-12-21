@@ -1205,10 +1205,32 @@ fn course_with_image() -> Course {
     course
 }
 
+fn assert_comment_visibility(files: &[PackageFile], standard: PackageStandard, slug: &str) {
+    if slug == "review" {
+        assert_eq!(standard, PackageStandard::Review);
+        let html = find_file(files, "review.html").expect("review copy");
+        assert!(String::from_utf8_lossy(&html.bytes).contains("Private reviewer note"));
+    } else {
+        assert!(find_file(files, "index.html").is_some());
+        let json = find_file(files, "course.json").expect("learner copy");
+        assert!(!String::from_utf8_lossy(&json.bytes).contains("Private reviewer note"));
+        assert!(find_file(files, "assets/app.js").is_some());
+    }
+}
+
 #[test]
 fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
     let dir = scratch_dir("test-publish-all-standards");
-    let course = Course::from_json(HELLO_JSON).expect("valid course");
+    let mut session = Session::new(Course::from_json(HELLO_JSON).expect("valid course"));
+    session
+        .execute(
+            "comment.add",
+            &serde_json::json!({
+                "slide_id":"s-intro", "text":"Private reviewer note"
+            }),
+        )
+        .expect("add note");
+    let course = session.course;
     let cases = [
         (PackageStandard::Scorm(Standard::Scorm12), "scorm12"),
         (PackageStandard::Scorm(Standard::Scorm2004), "scorm2004"),
@@ -1216,22 +1238,30 @@ fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
         (PackageStandard::Xapi(Flavor::Xapi), "xapi"),
         (PackageStandard::Lti, "lti"),
         (PackageStandard::Web, "web"),
+        (
+            crate::publish::package_standard(coursecraft_ui_egui::PublishStandard::Review),
+            "review",
+        ),
     ];
 
     for (standard, slug) in cases {
         let out = dir.join(format!("{slug}.zip"));
+        let mut player = fake_player();
+        player[0].bytes =
+            std::sync::Arc::from(b"<html><head></head><body></body></html>".as_slice());
+        player.push(PackageFile {
+            path: "app.wasm".into(),
+            bytes: std::sync::Arc::from(b"wasm".as_slice()),
+        });
         let job = PublishJob {
             course: course.clone(),
             media: Vec::new(),
             standard,
-            player: fake_player(),
+            player,
             out: out.clone(),
         };
         let files = package_files(&job).expect("package files");
-        assert!(find_file(&files, "index.html").is_some());
-        assert!(find_file(&files, "course.json").is_some());
-        assert!(find_file(&files, "assets/app.js").is_some());
-
+        assert_comment_visibility(&files, standard, slug);
         match standard {
             PackageStandard::Scorm(Standard::Scorm12) => {
                 assert!(find_file(&files, PACKAGE_MARKER).is_none());
@@ -1263,6 +1293,7 @@ fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
                 assert_eq!(marker.bytes.as_ref(), br#"{"standard":"lti"}"#);
                 assert!(find_file(&files, "imsmanifest.xml").is_none());
             }
+            PackageStandard::Review => assert!(find_file(&files, "review.html").is_some()),
             PackageStandard::Web => {
                 let marker = find_file(&files, PACKAGE_MARKER).expect("marker");
                 assert_eq!(marker.bytes.as_ref(), br#"{"standard":"web"}"#);

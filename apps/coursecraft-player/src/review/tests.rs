@@ -269,7 +269,7 @@ fn m105_s5_overlapping_pins_group_with_a_count() {
 }
 
 #[test]
-fn m105_s5_picked_files_match_external_media_by_suffix() {
+fn m105_s5_picked_files_match_external_media_relative_to_root() {
     let external = vec!["big.mp4".to_owned(), "audio/track 1.mp3".to_owned()];
     assert_eq!(
         match_picked_file("Review/media/big.mp4", &external).as_deref(),
@@ -343,4 +343,53 @@ fn m105_s5_course_version_prefers_the_build_id() {
     assert_eq!(course_version_of(&course), "1");
     course.build_id = Some("build-42".to_owned());
     assert_eq!(course_version_of(&course), "build-42");
+}
+
+#[test]
+fn partial_folder_pick_keeps_missing_files() {
+    let mut review = state();
+    review.external_media.push("second.mp4".into());
+    assert_eq!(
+        match_picked_file("course/other/big.mp4", &review.external_media),
+        None
+    );
+    review.picked(&["big.mp4".into()]);
+    assert_eq!(review.external_media, ["second.mp4"]);
+    review.picked(&["second.mp4".into()]);
+    assert!(review.external_media.is_empty());
+}
+
+#[test]
+fn failed_draft_preserves_text_and_wall_time_survives_reload_at_quota() {
+    let mut course = course_with_baseline();
+    course.strings.insert("slide".into(), "Page".into());
+    course
+        .strings
+        .insert("commentTooLong".into(), "Shorter".into());
+    assert_eq!(ui_slide_label(&course, "s1"), "Page 1: Intro");
+    let mut review = state();
+    review.save_name("Rita");
+    review.begin_new(pin());
+    review.composer.as_mut().expect("draft").text = "語".repeat(12000);
+    assert!(!review.save_draft(Some("own".into()), 0));
+    assert_eq!(review.save_error, Some(CommitError::TextTooLong));
+    assert_eq!(course.chrome_string("commentTooLong"), "Shorter");
+    review.composer.as_mut().expect("draft").text = "edited".into();
+    assert!(!review.save_draft(None, 0));
+    assert!(review.save_draft(Some("own".into()), 1_767_225_600_123));
+    course.comments.clear();
+    let saved = review.payload_json();
+    let mut restored = ReviewState::restore(&course, "k".into(), vec![], false, |_| saved);
+    restored.persist_with(|_, _| false);
+    assert_eq!(restored.name, "Rita");
+    assert!(!restored.storage_ok);
+    add_via_composer(&mut restored, "another", pin());
+    restored.persist_with(|_, text| parse_saved(text).is_some_and(|r| r.own.len() == 2));
+    assert!(restored.storage_ok);
+    let rows = parse_review_csv(&restored.export_csv(&course).expect("csv"))
+        .expect("read")
+        .rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].date, "2026-01-01T00:00:00.123Z");
+    assert_eq!(rows[0].slide, "Slide 1: Intro");
 }

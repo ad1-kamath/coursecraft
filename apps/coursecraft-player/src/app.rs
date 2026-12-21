@@ -652,6 +652,13 @@ impl Playing {
                     match effect {
                         Effect::OpenUrl { url } => {
                             if let Some(ctx) = ctx {
+                                #[cfg(target_arch = "wasm32")]
+                                if crate::review::has_embedded_review() {
+                                    if let Some(local) = crate::review::local_url(url) {
+                                        ctx.open_url(egui::OpenUrl::new_tab(local));
+                                    }
+                                    continue;
+                                }
                                 ctx.open_url(egui::OpenUrl::new_tab(url));
                             }
                         }
@@ -665,7 +672,7 @@ impl Playing {
                         }
                         Effect::RunJavaScript { code } => {
                             #[cfg(target_arch = "wasm32")]
-                            {
+                            if !crate::review::has_embedded_review() {
                                 followups.extend(
                                     media.signals(crate::web_object::run_javascript(player, code)),
                                 );
@@ -1211,20 +1218,12 @@ impl PlayerApp {
                     &course.id,
                     &crate::review::course_version_of(course),
                 );
-                let storage_ok = crate::review::probe_storage();
-                let saved = if storage_ok {
-                    crate::review::load_saved_text(&key)
-                        .and_then(|text| crate::review::parse_saved(&text))
-                        .unwrap_or_default()
-                } else {
-                    crate::review::SavedReview::default()
-                };
-                playing.review = Some(crate::review::ReviewState::new(
-                    course.comments.clone(),
-                    saved,
-                    storage_ok,
-                    crate::review::external_media_from_window(),
+                playing.review = Some(crate::review::ReviewState::restore(
+                    course,
                     key,
+                    crate::review::external_media_from_window(),
+                    crate::review::probe_storage(),
+                    crate::review::load_saved_text,
                 ));
                 self.state = State::Playing(Box::new(playing));
             }
@@ -1669,9 +1668,16 @@ impl Playing {
         // the picked files load now.
         let picked = crate::review::take_folder_picked();
         if !picked.is_empty() {
+            self.web_objects.clear();
             self.media_source.retry_srcs(&picked);
+            let inputs = self
+                .media
+                .retry_sources(&self.player, &picked, &self.media_source);
+            for input in inputs {
+                self.handle_input(&input, Some(ui.ctx()));
+            }
             if let Some(review) = self.review.as_mut() {
-                review.folder_picked = true;
+                review.picked(&picked);
             }
             ui.ctx().request_repaint();
         }
@@ -1761,7 +1767,7 @@ impl Playing {
                 if review.export_failed {
                     ui.label(&export_failed_text);
                 }
-                if !review.external_media.is_empty() && !review.folder_picked {
+                if !review.external_media.is_empty() {
                     if ui.button(&choose_folder).clicked() {
                         open_picker = true;
                     }
@@ -1813,7 +1819,8 @@ impl Playing {
                                 format!("{} · {} · {}", comment.reviewer, comment.date, status);
                             ui.label(egui::RichText::new(header).strong());
                             if review.all_slides {
-                                let label = crate::review::slide_label(course, &comment.slide_id);
+                                let label =
+                                    crate::review::ui_slide_label(course, &comment.slide_id);
                                 if label.trim().is_empty() {
                                     ui.label(&slide_deleted);
                                 } else if playable.contains(&comment.slide_id)
@@ -1913,7 +1920,7 @@ impl Playing {
                     let Some(composer) = review.composer.as_mut() else {
                         return;
                     };
-                    let place_label = crate::review::slide_label(course, &composer.pin.slide_id);
+                    let place_label = crate::review::ui_slide_label(course, &composer.pin.slide_id);
                     let info = match (&composer.pin.layer_id, composer.whole_slide) {
                         (Some(layer), true) => format!("{place_label} · {layer}"),
                         (Some(layer), false) => format!("{place_label} · {layer}"),
@@ -1923,6 +1930,15 @@ impl Playing {
                         ui.label(&info);
                     }
                     ui.label(&comment_label);
+                    if let Some(error) = &review.save_error {
+                        ui.label(text(
+                            if matches!(error, crate::review::CommitError::TextTooLong) {
+                                "commentTooLong"
+                            } else {
+                                "commentSaveFailed"
+                            },
+                        ));
+                    }
                     ui.add(
                         egui::TextEdit::multiline(&mut composer.text)
                             .desired_rows(4)
@@ -1949,10 +1965,8 @@ impl Playing {
                 review.cancel_composer();
             }
             if save_clicked && let Some(review) = self.review.as_mut() {
-                let id = crate::review::new_comment_id();
-                let secs = (crate::lms::now_ms() / 1000.0) as i64;
-                let date = crate::review::iso8601_from_unix_secs(secs);
-                if review.commit_composer(&id, &date).is_ok() {
+                let id = coursecraft_format::review_csv::random_comment_id();
+                if review.save_draft(id, js_sys::Date::now() as i64) {
                     dirty = true;
                 }
             }

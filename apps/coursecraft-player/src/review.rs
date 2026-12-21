@@ -40,16 +40,7 @@ pub(crate) fn is_review_page_with(meta: Option<&str>, embedded: bool) -> bool {
     meta_is_review(meta) || embedded
 }
 
-/// The version a comment export carries and the storage key holds: the
-/// build id of the exact course text being played when the course has one,
-/// else the schema version.
-#[must_use]
-pub(crate) fn course_version_of(course: &Course) -> String {
-    match course.build_id.as_deref() {
-        Some(id) if !id.trim().is_empty() => id.to_owned(),
-        _ => course.schema_version.to_string(),
-    }
-}
+pub(crate) use coursecraft_format::review_csv::course_version_of;
 
 fn clamp_key_part(text: &str) -> String {
     let mut out = String::new();
@@ -152,8 +143,7 @@ pub(crate) struct ReviewState {
     baseline_ids: HashSet<String>,
     /// Media left beside the page; empty when everything is inside it.
     pub external_media: Vec<String>,
-    /// Whether the reviewer has picked the course folder this session.
-    pub folder_picked: bool,
+    pub save_error: Option<CommitError>,
     /// Whether an export just failed and the page should say so.
     pub export_failed: bool,
     /// Whether the comments drawer is open.
@@ -197,7 +187,7 @@ impl ReviewState {
             comments,
             baseline_ids,
             external_media,
-            folder_picked: false,
+            save_error: None,
             export_failed: false,
             show_drawer: false,
             all_slides: false,
@@ -298,7 +288,45 @@ impl ReviewState {
         true
     }
 
+    pub(crate) fn restore(
+        course: &Course,
+        key: String,
+        external: Vec<String>,
+        storage_ok: bool,
+        read: impl FnOnce(&str) -> Option<String>,
+    ) -> Self {
+        let saved = read(&key)
+            .and_then(|text| parse_saved(&text))
+            .unwrap_or_default();
+        Self::new(course.comments.clone(), saved, storage_ok, external, key)
+    }
+
+    pub(crate) fn persist_with(&mut self, write: impl FnOnce(&str, &str) -> bool) {
+        self.storage_ok = self
+            .payload_json()
+            .is_some_and(|text| write(&self.storage_key, &text));
+    }
+
+    pub(crate) fn picked(&mut self, files: &[String]) {
+        let files: HashSet<_> = files.iter().collect();
+        self.external_media.retain(|src| !files.contains(src));
+    }
+
+    pub(crate) fn save_draft(&mut self, id: Option<String>, millis: i64) -> bool {
+        let date = iso8601_from_unix_secs(millis / 1000);
+        let date = format!(
+            "{}.{:03}Z",
+            date.trim_end_matches('Z'),
+            millis.rem_euclid(1000)
+        );
+        self.save_error = self
+            .commit_composer(id.as_deref().unwrap_or_default(), &date)
+            .err();
+        self.save_error.is_none()
+    }
+
     pub(crate) fn cancel_composer(&mut self) {
+        self.save_error = None;
         self.composer = None;
     }
 
@@ -329,7 +357,10 @@ impl ReviewState {
                 }
                 if new_id.trim().is_empty()
                     || new_id.chars().count() > MAX_COMMENT_ID_CHARS
-                    || self.comments.iter().any(|c| c.id == new_id)
+                    || self
+                        .comments
+                        .iter()
+                        .any(|c| c.id == new_id || c.reply_to.as_deref() == Some(new_id))
                 {
                     return Err(CommitError::DuplicateId);
                 }
@@ -386,6 +417,7 @@ impl ReviewState {
                 comment.date.clone_from(&date);
             }
         }
+        self.save_error = None;
         self.composer = None;
         Ok(())
     }
@@ -483,12 +515,7 @@ impl ReviewState {
     pub(crate) fn persist(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
-            let Some(text) = self.payload_json() else {
-                return;
-            };
-            if !save_saved_text(&self.storage_key, &text) {
-                self.storage_ok = false;
-            }
+            self.persist_with(save_saved_text);
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -502,6 +529,14 @@ impl ReviewState {
 /// the slide is gone.
 #[must_use]
 pub(crate) fn slide_label(course: &Course, slide_id: &str) -> String {
+    label_with_prefix(course, slide_id, "Slide")
+}
+
+pub(crate) fn ui_slide_label(course: &Course, slide_id: &str) -> String {
+    label_with_prefix(course, slide_id, course.chrome_string("slide"))
+}
+
+fn label_with_prefix(course: &Course, slide_id: &str, prefix: &str) -> String {
     if let Some(index) = course.slide_index(slide_id) {
         let title = course
             .slides()
@@ -512,7 +547,7 @@ pub(crate) fn slide_label(course: &Course, slide_id: &str) -> String {
         } else {
             title.trim()
         };
-        return format!("Slide {}: {}", index.saturating_add(1), name);
+        return format!("{prefix} {}: {}", index.saturating_add(1), name);
     }
     course.slide(slide_id).map_or_else(String::new, |slide| {
         if slide.title.trim().is_empty() {
@@ -632,17 +667,14 @@ pub(crate) fn group_pins(points: &[(f32, f32)], radius: f32) -> Vec<Vec<usize>> 
 pub(crate) fn match_picked_file(picked: &str, external: &[String]) -> Option<String> {
     let normalized = picked.replace('\\', "/");
     let normalized = normalized.trim_start_matches("./");
-    let mut candidates: Vec<&String> = external.iter().collect();
-    candidates.sort_by_key(|src| std::cmp::Reverse(src.len()));
-    for src in candidates {
-        if normalized == src
-            || normalized.ends_with(&format!("/media/{src}"))
-            || normalized.ends_with(&format!("/{src}"))
-        {
-            return Some(src.clone());
-        }
-    }
-    None
+    let key = if let Some(key) = normalized.strip_prefix("media/") {
+        key
+    } else if let Some((_, rest)) = normalized.split_once('/') {
+        rest.strip_prefix("media/")?
+    } else {
+        normalized
+    };
+    external.iter().find(|src| src.as_str() == key).cloned()
 }
 
 /// ISO 8601 text (`YYYY-MM-DDTHH:MM:SSZ`, UTC) for a Unix time in seconds.
@@ -690,6 +722,21 @@ fn review_window() -> Option<eframe::wasm_bindgen::JsValue> {
     )
     .ok()?;
     (!review.is_null() && !review.is_undefined()).then_some(review)
+}
+
+/// Return missing immediately until the reviewer supplies this file.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn missing_media(src: &str) -> bool {
+    use eframe::wasm_bindgen::JsValue;
+    let Some(review) = review_window() else {
+        return false;
+    };
+    let key = JsValue::from_str(src);
+    !["media", "folderMedia"].iter().any(|map| {
+        js_sys::Reflect::get(&review, &JsValue::from_str(map))
+            .ok()
+            .is_some_and(|values| js_sys::Reflect::has(&values, &key).unwrap_or(false))
+    })
 }
 
 /// The media srcs a review page left out of the file (web only).
@@ -760,36 +807,38 @@ pub(crate) fn save_saved_text(key: &str, text: &str) -> bool {
     storage.set_item(key, text).is_ok()
 }
 
-/// A locally made comment id: random bytes as hex on the web, a timestamp
-/// and counter elsewhere. No network is involved either way.
-#[must_use]
-pub(crate) fn new_comment_id() -> String {
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(id) = random_hex_id() {
-            return id;
-        }
-    }
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    format!("c-{millis:x}-{count:x}")
+/// Resolve packaged paths without navigating to neighbouring files.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn local_url(path: &str) -> Option<String> {
+    use eframe::wasm_bindgen::{JsCast as _, JsValue};
+    let review = review_window()?;
+    let resolve = js_sys::Reflect::get(&review, &JsValue::from_str("resolve"))
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    resolve
+        .call1(&review, &JsValue::from_str(path))
+        .ok()?
+        .as_string()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn random_hex_id() -> Option<String> {
-    let window = web_sys::window()?;
-    let crypto = window.crypto().ok()?;
-    let mut bytes = [0u8; 16];
-    crypto.get_random_values_with_u8_array(&mut bytes).ok()?;
-    let mut out = String::from("c-");
-    for byte in bytes {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    Some(out)
+pub(crate) fn mount_frame(frame: &web_sys::HtmlElement, path: &str, fallback: &str) -> Option<()> {
+    use eframe::wasm_bindgen::{JsCast as _, JsValue};
+    let review = review_window()?;
+    let mount = js_sys::Reflect::get(&review, &JsValue::from_str("mount"))
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    mount
+        .call3(
+            &review,
+            frame.as_ref(),
+            &JsValue::from_str(path),
+            &JsValue::from_str(fallback),
+        )
+        .ok()?;
+    Some(())
 }
 
 /// Save `bytes` as a CSV download through a Blob.
@@ -911,12 +960,17 @@ pub(crate) fn open_folder_picker(external: &[String], ctx: &egui::Context) {
             let Ok(url) = web_sys::Url::create_object_url_with_blob(&file) else {
                 continue;
             };
-            let _ = js_sys::Reflect::set(
+            if js_sys::Reflect::set(
                 &folder_media,
                 &eframe::wasm_bindgen::JsValue::from_str(&src),
                 &eframe::wasm_bindgen::JsValue::from_str(&url),
-            );
-            matched.push(src);
+            )
+            .unwrap_or(false)
+            {
+                matched.push(src);
+            } else {
+                let _ = web_sys::Url::revoke_object_url(&url);
+            }
         }
         if !matched.is_empty() {
             FOLDER_PICKED.with(|slot| {

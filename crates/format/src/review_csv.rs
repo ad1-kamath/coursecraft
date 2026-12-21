@@ -2,7 +2,7 @@
 //!
 //! The contract is `docs/spec/review-csv.md`: one header row, fourteen
 //! columns, UTF-8 with BOM and CRLF when written; on read, UTF-8 or UTF-16
-//! (Excel's "Unicode text"), comma or semicolon delimiters, and spreadsheet
+//! (Excel's "Unicode text"), comma, semicolon or tab delimiters, and spreadsheet
 //! formula escaping undone. Input is hostile: file size, row count, column
 //! count and cell size are capped, bad rows are reported per row with their
 //! record number, and nothing here panics.
@@ -11,6 +11,22 @@ use std::io::Read;
 
 #[cfg(test)]
 mod tests;
+
+/// Version shared by author and reviewer exports.
+pub fn course_version_of(course: &coursecraft_course::Course) -> String {
+    course
+        .build_id
+        .clone()
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or_else(|| course.schema_version.to_string())
+}
+
+/// Generate an opaque local id, failing closed if host randomness is unavailable.
+pub fn random_comment_id() -> Option<String> {
+    let mut bytes = [0; 16];
+    getrandom::getrandom(&mut bytes).ok()?;
+    Some(format!("c-{:032x}", u128::from_le_bytes(bytes)))
+}
 
 /// Format version written and read by this module. Version 1 is the
 /// fourteen-column header set in [`REVIEW_CSV_HEADERS`].
@@ -141,15 +157,19 @@ impl std::error::Error for ReviewCsvRowError {}
 
 /// A review CSV read successfully enough to use: the rows that parsed, in
 /// file order (duplicates included; merging is the importer's job), plus
-/// one error per refused row.
+/// a count and bounded diagnostics for refused rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedReviewCsv {
     /// Format version read. Currently always [`REVIEW_CSV_FORMAT_VERSION`].
     pub format_version: u32,
-    /// Delimiter detected from the header row (`,` or `;`).
+    /// Delimiter detected from the header row (comma, semicolon or tab).
     pub delimiter: char,
+    /// Record numbers corresponding to accepted rows.
+    pub row_numbers: Vec<usize>,
     /// Comment rows that parsed, in file order.
     pub rows: Vec<ReviewCommentRow>,
+    /// All refused records, including diagnostics beyond the first thousand.
+    pub error_count: usize,
     /// Rows that were refused, in file order.
     pub errors: Vec<ReviewCsvRowError>,
 }
@@ -235,6 +255,9 @@ pub fn write_review_csv_with_limits(
     if rows.len() > limits.max_rows {
         return Err(ReviewCsvError::TooManyRows);
     }
+    if limits.max_columns < COLUMN_COUNT {
+        return Err(ReviewCsvError::InvalidHeader("too many columns".into()));
+    }
     let mut text = String::from("\u{feff}");
     append_row(
         &mut text,
@@ -243,8 +266,32 @@ pub fn write_review_csv_with_limits(
             .map(|h| (*h).to_owned())
             .collect::<Vec<_>>(),
     );
+    if text.len() > limits.max_bytes {
+        return Err(ReviewCsvError::TooLarge);
+    }
     for row in rows {
         let cells = row_cells(row, limits)?;
+        // Preflight encoded length before appending a record. For N fields
+        // there are N-1 separators plus a two-byte CRLF.
+        let mut remaining = limits.max_bytes.saturating_sub(text.len());
+        for cell in &cells {
+            if cell.len() > limits.max_cell_bytes {
+                return Err(ReviewCsvError::CellTooLarge("value".into()));
+            }
+            let quotes = cell.matches('"').count();
+            let framing = if cell.contains([',', '"', '\r', '\n']) {
+                2
+            } else {
+                0
+            };
+            let size = cell.len() + quotes + framing + usize::from(needs_guard(cell)) + 1;
+            remaining = remaining
+                .checked_sub(size)
+                .ok_or(ReviewCsvError::TooLarge)?;
+        }
+        if remaining == 0 {
+            return Err(ReviewCsvError::TooLarge);
+        }
         append_row(&mut text, &cells);
     }
     Ok(text.into_bytes())
@@ -332,9 +379,16 @@ fn append_row(out: &mut String, cells: &[String]) {
     out.push_str("\r\n");
 }
 
+fn needs_guard(raw: &str) -> bool {
+    raw.trim_start_matches('\'')
+        .chars()
+        .next()
+        .is_some_and(is_formula_lead)
+}
+
 fn append_cell(out: &mut String, raw: &str) {
     let mut cell = String::with_capacity(raw.len().saturating_add(2));
-    if raw.chars().next().is_some_and(is_formula_lead) {
+    if needs_guard(raw) {
         cell.push('\'');
     }
     cell.push_str(raw);
@@ -410,49 +464,55 @@ fn parse_review_csv_text(
         return Err(ReviewCsvError::MissingHeader);
     }
     let delimiter = detect_delimiter(text);
-    let records = RecordParser::parse(text, delimiter);
-    let (header, data) = records.split_first().ok_or(ReviewCsvError::MissingHeader)?;
-    if let Some(problem) = &header.broken {
-        return Err(ReviewCsvError::InvalidHeader(problem.clone()));
-    }
-    if header.fields.len() > limits.max_columns {
-        return Err(ReviewCsvError::InvalidHeader(format!(
-            "the header has {} columns, at most {} are allowed",
-            header.fields.len(),
-            limits.max_columns
-        )));
-    }
-    let columns = ColumnMap::from_header(&header.fields)?;
-
+    let mut columns = None;
+    let mut row_numbers = Vec::new();
     let mut rows = Vec::new();
     let mut errors = Vec::new();
+    let mut error_count = 0usize;
+    let mut reject = |row, message| {
+        error_count += 1;
+        if errors.len() < 1000 {
+            errors.push(ReviewCsvRowError { row, message });
+        }
+    };
     let mut counted = 0usize;
-    for (index, record) in data.iter().enumerate() {
-        let row_number = index.saturating_add(2);
+    RecordParser::parse(text, delimiter, limits, |row_number, record| {
+        if row_number == 1 {
+            if let Some(problem) = record.broken {
+                return Err(ReviewCsvError::InvalidHeader(problem));
+            }
+            columns = Some(ColumnMap::from_header(&record.fields)?);
+            return Ok(());
+        }
         if record.is_blank() && record.broken.is_none() {
-            continue;
+            return Ok(());
         }
         counted = counted.saturating_add(1);
         if counted > limits.max_rows {
             return Err(ReviewCsvError::TooManyRows);
         }
-        if let Some(problem) = &record.broken {
-            errors.push(ReviewCsvRowError {
-                row: row_number,
-                message: problem.clone(),
-            });
-            continue;
+        if let Some(problem) = record.broken {
+            reject(row_number, problem);
+            return Ok(());
         }
-        match record_to_row(record, &columns, limits, delimiter) {
-            Ok(Some(row)) => rows.push(row),
+        match record_to_row(
+            &record,
+            columns.as_ref().ok_or(ReviewCsvError::MissingHeader)?,
+            limits,
+            delimiter,
+        ) {
+            Ok(Some(row)) => {
+                row_numbers.push(row_number);
+                rows.push(row)
+            }
             Ok(None) => {}
-            Err(message) => errors.push(ReviewCsvRowError {
-                row: row_number,
-                message,
-            }),
+            Err(message) => reject(row_number, message),
         }
-    }
+        Ok(())
+    })?;
     Ok(ParsedReviewCsv {
+        error_count,
+        row_numbers,
         format_version: REVIEW_CSV_FORMAT_VERSION,
         delimiter,
         rows,
@@ -529,6 +589,7 @@ fn looks_like_utf16(bytes: &[u8], little_endian: bool) -> bool {
 fn detect_delimiter(text: &str) -> char {
     let (mut commas, mut semicolons) = (0usize, 0usize);
     let mut chars = text.chars().peekable();
+    let mut tabs = 0usize;
     let mut in_quotes = false;
     while let Some(ch) = chars.next() {
         match ch {
@@ -537,12 +598,19 @@ fn detect_delimiter(text: &str) -> char {
             }
             '"' => in_quotes = !in_quotes,
             '\r' | '\n' if !in_quotes => break,
+            '\t' if !in_quotes => tabs += 1,
             ',' if !in_quotes => commas = commas.saturating_add(1),
             ';' if !in_quotes => semicolons = semicolons.saturating_add(1),
             _ => {}
         }
     }
-    if semicolons > commas { ';' } else { ',' }
+    if tabs > commas.max(semicolons) {
+        '\t'
+    } else if semicolons > commas {
+        ';'
+    } else {
+        ','
+    }
 }
 
 // ------------------------------------------------------------ record parser
@@ -577,11 +645,18 @@ struct RecordParser {
     state: FieldState,
     broken: Option<String>,
     record_active: bool,
-    records: Vec<RawRecord>,
+    pending: Option<RawRecord>,
+    max_columns: usize,
 }
 
 impl RecordParser {
-    fn parse(text: &str, delimiter: char) -> Vec<RawRecord> {
+    fn parse(
+        text: &str,
+        delimiter: char,
+        limits: &ReviewCsvLimits,
+        mut accept: impl FnMut(usize, RawRecord) -> Result<(), ReviewCsvError>,
+    ) -> Result<(), ReviewCsvError> {
+        let mut number = 1;
         let mut parser = Self {
             delimiter,
             fields: Vec::new(),
@@ -589,15 +664,37 @@ impl RecordParser {
             state: FieldState::StartField,
             broken: None,
             record_active: false,
-            records: Vec::new(),
+            pending: None,
+            max_columns: limits.max_columns,
         };
         let mut chars = text.chars().peekable();
         while let Some(ch) = chars.next() {
+            // Skip empty physical lines without allocating even a field vector.
+            if number > 1 && !parser.record_active && matches!(ch, '\r' | '\n') {
+                if ch == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                number += 1;
+                continue;
+            }
             match parser.state {
                 FieldState::StartField => parser.step_start(ch, &mut chars),
                 FieldState::Unquoted => parser.step_unquoted(ch, &mut chars),
                 FieldState::Quoted => parser.step_quoted(ch, &mut chars),
                 FieldState::AfterQuote => parser.step_after_quote(ch, &mut chars),
+            }
+            if parser.field.len()
+                > limits
+                    .max_cell_bytes
+                    .saturating_add(1)
+                    .max(if number == 1 { 32 } else { 0 })
+            {
+                parser.mark_broken("a cell is too large");
+                parser.field.clear();
+            }
+            if let Some(record) = parser.pending.take() {
+                accept(number, record)?;
+                number += 1;
             }
         }
         if parser.state == FieldState::Quoted {
@@ -606,7 +703,10 @@ impl RecordParser {
         if parser.record_active {
             parser.finish_record();
         }
-        parser.records
+        if let Some(record) = parser.pending {
+            accept(number, record)?;
+        }
+        Ok(())
     }
 
     fn mark_broken(&mut self, message: &str) {
@@ -616,13 +716,18 @@ impl RecordParser {
     }
 
     fn finish_field(&mut self) {
-        self.fields.push(std::mem::take(&mut self.field));
+        if self.fields.len() >= self.max_columns {
+            self.mark_broken("too many columns");
+            self.field.clear();
+        } else {
+            self.fields.push(std::mem::take(&mut self.field));
+        }
         self.state = FieldState::StartField;
     }
 
     fn finish_record(&mut self) {
         self.finish_field();
-        self.records.push(RawRecord {
+        self.pending = Some(RawRecord {
             fields: std::mem::take(&mut self.fields),
             broken: self.broken.take(),
         });
@@ -771,7 +876,7 @@ fn record_to_row(
         ));
     }
     for field in &record.fields {
-        if field.len() > limits.max_cell_bytes {
+        if strip_formula_guard(field).len() > limits.max_cell_bytes {
             return Err("a cell is too large".to_owned());
         }
         if has_disallowed_control(field) {
@@ -816,7 +921,7 @@ fn record_to_row(
 /// character after it is one the writer escapes.
 fn strip_formula_guard(raw: &str) -> &str {
     match raw.strip_prefix('\'') {
-        Some(rest) if rest.chars().next().is_some_and(is_formula_lead) => rest,
+        Some(rest) if needs_guard(rest) => rest,
         _ => raw,
     }
 }

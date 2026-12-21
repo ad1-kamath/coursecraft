@@ -163,6 +163,12 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("marker", "Marker"),
     ("link", "Link"),
     ("slide", "Slide"),
+    (
+        "commentSaveFailed",
+        "Could not save this comment. Your draft is still here.",
+    ),
+    ("commentTooLong", "Shorten the comment to 32 KiB or less."),
+    ("reviewOffline", "This content is unavailable offline."),
     ("item", "Item"),
     ("webObject", "Web object"),
     ("animation", "Animation"),

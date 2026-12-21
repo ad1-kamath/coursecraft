@@ -5,6 +5,69 @@ use crate::tests::minimal_course;
 use coursecraft_course::{BackgroundAudio, Comment, CommentStatus, Course};
 use std::sync::Arc;
 
+/// Optional browser regression. Set COURSECRAFT_TEST_CHROME to a Chrome executable.
+#[test]
+fn offline_review_browser_requests_and_resources() {
+    let Some(chrome) = std::env::var_os("COURSECRAFT_TEST_CHROME") else {
+        return;
+    };
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("request recorder");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let dir = std::env::temp_dir().join(format!("coursecraft-review-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("fresh profile");
+    let page = dir.join("review.html");
+    let shell = review_shell("<html><head></head><body>", "Review").expect("shell");
+    let script = r#"
+      const remote = 'http://RECORDER/attempt';
+      const frame = document.createElement('iframe');
+      frame.src = remote;
+      document.body.append(frame);
+      const review = window.__coursecraftReview;
+      const key = 'files/資料 1.pdf';
+      const path = 'media/' + encodeURI(key);
+      review.media[key] = 'data:application/pdf;base64,JVBERg==';
+      const small = review.resolve(path);
+      const picked = URL.createObjectURL(new Blob(['picked']));
+      review.folderMedia[key] = picked;
+      if (small.startsWith('blob:') && review.resolve(path) === picked) document.body.id = 'resources-ok';
+      fetch(remote).catch(() => document.body.className = 'fetch-blocked');
+      window.addEventListener('message', event => {
+        if (event.data === 'rgb(255, 0, 0)') document.body.title = 'folder-ok';
+      });
+      const site = document.createElement('iframe');
+      site.sandbox = 'allow-scripts';
+      document.body.append(site);
+      review.media['site/index.html'] = 'data:text/html;base64,' + btoa('<link rel="stylesheet" href="style.css"><script src="app.js"><\/script>');
+      review.media['site/style.css'] = 'data:text/css;base64,' + btoa('body{color:red}');
+      review.media['site/app.js'] = 'data:text/javascript;base64,' + btoa("onload=()=>parent.postMessage(getComputedStyle(document.body).color,'*')");
+      review.mount(site, 'media/site/index.html', 'offline');
+    "#.replace("RECORDER",&listener.local_addr().expect("address").to_string());
+    std::fs::write(&page,format!("{shell}<script>window.__coursecraftReview={{media:{{}},folderMedia:{{}}}};{REVIEW_FETCH_SCRIPT}\n{script}</script></body></html>")).expect("page");
+    let output = std::process::Command::new(chrome)
+        .args([
+            "--headless",
+            "--disable-background-networking",
+            "--no-first-run",
+            "--virtual-time-budget=2500",
+            "--dump-dom",
+        ])
+        .arg(format!("--user-data-dir={}", dir.join("profile").display()))
+        .arg(format!("file://{}", page.display()))
+        .output()
+        .expect("headless Chrome");
+    let _ = std::fs::remove_dir_all(dir);
+    let dom = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && dom.contains("id=\"resources-ok\"")
+            && dom.contains("class=\"fetch-blocked\"")
+            && dom.contains("title=\"folder-ok\""),
+        "{dom} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(matches!(listener.accept(),Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+}
+
 fn review_player() -> Vec<PackageFile> {
     let wasm: &[u8] = b"\0asm review wasm bytes";
     vec![
@@ -112,6 +175,20 @@ fn m105_s4_review_html_is_self_contained_and_keeps_comments() {
     assert_eq!(build.inlined_bytes, 11);
 
     let html = file_text(&build, "review.html");
+    assert!(html.contains("default-src 'none'"));
+    assert!(html.contains("connect-src blob: data:"));
+    assert!(!html.contains("originalFetch(input"));
+    assert!(html.contains("Promise.reject"));
+    let files =
+        crate::build_package_standard_with_folders(&input, crate::PackageStandard::Review, &|_| {
+            None
+        })
+        .expect("editor review");
+    assert!(
+        files
+            .iter()
+            .any(|file| file.path == "review.html" && file.bytes.as_ref() == html.as_bytes())
+    );
     // No external references of any kind.
     for forbidden in [
         "<script src",
@@ -271,7 +348,7 @@ fn m105_s4_review_html_escapes_hostile_course_text() {
 }
 
 #[test]
-fn m105_s4_review_web_folder_files_stay_outside_the_html() {
+fn m105_s4_review_web_folder_files_follow_cap() {
     let course: Course = serde_json::from_value(serde_json::json!({
         "schema_version": 1,
         "id": "web-review",
@@ -299,7 +376,10 @@ fn m105_s4_review_web_folder_files_stay_outside_the_html() {
             vec![
                 (
                     "web/site/index.html".to_owned(),
-                    Arc::from(b"<html>site</html>".as_slice()),
+                    Arc::from(br#"<link rel="stylesheet" href="style.css"><script src="app.js"></script>"#.as_slice()),
+                ),
+                (
+                    "web/site/app.js".to_owned(), Arc::from(b"document.body.append('offline')".as_slice()),
                 ),
                 (
                     "web/site/style.css".to_owned(),
@@ -310,11 +390,27 @@ fn m105_s4_review_web_folder_files_stay_outside_the_html() {
     };
     let build =
         build_review_files(&input, &web_folder, &ReviewOptions::default()).expect("review build");
-    assert!(build.inlined_media.is_empty(), "{build:?}");
     assert_eq!(
-        build.external_media,
-        ["web/site/index.html", "web/site/style.css"]
+        build.inlined_media,
+        [
+            "web/site/app.js",
+            "web/site/index.html",
+            "web/site/style.css"
+        ]
     );
+    assert!(build.external_media.is_empty());
+    let html = file_text(&build, "review.html");
+    assert!(html.contains("frame.srcdoc = template.innerHTML"));
+    assert!(html.contains("review.resolve(sheet)"));
+    let build = build_review_files(
+        &input,
+        &web_folder,
+        &ReviewOptions {
+            inline_cap_bytes: 0,
+        },
+    )
+    .expect("external");
+    assert_eq!(build.external_media.len(), 3);
     let paths: Vec<&str> = build.files.iter().map(|f| f.path.as_str()).collect();
     assert!(paths.contains(&"media/web/site/index.html"), "{paths:?}");
     assert!(paths.contains(&"review.html"), "{paths:?}");

@@ -10,14 +10,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Comment, CommentStatus, MAX_COMMENT_DATE_CHARS, MAX_COMMENT_ID_CHARS,
-    MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS, SCHEMA_VERSION,
+    MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS,
 };
 use coursecraft_format::review_csv::{
-    ReviewCommentRow, ReviewStatus, parse_review_csv, write_review_csv,
+    MAX_REVIEW_CSV_BYTES, ReviewCommentRow, ReviewStatus, course_version_of, parse_review_csv,
+    random_comment_id, write_review_csv,
 };
 use serde_json::{Value as Json, json};
 
-use super::{bad, fresh_id, keep_valid, opt, req};
+use super::{bad, keep_valid, opt, req};
 use crate::{EngineError, Result, Session};
 
 /// Largest number of CSV texts accepted in one import.
@@ -87,12 +88,15 @@ fn comment_json(comment: &Comment) -> Result<Json> {
         .map_err(|e| EngineError::Invalid(format!("comment cannot be written: {e}")))
 }
 
-fn taken_ids(s: &Session) -> BTreeSet<&str> {
-    s.course.comments.iter().map(|c| c.id.as_str()).collect()
-}
-
-fn fresh_comment_id(s: &Session) -> String {
-    fresh_id("comment", taken_ids(s).into_iter())
+fn fresh_comment_id(s: &Session) -> Result<String> {
+    random_comment_id()
+        .filter(|id| {
+            !s.course
+                .comments
+                .iter()
+                .any(|c| c.id == *id || c.reply_to.as_ref() == Some(id))
+        })
+        .ok_or_else(|| EngineError::Invalid("could not generate a unique comment id".into()))
 }
 
 fn require_room(cmd: &str, s: &Session) -> Result<()> {
@@ -200,7 +204,7 @@ pub(super) fn comment_add(s: &mut Session, p: &Json) -> Result<Json> {
             }
             id
         }
-        None => fresh_comment_id(s),
+        None => fresh_comment_id(s)?,
     };
     let source_course_id: String = opt::<String>(C, p, "course_id")?
         .filter(|t| !t.trim().is_empty())
@@ -272,7 +276,7 @@ pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
             }
             id
         }
-        None => fresh_comment_id(s),
+        None => fresh_comment_id(s)?,
     };
     if id == parent_id {
         return Err(bad(C, "a comment must not reply to itself"));
@@ -510,7 +514,11 @@ fn comment_to_row(s: &Session, comment: &Comment) -> ReviewCommentRow {
         } else {
             comment.source_course_id.clone()
         },
-        course_version: comment.source_course_version.clone(),
+        course_version: if comment.source_course_version.is_empty() {
+            course_version_of(&s.course)
+        } else {
+            comment.source_course_version.clone()
+        },
     }
 }
 
@@ -530,46 +538,71 @@ pub(super) fn comments_export_csv(s: &mut Session, _p: &Json) -> Result<Json> {
     Ok(json!({ "csv": csv, "count": rows.len() }))
 }
 
-/// Whether `version` reads as a dotted-number version below this build's
-/// course schema version. Non-numeric versions are opaque and never count.
-fn version_is_older(version: &str) -> bool {
-    if version.trim().is_empty() {
-        return false;
+fn version_is_older(version: &str, current: &str) -> bool {
+    fn components(value: &str) -> Option<Vec<u64>> {
+        let mut parts = value
+            .trim()
+            .split('.')
+            .map(|p| p.parse().ok())
+            .collect::<Option<Vec<_>>>()?;
+        while parts.last() == Some(&0) {
+            parts.pop();
+        }
+        Some(parts)
     }
-    let mut parts = version.trim().split('.');
-    let first = match parts.next().and_then(|p| p.parse::<u64>().ok()) {
-        Some(v) => v,
-        None => return false,
-    };
-    if parts.any(|p| p.parse::<u64>().is_err()) {
-        return false;
-    }
-    first < u64::from(SCHEMA_VERSION)
+    matches!((components(version), components(current)), (Some(a), Some(b)) if a < b)
 }
 
-/// The CSV texts of an import: `csvs` (array) or `csv` (string or array).
-fn import_texts(cmd: &str, p: &Json) -> Result<Vec<String>> {
-    if let Some(value) = p.get("csvs") {
-        let texts: Vec<String> =
-            serde_json::from_value(value.clone()).map_err(|e| bad(cmd, format!("`csvs`: {e}")))?;
-        return Ok(texts);
+fn import_texts<'a>(cmd: &str, p: &'a Json) -> Result<Vec<&'a str>> {
+    let files = match (p.get("csvs"), p.get("csv")) {
+        (Some(Json::Array(files)), _) | (None, Some(Json::Array(files))) => files.as_slice(),
+        (None, Some(file @ Json::String(_))) => std::slice::from_ref(file),
+        _ => return Err(bad(cmd, "expected CSV text or array of texts")),
+    };
+    if files.len() > MAX_IMPORT_FILES {
+        return Err(bad(cmd, "too many CSV files"));
     }
-    match p.get("csv") {
-        Some(Json::String(text)) => Ok(vec![text.clone()]),
-        Some(Json::Array(_)) => {
-            let texts: Vec<String> =
-                serde_json::from_value(p.get("csv").cloned().unwrap_or(Json::Null))
-                    .map_err(|e| bad(cmd, format!("`csv`: {e}")))?;
-            Ok(texts)
+    let mut remaining = MAX_REVIEW_CSV_BYTES;
+    files
+        .iter()
+        .map(|file| {
+            let text = file.as_str().ok_or_else(|| bad(cmd, "expected CSV text"))?;
+            remaining = remaining
+                .checked_sub(text.len())
+                .ok_or_else(|| bad(cmd, "CSV batch too large"))?;
+            Ok(text)
+        })
+        .collect()
+}
+
+fn reply_cycle(
+    row: &ReviewCommentRow,
+    comments: &[Comment],
+    index: &BTreeMap<String, usize>,
+) -> bool {
+    let mut parent = row.reply_to.as_str();
+    for _ in 0..=comments.len() {
+        if parent == row.id {
+            return true;
         }
-        _ => Err(bad(
-            cmd,
-            "missing `csv` (a CSV text, or an array of them) or `csvs`",
-        )),
+        let Some(next) = index
+            .get(parent)
+            .and_then(|i| comments.get(*i))
+            .and_then(|c| c.reply_to.as_deref())
+        else {
+            return false;
+        };
+        parent = next;
     }
+    true
 }
 
 fn row_problem(row: &ReviewCommentRow) -> Option<String> {
+    if row.course_id.chars().count() > MAX_COMMENT_ID_CHARS
+        || row.course_version.len() > MAX_COMMENT_REVIEWER_BYTES
+    {
+        return Some("source course id or version is too long".into());
+    }
     if row.id.chars().count() > MAX_COMMENT_ID_CHARS || has_bad_control(&row.id) {
         return Some("the comment_id is too long or contains control characters".to_owned());
     }
@@ -630,7 +663,7 @@ fn apply_row(comment: &mut Comment, row: &ReviewCommentRow) {
 /// `comments.import_csv`: merge one or many review CSV texts into the course.
 /// Merging is by comment id and never duplicates. A row identical to the
 /// stored comment is unchanged; a different row replaces it only when its
-/// date is strictly newer (ISO dates compare as text), so re-importing an
+/// date is strictly newer (valid RFC 3339 instants outrank missing or unparseable dates), so re-importing an
 /// older round cannot undo edits made since. The whole batch is one undo
 /// step. Returns a summary with counts and the rejected rows.
 pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
@@ -640,12 +673,7 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
     if texts.is_empty() {
         return Err(bad(C, "no CSV text was given"));
     }
-    if texts.len() > MAX_IMPORT_FILES {
-        return Err(bad(
-            C,
-            format!("at most {MAX_IMPORT_FILES} CSV files can be imported at once"),
-        ));
-    }
+    let current = course_version_of(&s.course);
     let mut new_count = 0usize;
     let mut changed = 0usize;
     let mut unchanged = 0usize;
@@ -653,7 +681,15 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
     let mut slide_deleted = 0usize;
     let mut other_course = 0usize;
     let mut older_version = 0usize;
-    let mut rejected: Vec<Json> = Vec::new();
+    let mut rejected = Vec::new();
+    let mut omitted = 0usize;
+    let mut rejected_count = 0usize;
+    let mut reject = |problem: Json| {
+        rejected_count += 1;
+        if rejected.len() < 1000 {
+            rejected.push(problem);
+        }
+    };
     let mut index_by_id: BTreeMap<String, usize> = s
         .course
         .comments
@@ -661,24 +697,41 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
         .enumerate()
         .map(|(i, c)| (c.id.clone(), i))
         .collect();
+    // A new leaf cannot close a cycle. Avoid traversing every ancestor
+    // for each successive row of a long thread.
+    let mut parents: BTreeSet<_> = s
+        .course
+        .comments
+        .iter()
+        .filter_map(|c| c.reply_to.clone())
+        .collect();
     for (file, text) in texts.iter().enumerate() {
         let parsed = match parse_review_csv(text.as_bytes()) {
             Ok(parsed) => parsed,
             Err(error) => {
-                rejected.push(json!({ "file": file, "row": 0, "message": error.to_string() }));
+                reject(json!({ "file": file, "row": 0, "message": error.to_string() }));
                 continue;
             }
         };
+        omitted += parsed.error_count.saturating_sub(parsed.errors.len());
         for error in &parsed.errors {
-            rejected.push(json!({
+            reject(json!({
                 "file": file,
                 "row": error.row,
                 "message": error.message,
             }));
         }
-        for row in &parsed.rows {
+        for (number, row) in parsed.row_numbers.iter().zip(&parsed.rows) {
             if let Some(problem) = row_problem(row) {
-                rejected.push(json!({ "file": file, "message": problem }));
+                reject(json!({ "file": file, "row": number, "message": problem }));
+                continue;
+            }
+            if row.reply_to == row.id
+                || (!row.reply_to.is_empty()
+                    && parents.contains(&row.id)
+                    && reply_cycle(row, &s.course.comments, &index_by_id))
+            {
+                reject(json!({"file":file,"row":number,"message":"reply cycle or self-reply"}));
                 continue;
             }
             let is_reply = !row.reply_to.is_empty();
@@ -695,7 +748,9 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
                     }
                     // Keep the newest edit: a strictly newer date wins; an
                     // equal or older date leaves the stored comment alone.
-                    if row.date.as_str() <= stored.date.as_str() {
+                    if chrono::DateTime::parse_from_rfc3339(&row.date).ok()
+                        <= chrono::DateTime::parse_from_rfc3339(&stored.date).ok()
+                    {
                         unchanged = unchanged.saturating_add(1);
                         continue;
                     }
@@ -709,8 +764,8 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
                 }
                 None => {
                     if s.course.comments.len() >= MAX_COMMENTS {
-                        rejected.push(json!({
-                            "file": file,
+                        reject(json!({
+                            "file": file, "row": number,
                             "message": format!("the course already holds the maximum of {MAX_COMMENTS} comments")
                         }));
                         continue;
@@ -749,6 +804,9 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
                     }
                 }
             }
+            if is_reply {
+                parents.insert(row.reply_to.clone());
+            }
             // Flags describe the rows this import applied (new or changed).
             let applied_slide = row.slide_id.clone();
             if !s.course.all_slide_ids().any(|id| id == applied_slide) {
@@ -757,7 +815,7 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
             if !row.course_id.is_empty() && row.course_id != s.course.id {
                 other_course = other_course.saturating_add(1);
             }
-            if version_is_older(&row.course_version) {
+            if version_is_older(&row.course_version, &current) {
                 older_version = older_version.saturating_add(1);
             }
         }
@@ -774,6 +832,6 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
         "slide_deleted": slide_deleted,
         "other_course": other_course,
         "older_version": older_version,
-        "rejected": rejected,
+        "rejected": rejected, "rejected_count": rejected_count + omitted,
     }))
 }

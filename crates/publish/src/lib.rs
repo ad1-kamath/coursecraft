@@ -56,6 +56,8 @@ pub const PACKAGE_MARKER: &str = "coursecraft-package.json";
 /// A package standard: SCORM, one of the xAPI flavors, LTI, or standalone Web.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageStandard {
+    /// Offline review copy including earlier comments.
+    Review,
     Scorm(Standard),
     Xapi(Flavor),
     /// An LTI 1.3 package for the CourseCraft LTI server: the SCORM 1.2 file
@@ -72,6 +74,7 @@ fn standard_id(standard: PackageStandard) -> &'static str {
         PackageStandard::Scorm(standard) => standard.as_id(),
         PackageStandard::Xapi(flavor) => flavor.as_id(),
         PackageStandard::Lti => "lti",
+        PackageStandard::Review => "review",
         PackageStandard::Web => "web",
     }
 }
@@ -574,6 +577,16 @@ fn build_package_entries(
     zip_follows: bool,
     for_review: bool,
 ) -> Result<Vec<PackageFile>, PublishError> {
+    if standard == PackageStandard::Review {
+        return Ok(review::build_with_tracker(
+            input,
+            web_folder,
+            &ReviewOptions::default(),
+            tracker,
+            zip_follows,
+        )?
+        .files);
+    }
     let course = input.course;
     let input_course_json = input.course_json;
     let player_files = input.player_files;
@@ -969,7 +982,7 @@ fn build_package_entries(
                 bytes: Arc::from(b"{\"standard\":\"lti\"}".as_slice()),
             });
         }
-        PackageStandard::Web => {
+        PackageStandard::Review | PackageStandard::Web => {
             files.push(PackageFile {
                 path: PACKAGE_MARKER.to_string(),
                 bytes: Arc::from(b"{\"standard\":\"web\"}".as_slice()),

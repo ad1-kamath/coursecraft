@@ -403,6 +403,18 @@ impl Session {
             .collect()
     }
 
+    fn trim_comment_history(&mut self, budget: usize) {
+        let mut bytes = self.undo_estimated_bytes();
+        while bytes > budget && self.undo.len() > 1 {
+            let Some((delta, _)) = self.undo.pop_front() else {
+                break;
+            };
+            bytes = bytes.saturating_sub(delta.estimated_bytes());
+            self.evicted_steps = self.evicted_steps.saturating_add(1);
+            self.history_truncated = true;
+        }
+    }
+
     /// Estimated heap + stack bytes retained across the undo and redo stacks.
     #[must_use]
     pub fn undo_estimated_bytes(&self) -> usize {
@@ -447,6 +459,7 @@ impl Session {
         if !delta.is_cue_only(&self.course) {
             self.playback_revision = self.playback_revision.wrapping_add(1);
         }
+        let comment_edit = matches!(&delta, CourseDelta::Header(patch) if patch.comments.is_some());
         self.undo.push_back((delta, label));
         if self.undo.len() > MAX_HISTORY {
             self.undo.pop_front();
@@ -454,6 +467,9 @@ impl Session {
             self.history_truncated = true;
         }
         self.redo.clear();
+        if comment_edit {
+            self.trim_comment_history(128 * 1024 * 1024);
+        }
         if !preserve_validation {
             self.last_validation = None;
         }

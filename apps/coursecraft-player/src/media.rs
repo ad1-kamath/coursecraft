@@ -520,7 +520,7 @@ pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     // (`<video>`, `<audio>`) loads its `src` directly, bypassing the fetch
     // answers the review page installs for the course and fetched media, so
     // hand it the data URL here. Media the review page left in its `media/`
-    // folder is not in the map and keeps the relative URL.
+    // folder becomes available only after a pick.
     #[cfg(target_arch = "wasm32")]
     if let Some(object_url) = review_media_url(src, "folderMedia") {
         return Some(object_url);
@@ -529,6 +529,10 @@ pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     if let Some(data_url) = review_media_url(src, "media").filter(|text| text.starts_with("data:"))
     {
         return Some(data_url);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if crate::review::has_embedded_review() {
+        return None;
     }
     coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
 }
@@ -593,6 +597,11 @@ impl WebMediaSource {
 
     /// Queue `srcs` for background fetching if not already cached or pending.
     pub fn prefetch(&self, srcs: &[String]) {
+        // Review bytes are already local. A speculative fetch could race
+        // the folder picker and buffer a newly supplied stream.
+        if crate::review::has_embedded_review() {
+            return;
+        }
         let queued = {
             let mut s = match self.state.lock() {
                 Ok(guard) => guard,
@@ -709,12 +718,10 @@ impl WebMediaSource {
 
 #[cfg(target_arch = "wasm32")]
 impl WebMediaSource {
-    /// Forget failed fetches of `srcs` and fetch them again, for media the
-    /// reviewer just picked from the course folder in a review page.
+    /// Forget failures without buffering streams. Consumers retry on demand.
     pub fn retry_srcs(&self, srcs: &[String]) {
         for src in srcs {
             <Self as MediaSource>::retry(self, src);
-            let _ = <Self as MediaSource>::get(self, src);
         }
     }
 }
@@ -734,6 +741,9 @@ impl MediaSource for WebMediaSource {
     }
 
     fn get(&self, src: &str) -> MediaFetch {
+        if crate::review::missing_media(src) {
+            return MediaFetch::Missing;
+        }
         let mut s = match self.state.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),

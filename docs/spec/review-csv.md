@@ -67,7 +67,7 @@ column wins and later ones are ignored, like unknown columns.
   else, invalid UTF-8, lone UTF-16 surrogates, and an odd trailing byte
   are a fatal encoding error. A leading U+FEFF character left by decoding
   is dropped.
-- Delimiter: detected from the header row only, by counting commas and
+- Delimiter: detected from the header row only, by counting commas, tabs (Excel Unicode Text) and
   semicolons outside quotes there; the more frequent wins and a tie is a
   comma. Excel in many locales re-saves CSV with semicolons, which this
   accepts, including its decimal commas: when the delimiter is `;`, a
@@ -99,15 +99,10 @@ column wins and later ones are ignored, like unknown columns.
 
 Spreadsheets run a cell starting with `=`, `+`, `-`, or `@` as a formula.
 Writers therefore write such a cell with a leading `'`; a leading tab or
-CR gets the same treatment. On read, the `'` is removed only where the
-writer would have added it: first character `'`, second character one of
-`=`, `+`, `-`, `@`, tab, CR. A `'` before any other character is the
-reviewer's own text and stays.
-
-One known ambiguity: a genuine comment that itself starts with `'` followed
-by one of those characters (for example `'=SUM(A1)`) reads back without
-the `'`. This is the accepted cost of the escape, shared by other tools
-that use it.
+CR gets the same treatment. If any number of literal apostrophes precede
+one of those characters, the writer adds one more apostrophe. The reader
+removes exactly one from such a run. Other apostrophes stay unchanged.
+The byte cap includes all framing and guards. Cell limits apply to decoded values.
 
 ## Limits
 
@@ -125,7 +120,7 @@ error instead of exhausting memory:
 
 Fatal errors refuse the whole file: too large, too many rows, undecodable
 text, an empty file, a broken header row, or a missing required header.
-Everything else is a per-row error collected in the parsed document
+The parser counts all refused rows and keeps the first 1,000 diagnostics
 alongside the rows that did read successfully: each error names its row
 and says what is wrong, and that row is skipped. Row numbers count CSV
 records with the header as row 1, so the first comment is row 2; a quoted
@@ -137,6 +132,14 @@ the bytes.
 The reader returns rows as written, in file order, duplicates included;
 merging is the importer's job. The contract an importer follows:
 
+- A batch of up to 100 files shares the 32 MiB byte limit. The summary
+  counts all rejections and lists up to 1,000 with file and record numbers.
+- For conflicting rows the later RFC 3339 instant wins, including fractional
+  seconds and UTC offsets. A valid timestamp outranks a missing or reformatted
+  one. Ties, including two unreadable dates, keep the stored comment.
+- Exports use the build id when available, otherwise the schema version.
+  Older-version warnings compare dotted numeric components, ignoring trailing
+  zeroes. Opaque build names remain unordered.
 - Identity is `comment_id` within a course. The same id in a later round
   is the same comment, updated; a `reply_to` naming another id attaches
   the row to that comment's thread.

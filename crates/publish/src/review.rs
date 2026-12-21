@@ -13,17 +13,14 @@
 //! Media whose bytes would take the inlined total over the cap (50 MB by
 //! default) is left out of the file and written beside it under `media/`
 //! instead, and recorded in the embedded data so the review page can ask
-//! the reviewer to choose that folder. Web-object folders are always left
-//! beside the file: an iframe needs real files, not data URLs.
+//! the reviewer to choose that folder.
 //!
 //! Nothing here is an LMS package: a review build is only ever
 //! `review.html`, a `README.txt` for the reviewer, and (only when needed)
 //! the `media/` files that did not fit.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
-
-use coursecraft_course::{MediaRole, MediaScope, visit_course_media};
 
 use crate::progress::Tracker;
 use crate::{PackageFile, PackageInput, PackageStandard, PublishError, WebFolderFiles};
@@ -50,7 +47,7 @@ impl Default for ReviewOptions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewBuild {
     /// `review.html` and `README.txt`, plus any `media/…` files that did not
-    /// fit (or belong to a web folder), sorted by path.
+    /// fit, sorted by path.
     pub files: Vec<PackageFile>,
     /// Media `src`s (relative to `media/`) embedded in `review.html`.
     pub inlined_media: Vec<String>,
@@ -82,12 +79,22 @@ pub fn build_review_files(
     options: &ReviewOptions,
 ) -> Result<ReviewBuild, PublishError> {
     let tracker = Tracker::new(input.progress, input.cancel);
+    build_with_tracker(input, web_folder, options, &tracker, false)
+}
+
+pub(super) fn build_with_tracker(
+    input: &PackageInput<'_>,
+    web_folder: &WebFolderFiles<'_>,
+    options: &ReviewOptions,
+    tracker: &Tracker<'_>,
+    zip_follows: bool,
+) -> Result<ReviewBuild, PublishError> {
     let package = crate::build_package_entries(
         input,
         PackageStandard::Web,
         web_folder,
-        &tracker,
-        false,
+        tracker,
+        zip_follows,
         true,
     )?;
     tracker.check()?;
@@ -103,7 +110,7 @@ pub fn build_review_files(
     // The player script and its wasm: exactly one of each in a trunk build.
     let wasm_files: Vec<&PackageFile> = package
         .iter()
-        .filter(|f| f.path.to_ascii_lowercase().ends_with(".wasm"))
+        .filter(|f| !f.path.starts_with("media/") && f.path.to_ascii_lowercase().ends_with(".wasm"))
         .collect();
     let [wasm] = wasm_files.as_slice() else {
         return Err(review_error(format!(
@@ -115,6 +122,7 @@ pub fn build_review_files(
         .iter()
         .filter(|f| {
             f.path.to_ascii_lowercase().ends_with(".js")
+                && !f.path.starts_with("media/")
                 && f.path != "loading_guard.js"
                 && !f.path.starts_with("snippets/")
         })
@@ -147,14 +155,6 @@ pub fn build_review_files(
         .map_err(|_| review_error("player script is not UTF-8"))?;
     let bundle = bundle_player_js(main_js_text, &snippets)?;
 
-    // Web-object folders ship as real files beside the page, never inlined.
-    let mut web_folders: BTreeSet<String> = BTreeSet::new();
-    visit_course_media(input.course, MediaScope::Publishable, &mut |r| {
-        if r.role == MediaRole::WebFolder {
-            web_folders.insert(r.src.trim_end_matches('/').to_owned());
-        }
-    });
-
     let mut media_map: BTreeMap<String, String> = BTreeMap::new();
     let mut inlined_media: Vec<String> = Vec::new();
     let mut external_media: Vec<String> = Vec::new();
@@ -167,13 +167,10 @@ pub fn build_review_files(
     media_files.sort_by(|a, b| a.path.cmp(&b.path));
     for file in media_files {
         let src = file.path.strip_prefix("media/").unwrap_or(&file.path);
-        let in_web_folder = web_folders
-            .iter()
-            .any(|folder| src.starts_with(&format!("{folder}/")));
-        let fits = !in_web_folder
-            && inlined_bytes
-                .checked_add(file.bytes.len() as u64)
-                .is_some_and(|total| total <= options.inline_cap_bytes);
+        tracker.check()?;
+        let fits = inlined_bytes
+            .checked_add(file.bytes.len() as u64)
+            .is_some_and(|total| total <= options.inline_cap_bytes);
         if fits {
             inlined_bytes = inlined_bytes.saturating_add(file.bytes.len() as u64);
             media_map.insert(src.to_owned(), data_url(src, &file.bytes));
@@ -430,6 +427,15 @@ fn review_shell(shell: &str, course_title: &str) -> Result<String, PublishError>
 /// The shell's standard meta, rewritten to `review` (or inserted before
 /// `</head>` when the launch page carries none).
 fn set_review_meta(mut html: String) -> String {
+    // Install before any shell content. Only review pages carry this policy.
+    let lower = html.to_ascii_lowercase();
+    if let Some(at) = lower
+        .find("<head")
+        .and_then(|start| lower[start..].find('>').map(|end| start + end + 1))
+        .or_else(|| lower.find("</head>"))
+    {
+        html.insert_str(at, r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src blob: data:; frame-src blob:; base-uri 'none'; form-action 'none'">"#);
+    }
     let lower = html.to_ascii_lowercase();
     if let Some(meta_at) = lower.find(coursecraft_xapi::STANDARD_META_NAME) {
         let search_from = (meta_at + coursecraft_xapi::STANDARD_META_NAME.len()).min(html.len());
@@ -766,9 +772,7 @@ fn assemble_review_html(page: &ReviewPage<'_>) -> Result<String, PublishError> {
 }
 
 /// Answers the player's fetches for `course.json` and `media/…` from the
-/// embedded data; everything else goes to the real `fetch`. From `file://`
-/// the real fetch of a neighbour file is refused, which is the whole point
-/// of the review copy.
+/// embedded data. Unmatched requests fail locally.
 const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
   var review = window.__coursecraftReview;
   var originalFetch = window.fetch.bind(window);
@@ -778,6 +782,7 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
   function relativePath(raw) {
     var url;
     try { url = new URL(raw, document.baseURI); } catch (e) { return null; }
+    if (url.protocol !== location.protocol || url.host !== location.host) { return null; }
     var path = decodePath(location.pathname);
     var dir = path.slice(0, path.lastIndexOf("/") + 1);
     var decoded = decodePath(url.pathname);
@@ -792,6 +797,76 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
     for (var i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
     return bytes;
   }
+  function mediaKey(path) {
+    return path.startsWith("media/") ? decodePath(path.slice(6)) : null;
+  }
+  var blobs = new Map();
+  review.resolve = function (path) {
+    var key = mediaKey(path);
+    if (!key) return null;
+    var picked = review.folderMedia[key];
+    if (typeof picked === "string" && picked.startsWith("blob:")) return picked;
+    var data = review.media[key];
+    if (typeof data !== "string") return null;
+    if (!blobs.has(key)) {
+      var type = data.slice(5, data.indexOf(";"));
+      blobs.set(key, URL.createObjectURL(new Blob([dataUrlBytes(data)], {type: type})));
+    }
+    return blobs.get(key);
+  };
+
+  // A sandboxed srcdoc has no local directory. Resolve static references
+  // against the package path before attaching any authored markup.
+  review.mount = async function (frame, path, fallback) {
+    var label = document.createElement("p");
+    label.textContent = fallback;
+    frame.srcdoc = label.outerHTML;
+    var entry = review.resolve(path);
+    if (!entry) return;
+    function dependency(base, ref) {
+      try {
+        var url = new URL(ref, new URL(base, "https://package.invalid/"));
+        if (url.origin === "https://package.invalid" && url.pathname.startsWith("/media/")) {
+          return url.pathname.slice(1);
+        }
+      } catch (_) {}
+      return "";
+    }
+    function local(base, ref) {
+      var key = mediaKey(dependency(base, ref));
+      return key && (review.media[key] || review.folderMedia[key]) || "";
+    }
+    function css(base, text) {
+      return text.replace(/url\(\s*['"]?([^'")]+)['"]?\s*\)/gi, function (all, ref) {
+        var target = local(base, ref);
+        return target ? 'url("' + target + '")' : all;
+      });
+    }
+    try {
+      var template = document.createElement("template");
+      template.innerHTML = await (await originalFetch(entry)).text();
+      for (var el of template.content.querySelectorAll("[src], [href], [poster], style")) {
+        if (el.tagName === "STYLE") el.textContent = css(path, el.textContent);
+        for (var attr of ["src", "href", "poster"]) {
+          var ref = el.getAttribute(attr);
+          if (!ref || ref.startsWith('#') || ref.startsWith("data:")) continue;
+          var target = local(path, ref);
+          if (target && el.tagName === "LINK" && el.rel === "stylesheet") {
+            var style = document.createElement("style");
+            var sheet = dependency(path, ref);
+            var text = await (await originalFetch(review.resolve(sheet))).text();
+            style.textContent = css(sheet, text);
+            el.replaceWith(style);
+          } else if (target) {
+            el.setAttribute(attr, target);
+          } else {
+            el.removeAttribute(attr);
+          }
+        }
+      }
+      frame.srcdoc = template.innerHTML;
+    } catch (_) { frame.srcdoc = label.outerHTML; }
+  };
   window.fetch = function (input, init) {
     var raw = null;
     if (typeof input === "string") { raw = input; }
@@ -807,11 +882,11 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
       if (rel && rel.indexOf("media/") === 0) {
         var key = rel.slice(6);
         var folderUrl = review.folderMedia && review.folderMedia[key];
-        if (folderUrl) {
+        if (typeof folderUrl === "string" && folderUrl.startsWith("blob:")) {
           return originalFetch(folderUrl);
         }
         var dataUrl = review.media[key];
-        if (dataUrl) {
+        if (typeof dataUrl === "string") {
           return Promise.resolve(new Response(dataUrlBytes(dataUrl), {
             status: 200,
             headers: { "Content-Type": "application/octet-stream" }
@@ -819,7 +894,7 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
         }
       }
     }
-    return originalFetch(input, init);
+    return Promise.reject(new TypeError("Offline review"));
   };
 })();"#;
 

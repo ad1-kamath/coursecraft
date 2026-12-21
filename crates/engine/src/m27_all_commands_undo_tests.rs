@@ -2262,7 +2262,7 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ),
         (
             "comment.add",
-            json!({ "slide_id": "slide1", "text": "A pinned note", "x": 12, "y": 34 }),
+            json!({ "id": "fixture_added", "slide_id": "slide1", "text": "A pinned note", "x": 12, "y": 34 }),
         ),
         (
             "comment.update",
@@ -2274,7 +2274,7 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ),
         (
             "comment.reply",
-            json!({ "reply_to": "fixture_comment", "text": "A reply" }),
+            json!({ "id": "fixture_reply", "reply_to": "fixture_comment", "text": "A reply" }),
         ),
         ("comment.delete", json!({ "id": "fixture_comment" })),
         (

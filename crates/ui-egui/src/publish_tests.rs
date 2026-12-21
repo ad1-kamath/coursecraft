@@ -783,3 +783,28 @@ fn m90_t5_publish_dialog_footer_syncs_destination_on_same_frame() {
         "Footer Publish button must reflect Web (disabled when player unavailable) on the exact click frame"
     );
 }
+
+#[test]
+fn publish_for_review_dispatches_review_package() {
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    let item = h
+        .find_text_last(crate::publish::PublishDestination::Review.label())
+        .expect("For review");
+    h.click_at(item);
+    h.idle_frame();
+    let button = h.find_text_last("Publish").expect("button");
+    assert!(
+        click_for_requests(&mut h, button)
+            .iter()
+            .any(|request| matches!(
+                request,
+                EditorRequest::Publish {
+                    standard: PublishStandard::Review,
+                    ..
+                }
+            ))
+    );
+}

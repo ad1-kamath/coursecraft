@@ -417,3 +417,87 @@ fn m105_s3_export_csv_round_trips_through_import() {
     assert_eq!(stored.status.as_str(), "fixed");
     assert_eq!(stored.x, Some(5.0));
 }
+
+#[test]
+fn import_instants_and_build_versions() {
+    let a = format!("{HEADER}\nc,,slide1,,,,,,,2026-12-21T10:00:00Z,old,open,,2.9");
+    let b = format!("{HEADER}\nc,,slide1,,,,,,,2026-12-21T09:00:00.500-01:00,new,open,,2.10");
+    for files in [[&a, &b], [&b, &a]] {
+        let mut s = session();
+        s.course.build_id = Some("2.10".into());
+        s.execute("comments.import_csv", &json!({"csvs":files}))
+            .expect("import");
+        assert_eq!(s.course.comments[0].text, "new");
+        for (version, expected) in [("2.9", 1), ("2.10", 0), ("2.11", 0), ("abc", 0)] {
+            let csv = format!("{HEADER}\n{version},,slide1,,,,,,,,text,open,,{version}");
+            assert_eq!(
+                s.execute("comments.import_csv", &json!({"csv":csv}))
+                    .expect("import")["older_version"],
+                expected
+            );
+        }
+        s.execute("comment.add", &json!({"slide_id":"slide1","text":"local"}))
+            .expect("add");
+        assert!(
+            s.execute("comments.export_csv", &json!({}))
+                .expect("export")["csv"]
+                .as_str()
+                .expect("csv")
+                .contains("local,open,course,2.10")
+        );
+    }
+}
+
+#[test]
+fn mixed_import_has_record_numbers_and_bounded_diagnostics() {
+    let mut s = session();
+    let csv = format!(
+        "{HEADER}\ng,,slide1,,,,,,,,good,open\n\nx,x,slide1,,,,,,,,self,open\ny,,slide1,,,,,,,,long,open,{}\na,b,slide1,,,,,,,,first,open\nb,a,slide1,,,,,,,,cycle,open",
+        "z".repeat(1024)
+    );
+    let out = s
+        .execute("comments.import_csv", &json!({"csv":csv}))
+        .expect("mixed");
+    assert_eq!(out["new"], 2);
+    assert_eq!(out["rejected_count"], 3);
+    for (i, n) in [4, 5, 7].into_iter().enumerate() {
+        assert_eq!(out["rejected"][i]["row"], n);
+    }
+    s.undo().expect("one step");
+    assert!(s.course.comments.is_empty());
+    assert!(
+        s.execute("comments.import_csv", &json!({"csvs":vec!["";101]}))
+            .is_err()
+    );
+    let out = s
+        .execute(
+            "comments.import_csv",
+            &json!({"csv":format!("{HEADER}\n{}", "x\n".repeat(5000))}),
+        )
+        .expect("bad rows");
+    assert_eq!(out["rejected_count"], 5000);
+    assert_eq!(out["rejected"].as_array().expect("array").len(), 1000);
+}
+
+#[test]
+fn orphan_and_comment_history_budget() {
+    let mut s = session();
+    let add = json!({"slide_id":"slide1","text":"x".repeat(30000)});
+    let old = s.execute("comment.add", &add).expect("add")["id"].clone();
+    s.execute("comment.reply", &json!({"reply_to":old,"text":"reply"}))
+        .expect("reply");
+    s.execute("comment.delete", &json!({"id":old}))
+        .expect("delete");
+    let new = s.execute("comment.add", &add).expect("add")["id"].clone();
+    assert_ne!(old, new);
+    assert_eq!(s.course.comments[0].reply_to.as_deref(), old.as_str());
+    for status in ["fixed", "open", "fixed"] {
+        s.execute("comment.set_status", &json!({"id":new,"status":status}))
+            .expect("status");
+    }
+    assert!(s.undo_estimated_bytes() >= 90000);
+    s.trim_comment_history(45000);
+    assert_eq!(s.undo_len(), 1);
+    s.undo().expect("undo");
+    assert_eq!(s.course.comments[1].status.as_str(), "open");
+}

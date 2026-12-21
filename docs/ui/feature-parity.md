@@ -294,7 +294,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Swipe in player | touch swipe left/right in the published/native player (`apps/coursecraft-player`); the runtime gates it exactly like the Next/Previous buttons (`swipe_next`/`swipe_previous` inputs in `coursecraft-logic`) | ✅ | — |
 | Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course settings › General › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
 | Report to external LRS alongside LMS | `ExternalLrsBridge`, `publish.rs` | ✅ | M43 |
-| Share for review with comments | — | 🚫 | — |
+| For review with comments | File › Publish › For review | ✅ | M105, offline HTML and CSV |
 | Hosted cloud delivery | — | — | — |
 
 ## Editor shell and panels
