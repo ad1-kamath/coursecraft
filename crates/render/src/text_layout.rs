@@ -2299,7 +2299,9 @@ pub fn justify_galley_snapped(
     let row_count = g.rows.len();
     for (row_idx, placed_row) in g.rows.iter_mut().enumerate() {
         let is_last = row_idx + 1 == row_count;
-        if is_last || placed_row.ends_with_newline {
+        // The snapping stretcher below reads glyphs left to right; egui has
+        // already stretched RTL rows, as the slide path leaves them.
+        if is_last || placed_row.ends_with_newline || placed_row.rtl_paragraph {
             continue;
         }
         let glyphs = &placed_row.glyphs;
@@ -4149,12 +4151,28 @@ pub fn inline_edit_galley(
     width: f32,
     unit: f32,
 ) -> Arc<egui::Galley> {
-    if !job.break_on_newline
-        || !width.is_finite()
-        || !paragraphs
+    // Rebuild per paragraph when any paragraph carries an explicit direction
+    // or resolves (Auto included, by the same rule the slide uses) to RTL, so
+    // the editor mirrors alignment, indents and markers exactly like the slide.
+    let needs_rebuild = job.break_on_newline && width.is_finite() && {
+        let mut needed = paragraphs
             .iter()
-            .any(|p| p.direction != ParagraphDirection::Auto)
-    {
+            .any(|p| p.direction != ParagraphDirection::Auto);
+        if !needed {
+            let mut previous_rtl = false;
+            for (index, text) in job.text.split('\n').enumerate() {
+                let style = paragraphs.get(index).cloned().unwrap_or_default();
+                let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
+                previous_rtl = rtl;
+                if rtl {
+                    needed = true;
+                    break;
+                }
+            }
+        }
+        needed
+    };
+    if !needs_rebuild {
         return ctx.fonts_mut(|fonts| fonts.layout_job(job));
     }
     let width = width.max(1.0);
@@ -4164,10 +4182,13 @@ pub fn inline_edit_galley(
     g.num_vertices = 0;
     g.num_indices = 0;
     g.mesh_bounds = Rect::NOTHING;
+    // `LayoutJob::append` merges same-format pieces across newlines, so one
+    // section can span several paragraphs. Keep every section and slice it
+    // at each paragraph boundary below instead of consuming it whole.
+    let all_sections = g.job.sections.clone();
     let mut top = 0.0;
     let mut previous_rtl = false;
     let mut start = 0;
-    let mut sections = g.job.sections.iter().peekable();
     for (index, text) in g.job.text.split('\n').enumerate() {
         let style = paragraphs.get(index).cloned().unwrap_or_default();
         let rtl = effective_paragraph_rtl(&style, text, previous_rtl);
@@ -4191,22 +4212,56 @@ pub fn inline_edit_galley(
             part.wrap.max_width = available;
         }
         let end = start + text.len();
-        while let Some(section) = sections.next_if(|s| s.byte_range.start.0 <= end) {
-            let mut section = section.clone();
-            section.byte_range.start.0 = section.byte_range.start.0.saturating_sub(start);
-            section.byte_range.end.0 = section.byte_range.end.0.min(end).saturating_sub(start);
-            section.leading_space = if part.sections.is_empty() { first } else { 0.0 };
-            part.sections.push(section);
+        // Slice every section overlapping this paragraph's byte range. A
+        // section that spans a newline contributes one slice to each
+        // paragraph it covers, rebased to the paragraph's own text.
+        let mut slices = Vec::new();
+        if !text.is_empty() {
+            for section in &all_sections {
+                let section_start = section.byte_range.start.0;
+                let section_end = section.byte_range.end.0;
+                if section_end > start && section_start < end {
+                    let mut slice = section.clone();
+                    slice.byte_range.start.0 = section_start.max(start) - start;
+                    slice.byte_range.end.0 = section_end.min(end) - start;
+                    slice.leading_space = if slices.is_empty() { first } else { 0.0 };
+                    slices.push(slice);
+                }
+            }
         }
-        if part.sections.is_empty() {
-            // A final newline leaves an empty paragraph with no section.
-            let format = g
-                .job
-                .sections
-                .last()
+        if slices.is_empty() {
+            // An empty paragraph (or, defensively, one no section covers)
+            // still needs one section covering its text. Build it on a fresh
+            // job so `append` starts at byte 0 rather than at `part.text`'s end.
+            let format = all_sections
+                .iter()
+                .find(|s| s.byte_range.start.0 <= start && start < s.byte_range.end.0)
+                .or_else(|| {
+                    all_sections
+                        .iter()
+                        .rev()
+                        .find(|s| s.byte_range.end.0 <= start)
+                })
+                .or_else(|| all_sections.last())
                 .map(|s| s.format.clone())
                 .unwrap_or_default();
-            part.append("", 0.0, format);
+            let mut fresh = LayoutJob::default();
+            fresh.append(text, first, format);
+            part.sections = fresh.sections;
+        } else {
+            // Sections must partition the paragraph text contiguously from
+            // byte 0. Overlapping slices already do; this only closes any
+            // gap left by bytes no slice covered.
+            let starts: Vec<usize> = slices.iter().map(|s| s.byte_range.start.0).collect();
+            for (i, slice) in slices.iter_mut().enumerate() {
+                slice.byte_range.start.0 = if i == 0 { 0 } else { starts[i] };
+                slice.byte_range.end.0 = if i + 1 < starts.len() {
+                    starts[i + 1]
+                } else {
+                    text.len()
+                };
+            }
+            part.sections = slices;
         }
         let mut laid = ctx.fonts_mut(|fonts| fonts.layout_job(part));
         let x = paragraph_origin(align, rtl, wrap, width, indent, laid.rect.width());

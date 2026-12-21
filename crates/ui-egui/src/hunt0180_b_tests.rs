@@ -231,7 +231,6 @@ fn hunt0180_b_over_limit_inline_edit_does_not_stay_attached_to_the_old_slide() {
 }
 
 #[test]
-#[ignore = "M106 s1: inline editor galley keeps every paragraph and matches the slide's alignment"]
 fn hunt0180_b_open_inline_edit_on_multiline_explicit_direction_paragraph_does_not_panic() {
     // A two-paragraph text box whose first paragraph has an explicit reading
     // direction. Opening the inline editor must lay it out, not panic.
@@ -255,7 +254,6 @@ fn hunt0180_b_open_inline_edit_on_multiline_explicit_direction_paragraph_does_no
 }
 
 #[test]
-#[ignore = "M106 s1: inline editor galley keeps every paragraph and matches the slide's alignment"]
 fn hunt0180_b_change_paragraph_direction_while_editing_multiline_does_not_panic() {
     let mut h = TestHarness::new_with_size(single_text_course("Hello\nWorld"), SIZE);
     open_inline_edit(&mut h);

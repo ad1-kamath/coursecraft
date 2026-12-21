@@ -84,7 +84,6 @@ fn break_offsets(text: &str, language: Option<&str>) -> Vec<usize> {
 }
 
 #[test]
-#[ignore = "M106 s1: inline editor galley keeps every paragraph and matches the slide's alignment"]
 fn hunt0180_a_inline_edit_galley_panics_on_multiline_explicit_direction() {
     let ctx = text_ctx();
     let style = Paragraph {
@@ -111,7 +110,6 @@ fn hunt0180_a_inline_edit_galley_panics_on_multiline_explicit_direction() {
 }
 
 #[test]
-#[ignore = "M106 s1: inline editor galley keeps every paragraph and matches the slide's alignment"]
 fn hunt0180_a_auto_rtl_inline_edit_matches_slide_alignment() {
     let ctx = text_ctx();
     let text = "مرحبا بالعالم";
@@ -146,7 +144,6 @@ fn hunt0180_a_auto_rtl_inline_edit_matches_slide_alignment() {
 }
 
 #[test]
-#[ignore = "M106 s1: inline editor galley keeps every paragraph and matches the slide's alignment"]
 fn hunt0180_a_auto_rtl_inline_bullet_marker_sits_by_text() {
     let ctx = text_ctx();
     let text = "مرحبا بالعالم";
@@ -159,13 +156,20 @@ fn hunt0180_a_auto_rtl_inline_bullet_marker_sits_by_text() {
         1.0,
         1.0,
         &[run(text)],
-        &[style.clone()],
+        std::slice::from_ref(&style),
         Align::Left,
         BOX_W,
         true,
         true,
     );
-    let galley = crate::inline_edit_galley(&ctx, job, &[style.clone()], Align::Left, BOX_W, 1.0);
+    let galley = crate::inline_edit_galley(
+        &ctx,
+        job,
+        std::slice::from_ref(&style),
+        Align::Left,
+        BOX_W,
+        1.0,
+    );
     let (_, text_right) = row_edges(&galley, 0);
     let markers = crate::inline_edit_markers(
         &ctx,
