@@ -278,3 +278,21 @@ mod tests {
         assert!(!language_is_right_to_left(""));
     }
 }
+
+#[cfg(test)]
+mod hunt0180_d_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
+    fn hunt0180_d_explicit_latin_script_is_not_right_to_left() {
+        assert!(
+            !language_is_right_to_left("fa-Latn"),
+            "fa-Latn is Persian written in Latin script; the explicit script subtag wins"
+        );
+        assert!(
+            !language_is_right_to_left("ar-Latn"),
+            "ar-Latn is Arabic written in Latin script"
+        );
+    }
+}

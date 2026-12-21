@@ -335,3 +335,105 @@ fn m104_s8_rtl_chrome_language_reaches_text_layout() {
     let ltr = player_with_language(Some("ja"));
     assert!(!crate::chrome::player_is_rtl(&ltr));
 }
+
+fn click_events(pos: Pos2) -> Vec<Event> {
+    vec![
+        Event::PointerMoved(pos),
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]
+}
+
+fn rtl_menu_course(language: &str, light: bool) -> Course {
+    let mut course = Course::from_json(HELLO_JSON).expect("valid course");
+    course.language = Some(language.to_owned());
+    course.title = "عنوان الدرس الطويل جداً ".repeat(8);
+    course.theme.player.mode = if light {
+        coursecraft_course::ChromeMode::Light
+    } else {
+        coursecraft_course::ChromeMode::Dark
+    };
+    course.theme.player.bar = coursecraft_course::Color("#F8F9FA".into());
+    course.theme.player.bar_text = coursecraft_course::Color("#1D1D1F".into());
+    course.theme.accent = coursecraft_course::Color("#F59E0B".into());
+    course.resources.push(coursecraft_course::Resource {
+        id: "res1".into(),
+        title: "مورد رقم واحد طويل جداً ".repeat(6),
+        target: coursecraft_course::ResourceTarget::Url {
+            url: "https://example.com/resource.pdf".into(),
+        },
+    });
+    course.glossary.push(coursecraft_course::GlossaryEntry {
+        id: "g1".into(),
+        term: "مصطلح ".repeat(10),
+        definition: "تعريف المصطلح ".repeat(40),
+    });
+    course.player.show_transcript = true;
+    course.scenes[0].slides[0].notes = "نص الملاحظات ".repeat(80);
+    course
+}
+
+#[test]
+fn hunt0180_d_rtl_chrome_sweep_tiny_huge_and_all_tabs() {
+    use crate::drawer::DrawerTab;
+    for &(w, h) in &[
+        (200.0_f32, 100.0_f32),
+        (240.0, 120.0),
+        (320.0, 180.0),
+        (1280.0, 720.0),
+        (4000.0, 2000.0),
+    ] {
+        for light in [false, true] {
+            let course = rtl_menu_course("ar", light);
+            let player = player_with(course);
+            let mut harness = Harness::new(w, h);
+            harness.frame.can_speed = true;
+            harness.frame.can_fullscreen = true;
+            harness.frame.can_restart = true;
+            harness.run(&player, Vec::new());
+            harness.frame.open_drawer();
+            harness.run(&player, Vec::new());
+            harness.run(&player, Vec::new());
+            let drawer = harness.frame.drawer_rect();
+            for tab in [
+                DrawerTab::Resources,
+                DrawerTab::Glossary,
+                DrawerTab::Transcript,
+                DrawerTab::Menu,
+            ] {
+                if let Some(rect) = harness.frame.chrome_rect(&ChromeButton::DrawerTab(tab)) {
+                    harness.run(&player, click_events(rect.center()));
+                }
+            }
+            // glossary search clicked/focused, term row open
+            if let Some(rect) = harness
+                .frame
+                .chrome_rect(&ChromeButton::DrawerTab(DrawerTab::Glossary))
+            {
+                harness.run(&player, click_events(rect.center()));
+            }
+            if let Some(rect) = harness
+                .frame
+                .chrome_rect(&ChromeButton::GlossaryTerm("g1".into()))
+            {
+                harness.run(&player, click_events(rect.center()));
+            }
+            // Notice banner and ended card on the same frame size.
+            harness.frame.post_notice("تنبيه مهم ".repeat(40));
+            harness.run(&player, Vec::new());
+            harness.frame.ended = true;
+            harness.run(&player, Vec::new());
+            let _ = drawer;
+        }
+    }
+}

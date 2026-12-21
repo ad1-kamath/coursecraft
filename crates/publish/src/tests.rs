@@ -7089,3 +7089,112 @@ fn m104_s5_fontface_fallback_round_trips_and_stays_omitted_by_default() {
     assert_eq!(loaded.fonts.len(), 1);
     assert!(loaded.fonts[0].fallback);
 }
+
+#[test]
+#[ignore = "M106 s6: publish and installed fonts"]
+fn hunt0180_publish_same_family_name_skips_fallback() {
+    // Real scenario (see findings-C): the author embeds a partial face named
+    // "Geeza Pro" that lacks Arabic; the installed Geeza Pro covers the text.
+    // embed_fallback_group returns early because same_course_face matches only
+    // the family name/weight/italic, so the cover face is never embedded.
+    let mut course = m104_s5_course_with_text("مرحبا بالعالم");
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "fonts/author-lato.ttf".into(),
+        fallback: false,
+    });
+    let lato = m104_s5_lato_bytes();
+    let media = [(
+        "fonts/author-lato.ttf".to_owned(),
+        Arc::from(lato.as_slice()),
+    )];
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
+    let result = auto_embed_fonts_with_media(&course, &media, Some(&provider));
+    assert!(
+        !result.fallback_files.is_empty(),
+        "a covering face with the same family name as an author face must still be embedded: {:?}",
+        result.course.fonts
+    );
+}
+
+#[test]
+#[ignore = "M106 s6: publish and installed fonts"]
+fn hunt0180_publish_missing_covering_font_warns() {
+    struct NoCoverage;
+    impl PublishFontProvider for NoCoverage {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Missing
+        }
+    }
+    let course = m104_s5_course_with_text("A\u{10FFFF}");
+    let result = auto_embed_fonts(&course, Some(&NoCoverage));
+    assert!(
+        result.warnings.iter().any(|w| {
+            let lower = w.to_lowercase();
+            w.contains("10FFFF") || lower.contains("missing glyph") || lower.contains("empty box")
+        }),
+        "publish must warn when no installed font covers a character, got {:?}",
+        result.warnings
+    );
+}
+
+#[test]
+#[ignore = "M106 s6: publish and installed fonts"]
+fn hunt0180_publish_subset_drops_kerning_tables() {
+    // Japanese and Latin fonts keep kerning/palt in GPOS. Subsetting drops GPOS,
+    // so published text lays out slightly differently from the editor
+    // (APNG-diff proof in findings-C: 19k pixels, up to 3 px drift).
+    let bytes = m104_s5_lato_bytes();
+    let subset = subset_face(&bytes, 0, &['a', 'v']).expect("subset succeeds");
+    assert!(
+        font_has_table(&subset, 0, b"GPOS"),
+        "subset lost GPOS kerning/shaping table"
+    );
+}
+
+#[test]
+#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
+fn hunt0180_d_valid_long_language_tag_publishes_in_rtl() {
+    // A 38-character BCP 47 tag is accepted by the validator (64 cap).
+    let tag = "ar-abcdefgh-abcdefgh-abcdefgh-abcdefgh";
+    assert_eq!(tag.len(), 38);
+    let mut course = minimal_course("Long tag");
+    course.language = Some(tag.to_owned());
+    assert!(
+        coursecraft_course::is_language_tag_valid(tag),
+        "the validator accepts this tag"
+    );
+    let issues = course.validate();
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.path.contains("language")
+                && i.severity == coursecraft_course::Severity::Error),
+        "validator must not reject the tag: {issues:?}"
+    );
+    let template =
+        b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>";
+    let out = inject_language_dir(template, course.language.as_deref()).expect("html tag");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(
+        text.contains("dir=\"rtl\"") && text.contains(&format!("lang=\"{tag}\"")),
+        "valid Arabic tag must publish its language and rtl direction, got: {text}"
+    );
+}
+
+#[test]
+#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
+fn hunt0180_d_explicit_latin_script_publishes_ltr() {
+    let template =
+        b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>";
+    for tag in ["fa-Latn", "ar-Latn"] {
+        let out = inject_language_dir(template, Some(tag)).expect("html tag");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(
+            text.contains("dir=\"ltr\""),
+            "{tag} names Latin script, must be ltr, got: {text}"
+        );
+    }
+}

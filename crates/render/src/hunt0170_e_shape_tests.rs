@@ -1,7 +1,177 @@
 //! Bug hunt area E: thought balloon shape geometry (#60) and hostile frame sizes.
 
-use crate::shape_geometry::{shape_contours, shape_contours_with_detail};
-use coursecraft_course::{SHAPE_CATALOG, ShapeKind};
+use crate::shape_geometry::{
+    shape_contours, shape_contours_adjusted, shape_contours_with_detail, shape_text_rect,
+};
+use coursecraft_course::{Course, SHAPE_CATALOG, ShapeKind};
+
+fn hunt0180_point_in_contours(contours: &[Vec<(f32, f32)>], px: f32, py: f32) -> bool {
+    let mut inside = false;
+    for contour in contours {
+        let n = contour.len();
+        if n < 3 {
+            continue;
+        }
+        let mut j = n - 1;
+        for i in 0..n {
+            let (xi, yi) = contour[i];
+            let (xj, yj) = contour[j];
+            if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+            j = i;
+        }
+    }
+    inside
+}
+
+fn hunt0180_segments_cross(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> bool {
+    let orient = |p: (f32, f32), q: (f32, f32), r: (f32, f32)| {
+        (f64::from(q.0) - f64::from(p.0)) * (f64::from(r.1) - f64::from(p.1))
+            - (f64::from(q.1) - f64::from(p.1)) * (f64::from(r.0) - f64::from(p.0))
+    };
+    let o1 = orient(a, b, c);
+    let o2 = orient(a, b, d);
+    let o3 = orient(c, d, a);
+    let o4 = orient(c, d, b);
+    ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
+        && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
+}
+
+fn hunt0180_contours_cross(a: &[(f32, f32)], b: &[(f32, f32)]) -> bool {
+    for i in 0..a.len() {
+        let p0 = a[i];
+        let p1 = a[(i + 1) % a.len()];
+        for j in 0..b.len() {
+            let q0 = b[j];
+            let q1 = b[(j + 1) % b.len()];
+            if hunt0180_segments_cross(p0, p1, q0, q1) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The Pie text rectangle is fixed to the lower-left quadrant even when adjustment
+/// values rotate the wedge to the upper-left, so the text is placed over empty slide.
+#[test]
+#[ignore = "M106 s8: shapes"]
+fn hunt0180_e_pie_text_rect_ignores_angle_adjust() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    let adjust = [std::f32::consts::PI, std::f32::consts::PI * 1.5];
+    let contours = shape_contours_adjusted(ShapeKind::Pie, w, h, &adjust);
+    let (x, y, tw, th) = shape_text_rect(ShapeKind::Pie, w, h, &adjust);
+    let centre = (x + tw * 0.5, y + th * 0.5);
+    assert!(
+        hunt0180_point_in_contours(&contours, centre.0, centre.1),
+        "Pie text rect ({x},{y},{tw},{th}) centre {centre:?} is outside the rotated wedge"
+    );
+}
+
+/// The default inset text rectangle ignores a large rounded-corner adjustment:
+/// its corners land on the trimmed-away corner outside the rounded rectangle.
+#[test]
+#[ignore = "M106 s8: shapes"]
+fn hunt0180_e_rounded_rect_text_corners_ignore_radius_adjust() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    let adjust = [0.5_f32];
+    let contours = shape_contours_adjusted(ShapeKind::RoundedRectangle, w, h, &adjust);
+    let (x, y, _tw, _th) = shape_text_rect(ShapeKind::RoundedRectangle, w, h, &adjust);
+    let corner = (x, y);
+    assert!(
+        hunt0180_point_in_contours(&contours, corner.0, corner.1),
+        "RoundedRectangle text rect corner {corner:?} is outside the max-radius shape"
+    );
+}
+
+/// Dragging a line callout's tail onto its own box overlaps the box and leader
+/// contours. The even-odd fill turns the overlap into a hole and the outline
+/// draws a seam across the box.
+#[test]
+#[ignore = "M106 s8: shapes"]
+fn hunt0180_e_line_callout_tail_inside_box_crosses_its_contours() {
+    let (w, h) = (200.0_f32, 120.0_f32);
+    let adjust = [0.5_f32, 0.5_f32];
+    let contours = shape_contours_adjusted(ShapeKind::CalloutLine, w, h, &adjust);
+    assert_eq!(contours.len(), 2, "box plus leader band expected");
+    let crosses = hunt0180_contours_cross(&contours[0], &contours[1]);
+    // A point on the leader inside the box must remain filled by the shape.
+    let midpoint = (60.0_f32, 72.225_f32);
+    let filled = hunt0180_point_in_contours(&contours, midpoint.0, midpoint.1);
+    assert!(
+        !crosses && filled,
+        "CalloutLine tail inside its box crosses contours={crosses} and leaves midpoint filled={filled}"
+    );
+}
+
+/// Validation explicitly allows a horizontal line shape to have zero height, but
+/// the geometry rejects any frame with a zero side, so the line renders nothing.
+#[test]
+#[ignore = "M106 s8: shapes"]
+fn hunt0180_e_zero_height_line_shape_renders_nothing() {
+    use crate::media::{MediaFetch, MediaSource};
+    struct NoMedia;
+    impl MediaSource for NoMedia {
+        fn get(&self, _src: &str) -> MediaFetch {
+            MediaFetch::Missing
+        }
+    }
+    let course = Course::from_json(
+        r##"{
+            "schema_version": 1,
+            "id": "zero-line",
+            "title": "Zero line",
+            "slide_size": { "w": 200, "h": 120 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "S",
+                "slides": [{
+                    "id": "s1",
+                    "title": "S1",
+                    "background": "#FFFFFF",
+                    "duration_ms": 1000,
+                    "objects": [{
+                        "id": "line",
+                        "frame": { "x": 0, "y": 60, "w": 200, "h": 0 },
+                        "kind": { "type": "shape", "shape": "line_horizontal", "fill": "#FF0000" }
+                    }]
+                }]
+            }]
+        }"##,
+    )
+    .expect("parse course");
+    let errors: Vec<_> = course
+        .validate()
+        .into_iter()
+        .filter(|issue| issue.severity == coursecraft_course::Severity::Error)
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "line with zero height should validate: {errors:?}"
+    );
+    let img = crate::offscreen::render_slide_rgba(
+        &course,
+        "s1",
+        &crate::offscreen::RenderOptions {
+            width: 400,
+            ..Default::default()
+        },
+        &NoMedia,
+    )
+    .expect("render slide");
+    let red = img
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| px[0] > 200 && px[1] < 80 && px[2] < 80)
+        .count();
+    assert!(
+        red > 0,
+        "zero-height horizontal line rendered {red} red pixels"
+    );
+}
 
 #[allow(dead_code)]
 fn check_size(kind: ShapeKind, w: f32, h: f32) {
