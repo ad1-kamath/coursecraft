@@ -4,6 +4,7 @@
 
 pub mod config;
 pub mod decode;
+pub(crate) mod fast_model;
 pub mod model;
 pub mod timestamps;
 

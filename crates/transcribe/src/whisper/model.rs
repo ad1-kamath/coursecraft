@@ -1,6 +1,7 @@
 //! Loading a Whisper model from its install folder (config, safetensors
 //! weights, tokenizer) with [`crate::safetensors_safe`] and building the
-//! candle-transformers Whisper. All file/panic failures become
+//! incremental decoder of [`super::fast_model`]. Weights load in F16 on
+//! Metal and F32 on the CPU. All file/panic failures become
 //! [`TranscribeError::Model`].
 
 use std::collections::{HashMap, HashSet};
@@ -8,15 +9,15 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use candle_core::{Device, Tensor};
-use candle_transformers::models::whisper::model::Whisper;
 use tokenizers::Tokenizer;
 
 use crate::device::strict_device;
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::safetensors_safe::{load_registered_weights_with_dtype, read_model_json};
 use crate::{TranscribeError, Transcriber};
 
 use super::config::{MAX_CONFIG_BYTES, WhisperConfig, alignment_heads_from_generation};
 use super::decode::{DecodeParams, SpecialTokens, decode_chunk, prompt_tokens};
+use super::fast_model::{FastWhisper, WhisperPrecision};
 use super::timestamps::extract_words_with_decoder;
 
 /// Fixed 30-second window at 16 kHz that Whisper encodes per chunk.
@@ -150,7 +151,7 @@ pub(crate) fn build_whisper_mel_window(
 pub struct WhisperTranscriber {
     id: crate::ModelId,
     config: WhisperConfig,
-    model: Mutex<Whisper>,
+    model: Mutex<FastWhisper>,
     tokenizer: Tokenizer,
     device: Device,
     specials: SpecialTokens,
@@ -218,8 +219,9 @@ fn load_inner(
     suppress_tokens.sort_unstable();
     suppress_tokens.dedup();
     let device = strict_device(use_metal)?;
-    let vb = load_registered_weights(id, dir, &device)?;
-    let model = Whisper::load(&vb, config.to_candle_config())
+    let precision = WhisperPrecision::for_device(&device);
+    let vb = load_registered_weights_with_dtype(id, dir, precision.compute_dtype(), &device)?;
+    let model = FastWhisper::load(&vb, &config, precision)
         .map_err(|e| model_err(format!("The Whisper weights do not match the config: {e}")))?;
     Ok(WhisperTranscriber {
         id,
@@ -265,10 +267,13 @@ impl Transcriber for WhisperTranscriber {
         let mut guard = self.model.lock().map_err(|_| {
             TranscribeError::Run("The Whisper model is busy or stopped.".to_owned())
         })?;
+        let mel_tensor = mel_tensor
+            .to_dtype(guard.precision.compute_dtype())
+            .map_err(|e| TranscribeError::Run(format!("Whisper feature build failed: {e}")))?;
         guard.reset_kv_cache();
         let encoder_out = guard
             .encoder
-            .forward(&mel_tensor, true)
+            .forward(&mel_tensor)
             .map_err(|e| TranscribeError::Run(format!("Whisper encoding failed: {e}")))?;
         let prompt = prompt_tokens(&self.specials, self.multilingual);
         let tokenizer = &self.tokenizer;

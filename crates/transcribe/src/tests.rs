@@ -1588,9 +1588,12 @@ fn m101_t2_whisper_repetition_guard_and_cancel() {
         &device,
     )
     .expect("vb");
-    let mut model =
-        candle_transformers::models::whisper::model::Whisper::load(&vb, cfg.to_candle_config())
-            .expect("whisper");
+    let mut model = crate::whisper::fast_model::FastWhisper::load(
+        &vb,
+        &cfg,
+        crate::whisper::fast_model::WhisperPrecision::F32,
+    )
+    .expect("whisper");
     let encoder_out =
         candle_core::Tensor::zeros((1, 1500, cfg.d_model), candle_core::DType::F32, &device)
             .expect("enc");
@@ -1656,6 +1659,120 @@ fn m101_t2_whisper_repetition_guard_and_cancel() {
     );
     assert!(matches!(loop_cancelled, Err(TranscribeError::Cancelled)));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m107_s5_incremental_decode_matches_full_prefix() {
+    use candle_core::{Device, Tensor};
+
+    let dir = whisper_temp_dir("m107-s5-incremental");
+    write_synthetic_whisper(&dir, 80, 1, 1);
+    let cfg = crate::whisper::WhisperConfig::parse(
+        &std::fs::read_to_string(dir.join("config.json")).expect("cfg"),
+    )
+    .expect("parse cfg");
+    let device = Device::Cpu;
+    let vb = crate::safetensors_safe::load_safetensors_files(
+        &[dir.join("model.safetensors")],
+        candle_core::DType::F32,
+        &device,
+    )
+    .expect("vb");
+    let mut model = crate::whisper::fast_model::FastWhisper::load(
+        &vb,
+        &cfg,
+        crate::whisper::fast_model::WhisperPrecision::F32,
+    )
+    .expect("whisper");
+    let xa = Tensor::zeros((1, 5, cfg.d_model), candle_core::DType::F32, &device).expect("xa");
+    let ids: &[u32] = &[1, 2, 3];
+    let input = Tensor::new(ids, &device)
+        .expect("input")
+        .unsqueeze(0)
+        .expect("unsqueeze");
+    model.reset_kv_cache();
+    let full = model
+        .decoder
+        .forward_step(&input, &xa, 0, true)
+        .expect("full prefix");
+
+    // One token per step against the self-attention cache must land on
+    // the same hidden rows as feeding the whole prefix at once.
+    model.reset_kv_cache();
+    let mut rows = Vec::new();
+    for (step, id) in ids.iter().enumerate() {
+        let one = Tensor::new(&[*id], &device)
+            .expect("one")
+            .unsqueeze(0)
+            .expect("unsqueeze");
+        rows.push(
+            model
+                .decoder
+                .forward_step(&one, &xa, step, step == 0)
+                .expect("step"),
+        );
+    }
+    let stepped = Tensor::cat(&rows, 1).expect("cat");
+    let diff = (&full - &stepped)
+        .expect("subtract")
+        .abs()
+        .expect("abs")
+        .max_all()
+        .expect("max")
+        .to_scalar::<f32>()
+        .expect("scalar");
+    assert!(diff < 1e-4, "stepped decode differs by {diff}");
+
+    // The vocabulary head on the last row agrees either way.
+    let last_full = full.narrow(1, 2, 1).expect("narrow");
+    let last_stepped = stepped.narrow(1, 2, 1).expect("narrow");
+    let logits_full = model.decoder.project_single(&last_full).expect("project");
+    let logits_stepped = model
+        .decoder
+        .project_single(&last_stepped)
+        .expect("project");
+    let logit_diff = logits_full
+        .iter()
+        .zip(&logits_stepped)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(logit_diff < 1e-4, "logits differ by {logit_diff}");
+
+    // After a reset the cross-attention cache is rebuilt, so the same
+    // prefix reproduces the same rows instead of reusing stale keys.
+    model.reset_kv_cache();
+    let again = model
+        .decoder
+        .forward_step(&input, &xa, 0, true)
+        .expect("again");
+    let diff = (&full - &again)
+        .expect("subtract")
+        .abs()
+        .expect("abs")
+        .max_all()
+        .expect("max")
+        .to_scalar::<f32>()
+        .expect("scalar");
+    assert!(diff < 1e-4, "reset decode differs by {diff}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m107_s5_precision_is_f32_on_cpu_and_f16_only_on_metal() {
+    use crate::whisper::fast_model::WhisperPrecision;
+
+    assert_eq!(
+        WhisperPrecision::F32.compute_dtype(),
+        candle_core::DType::F32
+    );
+    assert_eq!(
+        WhisperPrecision::F16.compute_dtype(),
+        candle_core::DType::F16
+    );
+    assert_eq!(
+        WhisperPrecision::for_device(&candle_core::Device::Cpu),
+        WhisperPrecision::F32
+    );
 }
 
 #[test]

@@ -116,25 +116,6 @@ impl WhisperConfig {
         cfg.validate()?;
         Ok(cfg)
     }
-
-    /// The equivalent candle-transformers config. Its feed-forward blocks are
-    /// fixed at `4 * d_model`, which every published Whisper config already
-    /// uses, so the `*_ffn_dim` fields only take part in validation.
-    #[must_use]
-    pub fn to_candle_config(&self) -> candle_transformers::models::whisper::Config {
-        candle_transformers::models::whisper::Config {
-            num_mel_bins: self.num_mel_bins,
-            max_source_positions: self.max_source_positions,
-            d_model: self.d_model,
-            encoder_attention_heads: self.encoder_attention_heads,
-            encoder_layers: self.encoder_layers,
-            vocab_size: self.vocab_size,
-            max_target_positions: self.max_target_positions,
-            decoder_attention_heads: self.decoder_attention_heads,
-            decoder_layers: self.decoder_layers,
-            suppress_tokens: self.suppress_tokens.clone(),
-        }
-    }
 }
 
 /// Extracts `alignment_heads` from a `generation_config.json` body, when one
