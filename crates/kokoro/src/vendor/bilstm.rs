@@ -4,7 +4,7 @@
 //! LSTMs (forward and backward), run them on the input, and concatenate
 //! their outputs along the feature dimension.
 
-use candle_core::{IndexOp, Result, Tensor};
+use candle_core::{Result, Tensor};
 use candle_nn::{self as nn, rnn::Direction, LSTMConfig, VarBuilder, RNN};
 
 /// Bidirectional LSTM that produces output of size `2 * hidden_dim` by
@@ -46,22 +46,15 @@ impl BiLSTM {
         let fwd_h: Vec<Tensor> = fwd_states.iter().map(|s| s.h().clone()).collect();
         let fwd_out = Tensor::stack(&fwd_h, 1)?; // [B, T, hidden_dim]
 
-        // Backward pass: reverse input along time axis
-        let mut bwd_slices = Vec::with_capacity(seq_len);
-        for i in (0..seq_len).rev() {
-            bwd_slices.push(input.i((.., i..i + 1, ..))?.clone());
-        }
-        let reversed = Tensor::cat(&bwd_slices, 1)?;
+        // Reverse along the time axis with one index_select instead of
+        // seq_len slice and cat operations, in both directions.
+        let rev_indices: Vec<u32> = (0..seq_len as u32).rev().collect();
+        let rev_idx = Tensor::from_vec(rev_indices, seq_len, input.device())?;
+        let reversed = input.contiguous()?.index_select(&rev_idx, 1)?;
         let bwd_states = self.bwd.seq(&reversed)?;
         let bwd_h: Vec<Tensor> = bwd_states.iter().map(|s| s.h().clone()).collect();
         let bwd_out_reversed = Tensor::stack(&bwd_h, 1)?; // [B, T, hidden_dim]
-
-        // Reverse backward output to align with forward
-        let mut bwd_slices_out = Vec::with_capacity(seq_len);
-        for i in (0..seq_len).rev() {
-            bwd_slices_out.push(bwd_out_reversed.i((.., i..i + 1, ..))?.clone());
-        }
-        let bwd_out = Tensor::cat(&bwd_slices_out, 1)?;
+        let bwd_out = bwd_out_reversed.contiguous()?.index_select(&rev_idx, 1)?;
 
         // Concatenate along feature dimension
         Tensor::cat(&[&fwd_out, &bwd_out], 2)

@@ -237,11 +237,12 @@ impl Kokoro {
     /// Load the model from a folder holding `config.json`,
     /// `kokoro-v1_0.safetensors` and `voices/<id>.safetensors`.
     ///
-    /// Always loads on the CPU for now: the Metal output currently differs
-    /// from the CPU output beyond the M107 tolerance (see
-    /// `docs/testing/m107-bench-baseline.md`), so Kokoro stays on the CPU
-    /// until the vocoder step brings Metal within tolerance. Callers that
-    /// explicitly want Metal (the bench) use [`Self::load_with_device`].
+    /// Always loads on the CPU for now: even after the step s10 vocoder
+    /// work, the Metal output still differs from the CPU output beyond
+    /// the M107 tolerance (measured max abs diff 0.083 against the CPU
+    /// reference, tolerance 0.001; see `docs/testing/m107-bench-baseline.md`),
+    /// so Kokoro stays on the CPU. Callers that explicitly want Metal (the
+    /// bench) use [`Self::load_with_device`] or [`Self::load_strict`].
     ///
     /// # Errors
     /// Returns [`KokoroError::Model`] when a file is missing or damaged.
@@ -587,7 +588,7 @@ impl Kokoro {
                     let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), device)?;
                     let (audio, pred_dur) =
                         model.forward_with_durations(ids, &ref_s, speed, device, mode)?;
-                    Ok((audio.to_vec1::<f32>()?, pred_dur))
+                    Ok((audio.to_dtype(DType::F32)?.to_vec1::<f32>()?, pred_dur))
                 },
             ))
         };

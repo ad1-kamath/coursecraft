@@ -51,24 +51,112 @@ fn randn_or_zero<S: Into<Shape>>(
 // Snake activation: x + (1/alpha) * sin(alpha * x)^2
 // ---------------------------------------------------------------------------
 
-fn snake_activation(x: &Tensor, alpha: &Tensor) -> Result<Tensor> {
+fn snake_activation(x: &Tensor, alpha: &Tensor, recip_alpha: &Tensor) -> Result<Tensor> {
     let sin_val = (x.broadcast_mul(alpha))?.sin()?;
     let sin_sq = sin_val.sqr()?;
-    let recip_alpha = alpha.recip()?;
-    x + sin_sq.broadcast_mul(&recip_alpha)?
+    x + sin_sq.broadcast_mul(recip_alpha)?
 }
 
 // ---------------------------------------------------------------------------
 // AdaINResBlock1 — Generator residual block with snake activation
 // ---------------------------------------------------------------------------
 
+/// Dilated stride-1 Conv1d (weight-norm) done as one matmul per kernel tap
+/// on shifted views of the padded input. candle's conv1d lowers this to an
+/// im2col buffer (217 MB at Kokoro's largest stage, 24 times per chunk);
+/// the shifted-matmul form never materialises that buffer, which is the
+/// memory win on every device. Each tap matrix is pre-transposed at load.
+struct FastDilatedConv1d {
+    /// Per-tap weights, each `[in_ch, out_ch]`.
+    taps: Vec<Tensor>,
+    bias: Option<Tensor>,
+    padding: usize,
+    dilation: usize,
+}
+
+impl FastDilatedConv1d {
+    fn from_weight_norm(
+        in_ch: usize,
+        out_ch: usize,
+        kernel_size: usize,
+        padding: usize,
+        dilation: usize,
+        vb: VarBuilder,
+    ) -> Result<Self> {
+        let weight_v = vb.get((out_ch, in_ch, kernel_size), "weight_v")?;
+        let weight_g = vb.get((out_ch, 1, 1), "weight_g")?;
+        let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+        let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+        let mut taps = Vec::with_capacity(kernel_size);
+        for k in 0..kernel_size {
+            // weight[:, :, k] is [out_ch, in_ch]; store it transposed.
+            let w_k = weight
+                .narrow(2, k, 1)?
+                .squeeze(2)?
+                .transpose(0, 1)?
+                .contiguous()?;
+            taps.push(w_k);
+        }
+        let bias = vb
+            .get(out_ch, "bias")
+            .ok()
+            .map(|b| b.reshape((1, 1, out_ch)))
+            .transpose()?;
+        Ok(Self {
+            taps,
+            bias,
+            padding,
+            dilation,
+        })
+    }
+
+    /// x: [B, in_ch, T] -> [B, out_ch, T]
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        let (b, c, t) = x.dims3()?;
+        // [B, T, C] with zero padding on both ends.
+        let x_bt = x.transpose(1, 2)?.contiguous()?;
+        let x_pad = if self.padding > 0 {
+            let z = Tensor::zeros((b, self.padding, c), x.dtype(), x.device())?;
+            Tensor::cat(&[&z, &x_bt, &z], 1)?
+        } else {
+            x_bt
+        };
+        let mut acc: Option<Tensor> = None;
+        for (k, w_k) in self.taps.iter().enumerate() {
+            let offset = k.saturating_mul(self.dilation);
+            let slice = x_pad.narrow(1, offset, t)?;
+            // [B*T, C] @ [C, out_ch] -> [B*T, out_ch]
+            let prod = slice.reshape((b * t, c))?.matmul(w_k)?;
+            acc = Some(match acc {
+                Some(prev) => (prev + prod)?,
+                None => prod,
+            });
+        }
+        let out_ch = self
+            .taps
+            .first()
+            .and_then(|w| w.dims().get(1).copied())
+            .ok_or_else(|| candle_core::Error::Msg("empty conv".to_owned()))?;
+        let out = acc
+            .ok_or_else(|| candle_core::Error::Msg("empty conv".to_owned()))?
+            .reshape((b, t, out_ch))?;
+        let out = match &self.bias {
+            Some(bias) => out.broadcast_add(bias)?,
+            None => out,
+        };
+        out.transpose(1, 2)?.contiguous()
+    }
+}
+
 pub struct AdaINResBlock1 {
-    convs1: Vec<nn::Conv1d>,
-    convs2: Vec<nn::Conv1d>,
+    convs1: Vec<FastDilatedConv1d>,
+    convs2: Vec<FastDilatedConv1d>,
     adain1: Vec<AdaIN1d>,
     adain2: Vec<AdaIN1d>,
     alpha1: Vec<Tensor>,
+    recip_alpha1: Vec<Tensor>,
     alpha2: Vec<Tensor>,
+    recip_alpha2: Vec<Tensor>,
 }
 
 impl AdaINResBlock1 {
@@ -85,33 +173,27 @@ impl AdaINResBlock1 {
         let mut adain1 = Vec::with_capacity(num);
         let mut adain2 = Vec::with_capacity(num);
         let mut alpha1 = Vec::with_capacity(num);
+        let mut recip_alpha1 = Vec::with_capacity(num);
         let mut alpha2 = Vec::with_capacity(num);
+        let mut recip_alpha2 = Vec::with_capacity(num);
 
         for (i, &d) in dilations.iter().enumerate() {
             let padding = (kernel_size * d - d) / 2;
-            let cfg1 = nn::Conv1dConfig {
-                padding,
-                dilation: d,
-                ..Default::default()
-            };
-            convs1.push(load_weight_norm_conv1d(
+            convs1.push(FastDilatedConv1d::from_weight_norm(
                 channels,
                 channels,
                 kernel_size,
-                cfg1,
+                padding,
+                d,
                 vb.pp(format!("convs1.{i}")),
             )?);
 
-            let cfg2 = nn::Conv1dConfig {
-                padding: (kernel_size - 1) / 2,
-                dilation: 1,
-                ..Default::default()
-            };
-            convs2.push(load_weight_norm_conv1d(
+            convs2.push(FastDilatedConv1d::from_weight_norm(
                 channels,
                 channels,
                 kernel_size,
-                cfg2,
+                (kernel_size - 1) / 2,
+                1,
                 vb.pp(format!("convs2.{i}")),
             )?);
 
@@ -126,8 +208,12 @@ impl AdaINResBlock1 {
                 vb.pp(format!("adain2.{i}")),
             )?);
 
-            alpha1.push(vb.get((1, channels, 1), &format!("alpha1.{i}"))?);
-            alpha2.push(vb.get((1, channels, 1), &format!("alpha2.{i}"))?);
+            let a1 = vb.get((1, channels, 1), &format!("alpha1.{i}"))?;
+            let a2 = vb.get((1, channels, 1), &format!("alpha2.{i}"))?;
+            recip_alpha1.push(a1.recip()?);
+            recip_alpha2.push(a2.recip()?);
+            alpha1.push(a1);
+            alpha2.push(a2);
         }
 
         Ok(Self {
@@ -136,7 +222,9 @@ impl AdaINResBlock1 {
             adain1,
             adain2,
             alpha1,
+            recip_alpha1,
             alpha2,
+            recip_alpha2,
         })
     }
 
@@ -145,10 +233,10 @@ impl AdaINResBlock1 {
         let mut x = x.clone();
         for i in 0..self.convs1.len() {
             let mut xt = self.adain1[i].forward(&x, s)?;
-            xt = snake_activation(&xt, &self.alpha1[i])?;
+            xt = snake_activation(&xt, &self.alpha1[i], &self.recip_alpha1[i])?;
             xt = self.convs1[i].forward(&xt)?;
             xt = self.adain2[i].forward(&xt, s)?;
-            xt = snake_activation(&xt, &self.alpha2[i])?;
+            xt = snake_activation(&xt, &self.alpha2[i], &self.recip_alpha2[i])?;
             xt = self.convs2[i].forward(&xt)?;
             x = (&xt + &x)?;
         }
@@ -330,6 +418,35 @@ impl SourceModuleHnNSF {
         mode: SynthesisMode,
     ) -> Result<(Tensor, Tensor, Tensor)> {
         let device = x.device();
+        // On Metal, run the whole source module on the CPU and copy the
+        // result back. The sine generator accumulates phase with a cumsum
+        // whose scan order differs on Metal, and the merge linear's tiny
+        // rounding differences then jitter the STFT phase in near-silent
+        // bins; the vocoder amplifies both (measured: Metal audio differs
+        // from the CPU reference by up to 0.17 otherwise). The F0 track is
+        // one channel and the merge weight is 9x1, so the transfers are
+        // small. The merge below is the same linear, done manually so it
+        // can run next to the CPU sine generator.
+        if device.is_metal() {
+            let cpu = Device::Cpu;
+            let x_cpu = x.to_device(&cpu)?;
+            let (sine_wavs, uv) = self.sine_gen.forward_with_mode(&x_cpu, &cpu, mode)?;
+            let w = self.l_linear.weight().to_device(&cpu)?.transpose(0, 1)?;
+            let mut sine_merge = sine_wavs.broadcast_matmul(&w)?;
+            if let Some(bias) = self.l_linear.bias() {
+                let bias = bias.to_device(&cpu)?.reshape((1, 1, 1))?;
+                sine_merge = sine_merge.broadcast_add(&bias)?;
+            }
+            let sine_merge = sine_merge.tanh()?;
+            let noise = randn_or_zero(mode, 0f32, 1f32, uv.shape(), &cpu, x.dtype())?;
+            let noise = (noise * (self.sine_amp / 3.0))?;
+            return Ok((
+                sine_merge.to_device(device)?,
+                noise.to_device(device)?,
+                uv.to_device(device)?,
+            ));
+        }
+
         let (sine_wavs, uv) = self.sine_gen.forward_with_mode(x, device, mode)?;
 
         // Linear merge of harmonics -> single channel
@@ -443,6 +560,25 @@ impl TorchSTFT {
     pub fn transform(&self, input_data: &Tensor) -> Result<(Tensor, Tensor)> {
         let device = input_data.device();
         let dtype = input_data.dtype();
+        // On Metal, run the transform on the CPU and copy the result back.
+        // The phase of near-silent bins swings wildly with rounding-level
+        // differences in the DFT convolution, and that phase (unweighted
+        // by magnitude) feeds the vocoder's noise path, which amplifies
+        // it. On the CPU this transform is bit-identical to the CPU
+        // model's. The signal is one channel and the kernels are tiny.
+        if device.is_metal() {
+            let cpu = Device::Cpu;
+            let cpu_stft = Self::new(
+                self.filter_length,
+                self.hop_length,
+                self.win_length,
+                &cpu,
+                dtype,
+            )?;
+            let input_cpu = input_data.to_device(&cpu)?;
+            let (magnitude, phase) = cpu_stft.transform(&input_cpu)?;
+            return Ok((magnitude.to_device(device)?, phase.to_device(device)?));
+        }
         let n_fft = self.filter_length;
 
         // Pad input for STFT framing
@@ -462,8 +598,8 @@ impl TorchSTFT {
         // We'll compute this element-wise via atan(imag/real) and handle signs
         // For simplicity, use the identity: phase = atan2(y, x) via:
         // Compute atan2(imag, real) on CPU since candle doesn't have atan
-        let real_data = real.flatten_all()?.to_vec1::<f32>()?;
-        let imag_data = imag.flatten_all()?.to_vec1::<f32>()?;
+        let real_data = real.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+        let imag_data = imag.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
         let phase_data: Vec<f32> = imag_data
             .iter()
             .zip(real_data.iter())
@@ -533,9 +669,113 @@ impl TorchSTFT {
 // Generator — the main vocoder generator
 // ---------------------------------------------------------------------------
 
+/// Transposed convolution for the upsamplers (kernel `2 * stride`,
+/// padding `stride / 2`) as one matmul plus a two-way overlap-add.
+/// candle's Metal conv_transpose1d is a naive triple loop (about 370 ms
+/// per layer on an M5); the pinned Kokoro config always uses
+/// kernel = 2 * stride here. Any other shape keeps the stock layer.
+struct FastUpsampleConvT1d {
+    /// Weights as `[in_ch, 2 * stride * out_ch]`.
+    w_mat: Tensor,
+    bias: Option<Tensor>,
+    out_ch: usize,
+    stride: usize,
+    padding: usize,
+}
+
+enum UpsampleConvT1d {
+    Fast(FastUpsampleConvT1d),
+    Stock(nn::ConvTranspose1d),
+}
+
+impl UpsampleConvT1d {
+    fn load(
+        in_ch: usize,
+        out_ch: usize,
+        kernel_size: usize,
+        stride: usize,
+        padding: usize,
+        vb: VarBuilder,
+    ) -> Result<Self> {
+        if kernel_size != 2 * stride || stride == 0 {
+            let cfg = nn::ConvTranspose1dConfig {
+                stride,
+                padding,
+                ..Default::default()
+            };
+            return Ok(Self::Stock(load_weight_norm_conv_transpose1d(
+                in_ch,
+                out_ch,
+                kernel_size,
+                cfg,
+                vb,
+            )?));
+        }
+        let weight_v = vb.get((in_ch, out_ch, kernel_size), "weight_v")?;
+        let weight_g = vb.get((in_ch, 1, 1), "weight_g")?;
+        let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+        let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+        // [in_ch, out_ch, 2*s] -> [in_ch, 2*s, out_ch] -> [in_ch, 2*s*out_ch]
+        let w_mat = weight
+            .transpose(1, 2)?
+            .contiguous()?
+            .reshape((in_ch, kernel_size * out_ch))?;
+        let bias = vb
+            .get(out_ch, "bias")
+            .ok()
+            .map(|b| b.reshape((1, out_ch, 1)))
+            .transpose()?;
+        Ok(Self::Fast(FastUpsampleConvT1d {
+            w_mat,
+            bias,
+            out_ch,
+            stride,
+            padding,
+        }))
+    }
+
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        match self {
+            Self::Stock(conv) => conv.forward(x),
+            Self::Fast(fast) => fast.forward(x),
+        }
+    }
+}
+
+impl FastUpsampleConvT1d {
+    /// x: [B, in_ch, T] -> [B, out_ch, T * stride]
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        let (b, in_ch, t) = x.dims3()?;
+        let s = self.stride;
+        if t == 0 || s == 0 {
+            return Err(candle_core::Error::Msg("empty upsample input".to_owned()));
+        }
+        // [B*T, in_ch] @ [in_ch, 2*s*out_ch] -> [B, T, 2, s, out_ch]
+        let x_bt = x.transpose(1, 2)?.contiguous()?.reshape((b * t, in_ch))?;
+        let col = x_bt
+            .matmul(&self.w_mat)?
+            .reshape((b, t, 2, s, self.out_ch))?;
+        let left = col.narrow(2, 0, 1)?.squeeze(2)?;
+        let right = col.narrow(2, 1, 1)?.squeeze(2)?;
+        let zero_blk = Tensor::zeros((b, 1, s, self.out_ch), x.dtype(), x.device())?;
+        let left_pad = Tensor::cat(&[&left, &zero_blk], 1)?;
+        let right_pad = Tensor::cat(&[&zero_blk, &right], 1)?;
+        let sum = (left_pad + right_pad)?.reshape((b, (t + 1) * s, self.out_ch))?;
+        let l_out = (t - 1) * s + 2 * s - 2 * self.padding;
+        let trimmed = sum
+            .narrow(1, self.padding, l_out)?
+            .transpose(1, 2)?
+            .contiguous()?;
+        match &self.bias {
+            Some(bias) => trimmed.broadcast_add(bias),
+            None => Ok(trimmed),
+        }
+    }
+}
+
 pub struct Generator {
     m_source: SourceModuleHnNSF,
-    ups: Vec<nn::ConvTranspose1d>,
+    ups: Vec<UpsampleConvT1d>,
     noise_convs: Vec<nn::Conv1d>,
     noise_res: Vec<AdaINResBlock1>,
     resblocks: Vec<AdaINResBlock1>,
@@ -566,7 +806,7 @@ impl Generator {
 
         let m_source = SourceModuleHnNSF::load(24000, upsample_scale, 8, vb.pp("m_source"))?;
 
-        // Upsample layers (ConvTranspose1d with weight_norm)
+        // Upsample layers (GEMM transposed conv with weight_norm)
         let mut ups = Vec::with_capacity(num_upsamples);
         for (i, (&u, &k)) in upsample_rates
             .iter()
@@ -575,16 +815,12 @@ impl Generator {
         {
             let in_ch = upsample_initial_channel / (1 << i);
             let out_ch = upsample_initial_channel / (1 << (i + 1));
-            let cfg = nn::ConvTranspose1dConfig {
-                stride: u,
-                padding: (k - u) / 2,
-                ..Default::default()
-            };
-            ups.push(load_weight_norm_conv_transpose1d(
+            ups.push(UpsampleConvT1d::load(
                 in_ch,
                 out_ch,
                 k,
-                cfg,
+                u,
+                (k - u) / 2,
                 vb.pp(format!("ups.{i}")),
             )?);
         }
@@ -926,6 +1162,189 @@ impl Decoder {
 
         self.generator.forward_with_mode(&x, s, f0_curve, mode)
     }
+
+    /// Test-only diagnostic (step s10): run this decoder (CPU) and another
+    /// (Metal) in parallel from the same inputs, each feeding its own
+    /// previous output, and report the largest output difference after
+    /// every sub-stage. The first sub-stage where the difference jumps
+    /// is where the Metal result leaves the CPU result.
+    #[cfg(test)]
+    pub(crate) fn parallel_stage_diffs(
+        &self,
+        metal: &Self,
+        metal_device: &Device,
+        asr: &Tensor,
+        f0_curve: &Tensor,
+        n: &Tensor,
+        s: &Tensor,
+    ) -> Result<Vec<(String, f32, f64)>> {
+        fn diff(a: &Tensor, b: &Tensor) -> Result<(f32, f64)> {
+            let a = a.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let b = b.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let mut max = 0.0f32;
+            let mut sum = 0.0f64;
+            for (x, y) in a.iter().zip(b.iter()) {
+                let d = (x - y).abs();
+                if d > max {
+                    max = d;
+                }
+                sum += f64::from(d);
+            }
+            let mean = if a.is_empty() {
+                0.0
+            } else {
+                sum / a.len() as f64
+            };
+            Ok((max, mean))
+        }
+        let mut diffs: Vec<(String, f32, f64)> = Vec::new();
+        let mut push = |label: &str, a: &Tensor, b: &Tensor| -> Result<()> {
+            let (max, mean) = diff(a, b)?;
+            diffs.push((label.to_string(), max, mean));
+            Ok(())
+        };
+        let mdev = metal_device;
+        let asr_m = asr.to_device(mdev)?;
+        let f0_m = f0_curve.to_device(mdev)?;
+        let n_m = n.to_device(mdev)?;
+        let s_m = s.to_device(mdev)?;
+
+        let f0c = self.f0_conv.forward(&f0_curve.unsqueeze(1)?)?;
+        let f0cm = metal.f0_conv.forward(&f0_m.unsqueeze(1)?)?;
+        push("f0_conv", &f0c, &f0cm)?;
+        let nc = self.n_conv.forward(&n.unsqueeze(1)?)?;
+        let ncm = metal.n_conv.forward(&n_m.unsqueeze(1)?)?;
+        push("n_conv", &nc, &ncm)?;
+
+        let x_cat = Tensor::cat(&[asr, &f0c, &nc], 1)?;
+        let x_cat_m = Tensor::cat(&[&asr_m, &f0cm, &ncm], 1)?;
+        let mut x = self.encode.forward(&x_cat, s)?;
+        let mut xm = metal.encode.forward(&x_cat_m, &s_m)?;
+        push("encode", &x, &xm)?;
+
+        let asr_res = self.asr_res.forward(asr)?;
+        let asr_res_m = metal.asr_res.forward(&asr_m)?;
+        push("asr_res", &asr_res, &asr_res_m)?;
+
+        let mut res = true;
+        for (bi, block) in self.decode.iter().enumerate() {
+            if res {
+                x = Tensor::cat(&[&x, &asr_res, &f0c, &nc], 1)?;
+                xm = Tensor::cat(&[&xm, &asr_res_m, &f0cm, &ncm], 1)?;
+            }
+            x = block.forward(&x, s)?;
+            xm = metal.decode[bi].forward(&xm, &s_m)?;
+            push(&format!("decode.{bi}"), &x, &xm)?;
+            if block.upsample {
+                res = false;
+            }
+        }
+
+        // Generator, in parallel, sub-stage by sub-stage.
+        let gen = &self.generator;
+        let genm = &metal.generator;
+        let source = |g: &Generator, f0c: &Tensor| -> Result<Tensor> {
+            let f0_up = upsample_nearest_1d_single(f0c, g.upsample_scale)?;
+            let (har, _, _) = g
+                .m_source
+                .forward_with_mode(&f0_up.unsqueeze(2)?, SynthesisMode::Deterministic)?;
+            let har2d = har.transpose(1, 2)?.contiguous()?.squeeze(1)?;
+            let (spec, phase) = g.stft.transform(&har2d)?;
+            Tensor::cat(&[&spec, &phase], 1)
+        };
+        let har = source(gen, f0_curve)?;
+        let harm = source(genm, &f0_m)?;
+        push("gen_har_stft", &har, &harm)?;
+        let mut xg = x;
+        let mut xgm = xm;
+        for i in 0..gen.num_upsamples {
+            let (next, subs) = probe_gen_stage(gen, xg.clone(), &har, s, i)?;
+            let (nextm, subsm) = probe_gen_stage(genm, xgm.clone(), &harm, &s_m, i)?;
+            for ((label, a), (_, b)) in subs.iter().zip(subsm.iter()) {
+                push(&format!("gen_{label}"), a, b)?;
+            }
+            xg = next;
+            xgm = nextm;
+        }
+        let post = gen
+            .conv_post
+            .forward(&nn::Activation::LeakyRelu(0.01).forward(&xg)?)?;
+        let postm = genm
+            .conv_post
+            .forward(&nn::Activation::LeakyRelu(0.01).forward(&xgm)?)?;
+        push("gen_conv_post", &post, &postm)?;
+        let spec = post.narrow(1, 0, gen.post_n_fft / 2 + 1)?.exp()?;
+        let phase = post
+            .narrow(1, gen.post_n_fft / 2 + 1, gen.post_n_fft / 2 + 1)?
+            .sin()?;
+        let specm = postm.narrow(1, 0, genm.post_n_fft / 2 + 1)?.exp()?;
+        let phasem = postm
+            .narrow(1, genm.post_n_fft / 2 + 1, genm.post_n_fft / 2 + 1)?
+            .sin()?;
+        let inv = gen.stft.inverse(&spec, &phase)?;
+        let invm = genm.stft.inverse(&specm, &phasem)?;
+        push("gen_inverse", &inv, &invm)?;
+        Ok(diffs)
+    }
+}
+
+/// One generator upsample stage, returning the stage output and each
+/// sub-stage tensor. Test-only helper for `parallel_stage_diffs`.
+#[cfg(test)]
+fn probe_gen_stage(
+    gen: &Generator,
+    x: Tensor,
+    har: &Tensor,
+    s: &Tensor,
+    i: usize,
+) -> Result<(Tensor, Vec<(String, Tensor)>)> {
+    let mut subs: Vec<(String, Tensor)> = Vec::new();
+    let x = nn::Activation::LeakyRelu(0.1).forward(&x)?;
+    let mut x_source = gen.noise_convs[i].forward(har)?;
+    subs.push((format!("{i}_noise_conv"), x_source.clone()));
+    x_source = gen.noise_res[i].forward(&x_source, s)?;
+    subs.push((format!("{i}_noise_res"), x_source.clone()));
+    let mut xu = gen.ups[i].forward(&x)?;
+    subs.push((format!("{i}_ups"), xu.clone()));
+    if i == gen.num_upsamples - 1 {
+        xu = reflection_pad_1d_channels(&xu, 1, 0)?;
+    }
+    let x_len = xu.dim(2)?;
+    let xs_len = x_source.dim(2)?;
+    if x_len != xs_len {
+        if x_len < xs_len {
+            let pad = Tensor::zeros(
+                &[xu.dim(0)?, xu.dim(1)?, xs_len - x_len],
+                xu.dtype(),
+                xu.device(),
+            )?;
+            xu = Tensor::cat(&[&xu, &pad], 2)?;
+        } else {
+            let pad = Tensor::zeros(
+                &[x_source.dim(0)?, x_source.dim(1)?, x_len - xs_len],
+                x_source.dtype(),
+                x_source.device(),
+            )?;
+            x_source = Tensor::cat(&[&x_source, &pad], 2)?;
+        }
+    }
+    let x = (xu + x_source)?;
+    subs.push((format!("{i}_add"), x.clone()));
+    let mut sum: Option<Tensor> = None;
+    for j in 0..gen.num_kernels {
+        let rb = gen.resblocks[i * gen.num_kernels + j].forward(&x, s)?;
+        subs.push((format!("{i}_res{j}"), rb.clone()));
+        sum = Some(match sum {
+            Some(prev) => (prev + rb)?,
+            None => rb,
+        });
+    }
+    let nk = Tensor::new(gen.num_kernels as f32, x.device())?.to_dtype(x.dtype())?;
+    let x = sum
+        .ok_or_else(|| candle_core::Error::Msg("no resblocks".to_owned()))?
+        .broadcast_div(&nk)?;
+    subs.push((format!("{i}_stageout"), x.clone()));
+    Ok((x, subs))
 }
 
 // ---------------------------------------------------------------------------
@@ -1079,8 +1498,27 @@ fn gpu_linear_upsample(
 
 #[cfg(test)]
 mod tests {
-    use super::{rand_or_zero, randn_or_zero, SynthesisMode};
-    use candle_core::{DType, Device, Result};
+    use super::{
+        rand_or_zero, randn_or_zero, FastDilatedConv1d, FastUpsampleConvT1d, SynthesisMode,
+    };
+    use candle_core::{DType, Device, Module, Result, Tensor};
+    use candle_nn::{self as nn, VarBuilder};
+
+    fn pseudo_random(n: usize, seed: u32) -> Vec<f32> {
+        let mut state = seed.max(1);
+        (0..n)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                ((state >> 8) as f32 / 16_777_216.0) - 0.5
+            })
+            .collect()
+    }
+
+    fn max_abs_diff(a: &Tensor, b: &Tensor) -> Result<f32> {
+        let d = (a - b)?;
+        let m = d.abs()?.max_all()?;
+        Ok(m.to_scalar::<f32>()?)
+    }
 
     #[test]
     fn deterministic_uniform_source_returns_zeros() -> Result<()> {
@@ -1135,6 +1573,553 @@ mod tests {
 
         assert_eq!(uniform.dims(), &[2, 3]);
         assert_eq!(normal.dims(), &[2, 3]);
+        Ok(())
+    }
+
+    /// Diagnostic for step s10: like the model-level probe, but inside the
+    /// decoder/generator, feeding each sub-stage the CPU sub-stage's
+    /// output copied to Metal so the first divergent sub-stage shows.
+    #[test]
+    #[ignore = "needs the downloaded Kokoro files and a Metal device"]
+    #[cfg(target_os = "macos")]
+    fn m107_s10_probe_decoder_cpu_vs_metal() {
+        use super::{Decoder, Generator};
+        use candle_core::{Module, Tensor};
+        use candle_nn::VarBuilder;
+
+        fn cmp(label: &str, cpu: &Tensor, metal: &Tensor) {
+            let a = cpu
+                .to_dtype(DType::F32)
+                .and_then(|t| t.flatten_all())
+                .and_then(|t| t.to_vec1::<f32>());
+            let b = metal
+                .to_dtype(DType::F32)
+                .and_then(|t| t.flatten_all())
+                .and_then(|t| t.to_vec1::<f32>());
+            match (a, b) {
+                (Ok(a), Ok(b)) if a.len() == b.len() => {
+                    let mut max = 0.0f32;
+                    let mut sum = 0.0f64;
+                    for (x, y) in a.iter().zip(b.iter()) {
+                        let d = (x - y).abs();
+                        if d > max {
+                            max = d;
+                        }
+                        sum += f64::from(d);
+                    }
+                    let mean = if a.is_empty() {
+                        0.0
+                    } else {
+                        sum / a.len() as f64
+                    };
+                    println!("{label}: max {max:.6} mean {mean:.8} n {}", a.len());
+                }
+                (a, b) => println!("{label}: shapes/readback differ cpu={a:?} metal={b:?}"),
+            }
+        }
+        fn vals(n: usize, seed: u32, scale: f32) -> Vec<f32> {
+            let mut state = seed.max(1);
+            (0..n)
+                .map(|_| {
+                    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (((state >> 8) as f32 / 16_777_216.0) - 0.5) * scale
+                })
+                .collect()
+        }
+
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
+        let config_text = std::fs::read_to_string(format!("{dir}/config.json")).expect("config");
+        let config: super::super::config::ModelConfig =
+            serde_json::from_str(&config_text).expect("parse config");
+        let weights = std::fs::read(format!("{dir}/kokoro-v1_0.safetensors")).expect("weights");
+        let cpu_dev = Device::Cpu;
+        let metal_dev = Device::new_metal(0).expect("metal device");
+        let load_decoder = |device: &Device, weights: &[u8]| -> Decoder {
+            let vb = VarBuilder::from_buffered_safetensors(weights.to_vec(), DType::F32, device)
+                .expect("vb");
+            let istft = &config.istftnet;
+            Decoder::load(
+                config.hidden_dim,
+                config.style_dim,
+                config.n_mels,
+                &istft.resblock_kernel_sizes,
+                &istft.upsample_rates,
+                istft.upsample_initial_channel,
+                &istft.resblock_dilation_sizes,
+                &istft.upsample_kernel_sizes,
+                istft.gen_istft_n_fft,
+                istft.gen_istft_hop_size,
+                vb.pp("decoder"),
+            )
+            .expect("load decoder")
+        };
+        let cpu = load_decoder(&cpu_dev, &weights);
+        let metal = load_decoder(&metal_dev, &weights);
+        let frames = 147usize;
+        let asr_cpu =
+            Tensor::from_vec(vals(512 * frames, 3, 0.4), (1, 512, frames), &cpu_dev).expect("asr");
+        let f0_curve_cpu = Tensor::from_vec(
+            (0..2 * frames)
+                .map(|i| 90.0 + 40.0 * (i as f32 * 0.11).sin())
+                .collect::<Vec<_>>(),
+            (1, 2 * frames),
+            &cpu_dev,
+        )
+        .expect("f0 curve");
+        let n_cpu =
+            Tensor::from_vec(vals(2 * frames, 5, 0.6), (1, 2 * frames), &cpu_dev).expect("n");
+        let s_cpu = Tensor::from_vec(vals(128, 7, 0.4), (1, 128), &cpu_dev).expect("s");
+        let to_metal = |t: &Tensor| t.to_device(&metal_dev).expect("copy to metal");
+
+        let f0c_cpu = cpu
+            .f0_conv
+            .forward(&f0_curve_cpu.unsqueeze(1).expect("u"))
+            .expect("f0_conv cpu");
+        let f0c_metal = metal
+            .f0_conv
+            .forward(&to_metal(&f0_curve_cpu.unsqueeze(1).expect("u")))
+            .expect("f0_conv metal");
+        cmp("f0_conv", &f0c_cpu, &f0c_metal);
+        let nc_cpu = cpu
+            .n_conv
+            .forward(&n_cpu.unsqueeze(1).expect("u"))
+            .expect("n_conv cpu");
+        let nc_metal = metal
+            .n_conv
+            .forward(&to_metal(&n_cpu.unsqueeze(1).expect("u")))
+            .expect("n_conv metal");
+        cmp("n_conv", &nc_cpu, &nc_metal);
+
+        let x_cat = Tensor::cat(&[&asr_cpu, &f0c_cpu, &nc_cpu], 1).expect("cat");
+        let enc_cpu = cpu.encode.forward(&x_cat, &s_cpu).expect("encode cpu");
+        let enc_metal = metal
+            .encode
+            .forward(&to_metal(&x_cat), &to_metal(&s_cpu))
+            .expect("encode metal");
+        cmp("encode", &enc_cpu, &enc_metal);
+
+        let asr_res_cpu = cpu.asr_res.forward(&asr_cpu).expect("asr_res cpu");
+        let asr_res_metal = metal
+            .asr_res
+            .forward(&to_metal(&asr_cpu))
+            .expect("asr_res metal");
+        cmp("asr_res", &asr_res_cpu, &asr_res_metal);
+
+        // Decode blocks, each isolated on the CPU trajectory.
+        let mut x_cpu = enc_cpu.clone();
+        let mut res = true;
+        for (bi, block) in cpu.decode.iter().enumerate() {
+            let block_in = if res {
+                Tensor::cat(&[&x_cpu, &asr_res_cpu, &f0c_cpu, &nc_cpu], 1).expect("cat block")
+            } else {
+                x_cpu.clone()
+            };
+            let out_cpu = block.forward(&block_in, &s_cpu).expect("decode block cpu");
+            let out_metal = metal.decode[bi]
+                .forward(&to_metal(&block_in), &to_metal(&s_cpu))
+                .expect("decode block metal");
+            cmp(
+                &format!("decode.{bi} upsample={}", block.upsample),
+                &out_cpu,
+                &out_metal,
+            );
+            x_cpu = out_cpu;
+            if block.upsample {
+                res = false;
+            }
+        }
+
+        // Generator on the same (CPU) input.
+        let gen_cpu = cpu
+            .generator
+            .forward_with_mode(&x_cpu, &s_cpu, &f0_curve_cpu, SynthesisMode::Deterministic)
+            .expect("generator cpu");
+        let gen_metal = metal
+            .generator
+            .forward_with_mode(
+                &to_metal(&x_cpu),
+                &to_metal(&s_cpu),
+                &to_metal(&f0_curve_cpu),
+                SynthesisMode::Deterministic,
+            )
+            .expect("generator metal");
+        cmp("generator(whole)", &gen_cpu, &gen_metal);
+
+        // Sub-stages of the generator, isolated on the CPU trajectory.
+        let g: &Generator = &cpu.generator;
+        let gm: &Generator = &metal.generator;
+        let f0_up =
+            super::upsample_nearest_1d_single(&f0_curve_cpu, g.upsample_scale).expect("f0 up");
+        let f0_3d = f0_up.unsqueeze(2).expect("f0 3d");
+        let (har_cpu, _, _) = g
+            .m_source
+            .forward_with_mode(&f0_3d, SynthesisMode::Deterministic)
+            .expect("m_source cpu");
+        let (har_metal, _, _) = gm
+            .m_source
+            .forward_with_mode(&to_metal(&f0_3d), SynthesisMode::Deterministic)
+            .expect("m_source metal");
+        cmp("m_source(sinegen)", &har_cpu, &har_metal);
+        let har2d = har_cpu
+            .transpose(1, 2)
+            .expect("t")
+            .contiguous()
+            .expect("c")
+            .squeeze(1)
+            .expect("sq");
+        let (spec_cpu, phase_cpu) = g.stft.transform(&har2d).expect("stft cpu");
+        let (spec_metal, phase_metal) = gm.stft.transform(&to_metal(&har2d)).expect("stft metal");
+        cmp("stft_magnitude", &spec_cpu, &spec_metal);
+        cmp("stft_phase", &phase_cpu, &phase_metal);
+        let har_spec = Tensor::cat(&[&spec_cpu, &phase_cpu], 1).expect("har cat");
+        let mut xg_cpu = x_cpu.clone();
+        for i in 0..g.num_upsamples {
+            let act_cpu = nn::Activation::LeakyRelu(0.1)
+                .forward(&xg_cpu)
+                .expect("act");
+            let xs_cpu = g.noise_convs[i].forward(&har_spec).expect("noise_conv cpu");
+            let xs_metal = gm.noise_convs[i]
+                .forward(&to_metal(&har_spec))
+                .expect("noise_conv metal");
+            cmp(&format!("noise_convs.{i}"), &xs_cpu, &xs_metal);
+            let xsr_cpu = g.noise_res[i]
+                .forward(&xs_cpu, &s_cpu)
+                .expect("noise_res cpu");
+            let xsr_metal = gm.noise_res[i]
+                .forward(&to_metal(&xs_cpu), &to_metal(&s_cpu))
+                .expect("noise_res metal");
+            cmp(&format!("noise_res.{i}"), &xsr_cpu, &xsr_metal);
+            let up_cpu = g.ups[i].forward(&act_cpu).expect("ups cpu");
+            let up_metal = gm.ups[i].forward(&to_metal(&act_cpu)).expect("ups metal");
+            cmp(&format!("ups.{i}"), &up_cpu, &up_metal);
+            // Full stage on the CPU trajectory (pads lengths like forward).
+            let mut x_stage = up_cpu.clone();
+            let mut xsrc_stage = xsr_cpu.clone();
+            if i == g.num_upsamples - 1 {
+                x_stage = super::reflection_pad_1d_channels(&x_stage, 1, 0).expect("reflect");
+            }
+            let x_len = x_stage.dim(2).expect("xl");
+            let xs_len = xsrc_stage.dim(2).expect("xsl");
+            if x_len != xs_len {
+                if x_len < xs_len {
+                    let pad = Tensor::zeros(
+                        &[
+                            x_stage.dim(0).expect("b"),
+                            x_stage.dim(1).expect("c"),
+                            xs_len - x_len,
+                        ],
+                        x_stage.dtype(),
+                        x_stage.device(),
+                    )
+                    .expect("pad");
+                    x_stage = Tensor::cat(&[&x_stage, &pad], 2).expect("cat pad");
+                } else {
+                    let pad = Tensor::zeros(
+                        &[
+                            xsrc_stage.dim(0).expect("b"),
+                            xsrc_stage.dim(1).expect("c"),
+                            x_len - xs_len,
+                        ],
+                        xsrc_stage.dtype(),
+                        xsrc_stage.device(),
+                    )
+                    .expect("pad");
+                    xsrc_stage = Tensor::cat(&[&xsrc_stage, &pad], 2).expect("cat pad");
+                }
+            }
+            xg_cpu = (x_stage + xsrc_stage).expect("stage add");
+            let mut sum: Option<Tensor> = None;
+            for j in 0..g.num_kernels {
+                let rb = &g.resblocks[i * g.num_kernels + j];
+                let rb_cpu = rb.forward(&xg_cpu, &s_cpu).expect("resblock cpu");
+                let rb_metal = gm.resblocks[i * g.num_kernels + j]
+                    .forward(&to_metal(&xg_cpu), &to_metal(&s_cpu))
+                    .expect("resblock metal");
+                cmp(
+                    &format!("resblocks.{}.{}", i * g.num_kernels + j, j),
+                    &rb_cpu,
+                    &rb_metal,
+                );
+                sum = Some(match sum {
+                    Some(prev) => (prev + rb_cpu).expect("sum"),
+                    None => rb_cpu,
+                });
+            }
+            let nk = Tensor::new(g.num_kernels as f32, xg_cpu.device())
+                .expect("nk")
+                .to_dtype(xg_cpu.dtype())
+                .expect("nk dt");
+            xg_cpu = sum.expect("sum ok").broadcast_div(&nk).expect("div");
+        }
+        let post_cpu = g
+            .conv_post
+            .forward(
+                &nn::Activation::LeakyRelu(0.01)
+                    .forward(&xg_cpu)
+                    .expect("act2"),
+            )
+            .expect("conv_post cpu");
+        let post_metal = gm
+            .conv_post
+            .forward(&to_metal(
+                &nn::Activation::LeakyRelu(0.01)
+                    .forward(&xg_cpu)
+                    .expect("act2"),
+            ))
+            .expect("conv_post metal");
+        cmp("conv_post", &post_cpu, &post_metal);
+
+        // iSTFT inverse on the CPU conv_post output copied across.
+        let spec_cpu = post_cpu
+            .narrow(1, 0, g.post_n_fft / 2 + 1)
+            .expect("spec narrow")
+            .exp()
+            .expect("spec exp");
+        let phase_cpu = post_cpu
+            .narrow(1, g.post_n_fft / 2 + 1, g.post_n_fft / 2 + 1)
+            .expect("phase narrow")
+            .sin()
+            .expect("phase sin");
+        let inv_cpu = g.stft.inverse(&spec_cpu, &phase_cpu).expect("inverse cpu");
+        let inv_metal = gm
+            .stft
+            .inverse(&to_metal(&spec_cpu), &to_metal(&phase_cpu))
+            .expect("inverse metal");
+        cmp("stft_inverse", &inv_cpu, &inv_metal);
+
+        // Parallel trajectory: each device feeds its own previous output,
+        // comparing after every sub-stage to spot compounding blow-ups.
+        let har_metal2d = har_metal
+            .transpose(1, 2)
+            .expect("t")
+            .contiguous()
+            .expect("c")
+            .squeeze(1)
+            .expect("sq");
+        let (mspec_cpu, mphase_cpu) = g.stft.transform(&har2d).expect("stft cpu2");
+        let (mspec_metal, mphase_metal) = gm.stft.transform(&har_metal2d).expect("stft metal2");
+        let har_cpu_cat = Tensor::cat(&[&mspec_cpu, &mphase_cpu], 1).expect("cat cpu");
+        let har_metal_cat = Tensor::cat(&[&mspec_metal, &mphase_metal], 1).expect("cat metal");
+        let mut xp_cpu = x_cpu.clone();
+        let mut xp_metal = to_metal(&x_cpu);
+        let s_metal = to_metal(&s_cpu);
+        for i in 0..g.num_upsamples {
+            let act_cpu = nn::Activation::LeakyRelu(0.1)
+                .forward(&xp_cpu)
+                .expect("p act cpu");
+            let act_metal = nn::Activation::LeakyRelu(0.1)
+                .forward(&xp_metal)
+                .expect("p act metal");
+            cmp(&format!("par{i}_act"), &act_cpu, &act_metal);
+            let nsrc_cpu = g.noise_res[i]
+                .forward(
+                    &g.noise_convs[i].forward(&har_cpu_cat).expect("p nc"),
+                    &s_cpu,
+                )
+                .expect("p nr cpu");
+            let nsrc_metal = gm.noise_res[i]
+                .forward(
+                    &gm.noise_convs[i].forward(&har_metal_cat).expect("p nc m"),
+                    &s_metal,
+                )
+                .expect("p nr metal");
+            cmp(&format!("par{i}_noise"), &nsrc_cpu, &nsrc_metal);
+            let up_cpu = g.ups[i].forward(&act_cpu).expect("p ups cpu");
+            let up_metal = gm.ups[i].forward(&act_metal).expect("p ups metal");
+            cmp(&format!("par{i}_ups"), &up_cpu, &up_metal);
+            let mut xs_cpu = up_cpu.clone();
+            let mut xs_metal = up_metal.clone();
+            let mut xsrc_cpu = nsrc_cpu.clone();
+            let mut xsrc_metal = nsrc_metal.clone();
+            if i == g.num_upsamples - 1 {
+                xs_cpu = super::reflection_pad_1d_channels(&xs_cpu, 1, 0).expect("p reflect");
+                xs_metal = super::reflection_pad_1d_channels(&xs_metal, 1, 0).expect("p reflect m");
+            }
+            let line = |a: &Tensor, b: &Tensor| -> (usize, usize) {
+                (a.dim(2).expect("l"), b.dim(2).expect("l"))
+            };
+            let (x_len, xs_len) = line(&xs_cpu, &xsrc_cpu);
+            if x_len != xs_len {
+                if x_len < xs_len {
+                    let pad = Tensor::zeros(
+                        &[
+                            xs_cpu.dim(0).expect("b"),
+                            xs_cpu.dim(1).expect("c"),
+                            xs_len - x_len,
+                        ],
+                        xs_cpu.dtype(),
+                        xs_cpu.device(),
+                    )
+                    .expect("pad");
+                    xs_cpu = Tensor::cat(&[&xs_cpu, &pad], 2).expect("cat");
+                    let pad = Tensor::zeros(
+                        &[
+                            xs_metal.dim(0).expect("b"),
+                            xs_metal.dim(1).expect("c"),
+                            xs_len - x_len,
+                        ],
+                        xs_metal.dtype(),
+                        xs_metal.device(),
+                    )
+                    .expect("pad");
+                    xs_metal = Tensor::cat(&[&xs_metal, &pad], 2).expect("cat");
+                } else {
+                    let pad = Tensor::zeros(
+                        &[
+                            xsrc_cpu.dim(0).expect("b"),
+                            xsrc_cpu.dim(1).expect("c"),
+                            x_len - xs_len,
+                        ],
+                        xsrc_cpu.dtype(),
+                        xsrc_cpu.device(),
+                    )
+                    .expect("pad");
+                    xsrc_cpu = Tensor::cat(&[&xsrc_cpu, &pad], 2).expect("cat");
+                    let pad = Tensor::zeros(
+                        &[
+                            xsrc_metal.dim(0).expect("b"),
+                            xsrc_metal.dim(1).expect("c"),
+                            x_len - xs_len,
+                        ],
+                        xsrc_metal.dtype(),
+                        xsrc_metal.device(),
+                    )
+                    .expect("pad");
+                    xsrc_metal = Tensor::cat(&[&xsrc_metal, &pad], 2).expect("cat");
+                }
+            }
+            xp_cpu = (xs_cpu + xsrc_cpu).expect("p add cpu");
+            xp_metal = (xs_metal + xsrc_metal).expect("p add metal");
+            cmp(&format!("par{i}_add"), &xp_cpu, &xp_metal);
+            let mut sum_cpu: Option<Tensor> = None;
+            let mut sum_metal: Option<Tensor> = None;
+            for j in 0..g.num_kernels {
+                let rb_cpu = g.resblocks[i * g.num_kernels + j]
+                    .forward(&xp_cpu, &s_cpu)
+                    .expect("p rb cpu");
+                let rb_metal = gm.resblocks[i * g.num_kernels + j]
+                    .forward(&xp_metal, &s_metal)
+                    .expect("p rb metal");
+                cmp(&format!("par{i}_resblock{j}"), &rb_cpu, &rb_metal);
+                sum_cpu = Some(match sum_cpu {
+                    Some(prev) => (prev + rb_cpu).expect("s"),
+                    None => rb_cpu,
+                });
+                sum_metal = Some(match sum_metal {
+                    Some(prev) => (prev + rb_metal).expect("s"),
+                    None => rb_metal,
+                });
+            }
+            let nkc = Tensor::new(g.num_kernels as f32, xp_cpu.device())
+                .expect("nk")
+                .to_dtype(xp_cpu.dtype())
+                .expect("nkdt");
+            let nkm = Tensor::new(g.num_kernels as f32, xp_metal.device())
+                .expect("nk")
+                .to_dtype(xp_metal.dtype())
+                .expect("nkdt");
+            xp_cpu = sum_cpu.expect("s").broadcast_div(&nkc).expect("div");
+            xp_metal = sum_metal.expect("s").broadcast_div(&nkm).expect("div");
+            cmp(&format!("par{i}_stage_out"), &xp_cpu, &xp_metal);
+        }
+        println!("done");
+    }
+
+    #[test]
+    fn m107_s10_fast_dilated_conv_matches_stock_conv1d() -> Result<()> {
+        let device = Device::Cpu;
+        let (in_ch, out_ch, kernel, dilation) = (3usize, 4usize, 5usize, 3usize);
+        let padding = (kernel * dilation - dilation) / 2;
+        let weight_v = Tensor::from_vec(
+            pseudo_random(out_ch * in_ch * kernel, 7),
+            (out_ch, in_ch, kernel),
+            &device,
+        )?;
+        let weight_g = Tensor::from_vec(
+            pseudo_random(out_ch, 11)
+                .iter()
+                .map(|v| v.abs() + 0.5)
+                .collect::<Vec<_>>(),
+            (out_ch, 1, 1),
+            &device,
+        )?;
+        let bias_data = pseudo_random(out_ch, 13);
+        let bias = Tensor::from_vec(bias_data.clone(), (out_ch,), &device)?;
+        let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+        let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+        let stock = nn::Conv1d::new(
+            weight.clone(),
+            Some(bias.clone()),
+            nn::Conv1dConfig {
+                padding,
+                dilation,
+                ..Default::default()
+            },
+        );
+        let mut tensors = std::collections::HashMap::new();
+        tensors.insert("weight_v".to_string(), weight_v);
+        tensors.insert("weight_g".to_string(), weight_g);
+        tensors.insert("bias".to_string(), bias);
+        let vb = VarBuilder::from_tensors(tensors, DType::F32, &device);
+        let fast =
+            FastDilatedConv1d::from_weight_norm(in_ch, out_ch, kernel, padding, dilation, vb)?;
+        let x = Tensor::from_vec(pseudo_random(2 * in_ch * 17, 17), (2, in_ch, 17), &device)?;
+        let expected = stock.forward(&x)?;
+        let got = fast.forward(&x)?;
+        assert_eq!(got.dims(), expected.dims());
+        assert!(max_abs_diff(&got, &expected)? < 1e-5);
+        Ok(())
+    }
+
+    #[test]
+    fn m107_s10_fast_upsample_matches_stock_conv_transpose1d() -> Result<()> {
+        let device = Device::Cpu;
+        for &(stride, kernel) in &[(10usize, 20usize), (6usize, 12usize), (3usize, 6usize)] {
+            let (in_ch, out_ch) = (4usize, 3usize);
+            let padding = (kernel - stride) / 2;
+            let weight_v = Tensor::from_vec(
+                pseudo_random(in_ch * out_ch * kernel, 19),
+                (in_ch, out_ch, kernel),
+                &device,
+            )?;
+            let weight_g = Tensor::from_vec(
+                pseudo_random(in_ch, 23)
+                    .iter()
+                    .map(|v| v.abs() + 0.5)
+                    .collect::<Vec<_>>(),
+                (in_ch, 1, 1),
+                &device,
+            )?;
+            let bias = Tensor::from_vec(pseudo_random(out_ch, 29), (out_ch,), &device)?;
+            let v_norm = weight_v.sqr()?.sum_keepdim(&[1usize, 2][..])?.sqrt()?;
+            let weight = weight_v.broadcast_mul(&weight_g)?.broadcast_div(&v_norm)?;
+            let stock = nn::ConvTranspose1d::new(
+                weight.clone(),
+                Some(bias.clone()),
+                nn::ConvTranspose1dConfig {
+                    stride,
+                    padding,
+                    ..Default::default()
+                },
+            );
+            let w_mat = weight
+                .transpose(1, 2)?
+                .contiguous()?
+                .reshape((in_ch, kernel * out_ch))?;
+            let fast = FastUpsampleConvT1d {
+                w_mat,
+                bias: Some(bias.reshape((1, out_ch, 1))?),
+                out_ch,
+                stride,
+                padding,
+            };
+            let x = Tensor::from_vec(pseudo_random(2 * in_ch * 9, 31), (2, in_ch, 9), &device)?;
+            let expected = stock.forward(&x)?;
+            let got = fast.forward(&x)?;
+            assert_eq!(got.dims(), expected.dims(), "stride {stride}");
+            assert!(max_abs_diff(&got, &expected)? < 1e-5, "stride {stride}");
+        }
         Ok(())
     }
 }
