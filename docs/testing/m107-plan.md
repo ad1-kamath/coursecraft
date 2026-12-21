@@ -20,10 +20,9 @@ everything the hunt finds; one release after Part B.
 | Kokoro: no 217 MB im2col buffers | yes | yes | −35% CPU memory (speed about the same) |
 | Chunk overlap 5 s → 2 s | yes | yes | 2–11%, fewer duplicate words |
 | Metal GPU (all models), F16/BF16 | yes | no | 4–16× |
-| NVIDIA GPU (candle's CUDA backend) | no | NVIDIA only, optional | not measured yet |
 
-candle 0.11 has only two GPU backends: Metal (Apple) and CUDA (NVIDIA). AMD and Intel GPUs on Windows
-and Linux have no candle path, so those machines get the CPU gains. Nothing above was measured on
+candle 0.11 has only two GPU backends: Metal (Apple) and CUDA (NVIDIA). The owner chose CPU gains only
+for Windows and Linux for now. Nothing above was measured on
 x86_64 Windows or Linux yet: step s11 measures it on GitHub's Linux and Windows runners.
 
 ## Part A
@@ -41,7 +40,7 @@ x86_64 Windows or Linux yet: step s11 measures it on GitHub's Linux and Windows 
 | s9 | Kokoro vocoder (patch 07): GEMM transposed conv, no im2col dilated conv, fused AdaIN, index-select BiLSTM and alignment; Metal F32 on Mac; thread count capped at the performance cores | all; Metal Mac |
 | s10 | Kokoro: first sentence plays while the rest is made (preview and the voice dialogs); sentence-level G2P with word offsets so "read" and similar words are said right | all |
 | s11 | Chunk overlap 2 s; `coursecraft-cli bench-speech` (load time, time to first audio, real-time factor, peak memory, word error on samples A–C); a manual `speech-bench` workflow running it on macOS, Ubuntu and Windows runners and uploading the numbers | all |
-| s12 | NVIDIA GPU on Windows and Linux (owner decision, see below) | NVIDIA |
+| s12 | Memory on small machines: on computers with 8 GB of memory or less, unload a speech model as soon as its job ends (others keep the 5-minute idle unload); a test that measures process memory before loading, after the job and after unloading, for Kokoro, Whisper and the aligner, and proves the memory is returned | all |
 | s13 | Break-it hunt on everything above | |
 
 Every step keeps transcripts, word timings and speech output within the limits Neon measured; a step
@@ -54,15 +53,12 @@ Fix every bug from the s13 hunt, then release.
 
 ## Checks the owner or Claude does
 
-- Kokoro numbers so far used stand-in weights of the right shape. Before s9 lands, Claude downloads the
-  real Kokoro weights (327 MB) with the owner's OK and compares output against the current CPU path;
+- Kokoro numbers so far used stand-in weights of the right shape. Before s9 lands, Claude compares the real
+  Kokoro weights (in `~/Models/coursecraft/kokoro-82m`) output against the current CPU path;
   the owner listens to a before/after pair.
 - After s11: the workflow's Linux and Windows numbers are the proof for those platforms.
 
-## Owner decisions
+## Owner decisions (2026-12-21)
 
-1. **NVIDIA GPU (s12):** candle's CUDA backend needs the CUDA toolkit to build the GPU kernels, so the
-   Windows and Linux release jobs would install it (longer CI) and ship a build that uses an NVIDIA GPU
-   when present and the CPU otherwise. Options: build it in M107, make it a separate download, or skip
-   it (CPU gains only on Windows and Linux).
-2. **Real Kokoro weights:** OK to download the 327 MB Kokoro-82M weights for the before/after check.
+1. **No NVIDIA GPU for now:** Windows and Linux get the CPU gains only (owner: "CPU gains are enough for now").
+2. **Model files:** Kokoro-82M (pinned revision, hashes checked) and every speech-to-text model used so far are kept in `~/Models/coursecraft/` (`kokoro-82m/`, `stt/`, `samples/`) for reuse; nothing is downloaded twice.

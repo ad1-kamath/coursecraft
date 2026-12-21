@@ -1229,4 +1229,4 @@ Publish › For review writes one self-contained `review.html`; reviewers pin co
 
 ## M107 Faster speech models (planned)
 
-Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, measured on Windows and Linux runners too. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
+Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, CPU gains on Windows and Linux (measured on their runners), models unloaded right after use on small machines. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
