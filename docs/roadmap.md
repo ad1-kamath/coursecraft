@@ -1221,7 +1221,7 @@ Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to le
 
 ## M106 Fixes for the 0.18.0 break-it hunt ✅ (done, pending release)
 
-Plan: `docs/testing/m106-plan.md`. Fixes all 34 bugs from `docs/bug-hunt/2026-12-21-break-it-0.18.0.md` (9 high, 20 medium, 5 low) in eight steps, built by Muse Ember 1.1 (high) with one batch review after steps 1–4 and one after steps 5–8. Ships in 0.18.0 with M104.
+The [M106 plan](testing/m106-plan.md) covers all 34 bugs from the [0.18.0 hunt](bug-hunt/2026-12-21-break-it-0.18.0.md) (9 high, 20 medium, 5 low). Muse Ember 1.1 (high) completed nine steps with reviews after steps 4, 8 and 9. Step 9 completed M12 by preserving font layout tables during subsetting. See the [M106 report](testing/m106-report.md). Ships in 0.18.0 with M104.
 
 ## M105 Review and comments (planned)
 
