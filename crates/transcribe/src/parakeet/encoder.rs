@@ -16,17 +16,21 @@
 //!
 //! Loading is safe (no mmap): weights come from
 //! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
-//! `catch_unwind`, converted to F32 compute tensors, and every failure
-//! becomes [`TranscribeError::Model`].
+//! `catch_unwind`, converted to the compute dtype (F16 on Metal, F32
+//! on the CPU; step s8), and every failure becomes
+//! [`TranscribeError::Model`].
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::{DType, Device, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, LayerNorm, Module, VarBuilder};
+use candle_nn::{
+    Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, LayerNorm, Linear, Module, VarBuilder,
+};
 
 use crate::TranscribeError;
 use crate::device::{MetalLayout, strict_device};
+use crate::fast_ops::{FastDepthwiseConv1d, FastDepthwiseConv2dS2K3, fold_batch_norm};
 use crate::qlinear::{QLinear, QuantizedWeights};
 use crate::safetensors_safe::{
     load_registered_weights_with_options, options_for_model, read_model_json,
@@ -114,27 +118,40 @@ impl FeedForward {
 /// positions: `[1, 2 * frames - 1, d_model]`, where row `k` is the
 /// sinusoidal embedding of the signed relative distance
 /// `frames - 1 - k` (so row `frames - 1` is distance 0).
-fn rel_pos_emb(frames: usize, d_model: usize, device: &Device) -> Result<Tensor, TranscribeError> {
+///
+/// The per-pair frequencies are computed once (step s8) instead of
+/// re-evaluating the exponential for every row and dimension; the
+/// values are identical. The table is cast to the encoder compute
+/// `dtype` so it matches the activations on Metal.
+fn rel_pos_emb(
+    frames: usize,
+    d_model: usize,
+    dtype: DType,
+    device: &Device,
+) -> Result<Tensor, TranscribeError> {
     if frames == 0 || d_model == 0 {
         return Err(run_err("no encoder frames for the positional table"));
     }
     let rows = 2 * frames - 1;
+    let half = d_model.div_ceil(2);
+    let inv_freq: Vec<f64> = (0..half)
+        .map(|pair| (-2.0 * pair as f64 * (10_000f64.ln() / d_model as f64)).exp())
+        .collect();
     let mut values = Vec::with_capacity(rows.saturating_mul(d_model));
     for k in 0..rows {
         let distance = (frames - 1) as f64 - k as f64;
-        for dim in 0..d_model {
-            let pair = dim / 2;
-            let exponent = -2.0 * pair as f64 * (10_000f64.ln() / d_model as f64);
-            let angle = distance * exponent.exp();
-            let value = if dim.is_multiple_of(2) {
-                angle.sin()
-            } else {
-                angle.cos()
-            };
-            values.push(value as f32);
+        for (pair, &freq) in inv_freq.iter().enumerate() {
+            let angle = distance * freq;
+            values.push(angle.sin() as f32);
+            if 2 * pair + 1 < d_model {
+                values.push(angle.cos() as f32);
+            }
         }
     }
-    Tensor::from_vec(values, (1, rows, d_model), device).map_err(run_err)
+    Tensor::from_vec(values, (1, rows, d_model), device)
+        .map_err(run_err)?
+        .to_dtype(dtype)
+        .map_err(run_err)
 }
 
 /// Converts a `[batch, heads, queries, 2 * queries - 1]` positional
@@ -264,18 +281,59 @@ impl RelAttention {
     }
 }
 
-/// The conformer convolution module: pointwise expansion, GLU,
-/// depthwise convolution, batch norm (inference statistics), SiLU and
-/// the output pointwise convolution. All convolutions are bias-free.
+/// The depthwise convolution inside the conformer convolution
+/// module, with batch norm already folded into its weights (step
+/// s8): the regular grouped `Conv1d` on the CPU, the vectorized
+/// [`FastDepthwiseConv1d`] on Metal, where the grouped conv would
+/// launch one kernel per channel. The vectorized form measured
+/// slower on the CPU, so it stays Metal-only.
+#[derive(Debug)]
+enum DepthwiseConv1d {
+    Candle(Conv1d),
+    Fast(FastDepthwiseConv1d),
+}
+
+impl DepthwiseConv1d {
+    fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
+        match self {
+            Self::Candle(conv) => conv.forward(x).map_err(run_err),
+            Self::Fast(conv) => conv.forward(x).map_err(run_err),
+        }
+    }
+}
+
+/// Loads a bias-free kernel-1 pointwise conv (`[out, 1, in]` MLX
+/// channels-last weight) as a plain `Linear` (step s8), which skips
+/// the conv's im2col buffer and transposes.
+fn pointwise_linear(
+    vb: &VarBuilder,
+    out_channels: usize,
+    in_channels: usize,
+) -> Result<Linear, TranscribeError> {
+    let weight = vb
+        .get((out_channels, 1, in_channels), "weight")
+        .map_err(weight_err)?
+        .squeeze(1)
+        .map_err(weight_err)?
+        .contiguous_on_metal()
+        .map_err(weight_err)?;
+    Ok(Linear::new(weight, None))
+}
+
+/// The conformer convolution module: pointwise expansion with a GLU,
+/// depthwise convolution with folded batch norm, SiLU and the output
+/// pointwise linear (step s8). The published convolutions are
+/// bias-free; batch norm (inference statistics) is folded into the
+/// depthwise conv at load time.
+///
+/// The pointwise stages run as `Linear` on the time-major tensor
+/// (no initial transpose, no im2col); only the depthwise stage works
+/// channel-major, as before.
 #[derive(Debug)]
 struct ConvModule {
-    pointwise1: Conv1d,
-    depthwise: Conv1d,
-    pointwise2: Conv1d,
-    bn_weight: Tensor,
-    bn_bias: Tensor,
-    bn_mean: Tensor,
-    bn_var: Tensor,
+    pointwise1: Linear,
+    depthwise: DepthwiseConv1d,
+    pointwise2: Linear,
     hidden: usize,
 }
 
@@ -283,17 +341,11 @@ impl ConvModule {
     fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
         let hidden = config.d_model;
         let kernel = config.conv_kernel_size;
+        let padding = kernel.saturating_sub(1) / 2;
         let conv = vb.pp("conv");
+        let pointwise1 = pointwise_linear(&conv.pp("pointwise_conv1"), 2 * hidden, hidden)?;
         // MLX stores Conv1d weights channels-last ([out, k, in]); permute
         // to candle's [out, in, k] layout (t0) and materialize.
-        let pw1 = conv
-            .pp("pointwise_conv1")
-            .get((2 * hidden, 1, hidden), "weight")
-            .map_err(weight_err)?
-            .permute((0, 2, 1))
-            .map_err(weight_err)?
-            .contiguous()
-            .map_err(weight_err)?;
         let depthwise_weight = conv
             .pp("depthwise_conv")
             .get((hidden, kernel, 1), "weight")
@@ -302,89 +354,74 @@ impl ConvModule {
             .map_err(weight_err)?
             .contiguous()
             .map_err(weight_err)?;
-        let pw2 = conv
-            .pp("pointwise_conv2")
-            .get((hidden, 1, hidden), "weight")
-            .map_err(weight_err)?
-            .permute((0, 2, 1))
-            .map_err(weight_err)?
-            .contiguous()
-            .map_err(weight_err)?;
         let bn = conv.pp("batch_norm");
-        Ok(Self {
-            pointwise1: Conv1d::new(
-                pw1,
-                None,
+        // Batch norm folded into the conv weight/bias once, here;
+        // both branches below run the same folded conv. The published
+        // depthwise conv has no bias of its own.
+        let (folded_weight, folded_bias) = fold_batch_norm(
+            &depthwise_weight,
+            None,
+            &bn.get(hidden, "weight").map_err(weight_err)?,
+            &bn.get(hidden, "bias").map_err(weight_err)?,
+            &bn.get(hidden, "running_mean").map_err(weight_err)?,
+            &bn.get(hidden, "running_var").map_err(weight_err)?,
+            BATCH_NORM_EPS,
+        )
+        .map_err(weight_err)?;
+        let depthwise = if depthwise_weight.device().is_metal() {
+            DepthwiseConv1d::Fast(
+                FastDepthwiseConv1d::new(&folded_weight, Some(&folded_bias), padding)
+                    .map_err(weight_err)?,
+            )
+        } else {
+            DepthwiseConv1d::Candle(Conv1d::new(
+                folded_weight,
+                Some(folded_bias),
                 Conv1dConfig {
-                    padding: 0,
-                    stride: 1,
-                    dilation: 1,
-                    groups: 1,
-                    cudnn_fwd_algo: None,
-                },
-            ),
-            depthwise: Conv1d::new(
-                depthwise_weight,
-                None,
-                Conv1dConfig {
-                    padding: (kernel - 1) / 2,
+                    padding,
                     stride: 1,
                     dilation: 1,
                     groups: hidden,
                     cudnn_fwd_algo: None,
                 },
-            ),
-            pointwise2: Conv1d::new(
-                pw2,
-                None,
-                Conv1dConfig {
-                    padding: 0,
-                    stride: 1,
-                    dilation: 1,
-                    groups: 1,
-                    cudnn_fwd_algo: None,
-                },
-            ),
-            bn_weight: bn.get(hidden, "weight").map_err(weight_err)?,
-            bn_bias: bn.get(hidden, "bias").map_err(weight_err)?,
-            bn_mean: bn.get(hidden, "running_mean").map_err(weight_err)?,
-            bn_var: bn.get(hidden, "running_var").map_err(weight_err)?,
+            ))
+        };
+        let pointwise2 = pointwise_linear(&conv.pp("pointwise_conv2"), hidden, hidden)?;
+        Ok(Self {
+            pointwise1,
+            depthwise,
+            pointwise2,
             hidden,
         })
     }
 
     fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
-        // [B, T, D] -> [B, D, T]
-        let mut h = x.transpose(1, 2).map_err(run_err)?;
-        h = self.pointwise1.forward(&h).map_err(run_err)?;
+        // [B, T, D] -> [B, T, 2D] via Linear (no im2col, no transpose).
+        let h = self.pointwise1.forward(x).map_err(run_err)?;
         // GLU over the channel axis: first half gated by sigmoid of the second.
-        let first = h.narrow(1, 0, self.hidden).map_err(run_err)?;
-        let second = h.narrow(1, self.hidden, self.hidden).map_err(run_err)?;
+        let first = h.narrow(2, 0, self.hidden).map_err(run_err)?;
+        let second = h.narrow(2, self.hidden, self.hidden).map_err(run_err)?;
         let gate = candle_nn::ops::sigmoid(&second).map_err(run_err)?;
-        h = first.broadcast_mul(&gate).map_err(run_err)?;
-        h = self.depthwise.forward(&h).map_err(run_err)?;
-        // Batch norm over [B, D, T] with broadcast [1, D, 1] statistics.
-        let shape3 = (1, self.hidden, 1);
-        let mean = self.bn_mean.reshape(shape3).map_err(run_err)?;
-        let var = self.bn_var.reshape(shape3).map_err(run_err)?;
-        let denom = (var + BATCH_NORM_EPS)
+        let gated = first.broadcast_mul(&gate).map_err(run_err)?;
+        // [B, T, D] -> [B, D, T] for the depthwise conv (batch norm is
+        // already folded into its weights). Materialized contiguous
+        // on both devices: the grouped CPU conv previously received
+        // the contiguous broadcast-mul result, and the Metal fast
+        // conv taps narrow strides.
+        let h = gated
+            .transpose(1, 2)
             .map_err(run_err)?
-            .sqrt()
+            .contiguous()
             .map_err(run_err)?;
-        let weight = self.bn_weight.reshape(shape3).map_err(run_err)?;
-        let bias = self.bn_bias.reshape(shape3).map_err(run_err)?;
-        h = h
-            .broadcast_sub(&mean)
+        let h = self.depthwise.forward(&h)?;
+        let h = h
+            .silu()
             .map_err(run_err)?
-            .broadcast_div(&denom)
+            .transpose(1, 2)
             .map_err(run_err)?
-            .broadcast_mul(&weight)
-            .map_err(run_err)?
-            .broadcast_add(&bias)
+            .contiguous()
             .map_err(run_err)?;
-        h = h.silu().map_err(run_err)?;
-        h = self.pointwise2.forward(&h).map_err(run_err)?;
-        h.transpose(1, 2).map_err(run_err)
+        self.pointwise2.forward(&h).map_err(run_err)
     }
 }
 
@@ -486,6 +523,56 @@ fn subsampling_conv(
     ))
 }
 
+/// A stride-2 depthwise 3x3 stage of the subsampler: the regular
+/// grouped `Conv2d` on the CPU, the vectorized
+/// [`FastDepthwiseConv2dS2K3`] on Metal (step s8; the vectorized form
+/// measured slower on the CPU).
+#[derive(Debug)]
+enum DepthwiseConv2d {
+    Candle(Conv2d),
+    Fast(FastDepthwiseConv2dS2K3),
+}
+
+impl DepthwiseConv2d {
+    fn forward(&self, x: &Tensor) -> Result<Tensor, TranscribeError> {
+        match self {
+            Self::Candle(conv) => conv.forward(x).map_err(run_err),
+            Self::Fast(conv) => conv.forward(x).map_err(run_err),
+        }
+    }
+}
+
+/// Loads one depthwise subsampling stage (MLX OHWI `[out, kH, kW, 1]`
+/// weight, permuted to candle's `[out, in, kH, kW]`) on the branch
+/// for its device.
+fn depthwise2d_from(vb: &VarBuilder, channels: usize) -> Result<DepthwiseConv2d, TranscribeError> {
+    let weight = vb
+        .get((channels, 3, 3, 1), "weight")
+        .map_err(weight_err)?
+        .permute((0, 3, 1, 2))
+        .map_err(weight_err)?
+        .contiguous()
+        .map_err(weight_err)?;
+    let bias = vb.get(channels, "bias").map_err(weight_err)?;
+    if weight.device().is_metal() {
+        Ok(DepthwiseConv2d::Fast(
+            FastDepthwiseConv2dS2K3::new(&weight, Some(&bias)).map_err(weight_err)?,
+        ))
+    } else {
+        Ok(DepthwiseConv2d::Candle(Conv2d::new(
+            weight,
+            Some(bias),
+            Conv2dConfig {
+                padding: 1,
+                stride: 2,
+                dilation: 1,
+                groups: channels,
+                cudnn_fwd_algo: None,
+            },
+        )))
+    }
+}
+
 /// The 3-stage depthwise-separable mel subsampler (stride 2 each,
 /// ReLU activations, as published): `conv.0`, then depthwise
 /// `conv.2` + pointwise `conv.3`, then depthwise `conv.5` +
@@ -493,9 +580,9 @@ fn subsampling_conv(
 #[derive(Debug)]
 struct DwStridingSubsampling {
     conv0: Conv2d,
-    conv2: Conv2d,
+    conv2: DepthwiseConv2d,
     conv3: Conv2d,
-    conv5: Conv2d,
+    conv5: DepthwiseConv2d,
     conv6: Conv2d,
     out: QLinear,
     subsampling_channels: usize,
@@ -512,9 +599,9 @@ impl DwStridingSubsampling {
         let pre = vb.pp("conv");
         Ok(Self {
             conv0: subsampling_conv(&pre.pp("0"), sub, 1, 3, 1)?,
-            conv2: subsampling_conv(&pre.pp("2"), sub, 1, 3, sub)?,
+            conv2: depthwise2d_from(&pre.pp("2"), sub)?,
             conv3: subsampling_conv(&pre.pp("3"), sub, sub, 1, 1)?,
-            conv5: subsampling_conv(&pre.pp("5"), sub, 1, 3, sub)?,
+            conv5: depthwise2d_from(&pre.pp("5"), sub)?,
             conv6: subsampling_conv(&pre.pp("6"), sub, sub, 1, 1)?,
             out: QLinear::load(
                 &vb.pp("out"),
@@ -547,14 +634,14 @@ impl DwStridingSubsampling {
             .map_err(run_err)?
             .relu()
             .map_err(run_err)?;
-        let x = self.conv2.forward(&x).map_err(run_err)?;
+        let x = self.conv2.forward(&x)?;
         let x = self
             .conv3
             .forward(&x)
             .map_err(run_err)?
             .relu()
             .map_err(run_err)?;
-        let x = self.conv5.forward(&x).map_err(run_err)?;
+        let x = self.conv5.forward(&x)?;
         let x = self
             .conv6
             .forward(&x)
@@ -706,7 +793,7 @@ impl FastConformerEncoder {
                 "The Parakeet encoder produced no frames.".to_owned(),
             ));
         }
-        let pos_emb = rel_pos_emb(frames_enc, self.config.d_model, &self.device)?;
+        let pos_emb = rel_pos_emb(frames_enc, self.config.d_model, x.dtype(), &self.device)?;
         for (index, layer) in self.layers.iter().enumerate() {
             check_cancel(cancel)?;
             x = layer.forward(&x, &pos_emb)?;
@@ -718,12 +805,15 @@ impl FastConformerEncoder {
 
     /// Prepare the already shape- and size-checked mel tensor for the stack.
     fn pre_encode_mel(&self, mel: &Tensor, cancel: &AtomicBool) -> Result<Tensor, TranscribeError> {
+        // The compute dtype is the subsampler's weight dtype: F32 on
+        // the CPU, F16 on Metal (step s8).
+        let dtype = self.pre_encode.conv0.weight().dtype();
         let mel = if mel.dims()[2] == 0 {
-            Tensor::zeros((1, self.config.n_mels, 1), DType::F32, &self.device).map_err(run_err)?
-        } else if mel.dtype() == DType::F32 && mel.device().same_device(&self.device) {
+            Tensor::zeros((1, self.config.n_mels, 1), dtype, &self.device).map_err(run_err)?
+        } else if mel.dtype() == dtype && mel.device().same_device(&self.device) {
             mel.clone()
         } else {
-            mel.to_dtype(DType::F32)
+            mel.to_dtype(dtype)
                 .map_err(run_err)?
                 .to_device(&self.device)
                 .map_err(run_err)?
@@ -814,7 +904,11 @@ fn check_mel_size(config: &ParakeetConfig, frames: usize) -> Result<(), Transcri
 }
 
 /// Replaces any non-finite output value with 0 so hostile audio can
-/// never emit NaNs downstream.
+/// never emit NaNs downstream. On Metal that check would need a
+/// GPU-to-CPU round trip on every chunk, so the tensor goes through
+/// as-is there (step s8); the TDT decoder's final logits are still
+/// validated for finiteness on the CPU, and the CPU path here still
+/// scans and cleans.
 fn sanitize_output(
     tensor: Tensor,
     batch: usize,
@@ -827,12 +921,17 @@ fn sanitize_output(
             "The Parakeet encoder output does not match the config.".to_owned(),
         ));
     }
-    if tensor.dtype() != DType::F32 {
-        let converted = tensor.to_dtype(DType::F32).map_err(run_err)?;
-        return sanitize_output(converted, batch, frames, width);
+    if !tensor.device().is_cpu() {
+        return Ok(tensor);
     }
+    let orig_dtype = tensor.dtype();
+    let f32_tensor = if orig_dtype == DType::F32 {
+        tensor.clone()
+    } else {
+        tensor.to_dtype(DType::F32).map_err(run_err)?
+    };
     let count = batch.saturating_mul(frames).saturating_mul(width);
-    let mut values = tensor
+    let mut values = f32_tensor
         .reshape((count,))
         .map_err(run_err)?
         .to_vec1::<f32>()
@@ -847,7 +946,23 @@ fn sanitize_output(
     if !dirty {
         return Ok(tensor);
     }
-    Tensor::from_vec(values, (batch, frames, width), tensor.device()).map_err(run_err)
+    Tensor::from_vec(values, (batch, frames, width), tensor.device())
+        .map_err(run_err)?
+        .to_dtype(orig_dtype)
+        .map_err(run_err)
+}
+
+/// The dtype Parakeet weights load in and compute in: F16 on Metal
+/// (step s8; the research run measured it identical in words and
+/// word timings to F32 and faster), F32 on the CPU, where the large
+/// linears instead stream in as Q8_0 (step s6). Gated on the device
+/// only, with no environment override.
+pub(crate) fn parakeet_compute_dtype(device: &Device) -> DType {
+    if device.is_metal() {
+        DType::F16
+    } else {
+        DType::F32
+    }
 }
 
 fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder, TranscribeError> {
@@ -856,14 +971,15 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder,
             .map_err(weight_err)?;
     let config = ParakeetConfig::parse(&config_text)?;
     let device = strict_device(use_metal)?;
-    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, DType::F32, &device);
+    let dtype = parakeet_compute_dtype(&device);
+    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, dtype, &device);
     let (vb, quantized) = load_registered_weights_with_options(
         crate::ModelId::ParakeetTdt06bV2,
         model_dir,
         options,
         &device,
     )?
-    .into_parts(DType::F32, &device)?;
+    .into_parts(dtype, &device)?;
     FastConformerEncoder::new_with_quantized(
         &vb,
         &QuantizedWeights::new(quantized),
@@ -882,8 +998,8 @@ mod tests {
     use safetensors::tensor::{Dtype, TensorView};
 
     use super::{
-        DwStridingSubsampling, FastConformerEncoder, RelAttention, check_audio_size,
-        check_mel_size, rel_shift,
+        ConvModule, DepthwiseConv2d, DwStridingSubsampling, FastConformerEncoder, RelAttention,
+        check_audio_size, check_mel_size, parakeet_compute_dtype, rel_pos_emb, rel_shift,
     };
     use crate::TranscribeError;
     use crate::parakeet::config::ParakeetConfig;
@@ -1363,9 +1479,9 @@ mod tests {
         let weights: Vec<f32> = (0..D).flat_map(|i| [i as f32 + 1.0, 1.0]).collect();
         encoder.pre_encode = DwStridingSubsampling {
             conv0: conv(3, 2),
-            conv2: conv(3, 2),
+            conv2: DepthwiseConv2d::Candle(conv(3, 2)),
             conv3: conv(1, 1),
-            conv5: conv(3, 2),
+            conv5: DepthwiseConv2d::Candle(conv(3, 2)),
             conv6: conv(1, 1),
             out: crate::qlinear::QLinear::dense(
                 Tensor::from_vec(weights, (D, 2), device).expect("projection"),
@@ -1523,5 +1639,186 @@ mod tests {
             Err(TranscribeError::Model(_))
         ));
         let _ = std::fs::remove_dir_all(&no_config_dir);
+    }
+
+    #[test]
+    fn m107_s8_parakeet_compute_dtype_is_f16_only_on_metal() {
+        use candle_core::{DType, Device};
+        assert_eq!(parakeet_compute_dtype(&Device::Cpu), DType::F32);
+        let metal = crate::device::select_device(true);
+        if metal.is_metal() {
+            assert_eq!(parakeet_compute_dtype(&metal), DType::F16);
+        }
+    }
+
+    #[test]
+    fn m107_s8_rel_pos_emb_precomputed_freqs_match_direct_formula() {
+        // Both even and odd widths: the precomputed-frequency table
+        // (step s8) must reproduce the direct per-element formula.
+        for d_model in [6usize, 7] {
+            let frames = 4usize;
+            let rows = 2 * frames - 1;
+            let mut expected = Vec::with_capacity(rows * d_model);
+            for k in 0..rows {
+                let distance = (frames - 1) as f64 - k as f64;
+                for dim in 0..d_model {
+                    let pair = dim / 2;
+                    let exponent = -2.0 * pair as f64 * (10_000f64.ln() / d_model as f64);
+                    let angle = distance * exponent.exp();
+                    let value = if dim.is_multiple_of(2) {
+                        angle.sin()
+                    } else {
+                        angle.cos()
+                    };
+                    expected.push(value as f32);
+                }
+            }
+            let table = rel_pos_emb(frames, d_model, DType::F32, &Device::Cpu)
+                .expect("positional table")
+                .reshape((rows * d_model,))
+                .expect("flat table")
+                .to_vec1::<f32>()
+                .expect("table values");
+            assert_eq!(table.len(), expected.len());
+            for (actual, want) in table.iter().zip(expected.iter()) {
+                assert!((actual - want).abs() < 1e-6, "{actual} vs {want}");
+            }
+            // Distance zero (row `frames - 1`) is sin 0 / cos 0 pairs.
+            let zero_row = &table[(frames - 1) * d_model..frames * d_model];
+            for (dim, value) in zero_row.iter().enumerate() {
+                let want = if dim.is_multiple_of(2) { 0.0 } else { 1.0 };
+                assert!((value - want).abs() < 1e-6);
+            }
+        }
+        assert!(rel_pos_emb(0, 6, DType::F32, &Device::Cpu).is_err());
+    }
+
+    #[test]
+    fn m107_s8_conv_module_linear_pointwise_and_folded_bn_match_reference() {
+        use std::collections::HashMap;
+
+        use candle_core::{DType, Device, Tensor};
+        use candle_nn::{Conv1d, Conv1dConfig, Linear, Module};
+
+        let device = &Device::Cpu;
+        let hidden = 4usize;
+        let kernel = 3usize;
+        let frames = 7usize;
+        let value = |i: usize| ((i * 7) % 11) as f32 * 0.1 - 0.5;
+        let flat = |n: usize| (0..n).map(value).collect::<Vec<f32>>();
+
+        // MLX channels-last layouts, as published: pointwise weights
+        // [out, 1, in], depthwise weight [out, k, 1].
+        let pw1_flat = flat(2 * hidden * hidden);
+        let dw_flat = flat(hidden * kernel);
+        let pw2_flat = flat(hidden * hidden);
+        let bn_weight: Vec<f32> = (0..hidden).map(|i| 0.8 + i as f32 * 0.15).collect();
+        let bn_bias = flat(hidden);
+        let bn_mean = flat(hidden);
+        let bn_var: Vec<f32> = (0..hidden).map(|i| 0.5 + (i % 3) as f32 * 0.4).collect();
+        let tensors: HashMap<String, Tensor> = HashMap::from([
+            (
+                "conv.pointwise_conv1.weight".to_owned(),
+                Tensor::from_vec(pw1_flat.clone(), (2 * hidden, 1, hidden), device).unwrap(),
+            ),
+            (
+                "conv.depthwise_conv.weight".to_owned(),
+                Tensor::from_vec(dw_flat.clone(), (hidden, kernel, 1), device).unwrap(),
+            ),
+            (
+                "conv.pointwise_conv2.weight".to_owned(),
+                Tensor::from_vec(pw2_flat.clone(), (hidden, 1, hidden), device).unwrap(),
+            ),
+            (
+                "conv.batch_norm.weight".to_owned(),
+                Tensor::from_vec(bn_weight.clone(), hidden, device).unwrap(),
+            ),
+            (
+                "conv.batch_norm.bias".to_owned(),
+                Tensor::from_vec(bn_bias.clone(), hidden, device).unwrap(),
+            ),
+            (
+                "conv.batch_norm.running_mean".to_owned(),
+                Tensor::from_vec(bn_mean.clone(), hidden, device).unwrap(),
+            ),
+            (
+                "conv.batch_norm.running_var".to_owned(),
+                Tensor::from_vec(bn_var.clone(), hidden, device).unwrap(),
+            ),
+        ]);
+        let vb = VarBuilder::from_tensors(tensors, DType::F32, device);
+        let config = ParakeetConfig {
+            d_model: hidden,
+            conv_kernel_size: kernel,
+            ..ParakeetConfig::standard()
+        };
+        let module = ConvModule::load(&vb, &config).expect("conv module");
+
+        let x = Tensor::from_vec(flat(frames * hidden), (1, frames, hidden), device).unwrap();
+        let actual = module.forward(&x).expect("conv module forward");
+
+        // Reference: the pre-s8 pipeline (pointwise Conv1d, GLU,
+        // depthwise Conv1d, explicit batch norm, SiLU, pointwise
+        // Conv1d) over the same published layouts.
+        let pw1 = Linear::new(
+            Tensor::from_vec(pw1_flat, (2 * hidden, hidden), device).unwrap(),
+            None,
+        );
+        let h = pw1.forward(&x).unwrap();
+        let first = h.narrow(2, 0, hidden).unwrap();
+        let second = h.narrow(2, hidden, hidden).unwrap();
+        let gated = first
+            .broadcast_mul(&candle_nn::ops::sigmoid(&second).unwrap())
+            .unwrap()
+            .transpose(1, 2)
+            .unwrap()
+            .contiguous()
+            .unwrap();
+        let dw = Conv1d::new(
+            Tensor::from_vec(dw_flat, (hidden, 1, kernel), device).unwrap(),
+            None,
+            Conv1dConfig {
+                padding: (kernel - 1) / 2,
+                stride: 1,
+                dilation: 1,
+                groups: hidden,
+                cudnn_fwd_algo: None,
+            },
+        );
+        let shape3 = (1, hidden, 1);
+        let bn = |v: &[f32]| Tensor::from_vec(v.to_vec(), shape3, device).unwrap();
+        let expected = dw
+            .forward(&gated)
+            .unwrap()
+            .broadcast_sub(&bn(&bn_mean))
+            .unwrap()
+            .broadcast_div(&(bn(&bn_var) + 1e-5).unwrap().sqrt().unwrap())
+            .unwrap()
+            .broadcast_mul(&bn(&bn_weight))
+            .unwrap()
+            .broadcast_add(&bn(&bn_bias))
+            .unwrap()
+            .silu()
+            .unwrap()
+            .transpose(1, 2)
+            .unwrap();
+        let pw2 = Linear::new(
+            Tensor::from_vec(pw2_flat, (hidden, hidden), device).unwrap(),
+            None,
+        );
+        let expected = pw2.forward(&expected).unwrap();
+
+        assert_eq!(actual.dims(), expected.dims());
+        let max_diff: f32 = (&actual - &expected)
+            .unwrap()
+            .abs()
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .max(0)
+            .unwrap()
+            .to_scalar()
+            .unwrap();
+        assert!(max_diff < 1e-5, "max_diff={max_diff}");
     }
 }

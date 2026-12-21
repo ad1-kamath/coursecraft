@@ -10,8 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::Device;
 
-use candle_core::DType;
-
 use crate::TranscribeError;
 use crate::device::strict_device;
 use crate::qlinear::QuantizedWeights;
@@ -150,15 +148,18 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<ParakeetTranscriber, 
     let device = strict_device(use_metal)?;
     // One streamed load shared by encoder, prediction net and joint
     // net (the 2.5 GB checkpoint is never read twice), bounded by this
-    // model's own registered resident size.
-    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, DType::F32, &device);
+    // model's own registered resident size. The compute dtype is
+    // F16 on Metal and F32 on the CPU (step s8), so the encoder and
+    // the TDT decoder run on the same device and dtype.
+    let dtype = encoder::parakeet_compute_dtype(&device);
+    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, dtype, &device);
     let (vb, quantized) = load_registered_weights_with_options(
         crate::ModelId::ParakeetTdt06bV2,
         model_dir,
         options,
         &device,
     )?
-    .into_parts(DType::F32, &device)?;
+    .into_parts(dtype, &device)?;
     ParakeetTranscriber::new_with_quantized(
         &vb,
         &QuantizedWeights::new(quantized),
