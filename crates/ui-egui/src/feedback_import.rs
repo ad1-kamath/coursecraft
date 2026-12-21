@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use coursecraft_engine::Session;
 use coursecraft_format::review_csv::{MAX_REVIEW_CSV_BYTES, parse_review_csv};
 use serde_json::{Value as Json, json};
 
@@ -155,6 +156,35 @@ fn report_from(result: &Json, sources: &[(String, Option<String>)]) -> FeedbackI
     }
 }
 
+/// How many rows of this batch will actually import from another course,
+/// and the first few distinct other-course ids. The count comes from running
+/// the real merge on a scratch copy of the course, so identical duplicates
+/// and rows the merge will reject (too long, reply cycles, over the comment
+/// cap) never inflate it; the warning then matches the summary the import
+/// itself reports. When the scratch merge cannot run, fall back to the raw
+/// scan count so the author still gets the warning.
+fn other_course_will_import(
+    course: &coursecraft_course::Course,
+    csvs: &[String],
+) -> (usize, Vec<String>) {
+    let (raw_rows, ids) = other_course_scan(&course.id, csvs);
+    if raw_rows == 0 {
+        return (0, ids);
+    }
+    let mut scratch = Session::new(course.clone());
+    match scratch.execute("comments.import_csv", &json!({ "csvs": csvs })) {
+        Ok(result) => {
+            let count = result
+                .get("other_course")
+                .and_then(Json::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(raw_rows);
+            (count, ids)
+        }
+        Err(_) => (raw_rows, ids),
+    }
+}
+
 /// Rows in these texts whose `course_id` names a course other than the open
 /// one: how many, and the first few distinct ids. Files that do not parse
 /// contribute nothing; the engine reports them as rejected rows on import.
@@ -262,8 +292,7 @@ impl Editor {
             self.set_status(tl!("These feedback files are too large to import"));
             return;
         }
-        let course_id = self.session.course.id.clone();
-        let (other_rows, other_ids) = other_course_scan(&course_id, &csvs);
+        let (other_rows, other_ids) = other_course_will_import(&self.session.course, &csvs);
         if other_rows > 0 {
             self.ui.feedback_report = None;
             self.ui.pending_feedback_import = Some(PendingFeedbackImport {

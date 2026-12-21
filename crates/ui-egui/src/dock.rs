@@ -668,6 +668,38 @@ pub fn is_open(editor: &Editor, panel: Panel) -> bool {
     editor.ui.dock.workspace.layout.contains(&panel)
 }
 
+/// Whether `panel`'s body is actually on screen: the active tab of its
+/// group (or an open stack entry), not merely a tab sitting in a group
+/// behind another panel. A minimized floating window shows no body.
+#[must_use]
+pub fn is_visible(editor: &Editor, panel: Panel) -> bool {
+    let layout = &editor.ui.dock.workspace.layout;
+    layout
+        .root
+        .as_ref()
+        .is_some_and(|root| node_shows(root, panel))
+        || layout
+            .floating
+            .iter()
+            .any(|window| !window.minimized && node_shows(&window.root, panel))
+}
+
+fn node_shows(node: &Node<Panel>, panel: Panel) -> bool {
+    match node {
+        Node::Split { first, second, .. } => node_shows(first, panel) || node_shows(second, panel),
+        Node::Tabs { panels, active } => panels.get(*active) == Some(&panel),
+        Node::Stack { entries } => entries.iter().any(|e| e.open && e.panel == panel),
+        Node::Dock { columns, .. } => columns.iter().any(|column| {
+            !column.iconic
+                && column
+                    .groups
+                    .iter()
+                    .any(|g| !g.minimized && g.panels.get(g.active) == Some(&panel))
+        }),
+        _ => false,
+    }
+}
+
 const BOTTOM_EDGE_PANELS: [Panel; 7] = [
     Panel::Timeline,
     Panel::States,

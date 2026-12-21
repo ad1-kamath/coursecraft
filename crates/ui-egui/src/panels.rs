@@ -300,11 +300,13 @@ pub fn close(editor: &mut Editor, panel: Panel) {
     }
 }
 
-/// Whether `panel` is on screen as a dock panel or a floating window.
+/// Whether `panel` is on screen as a dock panel or a floating window. In a
+/// docked layout that means its body is the one drawn (the active tab of
+/// its group), so a hidden tab does not count as shown.
 #[must_use]
 pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
     if editor.ui.dock.enabled {
-        crate::dock::is_open(editor, panel)
+        crate::dock::is_visible(editor, panel)
     } else {
         editor.ui.panels.floating.contains(&panel)
     }

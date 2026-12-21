@@ -892,14 +892,27 @@ fn sync_destination_and_standard(editor: &mut Editor) {
     if PublishStandard::LMS.contains(&editor.ui.publish.standard) {
         editor.ui.publish.lms_standard = editor.ui.publish.standard;
     }
-    if editor.ui.publish.destination == PublishDestination::Lms
-        && editor.ui.publish.standard == PublishStandard::Web
-    {
-        editor.ui.publish.destination = PublishDestination::Web;
-    } else if editor.ui.publish.destination == PublishDestination::Web
-        && editor.ui.publish.standard != PublishStandard::Web
-    {
-        editor.ui.publish.destination = PublishDestination::Lms;
+    // The destination the author picked wins: a stale standard from another
+    // destination (say For review, just looked at) must not snap the
+    // destination back to LMS, which would publish the wrong thing.
+    match editor.ui.publish.destination {
+        PublishDestination::Web if editor.ui.publish.standard != PublishStandard::Web => {
+            editor.ui.publish.standard = PublishStandard::Web;
+        }
+        PublishDestination::Review if editor.ui.publish.standard != PublishStandard::Review => {
+            editor.ui.publish.standard = PublishStandard::Review;
+        }
+        PublishDestination::Lms if editor.ui.publish.standard == PublishStandard::Web => {
+            editor.ui.publish.destination = PublishDestination::Web;
+        }
+        PublishDestination::Lms if editor.ui.publish.standard == PublishStandard::Review => {
+            editor.ui.publish.standard = if editor.ui.publish.lms_standard == PublishStandard::Web {
+                PublishStandard::Scorm12
+            } else {
+                editor.ui.publish.lms_standard
+            };
+        }
+        _ => {}
     }
 }
 
@@ -960,7 +973,7 @@ fn show_left_output_list(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                     clear_autopilot_results(editor);
                 }
                 PublishDestination::Web => {
-                    if PublishStandard::LMS.contains(&editor.ui.publish.standard) {
+                    if editor.ui.publish.standard != PublishStandard::Web {
                         editor.ui.publish.standard = PublishStandard::Web;
                         clear_autopilot_results(editor);
                     }

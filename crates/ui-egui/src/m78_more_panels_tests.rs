@@ -22,7 +22,10 @@ fn view_tab() -> TestHarness {
 #[test]
 fn m78_more_panels_reopens_a_closed_panel() {
     let mut h = view_tab();
-    assert!(crate::panels::is_shown(&h.editor, Panel::Triggers));
+    // Triggers is a tab of the bottom group, behind the active Timeline tab:
+    // it is in the layout but not shown until brought forward.
+    assert!(crate::dock::is_open(&h.editor, Panel::Triggers));
+    assert!(!crate::panels::is_shown(&h.editor, Panel::Triggers));
     crate::panels::close(&mut h.editor, Panel::Triggers);
     h.idle_frame();
     assert!(!crate::panels::is_shown(&h.editor, Panel::Triggers));

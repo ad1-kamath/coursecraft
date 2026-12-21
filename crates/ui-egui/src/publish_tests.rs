@@ -826,7 +826,6 @@ fn m105_b1_publish_window_shows_the_refusal_to_overwrite_the_course() {
 }
 
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_b_review_then_web_destination_selects_web_package() {
     use crate::publish::PublishDestination;
     let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));

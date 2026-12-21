@@ -474,7 +474,14 @@ fn show_slide_properties_panel_inner(
     };
 
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
-    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    // The inline notes editor is only a fallback for when there is no Notes
+    // panel in the layout at all; a Notes tab behind another bottom tab
+    // still counts as having the panel.
+    let show_notes = if editor.ui.dock.enabled {
+        !crate::dock::is_open(editor, crate::dock::Panel::Notes)
+    } else {
+        true
+    };
 
     // 1. Background
     let mut state = std::mem::take(&mut editor.ui.panels);
@@ -775,7 +782,14 @@ pub(super) fn show_slide_tab(
     let mut narrate_requested = false;
     let mut mouse_requested = false;
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
-    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    // The inline notes editor is only a fallback for when there is no Notes
+    // panel in the layout at all; a Notes tab behind another bottom tab
+    // still counts as having the panel.
+    let show_notes = if editor.ui.dock.enabled {
+        !crate::dock::is_open(editor, crate::dock::Panel::Notes)
+    } else {
+        true
+    };
     let has_master = slide
         .master
         .as_deref()

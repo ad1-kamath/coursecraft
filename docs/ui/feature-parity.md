@@ -21,11 +21,11 @@
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
-| Player, preview, publish | 30 | 0 | 0 | 2 |
+| Player, preview, publish | 31 | 0 | 0 | 1 |
 | Editor shell and panels | 29 | 1 | 0 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **248** | **7** | **3** | **12** |
+| **Total** | **249** | **7** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 

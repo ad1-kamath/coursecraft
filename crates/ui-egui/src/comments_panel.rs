@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::{Editor, EditorRequest, tl};
 
 /// What the Comments panel remembers while it is open.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommentsPanelState {
     /// Status filter; `None` shows every status.
     pub status_filter: Option<CommentStatus>,
@@ -38,6 +38,26 @@ pub struct CommentsPanelState {
     /// View › Show comments, once the author has toggled it; `None` follows
     /// [`comments_shown`]'s default (on while the course has open comments).
     pub show_comments: Option<bool>,
+    /// Cached grouped/filtered view, rebuilt only when the course revision,
+    /// a filter or the language changes (see [`ensure_comments_cache`]), so
+    /// opening the panel on thousands of comments does not redo that work
+    /// every frame. The `cached_*` filter fields are the key it was built
+    /// under; `cached_revision: None` means never built.
+    pub cached_revision: Option<u64>,
+    pub cached_status_filter: Option<CommentStatus>,
+    pub cached_reviewer_filter: String,
+    pub cached_round_filter: Option<u32>,
+    pub cached_search: String,
+    pub cached_lang: Option<crate::i18n::Lang>,
+    pub cached_groups: Vec<CommentGroup>,
+    pub cached_reviewers: Vec<String>,
+    pub cached_rounds: Vec<u32>,
+    /// Measured row heights by comment id, tagged with the panel width in
+    /// 10px steps it was measured at, so the panel can draw only the rows
+    /// near the viewport on huge lists and still keep the scroll height
+    /// right. Keyed by `String` so a lookup can borrow the comment's id
+    /// instead of cloning it for every row of every frame.
+    pub row_heights: HashMap<String, (u32, f32)>,
 }
 
 /// Whether comment pins and timeline marks show. The toggle wins once set;
@@ -92,6 +112,42 @@ pub fn canvas_pins(
     t: &coursecraft_render::SlideTransform,
 ) -> Vec<CommentPin> {
     let mut pins: Vec<CommentPin> = Vec::new();
+    // Overlap candidates come from a coarse grid with one pin-sized cell
+    // per pin, so finding the pin a new badge overlaps stays near-constant
+    // however many pins the slide holds (scanning every pin for every
+    // comment was quadratic). Bounds and limits are the same for every
+    // comment, so they are worked out once, before the loop.
+    let bounds = t.slide_rect();
+    let scale = t.scale();
+    let slide_w = if scale > 0.0 && scale.is_finite() {
+        f64::from(bounds.width() / scale)
+    } else {
+        0.0
+    };
+    let slide_h = if scale > 0.0 && scale.is_finite() {
+        f64::from(bounds.height() / scale)
+    } else {
+        0.0
+    };
+    let limit_x = (slide_w * 2.0).max(1.0);
+    let limit_y = (slide_h * 2.0).max(1.0);
+    let size = egui::vec2(48.0, 20.0).min(bounds.size());
+    let cell_w = size.x.max(1.0);
+    let cell_h = size.y.max(1.0);
+    let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    // The grid cells a rect touches, as an inclusive (min, max) cell range.
+    let cell_range = |rect: &egui::Rect| {
+        (
+            (
+                (rect.min.x / cell_w).floor() as i32,
+                (rect.min.y / cell_h).floor() as i32,
+            ),
+            (
+                (rect.max.x / cell_w).floor() as i32,
+                (rect.max.y / cell_h).floor() as i32,
+            ),
+        )
+    };
     for comment in &course.comments {
         if comment.slide_id != slide_id || comment.layer_id.as_deref() != layer_id {
             continue;
@@ -99,8 +155,14 @@ pub fn canvas_pins(
         let (Some(x), Some(y)) = (comment.x, comment.y) else {
             continue;
         };
-        let x = x as f32;
-        let y = y as f32;
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        // Clamp in f64, before the f32 cast: a finite but huge position
+        // (1e300) would become infinite as f32 and lose its pin, while the
+        // clamp under the badge puts it at the slide edge instead.
+        let x = x.clamp(-limit_x, limit_x) as f32;
+        let y = y.clamp(-limit_y, limit_y) as f32;
         if !x.is_finite() || !y.is_finite() {
             continue;
         }
@@ -109,14 +171,35 @@ pub fn canvas_pins(
             continue;
         }
         let number = pins.len().saturating_add(1);
-        let bounds = t.slide_rect();
-        let size = egui::vec2(48.0, 20.0).min(bounds.size());
         let center = bounds.shrink2(size * 0.5).clamp(base);
         let rect = egui::Rect::from_center_size(center, size);
-        if let Some(pin) = pins.iter_mut().find(|p| p.rect.intersects(rect)) {
-            pin.members.push(comment.id.clone());
+        // The earliest-created pin this badge overlaps keeps the old
+        // "first match in course order" behaviour.
+        let ((min_cx, min_cy), (max_cx, max_cy)) = cell_range(&rect);
+        let mut candidates: Vec<usize> = Vec::new();
+        for cx in min_cx..=max_cx {
+            for cy in min_cy..=max_cy {
+                if let Some(list) = grid.get(&(cx, cy)) {
+                    for &at in list {
+                        if !candidates.contains(&at) {
+                            candidates.push(at);
+                        }
+                    }
+                }
+            }
+        }
+        candidates.sort_unstable();
+        let host = candidates
+            .iter()
+            .copied()
+            .find(|&at| pins.get(at).is_some_and(|p| p.rect.intersects(rect)));
+        if let Some(at) = host {
+            if let Some(pin) = pins.get_mut(at) {
+                pin.members.push(comment.id.clone());
+            }
             continue;
         }
+        let at = pins.len();
         pins.push(CommentPin {
             members: vec![comment.id.clone()],
             number,
@@ -126,6 +209,11 @@ pub fn canvas_pins(
             text: comment.text.clone(),
             reviewer: comment.reviewer.clone(),
         });
+        for cx in min_cx..=max_cx {
+            for cy in min_cy..=max_cy {
+                grid.entry((cx, cy)).or_default().push(at);
+            }
+        }
     }
     pins
 }
@@ -293,7 +381,7 @@ pub fn draw_canvas_pins(
 }
 
 /// One slide's comments in the panel, in display order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommentGroup {
     /// The slide id the comments are on; `None` for the deleted-slide group.
     pub slide_id: Option<String>,
@@ -306,6 +394,17 @@ pub struct CommentGroup {
 /// Whether `comment` passes the panel filters.
 #[must_use]
 pub fn comment_matches(comment: &Comment, state: &CommentsPanelState) -> bool {
+    let needle = state.search.trim().to_lowercase();
+    comment_matches_with_needle(comment, state, &needle)
+}
+
+/// [`comment_matches`] with the search needle already lowered once, so
+/// filtering many comments does not redo that work for every row.
+fn comment_matches_with_needle(
+    comment: &Comment,
+    state: &CommentsPanelState,
+    needle: &str,
+) -> bool {
     if state.status_filter.is_some_and(|s| s != comment.status) {
         return false;
     }
@@ -315,26 +414,30 @@ pub fn comment_matches(comment: &Comment, state: &CommentsPanelState) -> bool {
     if state.round_filter.is_some_and(|r| r != comment.round) {
         return false;
     }
-    let needle = state.search.trim().to_lowercase();
     if !needle.is_empty()
-        && !comment.text.to_lowercase().contains(&needle)
-        && !comment.reviewer.to_lowercase().contains(&needle)
+        && !comment.text.to_lowercase().contains(needle)
+        && !comment.reviewer.to_lowercase().contains(needle)
     {
         return false;
     }
     true
 }
 
-/// The heading for one slide's group.
-fn slide_group_label(course: &Course, slide_id: &str) -> String {
-    if let Some(index) = course.slide_index(slide_id) {
+/// The heading for one slide's group. `play_index` maps a play slide's id
+/// to its play-order index, built once by the caller so grouping many
+/// slides stays linear instead of rescanning the slide list per group.
+fn slide_group_label(course: &Course, slide_id: &str, play_index: &HashMap<&str, usize>) -> String {
+    if let Some(&index) = play_index.get(slide_id) {
         let title = course
             .slides()
             .nth(index)
             .map_or("", |slide| slide.title.as_str())
             .trim();
         let name = if title.is_empty() { slide_id } else { title };
-        return format!("Slide {}: {name}", index.saturating_add(1));
+        return craft_i18n::fmt(
+            tl!("Slide {n}: {name}"),
+            &[("n", &index.saturating_add(1).to_string()), ("name", name)],
+        );
     }
     match course.slide(slide_id) {
         Some(slide) => {
@@ -353,19 +456,31 @@ fn slide_group_label(course: &Course, slide_id: &str) -> String {
 fn append_thread(
     root: usize,
     comments: &[Comment],
-    children: &HashMap<String, Vec<usize>>,
-    keep: &HashSet<usize>,
-    visited: &mut HashSet<usize>,
+    children: &HashMap<&str, Vec<usize>>,
+    keep: &[bool],
+    visited: &mut [bool],
     out: &mut Vec<usize>,
 ) {
     let mut stack = vec![root];
     while let Some(index) = stack.pop() {
-        if !visited.insert(index) {
+        let Some(mark) = visited.get_mut(index) else {
+            continue;
+        };
+        if *mark {
             continue;
         }
+        *mark = true;
         out.push(index);
-        if let Some(kids) = comments.get(index).and_then(|c| children.get(&c.id)) {
-            stack.extend(kids.iter().rev().filter(|kid| keep.contains(*kid)).copied());
+        if let Some(kids) = comments
+            .get(index)
+            .and_then(|c| children.get(c.id.as_str()))
+        {
+            stack.extend(
+                kids.iter()
+                    .rev()
+                    .filter(|kid| keep.get(**kid).copied().unwrap_or(false))
+                    .copied(),
+            );
         }
     }
 }
@@ -376,73 +491,106 @@ fn append_thread(
 #[must_use]
 pub fn grouped_comments(course: &Course, state: &CommentsPanelState) -> Vec<CommentGroup> {
     let comments = &course.comments;
-    let keep: HashSet<usize> = comments
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| comment_matches(c, state))
-        .map(|(i, _)| i)
-        .collect();
-    let kept_ids: HashSet<_> = keep
-        .iter()
-        .filter_map(|&i| comments.get(i).map(|c| &c.id))
-        .collect();
-    let mut children: HashMap<String, Vec<usize>> = HashMap::new();
+    let needle = state.search.trim().to_lowercase();
+    // Membership is a plain flag per comment, not a hash set of indices:
+    // building the filtered grouping for a huge list then costs one linear
+    // pass with no per-row hashing.
+    let mut keep = vec![false; comments.len()];
     for (i, comment) in comments.iter().enumerate() {
-        if let Some(parent) = &comment.reply_to {
-            children.entry(parent.clone()).or_default().push(i);
-        }
+        keep[i] = comment_matches_with_needle(comment, state, &needle);
     }
     let mut ordered: Vec<usize> = Vec::new();
-    let mut visited: HashSet<usize> = HashSet::new();
-    for (i, comment) in comments.iter().enumerate() {
-        if !keep.contains(&i) {
+    if comments.iter().all(|c| c.reply_to.is_none()) {
+        // The common case (a review round of top-level comments): parents
+        // before replies is already course order, so the kept rows are the
+        // display order and no thread bookkeeping is needed at all.
+        ordered.extend((0..comments.len()).filter(|&i| keep.get(i).copied().unwrap_or(false)));
+    } else {
+        let kept_ids: HashSet<&str> = comments
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| keep.get(*i).copied().unwrap_or(false))
+            .map(|(_, c)| c.id.as_str())
+            .collect();
+        let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, comment) in comments.iter().enumerate() {
+            if let Some(parent) = &comment.reply_to {
+                children.entry(parent.as_str()).or_default().push(i);
+            }
+        }
+        let mut visited = vec![false; comments.len()];
+        for (i, comment) in comments.iter().enumerate() {
+            if !keep.get(i).copied().unwrap_or(false) {
+                continue;
+            }
+            let parent_kept = comment
+                .reply_to
+                .as_ref()
+                .is_some_and(|parent| kept_ids.contains(parent.as_str()));
+            if !parent_kept {
+                append_thread(i, comments, &children, &keep, &mut visited, &mut ordered);
+            }
+        }
+        // Anything left is part of a reply cycle in a hand-edited file: show it
+        // in course order rather than dropping it.
+        for i in 0..comments.len() {
+            if keep.get(i).copied().unwrap_or(false)
+                && visited.get_mut(i).is_some_and(|mark| {
+                    let was = *mark;
+                    *mark = true;
+                    !was
+                })
+            {
+                ordered.push(i);
+            }
+        }
+    }
+    // One pass into per-slide buckets (hash lookups, not a scan of every
+    // comment for every slide), so grouping stays linear in the comment
+    // count however many slides and comments the course holds.
+    let all_ids: Vec<&str> = course.all_slide_ids().collect();
+    let known_slides: HashSet<&str> = all_ids.iter().copied().collect();
+    let mut slide_order: Vec<String> = Vec::new();
+    let mut group_at: HashMap<String, usize> = HashMap::new();
+    let mut play_index: HashMap<&str, usize> = HashMap::new();
+    for (index, slide) in course.slides().enumerate() {
+        play_index.insert(slide.id.as_str(), index);
+        group_at.insert(slide.id.clone(), slide_order.len());
+        slide_order.push(slide.id.clone());
+    }
+    for id in &all_ids {
+        if !group_at.contains_key(*id) {
+            group_at.insert((*id).to_owned(), slide_order.len());
+            slide_order.push((*id).to_owned());
+        }
+    }
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); slide_order.len()];
+    let mut deleted: Vec<usize> = Vec::new();
+    for &i in &ordered {
+        let Some(comment) = comments.get(i) else {
             continue;
-        }
-        let parent_kept = comment
-            .reply_to
-            .as_ref()
-            .is_some_and(|parent| kept_ids.contains(parent));
-        if !parent_kept {
-            append_thread(i, comments, &children, &keep, &mut visited, &mut ordered);
-        }
-    }
-    // Anything left is part of a reply cycle in a hand-edited file: show it
-    // in course order rather than dropping it.
-    for i in 0..comments.len() {
-        if keep.contains(&i) && visited.insert(i) {
-            ordered.push(i);
-        }
-    }
-    let mut slide_order: Vec<String> = course.slides().map(|s| s.id.clone()).collect();
-    for id in course.all_slide_ids() {
-        if !slide_order.iter().any(|known| known == id) {
-            slide_order.push(id.to_owned());
+        };
+        if !known_slides.contains(comment.slide_id.as_str()) {
+            deleted.push(i);
+        } else if let Some(&at) = group_at.get(comment.slide_id.as_str())
+            && let Some(bucket) = buckets.get_mut(at)
+        {
+            bucket.push(i);
         }
     }
     let mut groups: Vec<CommentGroup> = Vec::new();
-    for slide_id in &slide_order {
-        let rows: Vec<usize> = ordered
-            .iter()
-            .copied()
-            .filter(|&i| comments.get(i).is_some_and(|c| &c.slide_id == slide_id))
-            .collect();
+    for (at, slide_id) in slide_order.iter().enumerate() {
+        let Some(rows) = buckets.get(at) else {
+            continue;
+        };
         if !rows.is_empty() {
             groups.push(CommentGroup {
                 slide_id: Some(slide_id.clone()),
-                label: slide_group_label(course, slide_id),
-                rows,
+                label: slide_group_label(course, slide_id, &play_index),
+                rows: rows.clone(),
             });
         }
     }
-    let deleted: Vec<usize> = ordered
-        .iter()
-        .copied()
-        .filter(|&i| {
-            comments
-                .get(i)
-                .is_some_and(|c| course.comment_slide_deleted(c))
-        })
-        .collect();
     if !deleted.is_empty() {
         groups.push(CommentGroup {
             slide_id: None,
@@ -456,13 +604,14 @@ pub fn grouped_comments(course: &Course, state: &CommentsPanelState) -> Vec<Comm
 /// The distinct reviewer names in the course, in first-appearance order.
 #[must_use]
 pub fn distinct_reviewers(course: &Course) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut out: Vec<String> = Vec::new();
     for comment in &course.comments {
-        if !comment.reviewer.trim().is_empty() && !seen.contains(&comment.reviewer) {
-            seen.push(comment.reviewer.clone());
+        if !comment.reviewer.trim().is_empty() && seen.insert(comment.reviewer.as_str()) {
+            out.push(comment.reviewer.clone());
         }
     }
-    seen
+    out
 }
 
 /// The distinct review rounds in the course, ascending.
@@ -570,13 +719,27 @@ impl Editor {
             .layer_id
             .as_ref()
             .filter(|layer_id| slide.layers.iter().any(|layer| &layer.id == *layer_id));
+        let previous_slide = self.selection.slide.clone();
+        let on_master = self.session.course.master(&comment.slide_id).is_some();
         self.selection.also_slides.clear();
         self.selection.slide = comment.slide_id.clone();
         self.selection.layer = layer.cloned();
         self.selection.clear_objects();
         self.selection.repair(&self.session.course);
         self.ui.story_view = false;
-        if self.session.course.play_slide(&comment.slide_id).is_some() {
+        if on_master {
+            // A master is edited in Master View, never as a normal slide
+            // (the same rule as a preview "Why?" link to a master trigger).
+            self.ui.master_view = true;
+            self.ui.feedback_layouts_view = false;
+            self.ui.master_view_return_slide =
+                if self.session.course.play_slide(&previous_slide).is_some() {
+                    Some(previous_slide)
+                } else {
+                    self.ui.master_view_return_slide.take()
+                };
+            self.ui.inspector_tab = crate::InspectorTab::Slide;
+        } else if self.session.course.play_slide(&comment.slide_id).is_some() {
             self.ui.master_view = false;
             self.ui.feedback_layouts_view = false;
             self.ui.master_view_return_slide = None;
@@ -716,12 +879,47 @@ fn run_action(editor: &mut Editor, action: PanelAction) {
     }
 }
 
+/// Rebuild the cached groups, reviewer list and rounds when the course
+/// revision, a filter or the language changed since they were built; the
+/// panel then just draws them each frame.
+fn ensure_comments_cache(editor: &mut Editor) {
+    let state = &editor.ui.comments_panel;
+    let lang = crate::i18n::current();
+    if state.cached_revision == Some(editor.session.revision)
+        && state.cached_status_filter == state.status_filter
+        && state.cached_reviewer_filter == state.reviewer_filter
+        && state.cached_round_filter == state.round_filter
+        && state.cached_search == state.search
+        && state.cached_lang == Some(lang)
+    {
+        return;
+    }
+    let course = &editor.session.course;
+    let groups = grouped_comments(course, state);
+    let reviewers = distinct_reviewers(course);
+    let rounds = distinct_rounds(course);
+    let state = &mut editor.ui.comments_panel;
+    state.cached_revision = Some(editor.session.revision);
+    state.cached_status_filter = state.status_filter;
+    state
+        .cached_reviewer_filter
+        .clone_from(&state.reviewer_filter);
+    state.cached_round_filter = state.round_filter;
+    state.cached_search.clone_from(&state.search);
+    state.cached_lang = Some(lang);
+    state.cached_groups = groups;
+    state.cached_reviewers = reviewers;
+    state.cached_rounds = rounds;
+}
+
 /// Draw the Comments panel body.
 pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
-    let comments = editor.session.course.comments.clone();
-    let reviewers = distinct_reviewers(&editor.session.course);
-    let rounds = distinct_rounds(&editor.session.course);
-    let groups = grouped_comments(&editor.session.course, &editor.ui.comments_panel);
+    ensure_comments_cache(editor);
+    let total = editor.session.course.comments.len();
+    let taken = &mut editor.ui.comments_panel;
+    let groups = std::mem::take(&mut taken.cached_groups);
+    let reviewers = std::mem::take(&mut taken.cached_reviewers);
+    let rounds = std::mem::take(&mut taken.cached_rounds);
     let shown: usize = groups.iter().map(|g| g.rows.len()).sum();
     let palette = coursecraft_render::palette(ui.ctx());
     let mut actions: Vec<PanelAction> = Vec::new();
@@ -734,16 +932,10 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(craft_i18n::fmt(
                     tl!("Showing {shown} of {total} comments"),
-                    &[
-                        ("shown", &shown.to_string()),
-                        ("total", &comments.len().to_string()),
-                    ],
+                    &[("shown", &shown.to_string()), ("total", &total.to_string())],
                 ));
                 let export = ui
-                    .add_enabled(
-                        !comments.is_empty(),
-                        egui::Button::new(tl!("Export comments (CSV)")),
-                    )
+                    .add_enabled(total > 0, egui::Button::new(tl!("Export comments (CSV)")))
                     .on_disabled_hover_text(tl!("No comments to export"));
                 if export.clicked() {
                     actions.push(PanelAction::Export);
@@ -752,37 +944,106 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
             ui.add_space(6.0);
             filters(editor, ui, &reviewers, &rounds);
             ui.separator();
-            if comments.is_empty() {
+            if total == 0 {
                 ui.label(tl!(
                     "No comments yet. Import feedback from reviewers, or publish for review."
                 ));
             } else if shown == 0 {
                 ui.label(tl!("No comments match these filters."));
             }
+            // Only rows near the viewport are drawn: with thousands of
+            // comments, laying out every row every frame freezes the
+            // editor. Skipped rows leave a spacer of their estimated (or
+            // last measured) height, so the scrollbar stays honest; the
+            // row being replied to, asked to delete, or about to be
+            // revealed is always drawn. Consecutive skipped rows share one
+            // spacer allocation between drawn rows: allocating a widget
+            // per skipped row made a frame over a huge list cost as much
+            // as drawing it.
             egui::ScrollArea::vertical()
                 .id_salt("comments_panel_scroll")
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_viewport(ui, |ui, viewport| {
+                    let width = ui.available_width();
+                    let margin = viewport.height().max(300.0);
+                    let top = viewport.top() - margin;
+                    let bottom = viewport.bottom() + margin;
+                    let mut y = 0.0f32;
+                    // Height of the current run of skipped rows/headers,
+                    // flushed as a single spacer before the next drawn row.
+                    let mut skipped = 0.0f32;
                     for group in &groups {
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new(craft_i18n::fmt(
-                                tl!("{label} ({n})"),
-                                &[
-                                    ("label", &group.label),
-                                    ("n", &group.rows.len().to_string()),
-                                ],
-                            ))
-                            .strong(),
-                        );
+                        let header_h = 24.0;
+                        if y + header_h >= top && y <= bottom {
+                            if skipped > 0.0 {
+                                ui.allocate_exact_size(
+                                    egui::vec2(width, skipped),
+                                    egui::Sense::hover(),
+                                );
+                                skipped = 0.0;
+                            }
+                            ui.add_space(4.0);
+                            let resp = ui.label(
+                                egui::RichText::new(craft_i18n::fmt(
+                                    tl!("{label} ({n})"),
+                                    &[
+                                        ("label", &group.label),
+                                        ("n", &group.rows.len().to_string()),
+                                    ],
+                                ))
+                                .strong(),
+                            );
+                            y += resp.rect.height() + 4.0;
+                        } else {
+                            skipped += header_h;
+                            y += header_h;
+                        }
                         for &row in &group.rows {
-                            if let Some(comment) = comments.get(row) {
-                                comment_row(editor, ui, &palette, comment, &mut actions);
+                            let Some(stored) = editor.session.course.comments.get(row) else {
+                                continue;
+                            };
+                            let height = estimated_row_height(editor, stored, width);
+                            let state = &editor.ui.comments_panel;
+                            let force_draw = state.reply_to.as_deref() == Some(stored.id.as_str())
+                                || state.pending_delete.as_deref() == Some(stored.id.as_str())
+                                || (state.reveal_pending
+                                    && state.highlighted_comment_id.as_deref()
+                                        == Some(stored.id.as_str()));
+                            if force_draw || (y + height >= top && y <= bottom) {
+                                if skipped > 0.0 {
+                                    ui.allocate_exact_size(
+                                        egui::vec2(width, skipped),
+                                        egui::Sense::hover(),
+                                    );
+                                    skipped = 0.0;
+                                }
+                                // One row at a time from the course, instead
+                                // of cloning every comment before the frame.
+                                let comment = stored.clone();
+                                let measured =
+                                    comment_row(editor, ui, &palette, &comment, &mut actions);
+                                let width_key = (width / 10.0).max(0.0) as u32;
+                                editor
+                                    .ui
+                                    .comments_panel
+                                    .row_heights
+                                    .insert(comment.id.clone(), (width_key, measured));
+                                y += measured;
+                            } else {
+                                skipped += height;
+                                y += height;
                             }
                         }
                     }
+                    if skipped > 0.0 {
+                        ui.allocate_exact_size(egui::vec2(width, skipped), egui::Sense::hover());
+                    }
                 });
         });
+    let back = &mut editor.ui.comments_panel;
+    back.cached_groups = groups;
+    back.cached_reviewers = reviewers;
+    back.cached_rounds = rounds;
     for action in actions {
         run_action(editor, action);
     }
@@ -890,15 +1151,43 @@ fn filters(editor: &mut Editor, ui: &mut egui::Ui, reviewers: &[String], rounds:
     });
 }
 
+/// How tall a comment row is likely to be at this panel width: measured
+/// last time it was drawn, else estimated from its text (header line,
+/// wrapped text lines, actions line, and the reply form when it is open).
+fn estimated_row_height(editor: &Editor, comment: &Comment, width: f32) -> f32 {
+    let width_key = (width / 10.0).max(0.0) as u32;
+    if let Some(&(measured_key, h)) = editor
+        .ui
+        .comments_panel
+        .row_heights
+        .get(comment.id.as_str())
+        && measured_key == width_key
+    {
+        return h;
+    }
+    let chars_per_line = (width / 6.5).max(10.0);
+    let mut lines = 0usize;
+    for part in comment.text.split('\n') {
+        let chars = part.chars().count().max(1) as f32;
+        lines = lines.saturating_add((chars / chars_per_line).ceil() as usize);
+    }
+    let mut height = 62.0 + (lines.max(1) as f32) * 15.0;
+    if editor.ui.comments_panel.reply_to.as_deref() == Some(comment.id.as_str()) {
+        height += 110.0;
+    }
+    height
+}
+
 /// One comment row: header (click or Enter jumps to it), text, and the
 /// status, reply and delete actions. Every row draws at normal visibility.
+/// Returns the height the row took, for the viewport culling cache.
 fn comment_row(
     editor: &mut Editor,
     ui: &mut egui::Ui,
     palette: &coursecraft_render::Palette,
     comment: &Comment,
     actions: &mut Vec<PanelAction>,
-) {
+) -> f32 {
     let state = &mut editor.ui.comments_panel;
     let highlighted = state.highlighted_comment_id.as_deref() == Some(comment.id.as_str());
     let fill = if highlighted {
@@ -925,6 +1214,7 @@ fn comment_row(
     if highlighted && std::mem::take(&mut editor.ui.comments_panel.reveal_pending) {
         row.response.scroll_to_me(Some(egui::Align::Center));
     }
+    row.response.rect.height()
 }
 
 fn comment_body(

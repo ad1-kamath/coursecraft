@@ -48,7 +48,6 @@ fn harness_with(comments: Vec<Comment>) -> TestHarness {
 /// hidden; the first View › Comments click closes the hidden tab instead of
 /// showing the panel.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_docked_view_comments_first_click_closes_hidden_tab() {
     let mut course = Course::from_json(HELLO_COURSE).unwrap();
     course.comments = vec![comment("a", "s-intro", "dock me")];
@@ -90,7 +89,6 @@ fn hunt0190_d_docked_view_comments_first_click_closes_hidden_tab() {
 /// identical duplicate) still stages the other-course warning, whose count
 /// disagrees with the summary's `From another course: 0`.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_reimport_other_course_csv_warns_for_identical_duplicates() {
     let mut h = harness_with(vec![]);
     let csv = format!(
@@ -112,7 +110,6 @@ fn hunt0190_d_reimport_other_course_csv_warns_for_identical_duplicates() {
 /// canvas_pins because the f32 conversion becomes infinite before clamping;
 /// the comment gets no pin on the canvas at all.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_extreme_position_comment_has_no_pin() {
     let mut h = harness_with(vec![]);
     let csv = format!(
@@ -137,7 +134,6 @@ fn hunt0190_d_extreme_position_comment_has_no_pin() {
 /// id in selection.slide while leaving master_view false, so the editor renders
 /// and edits the master in normal mode instead of entering Master View.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_master_slide_comment_jump_enters_normal_mode() {
     let mut s = Session::new(Course::from_json(HELLO_COURSE).unwrap());
     let added = s.execute("master.add", &serde_json::json!({})).unwrap();
@@ -166,7 +162,6 @@ fn hunt0190_d_master_slide_comment_jump_enters_normal_mode() {
 /// and `distinct_reviewers` (called every frame) is quadratic in the number of
 /// unique reviewers.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_comments_panel_10k_comments_hangs() {
     let comments: Vec<Comment> = (0..10_000)
         .map(|i| {
@@ -201,7 +196,6 @@ fn hunt0190_d_comments_panel_10k_comments_hangs() {
 /// without `tl!`, so it stays English under the pseudo locale (and in every
 /// translated catalog).
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_comments_panel_slide_heading_unlocalized() {
     crate::i18n::set_current(crate::i18n::Lang::PSEUDO);
     let mut course = Course::from_json(HELLO_COURSE).unwrap();
@@ -220,7 +214,6 @@ fn hunt0190_d_comments_panel_slide_heading_unlocalized() {
 /// publish from 🚫 to ✅ without updating that row's summary counts (and the
 /// total row), so the summary tables do not match the rows below them.
 #[test]
-#[ignore = "M105 Part B b5: break-it hunt finding"]
 fn hunt0190_d_docs_feature_parity_summary_stale() {
     let doc = include_str!("../../../docs/ui/feature-parity.md");
     let mut in_section = false;
