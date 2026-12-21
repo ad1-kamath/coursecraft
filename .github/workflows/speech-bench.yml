@@ -1,0 +1,167 @@
+name: Speech bench
+
+# Manual only (Actions -> Speech bench -> Run workflow): it downloads about
+# 620 MB of pinned models and builds the release CLI. It never runs on push
+# or pull requests. Each runner makes one short clip with Kokoro from a
+# fixed text, transcribes that clip with Whisper Base, and uploads the
+# bench-speech JSON reports as the `speech-bench-<os>` artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  speech-bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99
+      - uses: Swatinem/rust-cache@v2
+      - name: Cache pinned speech models
+        uses: actions/cache@v4
+        with:
+          path: |
+            speech-models/kokoro-82m
+            speech-models/stt/whisper-base-en
+          # The keys carry the pinned revisions, so a revision bump in
+          # either registry starts a fresh cache instead of reusing the
+          # old model's files.
+          key: speech-models-kokoro-e02c9eada7ce7416798af36b190a8a2dd2ecd566-whisper-911407f4214e0e1d82085af863093ec0b66f9cd6
+      - name: Download pinned speech models
+        shell: bash
+        run: |
+          set -euo pipefail
+          download() { # repo revision path-in-repo destination
+            if [ ! -f "$4" ]; then
+              mkdir -p "$(dirname "$4")"
+              curl -fsSL -o "$4" "https://huggingface.co/$1/resolve/$2/$3"
+            fi
+          }
+          # Kokoro-82M, the app's pinned revision and files
+          # (apps/coursecraft/src/kokoro_download.rs).
+          KOKORO_REV=e02c9eada7ce7416798af36b190a8a2dd2ecd566
+          for f in config.json kokoro-v1_0.safetensors \
+            voices/af_heart.safetensors voices/af_bella.safetensors \
+            voices/af_nicole.safetensors voices/am_michael.safetensors \
+            voices/bf_emma.safetensors voices/bm_george.safetensors; do
+            download prince-canuma/Kokoro-82M "$KOKORO_REV" "$f" "speech-models/kokoro-82m/$f"
+          done
+          # Whisper Base (English), the transcribe registry's pinned
+          # revision and files (crates/transcribe/src/registry.rs).
+          WHISPER_REV=911407f4214e0e1d82085af863093ec0b66f9cd6
+          for f in model.safetensors config.json tokenizer.json; do
+            download openai/whisper-base.en "$WHISPER_REV" "$f" "speech-models/stt/whisper-base-en/$f"
+          done
+      - name: Check pinned model hashes
+        shell: bash
+        run: |
+          PY=$(command -v python || command -v python3)
+          "$PY" - <<'PY'
+          import hashlib, sys
+          expected = {
+              "speech-models/kokoro-82m/config.json": "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f",
+              "speech-models/kokoro-82m/kokoro-v1_0.safetensors": "4e9ecdf03b8b6cf906070390237feda473dc13327cb8d56a43deaa374c02acd8",
+              "speech-models/kokoro-82m/voices/af_heart.safetensors": "4e40b08984cd84a86b4d07960939bd85bb6b3747dd747b7de48dca3aaeab37ca",
+              "speech-models/kokoro-82m/voices/af_bella.safetensors": "a18024b9332f5ff217c7f604cbe94449a3ca51c3b8d85500e31cd3cbdc4ef6ce",
+              "speech-models/kokoro-82m/voices/af_nicole.safetensors": "769ee38efeb131196eaab5ed43592b315bba829881d4aee7411872efa6cf05c6",
+              "speech-models/kokoro-82m/voices/am_michael.safetensors": "19a8661430456e2bbf0a68b52fa9b49678bb0fb7418619f868df77921f5aa43c",
+              "speech-models/kokoro-82m/voices/bf_emma.safetensors": "ed92055e1ed96f2a0b4a52b76956dcfd76627bd548c33801743a62c0817dec01",
+              "speech-models/kokoro-82m/voices/bm_george.safetensors": "a3a6682cde622e7aee35597b91947fa018f78be101a97587a100effe227e5a21",
+              "speech-models/stt/whisper-base-en/model.safetensors": "d4dd5542fd6a1d35639e21384238f3bfe6c557c849d392b5905d33ee29e71db5",
+              "speech-models/stt/whisper-base-en/config.json": "160c1df40a60d4ef5a6014d536fd845c33aabfd1f318458ac7f87cfe91ebbe76",
+              "speech-models/stt/whisper-base-en/tokenizer.json": "5eb60cec1e77aeeb6869a2bb5a8e01a84c3fe5d072d75369343021fe6f5310d0",
+          }
+          failed = False
+          for path, want in expected.items():
+              digest = hashlib.sha256()
+              with open(path, "rb") as handle:
+                  for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              if digest.hexdigest() != want:
+                  print(f"hash mismatch for {path}: {digest.hexdigest()} != {want}")
+                  failed = True
+              else:
+                  print(f"ok {path}")
+          sys.exit(1 if failed else 0)
+          PY
+      - name: Write the fixed bench text
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-fixture/samples/A bench-fixture/samples/B bench-fixture/samples/C bench-out
+          printf '%s' '{"text":"Welcome to CourseCraft. This short clip checks the offline speech models.","words":[]}' > bench-fixture/samples/A/ground_truth.json
+          printf '%s' '{"text":"The quick brown fox jumps over the lazy dog near the river bank.","words":[]}' > bench-fixture/samples/B/ground_truth.json
+          printf '%s' '{"text":"Please transcribe this narration and compare every word with the fixed text.","words":[]}' > bench-fixture/samples/C/ground_truth.json
+      - name: Build the bench command
+        run: cargo build --release -p coursecraft-cli
+      - name: Kokoro speaks the fixed text (CPU)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=target/release/coursecraft-cli
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          "$BIN" bench-speech --model kokoro --device cpu \
+            --models-dir speech-models --samples bench-fixture/samples \
+            --json bench-out/kokoro-cpu.json --wav-out bench-fixture/clip.wav
+      - name: Prepare the Whisper sample from the Kokoro clip
+        shell: bash
+        run: |
+          PY=$(command -v python || command -v python3)
+          "$PY" - <<'PY'
+          import json, shutil, wave
+          from pathlib import Path
+          text = ("Welcome to CourseCraft. This short clip checks the offline speech "
+                  "models. The quick brown fox jumps over the lazy dog near the river "
+                  "bank. Please transcribe this narration and compare every word with "
+                  "the fixed text.")
+          with wave.open("bench-fixture/clip.wav", "rb") as clip:
+              duration_ms = clip.getnframes() * 1000 // clip.getframerate()
+          words = text.split()
+          # The clip's true word onsets are not reported by bench-speech, so
+          # onsets here are spaced evenly over the clip: the word error rate
+          # and run times are the meaningful cross-platform numbers, while
+          # its onset column is only indicative.
+          sample = Path("bench-fixture/whisper/A")
+          sample.mkdir(parents=True, exist_ok=True)
+          shutil.copy("bench-fixture/clip.wav", sample / "spliced.wav")
+          ground = {
+              "text": text,
+              "words": [
+                  {"text": word, "start_ms": i * duration_ms // len(words)}
+                  for i, word in enumerate(words)
+              ],
+          }
+          (sample / "ground_truth.json").write_text(json.dumps(ground))
+          print(f"clip is {duration_ms} ms, {len(words)} words")
+          PY
+      - name: Whisper Base transcribes the clip (CPU)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=target/release/coursecraft-cli
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          "$BIN" bench-speech --model whisper-base-en --device cpu \
+            --models-dir speech-models --samples bench-fixture/whisper \
+            --json bench-out/whisper-base-en-cpu.json
+      - name: Kokoro and Whisper Base on Metal (macOS only)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=target/release/coursecraft-cli
+          "$BIN" bench-speech --model kokoro --device metal \
+            --models-dir speech-models --samples bench-fixture/samples \
+            --json bench-out/kokoro-metal.json
+          "$BIN" bench-speech --model whisper-base-en --device metal \
+            --models-dir speech-models --samples bench-fixture/whisper \
+            --json bench-out/whisper-base-en-metal.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: speech-bench-${{ matrix.os }}
+          path: bench-out/
+          if-no-files-found: error
