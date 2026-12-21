@@ -52,6 +52,13 @@ fn tone(seconds: f32, freq: f32) -> Vec<f32> {
 // ---------------------------------------------------------------- chunking
 
 #[test]
+fn m107_s12_default_overlap_is_two_seconds() {
+    let options = TranscribeOptions::default();
+    assert_eq!(options.chunk_secs, 30);
+    assert_eq!(options.overlap_secs, 2);
+}
+
+#[test]
 fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
     // Five seconds of tone with a silent gap straddling the 2 s boundary.
     let mut samples = tone(5.0, 440.0);

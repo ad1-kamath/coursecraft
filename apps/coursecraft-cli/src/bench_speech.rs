@@ -1124,7 +1124,7 @@ fn bench_transcriber(
     let options = coursecraft_transcribe::TranscribeOptions {
         language: Some("en".to_owned()),
         chunk_secs: 30,
-        overlap_secs: 5,
+        overlap_secs: 2,
         ..coursecraft_transcribe::TranscribeOptions::default()
     };
     let cancel = AtomicBool::new(false);

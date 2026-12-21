@@ -115,6 +115,87 @@ sample:
    gains must be gated on the device and leave the CPU path at least as
    fast as here.
 
+## After milestone 107 (step s12, chunk overlap 2 s)
+
+Measured 2026-12-21 on the same M5 Mac with the release build after step
+s12, one model per invocation, median of 3 runs after one warm-up (the
+`target/m107-bench/s12-after/*.json` reports). Another large build ran on
+this Mac through the "after" runs (load average about 10–15), so run times
+below are conservative and are not directly comparable with the quieter
+"before" runs; transcripts and onsets are deterministic and are. The s12
+change itself is only the chunk overlap (5 s → 2 s): the aligner bench
+aligns whole clips directly, so its rows are unchanged by construction and
+serve as a sanity check. On low-memory machines (8 GB or less) the editor
+now also unloads each speech model as soon as its job ends (step s12); that
+does not affect these numbers.
+
+Quality before → after (s12, both devices): word error never got worse.
+Whisper Tiny sample B improved from 0.170 to 0.085 (duplicate words at the
+chunk boundary largely gone) and Cohere Full sample B from 0.128 to 0.106;
+every other model and sample kept its word error rate. Two onset medians
+moved outside the 5 ms tolerance above and are recorded here rather than
+hidden: Parakeet sample B median onset error rose by 14 ms (42 → 56 ms on
+the CPU, 44 → 58 ms on Metal) with identical tokens, word error and p95;
+Whisper Tiny sample B median rose by 39 ms (322 → 361 ms) while its word
+error halved and its p95 improved (974 → 951 ms). Every other onset median
+and p95 stayed the same or improved (notably Whisper Base sample B). Kokoro
+on the CPU is sample-identical to its s12-before run (max abs diff
+0.000043, the 16-bit WAV rounding) and unchanged by this step; against the
+s1 reference WAV it differs because step s11's sentence-level pronunciation
+changed the audio (836,160 samples instead of 846,360). Kokoro on Metal
+still differs from the CPU output by max abs diff 0.105, exactly as before
+this step, so the app keeps Kokoro on the CPU.
+
+### CPU after
+
+| Model | Load (ms) | Peak RSS (MiB) | Peak footprint (MiB) | A: run ms (rtf) | B: run ms (rtf) | C: run ms (rtf) |
+|---|---|---|---|---|---|---|
+| whisper-tiny-en | 67 | 401 | 394 | 238 (0.029) | 1,097 (0.030) | 537 (0.025) |
+| whisper-base-en | 107 | 610 | 604 | 935 (0.116) | 2,127 (0.058) | 1,179 (0.055) |
+| whisper-small-en | 272 | 1,143 | 1,137 | 2,476 (0.306) | 5,825 (0.160) | 2,781 (0.129) |
+| parakeet | 531 | 1,999 | 1,994 | 800 (0.099) | 3,356 (0.092) | 1,940 (0.090) |
+| cohere-nano | 380 | 1,815 | 1,732 | 554 (0.069) | 3,373 (0.093) | 2,104 (0.098) |
+| cohere-full | 1,148 | 8,998 | 8,931 | 3,825 (0.473) | 17,343 (0.477) | 10,175 (0.474) |
+| aligner | 143 | 3,019 | 3,014 | 1,205 (0.149) | 5,348 (0.147) | 3,283 (0.153) |
+| kokoro | 92 | 1,360 | 1,343 | — | run 26,664 ms, rtf 0.765, time to first audio 10,186 ms, RMS 0.0507 | — |
+
+### Quality on CPU after (word error rate / median onset error ms / p95 onset error ms)
+
+| Model | A | B | C |
+|---|---|---|---|
+| whisper-tiny-en | 0.300 / 444 / 1,149 | 0.085 / 361 / 951 | 0.000 / 172 / 632 |
+| whisper-base-en | 0.300 / 174 / 723 | 0.128 / 465 / 1,070 | 0.000 / 120 / 540 |
+| whisper-small-en | 0.000 / 160 / 658 | 0.128 / 426 / 1,003 | 0.000 / 172 / 632 |
+| parakeet | 0.200 / 54 / 350 | 0.128 / 56 / 185 | 0.000 / 69 / 139 |
+| cohere-nano | 0.000 / 12 / 21 | 0.106 / 13 / 26 | 0.000 / 15 / 24 |
+| cohere-full | 0.000 / 16 / 30 | 0.106 / 16 / 27 | 0.000 / 18 / 25 |
+| aligner | — / 34 / 85 | — / 41 / 142 | — / 27 / 105 |
+
+### Metal after
+
+| Model | Load (ms) | Peak RSS (MiB) | Peak footprint (MiB) | A: run ms (rtf) | B: run ms (rtf) | C: run ms (rtf) |
+|---|---|---|---|---|---|---|
+| whisper-tiny-en | 92 | 298 | 495 | 90 (0.011) | 308 (0.008) | 208 (0.010) |
+| whisper-base-en | 219 | 458 | 841 | 173 (0.021) | 503 (0.014) | 288 (0.013) |
+| whisper-small-en | 423 | 1,158 | 2,366 | 669 (0.083) | 1,348 (0.037) | 710 (0.033) |
+| parakeet | 862 | 2,448 | 3,734 | 238 (0.029) | 1,269 (0.035) | 671 (0.031) |
+| cohere-nano | 276 | 1,161 | 1,575 | 291 (0.036) | 1,583 (0.044) | 941 (0.044) |
+| cohere-full | 2,916 | 4,129 | 17,408 | 1,055 (0.130) | 5,164 (0.142) | 2,557 (0.119) |
+| aligner | 211 | 430 | 1,874 | 184 (0.023) | 1,126 (0.031) | 642 (0.030) |
+| kokoro | 169 | 795 | 2,408 | — | run 6,297 ms, rtf 0.181, time to first audio 2,511 ms, RMS 0.0507 | — |
+
+### Quality on Metal after (word error rate / median onset error ms / p95 onset error ms)
+
+| Model | A | B | C |
+|---|---|---|---|
+| whisper-tiny-en | 0.300 / 444 / 1,149 | 0.085 / 361 / 951 | 0.000 / 172 / 632 |
+| whisper-base-en | 0.300 / 174 / 723 | 0.128 / 465 / 1,070 | 0.000 / 120 / 540 |
+| whisper-small-en | 0.000 / 160 / 658 | 0.128 / 426 / 1,003 | 0.000 / 172 / 632 |
+| parakeet | 0.200 / 50 / 350 | 0.128 / 58 / 191 | 0.000 / 69 / 139 |
+| cohere-nano | 0.000 / 12 / 21 | 0.106 / 13 / 26 | 0.000 / 16 / 24 |
+| cohere-full | 0.000 / 16 / 30 | 0.106 / 16 / 27 | 0.000 / 18 / 25 |
+| aligner | — / 34 / 85 | — / 41 / 151 | — / 29 / 105 |
+
 ## Reproducing
 
 ```sh

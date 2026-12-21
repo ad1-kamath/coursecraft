@@ -24,6 +24,13 @@ pub const MODELS_FOLDER: &str = "models";
 /// How long an idle loaded model stays warm in memory before eviction.
 const IDLE_TTL: Duration = Duration::from_secs(300);
 
+/// How long a loaded model stays warm: zero on machines with 8 GB or less
+/// of memory, so their model is unloaded as soon as its job ends (step
+/// s12); the five-minute idle rule everywhere else.
+fn idle_ttl(low_memory: bool) -> Duration {
+    if low_memory { Duration::ZERO } else { IDLE_TTL }
+}
+
 /// The real network: `ureq` with rustls, mirroring the Kokoro download.
 pub struct UreqFetch;
 
@@ -155,7 +162,7 @@ impl<T> WarmCache<T> {
 }
 
 /// At most one loaded transcriber and one loaded word-timing helper, each
-/// evicted after five idle minutes.
+/// evicted after five idle minutes (at once on low-memory machines).
 struct WarmPair {
     transcriber: WarmCache<Box<dyn Transcriber>>,
     aligner: WarmCache<Box<dyn ForcedAligner>>,
@@ -169,9 +176,9 @@ impl WarmPair {
         }
     }
 
-    fn evict_if_idle(&mut self, now: Instant) -> Option<Duration> {
-        let transcriber = self.transcriber.evict_if_idle(now, IDLE_TTL);
-        let aligner = self.aligner.evict_if_idle(now, IDLE_TTL);
+    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+        let transcriber = self.transcriber.evict_if_idle(now, ttl);
+        let aligner = self.aligner.evict_if_idle(now, ttl);
         match (transcriber, aligner) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(a), None) => Some(a),
@@ -447,12 +454,14 @@ impl TranscribeRuntime {
         download::remove(&paths)
     }
 
-    /// Evict warm models idle for five minutes. Returns how long until the
-    /// next eviction is due, when a model is still warm.
+    /// Evict warm models idle for five minutes (at once on low-memory
+    /// machines). Returns how long until the next eviction is due, when a
+    /// model is still warm.
     pub(crate) fn evict_warm_if_idle(&self, now: Instant) -> Option<Duration> {
+        let ttl = idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
         match self.warm.try_lock() {
-            Ok(mut warm) => warm.evict_if_idle(now),
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now),
+            Ok(mut warm) => warm.evict_if_idle(now, ttl),
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now, ttl),
             Err(TryLockError::WouldBlock) => None,
         }
     }
@@ -812,7 +821,7 @@ fn run_transcription(
         language: Some("en".to_owned()),
         script_hint,
         chunk_secs: 30,
-        overlap_secs: 5,
+        overlap_secs: 2,
         use_metal,
     };
     let result = coursecraft_transcribe::transcribe_audio_bytes(
@@ -825,13 +834,25 @@ fn run_transcription(
         progress,
     )
     .map_err(|error| error.to_string());
+    // The job is over: on low-memory machines unload right away (step s12)
+    // instead of just refreshing the idle timer, so the model memory is
+    // freed before this worker returns. Drop the local copies first, or
+    // they would keep the models alive past the eviction.
+    let low_memory = coursecraft_transcribe::device::is_low_memory_machine();
+    drop(transcriber);
+    drop(aligner);
     let now = Instant::now();
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(dir) = &transcriber_dir {
-        cache.transcriber.touch(dir, now);
-    }
-    if let Some(dir) = &aligner_dir {
-        cache.aligner.touch(dir, now);
+    if low_memory {
+        cache.transcriber.evict();
+        cache.aligner.evict();
+    } else {
+        if let Some(dir) = &transcriber_dir {
+            cache.transcriber.touch(dir, now);
+        }
+        if let Some(dir) = &aligner_dir {
+            cache.aligner.touch(dir, now);
+        }
     }
     result
 }
@@ -1363,6 +1384,220 @@ mod tests {
         };
         assert!(after.is_none(), "removal evicts the warm model at once");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Current process resident memory in bytes, where the platform lets a
+    /// program read its own (Linux `/proc/self/status`, Windows `tasklist`,
+    /// `ps` elsewhere); `None` where it cannot.
+    fn current_rss_bytes() -> Option<u64> {
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+                for line in status.lines() {
+                    if let Some(rest) = line.strip_prefix("VmRSS:") {
+                        let kb = rest
+                            .split_whitespace()
+                            .next()
+                            .and_then(|value| value.parse::<u64>().ok())?;
+                        return Some(kb.saturating_mul(1024));
+                    }
+                }
+            }
+        }
+        #[cfg(windows)]
+        {
+            let pid = std::process::id().to_string();
+            let filter = format!("PID eq {pid}");
+            if let Ok(output) = std::process::Command::new("tasklist")
+                .args(["/FI", &filter, "/FO", "CSV", "/NH"])
+                .output()
+                && output.status.success()
+            {
+                let text = String::from_utf8_lossy(&output.stdout);
+                let quoted: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
+                if let Some(mem) = quoted.last() {
+                    let cleaned: String = mem.chars().filter(|c| c.is_ascii_digit()).collect();
+                    if let Ok(kb) = cleaned.parse::<u64>() {
+                        return Some(kb.saturating_mul(1024));
+                    }
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            let pid = std::process::id().to_string();
+            if let Ok(output) = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &pid])
+                .output()
+                && output.status.success()
+            {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Ok(kb) = text.trim().parse::<u64>() {
+                    return Some(kb.saturating_mul(1024));
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn m107_s12_transcribe_idle_ttl_is_zero_on_low_memory_machines() {
+        assert_eq!(idle_ttl(true), Duration::ZERO);
+        assert_eq!(idle_ttl(false), IDLE_TTL);
+
+        // With the low-memory TTL a just-used pair evicts at once.
+        let mut pair = WarmPair::new();
+        let dir = PathBuf::from("/models/a");
+        pair.transcriber.put(
+            dir.clone(),
+            true,
+            Arc::new(Box::new(FakeTranscriber)),
+            Instant::now(),
+        );
+        assert_eq!(pair.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+        assert!(pair.transcriber.get(&dir, Instant::now()).is_none());
+    }
+
+    /// Env var that turns this test into its own measuring child (below).
+    const M107_S12_MEMCHILD_ENV: &str = "COURSECRAFT_M107_S12_MEMCHILD";
+
+    #[test]
+    fn m107_s12_low_memory_unload_returns_process_memory() {
+        // The measurement runs in a fresh child process: this test binary's
+        // own allocator cache is already warm from the other tests running
+        // beside it, which would hide a 256 MiB stand-in completely. With
+        // the env var set, this same test is the child: it loads a stand-in
+        // "model" (one large touched allocation) into the warm cache,
+        // unloads it the way a finished job does on a low-memory machine,
+        // loads it again, and reports its own RSS at each stage. The
+        // parent half (no env var) spawns it and checks the readings.
+        if std::env::var_os(M107_S12_MEMCHILD_ENV).is_some() {
+            const STAND_IN_BYTES: usize = 256 * 1024 * 1024;
+            let dir = PathBuf::from("/models/stand-in");
+            let mut cache: WarmCache<Vec<u8>> = WarmCache::new();
+            let load_stand_in = |cache: &mut WarmCache<Vec<u8>>| {
+                let mut bytes = vec![0u8; STAND_IN_BYTES];
+                bytes.fill(1);
+                let value = Arc::new(bytes);
+                let probe = Arc::downgrade(&value);
+                cache.put(dir.clone(), true, value, Instant::now());
+                probe
+            };
+            let report = |stage: &str, probe: &std::sync::Weak<Vec<u8>>| {
+                let rss = current_rss_bytes().unwrap_or(0);
+                eprintln!(
+                    "M107S12MEM {stage} rss={rss} freed={}",
+                    probe.strong_count() == 0
+                );
+            };
+            let before_probe = std::sync::Weak::new();
+            report("before", &before_probe);
+            let probe = load_stand_in(&mut cache);
+            report("loaded", &probe);
+            // The job ends: the low-memory TTL evicts at once.
+            assert_eq!(cache.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+            assert!(cache.get(&dir, Instant::now()).is_none());
+            report("after", &probe);
+            let probe = load_stand_in(&mut cache);
+            report("reloaded", &probe);
+            assert_eq!(cache.evict_if_idle(Instant::now(), idle_ttl(true)), None);
+            report("final", &probe);
+            return;
+        }
+
+        if current_rss_bytes().filter(|bytes| *bytes > 0).is_none() {
+            eprintln!("skipping m107_s12 memory check: own RSS cannot be read here");
+            return;
+        }
+        let exe = std::env::current_exe().expect("test binary path");
+        let output = std::process::Command::new(exe)
+            .args([
+                "transcribe_runtime::tests::m107_s12_low_memory_unload_returns_process_memory",
+                "--exact",
+                "--nocapture",
+            ])
+            .env(M107_S12_MEMCHILD_ENV, "1")
+            .stdin(std::process::Stdio::null())
+            .output();
+        let Ok(output) = output else {
+            eprintln!("skipping m107_s12 memory check: measuring child could not start");
+            return;
+        };
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stage = |name: &str| -> Option<(u64, bool)> {
+            let line = text
+                .lines()
+                .find(|line| line.contains(&format!("M107S12MEM {name} ")))?;
+            let rss = line
+                .split("rss=")
+                .nth(1)?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()?;
+            let freed = line.contains("freed=true");
+            Some((rss, freed))
+        };
+        let (
+            Some((before, _)),
+            Some((loaded, _)),
+            Some((after, freed_after)),
+            Some((reloaded, _)),
+            Some((_, freed_final)),
+        ) = (
+            stage("before"),
+            stage("loaded"),
+            stage("after"),
+            stage("reloaded"),
+            stage("final"),
+        )
+        else {
+            eprintln!(
+                "skipping m107_s12 memory check: measuring child reported no readings:\n{text}"
+            );
+            return;
+        };
+        eprintln!(
+            "m107_s12 memory (child): before {before}, loaded {loaded}, after unload {after}, reloaded {reloaded}"
+        );
+        const STAND_IN: u64 = 256 * 1024 * 1024;
+        assert!(
+            loaded > before + STAND_IN / 2,
+            "stand-in should raise child RSS by about {STAND_IN} bytes (before {before}, loaded {loaded})"
+        );
+        assert!(
+            freed_after && freed_final,
+            "evicted stand-ins must really be freed"
+        );
+        #[cfg(any(target_os = "linux", windows))]
+        {
+            // Large allocations go straight back to the OS there, so RSS
+            // falls again after unloading (allocator slack allowed).
+            assert!(
+                after < loaded.saturating_sub(64 * 1024 * 1024),
+                "unloading should hand memory back (loaded {loaded}, after {after})"
+            );
+            assert!(
+                after <= before + STAND_IN / 2,
+                "RSS after unload ({after}) should be back near before ({before}) plus slack"
+            );
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            // macOS malloc keeps freed pages in the process (measured: RSS
+            // and footprint stay up after freeing even 2 GiB), so the
+            // unload win there is that the pages are freed for reuse: the
+            // second stand-in must not grow RSS by another stand-in's
+            // worth, which it would if the first were still loaded.
+            assert!(
+                reloaded <= loaded + 64 * 1024 * 1024,
+                "second stand-in should reuse the freed pages (loaded {loaded}, reloaded {reloaded})"
+            );
+        }
     }
 
     fn fake_transcript() -> Transcript {

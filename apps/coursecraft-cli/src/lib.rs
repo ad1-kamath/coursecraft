@@ -3455,7 +3455,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         language: Some("en".to_owned()),
         script_hint,
         chunk_secs: 30,
-        overlap_secs: 5,
+        overlap_secs: 2,
         use_metal: true,
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);

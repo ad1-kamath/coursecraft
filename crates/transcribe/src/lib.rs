@@ -97,7 +97,10 @@ impl Default for TranscribeOptions {
             language: None,
             script_hint: None,
             chunk_secs: 30,
-            overlap_secs: 5,
+            // 2 s, measured in step s12 (Experiment 7 of the research run):
+            // chunks already cut at the quietest point, so a shorter overlap
+            // wastes less work and duplicates fewer words at boundaries.
+            overlap_secs: 2,
             // Automatic: Metal on macOS when it works, CPU otherwise (the
             // loaders and their session fallback enforce this).
             use_metal: true,

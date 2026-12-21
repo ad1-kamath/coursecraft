@@ -229,6 +229,14 @@ fn read_total_memory_bytes() -> Option<u64> {
     None
 }
 
+/// Whether this machine counts as low-memory (at most 8 GiB), for callers
+/// outside this crate (the editor unloads speech models right after each
+/// job there; see step s12). An unreadable total is not low-memory.
+#[must_use]
+pub fn is_low_memory_machine() -> bool {
+    is_low_memory(total_memory_bytes())
+}
+
 /// Total physical memory in bytes, read once and cached for the process.
 /// `None` when this platform has no safe way to read it.
 #[must_use]
@@ -325,5 +333,11 @@ mod tests {
         assert!(!is_low_memory(Some(LOW_MEMORY_THRESHOLD_BYTES + 1)));
         assert!(!is_low_memory(Some(24 * LOW_MEMORY_THRESHOLD_BYTES / 8)));
         assert!(!is_low_memory(None));
+    }
+
+    #[test]
+    fn m107_s12_low_memory_machine_agrees_with_the_total_memory_decision() {
+        use super::{is_low_memory, is_low_memory_machine, total_memory_bytes};
+        assert_eq!(is_low_memory_machine(), is_low_memory(total_memory_bytes()));
     }
 }
