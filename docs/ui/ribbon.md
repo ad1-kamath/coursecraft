@@ -59,7 +59,7 @@ editor. It replaces today's File menu (`menu.rs` `show_menu_bar`) and keeps all 
 |---|---|---|---|
 | New Project | `ui:file.new` | ✅ | welcome screen, File › New |
 | Record Screen | — | 🚫 | Not planned (patent watch list) |
-| Import ▾ (PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…) | `ui:file.import.*` | ✅ | File › Import |
+| Import ▾ (PowerPoint…, SCORM Package…, Questions from CSV…, Import feedback…, Course from Document…) | `ui:file.import.*`, `comments.import_csv` | ✅ | File › Import; Import feedback… picks one or more review CSV files (or accepts them dropped on the window), warns first about comments from another course, then shows the merge summary (new, changed, replies, duplicates skipped, slide deleted, from another course, from an older version, rejected rows) |
 | Team Slides | — | — | shared cloud library; not drawn |
 | Recent (thumbnail + name) | `ui:file.openRecent` | ✅ | first-slide thumbnail and name, in Start and Recent (pictures as placeholders) |
 | Browse for more… | `ui:file.open` | ✅ | File › Open… |
@@ -74,7 +74,7 @@ Project commands (below the start actions once a course is open):
 | Open Recent ▸ | `ui:file.openRecent` | ✅ | File › Open Recent |
 | Save | `ui:file.save` | ✅ | File › Save |
 | Save As… | `ui:file.saveAs` | ✅ | File › Save As… |
-| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Outline | `ui:file.import.*` | ✅ | File › Import |
+| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Import feedback…, Course from Document…, Outline | `ui:file.import.*`, `comments.import_csv` | ✅ | File › Import; Import feedback… merges review CSV files into the course comments as one undo step, warns before importing comments from another course (Import anyway or Cancel), and shows the merge summary with rejected rows and a Copy summary button |
 | Translation ▸ Export…, Import…, Translate with AI… | `course.export_xliff`, `course.import_xliff`, `ui:translate.ai` | ✅ | File › Export/Import Translation |
 | Publish… | `ui:publish` | ✅ | toolbar Publish |
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |

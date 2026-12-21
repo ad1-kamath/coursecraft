@@ -931,6 +931,17 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                     requests.push(EditorRequest::ImportTranslation);
                     ui.close();
                 }
+                if ui
+                    .add_enabled(
+                        desktop_file_ops,
+                        Button::new(crate::tl!("Import feedback…")),
+                    )
+                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .clicked()
+                {
+                    requests.push(EditorRequest::ImportFeedbackCsv);
+                    ui.close();
+                }
                 ui.separator();
                 if ui
                     .add_enabled(desktop_file_ops, Button::new("Media files…"))

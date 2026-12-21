@@ -13,7 +13,7 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 11 | 2 | 0 | 2 |
+| Project and file | 12 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 24 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 28 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **246** | **7** | **4** | **12** |
+| **Total** | **247** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -41,6 +41,7 @@ Counted from the tables below; recount when a row changes.
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
 | Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M82 |
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
+| Import review feedback (CSV) | File › Import › Import feedback…, or drop review CSV files on the window (`feedback_import.rs`, `comments.import_csv`): merges many files by comment id as one undo step, warns first about comments from another course, then reports new, changed, replies, duplicates skipped, slide deleted, from another course, from an older version and rejected rows with reasons | ✅ | M105 |
 | Translation export / import (XLIFF) | File › Translation | ✅ | — |
 | Version history, autosave and recovery | `version_history.rs` | ✅ | — |
 | Close project (without quitting) | File › Close and Ctrl+W (desktop): the unsaved-changes prompt, then the start page with no course open (`Editor::close_project`, `EditorRequest::Close`) | ✅ | M88 |

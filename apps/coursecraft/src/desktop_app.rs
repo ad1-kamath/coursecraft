@@ -128,6 +128,18 @@ fn read_scorm_zip(path: &Path) -> ScormZipRead {
     )
 }
 
+/// Read one review CSV file as text, refusing a file over the review CSV size
+/// cap before reading it and undecodable bytes (not UTF-8 or UTF-16).
+fn read_feedback_csv(path: &Path) -> Result<String, String> {
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES as u64 {
+        return Err("the file is too large".to_owned());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    coursecraft_ui_egui::feedback_import::decode_csv_text(&bytes)
+        .ok_or_else(|| "the file is not UTF-8 or UTF-16 text".to_owned())
+}
+
 /// The course title an import falls back to: the file name without its extension.
 fn import_title(path: &Path) -> String {
     path.file_stem()
@@ -1579,6 +1591,9 @@ impl EditorApp {
             EditorRequest::ImportQuestionsCsv => {
                 self.import_questions_csv();
             }
+            EditorRequest::ImportFeedbackCsv => {
+                self.import_feedback();
+            }
             EditorRequest::SaveTranslation { xliff } => {
                 self.save_translation(&xliff);
             }
@@ -1966,6 +1981,8 @@ impl EditorApp {
         // egui's dropped files carry no position: use where the pointer is.
         let pointer = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()));
         self.editor.begin_media_drop(pointer);
+        // Review CSVs dropped on the window import as feedback in one batch.
+        let mut feedback_texts: Vec<String> = Vec::new();
         for file in dropped_files {
             let path = file.path();
             if coursecraft_format::is_project_folder(path) {
@@ -2007,6 +2024,13 @@ impl EditorApp {
                     self.editor
                         .set_document_error(coursecraft_story::IMPORT_UNAVAILABLE.to_owned());
                 }
+                continue;
+            }
+            if lower.ends_with(".csv")
+                && let Ok(text) = read_feedback_csv(path)
+                && coursecraft_ui_egui::feedback_import::looks_like_review_csv(&text)
+            {
+                feedback_texts.push(text);
                 continue;
             }
             let is_font = lower.ends_with(".ttf") || lower.ends_with(".otf");
@@ -2079,6 +2103,9 @@ impl EditorApp {
             } else {
                 self.editor.import_image(&name, &bytes);
             }
+        }
+        if !feedback_texts.is_empty() {
+            self.editor.import_feedback_csvs(feedback_texts);
         }
         self.editor.end_media_drop();
     }
@@ -2165,6 +2192,40 @@ impl EditorApp {
             self.editor.set_status(format!(
                 "Imported {count} question(s) into the question bank"
             ));
+        }
+    }
+
+    /// File › Import feedback…: pick one or more review CSV files and merge
+    /// them into the course comments as one undo step. Unreadable files are
+    /// named in the error dialog; the rest still import.
+    fn import_feedback(&mut self) {
+        let Some(paths) = files::pick_feedback_csv_files() else {
+            return;
+        };
+        self.import_feedback_paths(paths);
+    }
+
+    fn import_feedback_paths(&mut self, paths: Vec<PathBuf>) {
+        let mut texts = Vec::new();
+        let mut problems = Vec::new();
+        for path in &paths {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("feedback.csv");
+            match read_feedback_csv(path) {
+                Ok(text) => texts.push(text),
+                Err(reason) => problems.push(format!("{name}: {reason}")),
+            }
+        }
+        if !problems.is_empty() {
+            self.error_modal = Some(format!(
+                "These feedback files could not be read:\n{}",
+                problems.join("\n")
+            ));
+        }
+        if !texts.is_empty() {
+            self.editor.import_feedback_csvs(texts);
         }
     }
 

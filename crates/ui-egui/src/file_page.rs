@@ -584,6 +584,15 @@ fn section_detail(
             }
             if choice(
                 ui,
+                "Import feedback…",
+                "Review comments from one or more CSV files.",
+                desktop,
+                disabled,
+            ) {
+                *pick = Some(Pick::Request(EditorRequest::ImportFeedbackCsv));
+            }
+            if choice(
+                ui,
                 "Course from Document…",
                 "Slides from a text or Markdown document.",
                 true,

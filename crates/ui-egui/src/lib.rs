@@ -49,6 +49,7 @@ pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;
 pub(crate) mod eyedropper;
+pub mod feedback_import;
 pub mod feedback_layouts;
 pub mod find;
 pub mod fonts;
@@ -354,6 +355,8 @@ mod m102_s4_timeline_cues_and_snap_guide_tests;
 mod m102_s5_crop_readout_and_publish_title_tests;
 #[cfg(test)]
 mod m104_s6_tests;
+#[cfg(test)]
+mod m105_s7_feedback_import_tests;
 #[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
@@ -5558,6 +5561,7 @@ impl Editor {
             shortcuts::show_shortcuts_dialog(self, ui.ctx());
             report::show_report_windows(self, ui.ctx(), &mut requests);
             translation::show_translation_windows(self, ui.ctx(), &mut requests);
+            feedback_import::show_feedback_windows(self, ui.ctx());
             outline::show_outline_dialog(self, ui.ctx());
             document::show_document_dialog(self, ui.ctx(), &mut requests);
             publish::show_publish_dialog(self, ui.ctx(), &mut requests);
@@ -5919,6 +5923,9 @@ impl Editor {
 
         // XLIFF export language dialog and import report
         translation::show_translation_windows(self, ui.ctx(), &mut requests);
+
+        // Feedback import: other-course warning and merge summary
+        feedback_import::show_feedback_windows(self, ui.ctx());
 
         // Slides from Outline window
         outline::show_outline_dialog(self, ui.ctx());
