@@ -18,7 +18,6 @@ fn word(text: &str, start_ms: u64, end_ms: u64, confidence: Option<f32>) -> Tran
 }
 
 #[test]
-#[ignore = "M107 Part B b1: break-it hunt finding"]
 fn hunt0190s_a_overlap_dedup_ignores_punctuation_difference() {
     // Two overlapping chunks both hear the same spoken word: the first chunk
     // ends there and writes "9.", the second chunk is mid-sentence and writes
@@ -35,7 +34,6 @@ fn hunt0190s_a_overlap_dedup_ignores_punctuation_difference() {
 }
 
 #[test]
-#[ignore = "M107 Part B b1: break-it hunt finding"]
 fn hunt0190s_a_overlap_dedup_drops_abutting_duplicate_words() {
     // In the real CLI pipeline on sample B, chunk 0 aligns "to" to
     // 27180-27340 ms and chunk 1 starts at 27350 ms with its own "to" at
@@ -93,7 +91,6 @@ impl ForcedAligner for FixedAligner {
 }
 
 #[test]
-#[ignore = "M107 Part B b1: break-it hunt finding"]
 fn hunt0190s_a_sharpen_fallback_keeps_word_order() {
     let transcriber = FixedTranscriber;
     let aligner = FixedAligner;

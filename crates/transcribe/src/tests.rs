@@ -109,6 +109,67 @@ fn m101_t1b_chunk_split_and_overlap_merge_dedupes_words() {
     assert!(merged.windows(2).all(|p| p[1].start_ms >= p[0].start_ms));
 }
 
+#[test]
+fn m107_b1_overlap_merge_ignores_case_and_punctuation() {
+    // The second chunk hears the same word as "to," where the first wrote
+    // "To", and the two timings abut with a 60 ms gap instead of
+    // overlapping. It is still one spoken word.
+    let chunks_words: Vec<(u64, Vec<TranscriptWord>)> = vec![
+        (0, vec![word("To", 0, 200)]),
+        (0, vec![word("to,", 260, 400)]),
+    ];
+    let merged = merge_chunk_words(&chunks_words, 2000);
+    let texts: Vec<&str> = merged.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["To"]);
+}
+
+#[test]
+fn m107_b1_overlap_merge_keeps_genuine_repeated_word_at_boundary() {
+    // The speaker really says "very very" across the boundary: the second
+    // chunk's first "very" repeats the kept one and is dropped, but its
+    // second "very" is the genuine repeat and stays, even though it abuts
+    // the kept word.
+    let chunks_words: Vec<(u64, Vec<TranscriptWord>)> = vec![
+        (0, vec![word("very", 1000, 1300)]),
+        (1000, vec![word("very", 0, 300), word("very", 300, 600)]),
+    ];
+    let merged = merge_chunk_words(&chunks_words, 2000);
+    let texts: Vec<&str> = merged.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(texts, vec!["very", "very"]);
+    let starts: Vec<u64> = merged.iter().map(|w| w.start_ms).collect();
+    assert_eq!(starts, vec![1000, 1300]);
+}
+
+#[test]
+fn m107_b1_place_fallback_words_stays_between_neighbours() {
+    // Fallback at the start is pulled before the first aligned word.
+    let mut words = vec![word("a", 500, 600), word("b", 200, 300)];
+    crate::place_fallback_words(&mut words, &[true, false], 1000);
+    let starts: Vec<u64> = words.iter().map(|w| w.start_ms).collect();
+    assert_eq!(starts, vec![100, 200]);
+    assert_eq!(words[0].end_ms, 200);
+
+    // Two fallbacks that do not fit between their neighbours are squeezed
+    // proportionally into the gap, in order.
+    let mut words = vec![
+        word("slide", 300, 400),
+        word("x", 0, 50),
+        word("y", 0, 50),
+        word("nine", 420, 500),
+    ];
+    crate::place_fallback_words(&mut words, &[false, true, true, false], 1000);
+    let spans: Vec<(u64, u64)> = words
+        .iter()
+        .map(|w| (w.start_ms, w.end_ms))
+        .collect::<Vec<_>>();
+    assert_eq!(spans, vec![(300, 400), (400, 410), (410, 420), (420, 500)]);
+
+    // Fallback at the end is pushed after the previous word.
+    let mut words = vec![word("a", 0, 100), word("b", 50, 150)];
+    crate::place_fallback_words(&mut words, &[false, true], 1000);
+    assert_eq!((words[1].start_ms, words[1].end_ms), (100, 200));
+}
+
 // ---------------------------------------------------------------- pipeline
 
 struct MockTranscriber {
@@ -284,6 +345,52 @@ fn m101_t1b_transcribe_pipeline_silence_cancel_and_aligner_rule() {
     assert_eq!(whisper.calls.load(Ordering::Relaxed), 0);
     assert_eq!(aligner.calls.load(Ordering::Relaxed), 1);
     assert_eq!(scripted.model, "wav2vec2-base-960h");
+}
+
+#[test]
+fn m107_b1_near_empty_clip_returns_no_words_for_any_model() {
+    // One non-zero sample, a 50 ms burst and a single click inside a second
+    // of silence hold under 100 ms of audible signal: no model runs and no
+    // words come back, whichever model was chosen.
+    let mut click = vec![0.0f32; 16_000];
+    click[8000] = 0.9;
+    let cases: Vec<Vec<f32>> = vec![vec![0.9], vec![0.9; 800], click];
+    for id in [
+        ModelId::WhisperSmallEn,
+        ModelId::ParakeetTdt06bV2,
+        ModelId::CohereTranscribe2Nano,
+        ModelId::CohereTranscribe2,
+    ] {
+        for samples in &cases {
+            let model = MockTranscriber::new(id, vec![word("invented", 0, 100)]);
+            let transcript = transcribe_samples(
+                samples,
+                Some(&model),
+                None,
+                &TranscribeOptions::default(),
+                &AtomicBool::new(false),
+                &mut |_: usize, _: usize| {},
+            )
+            .expect("near-empty clip");
+            assert!(transcript.words.is_empty(), "{id:?} invented words");
+            assert_eq!(model.calls.load(Ordering::Relaxed), 0, "{id:?} ran");
+        }
+    }
+
+    // Exactly 100 ms of audible signal is not under the threshold: the
+    // model runs as before.
+    let model = MockTranscriber::new(ModelId::CohereTranscribe2Nano, vec![word("hi", 0, 100)]);
+    let transcript = transcribe_samples(
+        &tone(0.1, 440.0),
+        Some(&model),
+        None,
+        &TranscribeOptions::default(),
+        &AtomicBool::new(false),
+        &mut |_: usize, _: usize| {},
+    )
+    .expect("100 ms clip");
+    assert_eq!(transcript.words.len(), 1);
+    assert_eq!(model.calls.load(Ordering::Relaxed), 1);
 }
 
 // ---------------------------------------------------------------- mel
@@ -4238,6 +4345,37 @@ fn m101_t5b_cohere_real_model_transcribes() {
         }
     }
     assert!(words.windows(2).all(|p| p[1].start_ms >= p[0].end_ms));
+}
+
+#[test]
+#[ignore = "needs downloaded Cohere model in COURSECRAFT_COHERE_DIR"]
+fn m107_b1_cohere_near_empty_clip_returns_no_words() {
+    let dir = std::env::var("COURSECRAFT_COHERE_DIR").expect("set COURSECRAFT_COHERE_DIR");
+    let config = crate::CohereTranscribeConfig::parse(
+        &std::fs::read_to_string(std::path::Path::new(&dir).join("config.json")).expect("config"),
+    )
+    .expect("real config");
+    let id = match config.encoder_layers {
+        24 => ModelId::CohereTranscribe2Nano,
+        48 => ModelId::CohereTranscribe2,
+        depth => panic!("unexpected Cohere encoder depth {depth}"),
+    };
+    let transcriber = load_transcriber(id, std::path::Path::new(&dir), false)
+        .expect("real Cohere model should load");
+    let mut click = vec![0.0f32; 16_000];
+    click[8000] = 0.9;
+    for samples in [vec![0.9f32], click] {
+        let transcript = transcribe_samples(
+            &samples,
+            Some(transcriber.as_ref()),
+            None,
+            &TranscribeOptions::default(),
+            &AtomicBool::new(false),
+            &mut |_: usize, _: usize| {},
+        )
+        .expect("near-empty clip");
+        assert!(transcript.words.is_empty(), "{transcript:?}");
+    }
 }
 
 // ---------------------------------------------------------------- hunt 0.17.0 (area A)
