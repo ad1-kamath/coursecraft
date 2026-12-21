@@ -265,6 +265,58 @@ pub fn pack_word_chunks(sentences: &[Vec<(String, Vec<i64>)>], target: usize) ->
     chunks
 }
 
+/// Assign whole-sentence phoneme tokens to the display words they came from.
+///
+/// `words` are the sentence's whitespace-separated display words;
+/// `tokens` are `(text, phonemes)` pairs from the sentence-level G2P, in
+/// order. A display word's phonemes are the concatenation of the phonemes
+/// of every token that starts inside it (a token never contributes to two
+/// words: if one token spans a word boundary, all its phonemes go to the
+/// word it starts in). Returns one phoneme string per display word, or
+/// `None` when the tokens do not line up with the words character for
+/// character (ignoring white space), carry phonemes for no text, or leave
+/// display text unmatched; callers fall back to per-word phonemization
+/// for the sentence then.
+#[must_use]
+pub fn assign_sentence_tokens(words: &[&str], tokens: &[(String, String)]) -> Option<Vec<String>> {
+    if words.is_empty() {
+        // An empty sentence only lines up with no tokens at all.
+        return tokens.is_empty().then(Vec::new);
+    }
+    // The expected character stream: each non-space character of the
+    // display words, tagged with the word it belongs to.
+    let mut expected: Vec<(char, usize)> = Vec::new();
+    for (word_index, word) in words.iter().enumerate() {
+        expected.extend(word.chars().map(|c| (c, word_index)));
+    }
+    let mut out: Vec<String> = vec![String::new(); words.len()];
+    let mut matched = 0_usize;
+    for (token_text, token_phonemes) in tokens {
+        let mut token_start: Option<usize> = None;
+        for c in token_text.chars().filter(|c| !c.is_whitespace()) {
+            let (want, word_index) = expected.get(matched)?;
+            if *want != c {
+                return None;
+            }
+            if token_start.is_none() {
+                token_start = Some(*word_index);
+            }
+            matched = matched.saturating_add(1);
+        }
+        match token_start {
+            Some(word_index) => {
+                if let Some(slot) = out.get_mut(word_index) {
+                    slot.push_str(token_phonemes);
+                }
+            }
+            // Phonemes with no text behind them cannot be placed.
+            None if !token_phonemes.is_empty() => return None,
+            None => {}
+        }
+    }
+    (matched == expected.len()).then_some(out)
+}
+
 /// Pack per-sentence token runs into chunks: consecutive sentences are joined
 /// with a space token while the chunk stays within `target`; a sentence longer
 /// than [`MAX_CHUNK_TOKENS`] is cut with [`split_long`]. Empty runs are skipped.
@@ -453,6 +505,114 @@ mod tests {
         );
         assert_eq!(chunks[0].tokens.len(), 299);
         assert_eq!(chunks[0].word_spans.len(), 30);
+    }
+
+    #[test]
+    fn m107_s11_sentence_tokens_map_to_their_display_words() {
+        let own = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(t, p)| (t.to_string(), p.to_string()))
+                .collect()
+        };
+        // Punctuation split into its own token joins the word it follows.
+        let words: Vec<&str> = ["Hello", "world."].into_iter().collect();
+        let got = assign_sentence_tokens(
+            &words,
+            &own(&[("Hello", "həlˈO"), ("world", "wˈɜɹld"), (".", ".")]),
+        );
+        assert_eq!(got, Some(vec!["həlˈO".to_string(), "wˈɜɹld.".to_string()]));
+
+        // A silent token ($ has no phonemes) does not disturb its neighbours.
+        let words: Vec<&str> = ["It", "costs", "$5.50,", "today."].into_iter().collect();
+        let got = assign_sentence_tokens(
+            &words,
+            &own(&[
+                ("It", "ɪt"),
+                ("costs", "kɔsts"),
+                ("$", ""),
+                ("5.50", "fIv"),
+                (",", ","),
+                ("today", "tədA"),
+                (".", "."),
+            ]),
+        );
+        assert_eq!(
+            got,
+            Some(vec![
+                "ɪt".to_string(),
+                "kɔsts".to_string(),
+                "fIv,".to_string(),
+                "tədA.".to_string(),
+            ])
+        );
+
+        // One token spanning two words gives all its phonemes to the first.
+        let words: Vec<&str> = ["dash-word—", "here"].into_iter().collect();
+        let got = assign_sentence_tokens(&words, &own(&[("dash-word—here", "dæʃ"), ("!", "")]));
+        // The "!" is not in the display text, so this must refuse.
+        assert_eq!(got, None);
+        let got = assign_sentence_tokens(&words, &own(&[("dash-word—here", "dæʃ")]));
+        assert_eq!(got, Some(vec!["dæʃ".to_string(), String::new()]));
+
+        // A zero-token word keeps an empty slot between its neighbours.
+        let words: Vec<&str> = ["a", "😀", "word"].into_iter().collect();
+        let got = assign_sentence_tokens(&words, &own(&[("a", "ə"), ("😀", ""), ("word", "wɜɹd")]));
+        assert_eq!(
+            got,
+            Some(vec!["ə".to_string(), String::new(), "wɜɹd".to_string()])
+        );
+    }
+
+    #[test]
+    fn m107_s11_sentence_token_mismatches_refuse_assignment() {
+        let own = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(t, p)| (t.to_string(), p.to_string()))
+                .collect()
+        };
+        let words: Vec<&str> = ["Hello", "world."].into_iter().collect();
+        // Text the display words do not have.
+        assert_eq!(
+            assign_sentence_tokens(
+                &words,
+                &own(&[("Hello", "h"), ("earth", "ɜɹθ"), (".", ".")])
+            ),
+            None
+        );
+        // Display text left unmatched.
+        assert_eq!(
+            assign_sentence_tokens(&words, &own(&[("Hello", "h")])),
+            None
+        );
+        assert_eq!(assign_sentence_tokens(&words, &[]), None);
+        // Phonemes with no text to place them on.
+        assert_eq!(
+            assign_sentence_tokens(
+                &words,
+                &own(&[("Hello", "h"), ("world.", "w"), ("", "zzz")])
+            ),
+            None
+        );
+        // More token text than display text.
+        assert_eq!(
+            assign_sentence_tokens(&words, &own(&[("Hello", "h"), ("world.!", "w")])),
+            None
+        );
+        // Empty inputs line up only with each other.
+        let no_words: Vec<&str> = Vec::new();
+        assert_eq!(assign_sentence_tokens(&no_words, &[]), Some(Vec::new()));
+        assert_eq!(assign_sentence_tokens(&no_words, &own(&[("x", "y")])), None);
+        // Markup-style text that differs from the display words refuses.
+        let marked: Vec<&str> = ["[read](/ɹɛd/)", "today."].into_iter().collect();
+        assert_eq!(
+            assign_sentence_tokens(
+                &marked,
+                &own(&[("read", "ɹɛd"), ("today", "tə"), (".", ".")])
+            ),
+            None
+        );
     }
 
     #[test]

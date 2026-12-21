@@ -336,7 +336,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Narration from text | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | Third source "This computer" (macOS `say`, Windows System.Speech, Linux `espeak-ng`) and fourth source "Kokoro (offline)" (a download of about 330 MB the author starts, with progress, Cancel, resume and Remove; natural-sounding, Apache 2.0, commercial use allowed); neither is offered in the web editor; each source shows a "Commercial use" line |
+| Narration from text | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | Third source "This computer" (macOS `say`, Windows System.Speech, Linux `espeak-ng`) and fourth source "Kokoro (offline)" (a download of about 330 MB the author starts, with progress, Cancel, resume and Remove; natural-sounding, Apache 2.0, commercial use allowed; its preview starts playing after the first chunk while the rest is made, with a Stop preview button); neither is offered in the web editor; each source shows a "Commercial use" line |
 | Alt text suggestions | `alt_text.rs` | ✅ | — |
 | Translate course | `translate_ai.rs` | ✅ | — |
 | Course from document | File › Import | 🟡 outline, not a quiz | M43 |

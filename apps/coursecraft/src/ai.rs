@@ -149,6 +149,8 @@ pub struct AiClient {
     pending: Option<Pending>,
     /// Chunks done and chunks in all of a running Kokoro narration.
     kokoro_progress: Arc<[std::sync::atomic::AtomicUsize; 2]>,
+    /// Finished Kokoro chunks (WAV bytes) waiting for the preview player.
+    kokoro_preview: Option<Receiver<Vec<u8>>>,
 }
 
 impl Default for AiClient {
@@ -174,6 +176,7 @@ impl AiClient {
                 std::sync::atomic::AtomicUsize::new(0),
                 std::sync::atomic::AtomicUsize::new(0),
             ]),
+            kokoro_preview: None,
         }
     }
 
@@ -494,9 +497,11 @@ impl AiClient {
         let progress = Arc::clone(&self.kokoro_progress);
         progress[0].store(0, Ordering::Relaxed);
         progress[1].store(0, Ordering::Relaxed);
+        let (preview_tx, preview_rx) = mpsc::channel::<Vec<u8>>();
+        self.kokoro_preview = Some(preview_rx);
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = crate::kokoro_speech::synthesize_wav_timed(
+            let result = crate::kokoro_speech::synthesize_wav_timed_streaming(
                 &model_dir,
                 &text,
                 &voice,
@@ -506,6 +511,13 @@ impl AiClient {
                     progress[0].store(done, Ordering::Relaxed);
                     progress[1].store(total, Ordering::Relaxed);
                     repaint();
+                },
+                &mut |chunk| {
+                    let wav = coursecraft_kokoro::encode_wav(
+                        &chunk.samples,
+                        coursecraft_kokoro::SAMPLE_RATE,
+                    );
+                    let _ = preview_tx.send(wav);
                 },
             )
             .map(|out| AiReply::TimedSpeech {
@@ -526,6 +538,20 @@ impl AiClient {
             cancel: Some(cancel),
         });
         Ok(())
+    }
+
+    /// Finished Kokoro chunk WAVs waiting for the preview player, oldest
+    /// first. Empty when no narration is streaming chunks.
+    #[must_use]
+    pub fn take_kokoro_preview_chunks(&mut self) -> Vec<Vec<u8>> {
+        let Some(rx) = self.kokoro_preview.as_ref() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        while let Ok(bytes) = rx.try_recv() {
+            out.push(bytes);
+        }
+        out
     }
 
     /// Chunks done and in all of the running Kokoro narration, when one runs.
@@ -630,6 +656,7 @@ impl AiClient {
     /// Drop the in-flight call. Its late answer is ignored, and an agent
     /// process is killed.
     pub fn cancel(&mut self) {
+        self.kokoro_preview = None;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pending) = self.pending.take()
             && let Some(cancel) = pending.cancel

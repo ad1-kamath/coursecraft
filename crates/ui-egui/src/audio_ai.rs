@@ -10,6 +10,7 @@
 //! stored as an ordinary MP3 in the media library.
 
 use crate::dialog::Dialog;
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use coursecraft_ai::{
@@ -100,6 +101,12 @@ pub struct SpeechState {
     pub error: Option<String>,
     /// Whether the generated audio is playing.
     pub playing: bool,
+    /// Finished chunks (WAV bytes) of a running Kokoro narration, in
+    /// order, waiting to be previewed while the rest is made.
+    pub preview_chunks: VecDeque<Vec<u8>>,
+    /// The author stopped the chunk preview for this run; no more
+    /// chunks start playing until the next Generate.
+    pub preview_suppressed: bool,
     /// Playback backend created while the window is open.
     pub player: Option<Box<dyn MediaBackend>>,
     /// Editor course epoch when the request started.
@@ -115,6 +122,23 @@ impl SpeechState {
 }
 
 impl Editor {
+    /// Offer one finished chunk of the running Kokoro narration to the
+    /// preview player. Chunks are only kept while a narration is being
+    /// made and the author has not stopped the preview; stale chunks
+    /// from a finished or cancelled run are dropped.
+    pub fn queue_speech_preview_chunk(&mut self, bytes: Vec<u8>) {
+        let state = &mut self.ui.speech;
+        if !state.open
+            || state.phase != AudioPhase::Running
+            || state.preview_suppressed
+            || bytes.is_empty()
+            || state.preview_chunks.len() >= 1024
+        {
+            return;
+        }
+        state.preview_chunks.push_back(bytes);
+    }
+
     /// Open the caption window for an audio or video object.
     ///
     /// Returns false when the object is not media, its file is missing, or the
@@ -658,6 +682,7 @@ pub fn show_speech_window(
     let mut close_clicked = false;
     let mut play = false;
     let mut stop_playback = false;
+    let mut stop_preview = false;
     let mut generate = false;
     let mut cancel = false;
     let mut add_to_slide = false;
@@ -681,6 +706,7 @@ pub fn show_speech_window(
     {
         editor.ui.speech.playing = false;
     }
+    advance_speech_preview(editor);
 
     Dialog::new("Narration from text")
         .id(Id::unique(("narration_from_text_dialog", 0_u64)))
@@ -864,6 +890,9 @@ pub fn show_speech_window(
                         ui.horizontal(|ui| {
                             crate::widgets::spinner(ui);
                             ui.label(crate::kokoro_voice::running_label(editor, source));
+                            if editor.ui.speech.playing && ui.button("Stop preview").clicked() {
+                                stop_preview = true;
+                            }
                             if ui.button("Cancel").clicked() {
                                 cancel = true;
                             }
@@ -1010,11 +1039,16 @@ pub fn show_speech_window(
         return;
     }
     if cancel {
+        stop_speech_playback(editor);
         let purpose = AiPurpose::Speech {
             slide: editor.ui.speech.slide.clone(),
         };
         editor.ui.speech.phase = AudioPhase::Idle;
         requests.push(EditorRequest::CancelAi(purpose));
+        return;
+    }
+    if stop_preview {
+        stop_speech_playback(editor);
         return;
     }
     if generate {
@@ -1191,6 +1225,7 @@ fn elevenlabs_generate_problem(editor: &Editor, characters: usize) -> Option<Str
 
 fn start_speech(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     stop_speech_playback(editor);
+    editor.ui.speech.preview_suppressed = false;
     editor.ui.speech.phase = AudioPhase::Idle;
     editor.ui.speech.error = None;
     editor.ui.speech.mp3 = None;
@@ -1252,17 +1287,42 @@ fn play_speech(editor: &mut Editor) {
     let Some(mp3) = state.mp3.clone() else {
         return;
     };
+    // The whole file replaces any chunk-by-chunk preview still queued.
+    state.preview_chunks.clear();
+    play_preview_bytes(editor, mp3);
+}
+
+fn play_preview_bytes(editor: &mut Editor, bytes: Vec<u8>) {
+    let state = &mut editor.ui.speech;
     let player = state
         .player
         .get_or_insert_with(coursecraft_playback::create_default_backend);
-    let preview_name = format!("narration-preview.{}", audio_extension(&mp3));
+    let preview_name = format!("narration-preview.{}", audio_extension(&bytes));
     player.play(
         PREVIEW_OBJECT,
         &preview_name,
         MediaKind::Audio,
-        Arc::from(mp3),
+        Arc::from(bytes),
     );
     state.playing = true;
+}
+
+/// Start the next queued chunk preview, if one is waiting and nothing
+/// is playing. Called once a frame from the speech window, so the first
+/// chunk starts playing as soon as it is made and each following chunk
+/// starts when the previous one ends.
+fn advance_speech_preview(editor: &mut Editor) {
+    let state = &mut editor.ui.speech;
+    if state.playing
+        || state.preview_suppressed
+        || !matches!(state.phase, AudioPhase::Running | AudioPhase::Ready)
+    {
+        return;
+    }
+    let Some(bytes) = state.preview_chunks.pop_front() else {
+        return;
+    };
+    play_preview_bytes(editor, bytes);
 }
 
 fn stop_speech_playback(editor: &mut Editor) {
@@ -1271,6 +1331,8 @@ fn stop_speech_playback(editor: &mut Editor) {
         player.stop_all();
     }
     state.playing = false;
+    state.preview_chunks.clear();
+    state.preview_suppressed = true;
 }
 
 fn close_speech_window(editor: &mut Editor) {

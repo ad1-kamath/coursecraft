@@ -87,6 +87,26 @@ pub struct WordTiming {
     pub end_ms: u64,
 }
 
+/// One finished piece of a streamed synthesis.
+///
+/// `samples` is this chunk's own audio, preceded by the same pause
+/// silence that sits between chunks in the full output (no pause before
+/// the first chunk), so playing or saving the chunks in index order
+/// reproduces the non-streamed audio exactly. `words` carry absolute
+/// timings from the start of the whole text.
+#[derive(Debug, Clone)]
+pub struct ChunkAudio {
+    /// Which chunk this is, from 0.
+    pub index: usize,
+    /// How many chunks the whole text makes.
+    pub total: usize,
+    /// 24 kHz mono samples: the inter-chunk pause (if any) then this
+    /// chunk's speech.
+    pub samples: Vec<f32>,
+    /// Word timings for this chunk, in milliseconds from the start.
+    pub words: Vec<WordTiming>,
+}
+
 /// Synthesized speech with the word timings the model predicted.
 #[derive(Debug, Clone)]
 pub struct SynthesisOutput {
@@ -404,7 +424,28 @@ impl Kokoro {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<SynthesisOutput, KokoroError> {
-        self.synthesize_timed_inner(text, voice, speed, cancel, progress, false)
+        self.synthesize_timed_inner(text, voice, speed, cancel, progress, false, &mut |_| {})
+    }
+
+    /// Like [`Kokoro::synthesize_timed_with_progress`], also handing each
+    /// finished chunk to `on_chunk` as soon as it is made, so a preview
+    /// can start playing the first chunk while later chunks are still
+    /// being made. The returned output is the same audio and word
+    /// timings as the non-streaming call; joining the chunks' samples in
+    /// order gives the same samples too.
+    ///
+    /// # Errors
+    /// See [`KokoroError`].
+    pub fn synthesize_timed_streaming_with_progress(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(usize, usize),
+        on_chunk: &mut dyn FnMut(&ChunkAudio),
+    ) -> Result<SynthesisOutput, KokoroError> {
+        self.synthesize_timed_inner(text, voice, speed, cancel, progress, false, on_chunk)
     }
 
     /// Make speech with the decoder's random sources switched off, so the
@@ -421,10 +462,30 @@ impl Kokoro {
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<Vec<f32>, KokoroError> {
         Ok(self
-            .synthesize_timed_inner(text, voice, speed, cancel, progress, true)?
+            .synthesize_timed_inner(text, voice, speed, cancel, progress, true, &mut |_| {})?
             .samples)
     }
 
+    /// Deterministic like [`Kokoro::synthesize_deterministic_with_progress`],
+    /// also handing each finished chunk to `on_chunk` as it is made.
+    ///
+    /// # Errors
+    /// See [`KokoroError`].
+    pub fn synthesize_deterministic_streaming_with_progress(
+        &self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(usize, usize),
+        on_chunk: &mut dyn FnMut(&ChunkAudio),
+    ) -> Result<Vec<f32>, KokoroError> {
+        Ok(self
+            .synthesize_timed_inner(text, voice, speed, cancel, progress, true, on_chunk)?
+            .samples)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn synthesize_timed_inner(
         &self,
         text: &str,
@@ -433,6 +494,7 @@ impl Kokoro {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(usize, usize),
         deterministic: bool,
+        on_chunk: &mut dyn FnMut(&ChunkAudio),
     ) -> Result<SynthesisOutput, KokoroError> {
         let speed = check_speed(speed)?;
         let cleaned = prepare_text(text)?;
@@ -447,26 +509,41 @@ impl Kokoro {
             if cancel.load(Ordering::Relaxed) {
                 return Err(KokoroError::Cancelled);
             }
-            if index > 0 {
-                audio.extend_from_slice(&pause);
-            }
-            let chunk_offset_ms =
-                (audio.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
+            let chunk_offset_ms = (audio.len() as u64).saturating_mul(1000)
+                / u64::from(SAMPLE_RATE.max(1))
+                + if index > 0 {
+                    (pause.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1))
+                } else {
+                    0
+                };
             let (samples, pred_dur) =
                 self.run_chunk_timed(&chunk.tokens, &pack, speed, deterministic)?;
-            words.extend(token_durations_to_word_timings(
+            let mut chunk_samples: Vec<f32> = Vec::new();
+            if index > 0 {
+                chunk_samples.extend_from_slice(&pause);
+            }
+            let chunk_words = token_durations_to_word_timings(
                 &chunk.word_spans,
                 &pred_dur,
                 samples.len(),
                 SAMPLE_RATE,
                 chunk_offset_ms,
-            ));
-            audio.extend_from_slice(&samples);
-            if audio.len() > MAX_SAMPLES {
+            );
+            chunk_samples.extend_from_slice(&samples);
+            if audio.len().saturating_add(chunk_samples.len()) > MAX_SAMPLES {
                 return Err(KokoroError::Text(
                     "That text makes too much audio. Try a shorter text.".to_string(),
                 ));
             }
+            let finished = ChunkAudio {
+                index,
+                total,
+                samples: chunk_samples,
+                words: chunk_words,
+            };
+            on_chunk(&finished);
+            audio.extend_from_slice(&finished.samples);
+            words.extend(finished.words);
             progress(index + 1, total);
         }
         if cancel.load(Ordering::Relaxed) {
@@ -492,17 +569,19 @@ impl Kokoro {
         let g2p = self.g2p_for(british)?;
         let mut sentences: Vec<Vec<(String, Vec<i64>)>> = Vec::new();
         for sentence in text::split_sentences(cleaned) {
+            let display: Vec<&str> = sentence.split_whitespace().collect();
+            // Phonemize the whole sentence at once, so context picks the
+            // right reading of words like "read" (past tense after
+            // "yesterday"); fall back to one word at a time only when
+            // the sentence tokens do not line up with the display words.
+            let phonemes = sentence_phonemes(&g2p, &sentence, &display)?;
             let mut words: Vec<(String, Vec<i64>)> = Vec::new();
-            for word in sentence.split_whitespace() {
-                let phonemes =
-                    catch_unwind(AssertUnwindSafe(|| g2p.phonemize(word))).map_err(|_| {
-                        KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string())
-                    })?;
-                let ids: Vec<i64> = phonemes
+            for (word, word_phonemes) in display.iter().zip(phonemes.iter()) {
+                let ids: Vec<i64> = word_phonemes
                     .chars()
                     .filter_map(|c| self.config.vocab.get(&c.to_string()).copied())
                     .collect();
-                words.push((word.to_string(), ids));
+                words.push(((*word).to_string(), ids));
             }
             sentences.push(words);
         }
@@ -637,6 +716,37 @@ impl Kokoro {
             _ => Err(run_error()),
         }
     }
+}
+
+/// Phonemes for one display word per entry, from the whole sentence.
+///
+/// The sentence tokens carry the context that picks readings like
+/// "read"/`ɹˈɛd` after "yesterday"; [`text::assign_sentence_tokens`]
+/// places each token's phonemes on its display word. When the tokens do
+/// not line up with the display words, each word is phonemized on its
+/// own, which is what the crate did before sentence-level G2P.
+fn sentence_phonemes(
+    g2p: &G2p,
+    sentence: &str,
+    display: &[&str],
+) -> Result<Vec<String>, KokoroError> {
+    let run_error = || KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string());
+    let tokens =
+        catch_unwind(AssertUnwindSafe(|| g2p.tokens(sentence))).map_err(|_| run_error())?;
+    let owned: Vec<(String, String)> = tokens
+        .iter()
+        .map(|token| (token.text.clone(), token.phonemes.clone()))
+        .collect();
+    if let Some(mapped) = text::assign_sentence_tokens(display, &owned) {
+        return Ok(mapped);
+    }
+    let mut out: Vec<String> = Vec::with_capacity(display.len());
+    for word in display {
+        let phonemes =
+            catch_unwind(AssertUnwindSafe(|| g2p.phonemize(word))).map_err(|_| run_error())?;
+        out.push(phonemes);
+    }
+    Ok(out)
 }
 
 /// Picks the compute device: Metal on macOS when asked, not already
@@ -1020,6 +1130,126 @@ mod tests {
             Kokoro::load_with_device(&dir, false),
             Err(KokoroError::Model(_))
         ));
+    }
+
+    #[test]
+    fn m107_s11_sentence_g2p_reads_context_and_keeps_word_slots() {
+        // The embedded G2P data is part of the crate, so this needs no
+        // downloaded model files.
+        let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
+        let sentence = "You read yesterday.";
+        let display: Vec<&str> = sentence.split_whitespace().collect();
+        let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("sentence phonemes");
+        assert_eq!(display.len(), phonemes.len(), "one slot per display word");
+        // Context reads "read" as the past tense, not the present.
+        assert_eq!(phonemes[1], "ɹˈɛd");
+        assert_eq!(phonemes[2], "jˈɛstəɹdˌA.");
+        // The old per-word reading of the bare word was the present tense.
+        assert_eq!(g2p.phonemize("read"), "ɹˈid");
+
+        // Split punctuation and silent tokens land on their display word.
+        let sentence = "It costs $5.50 today.";
+        let display: Vec<&str> = sentence.split_whitespace().collect();
+        let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("money phonemes");
+        assert_eq!(display.len(), phonemes.len());
+        assert!(
+            phonemes[2].contains("fˈIv"),
+            "$5.50 reads as money: {:?}",
+            phonemes[2]
+        );
+        assert!(
+            phonemes[3].ends_with('.'),
+            "full stop stays: {:?}",
+            phonemes[3]
+        );
+
+        // Words that cannot be phonemized keep an empty slot; the
+        // readable words around them are unaffected.
+        let sentence = "Say 日本語 now.";
+        let display: Vec<&str> = sentence.split_whitespace().collect();
+        let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("mixed phonemes");
+        assert_eq!(display.len(), phonemes.len());
+        assert_eq!(phonemes[1], "");
+        assert!(!phonemes[0].is_empty() && !phonemes[2].is_empty());
+    }
+
+    /// Runs the real model: streamed chunks join back into exactly the
+    /// non-streamed audio, a one-chunk text keeps the s10 output, and
+    /// the first chunk is handed over well before the last one is made.
+    #[test]
+    #[ignore = "needs the downloaded Kokoro files"]
+    fn m107_s11_streaming_chunks_rejoin_and_first_chunk_is_early() {
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
+        let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
+        let cancel = AtomicBool::new(false);
+        let sample = "Welcome to this course. In this lesson, you will learn how to complete the safety checklist before every shift. ".repeat(6);
+        let sample = sample.trim();
+        let started = std::time::Instant::now();
+        let mut first_chunk_ms: Option<f64> = None;
+        let mut joined: Vec<f32> = Vec::new();
+        let mut streamed_words: Vec<WordTiming> = Vec::new();
+        let mut seen: Vec<(usize, usize)> = Vec::new();
+        let out = kokoro
+            .synthesize_timed_streaming_with_progress(
+                sample,
+                "af_heart",
+                1.0,
+                &cancel,
+                &mut |_, _| {},
+                &mut |chunk: &ChunkAudio| {
+                    if first_chunk_ms.is_none() {
+                        first_chunk_ms = Some(started.elapsed().as_secs_f64() * 1000.0);
+                    }
+                    seen.push((chunk.index, chunk.total));
+                    joined.extend_from_slice(&chunk.samples);
+                    streamed_words.extend(chunk.words.iter().cloned());
+                },
+            )
+            .expect("stream");
+        let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let first_ms = first_chunk_ms.expect("at least one chunk");
+        println!("STREAM chunks={seen:?} first_chunk_ms={first_ms:.0} total_ms={total_ms:.0}");
+        assert!(seen.len() >= 3, "the sample must cross chunk boundaries");
+        for (position, (index, total)) in seen.iter().enumerate() {
+            assert_eq!(*index, position);
+            assert_eq!(*total, seen.len());
+        }
+        assert_eq!(joined, out.samples, "chunks rejoin to the full audio");
+        assert_eq!(
+            streamed_words, out.words,
+            "chunk word timings are the full timings"
+        );
+        assert!(
+            first_ms < total_ms / 2.0,
+            "first chunk at {first_ms} ms of {total_ms} ms total"
+        );
+
+        // One chunk, context-free words: byte-identical to the s10
+        // output recorded before sentence-level G2P (FNV-1a over the
+        // sample bits, recorded in the s11 commit notes).
+        let hello = kokoro
+            .synthesize_deterministic_with_progress(
+                "Hello world.",
+                "af_heart",
+                1.0,
+                &cancel,
+                &mut |_, _| {},
+            )
+            .expect("hello");
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for sample in &hello {
+            for byte in sample.to_bits().to_le_bytes() {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        println!("HELLO len={} hash={hash:#x}", hello.len());
+        assert_eq!(hello.len(), 36_600);
+        assert_eq!(
+            hash, 0x6c18_8e48_441e_132b,
+            "single-chunk output unchanged from s10"
+        );
     }
 
     #[test]

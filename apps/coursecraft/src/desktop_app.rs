@@ -2616,6 +2616,13 @@ impl EditorApp {
         if progress != self.editor.ui.kokoro.progress {
             self.editor.set_kokoro_progress(progress);
         }
+        let chunks = self.ai.take_kokoro_preview_chunks();
+        if !chunks.is_empty() {
+            for bytes in chunks {
+                self.editor.queue_speech_preview_chunk(bytes);
+            }
+            ctx.request_repaint();
+        }
         if !self.ai.is_pending()
             && let Some(remaining) = crate::kokoro_speech::evict_if_idle(std::time::Instant::now())
         {

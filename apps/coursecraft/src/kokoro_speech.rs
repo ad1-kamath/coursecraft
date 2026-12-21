@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
-use coursecraft_kokoro::{Kokoro, SAMPLE_RATE, encode_wav};
+use coursecraft_kokoro::{ChunkAudio, Kokoro, SAMPLE_RATE, encode_wav};
 
 /// The text limit, the same one the other narration sources use.
 const MAX_TEXT_CHARS: usize = coursecraft_ai::MAX_SPEECH_CHARS;
@@ -144,6 +144,52 @@ pub fn synthesize_wav_timed(
     if text.chars().count() > MAX_TEXT_CHARS {
         return Err("Shorten the text to fit the character limit".to_string());
     }
+    let mut no_chunks = |_: &ChunkAudio| {};
+    synthesize_wav_timed_inner(
+        model_dir,
+        text,
+        voice,
+        speed,
+        cancel,
+        progress,
+        &mut no_chunks,
+    )
+}
+
+/// Like [`synthesize_wav_timed`], also handing every finished chunk to
+/// `on_chunk` while the rest is still being made, so a preview can start
+/// with the first chunk. The returned WAV is the same one file as
+/// before, with the same word timings.
+///
+/// # Errors
+/// A plain sentence. A cancelled run says "Cancelled.".
+pub fn synthesize_wav_timed_streaming(
+    model_dir: &Path,
+    text: &str,
+    voice: &str,
+    speed: f32,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+    on_chunk: &mut dyn FnMut(&ChunkAudio),
+) -> Result<TimedWav, String> {
+    if text.trim().is_empty() {
+        return Err("Type the words to speak.".to_string());
+    }
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err("Shorten the text to fit the character limit".to_string());
+    }
+    synthesize_wav_timed_inner(model_dir, text, voice, speed, cancel, progress, on_chunk)
+}
+
+fn synthesize_wav_timed_inner(
+    model_dir: &Path,
+    text: &str,
+    voice: &str,
+    speed: f32,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, usize),
+    on_chunk: &mut dyn FnMut(&ChunkAudio),
+) -> Result<TimedWav, String> {
     let run = || -> Result<TimedWav, String> {
         let cached = {
             let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
@@ -158,7 +204,9 @@ pub fn synthesize_wav_timed(
             None => Arc::new(Kokoro::load(model_dir).map_err(|error| error.to_string())?),
         };
         let out = kokoro
-            .synthesize_timed_with_progress(text, voice, speed, cancel, progress)
+            .synthesize_timed_streaming_with_progress(
+                text, voice, speed, cancel, progress, on_chunk,
+            )
             .map_err(|error| error.to_string())?;
         {
             let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());

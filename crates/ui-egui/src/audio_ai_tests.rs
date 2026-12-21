@@ -798,3 +798,49 @@ fn no_audio_error_shown_to_the_author_does_not_contain_the_key() {
         .expect("an error is shown");
     assert!(!error.contains("sk-secret-value"), "{error}");
 }
+
+#[test]
+fn m107_s11_kokoro_preview_chunks_play_in_order_while_running() {
+    let mut h = harness();
+    open_speech(&mut h);
+    h.editor.ui.speech.player = Some(Box::new(coursecraft_playback::NullBackend::new()));
+    h.editor.ui.speech.phase = crate::audio_ai::AudioPhase::Running;
+
+    // Chunks offered before the run, empty chunks, and chunks after the
+    // author stopped the preview are all refused.
+    h.editor.queue_speech_preview_chunk(Vec::new());
+    assert!(h.editor.ui.speech.preview_chunks.is_empty());
+
+    h.editor.queue_speech_preview_chunk(b"RIFFchunk1".to_vec());
+    h.editor.queue_speech_preview_chunk(b"RIFFchunk2".to_vec());
+    assert_eq!(h.editor.ui.speech.preview_chunks.len(), 2);
+
+    // The first chunk starts playing on the next frame, ahead of the
+    // rest of the narration being made.
+    h.idle_frame();
+    assert!(h.editor.ui.speech.playing, "first chunk is previewing");
+    assert_eq!(h.editor.ui.speech.preview_chunks.len(), 1);
+
+    // While it plays, no further chunk starts; once it ends, the next
+    // queued chunk takes over.
+    h.idle_frame();
+    assert_eq!(h.editor.ui.speech.preview_chunks.len(), 1);
+    h.editor.ui.speech.playing = false;
+    h.idle_frame();
+    assert!(h.editor.ui.speech.playing, "second chunk is previewing");
+    assert!(h.editor.ui.speech.preview_chunks.is_empty());
+
+    // Stopping the preview refuses later chunks for this run.
+    h.editor.ui.speech.playing = false;
+    h.editor.ui.speech.preview_suppressed = true;
+    h.editor.queue_speech_preview_chunk(b"RIFFchunk3".to_vec());
+    assert!(h.editor.ui.speech.preview_chunks.is_empty());
+    h.idle_frame();
+    assert!(!h.editor.ui.speech.playing);
+
+    // Chunks are not previewed when no narration is running.
+    h.editor.ui.speech.preview_suppressed = false;
+    h.editor.ui.speech.phase = crate::audio_ai::AudioPhase::Idle;
+    h.editor.queue_speech_preview_chunk(b"RIFFchunk4".to_vec());
+    assert!(h.editor.ui.speech.preview_chunks.is_empty());
+}

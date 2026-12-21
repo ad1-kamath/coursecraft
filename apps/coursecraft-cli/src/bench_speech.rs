@@ -1382,14 +1382,21 @@ fn bench_kokoro(
     };
     let load_ms = started.elapsed().as_secs_f64() * 1000.0;
     let cancel = AtomicBool::new(false);
-    let synthesize = |progress: &mut dyn FnMut(usize, usize)| {
+    let synthesize = |on_chunk: &mut dyn FnMut(&coursecraft_kokoro::ChunkAudio)| {
         kokoro
-            .synthesize_deterministic_with_progress(&text, "af_heart", 1.0, &cancel, progress)
+            .synthesize_deterministic_streaming_with_progress(
+                &text,
+                "af_heart",
+                1.0,
+                &cancel,
+                &mut |_, _| {},
+                on_chunk,
+            )
             .map_err(|e| e.to_string())
     };
     // One warm-up run, then the measured repeats.
     let mut failure: Option<String> = None;
-    if let Err(e) = synthesize(&mut |_, _| {}) {
+    if let Err(e) = synthesize(&mut |_| {}) {
         failure = Some(e);
     }
     let mut runs_ms = Vec::new();
@@ -1399,12 +1406,12 @@ fn bench_kokoro(
         for _ in 0..args.repeats {
             let run_started = Instant::now();
             let mut first: Option<f64> = None;
-            let mut progress = |done: usize, _total: usize| {
-                if done >= 1 && first.is_none() {
+            let mut on_chunk = |_: &coursecraft_kokoro::ChunkAudio| {
+                if first.is_none() {
                     first = Some(run_started.elapsed().as_secs_f64() * 1000.0);
                 }
             };
-            match synthesize(&mut progress) {
+            match synthesize(&mut on_chunk) {
                 Ok(samples) => {
                     runs_ms.push(run_started.elapsed().as_secs_f64() * 1000.0);
                     if let Some(at) = first {
