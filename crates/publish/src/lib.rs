@@ -623,6 +623,7 @@ fn build_package_entries(
     let mut resource_refs: Vec<(&str, &str)> = Vec::new();
     let mut web_folders: HashSet<String> = HashSet::new();
     let mut web_entries: HashMap<String, String> = HashMap::new();
+    let mut non_fonts = HashSet::new();
     let mut usage: HashMap<&str, transcode::Usage> = HashMap::new();
 
     visit_course_media(course, MediaScope::Publishable, &mut |r| {
@@ -654,6 +655,9 @@ fn build_package_entries(
             )
         {
             return;
+        }
+        if !matches!(r.owner, MediaOwner::Font { .. }) {
+            non_fonts.insert(r.src);
         }
         usage.entry(r.src).or_default().add(r.role, &r.owner);
         match r.owner {
@@ -768,6 +772,26 @@ fn build_package_entries(
                 .map(|e| format!("media/{}", e.src).to_ascii_lowercase()),
         )
         .collect();
+    // Only replace dedicated font media. Preserve shared downloads and aliases.
+    let svg_media: Vec<_> = entries
+        .iter()
+        .filter(|e| is_svg_path(e.src))
+        .map(|e| (e.src.to_owned(), e.bytes.clone()))
+        .collect();
+    let svg_fonts = collect_svg_font_lists_with_media(course, &svg_media);
+    for entry in &mut entries {
+        let mut faces = course.fonts.iter().filter(|face| face.src == entry.src);
+        if let Some(face) = faces.next()
+            && !face.fallback
+            && faces.next().is_none()
+            && !in_web_folder(entry.src)
+            && !non_fonts.contains(entry.src)
+            && let Ok(Some(subset)) = author_subset(course, &face.family, &entry.bytes, &svg_fonts)
+            && subset.len() < entry.bytes.len()
+        {
+            entry.bytes = subset.into();
+        }
+    }
     let mut renamed: HashMap<String, String> = HashMap::new();
     let default_transcoder = DefaultTranscoder;
     let transcoder: &dyn MediaTranscoder = input.transcoder.unwrap_or(&default_transcoder);
@@ -1607,6 +1631,7 @@ impl EmbedState {
         family: &str,
         weight: u16,
         italic: bool,
+        svg_fonts: &[coursecraft_media::SvgFontListUse],
     ) -> EmbedAttempt {
         if self
             .course
@@ -1642,40 +1667,23 @@ impl EmbedState {
                 if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
                     return EmbedAttempt::NotEmbeddable;
                 }
-                // Subset author faces too (M106 s9, M12): skera keeps the
-                // layout tables, so size drops without spacing drift. The
-                // whole face ships only when the licence forbids subsetting,
-                // the face carries Apple AAT shaping skera cannot carry
-                // over, the bytes are not a parseable font, or subsetting
-                // fails (the last case is warned about, as for fallbacks).
-                let mut bytes = bytes;
-                let mut extension = extension;
-                {
-                    use skrifa::raw::TableProvider as _;
-                    if let Ok(font) = skrifa::FontRef::new(&bytes) {
-                        let flags = font.os2().map_or(0, |os2| os2.fs_type());
-                        if flags & 0x0100 == 0
-                            && !font_has_aat_shaping_table(&bytes, 0)
-                            && !font_has_legacy_kern_only(&bytes, 0)
-                        {
-                            let chars = author_face_chars(&self.course, family);
-                            if !chars.is_empty() {
-                                match subset_face(&bytes, 0, &chars) {
-                                    Some(subset) => {
-                                        if subset.starts_with(b"OTTO") {
-                                            extension = "otf";
-                                        }
-                                        bytes = subset;
-                                    }
-                                    None => {
-                                        self.fallback_warnings
-                                            .push(FontWarning::SubsetFailed(family.to_owned()));
-                                    }
-                                }
-                            }
+                let (bytes, extension) =
+                    match author_subset(&self.course, family, &bytes, svg_fonts) {
+                        Ok(Some(subset)) => {
+                            let ext = if subset.starts_with(b"OTTO") {
+                                "otf"
+                            } else {
+                                extension
+                            };
+                            (subset, ext)
                         }
-                    }
-                }
+                        Ok(None) => (bytes, extension),
+                        Err(()) => {
+                            self.fallback_warnings
+                                .push(FontWarning::SubsetFailed(family.to_owned()));
+                            (bytes, extension)
+                        }
+                    };
                 let slug = sanitize_font_slug(family);
                 let tag = match face_weight {
                     Some(w) => format!("{}-w{w}", actual_style.as_str()),
@@ -1855,17 +1863,14 @@ impl EmbedState {
         // vmtx/vhea, OS/2, name, post) and closes over them, so published
         // text spaces and joins as in the editor at subset size. A face is
         // embedded whole only when its licence forbids subsetting, when it
-        // carries Apple AAT shaping (morx/mort/kerx, as in Geeza Pro) that
-        // skera does not carry over, or when subsetting fails.
-        let has_aat_tables = font_has_aat_shaping_table(bytes, face.face_index)
-            || font_has_legacy_kern_only(bytes, face.face_index);
+        // carries unsupported shaping tables, or when subsetting fails.
         let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
             (
                 bytes.to_vec(),
                 face.extension,
                 Some(FontWarning::NoSubsetting(family.clone())),
             )
-        } else if has_aat_tables {
+        } else if needs_whole_font(bytes, face.face_index) {
             (
                 bytes.to_vec(),
                 face.extension,
@@ -2141,34 +2146,83 @@ fn matching_face_index(bytes: &[u8], face: &FontFace) -> Option<u32> {
     ))
 }
 
-/// Every distinct character an author face for `family` may be asked to
-/// draw: the face's own runs (any weight, a safe superset), the player
-/// chrome strings, and marker/variable text. Controls need no glyph;
-/// spaces do.
-fn author_face_chars(course: &Course, family: &str) -> Vec<char> {
-    let mut seen: HashSet<char> = HashSet::new();
-    let mut chars: Vec<char> = Vec::new();
-    let push_text = |text: &str, seen: &mut HashSet<char>, chars: &mut Vec<char>| {
-        for ch in text.chars() {
-            if !ch.is_control() && seen.insert(ch) {
-                chars.push(ch);
+/// SVG family lists lack glyph coverage. Preserve these faces intact.
+fn author_subset(
+    course: &Course,
+    family: &str,
+    bytes: &[u8],
+    svg_fonts: &[coursecraft_media::SvgFontListUse],
+) -> Result<Option<Vec<u8>>, ()> {
+    use skrifa::raw::TableProvider as _;
+    let Ok(font) = skrifa::FontRef::new(bytes) else {
+        return Ok(None);
+    };
+    if font.os2().is_ok_and(|os| os.fs_type() & 0x0302 != 0)
+        || needs_whole_font(bytes, 0)
+        || svg_fonts
+            .iter()
+            .flat_map(|list| &list.families)
+            .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+    {
+        return Ok(None);
+    }
+    let Some(chars) = author_face_chars(course, family, bytes) else {
+        return Ok(None);
+    };
+    if chars.is_empty() {
+        return Ok(None);
+    }
+    subset_face(bytes, 0, &chars).map(Some).ok_or(())
+}
+
+/// The run visitor omits caps styling, so include both displayed variants.
+/// Arbitrary text substitutions require the full face.
+fn author_face_chars(course: &Course, family: &str, bytes: &[u8]) -> Option<Vec<char>> {
+    use coursecraft_course::{ValueKind, builtin_variable_kind, variable_reference_spans};
+    let mut seen = std::collections::BTreeSet::new();
+    let mut unbounded = false;
+    let mut push_text = |text: &str| {
+        seen.extend(text.chars().filter(|ch| !ch.is_control()));
+        for span in variable_reference_spans(text) {
+            let name = text[span].trim_matches('%');
+            let kind = builtin_variable_kind(name).or_else(|| {
+                course
+                    .variables
+                    .iter()
+                    .find(|v| v.name == name)
+                    .map(|v| v.value.kind())
+            });
+            match kind {
+                Some(ValueKind::Number) => seen.extend("-0123456789.".chars()),
+                Some(ValueKind::Bool) => seen.extend("truefalse".chars()),
+                Some(ValueKind::Text) | None => unbounded = true,
             }
         }
     };
     coursecraft_course::visit_text_runs(course, |_, text, run_family, _, _| {
         if run_family.trim().eq_ignore_ascii_case(family.trim()) {
-            push_text(text, &mut seen, &mut chars);
+            push_text(text);
         }
     });
-    for text in course.strings.values() {
-        push_text(text, &mut seen, &mut chars);
-    }
-    let mut texts: Vec<String> = Vec::new();
+    let mut texts = Vec::new();
     collect_marker_and_variable_text(course, &mut texts);
-    for text in &texts {
-        push_text(text, &mut seen, &mut chars);
+    for text in course.strings.values().chain(&texts) {
+        push_text(text);
     }
-    chars
+    if unbounded || seen.len() > 30_000 {
+        return None;
+    }
+    let has_smcp = coursecraft_media::text_metrics::font_small_caps_info(bytes).has_smcp;
+    for ch in seen.iter().copied().collect::<Vec<_>>() {
+        seen.extend(ch.to_uppercase());
+        if has_smcp
+            && ch.is_lowercase()
+            && let Some(sc) = coursecraft_media::text_metrics::smcp_encoded_char(bytes, ch)
+        {
+            seen.insert(sc);
+        }
+    }
+    Some(seen.into_iter().collect())
 }
 
 fn be_u16(bytes: &[u8], offset: usize) -> Option<u16> {
@@ -2194,19 +2248,12 @@ fn sfnt_offset(bytes: &[u8], face_index: u32) -> Option<usize> {
     }
 }
 
-/// True when the face carries Apple AAT shaping tables (`morx`/`mort`/
-/// `kerx`, as in Geeza Pro) that skera does not carry over.
-fn font_has_aat_shaping_table(bytes: &[u8], face_index: u32) -> bool {
-    [b"morx", b"mort", b"kerx"]
+/// Skera drops AAT and legacy kerning. GPOS can position marks alone,
+/// and even its kern feature need not duplicate every legacy pair.
+fn needs_whole_font(bytes: &[u8], face_index: u32) -> bool {
+    [b"morx", b"mort", b"kerx", b"kern"]
         .iter()
         .any(|tag| font_has_table(bytes, face_index, tag))
-}
-
-/// True when the face's kerning lives only in the legacy `kern` table:
-/// skera keeps the GPOS `kern` feature but drops the old table, so such a
-/// face embeds whole rather than losing its spacing.
-fn font_has_legacy_kern_only(bytes: &[u8], face_index: u32) -> bool {
-    font_has_table(bytes, face_index, b"kern") && !font_has_table(bytes, face_index, b"GPOS")
 }
 
 /// True when the face carries any shaping table subsetting would drop:
@@ -2264,6 +2311,15 @@ fn tables_within_bounds(bytes: &[u8], face_index: u32) -> bool {
 /// or a character the face draws is lost in the result; the caller embeds
 /// the whole face then.
 pub(crate) fn subset_face(bytes: &[u8], face_index: u32, chars: &[char]) -> Option<Vec<u8>> {
+    subset_with_plan(bytes, face_index, chars, |_| {})
+}
+
+fn subset_with_plan(
+    bytes: &[u8],
+    face_index: u32,
+    chars: &[char],
+    inspect: impl FnOnce(&skera::Plan),
+) -> Option<Vec<u8>> {
     use read_fonts::collections::IntSet;
     use read_fonts::types::{NameId, Tag};
     use skrifa::MetadataProvider as _;
@@ -2285,7 +2341,8 @@ pub(crate) fn subset_face(bytes: &[u8], face_index: u32, chars: &[char]) -> Opti
     }
     let read_font = read_fonts::FontRef::from_index(bytes, face_index).ok()?;
     let unicodes: IntSet<u32> = mapped.iter().map(|ch| u32::from(*ch)).collect();
-    let layout_features: IntSet<Tag> = skera::DEFAULT_LAYOUT_FEATURES.iter().copied().collect();
+    let mut layout_features: IntSet<Tag> = skera::DEFAULT_LAYOUT_FEATURES.iter().copied().collect();
+    layout_features.insert(Tag::new(b"smcp"));
     let plan = skera::Plan::new(
         &IntSet::empty(),
         &unicodes,
@@ -2297,6 +2354,7 @@ pub(crate) fn subset_face(bytes: &[u8], face_index: u32, chars: &[char]) -> Opti
         &IntSet::<NameId>::all(),
         &IntSet::all(),
     );
+    inspect(&plan);
     let subset = skera::subset_font(&read_font, &plan).ok()?;
     // The result must still draw every character the face drew before.
     let check = skrifa::FontRef::new(&subset).ok()?;
@@ -2454,11 +2512,12 @@ pub fn auto_embed_fonts_with_media(
     media: &[(String, Arc<[u8]>)],
     provider: Option<&dyn PublishFontProvider>,
 ) -> AutoEmbedResult {
+    let svg_fonts = collect_svg_font_lists_with_media(course, media);
     let mut state = EmbedState::new(course);
 
     for (family, weight, italic) in collect_used_font_weights(course) {
         let family_in_course = state.has_family(&family);
-        match state.try_embed_face(provider, &family, weight, italic) {
+        match state.try_embed_face(provider, &family, weight, italic, &svg_fonts) {
             EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {}
             EmbedAttempt::NotEmbeddable | EmbedAttempt::Missing => {
                 if !family_in_course {
@@ -2468,12 +2527,12 @@ pub fn auto_embed_fonts_with_media(
         }
     }
 
-    for list in collect_svg_font_lists_with_media(course, media) {
+    for list in &svg_fonts {
         let mut resolved = false;
         let mut first_unavailable: Option<String> = None;
         for family in &list.families {
             let family_in_course = state.has_family(family);
-            match state.try_embed_face(provider, family, list.weight, list.italic) {
+            match state.try_embed_face(provider, family, list.weight, list.italic, &svg_fonts) {
                 EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {
                     resolved = true;
                     break;

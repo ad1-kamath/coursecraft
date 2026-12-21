@@ -7480,36 +7480,11 @@ fn m106_s9_shaped_glyphs(bytes: &[u8], text: &str) -> Vec<(char, f32)> {
 
 #[test]
 fn m106_s9_subset_shapes_like_the_full_face() {
-    // No repo font covers Arabic, Devanagari or CJK, so the proof runs on
-    // Lato: kerning pairs and a ligature must shape identically (same
-    // glyph sequence and advances) in the subset as in the full face.
     let bytes = m104_s5_lato_bytes();
-    let strings = ["AV", "fi", "Hello, World!", "To Wa"];
-    let mut chars: Vec<char> = Vec::new();
-    for text in strings {
-        for ch in text.chars() {
-            if !chars.contains(&ch) {
-                chars.push(ch);
-            }
-        }
+    for text in ["fi", "Hello, World!", "To Wa"] {
+        checked_subset(&bytes, text);
     }
-    let subset = subset_face(&bytes, 0, &chars).expect("skera subset succeeds");
-    for text in strings {
-        let full = m106_s9_shaped_glyphs(&bytes, text);
-        let shrunk = m106_s9_shaped_glyphs(&subset, text);
-        assert_eq!(
-            full.len(),
-            shrunk.len(),
-            "{text}: glyph count differs (full {full:?}, subset {shrunk:?})"
-        );
-        for ((full_chr, full_adv), (sub_chr, sub_adv)) in full.iter().zip(shrunk.iter()) {
-            assert_eq!(full_chr, sub_chr, "{text}: glyph sequence differs");
-            assert!(
-                (full_adv - sub_adv).abs() < 0.01,
-                "{text}: advance differs ({full_adv} vs {sub_adv})"
-            );
-        }
-    }
+    let subset = checked_subset(&bytes, "AV");
     // The equality above is only meaningful if the full face kerns: the
     // "AV" pair must be narrower than its parts in both faces.
     for face in [&bytes, &subset] {
@@ -7526,28 +7501,73 @@ fn m106_s9_subset_shapes_like_the_full_face() {
     }
 }
 
+// egui exposes advances but only the source character. Inspect actual
+// glyphs with the same HarfRust shaper before comparing editor layouts.
+fn shaped_ids(bytes: &[u8], text: &str) -> Vec<u32> {
+    let font = harfrust::FontRef::new(bytes).unwrap();
+    let data = harfrust::ShaperData::new(&font);
+    let shaper = data.shaper(&font).build();
+    let mut buffer = harfrust::UnicodeBuffer::new();
+    buffer.push_str(text);
+    buffer.guess_segment_properties();
+    shaper
+        .shape(buffer, harfrust::ShapeOptions::new())
+        .glyph_infos()
+        .iter()
+        .map(|g| g.glyph_id)
+        .collect()
+}
+
+fn checked_subset(bytes: &[u8], text: &str) -> Vec<u8> {
+    let mut ids = HashMap::new();
+    let subset = subset_with_plan(bytes, 0, &text.chars().collect::<Vec<_>>(), |plan| {
+        ids.extend(
+            plan.old_to_new_glyph_mapping()
+                .map(|(a, b)| (a.to_u32(), b.to_u32())),
+        );
+    })
+    .unwrap();
+    let full = shaped_ids(bytes, text);
+    assert!(!full.is_empty() && !full.contains(&0));
+    let expected: Vec<_> = full.iter().map(|id| ids[id]).collect();
+    assert_eq!(shaped_ids(&subset, text), expected, "{text}");
+    assert_eq!(
+        m106_s9_shaped_glyphs(bytes, text),
+        m106_s9_shaped_glyphs(&subset, text)
+    );
+    subset
+}
+
+#[test]
+fn m106_s9_complex_scripts() {
+    let hindi = include_bytes!("../../open-fonts/fonts/poppins/regular.ttf");
+    // Noto Project Authors, OFL 1.1, from craft-libs crates/ui/tests/fonts.
+    let arabic = include_bytes!("../tests/fonts/NotoSansArabic-test.ttf");
+    for (bytes, text) in [(hindi.as_slice(), "क्षि"), (arabic.as_slice(), "بب")] {
+        let isolated: Vec<_> = text
+            .chars()
+            .flat_map(|ch| shaped_ids(bytes, &ch.to_string()))
+            .collect();
+        assert_ne!(shaped_ids(bytes, text), isolated);
+        checked_subset(bytes, text);
+    }
+}
+
 #[test]
 fn m106_s9_gsub_closure_keeps_the_ligature_glyph() {
-    // The "fi" ligature glyph has no Unicode of its own: only GSUB closure
-    // over the requested f and i can keep it. A cmap-only subset would
-    // hold exactly .notdef, f and i.
     use skrifa::MetadataProvider as _;
-    use skrifa::raw::TableProvider as _;
     let bytes = m104_s5_lato_bytes();
-    let subset = subset_face(&bytes, 0, &['f', 'i']).expect("skera subset succeeds");
-    let font = skrifa::FontRef::new(&subset).expect("subset parses");
-    let mapped: Vec<char> = font
+    let fi = skrifa::FontRef::new(&bytes)
+        .unwrap()
         .charmap()
-        .mappings()
-        .filter_map(|(cp, _)| char::from_u32(cp))
-        .collect();
-    assert_eq!(mapped, ['f', 'i'], "cmap holds exactly the used chars");
-    assert!(
-        font.maxp().expect("subset has maxp").num_glyphs() > 3,
-        "GSUB closure kept glyphs beyond cmap (ligature): {} glyphs",
-        font.maxp().expect("subset has maxp").num_glyphs()
-    );
-    assert!(font_has_table(&subset, 0, b"GSUB"), "GSUB kept");
+        .map('ﬁ')
+        .unwrap();
+    assert_eq!(shaped_ids(&bytes, "fi"), [fi.to_u32()]);
+    let subset = checked_subset(&bytes, "fi");
+    let mut disabled = subset.clone();
+    let offset = disabled.windows(4).position(|tag| tag == b"GSUB").unwrap();
+    disabled[offset..offset + 4].copy_from_slice(b"NONE");
+    assert_eq!(shaped_ids(&disabled, "fi").len(), 2);
 }
 
 #[test]
@@ -7585,27 +7605,269 @@ fn m106_s9_hostile_and_truncated_fonts_do_not_subset() {
     assert_eq!(subset_face(&bytes, 0, &[]), None);
 }
 
-#[test]
-fn m106_s9_author_font_subsets_at_publish() {
-    struct BrandProvider;
-    impl PublishFontProvider for BrandProvider {
-        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
-            PublishFontLookup::Found {
-                style: FontStyle::Regular,
-                weight: None,
-                bytes: m104_s5_lato_bytes(),
-                extension: "ttf",
-            }
+struct AuthorFont(Vec<u8>);
+
+impl PublishFontProvider for AuthorFont {
+    fn lookup_font(&self, _: &str, _: FontStyle) -> PublishFontLookup {
+        PublishFontLookup::Found {
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: self.0.clone(),
+            extension: "ttf",
         }
     }
+}
+
+fn lato_course(text: &str, caps: coursecraft_course::TextCaps) -> Course {
+    let mut course = m104_s5_course_with_text(text);
+    if let ObjectKind::Text { style, .. } = &mut course.scenes[0].slides[0].objects[0].kind {
+        style.font = "Lato".into();
+        style.caps = caps;
+    }
+    course
+}
+
+fn assert_lato_layout(bytes: &[u8], displayed: &str) {
+    assert!(
+        coursecraft_media::font_covers_chars(bytes, 0, &displayed.chars().collect::<Vec<_>>())
+            .iter()
+            .all(|covered| *covered)
+    );
+    assert_eq!(
+        m106_s9_shaped_glyphs(bytes, displayed),
+        m106_s9_shaped_glyphs(&m104_s5_lato_bytes(), displayed)
+    );
+}
+
+#[test]
+fn m106_s9_caps() {
+    use coursecraft_course::TextCaps;
+    let provider = AuthorFont(m104_s5_lato_bytes());
+    for caps in [TextCaps::AllCaps, TextCaps::SmallCaps] {
+        for text in ["av", "ß"] {
+            let result = auto_embed_fonts(&lato_course(text, caps), Some(&provider));
+            let bytes = &result.embedded_files[0].1;
+            assert!(bytes.len() < provider.0.len());
+            assert_lato_layout(bytes, &text.to_uppercase());
+        }
+    }
+}
+
+#[test]
+fn m106_s9_encoded_small_caps() {
+    use coursecraft_media::text_metrics::smcp_encoded_char;
+    // Give Montserrat's a.sc glyph a private-use encoding, as required
+    // by the renderer to draw the alternate at full size.
+    let font = include_bytes!("../../open-fonts/fonts/montserrat/regular.ttf");
+    let cmap = build_cmap_format12(&[('a', 399), ('\u{e000}', 744)]).unwrap();
+    let bytes = rebuild_font_with_cmap(font, cmap).unwrap();
+    assert_eq!(smcp_encoded_char(&bytes, 'a'), Some('\u{e000}'));
+    let course = lato_course("a", coursecraft_course::TextCaps::SmallCaps);
+    let result = auto_embed_fonts(&course, Some(&AuthorFont(bytes.clone())));
+    let subset = &result.embedded_files[0].1;
+    assert!(subset.len() < bytes.len());
+    assert_eq!(smcp_encoded_char(subset, 'a'), Some('\u{e000}'));
+}
+
+#[test]
+fn m106_s9_runtime_substitutions() {
+    use coursecraft_course::{Value, VariableDef};
+    use coursecraft_logic::{Input, Player};
+    let provider = AuthorFont(m104_s5_lato_bytes());
+    for (name, initial, value, expected) in [
+        ("score", Value::Number(0.0), Value::Number(-12.5), "-12.5"),
+        ("passed", Value::Bool(false), Value::Bool(true), "true"),
+        (
+            "name",
+            Value::Text(String::new()),
+            Value::Text("Zoë".into()),
+            "Zoë",
+        ),
+    ] {
+        let label = format!("Score %{name}%");
+        let mut course = lato_course(&label, Default::default());
+        course.variables.push(VariableDef {
+            name: name.into(),
+            value: initial,
+        });
+        let result = auto_embed_fonts(&course, Some(&provider));
+        let bytes = &result.embedded_files[0].1;
+        let mut player = Player::new(&result.course).unwrap();
+        player.handle(&Input::Start);
+        player.handle(&Input::SetVariable {
+            variable: name.into(),
+            value,
+        });
+        let displayed = player.display_text(&label);
+        assert_eq!(displayed, format!("Score {expected}"));
+        assert_lato_layout(bytes, &displayed);
+        if name == "name" {
+            assert_eq!(bytes, &provider.0);
+        } else {
+            assert!(bytes.len() < provider.0.len());
+        }
+    }
+    let course = lato_course("%Course.SlideNumber%", Default::default());
+    let result = auto_embed_fonts(&course, Some(&provider));
+    assert_lato_layout(&result.embedded_files[0].1, "0123456789");
+}
+
+fn font_package(course: &Course, media: &[(String, Arc<[u8]>)]) -> Vec<PackageFile> {
+    build_package(&PackageInput {
+        course,
+        course_json: &course.to_json().unwrap(),
+        player_files: &fake_player(),
+        media: &|src| {
+            media
+                .iter()
+                .find(|(key, _)| key == src)
+                .map(|(_, bytes)| bytes.clone())
+        },
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn m106_s9_existing_media() {
+    let mut course = lato_course("AV", Default::default());
+    let src = "fonts/lato.ttf";
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: src.into(),
+        fallback: false,
+    });
+    let media = [(src.into(), Arc::from(m104_s5_lato_bytes()))];
+    let mut files = font_package(&course, &media);
+    let zip = zip_package(&files).unwrap();
+    assert_eq!(zip, zip_package(&font_package(&course, &media)).unwrap());
+    let font = files
+        .iter_mut()
+        .find(|f| f.path == "media/fonts/lato.ttf")
+        .unwrap();
+    assert!(font.bytes.len() < media[0].1.len());
+    assert_lato_layout(&font.bytes, "AV");
+    font.bytes = media[0].1.clone();
+    assert!(zip.len() < zip_package(&files).unwrap().len());
+    assert_eq!(&*media[0].1, m104_s5_lato_bytes());
+    course.resources.push(coursecraft_course::Resource {
+        id: "download".into(),
+        title: "Font".into(),
+        target: coursecraft_course::ResourceTarget::File { src: src.into() },
+    });
+    assert!(
+        font_package(&course, &media)
+            .iter()
+            .any(|file| file.bytes == media[0].1)
+    );
+}
+
+#[test]
+fn m106_s9_shared_svg() {
+    let mut course = lato_course("A", Default::default());
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "logo", "kind": {"type":"image", "src":"logo.svg", "alt":"Logo"},
+            "frame":{"x":0,"y":0,"w":100,"h":100}
+        }))
+        .unwrap(),
+    );
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="5" y="50" font-size="40" font-family="Lato">Z</text></svg>"#;
+    let mut media = vec![("logo.svg".into(), Arc::from(svg.as_slice()))];
+    let provider = AuthorFont(m104_s5_lato_bytes());
+    let result = auto_embed_fonts_with_media(&course, &media, Some(&provider));
+    let (face, bytes) = &result.embedded_files[0];
+    media.push((face.src.clone(), Arc::from(bytes.as_slice())));
+    let files = font_package(&result.course, &media);
+    let font = files
+        .iter()
+        .find(|f| f.path == format!("media/{}", face.src))
+        .unwrap();
+    assert_lato_layout(&font.bytes, "AZ");
+    let render = |bytes| {
+        coursecraft_media::decode_svg_with_fonts(
+            svg,
+            (100, 100),
+            &Default::default(),
+            &coursecraft_media::SvgFontSet {
+                course_fonts: vec![bytes],
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .pixels
+    };
+    let original = render(Arc::from(provider.0));
+    assert!(original.iter().any(|p| *p != 0));
+    assert_eq!(render(font.bytes.clone()), original);
+}
+
+#[test]
+fn m106_s9_legacy_kern_with_mark_positioning() {
+    use skrifa::MetadataProvider as _;
+    let mut bytes = include_bytes!("../../open-fonts/fonts/liberation-serif/regular.ttf").to_vec();
+    let table = |data: &[u8], tag: &[u8]| {
+        let record = data[12..]
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .find(|r| &r[..4] == tag)
+            .unwrap();
+        be_u32(record, 8).unwrap() as usize
+    };
+    // Empty the GPOS kern feature, leaving both mark features in place.
+    let gpos = table(&bytes, b"GPOS");
+    let features = gpos + usize::from(be_u16(&bytes, gpos + 6).unwrap());
+    assert_eq!(&bytes[features + 2..features + 6], b"kern");
+    let kern = features + usize::from(be_u16(&bytes, features + 6).unwrap());
+    bytes[kern + 2..kern + 4].fill(0);
+    let pair = |data: &[u8]| {
+        let cmap = skrifa::FontRef::new(data).unwrap().charmap();
+        let gid = |ch| cmap.map(ch).unwrap().to_u32();
+        let start = table(data, b"kern") + 18;
+        let record = data[start..]
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .find(|r| be_u32(&r[..], 0) == Some(gid('A') << 16 | gid('V')))
+            .unwrap();
+        i16::from_be_bytes([record[4], record[5]])
+    };
+    assert_eq!(pair(&bytes), -264);
+    let course = lato_course("AV", Default::default());
+    let author = auto_embed_fonts(&course, Some(&AuthorFont(bytes.clone())));
+    let mut state = EmbedState::new(&course);
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Test".into(),
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: Arc::from(bytes),
+            extension: "ttf",
+            face_index: 0,
+        },
+        &['A', 'V'],
+    );
+    for output in [&author.embedded_files[0].1, &state.fallback_files[0].1] {
+        assert_eq!(pair(output), -264);
+    }
+}
+
+#[test]
+fn m106_s9_author_font_subsets_at_publish() {
+    let provider = AuthorFont(m104_s5_lato_bytes());
     let mut course = m104_s5_course_with_text("AV fi");
     if let coursecraft_course::ObjectKind::Text { style, .. } =
         &mut course.scenes[0].slides[0].objects[0].kind
     {
         style.font = "Brand".into();
     }
-    let result = auto_embed_fonts(&course, Some(&BrandProvider));
-    let publish_again = auto_embed_fonts(&course, Some(&BrandProvider));
+    let result = auto_embed_fonts(&course, Some(&provider));
+    let publish_again = auto_embed_fonts(&course, Some(&provider));
     assert_eq!(result.embedded_files.len(), 1, "the Brand face embeds");
     let (_, bytes) = &result.embedded_files[0];
     assert!(

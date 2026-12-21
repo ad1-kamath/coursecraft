@@ -29,6 +29,8 @@ log.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+coursecraft-logic.workspace = true
+harfrust = "0.12"
 coursecraft-render.workspace = true
 egui.workspace = true
 coursecraft-strict-lms.workspace = true
