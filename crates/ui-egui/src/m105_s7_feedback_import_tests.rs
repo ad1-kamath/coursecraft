@@ -181,3 +181,62 @@ fn m105_s7_decode_csv_text_handles_utf16_and_rejects_garbage() {
         "type,question,choice1,correct\nmultiple_choice,Why?,A,1\n"
     ));
 }
+
+#[test]
+fn mixed_feedback_keeps_named_errors_in_localized_copy_and_one_undo() {
+    let mut h = harness();
+    h.editor.set_language("pseudo");
+    crate::i18n::set_current(crate::i18n::Lang::PSEUDO);
+    let valid = row("good", "", "s-intro", "hello-course");
+    let invalid = row("bad", "", "s-intro", "hello-course").replace("Please fix this", "");
+    let text = csv(&[&valid, &invalid]);
+    h.editor
+        .import_feedback_files(
+            [
+                ("ok.csv".into(), Ok(text.as_bytes())),
+                ("header.csv".into(), Ok(&b"wrong"[..])),
+                ("bytes.csv".into(), Ok(&[255][..])),
+                (
+                    "missing.csv".into(),
+                    Err(std::io::ErrorKind::NotFound.into()),
+                ),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+    let report = h.editor.ui.feedback_report.as_ref().unwrap();
+    assert_eq!((report.new_count, report.rejected_count), (1, 4));
+    let copy = report.text();
+    for expected in [
+        "ok.csv, row 3",
+        "⟦the comment cell is empty⟧",
+        "header.csv",
+        "bytes.csv",
+        "missing.csv",
+        "⟦Could not read the file⟧",
+    ] {
+        assert!(copy.contains(expected), "{copy}");
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    h.editor.session.undo().unwrap();
+    assert!(h.editor.session.course.comments.is_empty());
+}
+
+#[test]
+fn feedback_batch_stops_before_opening_extra_files_or_dispatching() {
+    let mut h = harness();
+    let mut opened = 0;
+    let text = csv(&[&row("valid", "", "s-intro", "hello-course")]);
+    let mut large = text.clone();
+    large.push_str(&"\n".repeat(coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES / 2));
+    for (count, expected) in [(101, 0), (3, 2)] {
+        let files = (0..count).map(|_| {
+            opened += 1;
+            ("large.csv".into(), Ok(large.as_bytes()))
+        });
+        assert!(h.editor.import_feedback_files(files).is_err());
+        assert_eq!(opened, expected);
+        assert!(h.editor.session.course.comments.is_empty());
+        assert!(h.editor.ui.feedback_report.is_none());
+    }
+}

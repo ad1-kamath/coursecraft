@@ -73,9 +73,13 @@ CI opens a published `review.html` from `file://` in headless Chrome and
 Firefox on Linux and in Edge on Windows (the **Review browser check**
 workflow, run manually or when the player, publishing or comment code
 changes). It checks that the course starts, that a comment can be added,
-and that Export comments (CSV) produces it. The script is
-`scripts/review_browser_check.py` and can be run locally against any
-review copy. One browser cannot run headless in CI: Safari on macOS.
+and that Export comments (CSV) downloads it. To run the check locally with
+Chrome installed, publish the hello-course example, install Playwright with
+`python3 -m pip install playwright`, then run
+`python3 scripts/review_browser_check.py --browser chrome path/to/review.html`.
+For Firefox, run `python3 -m playwright install firefox` first and use
+`--browser firefox`. For installed Edge use `--browser edge`. Safari on macOS
+requires a manual check.
 Check it by hand once per release:
 
 1. Publish a review copy (step 1 above) and unzip or copy the folder

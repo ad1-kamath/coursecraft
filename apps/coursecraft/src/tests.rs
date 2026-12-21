@@ -2271,19 +2271,51 @@ fn m53_b30_host_drops_stale_course_ai_reply_after_course_epoch_changes() {
     );
 }
 
+#[derive(Debug)]
+struct TestDroppedFile(PathBuf);
+impl egui::DroppedFile for TestDroppedFile {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn m105_mixed_drop_reports_bad_files_and_merges_once() {
+    let dir = scratch_dir("m105-mixed-drop");
+    let mut input = egui::RawInput::default();
+    for (name, bytes) in [
+        ("header.csv", &b"wrong"[..]),
+        ("bad.csv", &[0xff][..]),
+        (
+            "ok.CSV",
+            &b"comment_id,slide_id,comment,status\nc1,s-intro,Fix this,open\n"[..],
+        ),
+    ] {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        input
+            .dropped_files
+            .push(std::sync::Arc::new(TestDroppedFile(path)));
+    }
+    let mut app = test_app(None);
+    let ctx = egui::Context::default();
+    ctx.begin_pass(input);
+    app.handle_dropped_files(&ctx);
+    ctx.end_pass().textures_delta.clear();
+    let report = app.editor.ui.feedback_report.as_ref().unwrap();
+    assert_eq!((report.new_count, report.rejected_count), (1, 2));
+    assert!(report.text().contains("bad.csv"));
+    assert!(report.text().contains("header.csv"));
+    assert_eq!(app.editor.session.course.comments[0].text, "Fix this");
+    app.editor.session.undo().unwrap();
+    assert!(app.editor.session.course.comments.is_empty());
+}
+
 #[test]
 fn m53_b29_drop_pptx_and_project_folder_respects_unsaved_guard() {
-    #[derive(Debug)]
-    struct TestDroppedFile(PathBuf);
-    impl egui::DroppedFile for TestDroppedFile {
-        fn path(&self) -> &Path {
-            &self.0
-        }
-        fn bytes(&self) -> Result<Vec<u8>, String> {
-            Ok(Vec::new())
-        }
-    }
-
     let dir = scratch_dir("m53-b29-drop-guard");
     let folder = dir.join("lesson.ccraft-folder");
     std::fs::create_dir_all(&folder).expect("create project folder");

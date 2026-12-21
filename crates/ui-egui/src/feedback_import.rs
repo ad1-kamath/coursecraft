@@ -74,12 +74,13 @@ impl FeedbackImportReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingFeedbackImport {
     pub csvs: Vec<String>,
+    sources: Vec<(String, Option<String>)>,
     pub other_course_rows: usize,
     pub other_course_ids: Vec<String>,
 }
 
 /// The engine summary JSON as a [`FeedbackImportReport`].
-fn report_from(result: &Json) -> FeedbackImportReport {
+fn report_from(result: &Json, sources: &[(String, Option<String>)]) -> FeedbackImportReport {
     let count = |key: &str| {
         result
             .get(key)
@@ -95,17 +96,43 @@ fn report_from(result: &Json) -> FeedbackImportReport {
                 .map(|row| {
                     let file = row.get("file").and_then(Json::as_u64).unwrap_or(0);
                     let line = row.get("row").and_then(Json::as_u64).unwrap_or(0);
-                    let message = row.get("message").and_then(Json::as_str).unwrap_or("");
+                    let source = usize::try_from(file).ok().and_then(|i| sources.get(i));
+                    let number = file.saturating_add(1).to_string();
+                    let name = source.map_or(number.as_str(), |(name, _)| name);
+                    let reason = row.get("message").and_then(Json::as_str).unwrap_or("");
+                    let translated = if let Some((_, Some(error))) = source {
+                        error.clone()
+                    } else if let Some(column) = row.get("missing_column").and_then(Json::as_str) {
+                        craft_i18n::fmt(tl!("Missing column: {column}"), &[("column", column)])
+                    } else if let Some(detail) = row.get("invalid_header").and_then(Json::as_str) {
+                        craft_i18n::fmt(
+                            tl!("Invalid review CSV header: {reason}"),
+                            &[("reason", tl!(detail))],
+                        )
+                    } else if let Some(max) = row.get("max_comment_bytes").and_then(Json::as_u64) {
+                        craft_i18n::fmt(
+                            tl!("The comment exceeds {n} bytes"),
+                            &[("n", &max.to_string())],
+                        )
+                    } else if let Some(max) = row.get("max_comments").and_then(Json::as_u64) {
+                        craft_i18n::fmt(
+                            tl!("The course already has {n} comments"),
+                            &[("n", &max.to_string())],
+                        )
+                    } else {
+                        tl!(reason).to_owned()
+                    };
+                    let message = translated.as_str();
                     if line == 0 {
                         craft_i18n::fmt(
                             tl!("File {file}: {message}"),
-                            &[("file", &(file + 1).to_string()), ("message", message)],
+                            &[("file", name), ("message", message)],
                         )
                     } else {
                         craft_i18n::fmt(
                             tl!("File {file}, row {row}: {message}"),
                             &[
-                                ("file", &(file + 1).to_string()),
+                                ("file", name),
                                 ("row", &line.to_string()),
                                 ("message", message),
                             ],
@@ -148,8 +175,7 @@ fn other_course_scan(course_id: &str, csvs: &[String]) -> (usize, Vec<String>) {
     (rows, ids.into_iter().take(10).collect())
 }
 
-/// Whether this text parses as a review CSV (used to route dropped `.csv`
-/// files to the feedback import instead of the media import).
+/// Whether this text parses as a review CSV.
 #[must_use]
 pub fn looks_like_review_csv(text: &str) -> bool {
     parse_review_csv(text.as_bytes()).is_ok()
@@ -161,36 +187,7 @@ pub fn looks_like_review_csv(text: &str) -> bool {
 /// bytes, so the caller can report the file instead of guessing.
 #[must_use]
 pub fn decode_csv_text(bytes: &[u8]) -> Option<String> {
-    if bytes.len() > MAX_REVIEW_CSV_BYTES {
-        return None;
-    }
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return Some(text.to_owned());
-    }
-    let (little_endian, body) = match bytes {
-        [0xFF, 0xFE, rest @ ..] => (true, rest),
-        [0xFE, 0xFF, rest @ ..] => (false, rest),
-        _ => return None,
-    };
-    if body.len() % 2 != 0 {
-        return None;
-    }
-    let units = body
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            if little_endian {
-                u16::from_le_bytes([pair[0], pair[1]])
-            } else {
-                u16::from_be_bytes([pair[0], pair[1]])
-            }
-        })
-        .collect::<Vec<_>>();
-    // A lone surrogate is undecodable text here, not a replacement character.
-    char::decode_utf16(units.iter().copied())
-        .collect::<Result<String, _>>()
-        .ok()
+    coursecraft_format::review_csv::read_feedback_text(bytes, MAX_REVIEW_CSV_BYTES).ok()
 }
 
 impl Editor {
@@ -198,6 +195,55 @@ impl Editor {
     /// and show the summary. Rows from another course are held back until
     /// the warning dialog is answered with Import anyway.
     pub fn import_feedback_csvs(&mut self, csvs: Vec<String>) {
+        self.import_named_feedback(csvs, Vec::new());
+    }
+
+    /// Read picker and drop batches identically. Keep failed slots so engine
+    /// file indices still match the original names after confirmation.
+    pub fn import_feedback_files<R: std::io::Read>(
+        &mut self,
+        files: impl ExactSizeIterator<Item = (String, std::io::Result<R>)>,
+    ) -> Result<(), String> {
+        use coursecraft_format::review_csv::{ReviewCsvError, read_feedback_text};
+        if files.len() > MAX_FEEDBACK_FILES {
+            return Err(craft_i18n::fmt(
+                tl!("Too many feedback files: at most {n} at once"),
+                &[("n", &MAX_FEEDBACK_FILES.to_string())],
+            ));
+        }
+        let mut remaining = MAX_REVIEW_CSV_BYTES;
+        let mut sources = Vec::new();
+        let mut csvs = Vec::new();
+        for (name, file) in files {
+            let result = file
+                .map_err(|e| ReviewCsvError::Read(e.to_string()))
+                .and_then(|reader| read_feedback_text(reader, remaining));
+            let (text, problem) = match result {
+                Ok(text) => (text, None),
+                Err(ReviewCsvError::TooLarge) => {
+                    return Err(craft_i18n::fmt(
+                        tl!("These feedback files are too large to import at {file}"),
+                        &[("file", &name)],
+                    ));
+                }
+                Err(ReviewCsvError::InvalidEncoding(_)) => (
+                    String::new(),
+                    Some(tl!("The file is not UTF-8 or UTF-16 text").to_owned()),
+                ),
+                Err(_) => (
+                    String::new(),
+                    Some(tl!("Could not read the file").to_owned()),
+                ),
+            };
+            remaining = remaining.saturating_sub(text.len());
+            csvs.push(text);
+            sources.push((name, problem));
+        }
+        self.import_named_feedback(csvs, sources);
+        Ok(())
+    }
+
+    fn import_named_feedback(&mut self, csvs: Vec<String>, sources: Vec<(String, Option<String>)>) {
         if csvs.is_empty() {
             self.set_status(tl!("No feedback files were picked"));
             return;
@@ -222,12 +268,13 @@ impl Editor {
             self.ui.feedback_report = None;
             self.ui.pending_feedback_import = Some(PendingFeedbackImport {
                 csvs,
+                sources,
                 other_course_rows: other_rows,
                 other_course_ids: other_ids,
             });
             return;
         }
-        self.run_feedback_import(csvs);
+        self.run_feedback_import(csvs, &sources);
     }
 
     /// Run the staged other-course import after the author confirms it.
@@ -235,7 +282,7 @@ impl Editor {
         let Some(pending) = self.ui.pending_feedback_import.take() else {
             return;
         };
-        self.run_feedback_import(pending.csvs);
+        self.run_feedback_import(pending.csvs, &pending.sources);
     }
 
     /// Drop the staged other-course import without importing anything.
@@ -243,9 +290,9 @@ impl Editor {
         self.ui.pending_feedback_import = None;
     }
 
-    fn run_feedback_import(&mut self, csvs: Vec<String>) {
+    fn run_feedback_import(&mut self, csvs: Vec<String>, sources: &[(String, Option<String>)]) {
         if let Some(result) = self.run("comments.import_csv", json!({ "csvs": csvs })) {
-            self.ui.feedback_report = Some(report_from(&result));
+            self.ui.feedback_report = Some(report_from(&result, sources));
         }
     }
 }

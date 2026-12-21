@@ -2020,8 +2020,7 @@ fn draw_comment_mark(
 }
 
 /// Comment marks on the ruler at their times, for the shown slide and
-/// layer. Marks near an earlier mark step down and across so none hides
-/// another. Returns whether the pointer is on a mark and the comment whose
+/// layer. Group nearby marks at the first visible time. Returns whether the pointer is on a mark and the comment whose
 /// mark was clicked; the caller selects it after drawing.
 #[allow(clippy::too_many_arguments)]
 fn render_comment_marks(
@@ -2049,10 +2048,12 @@ fn render_comment_marks(
     let ruler_painter = painter.with_clip_rect(painter.clip_rect().intersect(
         Rect::from_x_y_ranges(visible_track.x_range(), ruler_rect.y_range()),
     ));
-    let mut centers: Vec<f32> = Vec::new();
+    let mut marks = marks;
+    marks.sort_by_key(|mark| mark.time_ms);
+    let mut groups: Vec<(f32, crate::comments_panel::TimedComment)> = Vec::new();
     let mut on_mark = false;
     let mut clicked: Option<String> = None;
-    for mark in &marks {
+    for mark in marks {
         let at_ms = u32::try_from(mark.time_ms)
             .unwrap_or(u32::MAX)
             .min(duration_ms);
@@ -2060,11 +2061,31 @@ fn render_comment_marks(
         if !visible_track.x_range().contains(cx) {
             continue;
         }
-        let lane = centers.iter().filter(|&&x| (x - cx).abs() < 11.0).count();
-        let drawn_cx = cx + (lane / 3) as f32 * 7.0;
-        let center = pos2(drawn_cx, ruler_rect.min.y + 4.0 + (lane % 3) as f32 * 6.0);
-        let rect = Rect::from_center_size(center, vec2(12.0, 9.0));
-        centers.push(cx);
+        if let Some((x, group)) = groups.last_mut()
+            && cx - *x < 48.0
+        {
+            group.members.extend(mark.members);
+            continue;
+        }
+        groups.push((cx, mark));
+    }
+    for (cx, mark) in groups {
+        let center = pos2(cx, ruler_rect.min.y + 5.0);
+        let mut rect = Rect::from_center_size(center, vec2(12.0, 10.0));
+        if mark.members.len() > 1 {
+            let width = visible_track.width().min(46.0);
+            let left = (cx - width / 2.0)
+                .max(visible_track.left())
+                .min(visible_track.right() - width);
+            rect = Rect::from_min_size(pos2(left, ruler_rect.top()), vec2(width, 20.0));
+            ruler_painter.text(
+                pos2(rect.center().x, rect.bottom()),
+                egui::Align2::CENTER_BOTTOM,
+                mark.members.len().to_string(),
+                egui::FontId::proportional(10.0),
+                palette.text,
+            );
+        }
         let resp = ui
             .interact(
                 rect,
@@ -2073,7 +2094,9 @@ fn render_comment_marks(
                     .with(mark.comment_id.as_str()),
                 Sense::click(),
             )
-            .on_hover_text(if mark.text.trim().is_empty() {
+            .on_hover_text(if mark.members.len() > 1 {
+                crate::comments_panel::group_label(mark.members.len())
+            } else if mark.text.trim().is_empty() {
                 tl!(crate::comments_panel::status_label(mark.status)).to_owned()
             } else {
                 mark.text.clone()
@@ -2086,7 +2109,9 @@ fn render_comment_marks(
             &ruler_painter,
             center,
             crate::comments_panel::comment_status_color(mark.status, &palette),
-            highlighted.as_deref() == Some(mark.comment_id.as_str()),
+            highlighted
+                .as_ref()
+                .is_some_and(|id| mark.members.contains(id)),
         );
         editor
             .ui
@@ -2094,7 +2119,7 @@ fn render_comment_marks(
             .comment_mark_rects
             .push((mark.comment_id.clone(), rect));
         if resp.clicked() {
-            clicked = Some(mark.comment_id.clone());
+            clicked = crate::comments_panel::next_member(&mark.members, highlighted.as_deref());
         }
     }
     (on_mark, clicked)

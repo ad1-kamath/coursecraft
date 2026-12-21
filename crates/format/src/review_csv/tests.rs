@@ -477,3 +477,18 @@ fn exact_encoded_and_logical_limits() {
         }
     }
 }
+
+#[test]
+fn feedback_read_stops_at_sentinel_and_counts_decoded_bytes() {
+    let mut reader = std::io::repeat(0).take(MAX_REVIEW_CSV_BYTES as u64 + 10);
+    assert!(matches!(
+        read_feedback_text(&mut reader, MAX_REVIEW_CSV_BYTES),
+        Err(ReviewCsvError::TooLarge)
+    ));
+    assert_eq!(reader.limit(), 9);
+    let utf16 = [255, 254, 0, 78, 0, 78, 0, 78];
+    assert!(matches!(
+        read_feedback_text(&utf16[..], 8),
+        Err(ReviewCsvError::TooLarge)
+    ));
+}

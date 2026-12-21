@@ -361,6 +361,10 @@ fn m105_s3_import_rejected_rows_and_files_do_not_stop_the_rest() {
     assert_eq!(rejected[1]["file"], 2);
     assert_eq!(rejected[1]["row"], 2);
     assert_eq!(rejected[2]["file"], 3);
+    assert_eq!(
+        rejected[2]["max_comment_bytes"],
+        coursecraft_course::MAX_COMMENT_TEXT_BYTES
+    );
     assert!(
         rejected[2]["message"]
             .as_str()

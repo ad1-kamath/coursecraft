@@ -634,6 +634,19 @@ fn m105_s6_five_hundred_pins_on_one_slide_cluster_without_loss() {
     review.all_slides = true;
     assert_eq!(review.drawer_comments(Some("s2")).len(), 500);
 
+    let last = review.comments.last().unwrap().id.clone();
+    review.select_group(vec![last.clone(), review.comments[0].id.clone()]);
+    assert!(review.show_drawer);
+    assert_eq!(review.selected_group.len(), 2);
+    assert!(review.take_reveal(&last));
+    assert!(!review.take_reveal(&last));
+    assert_eq!(review.drawer_comments(Some("s1")).len(), 500);
+    let saved = review.comments.clone();
+    review.note_export_result(false);
+    assert!(review.export_failed);
+    assert_eq!(review.take_events(), [ReviewEvent::ExportFailed]);
+    assert_eq!(review.comments, saved);
+
     // Screen points at tap-target spacing cluster into far fewer pins,
     // with no pin dropped from its cluster.
     let points: Vec<(f32, f32)> = (0..500_u32)

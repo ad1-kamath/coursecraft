@@ -34,14 +34,11 @@ pub struct CommentsPanelState {
     pub pending_delete: Option<String>,
     /// The comment last jumped to; its pin is highlighted on the canvas.
     pub highlighted_comment_id: Option<String>,
+    pub reveal_pending: bool,
     /// View › Show comments, once the author has toggled it; `None` follows
     /// [`comments_shown`]'s default (on while the course has open comments).
     pub show_comments: Option<bool>,
 }
-
-/// Most comment pins drawn on one canvas frame. A hostile course can hold
-/// far more comments than that; the rest stay in the Comments panel.
-pub const MAX_COMMENT_PINS_DRAWN: usize = 1000;
 
 /// Whether comment pins and timeline marks show. The toggle wins once set;
 /// until then they show while the course has any open comment.
@@ -72,6 +69,7 @@ pub struct CommentPin {
     pub number: usize,
     /// The comment this pin belongs to.
     pub comment_id: String,
+    pub members: Vec<String>,
     /// Screen-space rect of the pin badge.
     pub rect: egui::Rect,
     /// The comment's status, for its colour.
@@ -85,8 +83,7 @@ pub struct CommentPin {
 /// Pins for `slide_id` and `layer_id` (the layer being edited; `None` is the
 /// base slide): comments in course order with a finite position. Stored
 /// positions are slide pixels, so the transform scales them with the slide.
-/// Pins that would overlap a pin already placed step diagonally away, so
-/// every pin stays visible and clickable (never hidden under another).
+/// Overlapping badges share a count and cycle through their members.
 #[must_use]
 pub fn canvas_pins(
     course: &Course,
@@ -96,9 +93,6 @@ pub fn canvas_pins(
 ) -> Vec<CommentPin> {
     let mut pins: Vec<CommentPin> = Vec::new();
     for comment in &course.comments {
-        if pins.len() >= MAX_COMMENT_PINS_DRAWN {
-            break;
-        }
         if comment.slide_id != slide_id || comment.layer_id.as_deref() != layer_id {
             continue;
         }
@@ -115,28 +109,19 @@ pub fn canvas_pins(
             continue;
         }
         let number = pins.len().saturating_add(1);
-        let width = if number < 10 {
-            20.0
-        } else if number < 100 {
-            24.0
-        } else if number < 1000 {
-            28.0
-        } else {
-            32.0
-        };
-        let size = egui::vec2(width, 20.0);
-        let mut center = base;
-        for _ in 0..48 {
-            let rect = egui::Rect::from_center_size(center, size);
-            if !pins.iter().any(|pin| pin.rect.intersects(rect)) {
-                break;
-            }
-            center += egui::vec2(13.0, -13.0);
+        let bounds = t.slide_rect();
+        let size = egui::vec2(48.0, 20.0).min(bounds.size());
+        let center = bounds.shrink2(size * 0.5).clamp(base);
+        let rect = egui::Rect::from_center_size(center, size);
+        if let Some(pin) = pins.iter_mut().find(|p| p.rect.intersects(rect)) {
+            pin.members.push(comment.id.clone());
+            continue;
         }
         pins.push(CommentPin {
+            members: vec![comment.id.clone()],
             number,
             comment_id: comment.id.clone(),
-            rect: egui::Rect::from_center_size(center, size),
+            rect,
             status: comment.status,
             text: comment.text.clone(),
             reviewer: comment.reviewer.clone(),
@@ -150,6 +135,7 @@ pub fn canvas_pins(
 pub struct TimedComment {
     /// The comment this mark belongs to.
     pub comment_id: String,
+    pub members: Vec<String>,
     /// Timeline position in milliseconds.
     pub time_ms: u64,
     /// The comment's status, for its colour.
@@ -165,16 +151,20 @@ pub fn timed_comments(
     slide_id: &str,
     layer_id: Option<&str>,
 ) -> Vec<TimedComment> {
+    let mut by_time = HashMap::<u64, usize>::new();
     let mut out: Vec<TimedComment> = Vec::new();
     for comment in &course.comments {
-        if out.len() >= MAX_COMMENT_PINS_DRAWN {
-            break;
-        }
         if comment.slide_id != slide_id || comment.layer_id.as_deref() != layer_id {
             continue;
         }
         if let Some(time_ms) = comment.time_ms {
+            if let Some(mark) = by_time.get(&time_ms).and_then(|&i| out.get_mut(i)) {
+                mark.members.push(comment.id.clone());
+                continue;
+            }
+            by_time.insert(time_ms, out.len());
             out.push(TimedComment {
+                members: vec![comment.id.clone()],
                 comment_id: comment.id.clone(),
                 time_ms,
                 status: comment.status,
@@ -183,6 +173,21 @@ pub fn timed_comments(
         }
     }
     out
+}
+
+pub(crate) fn next_member(ids: &[String], selected: Option<&str>) -> Option<String> {
+    let index = ids.iter().position(|id| Some(id.as_str()) == selected);
+    index
+        .and_then(|i| ids.get(i + 1))
+        .or_else(|| ids.first())
+        .cloned()
+}
+
+pub(crate) fn group_label(count: usize) -> String {
+    craft_i18n::fmt(
+        tl!("{n} comments. Activate to cycle through them."),
+        &[("n", &count.to_string())],
+    )
 }
 
 /// Draw the canvas pins over the painted slide. Returns the id of a pin that
@@ -216,7 +221,9 @@ pub fn draw_canvas_pins(
                     .with(pin.comment_id.as_str()),
                 sense,
             )
-            .on_hover_text(if pin.text.trim().is_empty() {
+            .on_hover_text(if pin.members.len() > 1 {
+                group_label(pin.members.len())
+            } else if pin.text.trim().is_empty() {
                 tl!(status_label(pin.status)).to_owned()
             } else {
                 pin.text.clone()
@@ -234,6 +241,11 @@ pub fn draw_canvas_pins(
                 ("text", &pin.text),
             ],
         );
+        let label = if pin.members.len() > 1 {
+            group_label(pin.members.len())
+        } else {
+            label
+        };
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -251,7 +263,10 @@ pub fn draw_canvas_pins(
             egui::Stroke::new(1.0, p.app),
             egui::StrokeKind::Inside,
         );
-        if highlighted.as_deref() == Some(pin.comment_id.as_str()) {
+        if highlighted
+            .as_ref()
+            .is_some_and(|id| pin.members.contains(id))
+        {
             painter.rect_stroke(
                 pin.rect.expand(2.0),
                 egui::CornerRadius::same(12),
@@ -262,12 +277,16 @@ pub fn draw_canvas_pins(
         painter.text(
             pin.rect.center(),
             egui::Align2::CENTER_CENTER,
-            pin.number.to_string(),
+            if pin.members.len() > 1 {
+                format!("×{}", pin.members.len())
+            } else {
+                pin.number.to_string()
+            },
             egui::FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
             ink,
         );
         if interactive && resp.clicked() {
-            clicked = Some(pin.comment_id.clone());
+            clicked = next_member(&pin.members, highlighted.as_deref());
         }
     }
     clicked
@@ -330,7 +349,7 @@ fn slide_group_label(course: &Course, slide_id: &str) -> String {
     }
 }
 
-/// Append `root` and its replies (recursively) to `out`.
+/// Append `root` and its replies to `out`.
 fn append_thread(
     root: usize,
     comments: &[Comment],
@@ -339,16 +358,14 @@ fn append_thread(
     visited: &mut HashSet<usize>,
     out: &mut Vec<usize>,
 ) {
-    if !visited.insert(root) {
-        return;
-    }
-    out.push(root);
-    let Some(kids) = comments.get(root).and_then(|c| children.get(&c.id)) else {
-        return;
-    };
-    for &kid in kids {
-        if keep.contains(&kid) {
-            append_thread(kid, comments, children, keep, visited, out);
+    let mut stack = vec![root];
+    while let Some(index) = stack.pop() {
+        if !visited.insert(index) {
+            continue;
+        }
+        out.push(index);
+        if let Some(kids) = comments.get(index).and_then(|c| children.get(&c.id)) {
+            stack.extend(kids.iter().rev().filter(|kid| keep.contains(*kid)).copied());
         }
     }
 }
@@ -365,6 +382,10 @@ pub fn grouped_comments(course: &Course, state: &CommentsPanelState) -> Vec<Comm
         .filter(|(_, c)| comment_matches(c, state))
         .map(|(i, _)| i)
         .collect();
+    let kept_ids: HashSet<_> = keep
+        .iter()
+        .filter_map(|&i| comments.get(i).map(|c| &c.id))
+        .collect();
     let mut children: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, comment) in comments.iter().enumerate() {
         if let Some(parent) = &comment.reply_to {
@@ -380,8 +401,7 @@ pub fn grouped_comments(course: &Course, state: &CommentsPanelState) -> Vec<Comm
         let parent_kept = comment
             .reply_to
             .as_ref()
-            .and_then(|parent| comments.iter().position(|c| &c.id == parent))
-            .is_some_and(|p| keep.contains(&p));
+            .is_some_and(|parent| kept_ids.contains(parent));
         if !parent_kept {
             append_thread(i, comments, &children, &keep, &mut visited, &mut ordered);
         }
@@ -593,6 +613,14 @@ impl Editor {
     /// (slide, layer and time), highlight its pin and open the Comments
     /// panel on it. The pin itself is editor chrome, not a course object.
     pub fn select_comment(&mut self, comment: &Comment) {
+        let state = &mut self.ui.comments_panel;
+        if !comment_matches(comment, state) {
+            state.status_filter = None;
+            state.round_filter = None;
+            state.search.clear();
+            state.reviewer_filter.clear();
+        }
+        state.reveal_pending = true;
         self.jump_to_comment(comment);
         crate::panels::open_at(self, crate::dock::Panel::Comments, None);
     }
@@ -879,7 +907,7 @@ fn comment_row(
         egui::Color32::TRANSPARENT
     };
     let is_reply = comment.reply_to.is_some();
-    egui::Frame::NONE
+    let row = egui::Frame::NONE
         .fill(fill)
         .inner_margin(egui::Margin::symmetric(6, 4))
         .show(ui, |ui| {
@@ -894,6 +922,9 @@ fn comment_row(
                 comment_body(editor, ui, palette, comment, actions);
             }
         });
+    if highlighted && std::mem::take(&mut editor.ui.comments_panel.reveal_pending) {
+        row.response.scroll_to_me(Some(egui::Align::Center));
+    }
 }
 
 fn comment_body(

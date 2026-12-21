@@ -262,6 +262,8 @@ pub(crate) struct ReviewState {
     pub all_slides: bool,
     /// The comment whose pin was last clicked, if any.
     pub selected_id: Option<String>,
+    pub selected_group: HashSet<String>,
+    reveal_pending: bool,
     /// Waiting for the reviewer to click a spot on the slide.
     pub placing: bool,
     /// The keyboard placement pin, in slide pixels. Set when placing
@@ -312,6 +314,8 @@ impl ReviewState {
             show_drawer: false,
             all_slides: false,
             selected_id: None,
+            selected_group: HashSet::new(),
+            reveal_pending: false,
             placing: false,
             pin_cursor: None,
             composer: None,
@@ -333,8 +337,20 @@ impl ReviewState {
         std::mem::take(&mut self.events)
     }
 
+    pub(crate) fn select_group(&mut self, ids: Vec<String>) {
+        self.selected_id = ids.first().cloned();
+        self.selected_group = ids.into_iter().collect();
+        self.reveal_pending = true;
+        self.show_drawer = true;
+    }
+
+    pub(crate) fn take_reveal(&mut self, id: &str) -> bool {
+        self.selected_id.as_deref() == Some(id) && std::mem::take(&mut self.reveal_pending)
+    }
+
     /// Record an export outcome so it can be announced.
     pub(crate) fn note_export_result(&mut self, ok: bool) {
+        self.export_failed = !ok;
         self.push_event(if ok {
             ReviewEvent::CommentsExported
         } else {
@@ -1148,37 +1164,29 @@ pub(crate) fn mount_frame(frame: &web_sys::HtmlElement, path: &str, fallback: &s
 
 /// Save `bytes` as a CSV download through a Blob.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn download_csv(bytes: &[u8]) {
-    use eframe::wasm_bindgen::JsCast as _;
+pub(crate) fn download_csv(bytes: &[u8]) -> Result<(), eframe::wasm_bindgen::JsValue> {
+    use eframe::wasm_bindgen::{JsCast as _, JsValue};
 
-    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-        return;
-    };
-    let array = js_sys::Uint8Array::from(bytes);
+    let document = web_sys::window()
+        .and_then(|w| w.document())
+        .ok_or(JsValue::NULL)?;
+    let body = document.body().ok_or(JsValue::NULL)?;
+    let anchor = document
+        .create_element("a")?
+        .dyn_into::<web_sys::HtmlAnchorElement>()?;
     let parts = js_sys::Array::new();
-    parts.push(&array);
-    let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence(&parts) else {
-        return;
-    };
-    let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
-        return;
-    };
-    let Ok(element) = document.create_element("a") else {
-        return;
-    };
-    let Ok(anchor) = element.dyn_into::<web_sys::HtmlAnchorElement>() else {
-        return;
-    };
-    let _ = anchor.set_href(&url);
-    let _ = anchor.set_download("review-comments.csv");
-    if let Some(body) = document.body() {
-        let _ = body.append_child(&anchor);
-    }
+    parts.push(&js_sys::Uint8Array::from(bytes));
+    let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+    anchor.set_href(&url);
+    anchor.set_download("review-comments.csv");
+    body.append_child(&anchor)?;
     anchor.click();
     anchor.remove();
     // The object URL is deliberately not revoked here: revoking right
     // after the click can cancel the download in some browsers. It lasts
     // until the page closes, like the picker's media URLs.
+    Ok(())
 }
 
 thread_local! {

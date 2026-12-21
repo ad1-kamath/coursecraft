@@ -13,8 +13,8 @@ use coursecraft_course::{
     MAX_COMMENT_REVIEWER_BYTES, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS,
 };
 use coursecraft_format::review_csv::{
-    MAX_REVIEW_CSV_BYTES, ReviewCommentRow, ReviewStatus, course_version_of, parse_review_csv,
-    random_comment_id, write_review_csv,
+    MAX_REVIEW_CSV_BYTES, ReviewCommentRow, ReviewCsvError, ReviewStatus, course_version_of,
+    parse_review_csv, random_comment_id, write_review_csv,
 };
 use serde_json::{Value as Json, json};
 
@@ -609,11 +609,6 @@ fn row_problem(row: &ReviewCommentRow) -> Option<String> {
     if row.comment.trim().is_empty() {
         return Some("the comment cell is empty".to_owned());
     }
-    if row.comment.len() > MAX_COMMENT_TEXT_BYTES {
-        return Some(format!(
-            "the comment is longer than {MAX_COMMENT_TEXT_BYTES} bytes"
-        ));
-    }
     if has_bad_control(&row.comment) {
         return Some("the comment contains control characters".to_owned());
     }
@@ -709,7 +704,17 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
         let parsed = match parse_review_csv(text.as_bytes()) {
             Ok(parsed) => parsed,
             Err(error) => {
-                reject(json!({ "file": file, "row": 0, "message": error.to_string() }));
+                let mut problem = json!({ "file": file, "row": 0, "message": error.to_string() });
+                match &error {
+                    ReviewCsvError::MissingColumn(column) => {
+                        problem["missing_column"] = json!(column)
+                    }
+                    ReviewCsvError::InvalidHeader(detail) => {
+                        problem["invalid_header"] = json!(detail)
+                    }
+                    _ => {}
+                }
+                reject(problem);
                 continue;
             }
         };
@@ -722,6 +727,13 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
             }));
         }
         for (number, row) in parsed.row_numbers.iter().zip(&parsed.rows) {
+            if row.comment.len() > MAX_COMMENT_TEXT_BYTES {
+                reject(json!({
+                    "file": file, "row": number, "max_comment_bytes": MAX_COMMENT_TEXT_BYTES,
+                    "message": format!("the comment is longer than {MAX_COMMENT_TEXT_BYTES} bytes")
+                }));
+                continue;
+            }
             if let Some(problem) = row_problem(row) {
                 reject(json!({ "file": file, "row": number, "message": problem }));
                 continue;
@@ -766,6 +778,7 @@ pub(super) fn comments_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
                     if s.course.comments.len() >= MAX_COMMENTS {
                         reject(json!({
                             "file": file, "row": number,
+                            "max_comments": MAX_COMMENTS,
                             "message": format!("the course already holds the maximum of {MAX_COMMENTS} comments")
                         }));
                         continue;

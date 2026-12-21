@@ -1740,6 +1740,17 @@ impl Playing {
         let slide_h = f64::from(course.slide_size.h);
         let rtl = coursecraft_render::course_is_rtl(course);
 
+        let access = &mut self.a11y;
+        let activate = |access: &mut Option<crate::a11y::AccessLayer>,
+                        key: &str,
+                        label: &str,
+                        response: &egui::Response| {
+            access
+                .as_mut()
+                .is_some_and(|layer| layer.review_control(key, label, response, None, false))
+                || response.clicked()
+        };
+
         // Keyboard pinning: while placing, the arrow keys move the pin
         // (Shift for a larger step), Enter places it and Escape cancels.
         // The keys are consumed here, before the course under the canvas
@@ -1754,6 +1765,19 @@ impl Playing {
             let mut move_dy = 0.0_f64;
             let mut place = false;
             let mut cancel = false;
+            if let Some(layer) = access.as_ref() {
+                for (key, shift) in layer.review_keys() {
+                    match crate::review::placing_key(key, shift) {
+                        crate::review::PlacingKey::Move { dx_px, dy_px } => {
+                            move_dx += dx_px;
+                            move_dy += dy_px;
+                        }
+                        crate::review::PlacingKey::Place => place = true,
+                        crate::review::PlacingKey::Cancel => cancel = true,
+                        crate::review::PlacingKey::None => {}
+                    }
+                }
+            }
             ui.input_mut(|input| {
                 for key in [
                     egui::Key::ArrowLeft,
@@ -1821,20 +1845,20 @@ impl Playing {
                         )
                     });
                     review_focus_ring(ui, &toggle);
-                    if toggle.clicked() {
+                    if activate(access, "toggle", &comments_title, &toggle) {
                         review.show_drawer = !review.show_drawer;
                     }
                     if review.name.trim().is_empty() {
                         let add = ui.button(&add_comment);
                         review_focus_ring(ui, &add);
-                        if add.clicked() {
+                        if activate(access, "add", &add_comment, &add) {
                             review.name_dismissed = false;
                             review.focus_field_pending = true;
                         }
                     } else {
                         let add = ui.button(&add_comment);
                         review_focus_ring(ui, &add);
-                        if add.clicked() {
+                        if activate(access, "add", &add_comment, &add) {
                             review.enter_placing(slide_w, slide_h);
                             review.show_drawer = false;
                         }
@@ -1842,10 +1866,10 @@ impl Playing {
                     if review.placing {
                         ui.label(&pick_hint);
                         ui.label(&pin_keys_hint);
-                        if ui.button(&cancel_text).clicked() {
+                        if activate(access, "cancel", &cancel_text, &ui.button(&cancel_text)) {
                             review.cancel_placing();
                         }
-                        if ui.button(&add_on_slide).clicked() {
+                        if activate(access, "whole", &add_on_slide, &ui.button(&add_on_slide)) {
                             if let Some(slide_id) = current_slide_id.clone() {
                                 review.begin_new(crate::review::PinDraft {
                                     slide_id,
@@ -1859,18 +1883,27 @@ impl Playing {
                     }
                     let export = ui.button(&export_comments);
                     review_focus_ring(ui, &export);
-                    if export.clicked() {
+                    if activate(access, "export", &export_comments, &export) {
                         export_clicked = true;
                     }
                     if review.export_failed {
-                        ui.label(&export_failed_text);
+                        let failure = ui.label(&export_failed_text);
+                        if let Some(layer) = access.as_mut() {
+                            layer.review_control(
+                                "export-failure",
+                                &export_failed_text,
+                                &failure,
+                                None,
+                                false,
+                            );
+                        }
                     } else if !review.status_text.is_empty() {
                         ui.label(review.status_text.clone());
                     }
                     if !review.external_media.is_empty() {
                         let choose = ui.button(&choose_folder);
                         review_focus_ring(ui, &choose);
-                        if choose.clicked() {
+                        if activate(access, "choose", &choose_folder, &choose) {
                             open_picker = true;
                         }
                     }
@@ -1903,8 +1936,14 @@ impl Playing {
                 };
                 ui.heading(&comments_title);
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut review.all_slides, false, &this_slide);
-                    ui.radio_value(&mut review.all_slides, true, &all_slides);
+                    for (all, key, label) in
+                        [(false, "current", &this_slide), (true, "all", &all_slides)]
+                    {
+                        let choice = ui.radio_value(&mut review.all_slides, all, label);
+                        if activate(access, key, label, &choice) {
+                            review.all_slides = all;
+                        }
+                    }
                 });
                 let current = current_slide_id.clone();
                 let ids: Vec<String> = review
@@ -1926,7 +1965,20 @@ impl Playing {
                         };
                         let header =
                             format!("{} · {} · {}", comment.reviewer, comment.date, status);
-                        ui.label(egui::RichText::new(header).strong());
+                        let selected = review.selected_group.contains(&id);
+                        let mut heading = egui::RichText::new(&header).strong();
+                        if selected {
+                            heading = heading.background_color(ui.visuals().selection.bg_fill);
+                        }
+                        let row = ui.label(heading);
+                        let reveal = review.take_reveal(&id);
+                        if reveal {
+                            row.scroll_to_me(Some(egui::Align::Center));
+                        }
+                        if let Some(layer) = access.as_mut() {
+                            let label = format!("{header} · {}", comment.text);
+                            layer.review_control(&format!("row-{id}"), &label, &row, None, reveal);
+                        }
                         if review.all_slides {
                             let label = crate::review::ui_slide_label(course, &comment.slide_id);
                             if label.trim().is_empty() {
@@ -1934,7 +1986,7 @@ impl Playing {
                             } else if playable.contains(&comment.slide_id) {
                                 let jump = ui.button(&label);
                                 review_focus_ring(ui, &jump);
-                                if jump.clicked() {
+                                if activate(access, &format!("jump-{id}"), &label, &jump) {
                                     pending_goto = Some(comment.slide_id.clone());
                                 }
                             } else {
@@ -1945,18 +1997,20 @@ impl Playing {
                         ui.horizontal(|ui| {
                             let reply = ui.button(&reply_text);
                             review_focus_ring(ui, &reply);
-                            if reply.clicked() {
+                            if activate(access, &format!("reply-{id}"), &reply_text, &reply) {
                                 review.begin_reply(&id);
                             }
                             if own {
                                 let edit = ui.button(&edit_text);
                                 review_focus_ring(ui, &edit);
-                                if edit.clicked() {
+                                if activate(access, &format!("edit-{id}"), &edit_text, &edit) {
                                     review.begin_edit(&id);
                                 }
                                 let remove = ui.button(&delete_text);
                                 review_focus_ring(ui, &remove);
-                                if remove.clicked() && review.delete(&id) {
+                                if activate(access, &format!("remove-{id}"), &delete_text, &remove)
+                                    && review.delete(&id)
+                                {
                                     dirty = true;
                                 }
                             }
@@ -2001,19 +2055,26 @@ impl Playing {
                     };
                     ui.label(&name_prompt);
                     let field = ui.add(egui::TextEdit::singleline(&mut review.name_draft));
-                    if review.focus_field_pending {
-                        review.focus_field_pending = false;
+                    if let Some(layer) = access.as_mut() {
+                        layer.review_control(
+                            "name",
+                            &name_label,
+                            &field,
+                            Some(&mut review.name_draft),
+                            review.focus_field_pending,
+                        );
+                    }
+                    if review.focus_field_pending && access.is_none() {
                         field.request_focus();
                     }
+                    review.focus_field_pending = false;
                     ui.horizontal(|ui| {
                         let enabled = !review.name_draft.trim().is_empty();
-                        if ui
-                            .add_enabled(enabled, egui::Button::new(&save_text))
-                            .clicked()
-                        {
+                        let save = ui.add_enabled(enabled, egui::Button::new(&save_text));
+                        if activate(access, "save", &save_text, &save) {
                             save_name_clicked = true;
                         }
-                        if ui.button(&cancel_text).clicked() {
+                        if activate(access, "cancel", &cancel_text, &ui.button(&cancel_text)) {
                             cancel_name_clicked = true;
                         }
                     });
@@ -2085,22 +2146,39 @@ impl Playing {
                             .desired_rows(4)
                             .desired_width(320.0),
                     );
-                    if want_focus {
+                    if let Some(layer) = access.as_mut() {
+                        layer.review_control(
+                            "draft",
+                            &comment_label,
+                            &field,
+                            Some(&mut composer.text),
+                            want_focus,
+                        );
+                    } else if want_focus {
                         field.request_focus();
                     }
                     if matches!(composer.kind, crate::review::ComposerKind::New) {
-                        ui.checkbox(&mut composer.whole_slide, &whole_slide_text);
+                        let check = ui.checkbox(&mut composer.whole_slide, &whole_slide_text);
+                        if access.as_mut().is_some_and(|layer| {
+                            layer.review_control(
+                                "whole-slide",
+                                &whole_slide_text,
+                                &check,
+                                None,
+                                false,
+                            )
+                        }) {
+                            composer.whole_slide = !composer.whole_slide;
+                        }
                     }
                     ui.horizontal(|ui| {
                         let enabled =
                             !composer.text.trim().is_empty() && !review.name.trim().is_empty();
-                        if ui
-                            .add_enabled(enabled, egui::Button::new(&save_text))
-                            .clicked()
-                        {
+                        let save = ui.add_enabled(enabled, egui::Button::new(&save_text));
+                        if activate(access, "save", &save_text, &save) {
                             save_clicked = true;
                         }
-                        if ui.button(&cancel_text).clicked() {
+                        if activate(access, "cancel", &cancel_text, &ui.button(&cancel_text)) {
                             cancel_clicked = true;
                         }
                     });
@@ -2116,24 +2194,17 @@ impl Playing {
             }
         }
 
-        if export_clicked {
-            let result = self.review.as_ref().map(|review| review.export_csv(course));
-            match result {
-                Some(Ok(bytes)) => {
-                    crate::review::download_csv(&bytes);
-                    if let Some(review) = self.review.as_mut() {
-                        review.export_failed = false;
-                        review.note_export_result(true);
-                    }
-                }
-                Some(Err(_)) => {
-                    if let Some(review) = self.review.as_mut() {
-                        review.export_failed = true;
-                        review.note_export_result(false);
-                    }
-                }
-                None => {}
-            }
+        if let Some(layer) = access.as_ref() {
+            layer.review_mode(
+                &comments_title,
+                self.review.as_ref().is_some_and(|r| r.placing),
+            );
+        }
+        if export_clicked && let Some(review) = self.review.as_mut() {
+            let ok = review
+                .export_csv(course)
+                .is_ok_and(|bytes| crate::review::download_csv(&bytes).is_ok());
+            review.note_export_result(ok);
         }
         if open_picker {
             let external = self
@@ -2236,7 +2307,7 @@ impl Playing {
         };
         // Screen positions of the positioned pins, in list order.
         let mut points: Vec<(f32, f32)> = Vec::new();
-        let mut point_of: Vec<Option<usize>> = vec![None; visible.len()];
+        let mut comment_at_point = Vec::with_capacity(visible.len());
         for (index, comment) in visible.iter().enumerate() {
             if let (Some(x), Some(y)) = (comment.x, comment.y)
                 && x.is_finite()
@@ -2244,7 +2315,7 @@ impl Playing {
             {
                 let screen = transform.to_screen_pos(egui::pos2(x as f32, y as f32));
                 if screen.x.is_finite() && screen.y.is_finite() {
-                    point_of[index] = Some(points.len());
+                    comment_at_point.push(index);
                     points.push((screen.x, screen.y));
                 }
             }
@@ -2271,10 +2342,7 @@ impl Playing {
             let label = if group.len() > 1 {
                 group.len().to_string()
             } else {
-                let number = point_of
-                    .iter()
-                    .position(|slot| *slot == Some(first))
-                    .map_or(1, |index| index + 1);
+                let number = comment_at_point.get(first).map_or(1, |index| index + 1);
                 number.to_string()
             };
             painter.text(
@@ -2293,7 +2361,7 @@ impl Playing {
         for group in &groups {
             let first_visible = group
                 .first()
-                .and_then(|first| point_of.iter().position(|slot| slot == &Some(*first)));
+                .and_then(|first| comment_at_point.get(*first).copied());
             let label = match (group.len(), first_visible.and_then(|ix| visible.get(ix))) {
                 (count, _) if count > 1 => crate::review::group_pin_label(course, count),
                 (_, Some(comment)) => {
@@ -2402,11 +2470,28 @@ impl Playing {
                 );
                 painter.circle_stroke(center, reach + 5.0, egui::Stroke::new(2.0, accent));
             }
-            if response.clicked()
-                && let Some(Some(comment_id)) = group_comment_ids.get(index)
-            {
-                review.selected_id = Some(comment_id.clone());
-                review.show_drawer = true;
+            #[cfg(not(target_arch = "wasm32"))]
+            let activated = false;
+            #[cfg(target_arch = "wasm32")]
+            let activated = self.a11y.as_mut().is_some_and(|layer| {
+                let Some(Some(id)) = group_comment_ids.get(index) else {
+                    return false;
+                };
+                let Some(label) = group_labels.get(index) else {
+                    return false;
+                };
+                layer.review_control(&format!("pin-{id}"), label, &response, None, false)
+            });
+            if activated || response.clicked() {
+                let members = group
+                    .iter()
+                    .filter_map(|point| {
+                        let i = *comment_at_point.get(*point)?;
+                        visible.get(i).map(|comment| comment.id.clone())
+                    })
+                    .collect();
+                review.select_group(members);
+                ui.ctx().request_repaint();
                 consumed = true;
             }
         }

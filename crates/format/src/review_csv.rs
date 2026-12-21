@@ -523,6 +523,28 @@ fn parse_review_csv_text(
 /// Decode UTF-8 (BOM optional) or UTF-16 LE/BE (BOM, or an unmistakable
 /// zero-byte pattern without one). Strict: bad bytes are an error, never
 /// replacement characters.
+/// Read one file with a raw byte cap and a remaining decoded batch budget.
+pub fn read_feedback_text(reader: impl Read, remaining: usize) -> Result<String, ReviewCsvError> {
+    // Even UTF-16 needs at most two input bytes per UTF-8 byte plus a BOM.
+    let limit = remaining
+        .saturating_mul(2)
+        .saturating_add(3)
+        .min(MAX_REVIEW_CSV_BYTES);
+    let mut bytes = Vec::new();
+    reader
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| ReviewCsvError::Read(e.to_string()))?;
+    if bytes.len() > limit {
+        return Err(ReviewCsvError::TooLarge);
+    }
+    let text = decode_text(&bytes)?;
+    if text.len() > remaining.min(MAX_REVIEW_CSV_BYTES) {
+        return Err(ReviewCsvError::TooLarge);
+    }
+    Ok(text)
+}
+
 fn decode_text(bytes: &[u8]) -> Result<String, ReviewCsvError> {
     if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
         return utf8_text(rest);

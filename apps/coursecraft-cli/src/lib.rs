@@ -2380,6 +2380,7 @@ fn run_comments_list(course: PathBuf, status: Option<String>, json: bool) -> Res
 }
 
 fn run_comments_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load(&course)?;
     let mut session = Session::new(loaded);
     let done = session
@@ -2395,52 +2396,20 @@ fn run_comments_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Decode review CSV bytes as text: UTF-8 (a byte-order mark is kept; the
-/// format reader drops it) or UTF-16 with a BOM, as Excel's "Unicode text"
-/// re-save writes it. Anything else is refused instead of guessed at.
-fn decode_review_csv(bytes: &[u8]) -> Option<String> {
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return Some(text.to_owned());
+#[test]
+fn comments_export_protects_project_and_aliases() -> Res<()> {
+    let dir = std::env::temp_dir().join(format!("cc-export-{}", std::process::id()));
+    let file = dir.join("course.json");
+    let bytes = include_bytes!("../../../examples/hello-course/course.json");
+    std::fs::create_dir_all(dir.join("sub")).map_err(|e| e.to_string())?;
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    for input in [&file, &dir] {
+        for output in [file.clone(), dir.join("sub/../course.json")] {
+            assert!(run_comments_export(input.clone(), output).is_err());
+            assert_eq!(std::fs::read(&file).map_err(|e| e.to_string())?, bytes);
+        }
     }
-    let (little_endian, body) = match bytes {
-        [0xFF, 0xFE, rest @ ..] => (true, rest),
-        [0xFE, 0xFF, rest @ ..] => (false, rest),
-        _ => return None,
-    };
-    if body.len() % 2 != 0 {
-        return None;
-    }
-    let units = body
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            if little_endian {
-                u16::from_le_bytes([pair[0], pair[1]])
-            } else {
-                u16::from_be_bytes([pair[0], pair[1]])
-            }
-        })
-        .collect::<Vec<_>>();
-    char::decode_utf16(units.iter().copied())
-        .collect::<Result<String, _>>()
-        .ok()
-}
-
-/// Read one feedback CSV file, refusing anything over the review CSV byte
-/// cap before it is read into memory.
-fn read_feedback_csv(path: &Path) -> Res<String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if meta.len() > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES as u64 {
-        return Err(format!(
-            "{}: review CSV is too large (at most {} bytes)",
-            path.display(),
-            coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES
-        ));
-    }
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    decode_review_csv(&bytes)
-        .ok_or_else(|| format!("{}: not valid UTF-8 or UTF-16 text", path.display()))
+    std::fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
 
 /// The import summary as plain text. Rejected rows name the file they came
@@ -2517,7 +2486,12 @@ fn run_import_feedback_inner(
     let mut texts = Vec::with_capacity(csvs.len());
     let mut total = 0usize;
     for path in csvs {
-        let text = read_feedback_csv(path)?;
+        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = coursecraft_format::review_csv::read_feedback_text(
+            file,
+            coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES.saturating_sub(total),
+        )
+        .map_err(|e| format!("{}: {e}", path.display()))?;
         total = total
             .checked_add(text.len())
             .ok_or_else(|| "feedback CSV files are too large in all".to_owned())?;

@@ -113,17 +113,9 @@ fn m105_s9_canvas_pins_number_in_course_order_and_stack_overlaps() {
     )
     .expect("transform");
     let pins = canvas_pins(&course, "s-intro", None, &t);
-    assert_eq!(pins.len(), 2, "only this slide's positioned comments pin");
-    assert_eq!(pins[0].comment_id, "a");
+    assert_eq!(pins.len(), 1);
+    assert_eq!(pins[0].members, ["a", "b"]);
     assert_eq!(pins[0].number, 1);
-    assert_eq!(pins[1].comment_id, "b");
-    assert_eq!(pins[1].number, 2);
-    assert!(
-        !pins[0].rect.intersects(pins[1].rect),
-        "overlapping pins stack instead of hiding: {:?} {:?}",
-        pins[0].rect,
-        pins[1].rect
-    );
     // The first pin sits at its stored slide spot (640, 160 of 1280x720).
     assert!((pins[0].rect.center().x - 640.0).abs() < 1.0);
     assert!((pins[0].rect.center().y - 160.0).abs() < 1.0);
@@ -294,4 +286,97 @@ fn m105_s9_layer_pin_shows_only_on_its_layer() {
     h.idle_frame();
     h.idle_frame();
     assert_eq!(h.editor.ui.comment_pin_rects.len(), 1, "shown on its layer");
+}
+
+#[test]
+fn deep_thread_keeps_course_order_with_filters() {
+    use crate::comments_panel::grouped_comments;
+    let n = coursecraft_course::MAX_COMMENTS;
+    let course = course_with(
+        (0..n)
+            .map(|i| {
+                let mut c = comment(&i.to_string(), "s-intro", "thread");
+                c.reply_to = i.checked_sub(1).map(|parent| parent.to_string());
+                if i == 0 {
+                    c.status = CommentStatus::Fixed;
+                }
+                c
+            })
+            .collect(),
+    );
+    let mut state = CommentsPanelState::default();
+    assert!(
+        grouped_comments(&course, &state)[0]
+            .rows
+            .iter()
+            .copied()
+            .eq(0..n)
+    );
+    state.status_filter = Some(CommentStatus::Open);
+    assert!(
+        grouped_comments(&course, &state)[0]
+            .rows
+            .iter()
+            .copied()
+            .eq(1..n)
+    );
+}
+
+#[test]
+fn counted_edge_groups_preserve_all_targets_and_times() {
+    let course = course_with(
+        (0..1001)
+            .map(|i| {
+                let mut c = comment(&i.to_string(), "s-tabs", "edge");
+                c.x = Some(1279.0);
+                c.y = Some(1.0);
+                c.time_ms = Some(7999);
+                c
+            })
+            .collect(),
+    );
+    let t = SlideTransform::fit(
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0)),
+        course.slide_size,
+    )
+    .unwrap();
+    let pins = canvas_pins(&course, "s-tabs", None, &t);
+    let marks = timed_comments(&course, "s-tabs", None);
+    assert_eq!((pins.len(), marks.len()), (1, 1));
+    assert!(t.slide_rect().contains_rect(pins[0].rect));
+    assert_eq!(marks[0].time_ms, 7999);
+    assert_eq!(pins[0].members, marks[0].members);
+    assert!(
+        pins[0]
+            .members
+            .iter()
+            .eq(course.comments.iter().map(|c| &c.id))
+    );
+    assert_eq!(
+        crate::comments_panel::next_member(&pins[0].members, Some("999")).as_deref(),
+        Some("1000")
+    );
+}
+
+#[test]
+fn last_pin_reveals_filtered_row_once() {
+    let mut h = harness_with(
+        (0..500)
+            .map(|i| comment(&i.to_string(), "s-intro", "row"))
+            .collect(),
+    );
+    h.editor.ui.comments_panel.search = "absent".into();
+    let last = h.editor.session.course.comments[499].clone();
+    h.editor.select_comment(&last);
+    assert!(h.editor.ui.comments_panel.search.is_empty());
+    assert!(h.editor.ui.comments_panel.reveal_pending);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(!h.editor.ui.comments_panel.reveal_pending);
+    let playhead = h.editor.ui.timeline.playhead_ms;
+    let row = h.find_text("row").expect("visible row");
+    h.scroll_over(row, 300.0);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.timeline.playhead_ms, playhead);
+    assert_eq!(h.editor.selection.slide, "s-intro");
 }

@@ -128,18 +128,6 @@ fn read_scorm_zip(path: &Path) -> ScormZipRead {
     )
 }
 
-/// Read one review CSV file as text, refusing a file over the review CSV size
-/// cap before reading it and undecodable bytes (not UTF-8 or UTF-16).
-fn read_feedback_csv(path: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
-    if meta.len() > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES as u64 {
-        return Err("the file is too large".to_owned());
-    }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    coursecraft_ui_egui::feedback_import::decode_csv_text(&bytes)
-        .ok_or_else(|| "the file is not UTF-8 or UTF-16 text".to_owned())
-}
-
 /// The course title an import falls back to: the file name without its extension.
 fn import_title(path: &Path) -> String {
     path.file_stem()
@@ -1982,7 +1970,7 @@ impl EditorApp {
         let pointer = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()));
         self.editor.begin_media_drop(pointer);
         // Review CSVs dropped on the window import as feedback in one batch.
-        let mut feedback_texts: Vec<String> = Vec::new();
+        let mut feedback_paths: Vec<PathBuf> = Vec::new();
         for file in dropped_files {
             let path = file.path();
             if coursecraft_format::is_project_folder(path) {
@@ -2026,11 +2014,8 @@ impl EditorApp {
                 }
                 continue;
             }
-            if lower.ends_with(".csv")
-                && let Ok(text) = read_feedback_csv(path)
-                && coursecraft_ui_egui::feedback_import::looks_like_review_csv(&text)
-            {
-                feedback_texts.push(text);
+            if lower.ends_with(".csv") {
+                feedback_paths.push(path.to_path_buf());
                 continue;
             }
             let is_font = lower.ends_with(".ttf") || lower.ends_with(".otf");
@@ -2104,8 +2089,8 @@ impl EditorApp {
                 self.editor.import_image(&name, &bytes);
             }
         }
-        if !feedback_texts.is_empty() {
-            self.editor.import_feedback_csvs(feedback_texts);
+        if !feedback_paths.is_empty() {
+            self.import_feedback_paths(feedback_paths);
         }
         self.editor.end_media_drop();
     }
@@ -2206,26 +2191,16 @@ impl EditorApp {
     }
 
     fn import_feedback_paths(&mut self, paths: Vec<PathBuf>) {
-        let mut texts = Vec::new();
-        let mut problems = Vec::new();
-        for path in &paths {
+        let files = paths.iter().map(|path| {
             let name = path
                 .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("feedback.csv");
-            match read_feedback_csv(path) {
-                Ok(text) => texts.push(text),
-                Err(reason) => problems.push(format!("{name}: {reason}")),
-            }
-        }
-        if !problems.is_empty() {
-            self.error_modal = Some(format!(
-                "These feedback files could not be read:\n{}",
-                problems.join("\n")
-            ));
-        }
-        if !texts.is_empty() {
-            self.editor.import_feedback_csvs(texts);
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            (name, std::fs::File::open(path))
+        });
+        if let Err(error) = self.editor.import_feedback_files(files) {
+            self.error_modal = Some(error);
         }
     }
 

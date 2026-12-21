@@ -45,6 +45,10 @@ pub struct AccessLayer {
     /// so all non-dialog content can be made inert while it is open.
     dialog_host: Element,
     live: Element,
+    review_host: Element,
+    review_nodes: BTreeMap<String, Element>,
+    review_seen: BTreeSet<String>,
+    review_keys: Rc<RefCell<Vec<(egui::Key, bool)>>>,
     /// Visually-hidden container for `aria-describedby` `<span>`s, outside
     /// `items` so `reorder()` never sees it and browse mode never double-reads hints.
     descriptions: Element,
@@ -153,6 +157,9 @@ impl AccessLayer {
 
         root.append_child(&live).ok()?;
         root.append_child(&descriptions).ok()?;
+        let review_host = document.create_element("section").ok()?;
+        review_host.set_attribute("id", "coursecraft_review").ok()?;
+        root.append_child(&review_host).ok()?;
         root.append_child(&items).ok()?;
         root.append_child(&dialog_host).ok()?;
         body.append_child(&root).ok()?;
@@ -188,6 +195,10 @@ impl AccessLayer {
             items,
             dialog_host,
             live,
+            review_host,
+            review_nodes: BTreeMap::new(),
+            review_seen: BTreeSet::new(),
+            review_keys: Rc::default(),
             descriptions,
             canvas,
             text_agent: None,
@@ -209,6 +220,7 @@ impl AccessLayer {
             focus_heading_after_gate: false,
         };
         layer.install_listeners();
+        layer.install_review_listeners();
         layer.keep_eframe_text_agent_out();
         Some(layer)
     }
@@ -368,7 +380,21 @@ impl AccessLayer {
             }
             self.previous = Some(tree);
         }
-        self.push_focus(frame.focus(), dom_owned);
+        self.review_nodes.retain(|key, node| {
+            if self.review_seen.contains(key) {
+                return true;
+            }
+            node.remove();
+            false
+        });
+        self.review_seen.clear();
+        if !self
+            .document
+            .active_element()
+            .is_some_and(|el| self.review_host.contains(Some(&el)))
+        {
+            self.push_focus(frame.focus(), dom_owned);
+        }
         // The layer clips its overflow, and the browser scrolls it to show a
         // focused element past the bottom (a drawer row below the fold, say).
         // Every overlay element would then sit off its painted control, so
@@ -406,6 +432,156 @@ impl AccessLayer {
     fn set_live(&self, text: &str) {
         self.live.set_text_content(None);
         self.live.set_text_content(Some(text));
+    }
+
+    // Review buttons and fields are siblings of the course tree. Delegate
+    // events once, keeping native Tab and text editing inside the browser.
+    fn install_review_listeners(&mut self) {
+        for kind in ["focusin", "click", "input", "keydown", "keyup"] {
+            let ctx = self.ctx.clone();
+            let host = self.review_host.clone();
+            let keys = self.review_keys.clone();
+            let handler = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+                event.stop_propagation();
+                let Some(node) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                    return;
+                };
+                match kind {
+                    "keydown"
+                        if host.has_attribute("data-placing")
+                            && node.get_attribute("data-review").as_deref() == Some("add") =>
+                    {
+                        let Some(key) = event.dyn_ref::<KeyboardEvent>() else {
+                            return;
+                        };
+                        let key_code = match key.key().as_str() {
+                            "ArrowLeft" => egui::Key::ArrowLeft,
+                            "ArrowRight" => egui::Key::ArrowRight,
+                            "ArrowUp" => egui::Key::ArrowUp,
+                            "ArrowDown" => egui::Key::ArrowDown,
+                            "Enter" => egui::Key::Enter,
+                            "Escape" => egui::Key::Escape,
+                            _ => return,
+                        };
+                        event.prevent_default();
+                        if let Ok(mut queue) = keys.try_borrow_mut() {
+                            queue.push((key_code, key.shift_key()));
+                        }
+                    }
+                    "click" | "input" | "focusin" => {
+                        let _ = node.set_attribute(kind, "");
+                    }
+                    _ => return,
+                }
+                ctx.request_repaint();
+            });
+            add(
+                self.review_host.unchecked_ref(),
+                kind,
+                handler,
+                &mut self.listeners,
+            );
+        }
+    }
+
+    pub fn review_keys(&self) -> Vec<(egui::Key, bool)> {
+        self.review_keys
+            .try_borrow_mut()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default()
+    }
+
+    pub fn review_mode(&self, title: &str, placing: bool) {
+        let _ = self.review_host.set_attribute("aria-label", title);
+        if placing {
+            let _ = self.review_host.set_attribute("data-placing", "");
+        } else {
+            let _ = self.review_host.remove_attribute("data-placing");
+        }
+    }
+
+    pub fn review_control(
+        &mut self,
+        key: &str,
+        label: &str,
+        response: &egui::Response,
+        value: Option<&mut String>,
+        focus: bool,
+    ) -> bool {
+        let tag = match (key, value.is_some()) {
+            ("draft", _) => "textarea",
+            ("export-failure", _) => "span",
+            _ if key.starts_with("row-") => "article",
+            (_, true) => "input",
+            _ => "button",
+        };
+        let node = if let Some(node) = self.review_nodes.get(key) {
+            node.clone()
+        } else {
+            let Ok(node) = self.document.create_element(tag) else {
+                return false;
+            };
+            let _ = node.set_attribute("data-review", key);
+            if tag == "article" {
+                let _ = node.set_attribute("tabindex", "0");
+            }
+            let _ = self.review_host.append_child(&node);
+            self.review_nodes.insert(key.to_owned(), node.clone());
+            node
+        };
+        self.review_seen.insert(key.to_owned());
+        if tag == "span" && node.text_content().as_deref() != Some(label) {
+            node.set_text_content(Some(label));
+        }
+        let _ = node.set_attribute("aria-label", label);
+        let rect = response.rect;
+        let _ = node.set_attribute(
+            "style",
+            &format!(
+                "position:absolute;left:{}px;top:{}px;width:{}px;height:{}px",
+                rect.left(),
+                rect.top(),
+                rect.width(),
+                rect.height()
+            ),
+        );
+        if response.enabled() {
+            let _ = node.remove_attribute("disabled");
+        } else {
+            let _ = node.set_attribute("disabled", "");
+        }
+        if let Some(text) = value {
+            if node.has_attribute("input") {
+                let _ = node.remove_attribute("input");
+                if let Some(new) = element_value(&node) {
+                    *text = new;
+                    self.ctx.request_repaint();
+                }
+            } else if element_value(&node).as_deref() != Some(text.as_str()) {
+                set_element_value(&node, text);
+            }
+        }
+        if focus && let Some(el) = node.dyn_ref::<HtmlElement>() {
+            focus_without_scroll(el);
+        }
+        if node.has_attribute("focusin") {
+            let _ = node.remove_attribute("focusin");
+            response.scroll_to_me(None);
+        }
+        if self.document.active_element().as_ref() == Some(&node) {
+            response.ctx.layer_painter(response.layer_id).rect_stroke(
+                rect.expand(2.0),
+                3.0,
+                egui::Stroke::new(2.0, egui::Color32::LIGHT_BLUE),
+                egui::StrokeKind::Outside,
+            );
+        }
+        let clicked = node.has_attribute("click");
+        if clicked {
+            let _ = node.remove_attribute("click");
+            self.ctx.request_repaint();
+        }
+        clicked && response.enabled()
     }
 
     fn install_listeners(&mut self) {
