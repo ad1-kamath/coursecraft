@@ -47,6 +47,9 @@ pub struct BenchSpeechArgs {
     pub samples: Option<PathBuf>,
     pub device: BenchDevice,
     pub repeats: u32,
+    /// Chunk overlap to measure with; zero means each model's registry
+    /// overlap (step b2 measured 2, 3 and 5 s this way).
+    pub overlap_secs: u32,
     pub json: Option<PathBuf>,
     pub reference: Option<PathBuf>,
     pub wav_out: Option<PathBuf>,
@@ -1091,6 +1094,7 @@ fn bench_transcriber(
     use_metal: bool,
     device_label: &str,
     repeats: u32,
+    overlap_secs: u32,
 ) -> ModelBenchResult {
     let kind = "transcriber";
     let Some(model_id) = registry_id(bench_id) else {
@@ -1124,7 +1128,7 @@ fn bench_transcriber(
     let options = coursecraft_transcribe::TranscribeOptions {
         language: Some("en".to_owned()),
         chunk_secs: 30,
-        overlap_secs: 2,
+        overlap_secs,
         ..coursecraft_transcribe::TranscribeOptions::default()
     };
     let cancel = AtomicBool::new(false);
@@ -1589,6 +1593,7 @@ pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
                     use_metal,
                     device_label,
                     args.repeats,
+                    args.overlap_secs,
                 )
             }
         },
@@ -1625,7 +1630,7 @@ mod regression {
     fn check_unassisted(model: &str, device: &str, expected: [(&str, f64, f64, &str); 3]) {
         let root = default_models_dir();
         let samples = load_samples(&root.join("samples")).unwrap();
-        let result = bench_transcriber(model, &root, &samples, device == "metal", device, 1);
+        let result = bench_transcriber(model, &root, &samples, device == "metal", device, 1, 0);
         eprintln!("{}", serde_json::to_string_pretty(&result).unwrap());
         assert_eq!(result.status, "ok");
         assert_eq!(result.samples.len(), 3);

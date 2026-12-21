@@ -499,6 +499,10 @@ enum Cmd {
         /// Measured runs per sample after one warm-up (default 3).
         #[arg(long, default_value_t = 3)]
         repeats: u32,
+        /// Chunk overlap in seconds to measure transcribers with
+        /// (default 0: each model's measured registry overlap).
+        #[arg(long, default_value_t = 0)]
+        overlap_secs: u32,
         /// Also write the full report as JSON to this file.
         #[arg(long)]
         json: Option<PathBuf>,
@@ -3455,7 +3459,8 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         language: Some("en".to_owned()),
         script_hint,
         chunk_secs: 30,
-        overlap_secs: 2,
+        // Zero: each model's measured registry overlap (step b2).
+        overlap_secs: 0,
         use_metal: true,
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -3801,6 +3806,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             samples,
             device,
             repeats,
+            overlap_secs,
             json,
             reference,
             wav_out,
@@ -3810,6 +3816,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             samples,
             device,
             repeats,
+            overlap_secs,
             json,
             reference,
             wav_out,

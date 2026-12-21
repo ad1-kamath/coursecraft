@@ -85,7 +85,8 @@ pub struct TranscribeOptions {
     pub script_hint: Option<String>,
     /// Chunk length in seconds (30 by default in the pipeline).
     pub chunk_secs: u32,
-    /// Overlap between chunks in seconds.
+    /// Overlap between chunks in seconds. Zero means the model's
+    /// registry overlap (see [`ModelId::chunk_overlap_secs`]).
     pub overlap_secs: u32,
     /// Prefer the GPU (Metal on macOS) when available.
     pub use_metal: bool,
@@ -97,13 +98,25 @@ impl Default for TranscribeOptions {
             language: None,
             script_hint: None,
             chunk_secs: 30,
-            // 2 s, measured in step s12 (Experiment 7 of the research run):
-            // chunks already cut at the quietest point, so a shorter overlap
-            // wastes less work and duplicates fewer words at boundaries.
-            overlap_secs: 2,
+            // Zero: use each model's measured registry overlap (step b2).
+            // Most models measured 2 s in step s12; the ones whose word
+            // onsets moved past the 5 ms tolerance at 2 s use more.
+            overlap_secs: 0,
             // Automatic: Metal on macOS when it works, CPU otherwise (the
             // loaders and their session fallback enforce this).
             use_metal: true,
+        }
+    }
+}
+
+impl TranscribeOptions {
+    /// Default options with this model's measured registry overlap
+    /// (step b2) filled in explicitly.
+    #[must_use]
+    pub fn for_model(model: ModelId) -> Self {
+        Self {
+            overlap_secs: model.chunk_overlap_secs(),
+            ..Self::default()
         }
     }
 }
@@ -406,8 +419,14 @@ pub fn transcribe_samples(
         ));
     };
     let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
+    // Zero overlap means this model's measured registry overlap (step b2).
+    let requested_overlap = if options.overlap_secs == 0 {
+        transcriber.model_id().chunk_overlap_secs()
+    } else {
+        options.overlap_secs
+    };
     let (chunk_secs, overlap_secs) =
-        chunk::clamp_chunk_params(options.chunk_secs, options.overlap_secs);
+        chunk::clamp_chunk_params(options.chunk_secs, requested_overlap);
     let chunks = chunk::split_chunks_cancellable(samples, chunk_secs, overlap_secs, || {
         is_cancelled(cancel)
     })?;

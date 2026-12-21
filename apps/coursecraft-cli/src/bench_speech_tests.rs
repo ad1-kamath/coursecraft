@@ -52,6 +52,7 @@ fn m107_s1_bench_speech_arguments_parse() {
         samples,
         device,
         repeats,
+        overlap_secs,
         json,
         reference,
         wav_out,
@@ -64,6 +65,7 @@ fn m107_s1_bench_speech_arguments_parse() {
     assert_eq!(samples, Some(PathBuf::from("/tmp/samples")));
     assert_eq!(device, BenchDevice::Cpu);
     assert_eq!(repeats, 2);
+    assert_eq!(overlap_secs, 0);
     assert_eq!(json, Some(PathBuf::from("/tmp/out.json")));
     assert_eq!(reference, Some(PathBuf::from("/tmp/ref.wav")));
     assert_eq!(wav_out, Some(PathBuf::from("/tmp/kokoro.wav")));

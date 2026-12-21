@@ -52,10 +52,26 @@ fn tone(seconds: f32, freq: f32) -> Vec<f32> {
 // ---------------------------------------------------------------- chunking
 
 #[test]
-fn m107_s12_default_overlap_is_two_seconds() {
+fn m107_b2_default_overlap_uses_each_models_registry_value() {
+    // The default options ask for the per-model registry overlap (zero
+    // is the sentinel `transcribe_samples` resolves), and `for_model`
+    // fills the measured value in explicitly.
     let options = TranscribeOptions::default();
     assert_eq!(options.chunk_secs, 30);
-    assert_eq!(options.overlap_secs, 2);
+    assert_eq!(options.overlap_secs, 0);
+    for spec in MODELS {
+        assert!(
+            (2..=5).contains(&spec.chunk_overlap_secs),
+            "{}",
+            spec.id.as_str()
+        );
+        assert_eq!(
+            TranscribeOptions::for_model(spec.id).overlap_secs,
+            spec.chunk_overlap_secs,
+            "{}",
+            spec.id.as_str()
+        );
+    }
 }
 
 #[test]
@@ -628,6 +644,7 @@ fn test_spec(body: &[u8]) -> (ModelSpec, &'static [ManifestFile]) {
         family: ModelFamily::Whisper,
         role: crate::registry::ModelRole::Transcriber,
         cpu_weights: crate::registry::CpuWeights::Dense,
+        chunk_overlap_secs: 2,
         licence: "MIT",
         credit: "test",
         speed_note: "test",
@@ -4502,7 +4519,6 @@ fn probe_wav(fmt: u16, channels: u16, rate: u32, bits: u16, declared: u32, data:
 }
 
 #[test]
-#[ignore = "M107 Part B b2: break-it hunt finding"]
 fn hunt0190s_b_aligner_reads_leading_zero_numbers_digit_by_digit() {
     let mut tokens = vec!["<pad>".to_string(), "|".to_string(), "<unk>".to_string()];
     for c in 'A'..='Z' {
@@ -4517,6 +4533,56 @@ fn hunt0190s_b_aligner_reads_leading_zero_numbers_digit_by_digit() {
     assert_eq!(
         spelled, "ZEROZEROZEROONETWOTHREE",
         "a six-digit code with leading zeros was not read digit by digit"
+    );
+}
+
+#[test]
+#[ignore = "needs COURSECRAFT_ALIGNER_DIR and COURSECRAFT_ALIGNER_WAV (spliced sample A) with its ground_truth.json beside it"]
+fn m107_b2_long_audio_short_script_lands_where_spoken() {
+    let dir = std::env::var("COURSECRAFT_ALIGNER_DIR")
+        .expect("Set COURSECRAFT_ALIGNER_DIR to the downloaded model directory");
+    let path = std::env::var("COURSECRAFT_ALIGNER_WAV")
+        .expect("Set COURSECRAFT_ALIGNER_WAV to spliced sample A");
+    let wav_path = PathBuf::from(&path);
+    let ground_path = wav_path.with_file_name("ground_truth.json");
+    let ground: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(ground_path).expect("ground truth"))
+            .expect("ground truth JSON");
+    let truth_words = ground
+        .get("words")
+        .and_then(serde_json::Value::as_array)
+        .expect("ground truth words");
+    let words: Vec<String> = truth_words
+        .iter()
+        .filter_map(|w| w.get("text").and_then(serde_json::Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    let truth_starts: Vec<u64> = truth_words
+        .iter()
+        .filter_map(|w| w.get("start_ms").and_then(serde_json::Value::as_u64))
+        .collect();
+    let spoken =
+        crate::audio::decode_to_16k_mono(&std::fs::read(&wav_path).expect("wav"), Some("wav"))
+            .expect("decode sample A");
+    // The same eight seconds of speech, then silence out to 901 s: the
+    // short script must land in the first seconds, not the last window.
+    let mut samples = spoken;
+    samples.resize(901 * 16_000, 0.0);
+    let aligner = load_aligner(std::path::Path::new(&dir), true).expect("real aligner loads");
+    let aligned = aligner
+        .align(&samples, &words, &AtomicBool::new(false))
+        .expect("real aligner runs on long audio");
+    assert_eq!(aligned.len(), words.len());
+    let mut errors: Vec<u64> = aligned
+        .iter()
+        .zip(truth_starts.iter())
+        .map(|(word, truth_start)| word.start_ms.abs_diff(*truth_start))
+        .collect();
+    errors.sort_unstable();
+    let median = errors.get(errors.len() / 2).copied().unwrap_or(u64::MAX);
+    assert!(
+        median <= 150,
+        "median onset error on long audio was {median} ms: {aligned:?}"
     );
 }
 

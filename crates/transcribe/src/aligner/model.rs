@@ -749,21 +749,18 @@ impl Wav2Vec2Aligner {
         let stride = config.total_stride();
         let duration = crate::duration_ms(samples);
         let windowed = samples.len() > WINDOWED_AFTER_SECS * crate::SAMPLE_RATE as usize;
-        let mut counts = Vec::new();
         let no_frames = conv_frames(samples.len(), config) == 0;
-        if windowed || no_frames {
+        if no_frames {
+            let mut counts = Vec::new();
             for word in words {
                 check_cancel(cancel)?;
                 counts.push(ctc::normalize_word_to_tokens(word, &self.vocab).len());
             }
-            if no_frames || counts.iter().all(|&n| n == 0) {
-                return Ok(ctc::proportional_align(words, &counts, duration));
-            }
+            return Ok(ctc::proportional_align(words, &counts, duration));
         }
-        let total: u128 = counts.iter().map(|&n| n as u128).sum();
-        let mut used = 0u128;
-        let mut first = 0;
-        let mut out = Vec::new();
+        if windowed {
+            return self.align_windowed_long(samples, words, cancel);
+        }
         let mut all = Vec::new();
         visit_windows(
             samples.len(),
@@ -774,23 +771,122 @@ impl Wav2Vec2Aligner {
                 self.net
                     .emissions(&crate::audio::sanitize_samples(&samples[range]), cancel)
             },
+            |_start, _end, rows| {
+                all.extend(rows);
+                Ok(())
+            },
+        )?;
+        let out = ctc::align_checked(&all, words, &self.vocab, stride as u32, duration, cancel);
+        check_cancel(cancel)?;
+        Ok(out)
+    }
+
+    /// Alignment for audio longer than fifteen minutes (step b2).
+    ///
+    /// Words are placed by the audio, not by their share of the script's
+    /// tokens: a coarse greedy decode of every window finds where each
+    /// script word was actually spoken, words the decode cannot place are
+    /// interpolated between their placed neighbours, and only then is
+    /// each window forced-aligned with just the words placed in it. A
+    /// short script spoken at the start of a long clip therefore lands
+    /// at the start, however long the clip is. The windows run twice:
+    /// once for the coarse decode, once for the exact alignment.
+    fn align_windowed_long(
+        &self,
+        samples: &[f32],
+        words: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let config = &self.net.config;
+        let stride = config.total_stride();
+        let duration = crate::duration_ms(samples);
+        let mut word_tokens: Vec<Vec<usize>> = Vec::with_capacity(words.len());
+        for word in words {
+            check_cancel(cancel)?;
+            word_tokens.push(ctc::normalize_word_to_tokens(word, &self.vocab));
+        }
+        if word_tokens.iter().all(Vec::is_empty) {
+            let counts: Vec<usize> = word_tokens.iter().map(Vec::len).collect();
+            return Ok(ctc::proportional_align(words, &counts, duration));
+        }
+        // Coarse pass: greedy-decode each retained window segment. The
+        // decoded stream keeps one entry per token change, with the
+        // sample the token started at.
+        let blank = self.vocab.blank_id();
+        let mut decoded: Vec<(usize, usize)> = Vec::new();
+        let mut previous: Option<usize> = None;
+        visit_windows(
+            samples.len(),
+            config,
+            self.net.windows,
+            |range| {
+                check_cancel(cancel)?;
+                self.net
+                    .emissions(&crate::audio::sanitize_samples(&samples[range]), cancel)
+            },
             |start, end, rows| {
-                if !windowed {
-                    all.extend(rows);
-                    return Ok(());
+                for (offset, row) in rows.iter().enumerate() {
+                    if offset % 256 == 0 {
+                        check_cancel(cancel)?;
+                    }
+                    let token = argmax_token(row, blank);
+                    if token == blank {
+                        previous = Some(token);
+                        continue;
+                    }
+                    if previous == Some(token) {
+                        continue;
+                    }
+                    previous = Some(token);
+                    let at = start
+                        .saturating_add(offset.saturating_mul(stride))
+                        .min(end.saturating_sub(1).max(start));
+                    decoded.push((at, token));
                 }
-                // Allocate words by token budget at the retained frame boundary.
-                let budget = total * end as u128 / samples.len() as u128;
-                let mut last = first;
-                while last < words.len() && used + counts[last] as u128 <= budget {
-                    used += counts[last] as u128;
-                    last += 1;
+                Ok(())
+            },
+        )?;
+        // Place each word in the decoded stream, in script order.
+        let mut anchors: Vec<Option<usize>> = vec![None; words.len()];
+        let mut at = 0usize;
+        for (index, tokens) in word_tokens.iter().enumerate() {
+            if index % 256 == 0 {
+                check_cancel(cancel)?;
+            }
+            if tokens.is_empty() {
+                continue;
+            }
+            if let Some((sample, next)) = match_word_in_decoded(&decoded, at, tokens) {
+                anchors[index] = Some(sample);
+                at = next;
+            }
+        }
+        let approx = approximate_word_samples(&word_tokens, &anchors, samples.len());
+        // Exact pass: force-align each window with its own words only.
+        let mut out: Vec<TranscriptWord> = Vec::with_capacity(words.len());
+        let mut next_word = 0usize;
+        visit_windows(
+            samples.len(),
+            config,
+            self.net.windows,
+            |range| {
+                check_cancel(cancel)?;
+                self.net
+                    .emissions(&crate::audio::sanitize_samples(&samples[range]), cancel)
+            },
+            |start, end, rows| {
+                let first = next_word;
+                while next_word < words.len() && approx.get(next_word).copied().unwrap_or(0) < end {
+                    next_word += 1;
+                }
+                if first == next_word {
+                    return Ok(());
                 }
                 let offset = crate::duration_ms(&samples[..start]);
                 let limit = crate::duration_ms(&samples[..end]);
                 let mut aligned = ctc::align_checked(
                     &rows,
-                    &words[first..last],
+                    &words[first..next_word],
                     &self.vocab,
                     stride as u32,
                     limit.saturating_sub(offset),
@@ -798,20 +894,186 @@ impl Wav2Vec2Aligner {
                 );
                 check_cancel(cancel)?;
                 for word in &mut aligned {
-                    word.start_ms = offset.saturating_add(word.start_ms).min(limit);
-                    word.end_ms = offset.saturating_add(word.end_ms).min(limit);
+                    word.start_ms = offset
+                        .saturating_add(word.start_ms)
+                        .clamp(offset, limit.max(offset));
+                    word.end_ms = offset
+                        .saturating_add(word.end_ms)
+                        .clamp(offset, limit.max(offset));
                 }
                 out.extend(aligned);
-                first = last;
                 Ok(())
             },
         )?;
-        if !windowed {
-            out = ctc::align_checked(&all, words, &self.vocab, stride as u32, duration, cancel);
+        // The placement above always assigns every word by the last
+        // segment; this only guards against a programming error above.
+        while out.len() < words.len() {
+            let text = words.get(out.len()).cloned().unwrap_or_default();
+            out.push(TranscriptWord {
+                text,
+                start_ms: duration,
+                end_ms: duration,
+                confidence: Some(0.0),
+            });
         }
         check_cancel(cancel)?;
         Ok(out)
     }
+}
+
+/// The most likely token in one emission row. Ties keep the earliest
+/// token, so an all-equal row reads as the blank token’s neighbour only
+/// when it strictly wins; an empty or all-`-inf` row is the blank.
+fn argmax_token(row: &[f32], blank: usize) -> usize {
+    let mut best = blank;
+    let mut best_value = f32::NEG_INFINITY;
+    for (index, &value) in row.iter().enumerate() {
+        if value.is_finite() && value > best_value {
+            best = index;
+            best_value = value;
+        }
+    }
+    best
+}
+
+/// Finds one word's tokens as a subsequence of the decoded stream,
+/// starting at `start` and looking ahead a bounded distance. Returns
+/// the sample the word's first token started at and the decoded index
+/// just past the word. A word the coarse decode misheard returns
+/// `None` and consumes nothing, so later words keep their place.
+fn match_word_in_decoded(
+    decoded: &[(usize, usize)],
+    start: usize,
+    tokens: &[usize],
+) -> Option<(usize, usize)> {
+    if tokens.is_empty() || start >= decoded.len() {
+        return None;
+    }
+    let limit = decoded.len().min(
+        start
+            .saturating_add(tokens.len().saturating_mul(4))
+            .saturating_add(64),
+    );
+    let mut matched = 0usize;
+    let mut first: Option<usize> = None;
+    let mut index = start;
+    while index < limit && matched < tokens.len() {
+        if let Some(&(sample, token)) = decoded.get(index)
+            && tokens.get(matched).copied() == Some(token)
+        {
+            if first.is_none() {
+                first = Some(sample);
+            }
+            matched += 1;
+        }
+        index += 1;
+    }
+    if matched == tokens.len() {
+        first.map(|sample| (sample, index))
+    } else {
+        None
+    }
+}
+
+/// The approximate speaking sample of every word: its coarse-decode
+/// anchor when one was found, otherwise interpolated between the
+/// neighbouring anchors by token share (from the clip start before the
+/// first anchor, to the clip end after the last, and across the whole
+/// clip proportionally when nothing was placed at all). The result is
+/// non-decreasing and stays inside the clip.
+fn approximate_word_samples(
+    word_tokens: &[Vec<usize>],
+    anchors: &[Option<usize>],
+    total_samples: usize,
+) -> Vec<usize> {
+    let count = word_tokens.len();
+    let mut cumulative: Vec<u128> = Vec::with_capacity(count + 1);
+    let mut running: u128 = 0;
+    for tokens in word_tokens {
+        cumulative.push(running);
+        running = running.saturating_add(tokens.len() as u128);
+    }
+    cumulative.push(running);
+    let total_tokens = running;
+    let total = total_samples.max(1) as u128;
+    // Previous and next anchored word for each position.
+    let mut previous_anchor: Vec<Option<usize>> = vec![None; count];
+    let mut last: Option<usize> = None;
+    let mut seen = 0usize;
+    for slot in &mut previous_anchor {
+        *slot = last;
+        if anchors.get(seen).copied().flatten().is_some() {
+            last = Some(seen);
+        }
+        seen = seen.saturating_add(1);
+    }
+    let mut next_anchor: Vec<Option<usize>> = vec![None; count];
+    let mut upcoming: Option<usize> = None;
+    let mut seen = count;
+    for slot in next_anchor.iter_mut().rev() {
+        seen = seen.saturating_sub(1);
+        *slot = upcoming;
+        if anchors.get(seen).copied().flatten().is_some() {
+            upcoming = Some(seen);
+        }
+    }
+    let ceil = total_samples.saturating_sub(1);
+    let mut out: Vec<usize> = Vec::with_capacity(count);
+    let mut floor = 0usize;
+    for index in 0..count {
+        let cum = cumulative.get(index).copied().unwrap_or(0);
+        let anchor = anchors.get(index).copied().flatten();
+        let sample = if let Some(at) = anchor {
+            at.min(ceil)
+        } else {
+            match (previous_anchor[index], next_anchor[index]) {
+                (Some(prev), Some(next)) => {
+                    let from = anchors.get(prev).copied().flatten().unwrap_or(0).min(ceil);
+                    let to = anchors.get(next).copied().flatten().unwrap_or(0).min(ceil);
+                    let cum_from = cumulative.get(prev).copied().unwrap_or(0);
+                    let span = cumulative
+                        .get(next)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_sub(cum_from);
+                    if span == 0 || to <= from {
+                        from
+                    } else {
+                        let part = cum.saturating_sub(cum_from).min(span);
+                        (from as u128 + (to - from) as u128 * part / span) as usize
+                    }
+                }
+                (None, Some(next)) => {
+                    let to = anchors.get(next).copied().flatten().unwrap_or(0).min(ceil);
+                    let span = cumulative.get(next).copied().unwrap_or(0);
+                    (to as u128)
+                        .saturating_mul(cum)
+                        .checked_div(span)
+                        .map_or(0, |value| value as usize)
+                }
+                (Some(prev), None) => {
+                    let from = anchors.get(prev).copied().flatten().unwrap_or(0).min(ceil);
+                    let cum_from = cumulative.get(prev).copied().unwrap_or(0);
+                    let span = total_tokens.saturating_sub(cum_from);
+                    let part = cum.saturating_sub(cum_from);
+                    let extra = part
+                        .saturating_mul(total.saturating_sub(from as u128))
+                        .checked_div(span)
+                        .map_or(0, |value| value as usize);
+                    from.saturating_add(extra)
+                }
+                (None, None) => total
+                    .saturating_mul(cum)
+                    .checked_div(total_tokens)
+                    .map_or(0, |value| value as usize),
+            }
+            .min(ceil)
+        };
+        let sample = sample.max(floor);
+        floor = sample;
+        out.push(sample);
+    }
+    out
 }
 
 /// Keep windows on the global CNN grid. Split the actual shared rows in
@@ -915,7 +1177,6 @@ fn m101_t3_window_joins_preserve_absolute_frames() {
 }
 
 #[test]
-#[ignore = "M107 Part B b2: break-it hunt finding"]
 fn hunt0190s_b_long_audio_short_script_is_not_confined_to_last_window() {
     use candle_nn::VarBuilder;
     use std::collections::HashMap;
@@ -1064,6 +1325,68 @@ fn hunt0190s_b_long_audio_short_script_is_not_confined_to_last_window() {
         "extending 900 s to 901 s moved the only word to {} ms of a 901000 ms clip",
         long[0].start_ms
     );
+}
+
+#[test]
+fn m107_b2_long_audio_words_are_placed_where_the_audio_says() {
+    // Decoded tokens for "HELLO WORLD" spoken in the first seconds of a
+    // 901 s clip; the sample positions are the token start samples.
+    let decoded: Vec<(usize, usize)> = [
+        (16_000, 8),   // H
+        (32_000, 5),   // E
+        (48_000, 12),  // L
+        (64_000, 12),  // L
+        (80_000, 15),  // O
+        (112_000, 23), // W
+        (128_000, 15), // O
+        (144_000, 18), // R
+        (160_000, 12), // L
+        (176_000, 4),  // D
+    ]
+    .into_iter()
+    .map(|(sample, letter)| (sample, letter - 1))
+    .collect();
+    // Token ids in this scratch vocab are the alphabet positions used
+    // above (A=0), so HELLO = [7,4,11,11,14] and WORLD = [22,14,17,11,3].
+    let hello = [7usize, 4, 11, 11, 14];
+    let world = [22usize, 14, 17, 11, 3];
+    let (hello_sample, after_hello) =
+        match_word_in_decoded(&decoded, 0, &hello).expect("HELLO is placed");
+    assert_eq!(hello_sample, 16_000);
+    let (world_sample, _after_world) =
+        match_word_in_decoded(&decoded, after_hello, &world).expect("WORLD is placed");
+    assert_eq!(world_sample, 112_000);
+
+    let word_tokens = vec![hello.to_vec(), world.to_vec()];
+    let anchors = vec![Some(hello_sample), Some(world_sample)];
+    let approx = approximate_word_samples(&word_tokens, &anchors, 901 * 16_000);
+    assert_eq!(approx, vec![16_000, 112_000]);
+}
+
+#[test]
+fn m107_b2_unplaced_long_audio_words_interpolate_between_anchors() {
+    // Three five-token words; only the first and last were placed by the
+    // coarse decode, a minute apart. The middle word sits halfway by
+    // token share, not at its share of the whole script.
+    let word_tokens = vec![vec![1usize; 5], vec![2usize; 5], vec![3usize; 5]];
+    let anchors = vec![Some(160_000), None, Some(160_000 + 60 * 16_000)];
+    let approx = approximate_word_samples(&word_tokens, &anchors, 901 * 16_000);
+    assert_eq!(approx[0], 160_000);
+    assert_eq!(approx[1], 160_000 + 30 * 16_000);
+    assert_eq!(approx[2], 160_000 + 60 * 16_000);
+
+    // Nothing placed at all: proportional from the clip start, so a
+    // one-word script starts the clip instead of its last window.
+    let approx = approximate_word_samples(&[vec![7usize; 5]], &[None], 901 * 16_000);
+    assert_eq!(approx, vec![0]);
+
+    // A word the decode misheard consumes nothing.
+    let decoded = vec![(0, 1usize), (100, 2), (200, 3)];
+    assert!(match_word_in_decoded(&decoded, 0, &[9, 9]).is_none());
+
+    // Equal emission rows tie-break to the blank token.
+    assert_eq!(argmax_token(&[0.0, 0.0, 0.0], 0), 0);
+    assert_eq!(argmax_token(&[], 0), 0);
 }
 
 #[test]

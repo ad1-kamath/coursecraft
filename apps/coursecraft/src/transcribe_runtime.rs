@@ -842,7 +842,8 @@ fn run_transcription(
         language: Some("en".to_owned()),
         script_hint,
         chunk_secs: 30,
-        overlap_secs: 2,
+        // Zero: each model's measured registry overlap (step b2).
+        overlap_secs: 0,
         use_metal,
     };
     let result = coursecraft_transcribe::transcribe_audio_bytes(
@@ -1276,6 +1277,7 @@ mod tests {
             family: ModelFamily::Whisper,
             role: ModelRole::Transcriber,
             cpu_weights: coursecraft_transcribe::registry::CpuWeights::Dense,
+            chunk_overlap_secs: 2,
             repo: "test/test",
             revision: "test",
             licence: "test",

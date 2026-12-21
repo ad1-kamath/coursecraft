@@ -196,6 +196,44 @@ this step, so the app keeps Kokoro on the CPU.
 | cohere-full | 0.000 / 16 / 30 | 0.106 / 16 / 27 | 0.000 / 18 / 25 |
 | aligner | — / 34 / 85 | — / 41 / 151 | — / 29 / 105 |
 
+## Step b2: chunk overlap measured per model (finding M1)
+
+Measured 2026-12-21 on the same M5 Mac with the release build, one model
+per invocation, `--repeats 1`, samples A–C, at overlaps of 2, 3 and 5 s
+(the new `bench-speech --overlap-secs <n>` flag; 0 means the registry
+value). Samples A (8.09 s) and C (21.48 s) fit in one 30 s chunk, so
+their numbers do not depend on the overlap and are unchanged; only
+sample B (36.36 s, two chunks) moves. The table gives sample B's median
+and p95 onset error (ms) and word error rate, CPU, with the s1 baseline
+in the first row of each group. The registry now carries the smallest
+overlap whose median is no more than 5 ms worse than baseline and whose
+p95 is no more than 5 ms worse.
+
+| Model | s1 baseline (5 s then) | 2 s | 3 s | 5 s (now) |
+|---|---|---|---|---|
+| whisper-tiny-en | 322 / 974, WER 0.170 | 361 / 951, 0.085 | 361 / 1412, 0.085 | 361 / 974, 0.085 |
+| whisper-base-en | 604 / 1490, 0.128 | 465 / 1070, 0.128 | 409 / 1027, 0.106 | 604 / 1490, 0.128 |
+| whisper-small-en | 426 / 1162, 0.128 | 426 / 1003, 0.106 | 366 / 968, 0.106 | 426 / 1162, 0.128 |
+| parakeet | 44 / 191, 0.128 | 56 / 185, 0.128 | **42 / 185, 0.128** | 42 / 185, 0.128 |
+| cohere-nano | 13 / 26, 0.106 | 13 / 26, 0.085 | 13 / 26, 0.085 | 13 / 26, 0.085 |
+| cohere-full | 17 / 27, 0.128 | 16 / 27, 0.106 | 16 / 27, 0.106 | 17 / 27, 0.106 |
+
+Registry values chosen: **Parakeet 3 s** (2 s breaches the tolerance:
+56 ms CPU and 58 ms on Metal against the 44 ms baseline; 3 s holds it
+on both, 42 ms CPU and 44 ms Metal), and **2 s for every other model**,
+the smallest measured overlap, which holds the tolerance for them
+(medians the same as or better than baseline, p95 within tolerance).
+
+**Whisper Tiny sample B holds at no measured overlap.** Its median is
+361 ms at 2, 3 and 5 s alike — 39 ms past the 322 ms baseline — while
+its word error rate halved (0.170 to 0.085) and, at 2 s, its p95
+improved (951 vs 974 ms). Returning to a 5 s overlap does not restore
+the baseline median, so the shift is not the overlap's doing; it
+arrived with the duplicate-word removal at chunk joins (step b1) and
+is recorded here rather than hidden, as in the s12 note above. Tiny
+keeps 2 s: same median at every overlap, best p95 and least repeated
+work there. (At 3 s Tiny's sample B p95 also breaches, 1412 ms.)
+
 ## Reproducing
 
 ```sh
