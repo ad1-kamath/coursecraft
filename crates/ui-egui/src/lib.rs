@@ -403,6 +403,10 @@ mod m89_t2_tests;
 mod m91_hotspot_tests;
 
 #[cfg(test)]
+mod bugfix_motion_transition_tests;
+#[cfg(test)]
+mod bugfix_multi_text_tests;
+#[cfg(test)]
 mod m101_a11y_tests;
 #[cfg(test)]
 mod m101_anim_slide_tests;
@@ -832,6 +836,9 @@ pub struct Editor {
     pub low_memory_device: bool,
     /// True when reduced motion is active (simplifies hover transition previews).
     pub reduced_motion: bool,
+    /// A field held the keyboard when this frame began: its Enter ends the field and is not
+    /// also a key for the canvas.
+    pub(crate) field_had_keyboard: bool,
     /// Timeline playback (authoring-only: no runtime, no document writes).
     pub timeline_playback: timeline_playback::TimelinePlayback,
     /// Playback revision the timeline last saw. A change stops Play.
@@ -1015,6 +1022,7 @@ impl Editor {
             performance_mode: coursecraft_render::PerformanceMode::Auto,
             low_memory_device: false,
             reduced_motion: false,
+            field_had_keyboard: false,
             timeline_playback: timeline_playback::TimelinePlayback::create_default(),
             timeline_last_revision: initial_playback_revision,
             timeline_mono_ms: 0,
@@ -5465,6 +5473,7 @@ impl Editor {
         #[cfg(test)]
         crate::guard_counters::begin_frame();
         self.ui.current_time = ui.input(|i| i.time);
+        self.field_had_keyboard = ui.ctx().egui_wants_keyboard_input();
         // Keys a detached panel's window passed on count as this frame's input, for
         // everything below (playback Space, shortcuts).
         dock::replay_forwarded(self, ui.ctx());

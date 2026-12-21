@@ -26,6 +26,7 @@ mod run;
 pub mod spotlight;
 pub mod state_tween;
 pub mod suspend;
+pub mod timeline_paths;
 pub mod trace;
 
 pub use animation::{
@@ -45,6 +46,7 @@ pub use suspend::{
     SUSPEND_PREFIX, SUSPEND_PREFIX_V1, SuspendError, SuspendImport, decode_suspend,
     decode_suspend_report, encode_suspend,
 };
+pub use timeline_paths::timeline_triggered_paths;
 pub use trace::{
     BlockReason, MAX_TRACE_ENTRIES_PER_INPUT, SkipReason, Trace, TraceEntry, TraceOutcome,
     TriggerStatus, TriggerTrace,

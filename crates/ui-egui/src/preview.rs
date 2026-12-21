@@ -868,6 +868,7 @@ impl Preview {
         }
         let mut preview = Self::new_subset(&course_clone, None);
         preview.course_start = original_start;
+        preview.enter_from_previous_slide();
         preview
     }
 
@@ -1008,7 +1009,7 @@ impl Preview {
                 let plan = player.play_plan();
                 let state = player.into_state();
                 let last_var_values = state.variables.clone();
-                Self {
+                let mut preview = Self {
                     course: course_clone,
                     course_start,
                     initial_start_slide,
@@ -1053,7 +1054,9 @@ impl Preview {
                     device: PreviewDevice::Desktop,
                     device_changed: false,
                     pending_edit_slide: None,
-                }
+                };
+                preview.enter_from_previous_slide();
+                preview
             }
             Err(issues) => Self {
                 course: course_clone,
@@ -1102,6 +1105,61 @@ impl Preview {
                 pending_edit_slide: None,
             },
         }
+    }
+
+    /// A preview opened on a slide plays the transition into it, from the slide before it in
+    /// the course at rest. Where the published course itself starts there is no slide to come
+    /// from, so nothing plays, as in the published course.
+    fn enter_from_previous_slide(&mut self) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        let Ok(player) = resume_with_plan(&self.course, state, self.play_plan.as_ref()) else {
+            return;
+        };
+        let Some(current) = player.current_slide() else {
+            return;
+        };
+        if current.transition.is_none() {
+            return;
+        }
+        if self.authored_subset.is_none() {
+            let start = match self.course_start.as_deref() {
+                Some(id) if self.course.play_slide(id).is_some() => Some(id.to_owned()),
+                _ => self
+                    .course
+                    .scenes
+                    .iter()
+                    .find_map(|scene| scene.start_slide_id())
+                    .map(str::to_owned),
+            };
+            if start.as_deref() == Some(current.id.as_str()) {
+                return;
+            }
+        }
+        let mut before = None;
+        for slide in self.course.slides() {
+            if slide.id == current.id {
+                break;
+            }
+            before = Some(slide);
+        }
+        let known = self.course.slides().any(|slide| slide.id == current.id);
+        let Some(before) = before.filter(|_| known) else {
+            return;
+        };
+        let items: Vec<_> =
+            coursecraft_render::compose_authoring_layers(&self.course, before, None, &[], false)
+                .into_iter()
+                .filter(|item| match &item.hit {
+                    coursecraft_render::Hit::Object(id) => before
+                        .object(id)
+                        .is_none_or(|(object, _)| object.initial_state != "hidden"),
+                    _ => true,
+                })
+                .collect();
+        let bg = self.course.slide_background(before).clone();
+        self.view.enter_from(before.id.clone(), items, Some(bg));
     }
 
     /// Whether this preview is running a partial subset of slides.
@@ -1275,6 +1333,7 @@ impl Preview {
             self.last_frame_time = None;
             self.frame.restart();
             self.view = SlideView::new();
+            self.enter_from_previous_slide();
             self.media.set_rate(1.0);
         }
     }

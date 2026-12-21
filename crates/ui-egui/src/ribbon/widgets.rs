@@ -568,6 +568,73 @@ pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: boo
     combo_field_with_elide(ui, name, text, width, enabled).0
 }
 
+/// A field to type in with a ▾ beside it, drawn like [`combo_field`]. Returns the text field
+/// and the ▾.
+pub fn combo_edit(
+    ui: &mut Ui,
+    name: &str,
+    text: &mut String,
+    width: f32,
+    enabled: bool,
+) -> (Response, Response) {
+    let p = palette(ui.ctx());
+    let (rect, outer) = ui.allocate_exact_size(vec2(width, SMALL_H), Sense::hover());
+    let split = rect.max.x - 16.0;
+    let field_rect = Rect::from_min_max(rect.min, pos2(split, rect.max.y));
+    let arrow_rect = Rect::from_min_max(pos2(split, rect.min.y), rect.max);
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    ui.painter().rect_filled(rect.shrink(1.0), radius, p.input);
+    let col = if enabled { p.text } else { p.text_disabled };
+    let field = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .id_salt(("combo-edit", name))
+                .max_rect(field_rect),
+            |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.add_sized(
+                        field_rect.size(),
+                        egui::TextEdit::singleline(text)
+                            .id(outer.id.with("field"))
+                            .frame(egui::Frame::NONE)
+                            .font(FontId::proportional(SMALL_LABEL_SIZE))
+                            .text_color(col)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .margin(egui::Margin {
+                                left: 6,
+                                right: 0,
+                                top: 0,
+                                bottom: 0,
+                            }),
+                    )
+                })
+                .inner
+            },
+        )
+        .inner;
+    field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
+    let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
+    arrow.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name} options"))
+    });
+    let hot = enabled && ui.is_enabled() && (field.hovered() || arrow.hovered());
+    ui.painter().rect_stroke(
+        rect.shrink(1.0),
+        radius,
+        Stroke::new(1.0, if hot { p.border_strong } else { p.border }),
+        egui::StrokeKind::Inside,
+    );
+    crate::widgets::paint_focus_ring(ui, rect, radius, &field);
+    chevron(
+        ui.painter(),
+        pos2(rect.max.x - 8.0, rect.center().y),
+        2.8,
+        p.text_secondary,
+    );
+    let arrow = finish(ui, arrow, arrow_rect, radius, enabled);
+    (field, arrow)
+}
+
 /// The ↘ launcher at the right of a group caption.
 pub fn launcher(ui: &mut Ui, rect: Rect, name: &str, enabled: bool) -> Response {
     let p = palette(ui.ctx());

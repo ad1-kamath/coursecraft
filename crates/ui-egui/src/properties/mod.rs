@@ -1495,34 +1495,33 @@ impl PropertiesState {
         self.multi_font = String::new();
         self.multi_font_mixed = false;
         if self.multi_text {
-            let styles: Vec<&TextStyle> = objects
+            // What the characters draw with, not the box's base style: formatting a whole text
+            // stores it on its characters.
+            let looks: Vec<MultiTextLook> = objects
                 .iter()
-                .filter_map(|object| match &object.kind {
-                    ObjectKind::Text { style, .. } => Some(style),
-                    _ => None,
-                })
+                .filter_map(|object| MultiTextLook::of(&object.kind))
                 .collect();
-            if let Some(first) = styles.first() {
-                let same_size = styles
-                    .iter()
-                    .all(|style| (style.size - first.size).abs() < 0.001);
-                self.multi_text_size = if same_size {
-                    format!("{}", first.size)
-                } else {
-                    String::new()
+            if let Some(first) = looks.first() {
+                let size = first.size.filter(|size| {
+                    looks
+                        .iter()
+                        .all(|l| l.size.is_some_and(|s| (s - size).abs() < 0.001))
+                });
+                self.multi_text_size = size.map(|s| format!("{s}")).unwrap_or_default();
+                self.multi_text_size_mixed = size.is_none();
+                let color = first
+                    .color
+                    .clone()
+                    .filter(|c| looks.iter().all(|l| l.color.as_ref() == Some(c)));
+                self.multi_text_color_mixed = color.is_none();
+                self.multi_text_color = color.unwrap_or_default();
+                let shared = |get: fn(&MultiTextLook) -> Option<bool>| {
+                    get(first).filter(|v| looks.iter().all(|l| get(l) == Some(*v)))
                 };
-                self.multi_text_size_mixed = !same_size;
-                let same_color = styles.iter().all(|style| style.color == first.color);
-                self.multi_text_color = if same_color {
-                    first.color.0.clone()
-                } else {
-                    String::new()
-                };
-                self.multi_text_color_mixed = !same_color;
-                self.multi_bold = all_same_bool(styles.iter().map(|style| style.bold));
-                self.multi_italic = all_same_bool(styles.iter().map(|style| style.italic));
-                self.multi_underline = all_same_bool(styles.iter().map(|style| style.underline));
-                self.multi_align = all_same_align(styles.iter().map(|style| style.align));
+                self.multi_bold = shared(|l| l.bold);
+                self.multi_italic = shared(|l| l.italic);
+                self.multi_underline = shared(|l| l.underline);
+                self.multi_align = all_same_align(looks.iter().map(|l| l.align));
                 let mut fonts = objects.iter().filter_map(|object| match &object.kind {
                     ObjectKind::Text {
                         text, style, runs, ..
@@ -1622,6 +1621,47 @@ impl PropertiesState {
             self.group_description = group.description.clone().unwrap_or_default();
             self.group_focus_order = group.focus_order;
         }
+    }
+}
+
+/// The formatting a whole text box draws with, for the rows of a multiple selection; `None`
+/// where its characters differ.
+struct MultiTextLook {
+    size: Option<f32>,
+    color: Option<String>,
+    bold: Option<bool>,
+    italic: Option<bool>,
+    underline: Option<bool>,
+    align: Align,
+}
+
+impl MultiTextLook {
+    fn of(kind: &ObjectKind) -> Option<Self> {
+        let ObjectKind::Text {
+            text, style, runs, ..
+        } = kind
+        else {
+            return None;
+        };
+        let (bold, italic, underline) = style_tri_for_range(runs, style, (0, text.chars().count()));
+        let drawn = || runs.iter().filter(|run| !run.text.is_empty());
+        let size = drawn().next().and_then(|r| r.size).unwrap_or(style.size);
+        let color = drawn()
+            .next()
+            .and_then(|r| r.color.as_ref())
+            .unwrap_or(&style.color);
+        Some(Self {
+            size: drawn()
+                .all(|r| (r.size.unwrap_or(style.size) - size).abs() < 0.001)
+                .then_some(size),
+            color: drawn()
+                .all(|r| r.color.as_ref().unwrap_or(&style.color) == color)
+                .then(|| color.0.clone()),
+            bold,
+            italic,
+            underline,
+            align: style.align,
+        })
     }
 }
 
@@ -4693,10 +4733,8 @@ fn show_multi_properties(
             {
                 let value = bold != Some(true);
                 for object in &objects {
-                    let needs = matches!(
-                        &object.kind,
-                        ObjectKind::Text { style, .. } if style.bold != value
-                    );
+                    let needs = MultiTextLook::of(&object.kind)
+                        .is_some_and(|look| look.bold != Some(value));
                     if needs {
                         actions_to_run.push((
                             "text.style_range",
@@ -4725,10 +4763,8 @@ fn show_multi_properties(
             {
                 let value = italic != Some(true);
                 for object in &objects {
-                    let needs = matches!(
-                        &object.kind,
-                        ObjectKind::Text { style, .. } if style.italic != value
-                    );
+                    let needs = MultiTextLook::of(&object.kind)
+                        .is_some_and(|look| look.italic != Some(value));
                     if needs {
                         actions_to_run.push((
                             "text.style_range",
@@ -4761,10 +4797,8 @@ fn show_multi_properties(
             {
                 let value = underline != Some(true);
                 for object in &objects {
-                    let needs = matches!(
-                        &object.kind,
-                        ObjectKind::Text { style, .. } if style.underline != value
-                    );
+                    let needs = MultiTextLook::of(&object.kind)
+                        .is_some_and(|look| look.underline != Some(value));
                     if needs {
                         actions_to_run.push((
                             "text.style_range",
@@ -4808,12 +4842,8 @@ fn show_multi_properties(
                 |v| {
                     let mut cmds = Vec::new();
                     for object in &objects {
-                        let needs = matches!(
-                            &object.kind,
-                            ObjectKind::Text { style, runs, .. }
-                                if !unit.same(style.size, v)
-                                    || runs.iter().any(|run| run.size.is_some_and(|s| !unit.same(s, v)))
-                        );
+                        let needs = MultiTextLook::of(&object.kind)
+                            .is_some_and(|look| look.size.is_none_or(|s| !unit.same(s, v)));
                         if needs {
                             cmds.push((
                                 "text.style_range",
@@ -4832,13 +4862,15 @@ fn show_multi_properties(
                 actions_to_run,
             );
             if phase == crate::drag_preview::DragPhase::Cancelled {
-                let mut sizes = objects.iter().filter_map(|object| match &object.kind {
-                    ObjectKind::Text { style, .. } => Some(style.size),
-                    _ => None,
+                let mut sizes = objects
+                    .iter()
+                    .filter_map(|object| MultiTextLook::of(&object.kind))
+                    .map(|look| look.size);
+                let same_size = sizes.next().is_none_or(|first| {
+                    first.is_some_and(|first| {
+                        sizes.all(|s| s.is_some_and(|s| (s - first).abs() < 0.001))
+                    })
                 });
-                let same_size = sizes
-                    .next()
-                    .is_none_or(|first| sizes.all(|s| (s - first).abs() < 0.001));
                 if same_size {
                     props.multi_text_size = format!("{size_val}");
                     props.multi_text_size_mixed = false;
@@ -4861,10 +4893,8 @@ fn show_multi_properties(
         {
             let color = props.multi_text_color.trim().to_owned();
             for object in &objects {
-                let needs = matches!(
-                    &object.kind,
-                    ObjectKind::Text { style, .. } if style.color.0 != color
-                );
+                let needs = MultiTextLook::of(&object.kind)
+                    .is_some_and(|look| look.color.as_deref() != Some(color.as_str()));
                 if needs {
                     actions_to_run.push((
                         "text.style_range",

@@ -304,6 +304,7 @@ pub(super) fn enter_edits_selection(editor: &mut Editor, ui: &Ui) {
     if editor.ui.inline_edit.is_some()
         || editor.ui.crop_edit.is_some()
         || editor.edit_keys_blocked()
+        || editor.field_had_keyboard
         || ui.ctx().egui_wants_keyboard_input()
     {
         return;

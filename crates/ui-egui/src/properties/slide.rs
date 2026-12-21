@@ -190,9 +190,16 @@ fn apply_card_preview_for(
 }
 
 /// Where a new motion path starts on the timeline: at `playhead` when it is inside the
-/// object's time on screen, else at the object's start (as a new emphasis does).
-pub(crate) fn path_start_at(playhead: u32, timing: &coursecraft_course::Timing) -> u32 {
-    let inside = playhead >= timing.start_ms && timing.end_ms.is_none_or(|end| playhead < end);
+/// object's time on screen, else at the object's start (as a new emphasis does). A playhead
+/// resting at the end of the timeline (`duration_ms`) is outside: a path there never plays.
+pub(crate) fn path_start_at(
+    playhead: u32,
+    timing: &coursecraft_course::Timing,
+    duration_ms: u32,
+) -> u32 {
+    let inside = playhead >= timing.start_ms
+        && playhead < duration_ms
+        && timing.end_ms.is_none_or(|end| playhead < end);
     if inside { playhead } else { timing.start_ms }
 }
 
@@ -1451,6 +1458,13 @@ pub fn show_animations_section(
         && !spotlight
         && begin_section(&mut editor.ui.panels, ui, Section::AnimMotionPaths)
     {
+        let duration_ms = slide
+            .object(&obj.id)
+            .and_then(|(_, layer)| layer)
+            .and_then(|id| slide.layer(id))
+            .map_or(slide.duration_ms, |layer| layer.duration_ms);
+        let new_path_start =
+            path_start_at(editor.ui.timeline.playhead_ms, &obj.timing, duration_ms);
         if crate::quiet_button(ui, "+ Add motion path", crate::QuietTone::Accent, true).clicked() {
             // It plays by itself at the playhead (or when the object appears); untick
             // "On timeline" to start it only from a trigger.
@@ -1459,7 +1473,7 @@ pub fn show_animations_section(
                 serde_json::json!({
                     "slide": slide.id,
                     "object": obj.id,
-                    "start_ms": path_start_at(editor.ui.timeline.playhead_ms, &obj.timing),
+                    "start_ms": new_path_start,
                 }),
             ));
         }
@@ -1513,9 +1527,7 @@ pub fn show_animations_section(
                             .changed()
                             && on != path.start_ms.is_some()
                         {
-                            let start = on.then(|| {
-                                path_start_at(editor.ui.timeline.playhead_ms, &obj.timing)
-                            });
+                            let start = on.then_some(new_path_start);
                             action_to_run = Some((
                                 "object.update_motion_path",
                                 serde_json::json!({

@@ -1129,10 +1129,18 @@ fn run_ui(
                     .session
                     .course
                     .slide(&slide)
-                    .and_then(|s| s.object(&object))
-                    .map_or(0, |(o, _)| {
-                        crate::properties::path_start_at(playhead, &o.timing)
-                    });
+                    .and_then(|s| {
+                        let (o, layer) = s.object(&object)?;
+                        let duration_ms = layer
+                            .and_then(|id| s.layer(id))
+                            .map_or(s.duration_ms, |layer| layer.duration_ms);
+                        Some(crate::properties::path_start_at(
+                            playhead,
+                            &o.timing,
+                            duration_ms,
+                        ))
+                    })
+                    .unwrap_or(0);
                 editor.run(
                     "object.add_motion_path",
                     json!({ "slide": slide, "object": object, "start_ms": start_ms }),
@@ -2482,6 +2490,10 @@ fn control(
             let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
             (main, Some(arrow))
         }
+        Kind::Combo { width } if item.action == Action::Text(spec::TextOp::Size) => {
+            let (field, arrow) = size_field(editor, ui, label, width, enabled);
+            (field, Some(arrow))
+        }
         Kind::Combo { width } => {
             let value = combo_text(editor, item.action);
             let (resp, elided) = widgets::combo_field_with_elide(ui, label, &value, width, enabled);
@@ -2667,6 +2679,89 @@ pub(crate) fn combo_text(editor: &Editor, action: Action) -> String {
             .unwrap_or_default(),
         _ => String::new(),
     }
+}
+
+/// A font size being typed on the ribbon, and what it is for.
+#[derive(Clone)]
+struct SizeDraft {
+    text: String,
+    original: String,
+    selection: crate::Selection,
+    /// The object whose text was being edited on the canvas.
+    editing: Option<String>,
+}
+
+/// Home › Font › Font size: type a size (Enter, Tab or a click elsewhere applies it, Escape
+/// leaves it), or pick one from the list.
+fn size_field(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    label: &str,
+    width: f32,
+    enabled: bool,
+) -> (egui::Response, egui::Response) {
+    let shown = combo_text(editor, Action::Text(spec::TextOp::Size));
+    let draft_id = ui.scope_id().with("font-size-draft");
+    let draft = ui.data(|d| d.get_temp::<SizeDraft>(draft_id));
+    let mut text = draft
+        .as_ref()
+        .map_or_else(|| shown.clone(), |d| d.text.clone());
+    let (field, arrow) = widgets::combo_edit(ui, label, &mut text, width, enabled);
+    let editing = |editor: &Editor| editor.ui.inline_edit.as_ref().map(|e| e.object.clone());
+    if field.gained_focus()
+        && let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), field.id)
+    {
+        // Typing replaces the size shown.
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(text.chars().count()),
+            )));
+        state.store(ui.ctx(), field.id);
+    }
+    if field.has_focus() {
+        let draft = SizeDraft {
+            text,
+            ..draft.unwrap_or_else(|| SizeDraft {
+                text: String::new(),
+                original: shown,
+                selection: editor.selection.clone(),
+                editing: editing(editor),
+            })
+        };
+        ui.data_mut(|d| d.insert_temp(draft_id, draft));
+        return (field, arrow);
+    }
+    let Some(draft) = draft else {
+        return (field, arrow);
+    };
+    ui.data_mut(|d| d.remove::<SizeDraft>(draft_id));
+    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    // A size picked from the list replaces the typed one.
+    let on_list = ui
+        .input(|i| {
+            i.pointer
+                .any_down()
+                .then(|| i.pointer.interact_pos())
+                .flatten()
+        })
+        .and_then(|pos| ui.ctx().layer_id_at(pos))
+        .is_some_and(|layer| layer.order == egui::Order::Foreground);
+    if escaped || on_list || text == draft.original || editing(editor) != draft.editing {
+        return (field, arrow);
+    }
+    let Some(px) = editor.ui.prefs.text_unit.parse(&text) else {
+        return (field, arrow);
+    };
+    let px = (px as f32).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE.min(400.0));
+    // The click that left the field may have changed the selection: the size is for the
+    // objects it was typed for.
+    let now = std::mem::replace(&mut editor.selection, draft.selection);
+    apply_text_change(editor, &crate::text_format::Change::Size(px));
+    editor.selection = now;
+    egui::Popup::close_all(ui.ctx());
+    (field, arrow)
 }
 
 /// The change a text control makes when clicked (controls with a menu make
