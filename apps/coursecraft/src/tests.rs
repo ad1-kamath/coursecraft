@@ -1205,10 +1205,32 @@ fn course_with_image() -> Course {
     course
 }
 
+fn assert_comment_visibility(files: &[PackageFile], standard: PackageStandard, slug: &str) {
+    if slug == "review" {
+        assert_eq!(standard, PackageStandard::Review);
+        let html = find_file(files, "review.html").expect("review copy");
+        assert!(String::from_utf8_lossy(&html.bytes).contains("Private reviewer note"));
+    } else {
+        assert!(find_file(files, "index.html").is_some());
+        let json = find_file(files, "course.json").expect("learner copy");
+        assert!(!String::from_utf8_lossy(&json.bytes).contains("Private reviewer note"));
+        assert!(find_file(files, "assets/app.js").is_some());
+    }
+}
+
 #[test]
 fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
     let dir = scratch_dir("test-publish-all-standards");
-    let course = Course::from_json(HELLO_JSON).expect("valid course");
+    let mut session = Session::new(Course::from_json(HELLO_JSON).expect("valid course"));
+    session
+        .execute(
+            "comment.add",
+            &serde_json::json!({
+                "slide_id":"s-intro", "text":"Private reviewer note"
+            }),
+        )
+        .expect("add note");
+    let course = session.course;
     let cases = [
         (PackageStandard::Scorm(Standard::Scorm12), "scorm12"),
         (PackageStandard::Scorm(Standard::Scorm2004), "scorm2004"),
@@ -1216,22 +1238,30 @@ fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
         (PackageStandard::Xapi(Flavor::Xapi), "xapi"),
         (PackageStandard::Lti, "lti"),
         (PackageStandard::Web, "web"),
+        (
+            crate::publish::package_standard(coursecraft_ui_egui::PublishStandard::Review),
+            "review",
+        ),
     ];
 
     for (standard, slug) in cases {
         let out = dir.join(format!("{slug}.zip"));
+        let mut player = fake_player();
+        player[0].bytes =
+            std::sync::Arc::from(b"<html><head></head><body></body></html>".as_slice());
+        player.push(PackageFile {
+            path: "app.wasm".into(),
+            bytes: std::sync::Arc::from(b"wasm".as_slice()),
+        });
         let job = PublishJob {
             course: course.clone(),
             media: Vec::new(),
             standard,
-            player: fake_player(),
+            player,
             out: out.clone(),
         };
         let files = package_files(&job).expect("package files");
-        assert!(find_file(&files, "index.html").is_some());
-        assert!(find_file(&files, "course.json").is_some());
-        assert!(find_file(&files, "assets/app.js").is_some());
-
+        assert_comment_visibility(&files, standard, slug);
         match standard {
             PackageStandard::Scorm(Standard::Scorm12) => {
                 assert!(find_file(&files, PACKAGE_MARKER).is_none());
@@ -1263,6 +1293,7 @@ fn publish_job_builds_all_standards_with_correct_marker_and_manifest() {
                 assert_eq!(marker.bytes.as_ref(), br#"{"standard":"lti"}"#);
                 assert!(find_file(&files, "imsmanifest.xml").is_none());
             }
+            PackageStandard::Review => assert!(find_file(&files, "review.html").is_some()),
             PackageStandard::Web => {
                 let marker = find_file(&files, PACKAGE_MARKER).expect("marker");
                 assert_eq!(marker.bytes.as_ref(), br#"{"standard":"web"}"#);
@@ -1492,6 +1523,80 @@ fn export_media_saves_the_entry_bytes_to_the_picked_file() {
     app.handle_request(EditorRequest::ExportMedia { src }, &ctx);
 
     assert_eq!(std::fs::read(&target).expect("file written"), original);
+}
+
+#[test]
+fn m105_b1_desktop_exports_refuse_open_course_and_localize_message() {
+    let dir = scratch_dir("m105-b1-desktop-export-conflict");
+    let course_path = dir.join("course.json");
+    let original_course = std::fs::read("examples/hello-course/course.json")
+        .or_else(|_| std::fs::read("../../examples/hello-course/course.json"))
+        .expect("read hello course");
+    std::fs::write(&course_path, &original_course).expect("write course");
+    let hard_link = dir.join("course-link.json");
+    let linked = std::fs::hard_link(&course_path, &hard_link).is_ok();
+
+    let mut app = test_app(None);
+    app.project.path = Some(course_path.clone());
+
+    // Refusal message goes through tl! so pseudo-localization wraps it.
+    let prev_lang = coursecraft_ui_egui::i18n::current();
+    coursecraft_ui_egui::i18n::set_current(coursecraft_ui_egui::i18n::Lang::PSEUDO);
+    let pseudo_msg = app.course_output_conflict(&course_path);
+    coursecraft_ui_egui::i18n::set_current(prev_lang);
+    let pseudo_msg = pseudo_msg.expect("conflict on open course");
+    assert!(
+        pseudo_msg.starts_with('⟦'),
+        "refusal must be localized: {pseudo_msg}"
+    );
+
+    let targets: Vec<&Path> = if linked {
+        vec![course_path.as_path(), hard_link.as_path()]
+    } else {
+        vec![course_path.as_path()]
+    };
+    let media_bytes = include_bytes!("../../../examples/showcase/media/banner.png");
+    let src = app
+        .editor
+        .add_media_bytes("photo.png", media_bytes)
+        .expect("add media");
+    let ctx = egui::Context::default();
+
+    for target in targets {
+        app.error_modal = None;
+        app.save_text_to(target, "comment_id,comment\n", "comments.csv");
+        assert!(
+            app.error_modal.is_some(),
+            "save_text must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.write_translation(target, "<xliff/>");
+        assert!(
+            app.error_modal.is_some(),
+            "write_translation must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.save_image_to(target, media_bytes);
+        assert!(
+            app.error_modal.is_some(),
+            "save_image_to must refuse {target:?}"
+        );
+
+        app.error_modal = None;
+        app.test_export_media_path = Some(target.to_path_buf());
+        app.handle_request(EditorRequest::ExportMedia { src: src.clone() }, &ctx);
+        assert!(
+            app.error_modal.is_some(),
+            "export_media_file must refuse {target:?}"
+        );
+    }
+
+    assert_eq!(
+        std::fs::read(&course_path).expect("course unchanged"),
+        original_course
+    );
 }
 
 #[test]
@@ -2240,19 +2345,51 @@ fn m53_b30_host_drops_stale_course_ai_reply_after_course_epoch_changes() {
     );
 }
 
+#[derive(Debug)]
+struct TestDroppedFile(PathBuf);
+impl egui::DroppedFile for TestDroppedFile {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn m105_mixed_drop_reports_bad_files_and_merges_once() {
+    let dir = scratch_dir("m105-mixed-drop");
+    let mut input = egui::RawInput::default();
+    for (name, bytes) in [
+        ("header.csv", &b"wrong"[..]),
+        ("bad.csv", &[0xff][..]),
+        (
+            "ok.CSV",
+            &b"comment_id,slide_id,comment,status\nc1,s-intro,Fix this,open\n"[..],
+        ),
+    ] {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        input
+            .dropped_files
+            .push(std::sync::Arc::new(TestDroppedFile(path)));
+    }
+    let mut app = test_app(None);
+    let ctx = egui::Context::default();
+    ctx.begin_pass(input);
+    app.handle_dropped_files(&ctx);
+    ctx.end_pass().textures_delta.clear();
+    let report = app.editor.ui.feedback_report.as_ref().unwrap();
+    assert_eq!((report.new_count, report.rejected_count), (1, 2));
+    assert!(report.text().contains("bad.csv"));
+    assert!(report.text().contains("header.csv"));
+    assert_eq!(app.editor.session.course.comments[0].text, "Fix this");
+    app.editor.session.undo().unwrap();
+    assert!(app.editor.session.course.comments.is_empty());
+}
+
 #[test]
 fn m53_b29_drop_pptx_and_project_folder_respects_unsaved_guard() {
-    #[derive(Debug)]
-    struct TestDroppedFile(PathBuf);
-    impl egui::DroppedFile for TestDroppedFile {
-        fn path(&self) -> &Path {
-            &self.0
-        }
-        fn bytes(&self) -> Result<Vec<u8>, String> {
-            Ok(Vec::new())
-        }
-    }
-
     let dir = scratch_dir("m53-b29-drop-guard");
     let folder = dir.join("lesson.ccraft-folder");
     std::fs::create_dir_all(&folder).expect("create project folder");

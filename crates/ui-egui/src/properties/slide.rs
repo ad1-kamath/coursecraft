@@ -474,7 +474,7 @@ fn show_slide_properties_panel_inner(
     };
 
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
-    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    let show_notes = show_inline_notes_fallback(editor);
 
     // 1. Background
     let mut state = std::mem::take(&mut editor.ui.panels);
@@ -775,7 +775,7 @@ pub(super) fn show_slide_tab(
     let mut narrate_requested = false;
     let mut mouse_requested = false;
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
-    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    let show_notes = show_inline_notes_fallback(editor);
     let has_master = slide
         .master
         .as_deref()
@@ -2179,9 +2179,25 @@ fn anim_slots_unchanged(
     &wanted == stored
 }
 
+/// The inline notes editor is only a fallback for when there is no Notes
+/// panel in the layout at all: in docked mode a Notes tab behind another
+/// bottom tab still counts as having the panel; in floating mode an open
+/// floating Notes window hides the fallback.
+fn show_inline_notes_fallback(editor: &Editor) -> bool {
+    if editor.ui.dock.enabled {
+        !crate::dock::is_open(editor, crate::dock::Panel::Notes)
+    } else {
+        !editor
+            .ui
+            .panels
+            .floating
+            .contains(&crate::dock::Panel::Notes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::tri_state_texts;
+    use super::{show_inline_notes_fallback, tri_state_texts};
     use crate::i18n::{Lang, set_current};
 
     #[test]
@@ -2196,5 +2212,37 @@ mod tests {
         let (selected, _) = tri_state_texts(Some(false), "On", "Off");
         assert_eq!(selected, "⟦Off⟧");
         set_current(Lang::EN);
+    }
+
+    #[test]
+    fn m105_b5_floating_notes_window_hides_inline_notes_fallback() {
+        let course = coursecraft_course::Course::from_json(
+            r#"{
+                "schema_version": 1,
+                "id": "notes-fallback",
+                "title": "Notes Fallback",
+                "scenes": [{ "id": "sc1", "title": "S1", "slides": [{ "id": "s1", "title": "Slide 1" }] }]
+            }"#,
+        )
+        .expect("course");
+        let mut editor = crate::Editor::new(course);
+
+        // Floating mode: inline notes fallback hides when Panel::Notes is open
+        // in floating, and shows when it is closed.
+        editor.ui.dock.enabled = false;
+        editor.ui.panels.floating.push(crate::dock::Panel::Notes);
+        assert!(
+            !show_inline_notes_fallback(&editor),
+            "floating Notes window must hide inline notes fallback"
+        );
+        editor
+            .ui
+            .panels
+            .floating
+            .retain(|p| *p != crate::dock::Panel::Notes);
+        assert!(
+            show_inline_notes_fallback(&editor),
+            "closed floating Notes window must show inline notes fallback"
+        );
     }
 }

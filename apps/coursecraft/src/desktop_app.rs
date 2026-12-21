@@ -659,6 +659,10 @@ impl EditorApp {
         let Some(path) = picked else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(&path, &bytes) {
             Ok(()) => self
                 .editor
@@ -1579,6 +1583,9 @@ impl EditorApp {
             EditorRequest::ImportQuestionsCsv => {
                 self.import_questions_csv();
             }
+            EditorRequest::ImportFeedbackCsv => {
+                self.import_feedback();
+            }
             EditorRequest::SaveTranslation { xliff } => {
                 self.save_translation(&xliff);
             }
@@ -1966,6 +1973,8 @@ impl EditorApp {
         // egui's dropped files carry no position: use where the pointer is.
         let pointer = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()));
         self.editor.begin_media_drop(pointer);
+        // Review CSVs dropped on the window import as feedback in one batch.
+        let mut feedback_paths: Vec<PathBuf> = Vec::new();
         for file in dropped_files {
             let path = file.path();
             if coursecraft_format::is_project_folder(path) {
@@ -2007,6 +2016,10 @@ impl EditorApp {
                     self.editor
                         .set_document_error(coursecraft_story::IMPORT_UNAVAILABLE.to_owned());
                 }
+                continue;
+            }
+            if lower.ends_with(".csv") {
+                feedback_paths.push(path.to_path_buf());
                 continue;
             }
             let is_font = lower.ends_with(".ttf") || lower.ends_with(".otf");
@@ -2080,6 +2093,9 @@ impl EditorApp {
                 self.editor.import_image(&name, &bytes);
             }
         }
+        if !feedback_paths.is_empty() {
+            self.import_feedback_paths(feedback_paths);
+        }
         self.editor.end_media_drop();
     }
 
@@ -2088,6 +2104,10 @@ impl EditorApp {
         let Some(path) = files::pick_xliff_save_file(&title) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.error_modal = Some(message);
+            return;
+        }
         let result = self.editor.run(
             "course.export_xliff",
             serde_json::json!({ "target_language": target_language }),
@@ -2106,7 +2126,11 @@ impl EditorApp {
     }
 
     /// Write an XLIFF file and report the result.
-    fn write_translation(&mut self, path: &Path, xliff: &str) {
+    pub(crate) fn write_translation(&mut self, path: &Path, xliff: &str) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(path, xliff.as_bytes()) {
             Ok(()) => self
                 .editor
@@ -2120,7 +2144,17 @@ impl EditorApp {
         let Some(path) = files::pick_text_save_file(file_name) else {
             return;
         };
-        match files::write_atomic(&path, text.as_bytes()) {
+        self.save_text_to(&path, text, file_name);
+    }
+
+    /// Write a text file (such as exported comments CSV or course report) to
+    /// `path` and report the result.
+    pub(crate) fn save_text_to(&mut self, path: &Path, text: &str, file_name: &str) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
+        match files::write_atomic(path, text.as_bytes()) {
             Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
             Err(e) => self.error_modal = Some(format!("Failed to save {file_name}: {e}")),
         }
@@ -2136,6 +2170,10 @@ impl EditorApp {
 
     /// Write rendered PNG bytes to `path` and report the result.
     pub(crate) fn save_image_to(&mut self, path: &Path, png: &[u8]) {
+        if let Some(message) = self.course_output_conflict(path) {
+            self.error_modal = Some(message);
+            return;
+        }
         match files::write_atomic(path, png) {
             Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
             Err(e) => self.error_modal = Some(format!("Failed to save image: {e}")),
@@ -2165,6 +2203,30 @@ impl EditorApp {
             self.editor.set_status(format!(
                 "Imported {count} question(s) into the question bank"
             ));
+        }
+    }
+
+    /// File › Import feedback…: pick one or more review CSV files and merge
+    /// them into the course comments as one undo step. Unreadable files are
+    /// named in the error dialog; the rest still import.
+    fn import_feedback(&mut self) {
+        let Some(paths) = files::pick_feedback_csv_files() else {
+            return;
+        };
+        self.import_feedback_paths(paths);
+    }
+
+    fn import_feedback_paths(&mut self, paths: Vec<PathBuf>) {
+        let files = paths.iter().map(|path| {
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            (name, std::fs::File::open(path))
+        });
+        if let Err(error) = self.editor.import_feedback_files(files) {
+            self.error_modal = Some(error);
         }
     }
 
@@ -2347,6 +2409,23 @@ impl EditorApp {
         }
     }
 
+    /// The refusal to show when a picked publish or export destination is the
+    /// open course itself (by path or by file identity, such as a hard link):
+    /// writing there would overwrite the course the person is editing.
+    pub(crate) fn course_output_conflict(&self, out: &Path) -> Option<String> {
+        let project = self.project.path.as_deref()?;
+        if coursecraft_publish::output_conflicts_with_course(project, out) {
+            Some(
+                coursecraft_ui_egui::tl!(
+                    "That destination is the course file itself. Choose another file."
+                )
+                .to_owned(),
+            )
+        } else {
+            None
+        }
+    }
+
     /// Ask for a destination and start a background publish. Never changes the session.
     fn start_publish(
         &mut self,
@@ -2368,6 +2447,10 @@ impl EditorApp {
         let Some(path) = files::pick_publish_save_file(&title, standard.file_stem()) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.set_publish_failure(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let job = publish::PublishJob {
             course,
@@ -2759,6 +2842,10 @@ impl EditorApp {
         let Some(path) = self.pick_export_path(&title) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.ui.export_status = Some(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let job = export::ExportMp4Job {
@@ -2817,6 +2904,10 @@ impl EditorApp {
         let Some(path) = self.pick_review_export_path(&title, format) else {
             return;
         };
+        if let Some(message) = self.course_output_conflict(&path) {
+            self.editor.ui.export_status = Some(message);
+            return;
+        }
         let media = self.editor.media().to_vec();
         let job = export::ExportReviewJob {
             course,

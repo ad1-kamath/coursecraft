@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+getrandom = { version = "0.2", features = ["js"] }
 coursecraft-course.workspace = true
 quick-xml.workspace = true
 serde_json.workspace = true

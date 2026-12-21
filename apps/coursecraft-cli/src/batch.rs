@@ -16,8 +16,9 @@ use coursecraft_course::{Course, MediaHashes, Severity};
 use coursecraft_engine::Session;
 use coursecraft_format::{FolderRecord, fnv1a64};
 use coursecraft_publish::{
-    CachedTranscoder, MediaTranscoder, PackageFile, PackageInput, PackageStandard,
-    auto_embed_fonts_with_media, build_package_standard_with_folders, default_cache_dir,
+    CachedTranscoder, MediaTranscoder, PackageFile, PackageInput, ReviewOptions,
+    auto_embed_fonts_with_media, build_package_standard_with_folders, build_review_files,
+    default_cache_dir,
 };
 use coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex;
 
@@ -520,8 +521,17 @@ fn build_publish(
         progress: None,
         cancel: None,
     };
-    let files = build_package_standard_with_folders(&input, PackageStandard::from(standard), &web)
-        .map_err(|e| format!("publish error: {e}"))?;
+    let files = if standard == StandardArg::Review {
+        build_review_files(&input, &web, &ReviewOptions::default())
+            .map(|build| build.files)
+            .map_err(|e| format!("publish error: {e}"))?
+    } else {
+        let Some(package_standard) = standard.as_package_standard() else {
+            return Err("review is not a package standard".to_string());
+        };
+        build_package_standard_with_folders(&input, package_standard, &web)
+            .map_err(|e| format!("publish error: {e}"))?
+    };
     Ok(Some((dir.join(format!("{}.zip", stem(name))), files)))
 }
 
@@ -630,7 +640,11 @@ fn process(
     }
     let package = build_publish(job, &name, &edited, warnings)?
         .map(|(target, files)| (unique_package_path(target, taken), files));
+    if let Some((target, _)) = &package {
+        crate::refuse_input_as_output(path, target)?;
+    }
     if let Some(out_dir) = &job.args.out_dir {
+        crate::refuse_input_as_output(path, &out_dir.join(&name))?;
         if !taken.insert(name.clone()) {
             return Err(format!(
                 "another course is already written to {name:?} in the output folder"

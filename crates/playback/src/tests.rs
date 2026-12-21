@@ -1219,7 +1219,18 @@ fn mime_type_ignores_the_case_of_the_extension() {
     assert_eq!(mime_for_src("a.OGG"), "audio/ogg");
     assert_eq!(mime_for_src("a.M4a"), "audio/mp4");
     assert_eq!(mime_for_src("a.Wav"), "audio/wav");
-    assert_eq!(mime_for_src("a.txt"), "application/octet-stream");
+    // Unknown types get no claimed type, so the browser sniffs the bytes.
+    assert_eq!(mime_for_src("a.txt"), "");
+}
+
+#[test]
+fn m105_b3_mime_for_src_ignores_query_hash_and_trailing_spaces() {
+    use crate::mime_for_src;
+    assert_eq!(mime_for_src("tone.wav?draft"), "audio/wav");
+    assert_eq!(mime_for_src("clip.mp4#1"), "video/mp4");
+    assert_eq!(mime_for_src("CLIP.MP4?x=1"), "video/mp4");
+    assert_eq!(mime_for_src("sound.wav "), "audio/wav");
+    assert_eq!(mime_for_src("sound.mystery"), "");
 }
 
 #[test]

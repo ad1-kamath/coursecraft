@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "review-round-course",
+  "title": "Kitchen Safety Basics",
+  "slide_size": { "w": 1280, "h": 720 },
+  "scenes": [
+    {
+      "id": "sc-main",
+      "title": "Main",
+      "slides": [
+        {
+          "id": "s-intro",
+          "title": "Welcome",
+          "duration_ms": 4000,
+          "objects": [
+            { "id": "title", "kind": { "type": "text", "text": "Kitchen Safety Basics", "style": { "size": 48, "bold": true } }, "frame": { "x": 80, "y": 120, "w": 1120, "h": 80 } },
+            { "id": "btn-start", "kind": { "type": "button", "label": "Start" }, "frame": { "x": 80, "y": 520, "w": 200, "h": 60 }, "timing": { "start_ms": 1000 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-start" } }
+          ]
+        },
+        {
+          "id": "s-tabs",
+          "title": "Three hazards",
+          "duration_ms": 3000,
+          "objects": [
+            { "id": "hazards-text", "kind": { "type": "text", "text": "Cuts, burns and slips are the hazards to watch for." }, "frame": { "x": 80, "y": 200, "w": 1000, "h": 300 } }
+          ]
+        },
+        {
+          "id": "s-quiz",
+          "title": "Check your knowledge",
+          "duration_ms": 2000,
+          "objects": [
+            { "id": "quiz-text", "kind": { "type": "text", "text": "You see a spill in the corridor. What do you do first?" }, "frame": { "x": 80, "y": 200, "w": 1000, "h": 200 } }
+          ]
+        }
+      ]
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-ana-1",
+      "slide_id": "s-intro",
+      "x": 120,
+      "y": 90,
+      "time_ms": 1000,
+      "reviewer": "Ana",
+      "date": "2026-12-21T09:00:00Z",
+      "text": "Check the title wording on this slide",
+      "course_id": "review-round-course",
+      "course_version": "1"
+    },
+    {
+      "id": "c-ben-1",
+      "slide_id": "s-tabs",
+      "x": 200,
+      "y": 150,
+      "reviewer": "Ben",
+      "date": "2026-12-21T09:05:00Z",
+      "text": "The fire tab text is too long",
+      "course_id": "review-round-course",
+      "course_version": "1"
+    }
+  ]
+}

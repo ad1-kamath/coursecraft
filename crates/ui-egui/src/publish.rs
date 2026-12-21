@@ -128,13 +128,16 @@ pub enum PublishStandard {
     Xapi,
     /// LTI 1.3, for the CourseCraft LTI server.
     Lti,
+    /// Offline reviewer copy with comments.
+    Review,
     /// Standalone web hosting with no LMS.
     Web,
 }
 
 impl PublishStandard {
     /// Every standard, in the order shown in the dialog.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Review,
         Self::Scorm12,
         Self::Scorm2004,
         Self::Cmi5,
@@ -161,6 +164,7 @@ impl PublishStandard {
             Self::Cmi5 => "cmi5",
             Self::Xapi => "xAPI (Tin Can)",
             Self::Lti => "LTI 1.3 (for the CourseCraft LTI server)",
+            Self::Review => tl!("For review"),
             Self::Web => "Web (any website, no LMS)",
         }
     }
@@ -174,6 +178,9 @@ impl PublishStandard {
             Self::Cmi5 => "A modern standard using xAPI. Your LMS must support cmi5.",
             Self::Xapi => "Sends results to a Learning Record Store.",
             Self::Lti => "Launch from an LTI 1.3 platform through your own CourseCraft LTI server.",
+            Self::Review => {
+                tl!("Share review.html for offline comments. Earlier comments are included.")
+            }
             Self::Web => "Upload the folder to any web server. Results are not reported to an LMS.",
         }
     }
@@ -187,6 +194,7 @@ impl PublishStandard {
             Self::Cmi5 => "cmi5",
             Self::Xapi => "xapi",
             Self::Lti => "lti",
+            Self::Review => "review",
             Self::Web => "web",
         }
     }
@@ -200,6 +208,7 @@ impl PublishStandard {
             "cmi5" => Some(Self::Cmi5),
             "xapi" => Some(Self::Xapi),
             "lti" => Some(Self::Lti),
+            "review" => Some(Self::Review),
             "web" => Some(Self::Web),
             _ => None,
         }
@@ -215,6 +224,9 @@ impl PublishStandard {
             Self::Lti => {
                 "Publish this folder to the CourseCraft LTI server, then launch it from your platform."
             }
+            Self::Review => {
+                tl!("Unzip the review copy and keep the media folder beside review.html.")
+            }
             Self::Web => {
                 "Unzip and upload the folder to any web server. Results are not reported to an LMS."
             }
@@ -228,6 +240,8 @@ impl PublishStandard {
 /// Output destination chosen in the Publish dialog's left list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PublishDestination {
+    /// Offline reviewer copy with comments.
+    Review,
     /// Standalone web hosting with no LMS.
     Web,
     /// Video (MP4) export.
@@ -243,12 +257,20 @@ pub enum PublishDestination {
 
 impl PublishDestination {
     /// Output destinations in display order.
-    pub const ALL: [Self; 5] = [Self::Web, Self::Video, Self::Word, Self::Pdf, Self::Lms];
+    pub const ALL: [Self; 6] = [
+        Self::Review,
+        Self::Web,
+        Self::Video,
+        Self::Word,
+        Self::Pdf,
+        Self::Lms,
+    ];
 
     /// Localized label shown in the left list.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::Review => tl!("For review"),
             Self::Web => tl!("Web"),
             Self::Video => tl!("Video (MP4)"),
             Self::Word => tl!("Word (.docx)"),
@@ -261,6 +283,7 @@ impl PublishDestination {
     #[must_use]
     pub fn icon(self) -> Icon {
         match self {
+            Self::Review => Icon::Notepad,
             Self::Web => Icon::Monitor,
             Self::Video => Icon::FilmStrip,
             Self::Word => Icon::Article,
@@ -413,7 +436,9 @@ impl Editor {
                 .as_ref()
                 .and_then(|last| PublishStandard::from_stem(&last.standard))
                 .unwrap_or_default();
-            if self.ui.publish.standard == PublishStandard::Web {
+            if self.ui.publish.standard == PublishStandard::Review {
+                self.ui.publish.destination = PublishDestination::Review;
+            } else if self.ui.publish.standard == PublishStandard::Web {
                 self.ui.publish.destination = PublishDestination::Web;
             } else {
                 self.ui.publish.destination = PublishDestination::Lms;
@@ -724,6 +749,16 @@ pub fn show_publish_dialog(
                                         busy,
                                     );
                                 }
+                                PublishDestination::Review => {
+                                    ui.label(PublishStandard::Review.help());
+                                    show_preflight_checks(
+                                        editor,
+                                        ui,
+                                        validation_errors,
+                                        &missing_media,
+                                        available,
+                                    );
+                                }
                                 PublishDestination::Web => {
                                     ui.label(
                                         RichText::new(PublishStandard::Web.label())
@@ -854,17 +889,30 @@ fn validate_publish_scope(editor: &mut Editor) {
 }
 
 fn sync_destination_and_standard(editor: &mut Editor) {
-    if editor.ui.publish.standard != PublishStandard::Web {
+    if PublishStandard::LMS.contains(&editor.ui.publish.standard) {
         editor.ui.publish.lms_standard = editor.ui.publish.standard;
     }
-    if editor.ui.publish.destination == PublishDestination::Lms
-        && editor.ui.publish.standard == PublishStandard::Web
-    {
-        editor.ui.publish.destination = PublishDestination::Web;
-    } else if editor.ui.publish.destination == PublishDestination::Web
-        && editor.ui.publish.standard != PublishStandard::Web
-    {
-        editor.ui.publish.destination = PublishDestination::Lms;
+    // The destination the author picked wins: a stale standard from another
+    // destination (say For review, just looked at) must not snap the
+    // destination back to LMS, which would publish the wrong thing.
+    match editor.ui.publish.destination {
+        PublishDestination::Web if editor.ui.publish.standard != PublishStandard::Web => {
+            editor.ui.publish.standard = PublishStandard::Web;
+        }
+        PublishDestination::Review if editor.ui.publish.standard != PublishStandard::Review => {
+            editor.ui.publish.standard = PublishStandard::Review;
+        }
+        PublishDestination::Lms if editor.ui.publish.standard == PublishStandard::Web => {
+            editor.ui.publish.destination = PublishDestination::Web;
+        }
+        PublishDestination::Lms if editor.ui.publish.standard == PublishStandard::Review => {
+            editor.ui.publish.standard = if editor.ui.publish.lms_standard == PublishStandard::Web {
+                PublishStandard::Scorm12
+            } else {
+                editor.ui.publish.lms_standard
+            };
+        }
+        _ => {}
     }
 }
 
@@ -920,6 +968,10 @@ fn show_left_output_list(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
         if resp.clicked() && editor.ui.publish.destination != dest {
             editor.ui.publish.destination = dest;
             match dest {
+                PublishDestination::Review => {
+                    editor.ui.publish.standard = PublishStandard::Review;
+                    clear_autopilot_results(editor);
+                }
                 PublishDestination::Web => {
                     if editor.ui.publish.standard != PublishStandard::Web {
                         editor.ui.publish.standard = PublishStandard::Web;
@@ -1257,7 +1309,7 @@ fn show_idle_footer(
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     ui.horizontal(|ui| {
         match destination {
-            PublishDestination::Lms | PublishDestination::Web => {
+            PublishDestination::Lms | PublishDestination::Web | PublishDestination::Review => {
                 let title_too_long = publish_title_is_too_long(editor);
                 let blocked = title_too_long
                     || validation_errors > 0
@@ -1947,14 +1999,16 @@ fn show_success_buttons(
     ui.horizontal(|ui| {
         if !cfg!(target_arch = "wasm32") {
             let open_label = match editor.ui.publish.standard {
-                PublishStandard::Web => "Open in browser",
+                PublishStandard::Review | PublishStandard::Web => "Open in browser",
                 PublishStandard::Scorm12
                 | PublishStandard::Scorm2004
                 | PublishStandard::Cmi5
                 | PublishStandard::Xapi
                 | PublishStandard::Lti => "Open in browser (preview, no LMS)",
             };
-            if ui.button(open_label).clicked() {
+            if editor.ui.publish.standard != PublishStandard::Review
+                && ui.button(open_label).clicked()
+            {
                 requests.push(EditorRequest::OpenPublishedInBrowser);
             }
             if ui.button("Show in folder").clicked() {

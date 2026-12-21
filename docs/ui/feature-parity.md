@@ -13,7 +13,7 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 11 | 2 | 0 | 2 |
+| Project and file | 12 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 24 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
@@ -21,11 +21,11 @@
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 31 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
-| Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 28 | 1 | 1 | 0 |
+| Player, preview, publish | 31 | 0 | 0 | 1 |
+| Editor shell and panels | 29 | 1 | 0 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **246** | **7** | **4** | **12** |
+| **Total** | **249** | **7** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -41,6 +41,7 @@ Counted from the tables below; recount when a row changes.
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
 | Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M82 |
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
+| Import review feedback (CSV) | File › Import › Import feedback…, or drop review CSV files on the window (`feedback_import.rs`, `comments.import_csv`): merges many files by comment id as one undo step, warns first about comments from another course, then reports new, changed, replies, duplicates skipped, slide deleted, from another course, from an older version and rejected rows with reasons | ✅ | M105 |
 | Translation export / import (XLIFF) | File › Translation | ✅ | — |
 | Version history, autosave and recovery | `version_history.rs` | ✅ | — |
 | Close project (without quitting) | File › Close and Ctrl+W (desktop): the unsaved-changes prompt, then the start page with no course open (`Editor::close_project`, `EditorRequest::Close`) | ✅ | M88 |
@@ -294,7 +295,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Swipe in player | touch swipe left/right in the published/native player (`apps/coursecraft-player`); the runtime gates it exactly like the Next/Previous buttons (`swipe_next`/`swipe_previous` inputs in `coursecraft-logic`) | ✅ | — |
 | Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course settings › General › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
 | Report to external LRS alongside LMS | `ExternalLrsBridge`, `publish.rs` | ✅ | M43 |
-| Share for review with comments | — | 🚫 | — |
+| For review with comments | File › Publish › For review | ✅ | M105, offline HTML and CSV |
 | Hosted cloud delivery | — | — | — |
 
 ## Editor shell and panels
@@ -330,7 +331,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | `slide_flow.rs` + `slides.rs`: thin arrows in the left gutter for jumps and slide links inside a scene (not the plain move to the next slide); a link icon with a tooltip for another scene or an `open_url`; View › Flow arrows (on by default, saved in the preferences); capped at 400 arrows | ✅ | M88 |
 | Work area around the slide (off-slide objects) | `canvas/mod.rs`, `crates/render/src/paint/mod.rs`: objects outside the slide draw and edit in the grey work area (click, marquee, move, resize, rotate, nudge, align, right-click, inline typing, paste, insert and file drops), scrolling reaches them while Fit and the zoom percentages still fit the slide; View › Show objects off the slide (on by default, saved per computer) hides them; Preview, both players, thumbnails, print/PDF/Word and video export stay clipped to the slide and viewport culling skips off-screen media. Objects that rest off the slide and cannot be brought onto it by a motion path, trigger or state get one non-blocking note per slide in Validation and Accessibility (`off-slide-objects`), with a per-object **Jump to this object** button that selects it and scrolls the work area to it | ✅ | M100 |
-| Comments tab | — | ⛔ needs review workflow | — |
+| Comments panel | View › Comments (`comments_panel.rs`; `comment.set_status`, `comment.reply`, `comment.delete`, `comments.export_csv`): grouped by slide in course order with deleted slides last and per-group counts, replies in thread order, filters (status, reviewer, round) and search, click or Enter jumps to the slide, layer and timeline time and highlights the pin, reply under the name from Preferences › Your name, delete asks first and undoes in one step, Export comments (CSV) round-trips through Import feedback, right-to-left text aligns right; numbered pins on the canvas (shown slide and layer only, coloured by status, overlapping pins stacked, hover shows the text, click selects the comment and opens the panel, never selected or moved like objects and never exported) with matching marks on the timeline ruler at each comment's time, both behind View › Show comments (on by default while the course has open comments) and pin spots that scale with the slide size | ✅ | M105 |
 
 ## AI
 

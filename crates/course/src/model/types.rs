@@ -163,6 +163,12 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("marker", "Marker"),
     ("link", "Link"),
     ("slide", "Slide"),
+    (
+        "commentSaveFailed",
+        "Could not save this comment. Your draft is still here.",
+    ),
+    ("commentTooLong", "Shorten the comment to 32 KiB or less."),
+    ("reviewOffline", "This content is unavailable offline."),
     ("item", "Item"),
     ("webObject", "Web object"),
     ("animation", "Animation"),
@@ -174,6 +180,56 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("watchOnYouTube", "Watch on YouTube"),
     ("watchOnVimeo", "Watch on Vimeo"),
     ("dialogUnnamed", "Dialog"),
+    ("reviewNameLabel", "Your name"),
+    (
+        "reviewNamePrompt",
+        "Add your name so the author knows who wrote each comment.",
+    ),
+    ("commentsTitle", "Comments"),
+    ("addComment", "Add comment"),
+    ("addCommentOnSlide", "Add comment on whole slide"),
+    ("exportComments", "Export comments (CSV)"),
+    ("chooseCourseFolder", "Choose the course folder"),
+    ("commentTextLabel", "Comment"),
+    ("wholeSlide", "Whole slide"),
+    ("thisSlide", "This slide"),
+    ("allSlides", "All slides"),
+    ("replyComment", "Reply"),
+    ("editComment", "Edit"),
+    ("deleteComment", "Delete"),
+    ("saveComment", "Save"),
+    ("cancelText", "Cancel"),
+    ("commentStatusOpen", "Open"),
+    ("commentStatusFixed", "Fixed"),
+    ("commentStatusWontFix", "Won't fix"),
+    ("slideDeleted", "Slide deleted"),
+    (
+        "reviewStorageUnavailable",
+        "Browser storage is unavailable. Comments will only last until this page closes. Export them before you close it.",
+    ),
+    (
+        "reviewPickHint",
+        "Click a spot on the slide to pin your comment there.",
+    ),
+    (
+        "commentExportFailed",
+        "Comments could not be written as a CSV file.",
+    ),
+    ("commentPinLabel", "Comment {n} by {reviewer}: {text}"),
+    ("commentGroupLabel", "{n} comments"),
+    ("commentSaved", "Comment saved"),
+    ("commentDeleted", "Comment deleted"),
+    ("commentExported", "Comments exported"),
+    (
+        "reviewPinKeysHint",
+        "Use the arrow keys to move the pin. Press Enter to place it, Escape to cancel.",
+    ),
+    (
+        "reviewDraftPrompt",
+        "You have an unsaved comment. Discard it and start again?",
+    ),
+    ("keepDraft", "Keep editing"),
+    ("discardDraft", "Discard"),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].
@@ -446,6 +502,140 @@ pub struct Course {
     /// pins it. Omitted when unset (authoring files do not carry it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_id: Option<String>,
+    /// Review comments pinned on slides, exchanged with reviewers as a review
+    /// CSV (see `docs/spec/review-csv.md`). Authoring-only: publishing strips
+    /// them from every package (a review copy keeps them, so earlier rounds
+    /// show), and play-time logic never reads them. Omitted
+    /// when empty, so existing courses stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
+}
+
+/// Most review comments a course may hold.
+pub const MAX_COMMENTS: usize = 200_000;
+/// Largest review comment text, in bytes.
+pub const MAX_COMMENT_TEXT_BYTES: usize = 32 * 1024;
+/// Largest review comment id length, in characters.
+pub const MAX_COMMENT_ID_CHARS: usize = 128;
+/// Largest reviewer display name, in bytes.
+pub const MAX_COMMENT_REVIEWER_BYTES: usize = 512;
+/// Largest comment date text, in characters.
+pub const MAX_COMMENT_DATE_CHARS: usize = 128;
+
+/// Whether a review comment still needs attention, has been dealt with, or
+/// was decided against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CommentStatus {
+    /// Still to deal with.
+    #[default]
+    #[serde(rename = "open")]
+    Open,
+    /// The author fixed whatever the comment raised.
+    #[serde(rename = "fixed")]
+    Fixed,
+    /// The author decided not to fix it.
+    #[serde(rename = "won't fix")]
+    WontFix,
+}
+
+impl CommentStatus {
+    /// The canonical text: `open`, `fixed`, or `won't fix`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CommentStatus::Open => "open",
+            CommentStatus::Fixed => "fixed",
+            CommentStatus::WontFix => "won't fix",
+        }
+    }
+
+    /// Read a status text. Case and the usual spellings of "won't fix" all
+    /// normalize to the canonical value; empty reads as [`CommentStatus::Open`].
+    /// Anything else is `None`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let lowered = text.trim().to_ascii_lowercase().replace('\u{2019}', "'");
+        match lowered.as_str() {
+            "" | "open" => Some(CommentStatus::Open),
+            "fixed" => Some(CommentStatus::Fixed),
+            "won't fix" | "wont fix" | "wontfix" | "won't_fix" | "wont_fix" | "won't-fix"
+            | "wont-fix" => Some(CommentStatus::WontFix),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        *self == CommentStatus::Open
+    }
+}
+
+fn default_comment_round() -> u32 {
+    1
+}
+
+fn comment_round_is_one(round: &u32) -> bool {
+    *round == 1
+}
+
+/// One review comment pinned on a slide (see `docs/spec/review-csv.md` for the
+/// CSV exchange form). Pins follow slide ids, so a comment whose slide was
+/// deleted is kept and flagged instead of dropped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Comment {
+    /// Stable comment id; the same comment keeps it in every round.
+    pub id: String,
+    /// Id of the comment this replies to; omitted for a top-level comment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+    /// Id of the slide the pin is on.
+    pub slide_id: String,
+    /// Id of the layer the pin is on; omitted for the base slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_id: Option<String>,
+    /// Pin x in slide pixels; omitted when the comment has no position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    /// Pin y in slide pixels; omitted when the comment has no position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    /// Timeline position in milliseconds; omitted when the comment has no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_ms: Option<u64>,
+    /// Display name of the reviewer who wrote the comment.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reviewer: String,
+    /// When the comment was written, ISO 8601 as written; never parsed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date: String,
+    /// The comment text.
+    pub text: String,
+    /// Comment status.
+    #[serde(default, skip_serializing_if = "CommentStatus::is_open")]
+    pub status: CommentStatus,
+    /// Review round the comment belongs to, starting at 1. The review CSV has
+    /// no round column, so an imported comment takes its parent's round when
+    /// it replies to a known comment, and round 1 otherwise.
+    #[serde(
+        default = "default_comment_round",
+        skip_serializing_if = "comment_round_is_one"
+    )]
+    pub round: u32,
+    /// Id of the course the comment was exported from.
+    #[serde(
+        rename = "course_id",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub source_course_id: String,
+    /// That course's version when the comment was exported, opaque text.
+    #[serde(
+        rename = "course_version",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub source_course_version: String,
 }
 
 /// One guide line across the authoring canvas.

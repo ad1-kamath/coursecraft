@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 coursecraft-course.workspace = true
+coursecraft-format.workspace = true
 coursecraft-lms.workspace = true
 coursecraft-logic.workspace = true
 coursecraft-playback.workspace = true
@@ -21,13 +22,14 @@ coursecraft-xapi.workspace = true
 eframe.workspace = true
 egui.workspace = true
 log.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 ehttp.workspace = true
 js-sys.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "HtmlSelectElement", "HtmlOptionElement", "HtmlButtonElement", "HtmlImageElement", "Node", "NodeList", "Event", "FocusEvent", "KeyboardEvent", "CssStyleDeclaration", "HtmlCollection", "console", "Performance", "EventTarget", "PageTransitionEvent", "MediaQueryList", "Location", "Storage"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "HtmlSelectElement", "HtmlOptionElement", "HtmlButtonElement", "HtmlImageElement", "HtmlAnchorElement", "Node", "NodeList", "Event", "FocusEvent", "KeyboardEvent", "CssStyleDeclaration", "HtmlCollection", "console", "Performance", "EventTarget", "PageTransitionEvent", "MediaQueryList", "Location", "Storage", "Blob", "File", "FileList", "Url", "Crypto"] }
 
 [features]
 # Test-only `window.__coursecraftDrive` input hook for `cargo xtask lms-conformance`.

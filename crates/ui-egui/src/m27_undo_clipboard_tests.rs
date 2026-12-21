@@ -164,6 +164,7 @@ fn d5_2_non_mutating_commands_and_noop_mutations_do_not_touch_undo_or_redo() {
             | "course.summary"
             | "course.map"
             | "course.export_player"
+            | "comments.export_csv"
             | "edit.history"
             | "history.info"
             | "commands.list"

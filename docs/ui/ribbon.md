@@ -59,7 +59,7 @@ editor. It replaces today's File menu (`menu.rs` `show_menu_bar`) and keeps all 
 |---|---|---|---|
 | New Project | `ui:file.new` | ✅ | welcome screen, File › New |
 | Record Screen | — | 🚫 | Not planned (patent watch list) |
-| Import ▾ (PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…) | `ui:file.import.*` | ✅ | File › Import |
+| Import ▾ (PowerPoint…, SCORM Package…, Questions from CSV…, Import feedback…, Course from Document…) | `ui:file.import.*`, `comments.import_csv` | ✅ | File › Import; Import feedback… picks one or more review CSV files (or accepts them dropped on the window), warns first about comments from another course, then shows the merge summary (new, changed, replies, duplicates skipped, slide deleted, from another course, from an older version, rejected rows) |
 | Team Slides | — | — | shared cloud library; not drawn |
 | Recent (thumbnail + name) | `ui:file.openRecent` | ✅ | first-slide thumbnail and name, in Start and Recent (pictures as placeholders) |
 | Browse for more… | `ui:file.open` | ✅ | File › Open… |
@@ -74,7 +74,7 @@ Project commands (below the start actions once a course is open):
 | Open Recent ▸ | `ui:file.openRecent` | ✅ | File › Open Recent |
 | Save | `ui:file.save` | ✅ | File › Save |
 | Save As… | `ui:file.saveAs` | ✅ | File › Save As… |
-| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Outline | `ui:file.import.*` | ✅ | File › Import |
+| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Import feedback…, Course from Document…, Outline | `ui:file.import.*`, `comments.import_csv` | ✅ | File › Import; Import feedback… merges review CSV files into the course comments as one undo step, warns before importing comments from another course (Import anyway or Cancel), and shows the merge summary with rejected rows and a Copy summary button |
 | Translation ▸ Export…, Import…, Translate with AI… | `course.export_xliff`, `course.import_xliff`, `ui:translate.ai` | ✅ | File › Export/Import Translation |
 | Publish… | `ui:publish` | ✅ | toolbar Publish |
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
@@ -125,7 +125,7 @@ Shown when the Course Map view tab is active.
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
 | Publish | Player | L | `ui:player.properties` | ✅ | Player Properties (`player_properties.rs`): 7-tab strip (Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other) and a live preview of the player chrome, reusing Course Settings helpers (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
 | | Preview | LS | `ui:preview.*` | ✅ | ▾ menu (`menu.rs` `show_preview_menu_items`, shared by the top-level Preview menu and this popup): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course; preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
-| | Publish | L | `ui:publish` | ✅ | two-pane Publish dialog (`publish.rs`): left output list (Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with Properties links (Player, Quality, Publish scope), LMS/Web standards, Tracking, External LRS, Logic Guard pre-flight, and Test course |
+| | Publish | L | `ui:publish` | ✅ | two-pane Publish dialog (`publish.rs`): left output list (For review, Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with Properties links (Player, Quality, Publish scope), LMS/Web standards, Tracking, External LRS, Logic Guard pre-flight, and Test course |
 
 **New Slide ▾** (shared by every tab that has New Slide):
 
@@ -304,8 +304,10 @@ For an entrance with **By paragraph** selected, expand the object's row in the [
 | | Snap to Grid / Snap to Guides | K | `view.set` | ✅ |
 | | Flow arrows | K | `UiAction::FlowArrows`, `EditorRequest::SetFlowArrows` | ✅ (Scenes panel arrows between slides; saved in the preferences, on by default) |
 | | Show objects off the slide | K | `UiAction::ShowOffSlideObjects`, `EditorRequest::SetShowOffSlideObjects` | ✅ (draws objects in the work area around the slide; saved per computer, on by default; learners, Preview, thumbnails and exports stay clipped to the slide) |
+| | Show comments | K | `UiAction::ShowComments` | ✅ (`comments_panel.rs`: numbered pins on the canvas for the shown slide and layer, coloured by status (open, fixed, won't fix), overlapping pins stacked so none hides, hover shows the comment text and a click selects the comment and opens the Comments panel; matching marks on the timeline ruler at each comment's time, coloured by status and clickable the same way. On by default while the course has open comments; toggling is editor state only. Pins and marks are never selected or moved like objects and never reach Preview or a published package) |
 | | ↘ Show | — | `UiAction::PanelAt(GridGuides, Grid)` | ✅ (opens the Grid and Guides settings panel: grid spacing, snapping, the guide list, rulers; [panels.md](panels.md)) |
-| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
+| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, Comments, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
+| | Comments | K | `UiAction::Panel(Panel::Comments)` | ✅ (`comments_panel.rs`: the dockable Comments panel, grouped by slide in course order with deleted slides last; status, reviewer and round filters and search; click or Enter jumps to the slide, layer and timeline time and highlights the pin; set status, reply (your name from Preferences), delete, and Export comments (CSV)) |
 | | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Inspectors, Settings; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |
 | | Reset Panels | S | `ui:panel.reset` | ✅ |
 | Theme | Light / Dark | T | `ui:theme` | ✅ (Light, Dark, Match System) |

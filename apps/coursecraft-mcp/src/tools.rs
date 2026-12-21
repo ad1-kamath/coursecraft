@@ -219,6 +219,49 @@ pub fn all_tools() -> Vec<ToolDef> {
             }),
         },
         ToolDef {
+            name: "comments_list",
+            description: "List the course's review comments, optionally only those with one status. Each comment carries its slide label and whether its slide was deleted.",
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["open", "fixed", "won't fix"],
+                        "description": "Only list comments with this status"
+                    }
+                }
+            }),
+        },
+        ToolDef {
+            name: "comments_export",
+            description: "Export every review comment as a review CSV text (UTF-8 with BOM, comma-delimited), with its row count.",
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {}
+            }),
+        },
+        ToolDef {
+            name: "import_feedback",
+            description: "Merge reviewers' feedback CSV text(s) into the course comments as one undo step and return the merge summary (new, changed, unchanged, replies, slide-deleted, other-course, older-version, rejected rows).",
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "csv": {
+                        "description": "One review CSV text, or an array of review CSV texts",
+                        "anyOf": [
+                            { "type": "string" },
+                            { "type": "array", "items": { "type": "string" } }
+                        ]
+                    },
+                    "csvs": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Review CSV texts to merge (instead of csv)"
+                    }
+                }
+            }),
+        },
+        ToolDef {
             name: "render_preview",
             description: "Render a slide to PNG without a window and return an image preview and slide metadata.",
             input_schema: serde_json::json!({
@@ -429,6 +472,39 @@ pub fn call_tool(
             backend
                 .call("file.open", Json::Object(params))
                 .map(as_text_content)
+        }
+
+        "comments_list" => {
+            let mut params = serde_json::Map::new();
+            if let Some(status) = args.get("status")
+                && !status.is_null()
+            {
+                params.insert("status".to_string(), status.clone());
+            }
+            backend
+                .call("comments.list", Json::Object(params))
+                .map(as_text_content)
+        }
+
+        "comments_export" => backend
+            .call("comments.export", serde_json::json!({}))
+            .map(as_text_content),
+
+        "import_feedback" => {
+            let params = if let Some(csvs) = args.get("csvs")
+                && !csvs.is_null()
+            {
+                serde_json::json!({ "csvs": csvs })
+            } else if let Some(csv) = args.get("csv")
+                && !csv.is_null()
+            {
+                serde_json::json!({ "csv": csv })
+            } else {
+                return Err(
+                    "missing argument 'csv' (review CSV text, or an array of texts)".to_string(),
+                );
+            };
+            backend.call("comments.import", params).map(as_text_content)
         }
 
         "render_preview" => {

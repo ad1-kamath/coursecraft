@@ -343,6 +343,9 @@ pub enum UiAction {
     /// Draw slide-flow arrows in the Scenes panel.
     FlowArrows,
     ShowOffSlideObjects,
+    /// View › Show comments: comment pins on the canvas and marks on the
+    /// timeline ruler.
+    ShowComments,
     /// Show or hide a dock panel.
     Panel(crate::dock::Panel),
     /// A ↘ launcher: open a panel (a settings panel at one of its sections)
@@ -2132,6 +2135,16 @@ const VIEW: &[Group] = &[
                 Small,
                 Ui(UiAction::ShowOffSlideObjects),
             ),
+            helped(
+                item(
+                    "view.show_comments",
+                    "Show comments",
+                    Icon::Notepad,
+                    Small,
+                    Ui(UiAction::ShowComments),
+                ),
+                "Numbered comment pins on the slide and marks on the timeline ruler. On by default when the course has open comments.",
+            ),
         ],
     },
     Group {
@@ -2180,6 +2193,16 @@ const VIEW: &[Group] = &[
                 Icon::GraduationCap,
                 Small,
                 Ui(UiAction::Panel(crate::dock::Panel::CourseInspector)),
+            ),
+            helped(
+                item(
+                    "view.panel_comments",
+                    "Comments",
+                    Icon::Notepad,
+                    Small,
+                    Ui(UiAction::Panel(crate::dock::Panel::Comments)),
+                ),
+                "Review comments pinned on slides, grouped by slide.",
             ),
             helped(
                 item(

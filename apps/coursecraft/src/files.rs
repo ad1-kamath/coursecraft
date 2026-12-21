@@ -1379,6 +1379,16 @@ pub fn pick_csv_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Open a native file picker dialog to select one or more review CSV files
+/// to import as course comments (File › Import feedback…).
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_feedback_csv_files() -> Option<Vec<PathBuf>> {
+    rfd::FileDialog::new()
+        .add_filter("Review feedback (*.csv)", &["csv"])
+        .pick_files()
+}
+
 /// Open a native save dialog for an XLIFF translation.
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]

@@ -28,12 +28,14 @@ use coursecraft_xapi::{Flavor, MoveOn, PackageSpec, cmi5_xml, tincan_xml};
 #[cfg(not(target_arch = "wasm32"))]
 mod cache;
 mod progress;
+mod review;
 mod transcode;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use cache::{CachedTranscoder, default_cache_dir};
 pub use coursecraft_codecs::{Encoded, OutputQuality};
 pub use progress::{PublishPhase, PublishProgress};
+pub use review::{DEFAULT_REVIEW_INLINE_CAP_BYTES, ReviewBuild, ReviewOptions, build_review_files};
 pub use transcode::{
     DefaultTranscoder, MEDIA_KEYS, MediaTranscoder, TranscodeJob, estimate_package,
     rewrite_media_srcs,
@@ -51,9 +53,101 @@ mod transcode_tests;
 /// Root marker naming the package standard. Missing means SCORM 1.2.
 pub const PACKAGE_MARKER: &str = "coursecraft-package.json";
 
+/// Root marker of an offline review copy. A folder holding it is a review
+/// copy one of ours wrote, so a later publish into that folder may prune it.
+pub const REVIEW_MARKER: &str = "coursecraft-review.json";
+
+/// Resolve `p` for a same-file check even when it does not exist yet: the
+/// parent is resolved and the file name added back.
+fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
+    if let Ok(real) = std::fs::canonicalize(p) {
+        return real;
+    }
+    let parent = p
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    match (std::fs::canonicalize(parent), p.file_name()) {
+        (Ok(dir), Some(name)) => dir.join(name),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Whether two existing paths name the same file, by identity (device and
+/// inode on Unix, volume and file index on Windows), so a hard link or a
+/// symbolic-link alias counts as the same file. Paths that cannot be read
+/// fall back to the canonical-path comparison in the callers.
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    ma.dev() == mb.dev() && ma.ino() == mb.ino()
+}
+
+/// Windows twin of [`same_file_identity`].
+#[cfg(all(not(target_arch = "wasm32"), windows))]
+fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+    same_file::is_same_file(a, b).unwrap_or(false)
+}
+
+/// No file identity to compare on this target; paths decide.
+#[cfg(all(not(target_arch = "wasm32"), not(unix), not(windows)))]
+fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+    false
+}
+
+/// No filesystem targets exist in the browser build.
+#[cfg(target_arch = "wasm32")]
+fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+    false
+}
+
+/// The `course.json` a course path names: the file itself, or the one inside
+/// a project folder.
+fn course_source_file(course: &std::path::Path) -> std::path::PathBuf {
+    if course.is_dir() {
+        course.join("course.json")
+    } else {
+        course.to_path_buf()
+    }
+}
+
+/// Whether writing `out` (a file, or a folder) would land on the course at
+/// `course` (a `.ccraft`, a `.json` or a project folder): `out` is the course
+/// or its `course.json`, by path or by file identity.
+#[must_use]
+pub fn output_conflicts_with_course(course: &std::path::Path, out: &std::path::Path) -> bool {
+    let source = course_source_file(course);
+    let source_resolved = resolve_for_compare(&source);
+    let course_resolved = resolve_for_compare(course);
+    let out_resolved = resolve_for_compare(out);
+    let out_course_file = resolve_for_compare(&out.join("course.json"));
+    out_resolved == course_resolved
+        || out_resolved == source_resolved
+        || out_course_file == source_resolved
+        || same_file_identity(out, course)
+        || same_file_identity(out, &source)
+        || same_file_identity(&out.join("course.json"), &source)
+}
+
+/// Whether the folder `dir` is the course's folder or holds the course file
+/// at `course` anywhere inside it, so publishing into `dir` (and pruning an
+/// old publish there) could overwrite or delete the source course.
+#[must_use]
+pub fn output_folder_contains_course(course: &std::path::Path, dir: &std::path::Path) -> bool {
+    let source = course_source_file(course);
+    let source_resolved = resolve_for_compare(&source);
+    let dir_resolved = resolve_for_compare(dir);
+    source_resolved.starts_with(&dir_resolved) || same_file_identity(dir, course)
+}
+
 /// A package standard: SCORM, one of the xAPI flavors, LTI, or standalone Web.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageStandard {
+    /// Offline review copy including earlier comments.
+    Review,
     Scorm(Standard),
     Xapi(Flavor),
     /// An LTI 1.3 package for the CourseCraft LTI server: the SCORM 1.2 file
@@ -70,6 +164,7 @@ fn standard_id(standard: PackageStandard) -> &'static str {
         PackageStandard::Scorm(standard) => standard.as_id(),
         PackageStandard::Xapi(flavor) => flavor.as_id(),
         PackageStandard::Lti => "lti",
+        PackageStandard::Review => "review",
         PackageStandard::Web => "web",
     }
 }
@@ -294,6 +389,8 @@ pub enum PublishError {
     CourseJson(String),
     #[error("publishing was cancelled")]
     Cancelled,
+    #[error("review publish: {0}")]
+    Review(String),
 }
 
 impl From<zip::result::ZipError> for PublishError {
@@ -484,7 +581,7 @@ pub fn build_package_standard_with_folders(
     web_folder: &WebFolderFiles<'_>,
 ) -> Result<Vec<PackageFile>, PublishError> {
     let tracker = Tracker::new(input.progress, input.cancel);
-    build_package_entries(input, standard, web_folder, &tracker, false)
+    build_package_entries(input, standard, web_folder, &tracker, false, false)
 }
 
 /// Build a package and zip it into `out`, reporting progress over both steps (re-encoding and
@@ -501,7 +598,7 @@ pub fn write_package_to<W: std::io::Write + std::io::Seek>(
     out: W,
 ) -> Result<Vec<PackageFile>, PublishError> {
     let tracker = Tracker::new(input.progress, input.cancel);
-    let files = build_package_entries(input, standard, web_folder, &tracker, true)?;
+    let files = build_package_entries(input, standard, web_folder, &tracker, true, false)?;
     tracker.set_span(tracker.hi(), 1.0);
     zip_with_tracker(&files, out, &tracker)?;
     tracker.report(PublishPhase::Done, files.len(), files.len(), None, 1.0);
@@ -568,7 +665,18 @@ fn build_package_entries(
     web_folder: &WebFolderFiles<'_>,
     tracker: &Tracker<'_>,
     zip_follows: bool,
+    for_review: bool,
 ) -> Result<Vec<PackageFile>, PublishError> {
+    if standard == PackageStandard::Review {
+        return Ok(review::build_with_tracker(
+            input,
+            web_folder,
+            &ReviewOptions::default(),
+            tracker,
+            zip_follows,
+        )?
+        .files);
+    }
     let course = input.course;
     let input_course_json = input.course_json;
     let player_files = input.player_files;
@@ -607,11 +715,14 @@ fn build_package_entries(
         return Err(PublishError::MissingIndexHtml);
     }
 
-    // 2. course.json. Templates and feedback layouts are authoring-only and never published. It is added after the
+    // 2. course.json. Templates, feedback layouts and (outside a review copy)
+    // review comments are authoring-only and never published. It is added after the
     // media, which may rename files. External LRS settings are kept only for SCORM 1.2,
     // SCORM 2004, and Web when enabled and valid (with activity_id_base filled in if empty),
-    // and stripped otherwise.
-    let course_json = prepare_published_course_json(course, input_course_json, standard);
+    // and stripped otherwise (a review copy goes to reviewers, so it never
+    // carries an LRS endpoint or key either).
+    let course_json =
+        prepare_published_course_json(course, input_course_json, standard, for_review);
 
     // 3. Collect media references from base objects and layer objects, and from
     // masters, which draw under every slide that names them. Template media is
@@ -961,7 +1072,7 @@ fn build_package_entries(
                 bytes: Arc::from(b"{\"standard\":\"lti\"}".as_slice()),
             });
         }
-        PackageStandard::Web => {
+        PackageStandard::Review | PackageStandard::Web => {
             files.push(PackageFile {
                 path: PACKAGE_MARKER.to_string(),
                 bytes: Arc::from(b"{\"standard\":\"web\"}".as_slice()),
@@ -1042,30 +1153,43 @@ fn prepare_published_course_json(
     course: &Course,
     input_course_json: &str,
     standard: PackageStandard,
+    for_review: bool,
 ) -> String {
+    // A review copy keeps its comments (earlier rounds show) but still loses
+    // any external LRS settings: reviewers must never receive an endpoint key.
+    let keep_lrs = !for_review && supports_external_lrs(standard);
     let needs_lrs_change = course
         .editor
         .last_publish
         .as_ref()
         .and_then(|p| p.external_lrs.as_ref())
         .is_some_and(|lrs| {
-            !supports_external_lrs(standard)
+            !keep_lrs
                 || !lrs.is_active_and_valid()
                 || lrs.endpoint.trim() != lrs.endpoint
                 || lrs.key.trim() != lrs.key
                 || lrs.activity_id_base.trim() != lrs.activity_id_base
                 || lrs.activity_id_base.trim().is_empty()
         });
-    if course.templates.is_empty() && course.feedback_layouts.is_none() && !needs_lrs_change {
+    if course.templates.is_empty()
+        && course.feedback_layouts.is_none()
+        && (for_review || course.comments.is_empty())
+        && !needs_lrs_change
+    {
         return input_course_json.to_owned();
     }
     let mut published = course.clone();
     published.templates.clear();
     published.feedback_layouts = None;
+    // Review comments are authoring-only and never travel in a package. A
+    // review copy is the one exception: it carries them so earlier rounds show.
+    if !for_review {
+        published.comments.clear();
+    }
     if let Some(lp) = published.editor.last_publish.as_mut()
         && let Some(lrs) = lp.external_lrs.as_mut()
     {
-        if supports_external_lrs(standard) && lrs.is_active_and_valid() {
+        if keep_lrs && lrs.is_active_and_valid() {
             lrs.endpoint = lrs.endpoint.trim().to_owned();
             lrs.key = lrs.key.trim().to_owned();
             let trimmed_base = lrs.activity_id_base.trim();

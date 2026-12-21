@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use crate::delta::UndoScope;
 use crate::{Command, EngineError, Result, Session};
 
+mod comments;
 mod course;
 mod csv_import;
 mod feedback_layouts;
@@ -2961,6 +2962,83 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::FullCourse,
         slide_validation: false,
         run: transcript::transcript_to_webvtt,
+    },
+    Command {
+        id: "comment.add",
+        label: "Add comment",
+        menu: "",
+        shortcut: None,
+        params: r#"{"id"?: string, "slide_id": id, "layer_id"?: id|null, "x"?: number|null, "y"?: number|null, "time_ms"?: u64|null, "reviewer"?: string, "date"?: string, "text": string, "status"?: "open"|"fixed"|"won't fix", "round"?: u32, "course_id"?: string, "course_version"?: string}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comment_add,
+    },
+    Command {
+        id: "comment.update",
+        label: "Update comment",
+        menu: "",
+        shortcut: None,
+        params: r#"{"id": string, "text"?: string, "reviewer"?: string, "date"?: string, "slide_id"?: id, "layer_id"?: id|null, "x"?: number|null, "y"?: number|null, "time_ms"?: u64|null, "status"?: "open"|"fixed"|"won't fix", "round"?: u32}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comment_update,
+    },
+    Command {
+        id: "comment.set_status",
+        label: "Set comment status",
+        menu: "",
+        shortcut: None,
+        params: r#"{"id": string, "status": "open"|"fixed"|"won't fix"}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comment_set_status,
+    },
+    Command {
+        id: "comment.reply",
+        label: "Reply to comment",
+        menu: "",
+        shortcut: None,
+        params: r#"{"reply_to": string, "id"?: string, "slide_id"?: id, "layer_id"?: id|null, "x"?: number|null, "y"?: number|null, "time_ms"?: u64|null, "reviewer"?: string, "date"?: string, "text": string, "status"?: "open"|"fixed"|"won't fix", "round"?: u32, "course_version"?: string}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comment_reply,
+    },
+    Command {
+        id: "comment.delete",
+        label: "Delete comment",
+        menu: "",
+        shortcut: None,
+        params: r#"{"id": string}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comment_delete,
+    },
+    Command {
+        id: "comments.import_csv",
+        label: "Import review comments",
+        menu: "",
+        shortcut: None,
+        params: r#"{"csv": string|[string]} or {"csvs": [string]}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: comments::comments_import_csv,
+    },
+    Command {
+        id: "comments.export_csv",
+        label: "Export review comments",
+        menu: "",
+        shortcut: None,
+        params: "{}",
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: comments::comments_export_csv,
     },
 ];
 

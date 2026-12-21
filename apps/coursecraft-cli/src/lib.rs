@@ -19,8 +19,8 @@ use coursecraft_engine::{Session, registry};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_publish::{
     CachedTranscoder, MediaTranscoder, PackageFile, PackageInput, PackageStandard, PublishPhase,
-    PublishProgress, build_package_standard_with_folders, default_cache_dir,
-    zip_package_to_with_progress,
+    PublishProgress, ReviewOptions, build_package_standard_with_folders, build_review_files,
+    default_cache_dir, zip_package_to_with_progress,
 };
 use coursecraft_scorm::Standard;
 use coursecraft_xapi::Flavor;
@@ -32,12 +32,14 @@ mod batch_tests;
 #[cfg(test)]
 mod m104_s9_tests;
 #[cfg(test)]
+mod m105_s10_tests;
+#[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
 mod tests;
 
 /// Package standard accepted by `--standard`.
-#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 enum StandardArg {
     #[default]
     Scorm12,
@@ -46,17 +48,22 @@ enum StandardArg {
     Xapi,
     Lti,
     Web,
+    /// A self-contained review copy (`review.html`), not an LMS package.
+    Review,
 }
 
-impl From<StandardArg> for PackageStandard {
-    fn from(value: StandardArg) -> Self {
-        match value {
-            StandardArg::Scorm12 => Self::Scorm(Standard::Scorm12),
-            StandardArg::Scorm2004 => Self::Scorm(Standard::Scorm2004),
-            StandardArg::Cmi5 => Self::Xapi(Flavor::Cmi5),
-            StandardArg::Xapi => Self::Xapi(Flavor::Xapi),
-            StandardArg::Lti => Self::Lti,
-            StandardArg::Web => Self::Web,
+impl StandardArg {
+    /// The LMS/web package standard, or `None` for `Review`, which is built
+    /// by [`build_review_files`] instead of the package builder.
+    fn as_package_standard(self) -> Option<PackageStandard> {
+        match self {
+            StandardArg::Scorm12 => Some(PackageStandard::Scorm(Standard::Scorm12)),
+            StandardArg::Scorm2004 => Some(PackageStandard::Scorm(Standard::Scorm2004)),
+            StandardArg::Cmi5 => Some(PackageStandard::Xapi(Flavor::Cmi5)),
+            StandardArg::Xapi => Some(PackageStandard::Xapi(Flavor::Xapi)),
+            StandardArg::Lti => Some(PackageStandard::Lti),
+            StandardArg::Web => Some(PackageStandard::Web),
+            StandardArg::Review => None,
         }
     }
 }
@@ -211,6 +218,25 @@ enum Cmd {
         /// Write nothing; show what would change.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Review comments stored in a course: list them or export them as CSV.
+    Comments {
+        #[command(subcommand)]
+        action: CommentsCmd,
+    },
+    /// Merge reviewers' feedback CSV files into a course's comments and
+    /// print the merge summary; exits 1 when any rows were rejected. Without
+    /// `-o` the course is updated in place.
+    #[command(name = "import-feedback")]
+    ImportFeedback {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Reviewer export files (CSV). At most 100 files and 32 MiB in all.
+        #[arg(required = true, num_args = 1..)]
+        csvs: Vec<PathBuf>,
+        /// Write the updated course here instead of updating the input.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
     },
     /// List engine commands.
     Commands,
@@ -479,6 +505,29 @@ enum Cmd {
 }
 
 #[derive(Subcommand)]
+enum CommentsCmd {
+    /// List a course's review comments, optionally only those with one status.
+    List {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Only list comments with this status: `open`, `fixed`, or `won't fix`.
+        #[arg(long)]
+        status: Option<String>,
+        /// Print JSON instead of plain text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export a course's review comments as a review CSV file.
+    Export {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Output CSV path.
+        #[arg(short, long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 enum PlayerCmd {
     /// Export a course's player settings, chrome theme and labels to a `.ccplayer.json` preset.
     Export {
@@ -538,32 +587,36 @@ fn is_ccraft_path(p: &Path) -> bool {
     coursecraft_format::is_ccraft_path(p)
 }
 
-/// Resolve `p` for a same-file check even when it does not exist yet: the
-/// parent is resolved and the file name added back.
-fn resolve_for_compare(p: &Path) -> PathBuf {
-    if let Ok(real) = std::fs::canonicalize(p) {
-        return real;
-    }
-    let parent = p
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    match (std::fs::canonicalize(parent), p.file_name()) {
-        (Ok(dir), Some(name)) => dir.join(name),
-        _ => p.to_path_buf(),
-    }
-}
-
 /// Refuse an output path that is the input course, or the `course.json` inside
-/// an input project folder. Commands that promise "a copy" use this.
+/// an input project folder. The comparison uses file identity as well as
+/// paths, so a hard link to the course counts too. Commands that promise "a
+/// copy" use this.
 fn refuse_input_as_output(input: &Path, out: &Path) -> Res<()> {
-    let target = resolve_for_compare(out);
-    let target_file = resolve_for_compare(&course_file(out));
-    let input_file = resolve_for_compare(&course_file(input));
-    if target == resolve_for_compare(input) || target == input_file || target_file == input_file {
+    if coursecraft_publish::output_conflicts_with_course(input, out) {
         return Err(format!(
             "{}: the output must not be the input course; choose another path",
             out.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Refuse publish outputs that would overwrite the source course: a zip file
+/// that is the course, or a folder that is the course's folder or holds the
+/// source `course.json` anywhere inside it. Checked before anything is
+/// written or pruned, for every standard.
+fn refuse_publish_outputs(course: &Path, out: Option<&Path>, out_dir: Option<&Path>) -> Res<()> {
+    if let Some(zip) = out {
+        refuse_input_as_output(course, zip)?;
+    }
+    if let Some(dir) = out_dir
+        && (coursecraft_publish::output_folder_contains_course(course, dir)
+            || coursecraft_publish::output_conflicts_with_course(course, dir))
+    {
+        return Err(format!(
+            "{}: publishing into the course folder would overwrite the course; \
+             choose another folder",
+            dir.display()
         ));
     }
     Ok(())
@@ -689,6 +742,7 @@ fn load_with_media(p: &Path) -> Res<(Course, Option<coursecraft_course::MediaHas
 
 /// `unpack <a.ccraft> -o <dir>`: the folder holds exactly what the zip held.
 fn run_unpack(archive: &Path, out: &Path) -> Res<ExitCode> {
+    refuse_input_as_output(archive, out)?;
     let project = open_ccraft_file(archive)?;
     let occupied = std::fs::read_dir(out).is_ok_and(|mut entries| entries.next().is_some());
     if occupied || (out.exists() && !out.is_dir()) {
@@ -711,6 +765,7 @@ fn run_unpack(archive: &Path, out: &Path) -> Res<ExitCode> {
 
 /// `pack <dir> -o <a.ccraft>`: read the folder as the app does, write the zip.
 fn run_pack(folder: &Path, out: &Path) -> Res<ExitCode> {
+    refuse_input_as_output(folder, out)?;
     if !folder.is_dir() {
         return Err(format!("{}: not a project folder", folder.display()));
     }
@@ -956,6 +1011,7 @@ fn run_render(
     at_ms: Option<u32>,
     out: PathBuf,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let render_mode = match mode.to_ascii_lowercase().as_str() {
         "authoring" => coursecraft_render::RenderMode::Authoring,
         "player" => coursecraft_render::RenderMode::Player,
@@ -1124,6 +1180,9 @@ fn run_snapshot_editor(
     let Some(out) = out else {
         return Err("snapshot-editor needs -o <png> (or --list-windows)".to_owned());
     };
+    if let Some(course_path) = course.as_deref() {
+        refuse_input_as_output(course_path, &out)?;
+    }
     if let Some(name) = window.as_deref()
         && coursecraft_ui_egui::window_spec(name).is_none()
     {
@@ -1265,6 +1324,7 @@ fn run_snapshot_player(
     state: String,
     out: PathBuf,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let select = match state.to_ascii_lowercase().as_str() {
         "playing" => coursecraft_render::PlayerSnapshotSelect::Playing,
         "paused" => coursecraft_render::PlayerSnapshotSelect::Paused,
@@ -1537,12 +1597,15 @@ fn run_publish(
     player: Option<PathBuf>,
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
-    standard: PackageStandard,
+    standard: StandardArg,
     index: Option<&coursecraft_media::system_fonts::SystemFontIndex>,
 ) -> Res<ExitCode> {
     if out.is_none() && out_dir.is_none() {
         return Err("at least one of -o/--out or --out-dir is required".to_string());
     }
+    // Refuse before building, writing or pruning anything: neither output may
+    // land on the source course, for any standard.
+    refuse_publish_outputs(&course, out.as_deref(), out_dir.as_deref())?;
 
     let player = resolve_player_dir(player)?;
     let course = course_file(&course);
@@ -1651,14 +1714,39 @@ fn run_publish(
         cancel: None,
     };
 
-    let files = build_package_standard_with_folders(&pkg_input, standard, &web_folders)
-        .map_err(|e| format!("publish error: {e}"))?;
+    let mut review_external_media: Vec<String> = Vec::new();
+    let files = if standard == StandardArg::Review {
+        let build = build_review_files(&pkg_input, &web_folders, &ReviewOptions::default())
+            .map_err(|e| format!("publish error: {e}"))?;
+        review_external_media = build.external_media;
+        build.files
+    } else {
+        let Some(package_standard) = standard.as_package_standard() else {
+            return Err("review is not a package standard".to_string());
+        };
+        build_package_standard_with_folders(&pkg_input, package_standard, &web_folders)
+            .map_err(|e| format!("publish error: {e}"))?
+    };
 
     if !embedded_families.is_empty() {
         println!("embedded fonts: {}", embedded_families.join(", "));
     }
     for w in &font_warnings {
         eprintln!("warning: {w}");
+    }
+
+    if !review_external_media.is_empty() {
+        if out_dir.is_some() {
+            println!(
+                "review media beside review.html: {}",
+                review_external_media.join(", ")
+            );
+        } else if out.is_some() {
+            println!(
+                "review media in the zip file: {}",
+                review_external_media.join(", ")
+            );
+        }
     }
 
     if let Some(dir) = &out_dir {
@@ -1683,7 +1771,11 @@ fn run_publish(
         0
     };
 
-    println!("published {} file(s), {} bytes zip", files.len(), zip_len);
+    if out.is_some() {
+        println!("published {} file(s), {} bytes zip", files.len(), zip_len);
+    } else if let Some(dir) = &out_dir {
+        println!("published {} file(s) to {}", files.len(), dir.display());
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1778,6 +1870,7 @@ fn run_export_mp4(
     width: u32,
     fps: u32,
 ) -> Res<(ExitCode, Option<String>)> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -1848,6 +1941,7 @@ fn run_export_pdf(
     no_text: bool,
     width: u32,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -1892,6 +1986,7 @@ fn run_export_docx(
     no_text: bool,
     width: u32,
 ) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -1937,13 +2032,61 @@ fn sibling_temp_path(target: &Path, fallback: &str) -> PathBuf {
     target.with_file_name(format!(".{name}.tmp-{}-{seq}", std::process::id()))
 }
 
+/// Whether `dir` holds an older review copy written by CourseCraft: its own
+/// marker, or (for review copies published before the marker existed) a
+/// `review.html` beside the review `README.txt`.
+fn is_review_dir(dir: &Path) -> bool {
+    if dir.join(coursecraft_publish::REVIEW_MARKER).is_file() {
+        return true;
+    }
+    if !dir.join("review.html").is_file() {
+        return false;
+    }
+    is_legacy_review_readme(&dir.join("README.txt"))
+}
+
+/// The first line of a review note, read only up to its end so a hostile or
+/// huge README cannot make publish scan the whole file.
+fn is_legacy_review_readme(path: &Path) -> bool {
+    use std::io::Read as _;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut first: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 64];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Some(at) = buf[..n].iter().position(|&b| b == b'\n') {
+                    first.extend_from_slice(&buf[..at]);
+                    break;
+                }
+                first.extend_from_slice(&buf[..n]);
+                if first.len() > 128 {
+                    break;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    matches!(std::str::from_utf8(&first), Ok("CourseCraft review copy"))
+}
+
+/// Whether `dir` holds a publish this tool wrote before, by its marker file
+/// (`coursecraft-package.json`, the review marker) or a CourseCraft LMS
+/// manifest alongside `course.json` (`imsmanifest.xml`, `tincan.xml`,
+/// `cmi5.xml`). A folder that merely holds a `course.json` and an
+/// `index.html` is an authoring folder, not a publish, and a folder holding
+/// a third-party manifest without `course.json` is not one of ours; neither
+/// is pruned.
 fn is_previous_publish_dir(dir: &Path) -> bool {
     dir.join("coursecraft-package.json").is_file()
         || (dir.join("course.json").is_file()
             && (dir.join("imsmanifest.xml").is_file()
                 || dir.join("tincan.xml").is_file()
-                || dir.join("cmi5.xml").is_file()
-                || dir.join("index.html").is_file()))
+                || dir.join("cmi5.xml").is_file()))
+        || is_review_dir(dir)
 }
 
 fn prune_stale_publish_files(
@@ -2086,6 +2229,7 @@ fn write_course_output<B: AsRef<[u8]> + Sync>(
 }
 
 fn run_export_xliff(course: PathBuf, target_language: String, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
     let loaded = load_project_any(&course)?;
     let text = coursecraft_format::xliff::export_xliff(&loaded.course, &target_language)
         .map_err(|e| format!("export xliff error: {e}"))?;
@@ -2169,6 +2313,301 @@ fn run_import_questions(
         done["bank"].as_str().unwrap_or("?")
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// A status filter from `--status`: `open`, `fixed`, or `won't fix` (the
+/// usual spellings count, as they do in the CSV reader).
+fn parse_comment_status_filter(text: &str) -> Res<coursecraft_course::CommentStatus> {
+    if text.trim().is_empty() {
+        return Err("status must not be empty; expected open, fixed, or won't fix".to_owned());
+    }
+    coursecraft_course::CommentStatus::parse(text)
+        .ok_or_else(|| format!("unknown status '{text}'; expected open, fixed, or won't fix"))
+}
+
+/// The `slide` display label for a comment, as the review CSV writes it:
+/// `Slide 3: Title` in play order, the slide title or id for a slide outside
+/// play order, and empty when the slide was deleted.
+fn comment_slide_label(course: &Course, slide_id: &str) -> String {
+    if let Some(index) = course.slide_index(slide_id) {
+        let title = course
+            .slides()
+            .nth(index)
+            .map_or("", |slide| slide.title.as_str());
+        let name = if title.trim().is_empty() {
+            slide_id
+        } else {
+            title.trim()
+        };
+        return format!("Slide {}: {}", index.saturating_add(1), name);
+    }
+    course.slide(slide_id).map_or_else(String::new, |slide| {
+        if slide.title.trim().is_empty() {
+            slide.id.clone()
+        } else {
+            slide.title.trim().to_owned()
+        }
+    })
+}
+
+/// One comment as JSON, with every field present (the stored form omits
+/// defaults such as an open status) plus its slide label and deleted flag.
+fn comment_list_json(course: &Course, comment: &coursecraft_course::Comment) -> serde_json::Value {
+    serde_json::json!({
+        "id": comment.id,
+        "reply_to": comment.reply_to,
+        "slide_id": comment.slide_id,
+        "slide": comment_slide_label(course, &comment.slide_id),
+        "slide_deleted": course.comment_slide_deleted(comment),
+        "layer_id": comment.layer_id,
+        "x": comment.x,
+        "y": comment.y,
+        "time_ms": comment.time_ms,
+        "reviewer": comment.reviewer,
+        "date": comment.date,
+        "text": comment.text,
+        "status": comment.status.as_str(),
+        "round": comment.round,
+        "course_id": comment.source_course_id,
+        "course_version": comment.source_course_version,
+    })
+}
+
+/// The comments `comments list` shows: every comment, or only those with the
+/// filtered status.
+fn listed_comments(
+    course: &Course,
+    status: Option<coursecraft_course::CommentStatus>,
+) -> Vec<&coursecraft_course::Comment> {
+    course
+        .comments
+        .iter()
+        .filter(|comment| status.is_none_or(|want| comment.status == want))
+        .collect()
+}
+
+fn comments_list_text(
+    course: &Course,
+    status: Option<coursecraft_course::CommentStatus>,
+) -> String {
+    use std::fmt::Write as _;
+
+    let shown = listed_comments(course, status);
+    if shown.is_empty() {
+        return "No comments.".to_owned();
+    }
+    let mut out = String::new();
+    for comment in shown {
+        let slide = if course.comment_slide_deleted(comment) {
+            "Slide deleted".to_owned()
+        } else {
+            comment_slide_label(course, &comment.slide_id)
+        };
+        let who = if comment.reviewer.trim().is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", comment.reviewer)
+        };
+        let reply = comment
+            .reply_to
+            .as_deref()
+            .map_or_else(String::new, |parent| format!(" (reply to {parent})"));
+        let text: String = comment
+            .text
+            .chars()
+            .map(|c| {
+                if matches!(c, '\n' | '\r' | '\t') {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{} [{}] {} — {who}{text}{reply}",
+            comment.id,
+            comment.status.as_str(),
+            slide
+        );
+    }
+    out.trim_end().to_owned()
+}
+
+fn run_comments_list(course: PathBuf, status: Option<String>, json: bool) -> Res<ExitCode> {
+    let loaded = load(&course)?;
+    let filter = match &status {
+        Some(text) => Some(parse_comment_status_filter(text)?),
+        None => None,
+    };
+    if json {
+        let shown = listed_comments(&loaded, filter);
+        let value = serde_json::json!({
+            "count": shown.len(),
+            "comments": shown
+                .iter()
+                .map(|comment| comment_list_json(&loaded, comment))
+                .collect::<Vec<_>>(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("{}", comments_list_text(&loaded, filter));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_comments_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
+    let loaded = load(&course)?;
+    let mut session = Session::new(loaded);
+    let done = session
+        .execute("comments.export_csv", &serde_json::json!({}))
+        .map_err(|e| e.to_string())?;
+    let csv = done["csv"].as_str().unwrap_or_default();
+    let count = done["count"].as_u64().unwrap_or(0);
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&out, csv).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("Exported {count} comment(s) to {}", out.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+#[test]
+fn comments_export_protects_project_and_aliases() -> Res<()> {
+    let dir = std::env::temp_dir().join(format!("cc-export-{}", std::process::id()));
+    let file = dir.join("course.json");
+    let bytes = include_bytes!("../../../examples/hello-course/course.json");
+    std::fs::create_dir_all(dir.join("sub")).map_err(|e| e.to_string())?;
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    for input in [&file, &dir] {
+        for output in [file.clone(), dir.join("sub/../course.json")] {
+            assert!(run_comments_export(input.clone(), output).is_err());
+            assert_eq!(std::fs::read(&file).map_err(|e| e.to_string())?, bytes);
+        }
+    }
+    std::fs::remove_dir_all(dir).map_err(|e| e.to_string())
+}
+
+/// The import summary as plain text. Rejected rows name the file they came
+/// from; a whole-file failure (row 0) names only the file.
+fn import_feedback_summary(result: &serde_json::Value, csvs: &[PathBuf]) -> String {
+    use std::fmt::Write as _;
+
+    let count = |key: &str| {
+        result
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+    };
+    let mut out = String::new();
+    let _ = writeln!(out, "New comments: {}", count("new"));
+    let _ = writeln!(out, "Changed comments: {}", count("changed"));
+    let _ = writeln!(out, "Replies: {}", count("replies"));
+    let _ = writeln!(out, "Duplicates skipped: {}", count("unchanged"));
+    let _ = writeln!(out, "On deleted slides: {}", count("slide_deleted"));
+    let _ = writeln!(out, "From another course: {}", count("other_course"));
+    let _ = writeln!(out, "From an older version: {}", count("older_version"));
+    let _ = writeln!(out, "Rejected rows: {}", count("rejected_count"));
+    if let Some(rows) = result.get("rejected").and_then(serde_json::Value::as_array) {
+        for row in rows {
+            let file = row
+                .get("file")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            let name = usize::try_from(file)
+                .ok()
+                .and_then(|i| csvs.get(i))
+                .map_or_else(
+                    || format!("file {}", file.saturating_add(1)),
+                    |p| p.display().to_string(),
+                );
+            let message = row
+                .get("message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            match row
+                .get("row")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+            {
+                0 => {
+                    let _ = writeln!(out, "{name}: {message}");
+                }
+                line => {
+                    let _ = writeln!(out, "{name}, row {line}: {message}");
+                }
+            }
+        }
+    }
+    out.trim_end().to_owned()
+}
+
+/// `import-feedback` without printing: returns the exit code (1 when rows
+/// were rejected) and the summary text.
+fn run_import_feedback_inner(
+    course: PathBuf,
+    csvs: &[PathBuf],
+    out: Option<PathBuf>,
+) -> Res<(ExitCode, String)> {
+    if csvs.len() > 100 {
+        return Err(format!(
+            "too many CSV files: at most 100, found {}",
+            csvs.len()
+        ));
+    }
+    if let Some(target) = &out {
+        refuse_input_as_output(&course, target)?;
+    }
+    let loaded = load_project_any(&course)?;
+    let mut texts = Vec::with_capacity(csvs.len());
+    let mut total = 0usize;
+    for path in csvs {
+        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = coursecraft_format::review_csv::read_feedback_text(
+            file,
+            coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES.saturating_sub(total),
+        )
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+        total = total
+            .checked_add(text.len())
+            .ok_or_else(|| "feedback CSV files are too large in all".to_owned())?;
+        if total > coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES {
+            return Err(format!(
+                "feedback CSV files are too large in all (at most {} bytes)",
+                coursecraft_format::review_csv::MAX_REVIEW_CSV_BYTES
+            ));
+        }
+        texts.push(text);
+    }
+    let mut session = Session::new(loaded.course);
+    let result = session
+        .execute("comments.import_csv", &serde_json::json!({ "csvs": texts }))
+        .map_err(|e| e.to_string())?;
+    let media = &loaded.media;
+    match &out {
+        Some(target) => write_course_output(target, &session.course, media)?,
+        None => write_course_output(&course, &session.course, media)?,
+    }
+    let rejected = result
+        .get("rejected_count")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let code = if rejected > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    };
+    Ok((code, import_feedback_summary(&result, csvs)))
+}
+
+fn run_import_feedback(course: PathBuf, csvs: Vec<PathBuf>, out: Option<PathBuf>) -> Res<ExitCode> {
+    let (code, summary) = run_import_feedback_inner(course, &csvs, out)?;
+    println!("{summary}");
+    Ok(code)
 }
 
 fn run_player_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
@@ -2486,6 +2925,7 @@ fn write_imported(
 }
 
 fn run_import_story(project: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&project, &out)?;
     let font_index =
         coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
     let text = import_story_to(&project, &out, &|name| font_index.has_family(name))?;
@@ -2555,11 +2995,13 @@ fn import_scorm_to_with_cap(package: &Path, out: &Path, max_bytes: u64) -> Res<S
 }
 
 fn run_import_scorm(package: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&package, &out)?;
     println!("{}", import_scorm_to(&package, &out)?);
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_import_pptx(deck: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&deck, &out)?;
     let bytes = std::fs::read(&deck).map_err(|e| format!("{}: {e}", deck.display()))?;
     let title = deck
         .file_stem()
@@ -2734,7 +3176,7 @@ fn test_standard(
         Some(StandardArg::Scorm2004) => LmsTestStandard::Scorm2004,
         Some(StandardArg::Cmi5) => LmsTestStandard::Cmi5,
         Some(StandardArg::Xapi) => LmsTestStandard::Xapi,
-        Some(StandardArg::Lti | StandardArg::Web) => LmsTestStandard::Scorm12,
+        Some(StandardArg::Lti | StandardArg::Web | StandardArg::Review) => LmsTestStandard::Scorm12,
         None => course
             .editor
             .last_publish
@@ -2762,6 +3204,9 @@ fn run_report(
     use coursecraft_engine::autopilot::{AutopilotOptions, prove_course};
     use coursecraft_engine::course_report::{ReportView, course_report};
 
+    if let Some(out_path) = &args.out {
+        refuse_input_as_output(course_path, out_path)?;
+    }
     let course = load(course_path)?;
     let target = test_standard(&course, args.standard);
     let test = if args.no_test {
@@ -3460,6 +3905,14 @@ fn run_transcribe(
         print!("{}", transcribe_list_output(&models_dir, args.json)?);
         return Ok(ExitCode::SUCCESS);
     }
+    if let Some(input) = args.input.as_deref() {
+        if let Some(out_path) = args.out.as_deref() {
+            refuse_input_as_output(input, out_path)?;
+        }
+        if let Some(vtt_path) = args.vtt.as_deref() {
+            refuse_input_as_output(input, vtt_path)?;
+        }
+    }
     let result = infer(&args, &models_dir)?;
     // Persist the transcript before attempting optional caption output.
     let (wrote, json_bytes) = store_transcript(
@@ -3562,6 +4015,9 @@ fn run(cli: Cli) -> Res<ExitCode> {
             script,
             out,
         } => {
+            // No input-as-output refusal here: `run` may write back over its
+            // own course (the recipe does `-o course.json`), and it writes
+            // atomically, so a hard link beside the course is not truncated.
             let loaded = load_project_any(&course)?;
             let mut s = Session::new(loaded.course);
             let steps: Vec<Step> =
@@ -3610,6 +4066,15 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             bank,
         } => run_import_questions(course, &csv, out, bank),
+        Cmd::Comments { action } => match action {
+            CommentsCmd::List {
+                course,
+                status,
+                json,
+            } => run_comments_list(course, status, json),
+            CommentsCmd::Export { course, out } => run_comments_export(course, out),
+        },
+        Cmd::ImportFeedback { course, csvs, out } => run_import_feedback(course, csvs, out),
         Cmd::Commands => {
             for c in registry() {
                 let menu = if c.menu.is_empty() { "-" } else { c.menu };
@@ -3633,7 +4098,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             out_dir,
             standard,
-        } => run_publish(course, player, out, out_dir, standard.into(), None),
+        } => run_publish(course, player, out, out_dir, standard, None),
         Cmd::ImportPptx { deck, out } => run_import_pptx(deck, out),
         Cmd::ImportStory { project, out } => run_import_story(project, out),
         Cmd::ImportScorm { package, out } => run_import_scorm(package, out),

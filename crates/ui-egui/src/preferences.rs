@@ -45,6 +45,9 @@ pub struct PrefsState {
     pub default_slide: (u32, u32),
     /// Underline misspellings while editing text.
     pub spell_check_as_you_type: bool,
+    /// The author's display name, used as the reviewer name on replies
+    /// written in the Comments panel.
+    pub author_name: String,
     /// Editor performance profile preference.
     pub performance_mode: PerformanceMode,
     /// Check GitHub at most once a day on startup for a newer desktop version.
@@ -69,6 +72,7 @@ impl Default for PrefsState {
             versions_to_keep: 10,
             default_slide: DEFAULT_SLIDE_SIZE,
             spell_check_as_you_type: true,
+            author_name: String::new(),
             performance_mode: PerformanceMode::Auto,
             auto_check_updates: true,
             preview_choices_on_hover: true,
@@ -106,6 +110,12 @@ impl Editor {
     /// Show the saved automatic update check setting in the window.
     pub fn set_auto_check_updates(&mut self, enabled: bool) {
         self.ui.prefs.auto_check_updates = enabled;
+    }
+
+    /// Set the author's display name for comment replies (the app shell
+    /// passes the saved value at start-up, like the other preferences).
+    pub fn set_author_name(&mut self, name: &str) {
+        self.ui.prefs.author_name = name.trim().chars().take(512).collect::<String>();
     }
 
     /// Open the Preferences window.
@@ -200,26 +210,36 @@ pub fn show_preferences_window(
                         DragValue::new(&mut prefs.autosave_minutes)
                             .range(0..=MAX_AUTOSAVE_MINUTES)
                             .suffix(format!(" {}", tl!("min"))),
-                    );
+                    )
+                    .on_hover_text(tl!("0 turns autosave off."));
                 });
-                ui.small(tl!("0 turns autosave off."));
                 ui.separator();
                 ui.label(tl!("Writing"));
                 ui.checkbox(
                     &mut prefs.spell_check_as_you_type,
                     tl!("Check spelling as you type"),
                 );
+                ui.horizontal(|ui| {
+                    ui.label(tl!("Your name"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut prefs.author_name)
+                            .id(egui::Id::unique("prefs_author_name"))
+                            .hint_text(tl!("Your name"))
+                            .desired_width(200.0),
+                    )
+                    .on_hover_text(tl!("Used as your name on replies in the Comments panel."));
+                });
                 ui.separator();
                 form.row(ui, versions, |ui, _| {
                     ui.add(
                         DragValue::new(&mut prefs.versions_to_keep)
                             .range(0..=MAX_VERSIONS_TO_KEEP)
                             .suffix(format!(" {}", tl!("per file"))),
-                    );
+                    )
+                    .on_hover_text(tl!(
+                        "Each save keeps the file it replaced. 0 turns versions off."
+                    ));
                 });
-                ui.small(tl!(
-                    "Each save keeps the file it replaced. 0 turns versions off."
-                ));
                 ui.separator();
                 ui.label(tl!("Appearance"));
                 ui.horizontal_wrapped(|ui| {

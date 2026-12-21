@@ -6,13 +6,13 @@
 use std::collections::HashSet;
 
 use coursecraft_course::{
-    Action, BackgroundAudio, BankDraw, Choice, Color, Course, Cue, DragItem, Event, FontFace,
-    FontStyle, GlossaryEntry, Group, Guide, HotspotRegion, HotspotShape, Layer, LayerPresentation,
-    MatchPair, MotionPath, NamedTextStyle, NumericAnswer, NumericCondition, Object, ObjectKind,
-    Outline, PaletteColor, Path, PathPoint, Point, Question, QuestionBank, QuestionKind, Rect,
-    Resource, ResourceTarget, Scene, Scoring, Severity, ShapeKind, Slide, SlideCue, StateDef,
-    StateExtra, StateExtraKind, TableBorders, TableCell, TableRow, TextStyle, Timing, Trigger,
-    Value, VariableDef,
+    Action, BackgroundAudio, BankDraw, Choice, Color, Comment, CommentStatus, Course, Cue,
+    DragItem, Event, FontFace, FontStyle, GlossaryEntry, Group, Guide, HotspotRegion, HotspotShape,
+    Layer, LayerPresentation, MatchPair, MotionPath, NamedTextStyle, NumericAnswer,
+    NumericCondition, Object, ObjectKind, Outline, PaletteColor, Path, PathPoint, Point, Question,
+    QuestionBank, QuestionKind, Rect, Resource, ResourceTarget, Scene, Scoring, Severity,
+    ShapeKind, Slide, SlideCue, StateDef, StateExtra, StateExtraKind, TableBorders, TableCell,
+    TableRow, TextStyle, Timing, Trigger, Value, VariableDef,
 };
 use serde_json::{Value as Json, json};
 
@@ -347,6 +347,22 @@ fn fixture_session() -> Session {
             ..TextStyle::default()
         },
         paragraphs: None,
+    }];
+    c.comments = vec![Comment {
+        id: "fixture_comment".into(),
+        reply_to: None,
+        slide_id: "slide1".into(),
+        layer_id: None,
+        x: Some(40.0),
+        y: Some(50.0),
+        time_ms: Some(250),
+        reviewer: "Reviewer".into(),
+        date: "2026-01-01T09:00:00Z".into(),
+        text: "Fixture note".into(),
+        status: CommentStatus::Open,
+        round: 1,
+        source_course_id: "course".into(),
+        source_course_version: String::new(),
     }];
     c.fonts = vec![FontFace {
         weight: None,
@@ -2243,6 +2259,27 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "course.replace",
             json!({ "query": "Hello", "replacement": "Hi" }),
+        ),
+        (
+            "comment.add",
+            json!({ "id": "fixture_added", "slide_id": "slide1", "text": "A pinned note", "x": 12, "y": 34 }),
+        ),
+        (
+            "comment.update",
+            json!({ "id": "fixture_comment", "text": "Edited note", "x": null }),
+        ),
+        (
+            "comment.set_status",
+            json!({ "id": "fixture_comment", "status": "fixed" }),
+        ),
+        (
+            "comment.reply",
+            json!({ "id": "fixture_reply", "reply_to": "fixture_comment", "text": "A reply" }),
+        ),
+        ("comment.delete", json!({ "id": "fixture_comment" })),
+        (
+            "comments.import_csv",
+            json!({ "csv": "comment_id,reply_to,slide_id,slide,layer,x,y,time_ms,reviewer,date,comment,status,course_id,course_version\nc9,,slide1,,,,,,,2026-01-01T09:00:00Z,Imported note,open,course,1\n" }),
         ),
     ]
 }

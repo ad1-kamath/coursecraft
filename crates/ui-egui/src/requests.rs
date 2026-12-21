@@ -168,6 +168,9 @@ pub enum EditorRequest {
     ImportTranslation,
     /// Choose a CSV file of quiz questions to import into a question bank.
     ImportQuestionsCsv,
+    /// Choose one or more review CSV files to import as course comments
+    /// (`comments.import_csv`, one undo step for the whole batch).
+    ImportFeedbackCsv,
     /// Write an already-filled XLIFF file through the normal save dialog.
     SaveTranslation {
         xliff: String,

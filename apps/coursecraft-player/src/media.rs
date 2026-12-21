@@ -515,7 +515,50 @@ pub(crate) fn web_media_url(src: &str) -> String {
 
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_stream_url(src: &str) -> Option<String> {
+    // A review page (Publish › For review) embeds its media as data URLs
+    // under `window.__coursecraftReview.media[src]`: a streamed element
+    // (`<video>`, `<audio>`) loads its `src` directly, bypassing the fetch
+    // answers the review page installs for the course and fetched media, so
+    // hand it the data URL here. Media the review page left in its `media/`
+    // folder becomes available only after a pick.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(object_url) = review_media_url(src, "folderMedia") {
+        return Some(object_url);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(data_url) = review_media_url(src, "media").filter(|text| text.starts_with("data:"))
+    {
+        return Some(data_url);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if crate::review::has_embedded_review() {
+        return None;
+    }
     coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
+}
+
+/// The URL a review page holds for `src` in one of its maps: a `data:` URL
+/// for media carried inline (`media`), or a blob object URL for media the
+/// reviewer picked from the course folder (`folderMedia`).
+#[cfg(target_arch = "wasm32")]
+fn review_media_url(src: &str, map: &str) -> Option<String> {
+    let window = web_sys::window()?;
+    let review = js_sys::Reflect::get(
+        window.as_ref(),
+        &eframe::wasm_bindgen::JsValue::from_str("__coursecraftReview"),
+    )
+    .ok()?;
+    if review.is_null() || review.is_undefined() {
+        return None;
+    }
+    let media =
+        js_sys::Reflect::get(&review, &eframe::wasm_bindgen::JsValue::from_str(map)).ok()?;
+    if media.is_null() || media.is_undefined() {
+        return None;
+    }
+    let url = js_sys::Reflect::get(&media, &eframe::wasm_bindgen::JsValue::from_str(src)).ok()?;
+    let text = url.as_string()?;
+    (!text.is_empty()).then_some(text)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -554,6 +597,11 @@ impl WebMediaSource {
 
     /// Queue `srcs` for background fetching if not already cached or pending.
     pub fn prefetch(&self, srcs: &[String]) {
+        // Review bytes are already local. A speculative fetch could race
+        // the folder picker and buffer a newly supplied stream.
+        if crate::review::has_embedded_review() {
+            return;
+        }
         let queued = {
             let mut s = match self.state.lock() {
                 Ok(guard) => guard,
@@ -669,6 +717,16 @@ impl WebMediaSource {
 }
 
 #[cfg(target_arch = "wasm32")]
+impl WebMediaSource {
+    /// Forget failures without buffering streams. Consumers retry on demand.
+    pub fn retry_srcs(&self, srcs: &[String]) {
+        for src in srcs {
+            <Self as MediaSource>::retry(self, src);
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 impl MediaSource for WebMediaSource {
     fn retry(&self, src: &str) {
         let mut s = match self.state.lock() {
@@ -683,6 +741,9 @@ impl MediaSource for WebMediaSource {
     }
 
     fn get(&self, src: &str) -> MediaFetch {
+        if crate::review::missing_media(src) {
+            return MediaFetch::Missing;
+        }
         let mut s = match self.state.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),

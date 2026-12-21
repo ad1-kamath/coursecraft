@@ -78,10 +78,12 @@ pub enum Panel {
     /// The Course and Player settings panel (Design › Setup ↘, Course › Course settings…).
     #[serde(rename = "course_player")]
     CoursePlayer,
+    /// The review Comments panel (View › Comments).
+    Comments,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 26] = [
+    pub const ALL: [Panel; 27] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -108,6 +110,7 @@ impl Panel {
         Panel::SlideProperties,
         Panel::Theme,
         Panel::CoursePlayer,
+        Panel::Comments,
     ];
 
     /// The bottom panels, in their tab order.
@@ -156,7 +159,8 @@ impl Panel {
             | Panel::Accessibility
             | Panel::SlideProperties
             | Panel::Theme
-            | Panel::CoursePlayer => None,
+            | Panel::CoursePlayer
+            | Panel::Comments => None,
         }
     }
 
@@ -189,7 +193,8 @@ impl Panel {
             | Panel::Accessibility
             | Panel::SlideProperties
             | Panel::Theme
-            | Panel::CoursePlayer => None,
+            | Panel::CoursePlayer
+            | Panel::Comments => None,
         }
     }
 
@@ -246,6 +251,7 @@ impl Panel {
             Panel::SlideProperties => "Slide Properties",
             Panel::Theme => "Theme",
             Panel::CoursePlayer => "Course and Player",
+            Panel::Comments => "Comments",
         }
     }
 
@@ -282,7 +288,8 @@ impl Panel {
             | Panel::Accessibility
             | Panel::SlideProperties
             | Panel::Theme
-            | Panel::CoursePlayer => Permissions::default(),
+            | Panel::CoursePlayer
+            | Panel::Comments => Permissions::default(),
         }
     }
 
@@ -313,7 +320,8 @@ impl Panel {
             | Panel::Accessibility
             | Panel::SlideProperties
             | Panel::Theme
-            | Panel::CoursePlayer => vec2(260.0, 200.0),
+            | Panel::CoursePlayer
+            | Panel::Comments => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -660,6 +668,38 @@ pub fn is_open(editor: &Editor, panel: Panel) -> bool {
     editor.ui.dock.workspace.layout.contains(&panel)
 }
 
+/// Whether `panel`'s body is actually on screen: the active tab of its
+/// group (or an open stack entry), not merely a tab sitting in a group
+/// behind another panel. A minimized floating window shows no body.
+#[must_use]
+pub fn is_visible(editor: &Editor, panel: Panel) -> bool {
+    let layout = &editor.ui.dock.workspace.layout;
+    layout
+        .root
+        .as_ref()
+        .is_some_and(|root| node_shows(root, panel))
+        || layout
+            .floating
+            .iter()
+            .any(|window| !window.minimized && node_shows(&window.root, panel))
+}
+
+fn node_shows(node: &Node<Panel>, panel: Panel) -> bool {
+    match node {
+        Node::Split { first, second, .. } => node_shows(first, panel) || node_shows(second, panel),
+        Node::Tabs { panels, active } => panels.get(*active) == Some(&panel),
+        Node::Stack { entries } => entries.iter().any(|e| e.open && e.panel == panel),
+        Node::Dock { columns, .. } => columns.iter().any(|column| {
+            !column.iconic
+                && column
+                    .groups
+                    .iter()
+                    .any(|g| !g.minimized && g.panels.get(g.active) == Some(&panel))
+        }),
+        _ => false,
+    }
+}
+
 const BOTTOM_EDGE_PANELS: [Panel; 7] = [
     Panel::Timeline,
     Panel::States,
@@ -670,10 +710,18 @@ const BOTTOM_EDGE_PANELS: [Panel; 7] = [
     Panel::Layers,
 ];
 
+const RIGHT_EDGE_PANELS: [Panel; 5] = [
+    Panel::Format,
+    Panel::Animate,
+    Panel::SlideInspector,
+    Panel::CourseInspector,
+    Panel::Comments,
+];
+
 fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
     match edge {
         CollapseEdge::Left => &[Panel::Slides],
-        CollapseEdge::Right => &Panel::INSPECTORS,
+        CollapseEdge::Right => &RIGHT_EDGE_PANELS,
         CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
     }
 }
@@ -681,9 +729,11 @@ fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
 fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
     match panel {
         Panel::Slides => Some(CollapseEdge::Left),
-        Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
-            Some(CollapseEdge::Right)
-        }
+        Panel::Format
+        | Panel::Animate
+        | Panel::SlideInspector
+        | Panel::CourseInspector
+        | Panel::Comments => Some(CollapseEdge::Right),
         Panel::Timeline
         | Panel::States
         | Panel::Triggers
@@ -857,7 +907,11 @@ pub fn default_layout() -> Layout<Panel> {
         active: 0,
     };
     let inspector = Node::Tabs {
-        panels: Panel::INSPECTORS.to_vec(),
+        panels: Panel::INSPECTORS
+            .iter()
+            .copied()
+            .chain([Panel::Comments])
+            .collect(),
         active: 0,
     };
     let centre = Node::Split {
@@ -984,6 +1038,7 @@ impl DockContent<Panel> for Content<'_> {
                 show_bottom_collapse_header(self.editor, ui);
                 crate::properties::show_notes_panel(self.editor, ui);
             }
+            Panel::Comments => crate::comments_panel::show(self.editor, ui),
             Panel::Timeline => self.editor.timeline_body(ui),
             Panel::States => {
                 if let Some(tab) = panel.bottom_tab() {

@@ -1031,6 +1031,7 @@ pub fn import_pptx_with_limits(
         editor: Default::default(),
         resources: Vec::new(),
         text_styles: Vec::new(),
+        comments: Vec::new(),
     };
 
     // Ensure resulting course is valid

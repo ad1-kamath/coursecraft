@@ -1278,10 +1278,15 @@ pub trait MediaBackend {
 }
 
 /// The MIME type a web media element needs for the file named `src`, by extension.
-/// The match ignores case, so `CLIP.MP4` is video like `clip.mp4`.
+/// The match ignores case, so `CLIP.MP4` is video like `clip.mp4`, and any
+/// `?`/`#` suffix or trailing spaces after the extension are ignored too
+/// (`tone.wav?draft` is still a WAV). An unknown extension gets no type,
+/// so the browser sniffs the bytes instead of refusing an octet-stream.
 #[must_use]
 pub fn mime_for_src(src: &str) -> &'static str {
-    let src = src.to_ascii_lowercase();
+    let clean = src.split(['?', '#']).next().unwrap_or(src).trim_end();
+    let src = clean.to_ascii_lowercase();
+    let src = src.as_str();
     if src.ends_with(".mp3") {
         "audio/mpeg"
     } else if src.ends_with(".wav") {
@@ -1295,7 +1300,7 @@ pub fn mime_for_src(src: &str) -> &'static str {
     } else if src.ends_with(".webm") {
         "video/webm"
     } else {
-        "application/octet-stream"
+        ""
     }
 }
 

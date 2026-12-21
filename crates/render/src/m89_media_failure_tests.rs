@@ -588,3 +588,30 @@ fn m90_t2_fresh_play_after_load_failed_stops_errored_track_but_not_autoplay_bloc
     assert_eq!(source.retries.borrow().len(), 1);
     assert_eq!(backend.inner.borrow().play_urls.len(), 3);
 }
+
+#[test]
+fn picked_video_restarts_failed_stream_only_when_available() {
+    let course = Course::from_json(STREAM_COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let source = StreamSource::new();
+    let backend = StreamBackend::default();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    let play = coursecraft_logic::Effect::Media {
+        object: "vid1".into(),
+        op: coursecraft_logic::MediaOp::Play,
+    };
+    let _ = driver.apply(&player, &[play], Some(&source));
+    backend
+        .inner
+        .borrow_mut()
+        .failures
+        .push(("vid1".into(), MediaFailure::LoadFailed));
+    let _ = driver.poll(Some(&source));
+    driver.retry_sources(&player, &["other.mp4".into()], &source);
+    assert!(driver.issue().is_some());
+    driver.retry_sources(&player, &["media/clip.mp4".into()], &source);
+    assert!(driver.issue().is_none());
+    assert_eq!(backend.inner.borrow().stopped, ["vid1"]);
+}

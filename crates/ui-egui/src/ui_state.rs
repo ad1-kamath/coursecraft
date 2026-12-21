@@ -517,6 +517,14 @@ pub struct CourseUiState {
     pub pptx_import_report: Option<String>,
     pub show_export_translation: bool,
     pub translation_report: Option<String>,
+    /// The merge summary from the last feedback import, while its dialog shows.
+    pub feedback_report: Option<crate::feedback_import::FeedbackImportReport>,
+    /// A feedback import waiting for the other-course warning to be answered.
+    pub pending_feedback_import: Option<crate::feedback_import::PendingFeedbackImport>,
+    /// The Comments panel's filters, reply draft and highlighted comment.
+    pub comments_panel: crate::comments_panel::CommentsPanelState,
+    /// Comment pin rects from the last canvas frame: (comment id, rect).
+    pub comment_pin_rects: Vec<(String, egui::Rect)>,
     /// Slides-from-outline window and its Markdown field.
     pub show_outline_dialog: bool,
     pub outline_text: String,
@@ -797,6 +805,10 @@ impl Default for CourseUiState {
             pptx_import_report: None,
             show_export_translation: false,
             translation_report: None,
+            feedback_report: None,
+            pending_feedback_import: None,
+            comments_panel: crate::comments_panel::CommentsPanelState::default(),
+            comment_pin_rects: Vec::new(),
             show_outline_dialog: false,
             outline_text: String::new(),
             outline_focus: false,

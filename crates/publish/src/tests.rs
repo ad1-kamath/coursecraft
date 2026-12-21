@@ -63,6 +63,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
         editor: Default::default(),
         resources: Vec::new(),
         text_styles: Vec::new(),
+        comments: Vec::new(),
     }
 }
 
@@ -6026,6 +6027,71 @@ fn m89_launch_page_states_the_package_standard() {
         assert!(
             index.find(&meta).unwrap_or(usize::MAX) < index.find("</head>").unwrap_or(0),
             "{id}: meta must sit inside head: {index}"
+        );
+    }
+}
+
+#[test]
+fn m105_s3_publishing_strips_comments_from_every_standard() {
+    let mut course = minimal_course("With comments");
+    course.comments.push(coursecraft_course::Comment {
+        id: "c1".to_owned(),
+        reply_to: None,
+        slide_id: "slide1".to_owned(),
+        layer_id: None,
+        x: Some(10.0),
+        y: Some(20.0),
+        time_ms: Some(300),
+        reviewer: "Sam".to_owned(),
+        date: "2026-01-01T09:00:00Z".to_owned(),
+        text: "secret review note".to_owned(),
+        status: coursecraft_course::CommentStatus::Open,
+        round: 1,
+        source_course_id: "test-course".to_owned(),
+        source_course_version: String::new(),
+    });
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+    assert!(
+        course_json.contains("secret review note"),
+        "the authoring course_json carries the comment"
+    );
+    let media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let standards = [
+        PackageStandard::Scorm(Standard::Scorm12),
+        PackageStandard::Scorm(Standard::Scorm2004),
+        PackageStandard::Xapi(Flavor::Cmi5),
+        PackageStandard::Xapi(Flavor::Xapi),
+        PackageStandard::Lti,
+        PackageStandard::Web,
+    ];
+    for standard in standards {
+        let files = build_package_standard(&input, standard).expect("package builds");
+        for file in &files {
+            let text = String::from_utf8_lossy(&file.bytes);
+            assert!(
+                !text.contains("secret review note"),
+                "{standard:?} package leaks the comment in {}",
+                file.path
+            );
+        }
+        let published = files
+            .iter()
+            .find(|f| f.path == "course.json")
+            .expect("course.json in package");
+        let text = String::from_utf8_lossy(&published.bytes);
+        assert!(
+            !text.contains("\"comments\""),
+            "{standard:?} published course.json keeps comments: {text}"
         );
     }
 }

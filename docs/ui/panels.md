@@ -83,7 +83,7 @@ per family. In the code: `crates/ui-egui/src/panels.rs`, `family()`.
 
 | Family | What it is | Panels |
 |---|---|---|
-| **Workspace** | where the course is built | Slides, Canvas, Timeline, States, Triggers, Variables, Question, Layers, Notes |
+| **Workspace** | where the course is built | Slides, Canvas, Timeline, States, Triggers, Variables, Question, Layers, Notes, Comments |
 | **Inspectors** | quick settings for the selection, as today | Format, Animate, Slide, Course |
 | **Settings** | every setting of one category; opened by ↘ | the panels below |
 

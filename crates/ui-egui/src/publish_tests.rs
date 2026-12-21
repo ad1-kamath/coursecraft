@@ -783,3 +783,78 @@ fn m90_t5_publish_dialog_footer_syncs_destination_on_same_frame() {
         "Footer Publish button must reflect Web (disabled when player unavailable) on the exact click frame"
     );
 }
+
+#[test]
+fn publish_for_review_dispatches_review_package() {
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    let item = h
+        .find_text_last(crate::publish::PublishDestination::Review.label())
+        .expect("For review");
+    h.click_at(item);
+    h.idle_frame();
+    let button = h.find_text_last("Publish").expect("button");
+    assert!(
+        click_for_requests(&mut h, button)
+            .iter()
+            .any(|request| matches!(
+                request,
+                EditorRequest::Publish {
+                    standard: PublishStandard::Review,
+                    ..
+                }
+            ))
+    );
+}
+
+#[test]
+fn m105_b1_publish_window_shows_the_refusal_to_overwrite_the_course() {
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    h.editor
+        .set_publish_failure("That destination is the course file itself. Choose another file.");
+    h.idle_frame();
+    assert!(
+        h.find_text("That destination is the course file itself. Choose another file.")
+            .is_some(),
+        "the Publish window must show why publishing refused the destination"
+    );
+}
+
+#[test]
+fn hunt0190_b_review_then_web_destination_selects_web_package() {
+    use crate::publish::PublishDestination;
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    let review = h
+        .find_text_last(PublishDestination::Review.label())
+        .expect("For review item");
+    h.click_at(review);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.publish.standard, PublishStandard::Review);
+    let web = h
+        .find_text_last(PublishDestination::Web.label())
+        .expect("Web item");
+    h.click_at(web);
+    h.idle_frame();
+    let button = h.find_text_last("Publish").expect("Publish button");
+    let requests = click_for_requests(&mut h, button);
+    assert!(
+        requests.iter().any(|request| matches!(
+            request,
+            EditorRequest::Publish {
+                standard: PublishStandard::Web,
+                ..
+            }
+        )),
+        "after choosing For review then Web, Publish must build a Web package; destination={:?} standard={:?} requests={requests:?}",
+        h.editor.ui.publish.destination,
+        h.editor.ui.publish.standard
+    );
+}

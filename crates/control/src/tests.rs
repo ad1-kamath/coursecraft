@@ -932,6 +932,98 @@ fn course_report_returns_buckets_and_markdown() {
 }
 
 #[test]
+fn m105_s10_comments_list_export_and_import_dispatch() {
+    let mut host = HeadlessHost::new(Session::blank("Comments"), None);
+    host.session
+        .execute(
+            "comment.add",
+            &json!({ "slide_id": "slide1", "text": "Fix this", "reviewer": "Ana" }),
+        )
+        .expect("add comment");
+
+    let listed = dispatch(
+        &mut host,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "comments.list", "params": {} }),
+        "",
+    );
+    let result = listed.get("result").expect("comments.list result");
+    assert_eq!(result["count"], 1);
+    assert_eq!(result["comments"][0]["status"], "open");
+    assert!(
+        result["comments"][0]["slide"]
+            .as_str()
+            .is_some_and(|label| label.starts_with("Slide 1:")),
+        "{result}"
+    );
+    assert_eq!(result["comments"][0]["slide_deleted"], false);
+
+    for bad in [
+        json!({ "status": "done" }),
+        json!({ "status": "" }),
+        json!({ "status": 3 }),
+    ] {
+        let resp = dispatch(
+            &mut host,
+            &json!({
+                "jsonrpc": "2.0", "id": 2, "method": "comments.list", "params": bad
+            }),
+            "",
+        );
+        assert_eq!(
+            resp["error"]["code"], -32602,
+            "bad status refused: {resp:?}"
+        );
+    }
+
+    let exported = dispatch(
+        &mut host,
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "comments.export", "params": {} }),
+        "",
+    );
+    let result = exported.get("result").expect("comments.export result");
+    assert_eq!(result["count"], 1);
+    assert!(
+        result["csv"]
+            .as_str()
+            .is_some_and(|csv| csv.contains("Fix this")),
+        "{result}"
+    );
+
+    let csv = "comment_id,reply_to,slide_id,slide,layer,x,y,time_ms,reviewer,date,comment,status,course_id,course_version\n\
+               c-new,,slide1,,,,,,Ben,2026-12-21T11:00:00Z,New note,open,,1\n";
+    let imported = dispatch(
+        &mut host,
+        &json!({
+            "jsonrpc": "2.0", "id": 4, "method": "comments.import",
+            "params": { "csv": csv }
+        }),
+        "",
+    );
+    let result = imported.get("result").expect("comments.import result");
+    assert_eq!(result["new"], 1);
+    assert_eq!(host.session.course.comments.len(), 2);
+
+    for bad in [
+        json!({}),
+        json!({ "csv": 3 }),
+        json!({ "csv": ["ok", 3] }),
+        json!({ "csvs": [] }),
+    ] {
+        let resp = dispatch(
+            &mut host,
+            &json!({
+                "jsonrpc": "2.0", "id": 5, "method": "comments.import", "params": bad
+            }),
+            "",
+        );
+        assert_eq!(
+            resp["error"]["code"], -32602,
+            "bad import refused: {resp:?}"
+        );
+    }
+}
+
+#[test]
 fn m54_i15_preview_run_inputs_respects_seed() {
     use coursecraft_course::{BankDraw, QuestionBank};
 

@@ -23,7 +23,10 @@ pub enum ReportingStandard {
 pub use coursecraft_xapi::STANDARD_META_NAME;
 
 /// The reporting standard named by a standard id (`scorm12`, `scorm2004`, `cmi5`,
-/// `xapi`, `lti`, `web`), or `None` for an unknown id.
+/// `xapi`, `lti`, `web`, `review`), or `None` for an unknown id. `review`
+/// reports nothing, like `web`: a review copy is played from a local file
+/// with no LMS behind it (the reviewer UI keys off the data embedded in
+/// the review page, not off this id).
 #[must_use]
 pub fn reporting_from_id(id: &str) -> Option<ReportingStandard> {
     if let Some(standard) = Standard::from_id(id) {
@@ -34,7 +37,7 @@ pub fn reporting_from_id(id: &str) -> Option<ReportingStandard> {
     }
     match id {
         "lti" => Some(ReportingStandard::Lti),
-        "web" => Some(ReportingStandard::Web),
+        "web" | "review" => Some(ReportingStandard::Web),
         _ => None,
     }
 }

@@ -375,6 +375,10 @@ pub struct PointerState {
     pub(crate) has_double_click_triggers: bool,
     /// Whether the active slide has any enabled `ClickOutside` trigger.
     pub(crate) has_click_outside_triggers: bool,
+    /// Whether host chrome owns the slide pointer (review pin placement):
+    /// pointer events are tracked for position only and never reach slide
+    /// objects, start a drag, or pick up a word bank word.
+    pub pointer_blocked: bool,
 }
 
 impl PointerState {
@@ -412,6 +416,21 @@ impl PointerState {
     /// composition and are dropped silently without emitting [`Input::HoverEnd`].
     pub fn prune_uncomposed(&mut self, items: &[DrawItem]) {
         self.prune_uncomposed_with_inputs(items, &mut Vec::new());
+    }
+
+    /// Drop every in-progress pointer gesture without emitting inputs: no
+    /// drag, value drag or panel drag continues, no word stays picked up,
+    /// and nothing stays pressed or hovered. Host chrome that took the
+    /// gesture over (placing a review pin) calls this so the course never
+    /// learns the gesture happened.
+    pub fn cancel_pointer_gesture(&mut self) {
+        self.drag = None;
+        self.value_drag = None;
+        self.panel_drag = None;
+        self.word_bank_pick = None;
+        self.pressed = None;
+        self.hovered = None;
+        self.double_click.reset();
     }
 
     /// Cancel any active pointer drag and clear its `drag_over` state if needed.
@@ -515,6 +534,15 @@ impl PointerState {
         covered: &dyn Fn(Pos2) -> bool,
         out: &mut Vec<Input>,
     ) {
+        // Host chrome owns the pointer (placing a review pin): keep the
+        // last position for wheel-free purposes only and let nothing reach
+        // the slide, not even hover or the start of a drag.
+        if self.pointer_blocked {
+            if let Event::PointerMoved(pos) = event {
+                self.last_pointer = Some(*pos);
+            }
+            return;
+        }
         // Pointer looks and in-progress state blends affect picking, but the
         // runtime applies the release coordinates to its own frame.
         let drag_origin = |id: &str, item: &DrawItem| {
@@ -1820,6 +1848,8 @@ pub struct SlideView {
     web_dom_overlays: bool,
     /// Per-object slide-content occlusion from the most recent frame.
     last_overlay_occlusion: std::collections::BTreeMap<String, SlideOverlayOcclusion>,
+    /// Whether host chrome owns the slide pointer (placing a review pin).
+    pointer_blocked: bool,
 }
 
 impl SlideView {
@@ -1847,6 +1877,24 @@ impl SlideView {
     /// it paints picked up like a pointer-picked word.
     pub fn set_keyboard_word_bank_pick(&mut self, pick: Option<usize>) {
         self.keyboard_word_bank_pick = pick;
+    }
+
+    /// Give the slide pointer to host chrome (placing a review pin) or
+    /// hand it back. While blocked, pointer events never reach slide
+    /// objects and any gesture already under way is dropped.
+    pub fn set_pointer_blocked(&mut self, blocked: bool) {
+        self.pointer_blocked = blocked;
+        self.pointer.pointer_blocked = blocked;
+        if blocked {
+            self.pointer.cancel_pointer_gesture();
+        }
+    }
+
+    /// Drop any pointer gesture in progress without sending it to the
+    /// course. Host chrome calls this when it took the click that ended
+    /// the gesture (placing or picking a review pin).
+    pub fn cancel_pointer_gesture(&mut self) {
+        self.pointer.cancel_pointer_gesture();
     }
 
     /// Respect the player's reduced-motion preference: no marker pulse.
@@ -2148,6 +2196,7 @@ impl SlideView {
                 || ctx.layer_id_at(pos) != Some(layer)
         };
         self.pointer.drop_targets = open_drop_targets(player);
+        self.pointer.pointer_blocked = self.pointer_blocked;
         self.pointer.base_clicks_prevented = player.base_clicks_prevented();
         // Which objects are on the base layer, so the prevented flag blocks
         // hover only there and never on a visible layer's own objects.
@@ -4147,6 +4196,227 @@ mod tests {
                 .iter()
                 .any(|input| matches!(input, Input::SetInputValue { .. })),
             "PointerMoved after PointerGone must not emit SetInputValue"
+        );
+    }
+
+    #[test]
+    fn m105_b2_blocked_pointer_starts_no_gesture_and_cancel_forgets_one() {
+        // H4: while host chrome owns the pointer (placing a review pin),
+        // pressing and dragging over a slider emits nothing and starts no
+        // value drag; and a gesture begun before the block cancels clean.
+        let raw = serde_json::json!({
+            "schema_version": 1,
+            "id": "c-b2-blocked",
+            "title": "Blocked pointer",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [{ "name": "vol", "value": 0.0 }],
+            "scenes": [{
+                "id": "scene-1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [{
+                        "id": "slider_1",
+                        "name": "Slider 1",
+                        "frame": { "x": 100, "y": 100, "w": 400, "h": 40 },
+                        "kind": {
+                            "type": "slider",
+                            "variable": "vol",
+                            "min": 0.0,
+                            "max": 100.0,
+                            "step": 1.0
+                        }
+                    }]
+                }]
+            }]
+        });
+        let course: Course = serde_json::from_value(raw).expect("valid course");
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+
+        let items = crate::compose::compose(&player);
+        let t = SlideTransform::fit(
+            Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+            course.slide_size,
+        )
+        .expect("transform");
+        let covered = |_: Pos2| false;
+        let press_and_drag = [
+            Event::PointerMoved(Pos2::new(120.0, 120.0)),
+            Event::PointerButton {
+                pos: Pos2::new(120.0, 120.0),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(Pos2::new(450.0, 120.0)),
+            Event::PointerButton {
+                pos: Pos2::new(450.0, 120.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ];
+
+        let mut pointer = PointerState {
+            pointer_blocked: true,
+            word_bank_pick: Some(2),
+            ..Default::default()
+        };
+        let out = pointer.handle_events(&press_and_drag, &t, &items, &covered);
+        assert!(out.is_empty(), "blocked pointer emits no inputs: {out:?}");
+        assert!(pointer.value_drag.is_none(), "no slider drag starts");
+        assert!(pointer.drag.is_none(), "no item drag starts");
+
+        // Unblocked, the same press starts the drag; cancelling the
+        // gesture (a pin took the release) forgets it and the picked word.
+        pointer.pointer_blocked = false;
+        let started = pointer.handle_events(&press_and_drag[..2], &t, &items, &covered);
+        assert!(
+            pointer.value_drag.is_some(),
+            "press starts drag: {started:?}"
+        );
+        pointer.cancel_pointer_gesture();
+        assert!(pointer.value_drag.is_none());
+        assert!(pointer.word_bank_pick.is_none(), "picked word forgotten");
+        let after = pointer.handle_events(&press_and_drag[2..], &t, &items, &covered);
+        assert!(
+            !after
+                .iter()
+                .any(|input| matches!(input, Input::SetInputValue { .. })),
+            "a cancelled gesture commits nothing on release"
+        );
+    }
+
+    #[test]
+    fn m105_b2_pointer_blocked_swallows_quiz_choice_and_hotspot_clicks() {
+        let mc_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-mc-block",
+            "title": "MC Block",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Quiz",
+                    "objects": [],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "choices": [
+                            { "id": "a", "text": "Alpha", "correct": true },
+                            { "id": "b", "text": "Beta", "correct": false }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("mc course");
+        let mut mc_player = Player::new(&mc_course).expect("player");
+        mc_player.handle(&Input::Start);
+        let mc_items = crate::compose(&mc_player);
+        let choice_rect = mc_items
+            .iter()
+            .find(|it| matches!(it.hit, Hit::Choice(ref id) if id == "a"))
+            .expect("choice a")
+            .rect;
+        let t = SlideTransform::fit(
+            Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)),
+            mc_course.slide_size,
+        )
+        .expect("transform");
+        let choice_pos = t.to_screen_pos(choice_rect.center());
+        let click = |pos: Pos2| {
+            [
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+        let covered = |_: Pos2| false;
+
+        let mut blocked = PointerState {
+            pointer_blocked: true,
+            ..Default::default()
+        };
+        let blocked_out = blocked.handle_events(&click(choice_pos), &t, &mc_items, &covered);
+        assert!(
+            blocked_out.is_empty(),
+            "blocked pointer must not select quiz choice: {blocked_out:?}"
+        );
+        let mut unblocked = PointerState::default();
+        let unblocked_out = unblocked.handle_events(&click(choice_pos), &t, &mc_items, &covered);
+        assert!(
+            unblocked_out
+                .iter()
+                .any(|i| matches!(i, Input::SelectChoice { choice } if choice == "a")),
+            "unblocked click must select choice a: {unblocked_out:?}"
+        );
+
+        let hs_course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m105-b2-hs-block",
+            "title": "Hotspot Block",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Hotspot",
+                    "objects": [{
+                        "id": "photo",
+                        "kind": { "type": "image", "src": "x.png", "alt": "x" },
+                        "frame": { "x": 50.0, "y": 150.0, "w": 400.0, "h": 300.0 }
+                    }],
+                    "question": {
+                        "kind": "hotspot",
+                        "prompt": "Click the target",
+                        "choices": [],
+                        "hotspot_image": "photo",
+                        "markers": 1,
+                        "regions": [
+                            { "id": "h1", "shape": "rect", "x": 100.0, "y": 200.0, "w": 200.0, "h": 120.0, "correct": true }
+                        ]
+                    }
+                }]
+            }]
+        }))
+        .expect("hotspot course");
+        let mut hs_player = Player::new(&hs_course).expect("player");
+        hs_player.handle(&Input::Start);
+        let hs_items = crate::compose(&hs_player);
+        let hs_pos = t.to_screen_pos(Pos2::new(200.0, 260.0));
+
+        let mut hs_blocked = PointerState {
+            pointer_blocked: true,
+            ..Default::default()
+        };
+        let hs_blocked_out = hs_blocked.handle_events(&click(hs_pos), &t, &hs_items, &covered);
+        assert!(
+            hs_blocked_out.is_empty(),
+            "blocked pointer must not click hotspot: {hs_blocked_out:?}"
+        );
+        let mut hs_unblocked = PointerState::default();
+        let hs_unblocked_out = hs_unblocked.handle_events(&click(hs_pos), &t, &hs_items, &covered);
+        assert!(
+            hs_unblocked_out
+                .iter()
+                .any(|i| matches!(i, Input::HotspotClicked { .. })),
+            "unblocked click must click hotspot: {hs_unblocked_out:?}"
         );
     }
 

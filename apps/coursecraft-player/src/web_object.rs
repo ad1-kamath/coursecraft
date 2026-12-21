@@ -122,6 +122,7 @@ impl WebObjects {
             self.laid_out.clear();
             return;
         }
+        let review = crate::review::has_embedded_review();
         let mut current: Vec<WebFrameSpec> = Vec::new();
         let dialog_open = player.dialog_layer_open();
         if let Some(slide) = player.current_slide() {
@@ -145,7 +146,22 @@ impl WebObjects {
                     let sandbox = crate::web_object_sandbox(source, *trusted, *single_file);
                     let allow = crate::web_object_allow(source);
                     let is_pdf = crate::web_object_is_pdf(source);
-                    let card = video_card(player.course(), &src);
+                    let card = if review {
+                        None
+                    } else {
+                        video_card(player.course(), &src)
+                    };
+                    let (src, sandbox, allow, is_pdf) = if review {
+                        let src = match source {
+                            coursecraft_course::WebSource::Url { .. } => String::new(),
+                            _ if is_pdf => crate::review::local_url(&src).unwrap_or_default(),
+                            _ => src,
+                        };
+                        let pdf = is_pdf && src.starts_with("blob:");
+                        (src, Some("allow-scripts"), None, pdf)
+                    } else {
+                        (src, sandbox, allow, is_pdf)
+                    };
                     let occ = view.slide_overlay_occlusion(&object.id);
                     let behind_dialog = (dialog_open
                         && crate::a11y_dialog::object_outside_dialog(player, &object.id))
@@ -224,7 +240,15 @@ impl WebObjects {
                 if behind_dialog {
                     continue;
                 }
-                if let Some(frame) = create_frame(&src, &title, sandbox, allow, is_pdf, card) {
+                if let Some(frame) = create_frame(
+                    &src,
+                    &title,
+                    sandbox,
+                    allow,
+                    is_pdf,
+                    card,
+                    review.then(|| player.course().chrome_string("reviewOffline")),
+                ) {
                     self.frames.insert(key.clone(), frame);
                 } else {
                     continue;
@@ -285,6 +309,7 @@ fn create_frame(
     allow: Option<&'static str>,
     is_pdf: bool,
     card: Option<VideoCard>,
+    offline: Option<&str>,
 ) -> Option<WebFrame> {
     let document = web_sys::window()?.document()?;
     if let Some(video) = card {
@@ -312,7 +337,11 @@ fn create_frame(
     let _ = style.set_property("display", "none");
     let _ = style.set_property("border", "0");
     let _ = style.set_property("background", "#FFFFFF");
-    let _ = element.set_attribute("src", src);
+    if let Some(label) = offline.filter(|_| !is_pdf) {
+        crate::review::mount_frame(&element, src, label)?;
+    } else {
+        let _ = element.set_attribute("src", src);
+    }
     if let Some(sandbox_value) = sandbox {
         let _ = element.set_attribute("sandbox", sandbox_value);
     }

@@ -722,6 +722,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::SnapToGuides
         | UiAction::FlowArrows
         | UiAction::ShowOffSlideObjects
+        | UiAction::ShowComments
         | UiAction::ThemeLight
         | UiAction::ThemeDark
         | UiAction::ThemeSystem
@@ -793,6 +794,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::DuplicateLayout => layout_edit_available(editor),
         UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
+        // The Comments panel also floats when docking is off, like a settings panel.
+        UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
         UiAction::Panel(panel)
             if crate::panels::family(panel) == crate::panels::Family::Settings =>
         {
@@ -1096,6 +1099,13 @@ fn run_ui(
         UiAction::ShowOffSlideObjects => {
             editor.set_show_off_slide_objects(!editor.ui.prefs.show_off_slide_objects);
         }
+        UiAction::ShowComments => {
+            let shown = crate::comments_panel::comments_shown(
+                &editor.session.course,
+                &editor.ui.comments_panel,
+            );
+            editor.ui.comments_panel.show_comments = Some(!shown);
+        }
         UiAction::Panel(panel) => toggle_panel(editor, panel),
         UiAction::PanelAt(panel, section) => crate::panels::open_at(editor, panel, section),
         UiAction::ResetPanels => crate::dock::reset(editor),
@@ -1336,6 +1346,9 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::SnapToGuides => editor.ui.snap_to_guides,
         UiAction::FlowArrows => editor.ui.prefs.flow_arrows,
         UiAction::ShowOffSlideObjects => editor.ui.prefs.show_off_slide_objects,
+        UiAction::ShowComments => {
+            crate::comments_panel::comments_shown(&editor.session.course, &editor.ui.comments_panel)
+        }
         UiAction::Panel(panel) => crate::panels::is_shown(editor, panel),
         UiAction::ThemeLight => editor.theme_pref == ThemePref::Light,
         UiAction::ThemeDark => editor.theme_pref == ThemePref::Dark,
@@ -3409,7 +3422,9 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
                 continue;
             }
             let mut open = crate::panels::is_shown(editor, panel);
-            let usable = docked || family == crate::panels::Family::Settings;
+            let usable = docked
+                || family == crate::panels::Family::Settings
+                || panel == crate::dock::Panel::Comments;
             let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
             let resp = if usable {
                 resp

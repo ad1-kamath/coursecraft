@@ -51,7 +51,7 @@ Read `docs/contributing.md` › Clean-room rules first. For the editor UI it mea
   Trigger, Layer, State, Question Bank, Slide Master, Text Styles, Format Painter, Focus Order,
   Scrolling Panel, Preserve) are used alongside CourseCraft's own labels: **Course Map**, **Custom
   Question**, **On Click**, **Feedback Layouts**, **Camera Zoom**, **Selection Group**, **Start
-  Section**, **Library**, **Share for Review**, **Trigger**, **AI**, and **CourseCraft**.
+  Section**, **Library**, **For review**, **Trigger**, **AI**, and **CourseCraft**.
 
 ## How to add or wire a button
 

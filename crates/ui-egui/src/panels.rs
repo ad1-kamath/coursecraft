@@ -153,7 +153,8 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Variables
         | Panel::Question
         | Panel::Layers
-        | Panel::Notes => Family::Workspace,
+        | Panel::Notes
+        | Panel::Comments => Family::Workspace,
         Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
             Family::Inspectors
         }
@@ -220,6 +221,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
+        | Panel::Comments
         | Panel::Format
         | Panel::Animate
         | Panel::SlideInspector
@@ -282,6 +284,7 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::SlideProperties
             | Panel::Theme
             | Panel::CoursePlayer
+            | Panel::Comments
     )
 }
 
@@ -297,11 +300,13 @@ pub fn close(editor: &mut Editor, panel: Panel) {
     }
 }
 
-/// Whether `panel` is on screen as a dock panel or a floating window.
+/// Whether `panel` is on screen as a dock panel or a floating window. In a
+/// docked layout that means its body is the one drawn (the active tab of
+/// its group), so a hidden tab does not count as shown.
 #[must_use]
 pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
     if editor.ui.dock.enabled {
-        crate::dock::is_open(editor, panel)
+        crate::dock::is_visible(editor, panel)
     } else {
         editor.ui.panels.floating.contains(&panel)
     }
@@ -355,6 +360,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
         Panel::Theme => crate::theme_dialog::show_theme_panel(editor, ui),
         Panel::CoursePlayer => crate::course_settings::show_course_player_panel(editor, ui),
+        Panel::Comments => crate::comments_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline

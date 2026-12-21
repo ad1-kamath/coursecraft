@@ -29,6 +29,20 @@ everything the hunt finds.
 - **UI:** File › Publish › For review…, File › Import feedback…, View › Comments (panel), and comment
   pins on the canvas and timeline that the View tab can hide. No new ribbon tab.
 
+### Patent and clean-room guardrails (s1, Neon, 2026-12-21)
+
+Neon's check (`target/m105/patent-report.md`, not legal advice; Google Patents blocked my own spot-check, so the claims are as Neon read them): **buildable with design-arounds.** The no-server, CSV-only design already avoids the cloud-review patents. Active patents with local claims near M105 (Microsoft US10657318B2, US9965475B2, US11030395B2, US10019427B2, US10225291B2; Adobe US9785914B2, US8930843B2; Bluebeam US8443280B2; Figma US20240428486A1 pending) are avoided by these rules, which every step follows:
+
+- `review.html` makes no network calls; comments are typed plain text only (no ink, drawing or screenshot markup); comment ids are made locally (random).
+- One current text per comment id: edits and newer CSV rows overwrite it; no per-comment version history or "previous text" view. Replies are separate comments linked by `reply_to`.
+- Status is a field on each comment; no activity feed or log of status changes, no messages addressed from one person to another.
+- Comment lists (reviewer drawer and Comments panel) show every row at normal visibility with its text; never dimmed or hidden rows for other slides that brighten on hover or focus; no automatic "next or previous comment on another slide" preview; no single-thread pager.
+- Navigation only on click or Enter: scrolling a comment list never moves the slide or timeline, and no comment is picked out automatically as "significant".
+- Pins: one plain numbered pin style; overlapping pins stack or show a count, never hidden; no stamp toolbox with numbered thumbnails; no video thumbnails attached to comments.
+- Timeline marks sit on the slide's playback timeline at `time_ms`, never on a comment-edit timeline.
+- When the slide size changes, pins move by geometry only (scaled x and y); comment text is never generated or updated from object properties.
+- Words: "For review", "Import feedback", "Comments", "Add comment", "Export comments (CSV)". Never "Share for Review", "Review 360", "ReviewLink", "Create mode"/"Review mode" or "Submit review" in the UI; rename the existing "Share for Review" entries in `docs/ui/`.
+
 ## Part A
 
 | Step | What |
@@ -48,7 +62,19 @@ everything the hunt finds.
 
 ## Part B
 
-Fix every bug from the s12 hunt.
+Fix every bug from the s12 hunt (`docs/bug-hunt/2026-12-21-break-it-m105.md`: 7 high, 15 medium,
+10 low). Each hunt test is in the tree with `#[ignore = "M105 Part B bN: …"]`; the step that fixes it
+removes the mark. Findings proven only by a browser probe get a new test in the step that fixes them.
+
+| Step | Findings | What |
+|---|---|---|
+| b1 | H1, H2, H3, L4 | Publish and export never write over their input: refuse the course folder (and any folder holding the source `course.json`) as the output for every standard, compare file identity (device and inode) as well as paths, prune old review copies when a package is published into the same folder, correct CLI messages |
+| b2 | H4, H5, H6, M1, M2, M5, L5, L6 | Reviewer mode never touches the course and never loses a draft: pinning swallows the click (quiz, hotspot, slider, link, word bank, drag), Run JavaScript and Open URL run as published (`docs/spec/triggers.md`), a second pin asks before discarding a draft, focus lands in the comment box, unique accessible nodes, the name prompt is a focused dialog drawn above the start overlay, Escape closes boxes, checked and selected states exposed |
+| b3 | M3, M4, M7, M8, L7 | Reviewer mode layout and media: pins under windows, the toolbar wraps on narrow screens, web objects render, media names with `?`, `#` or spaces get the right type, pre-1970 dates |
+| b4 | M12, M13, M14, M15, L1, L2, L3 | CSV and comment commands: linear reply-chain validation, padded fields round-trip unchanged, comments on deleted layers stay editable, noncharacters handled the same on input and export, delimiter tie is a comma, C1 controls refused, empty status refused |
+| b5 | H7, M6, M9, M10, M11, L8, L9, L10 | Editor: Comments panel stays fast at 10,000 comments (no per-frame quadratic work), For review then Web picks Web, first View › Comments click shows the docked panel, pins for extreme positions (clamped), jumping to a master's comment enters Master View, the other-course warning counts what will import, translatable headings, `feature-parity.md` counts |
+
+Then a Neon review of b1–b5 with its fixes, a full gate, the player build and the perf check.
 
 ## Owner checks
 
