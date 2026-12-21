@@ -521,6 +521,8 @@ pub struct CourseUiState {
     pub feedback_report: Option<crate::feedback_import::FeedbackImportReport>,
     /// A feedback import waiting for the other-course warning to be answered.
     pub pending_feedback_import: Option<crate::feedback_import::PendingFeedbackImport>,
+    /// The Comments panel's filters, reply draft and highlighted comment.
+    pub comments_panel: crate::comments_panel::CommentsPanelState,
     /// Slides-from-outline window and its Markdown field.
     pub show_outline_dialog: bool,
     pub outline_text: String,
@@ -803,6 +805,7 @@ impl Default for CourseUiState {
             translation_report: None,
             feedback_report: None,
             pending_feedback_import: None,
+            comments_panel: crate::comments_panel::CommentsPanelState::default(),
             show_outline_dialog: false,
             outline_text: String::new(),
             outline_focus: false,

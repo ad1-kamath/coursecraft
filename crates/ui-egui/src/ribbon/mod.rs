@@ -793,6 +793,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::DuplicateLayout => layout_edit_available(editor),
         UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
+        // The Comments panel also floats when docking is off, like a settings panel.
+        UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
         UiAction::Panel(panel)
             if crate::panels::family(panel) == crate::panels::Family::Settings =>
         {
@@ -3409,7 +3411,9 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
                 continue;
             }
             let mut open = crate::panels::is_shown(editor, panel);
-            let usable = docked || family == crate::panels::Family::Settings;
+            let usable = docked
+                || family == crate::panels::Family::Settings
+                || panel == crate::dock::Panel::Comments;
             let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
             let resp = if usable {
                 resp

@@ -153,7 +153,8 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Variables
         | Panel::Question
         | Panel::Layers
-        | Panel::Notes => Family::Workspace,
+        | Panel::Notes
+        | Panel::Comments => Family::Workspace,
         Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
             Family::Inspectors
         }
@@ -220,6 +221,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
+        | Panel::Comments
         | Panel::Format
         | Panel::Animate
         | Panel::SlideInspector
@@ -282,6 +284,7 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::SlideProperties
             | Panel::Theme
             | Panel::CoursePlayer
+            | Panel::Comments
     )
 }
 
@@ -355,6 +358,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
         Panel::Theme => crate::theme_dialog::show_theme_panel(editor, ui),
         Panel::CoursePlayer => crate::course_settings::show_course_player_panel(editor, ui),
+        Panel::Comments => crate::comments_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline

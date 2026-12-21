@@ -2183,6 +2183,16 @@ const VIEW: &[Group] = &[
             ),
             helped(
                 item(
+                    "view.panel_comments",
+                    "Comments",
+                    Icon::Notepad,
+                    Small,
+                    Ui(UiAction::Panel(crate::dock::Panel::Comments)),
+                ),
+                "Review comments pinned on slides, grouped by slide.",
+            ),
+            helped(
+                item(
                     "view.panel_text",
                     "Text",
                     Icon::TextT,

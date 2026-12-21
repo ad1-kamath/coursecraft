@@ -35,6 +35,7 @@ pub mod clipboard_media;
 mod clipboard_media_tests;
 pub mod coach;
 pub(crate) mod command_search;
+pub mod comments_panel;
 pub mod connect_agent;
 mod content_region;
 pub mod convert_question;
@@ -357,6 +358,8 @@ mod m102_s5_crop_readout_and_publish_title_tests;
 mod m104_s6_tests;
 #[cfg(test)]
 mod m105_s7_feedback_import_tests;
+#[cfg(test)]
+mod m105_s8_comments_panel_tests;
 #[cfg(test)]
 mod m25_input_tests;
 #[cfg(test)]
