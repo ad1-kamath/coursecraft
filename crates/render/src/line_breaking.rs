@@ -51,27 +51,64 @@ impl LineBreaker for CourseLineBreaker {
             return;
         }
         let options = craft_text::segment::Options::for_language(language);
+        // Grapheme-cluster boundaries: a soft break must never fall inside a
+        // cluster (before a combining mark, ZWJ or variation selector).
+        let grapheme_boundaries = crate::text_layout::grapheme_boundaries(text);
+        let on_grapheme_boundary =
+            |offset: usize| grapheme_boundaries.binary_search(&offset).is_ok();
+        let mut merged: Vec<LineBreak> = Vec::new();
+        let mut craft_offsets: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for brk in craft_text::segment::line_breaks(text, &options) {
-            if brk.mandatory {
-                out.push(LineBreak::hard(brk.offset));
-            } else {
-                out.push(LineBreak::soft(brk.offset));
+            // Hard breaks are paragraph structure (after a newline character
+            // or at the end of the text); soft breaks are kept only on
+            // grapheme-cluster boundaries.
+            if brk.mandatory || on_grapheme_boundary(brk.offset) {
+                craft_offsets.insert(brk.offset);
+                if brk.mandatory {
+                    merged.push(LineBreak::hard(brk.offset));
+                } else {
+                    merged.push(LineBreak::soft(brk.offset));
+                }
             }
         }
-        // Keep the old breaker's fallbacks at their small penalties: after a
-        // `-` (1) and after other ASCII punctuation such as in URLs (2).
-        // Where UAX #14 already offers the same break at penalty 0, egui
-        // keeps the lower penalty. The penalty-0 breaks are not re-added:
-        // for East Asian text they would reintroduce breaks the kinsoku
-        // rules just removed (for example after an opening bracket).
+        // Keep the old breaker's fallbacks at their small penalties — after a
+        // `-` (1) and after other ASCII punctuation such as in URLs (2) —
+        // only where UAX #14 (the craft-text list above) also allows a break,
+        // the offset is a grapheme-cluster boundary, and the break is not
+        // after an opening bracket. The old breaker offers a penalty break
+        // after every ASCII punctuation character, including after `(`,
+        // `[` and `{` and between a punctuation mark and a following
+        // combining mark; UAX #14 and the kinsoku rules forbid those, so
+        // they must not be re-added. The penalty-0 breaks are not re-added
+        // either: for East Asian text they would reintroduce breaks the
+        // kinsoku rules just removed.
         let mut simple = Vec::new();
         SimpleLineBreaker.line_breaks(text, language, &mut simple);
         for brk in simple {
-            if let LineBreakKind::Soft { penalty: 1 | 2 } = brk.kind {
-                out.push(brk);
+            if let LineBreakKind::Soft { penalty: 1 | 2 } = brk.kind
+                && craft_offsets.contains(&brk.offset)
+                && on_grapheme_boundary(brk.offset)
+                && !ends_with_opening_bracket(text, brk.offset)
+            {
+                merged.push(brk);
             }
         }
+        // One list, in order, with no duplicate offsets: where the simple
+        // fallback repeats a craft-text break, the stable sort keeps the
+        // craft-text break (penalty 0, or hard) first and the duplicate
+        // copy is dropped.
+        merged.sort_by_key(|brk| brk.offset);
+        merged.dedup_by_key(|brk| brk.offset);
+        out.extend(merged);
     }
+}
+
+/// Whether the character just before byte `offset` in `text` is an opening
+/// bracket, after which UAX #14 (LB14) forbids a line break.
+fn ends_with_opening_bracket(text: &str, offset: usize) -> bool {
+    text.get(..offset)
+        .and_then(|prefix| prefix.chars().next_back())
+        .is_some_and(|c| matches!(c, '(' | '[' | '{' | '（' | '［' | '｛'))
 }
 
 /// Whether `text` contains a character from a script whose line breaking the

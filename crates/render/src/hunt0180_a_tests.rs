@@ -274,7 +274,6 @@ fn hunt0180_a_rlm_strong_character_sets_auto_direction() {
 }
 
 #[test]
-#[ignore = "M106 s3: line breaker"]
 fn hunt0180_a_line_breaker_does_not_break_after_ascii_open_paren() {
     for (language, text) in [
         ("ja", "こんにちは(世界)これはテストです"),
@@ -293,7 +292,6 @@ fn hunt0180_a_line_breaker_does_not_break_after_ascii_open_paren() {
 }
 
 #[test]
-#[ignore = "M106 s3: line breaker"]
 fn hunt0180_a_line_breaker_never_breaks_inside_grapheme_cluster() {
     // A hyphen (or ASCII punctuation) followed by a combining mark is one
     // grapheme cluster. SimpleLineBreaker's penalty-1/2 break after the
@@ -320,6 +318,69 @@ fn hunt0180_a_line_breaker_never_breaks_inside_grapheme_cluster() {
              cluster: {offsets:?}"
         );
     }
+}
+
+#[test]
+fn m106_s3_line_breaks_are_sorted_unique_and_keep_uax_allowed_punctuation_breaks() {
+    for (language, text) in [
+        ("ja", "こんにちは(世界)これはテストです"),
+        ("ar", "مرحبا(العالم)هذااختبار مرحبا-العالم مرحبا/العالم"),
+        (
+            "ar",
+            "مرحبا[العالم] {مرحبا} مرحبا-\u{200D}العالم مرحبا.\u{FE0F}العالم",
+        ),
+        ("th", "สวัสดี-\u{0301}ชาวโลก"),
+    ] {
+        let offsets = break_offsets(text, Some(language));
+        assert!(
+            offsets.windows(2).all(|pair| pair[0] < pair[1]),
+            "{language}: break offsets must be strictly increasing (sorted, no \
+             duplicates) in {text:?}: {offsets:?}"
+        );
+        let boundaries: std::collections::HashSet<usize> =
+            crate::text_layout::grapheme_boundaries(text)
+                .into_iter()
+                .collect();
+        assert!(
+            offsets.iter().all(|o| boundaries.contains(o)),
+            "{language}: every break in {text:?} must be on a grapheme boundary: \
+             {offsets:?}"
+        );
+    }
+    // No break after any opening bracket, and none before a ZWJ or a
+    // variation selector (inside the punctuation mark's cluster).
+    let bracketed = "مرحبا[العالم] {مرحبا} مرحبا-\u{200D}العالم مرحبا.\u{FE0F}العالم";
+    let offsets = break_offsets(bracketed, Some("ar"));
+    for opening in ['[', '{'] {
+        let after_open = bracketed.find(opening).expect("opening bracket") + opening.len_utf8();
+        assert!(
+            !offsets.contains(&after_open),
+            "ar: no break after opening bracket {opening:?} at byte {after_open}: \
+             {offsets:?}"
+        );
+    }
+    for (base, mark) in [('-', '\u{200D}'), ('.', '\u{FE0F}')] {
+        let seq: String = [base, mark].into_iter().collect();
+        let after_base = bracketed.find(&seq).expect("mark sequence") + base.len_utf8();
+        assert!(
+            !offsets.contains(&after_base),
+            "ar: break after {base:?} at byte {after_base} splits {seq:?}: {offsets:?}"
+        );
+    }
+    // Where UAX #14 does allow a break after ASCII punctuation, it is still
+    // offered (craft-text gives it at penalty 0, which the merge keeps).
+    let hyphenated = "مرحبا-العالم";
+    let after_hyphen = hyphenated.find('-').expect("hyphen") + '-'.len_utf8();
+    assert!(
+        break_offsets(hyphenated, Some("ar")).contains(&after_hyphen),
+        "ar: UAX #14 allows a break after '-' here, so it must be offered"
+    );
+    let slashed = "مرحبا/العالم";
+    let after_slash = slashed.find('/').expect("slash") + '/'.len_utf8();
+    assert!(
+        break_offsets(slashed, Some("ar")).contains(&after_slash),
+        "ar: UAX #14 allows a break after '/' here, so it must be offered"
+    );
 }
 
 #[test]
