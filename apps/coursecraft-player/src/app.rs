@@ -1499,6 +1499,25 @@ impl eframe::App for PlayerApp {
     }
 }
 
+/// Draw a clear ring around a review control while it holds keyboard
+/// focus, so the focus position is visible wherever the reviewer tabs to.
+#[cfg(target_arch = "wasm32")]
+fn review_focus_ring(ui: &egui::Ui, response: &egui::Response) {
+    if !response.has_focus() {
+        return;
+    }
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        ui.make_persistent_id("review_focus_ring"),
+    ));
+    painter.rect_stroke(
+        response.rect.expand(3.0),
+        egui::CornerRadius::same(4),
+        egui::Stroke::new(2.0, egui::Color32::from_rgb(47, 111, 235)),
+        egui::StrokeKind::Inside,
+    );
+}
+
 impl Playing {
     #[cfg(target_arch = "wasm32")]
     fn sync_a11y(&mut self, ctx: &egui::Context, post_paint_dispatched: bool) {
@@ -1681,12 +1700,6 @@ impl Playing {
             }
             ui.ctx().request_repaint();
         }
-        if ui.input(|i| i.key_pressed(egui::Key::Escape))
-            && let Some(review) = self.review.as_mut()
-        {
-            review.placing = false;
-        }
-
         let course = self.player.course();
         let text = |key: &str| course.chrome_string(key).to_owned();
         let comments_title = text("commentsTitle");
@@ -1697,6 +1710,7 @@ impl Playing {
         let choose_folder = text("chooseCourseFolder");
         let storage_unavailable = text("reviewStorageUnavailable");
         let pick_hint = text("reviewPickHint");
+        let pin_keys_hint = text("reviewPinKeysHint");
         let cancel_text = text("cancelText");
         let this_slide = text("thisSlide");
         let all_slides = text("allSlides");
@@ -1722,6 +1736,68 @@ impl Playing {
             .map(|slide| slide.id.clone())
             .collect();
         let whole_slide_time = self.review_pin_time(top_layer.as_deref());
+        let slide_w = f64::from(course.slide_size.w);
+        let slide_h = f64::from(course.slide_size.h);
+        let rtl = coursecraft_render::course_is_rtl(course);
+
+        // Keyboard pinning: while placing, the arrow keys move the pin
+        // (Shift for a larger step), Enter places it and Escape cancels.
+        // The keys are consumed here, before the course under the canvas
+        // can treat them as navigation; typing in a field never reaches
+        // this state because placing ends when a composer opens.
+        if self
+            .review
+            .as_ref()
+            .is_some_and(|review| review.placing && review.composer.is_none())
+        {
+            let mut move_dx = 0.0_f64;
+            let mut move_dy = 0.0_f64;
+            let mut place = false;
+            let mut cancel = false;
+            ui.input_mut(|input| {
+                for key in [
+                    egui::Key::ArrowLeft,
+                    egui::Key::ArrowRight,
+                    egui::Key::ArrowUp,
+                    egui::Key::ArrowDown,
+                    egui::Key::Enter,
+                    egui::Key::Escape,
+                ] {
+                    let plain = input.count_and_consume_key(egui::Modifiers::NONE, key);
+                    let shifted = input.count_and_consume_key(egui::Modifiers::SHIFT, key);
+                    for (count, shift) in [(plain, false), (shifted, true)] {
+                        if count == 0 {
+                            continue;
+                        }
+                        match crate::review::placing_key(key, shift) {
+                            crate::review::PlacingKey::Move { dx_px, dy_px } => {
+                                move_dx += dx_px * count as f64;
+                                move_dy += dy_px * count as f64;
+                            }
+                            crate::review::PlacingKey::Place => place = true,
+                            crate::review::PlacingKey::Cancel => cancel = true,
+                            crate::review::PlacingKey::None => {}
+                        }
+                    }
+                }
+            });
+            if let Some(review) = self.review.as_mut() {
+                if cancel {
+                    review.cancel_placing();
+                } else {
+                    if move_dx != 0.0 || move_dy != 0.0 {
+                        review.move_pin_cursor(move_dx, move_dy, slide_w, slide_h);
+                    }
+                    if place && let Some(slide_id) = current_slide_id.clone() {
+                        review.place_pin_at_keyboard(
+                            &slide_id,
+                            top_layer.clone(),
+                            whole_slide_time,
+                        );
+                    }
+                }
+            }
+        }
 
         let mut dirty = false;
         let mut export_clicked = false;
@@ -1730,50 +1806,84 @@ impl Playing {
 
         egui::Panel::top("review_toolbar").show(ui, |ui| {
             ui.horizontal(|ui| {
-                let Some(review) = self.review.as_mut() else {
-                    return;
-                };
-                if ui.button(&comments_title).clicked() {
-                    review.show_drawer = !review.show_drawer;
-                }
-                if review.name.trim().is_empty() {
-                    if ui.button(&add_comment).clicked() {
-                        review.name_dismissed = false;
+                let mut row = |ui: &mut egui::Ui| {
+                    let Some(review) = self.review.as_mut() else {
+                        return;
+                    };
+                    let toggle = ui.button(&comments_title);
+                    let drawer_open = review.show_drawer;
+                    toggle.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::Button,
+                            true,
+                            drawer_open,
+                            comments_title.clone(),
+                        )
+                    });
+                    review_focus_ring(ui, &toggle);
+                    if toggle.clicked() {
+                        review.show_drawer = !review.show_drawer;
                     }
-                } else if ui.button(&add_comment).clicked() {
-                    review.placing = true;
-                    review.show_drawer = false;
-                }
-                if review.placing {
-                    ui.label(&pick_hint);
-                    if ui.button(&cancel_text).clicked() {
-                        review.placing = false;
-                    }
-                    if ui.button(&add_on_slide).clicked() {
-                        if let Some(slide_id) = current_slide_id.clone() {
-                            review.begin_new(crate::review::PinDraft {
-                                slide_id,
-                                layer_id: top_layer.clone(),
-                                x: None,
-                                y: None,
-                                time_ms: whole_slide_time,
-                            });
+                    if review.name.trim().is_empty() {
+                        let add = ui.button(&add_comment);
+                        review_focus_ring(ui, &add);
+                        if add.clicked() {
+                            review.name_dismissed = false;
+                            review.focus_field_pending = true;
+                        }
+                    } else {
+                        let add = ui.button(&add_comment);
+                        review_focus_ring(ui, &add);
+                        if add.clicked() {
+                            review.enter_placing(slide_w, slide_h);
+                            review.show_drawer = false;
                         }
                     }
-                }
-                if ui.button(&export_comments).clicked() {
-                    export_clicked = true;
-                }
-                if review.export_failed {
-                    ui.label(&export_failed_text);
-                }
-                if !review.external_media.is_empty() {
-                    if ui.button(&choose_folder).clicked() {
-                        open_picker = true;
+                    if review.placing {
+                        ui.label(&pick_hint);
+                        ui.label(&pin_keys_hint);
+                        if ui.button(&cancel_text).clicked() {
+                            review.cancel_placing();
+                        }
+                        if ui.button(&add_on_slide).clicked() {
+                            if let Some(slide_id) = current_slide_id.clone() {
+                                review.begin_new(crate::review::PinDraft {
+                                    slide_id,
+                                    layer_id: top_layer.clone(),
+                                    x: None,
+                                    y: None,
+                                    time_ms: whole_slide_time,
+                                });
+                            }
+                        }
                     }
-                }
-                if !review.storage_ok {
-                    ui.label(&storage_unavailable);
+                    let export = ui.button(&export_comments);
+                    review_focus_ring(ui, &export);
+                    if export.clicked() {
+                        export_clicked = true;
+                    }
+                    if review.export_failed {
+                        ui.label(&export_failed_text);
+                    } else if !review.status_text.is_empty() {
+                        ui.label(review.status_text.clone());
+                    }
+                    if !review.external_media.is_empty() {
+                        let choose = ui.button(&choose_folder);
+                        review_focus_ring(ui, &choose);
+                        if choose.clicked() {
+                            open_picker = true;
+                        }
+                    }
+                    if !review.storage_ok {
+                        ui.label(&storage_unavailable);
+                    }
+                };
+                // Right-to-left courses mirror the row like the rest of
+                // the player chrome.
+                if rtl {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), &mut row);
+                } else {
+                    row(ui);
                 }
             });
         });
@@ -1783,73 +1893,96 @@ impl Playing {
             .as_ref()
             .is_some_and(|review| review.show_drawer);
         if show_drawer {
-            egui::Panel::right("review_comments_panel")
-                .default_size(300.0)
-                .show(ui, |ui| {
-                    let Some(review) = self.review.as_mut() else {
-                        return;
-                    };
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut review.all_slides, false, &this_slide);
-                        ui.radio_value(&mut review.all_slides, true, &all_slides);
-                    });
-                    let current = current_slide_id.clone();
-                    let ids: Vec<String> = review
-                        .comments
-                        .iter()
-                        .filter(|comment| {
-                            review.all_slides
-                                || current.as_deref() == Some(comment.slide_id.as_str())
-                        })
-                        .map(|comment| comment.id.clone())
-                        .collect();
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for id in ids {
-                            let Some(comment) = review.comment(&id).cloned() else {
-                                continue;
-                            };
-                            let own = review.is_own(&id);
-                            ui.separator();
-                            let status = match comment.status {
-                                coursecraft_course::CommentStatus::Open => &status_open,
-                                coursecraft_course::CommentStatus::Fixed => &status_fixed,
-                                coursecraft_course::CommentStatus::WontFix => &status_wont_fix,
-                            };
-                            let header =
-                                format!("{} · {} · {}", comment.reviewer, comment.date, status);
-                            ui.label(egui::RichText::new(header).strong());
-                            if review.all_slides {
-                                let label =
-                                    crate::review::ui_slide_label(course, &comment.slide_id);
-                                if label.trim().is_empty() {
-                                    ui.label(&slide_deleted);
-                                } else if playable.contains(&comment.slide_id)
-                                    && ui.button(&label).clicked()
-                                {
+            // Narrow screens (and large page zoom, which narrows the
+            // logical screen the same way) get a bottom sheet; wider ones
+            // keep the side panel, mirrored for right-to-left courses.
+            let placement = crate::review::drawer_placement(ui.available_width());
+            let mut contents = |ui: &mut egui::Ui| {
+                let Some(review) = self.review.as_mut() else {
+                    return;
+                };
+                ui.heading(&comments_title);
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut review.all_slides, false, &this_slide);
+                    ui.radio_value(&mut review.all_slides, true, &all_slides);
+                });
+                let current = current_slide_id.clone();
+                let ids: Vec<String> = review
+                    .drawer_comments(current.as_deref())
+                    .iter()
+                    .map(|comment| comment.id.clone())
+                    .collect();
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for id in ids {
+                        let Some(comment) = review.comment(&id).cloned() else {
+                            continue;
+                        };
+                        let own = review.is_own(&id);
+                        ui.separator();
+                        let status = match comment.status {
+                            coursecraft_course::CommentStatus::Open => &status_open,
+                            coursecraft_course::CommentStatus::Fixed => &status_fixed,
+                            coursecraft_course::CommentStatus::WontFix => &status_wont_fix,
+                        };
+                        let header =
+                            format!("{} · {} · {}", comment.reviewer, comment.date, status);
+                        ui.label(egui::RichText::new(header).strong());
+                        if review.all_slides {
+                            let label = crate::review::ui_slide_label(course, &comment.slide_id);
+                            if label.trim().is_empty() {
+                                ui.label(&slide_deleted);
+                            } else if playable.contains(&comment.slide_id) {
+                                let jump = ui.button(&label);
+                                review_focus_ring(ui, &jump);
+                                if jump.clicked() {
                                     pending_goto = Some(comment.slide_id.clone());
-                                } else {
-                                    ui.label(&label);
+                                }
+                            } else {
+                                ui.label(&label);
+                            }
+                        }
+                        ui.add(egui::Label::new(comment.text.as_str()).wrap());
+                        ui.horizontal(|ui| {
+                            let reply = ui.button(&reply_text);
+                            review_focus_ring(ui, &reply);
+                            if reply.clicked() {
+                                review.begin_reply(&id);
+                            }
+                            if own {
+                                let edit = ui.button(&edit_text);
+                                review_focus_ring(ui, &edit);
+                                if edit.clicked() {
+                                    review.begin_edit(&id);
+                                }
+                                let remove = ui.button(&delete_text);
+                                review_focus_ring(ui, &remove);
+                                if remove.clicked() && review.delete(&id) {
+                                    dirty = true;
                                 }
                             }
-                            ui.add(egui::Label::new(comment.text.as_str()).wrap());
-                            ui.horizontal(|ui| {
-                                if ui.button(&reply_text).clicked() {
-                                    review.begin_reply(&id);
-                                }
-                                if own {
-                                    if ui.button(&edit_text).clicked() {
-                                        review.begin_edit(&id);
-                                    }
-                                    if ui.button(&delete_text).clicked() {
-                                        if review.delete(&id) {
-                                            dirty = true;
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                    });
+                        });
+                    }
                 });
+            };
+            match placement {
+                crate::review::DrawerPlacement::Bottom => {
+                    egui::Panel::bottom("review_comments_panel")
+                        .default_size(280.0)
+                        .show(ui, &mut contents);
+                }
+                crate::review::DrawerPlacement::Side => match crate::review::drawer_side(rtl) {
+                    crate::review::DrawerSide::Left => {
+                        egui::Panel::left("review_comments_panel")
+                            .default_size(300.0)
+                            .show(ui, &mut contents);
+                    }
+                    crate::review::DrawerSide::Right => {
+                        egui::Panel::right("review_comments_panel")
+                            .default_size(300.0)
+                            .show(ui, &mut contents);
+                    }
+                },
+            }
         }
 
         let needs_name = self
@@ -1867,7 +2000,11 @@ impl Playing {
                         return;
                     };
                     ui.label(&name_prompt);
-                    ui.add(egui::TextEdit::singleline(&mut review.name_draft));
+                    let field = ui.add(egui::TextEdit::singleline(&mut review.name_draft));
+                    if review.focus_field_pending {
+                        review.focus_field_pending = false;
+                        field.request_focus();
+                    }
                     ui.horizontal(|ui| {
                         let enabled = !review.name_draft.trim().is_empty();
                         if ui
@@ -1917,6 +2054,10 @@ impl Playing {
                     let Some(review) = self.review.as_mut() else {
                         return;
                     };
+                    let want_focus = review.focus_field_pending;
+                    if want_focus {
+                        review.focus_field_pending = false;
+                    }
                     let Some(composer) = review.composer.as_mut() else {
                         return;
                     };
@@ -1939,11 +2080,14 @@ impl Playing {
                             },
                         ));
                     }
-                    ui.add(
+                    let field = ui.add(
                         egui::TextEdit::multiline(&mut composer.text)
                             .desired_rows(4)
                             .desired_width(320.0),
                     );
+                    if want_focus {
+                        field.request_focus();
+                    }
                     if matches!(composer.kind, crate::review::ComposerKind::New) {
                         ui.checkbox(&mut composer.whole_slide, &whole_slide_text);
                     }
@@ -1979,11 +2123,13 @@ impl Playing {
                     crate::review::download_csv(&bytes);
                     if let Some(review) = self.review.as_mut() {
                         review.export_failed = false;
+                        review.note_export_result(true);
                     }
                 }
                 Some(Err(_)) => {
                     if let Some(review) = self.review.as_mut() {
                         review.export_failed = true;
+                        review.note_export_result(false);
                     }
                 }
                 None => {}
@@ -1995,6 +2141,25 @@ impl Playing {
                 .as_ref()
                 .map_or_else(Vec::new, |review| review.external_media.clone());
             crate::review::open_folder_picker(&external, ui.ctx());
+        }
+        // Say what just happened: keep it as the visible status line and
+        // hand it to the screen-reader live region. This runs before the
+        // slide jump below, which borrows the player mutably.
+        let events = self
+            .review
+            .as_mut()
+            .map_or_else(Vec::new, |review| review.take_events());
+        for event in events {
+            let message = match event {
+                crate::review::ReviewEvent::CommentSaved => text("commentSaved"),
+                crate::review::ReviewEvent::CommentDeleted => text("commentDeleted"),
+                crate::review::ReviewEvent::CommentsExported => text("commentExported"),
+                crate::review::ReviewEvent::ExportFailed => export_failed_text.clone(),
+            };
+            if let Some(review) = self.review.as_mut() {
+                review.status_text.clone_from(&message);
+            }
+            self.pending_a11y_announcements.push(message);
         }
         if let Some(slide_id) = pending_goto
             && self.player.slide_position(&slide_id).is_some()
@@ -2084,7 +2249,10 @@ impl Playing {
                 }
             }
         }
-        let groups = crate::review::group_pins(&points, 22.0);
+        // Pins within one tap target of each other form one cluster with a
+        // count, so a slide with hundreds of comments stays readable and
+        // every pin keeps a full-size target at any zoom.
+        let groups = crate::review::group_pins(&points, crate::review::PIN_TAP_SIZE);
         let painter = ui.ctx().layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             ui.make_persistent_id("review_pins"),
@@ -2117,6 +2285,30 @@ impl Playing {
                 egui::Color32::WHITE,
             );
         }
+        // Screen-reader label and target comment per cluster, worked out
+        // before the mutable borrow below.
+        let course = self.player.course();
+        let mut group_labels: Vec<String> = Vec::with_capacity(groups.len());
+        let mut group_comment_ids: Vec<Option<String>> = Vec::with_capacity(groups.len());
+        for group in &groups {
+            let first_visible = group
+                .first()
+                .and_then(|first| point_of.iter().position(|slot| slot == &Some(*first)));
+            let label = match (group.len(), first_visible.and_then(|ix| visible.get(ix))) {
+                (count, _) if count > 1 => crate::review::group_pin_label(course, count),
+                (_, Some(comment)) => {
+                    let number = first_visible.map_or(1, |index| index + 1);
+                    crate::review::pin_label(course, number, comment)
+                }
+                _ => String::new(),
+            };
+            group_labels.push(label);
+            group_comment_ids.push(
+                first_visible
+                    .and_then(|index| visible.get(index))
+                    .map(|comment| comment.id.clone()),
+            );
+        }
 
         let clicked = ui.input(|i| {
             i.pointer
@@ -2128,6 +2320,19 @@ impl Playing {
             return false;
         };
         if review.placing {
+            // The keyboard pin, drawn with a ring so its spot is visible
+            // before it is placed.
+            if let Some((cx, cy)) = review.pin_cursor
+                && cx.is_finite()
+                && cy.is_finite()
+            {
+                let spot = transform.to_screen_pos(egui::pos2(cx as f32, cy as f32));
+                if spot.x.is_finite() && spot.y.is_finite() {
+                    painter.circle_stroke(spot, 12.0, egui::Stroke::new(2.0, egui::Color32::WHITE));
+                    painter.circle_stroke(spot, 14.5, egui::Stroke::new(2.0, accent));
+                    painter.circle_filled(spot, 3.0, accent);
+                }
+            }
             if let Some(pos) = ui.input(|i| i.pointer.interact_pos())
                 && slide_rect.contains(pos)
             {
@@ -2159,29 +2364,53 @@ impl Playing {
             });
             return true;
         }
-        if let Some(pos) = clicked {
-            for group in groups.iter().rev() {
-                let Some(&first) = group.first() else {
-                    continue;
-                };
-                let Some(&(x, y)) = points.get(first) else {
-                    continue;
-                };
-                let dx = pos.x - x;
-                let dy = pos.y - y;
-                if dx * dx + dy * dy <= 14.0 * 14.0 {
-                    let number = point_of.iter().position(|slot| *slot == Some(first));
-                    if let Some(number) = number
-                        && let Some(comment) = visible.get(number)
-                    {
-                        review.selected_id = Some(comment.id.clone());
-                        review.show_drawer = true;
-                        return true;
-                    }
-                }
+        // Each cluster is a real button over a full tap target: it can be
+        // tabbed to, read by a screen reader, and pressed with Enter.
+        let mut consumed = false;
+        for (index, group) in groups.iter().enumerate() {
+            let Some(&first) = group.first() else {
+                continue;
+            };
+            let Some(&(x, y)) = points.get(first) else {
+                continue;
+            };
+            let center = egui::pos2(x, y);
+            let rect = egui::Rect::from_center_size(
+                center,
+                egui::vec2(crate::review::PIN_TAP_SIZE, crate::review::PIN_TAP_SIZE),
+            );
+            let pin_id = ui.make_persistent_id((
+                "review_pin",
+                group_comment_ids
+                    .get(index)
+                    .and_then(|id| id.clone())
+                    .unwrap_or_default(),
+            ));
+            let response = ui.interact(rect, pin_id, egui::Sense::click());
+            if let Some(label) = group_labels.get(index) {
+                let label = label.clone();
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
+                });
+            }
+            if response.has_focus() {
+                let reach = crate::review::PIN_TAP_SIZE / 2.0;
+                painter.circle_stroke(
+                    center,
+                    reach + 2.0,
+                    egui::Stroke::new(2.0, egui::Color32::WHITE),
+                );
+                painter.circle_stroke(center, reach + 5.0, egui::Stroke::new(2.0, accent));
+            }
+            if response.clicked()
+                && let Some(Some(comment_id)) = group_comment_ids.get(index)
+            {
+                review.selected_id = Some(comment_id.clone());
+                review.show_drawer = true;
+                consumed = true;
             }
         }
-        false
+        consumed
     }
 
     /// Render one frame of the active player UI inside `ui`.

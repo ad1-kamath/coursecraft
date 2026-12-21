@@ -215,6 +215,15 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
         "commentExportFailed",
         "Comments could not be written as a CSV file.",
     ),
+    ("commentPinLabel", "Comment {n} by {reviewer}: {text}"),
+    ("commentGroupLabel", "{n} comments"),
+    ("commentSaved", "Comment saved"),
+    ("commentDeleted", "Comment deleted"),
+    ("commentExported", "Comments exported"),
+    (
+        "reviewPinKeysHint",
+        "Use the arrow keys to move the pin. Press Enter to place it, Escape to cancel.",
+    ),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].

@@ -26,6 +26,116 @@ use serde::{Deserialize, Serialize};
 /// value from costing unbounded memory.
 pub(crate) const MAX_SAVED_BYTES: usize = 16 * 1024 * 1024;
 
+/// Slide pixels one arrow-key press moves the placement pin.
+pub(crate) const PIN_STEP_PX: f64 = 10.0;
+/// Slide pixels one Shift+arrow press moves the placement pin.
+pub(crate) const PIN_STEP_LARGE_PX: f64 = 50.0;
+/// Screen points a pin stays tappable at, whatever the slide zoom is.
+pub(crate) const PIN_TAP_SIZE: f32 = 44.0;
+/// At or below this screen width the comments drawer is a bottom sheet
+/// instead of a side panel, so it stays reachable at large zoom too (egui
+/// coordinates shrink as the page zoom grows).
+pub(crate) const DRAWER_BOTTOM_MAX_WIDTH: f32 = 640.0;
+/// Most characters of comment text kept in a pin's screen-reader label.
+pub(crate) const PIN_LABEL_MAX_CHARS: usize = 200;
+/// Most queued review events waiting for the host to announce them.
+const MAX_PENDING_EVENTS: usize = 16;
+
+/// What a key press means while a pin is being placed by keyboard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PlacingKey {
+    /// Move the pin by this many slide pixels.
+    Move { dx_px: f64, dy_px: f64 },
+    /// Place the pin where the cursor is.
+    Place,
+    /// Give up placing; nothing is saved.
+    Cancel,
+    /// The key does something else (or nothing) here.
+    None,
+}
+
+/// Map a key pressed while placing a pin. Arrow keys move in screen space
+/// either way round: right always goes right, in right-to-left courses too.
+/// Shift takes the larger step.
+#[must_use]
+pub(crate) fn placing_key(key: egui::Key, shift: bool) -> PlacingKey {
+    let step = if shift {
+        PIN_STEP_LARGE_PX
+    } else {
+        PIN_STEP_PX
+    };
+    match key {
+        egui::Key::ArrowLeft => PlacingKey::Move {
+            dx_px: -step,
+            dy_px: 0.0,
+        },
+        egui::Key::ArrowRight => PlacingKey::Move {
+            dx_px: step,
+            dy_px: 0.0,
+        },
+        egui::Key::ArrowUp => PlacingKey::Move {
+            dx_px: 0.0,
+            dy_px: -step,
+        },
+        egui::Key::ArrowDown => PlacingKey::Move {
+            dx_px: 0.0,
+            dy_px: step,
+        },
+        egui::Key::Enter => PlacingKey::Place,
+        egui::Key::Escape => PlacingKey::Cancel,
+        _ => PlacingKey::None,
+    }
+}
+
+/// Where the comments drawer docks at a given screen width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DrawerPlacement {
+    /// A sheet over the bottom of the screen.
+    Bottom,
+    /// A panel along one side.
+    Side,
+}
+
+/// The drawer is a bottom sheet at narrow widths, a side panel above them.
+/// A non-finite or empty width reads as narrow: the sheet is the layout
+/// that cannot hide behind a side panel the screen cannot show.
+#[must_use]
+pub(crate) fn drawer_placement(width: f32) -> DrawerPlacement {
+    if width.is_finite() && width > DRAWER_BOTTOM_MAX_WIDTH {
+        DrawerPlacement::Side
+    } else {
+        DrawerPlacement::Bottom
+    }
+}
+
+/// Which side a comments panel docks on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DrawerSide {
+    Left,
+    Right,
+}
+
+/// Right-to-left courses mirror the drawer to the other side, like the
+/// rest of the player chrome.
+#[must_use]
+pub(crate) fn drawer_side(rtl: bool) -> DrawerSide {
+    if rtl {
+        DrawerSide::Right
+    } else {
+        DrawerSide::Left
+    }
+}
+
+/// Something worth telling a screen reader about, offered to the host as
+/// it happens so the host can speak it with the course's own strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReviewEvent {
+    CommentSaved,
+    CommentDeleted,
+    CommentsExported,
+    ExportFailed,
+}
+
 /// Whether the launch page's standard meta names a review copy (`review`).
 #[must_use]
 pub(crate) fn meta_is_review(meta: Option<&str>) -> bool {
@@ -154,8 +264,18 @@ pub(crate) struct ReviewState {
     pub selected_id: Option<String>,
     /// Waiting for the reviewer to click a spot on the slide.
     pub placing: bool,
+    /// The keyboard placement pin, in slide pixels. Set when placing
+    /// starts (at the slide centre) and moved with the arrow keys; the
+    /// mouse hover preview is drawn from the pointer instead.
+    pub pin_cursor: Option<(f64, f64)>,
     /// The open composer, if any.
     pub composer: Option<Composer>,
+    /// Ask the host to move focus into the composer or name field once.
+    pub focus_field_pending: bool,
+    /// Events waiting to be announced (saved, deleted, exported).
+    events: Vec<ReviewEvent>,
+    /// The last announcement's text, kept as a visible status line.
+    pub status_text: String,
 }
 
 impl ReviewState {
@@ -193,8 +313,114 @@ impl ReviewState {
             all_slides: false,
             selected_id: None,
             placing: false,
+            pin_cursor: None,
             composer: None,
+            focus_field_pending: false,
+            events: Vec::new(),
+            status_text: String::new(),
         }
+    }
+
+    fn push_event(&mut self, event: ReviewEvent) {
+        if self.events.len() >= MAX_PENDING_EVENTS {
+            self.events.remove(0);
+        }
+        self.events.push(event);
+    }
+
+    /// Events since the host last drained them, oldest first.
+    pub(crate) fn take_events(&mut self) -> Vec<ReviewEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Record an export outcome so it can be announced.
+    pub(crate) fn note_export_result(&mut self, ok: bool) {
+        self.push_event(if ok {
+            ReviewEvent::CommentsExported
+        } else {
+            ReviewEvent::ExportFailed
+        });
+    }
+
+    /// Start placing a pin by mouse or keyboard. The keyboard pin starts
+    /// at the centre of a slide of `slide_w` by `slide_h` pixels.
+    pub(crate) fn enter_placing(&mut self, slide_w: f64, slide_h: f64) {
+        self.placing = true;
+        self.pin_cursor = Some(pin_centre(slide_w, slide_h));
+    }
+
+    /// Stop placing without saving anything.
+    pub(crate) fn cancel_placing(&mut self) {
+        self.placing = false;
+        self.pin_cursor = None;
+    }
+
+    /// Move the keyboard pin by `dx_px`/`dy_px` slide pixels, kept inside
+    /// a slide of `slide_w` by `slide_h`. A pin that was never placed (or
+    /// was left outside the slide) restarts at the centre. Returns the new
+    /// position, or `None` when not placing.
+    pub(crate) fn move_pin_cursor(
+        &mut self,
+        dx_px: f64,
+        dy_px: f64,
+        slide_w: f64,
+        slide_h: f64,
+    ) -> Option<(f64, f64)> {
+        if !self.placing {
+            return None;
+        }
+        let (cx, cy) = self
+            .pin_cursor
+            .filter(|&(x, y)| x.is_finite() && y.is_finite())
+            .unwrap_or_else(|| pin_centre(slide_w, slide_h));
+        let next = (
+            clamp_pin_axis(cx + finite_or(dx_px, 0.0), slide_w),
+            clamp_pin_axis(cy + finite_or(dy_px, 0.0), slide_h),
+        );
+        self.pin_cursor = Some(next);
+        Some(next)
+    }
+
+    /// Place the keyboard pin on `slide_id` and open the composer there.
+    /// False when not placing or no pin is positioned yet.
+    pub(crate) fn place_pin_at_keyboard(
+        &mut self,
+        slide_id: &str,
+        layer_id: Option<String>,
+        time_ms: Option<u64>,
+    ) -> bool {
+        if !self.placing || slide_id.trim().is_empty() {
+            return false;
+        }
+        let Some((x, y)) = self.pin_cursor else {
+            return false;
+        };
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        self.begin_new(PinDraft {
+            slide_id: slide_id.to_owned(),
+            layer_id,
+            x: Some(x),
+            y: Some(y),
+            time_ms,
+        });
+        true
+    }
+
+    /// The comments the drawer lists: every comment, or only those on the
+    /// slide being shown. Order is the stored order.
+    #[must_use]
+    pub(crate) fn drawer_comments<'a>(
+        &'a self,
+        current_slide_id: Option<&str>,
+    ) -> Vec<&'a Comment> {
+        self.comments
+            .iter()
+            .filter(|comment| {
+                self.all_slides || current_slide_id == Some(comment.slide_id.as_str())
+            })
+            .collect()
     }
 
     /// Whether `id` names a comment made on this page (editable here).
@@ -240,7 +466,13 @@ impl ReviewState {
             whole_slide,
             pin,
         });
+        self.composer_focus();
+    }
+
+    fn composer_focus(&mut self) {
         self.placing = false;
+        self.pin_cursor = None;
+        self.focus_field_pending = true;
     }
 
     /// Start a reply to any comment; the reply pins where its parent does.
@@ -261,6 +493,7 @@ impl ReviewState {
             whole_slide: pin.x.is_none() && pin.y.is_none(),
             pin,
         });
+        self.composer_focus();
         true
     }
 
@@ -285,6 +518,7 @@ impl ReviewState {
             whole_slide: pin.x.is_none() && pin.y.is_none(),
             pin,
         });
+        self.composer_focus();
         true
     }
 
@@ -328,6 +562,7 @@ impl ReviewState {
     pub(crate) fn cancel_composer(&mut self) {
         self.save_error = None;
         self.composer = None;
+        self.focus_field_pending = false;
     }
 
     /// Save the composer as a new comment, a reply, or an edit of an own
@@ -419,6 +654,8 @@ impl ReviewState {
         }
         self.save_error = None;
         self.composer = None;
+        self.focus_field_pending = false;
+        self.push_event(ReviewEvent::CommentSaved);
         Ok(())
     }
 
@@ -432,6 +669,7 @@ impl ReviewState {
         if self.selected_id.as_deref() == Some(id) {
             self.selected_id = None;
         }
+        self.push_event(ReviewEvent::CommentDeleted);
         true
     }
 
@@ -601,6 +839,73 @@ fn valid_saved_comment(comment: &Comment) -> bool {
 fn has_bad_control(text: &str) -> bool {
     text.chars()
         .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\r' | '\t'))
+}
+
+fn finite_or(value: f64, fallback: f64) -> f64 {
+    if value.is_finite() { value } else { fallback }
+}
+
+fn clamp_pin_axis(value: f64, max: f64) -> f64 {
+    if !max.is_finite() || max <= 0.0 {
+        return 0.0;
+    }
+    finite_or(value, 0.0).clamp(0.0, max)
+}
+
+/// Centre of a slide of `slide_w` by `slide_h` pixels, for a keyboard pin
+/// that has not moved yet. A slide with no usable size pins at the origin.
+#[must_use]
+pub(crate) fn pin_centre(slide_w: f64, slide_h: f64) -> (f64, f64) {
+    (
+        clamp_pin_axis(finite_or(slide_w, 0.0) / 2.0, slide_w),
+        clamp_pin_axis(finite_or(slide_h, 0.0) / 2.0, slide_h),
+    )
+}
+
+/// Shorten `text` to at most `max_chars` characters for a spoken label,
+/// ending with an ellipsis when anything was cut. Cut on a character
+/// boundary, so wide characters survive whole.
+#[must_use]
+pub(crate) fn truncate_label_text(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_owned();
+    }
+    if max_chars == 0 {
+        return "…".to_owned();
+    }
+    let mut out: String = text.chars().take(max_chars).collect();
+    out.push('…');
+    out
+}
+
+/// The screen-reader label for one pin: "Comment 3 by Dana: …" with the
+/// course's own wording. The comment text is shortened for speaking; the
+/// full text stays in the drawer list.
+#[must_use]
+pub(crate) fn pin_label(course: &Course, number: usize, comment: &Comment) -> String {
+    let text = truncate_label_text(&comment.text, PIN_LABEL_MAX_CHARS);
+    let reviewer = comment.reviewer.trim();
+    if reviewer.is_empty() {
+        return text;
+    }
+    coursecraft_course::fill(
+        course.chrome_string("commentPinLabel"),
+        &[
+            ("n", &number.to_string()),
+            ("reviewer", reviewer),
+            ("text", &text),
+        ],
+    )
+}
+
+/// The screen-reader label for a cluster of overlapping pins: the count,
+/// so no pin in the cluster is hidden from a screen reader either.
+#[must_use]
+pub(crate) fn group_pin_label(course: &Course, count: usize) -> String {
+    coursecraft_course::fill(
+        course.chrome_string("commentGroupLabel"),
+        &[("n", &count.to_string())],
+    )
 }
 
 fn clamp_name(name: &str) -> String {

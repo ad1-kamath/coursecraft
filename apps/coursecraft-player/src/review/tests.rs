@@ -393,3 +393,284 @@ fn failed_draft_preserves_text_and_wall_time_survives_reload_at_quota() {
     assert_eq!(rows[0].date, "2026-01-01T00:00:00.123Z");
     assert_eq!(rows[0].slide, "Slide 1: Intro");
 }
+
+#[test]
+fn m105_s6_placing_key_maps_arrows_steps_enter_and_escape() {
+    assert_eq!(
+        placing_key(egui::Key::ArrowRight, false),
+        PlacingKey::Move {
+            dx_px: PIN_STEP_PX,
+            dy_px: 0.0
+        }
+    );
+    assert_eq!(
+        placing_key(egui::Key::ArrowLeft, true),
+        PlacingKey::Move {
+            dx_px: -PIN_STEP_LARGE_PX,
+            dy_px: 0.0
+        }
+    );
+    assert_eq!(
+        placing_key(egui::Key::ArrowUp, false),
+        PlacingKey::Move {
+            dx_px: 0.0,
+            dy_px: -PIN_STEP_PX
+        }
+    );
+    assert_eq!(placing_key(egui::Key::Enter, false), PlacingKey::Place);
+    assert_eq!(placing_key(egui::Key::Escape, false), PlacingKey::Cancel);
+    assert_eq!(placing_key(egui::Key::Tab, false), PlacingKey::None);
+    assert_eq!(placing_key(egui::Key::A, false), PlacingKey::None);
+}
+
+#[test]
+fn m105_s6_keyboard_pin_starts_centred_moves_clamps_and_places() {
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    // Moving before placing does nothing.
+    assert_eq!(review.move_pin_cursor(10.0, 0.0, 1280.0, 720.0), None);
+
+    review.enter_placing(1280.0, 720.0);
+    assert!(review.placing);
+    assert_eq!(review.pin_cursor, Some((640.0, 360.0)));
+
+    // One plain step right and down, then a large step left.
+    assert_eq!(
+        review.move_pin_cursor(PIN_STEP_PX, PIN_STEP_PX, 1280.0, 720.0),
+        Some((650.0, 370.0))
+    );
+    assert_eq!(
+        review.move_pin_cursor(-PIN_STEP_LARGE_PX, 0.0, 1280.0, 720.0),
+        Some((600.0, 370.0))
+    );
+    // The pin stops at the slide edges, never past them.
+    assert_eq!(
+        review.move_pin_cursor(-10_000.0, -10_000.0, 1280.0, 720.0),
+        Some((0.0, 0.0))
+    );
+    assert_eq!(
+        review.move_pin_cursor(10_000.0, 10_000.0, 1280.0, 720.0),
+        Some((1280.0, 720.0))
+    );
+    // Hostile deltas and sizes cannot move the pin off the slide.
+    assert_eq!(
+        review.move_pin_cursor(f64::NAN, f64::INFINITY, 1280.0, 720.0),
+        Some((1280.0, 720.0))
+    );
+
+    assert!(review.place_pin_at_keyboard("s1", None, Some(1500)));
+    assert!(!review.placing, "placing ends once the pin is placed");
+    assert_eq!(review.pin_cursor, None);
+    assert!(review.focus_field_pending, "the composer takes focus");
+    let composer = review.composer.as_ref().expect("composer open");
+    assert_eq!(composer.pin.x, Some(1280.0));
+    assert_eq!(composer.pin.y, Some(720.0));
+    assert_eq!(composer.pin.time_ms, Some(1500));
+    // A second Enter with nothing placing places nothing.
+    assert!(!review.place_pin_at_keyboard("s1", None, None));
+}
+
+#[test]
+fn m105_s6_escape_cancels_placing_and_hostile_slide_sizes_pin_at_origin() {
+    let mut review = state();
+    review.enter_placing(0.0, -5.0);
+    assert_eq!(review.pin_cursor, Some((0.0, 0.0)));
+    review.enter_placing(f64::NAN, f64::INFINITY);
+    assert_eq!(review.pin_cursor, Some((0.0, 0.0)));
+    review.cancel_placing();
+    assert!(!review.placing);
+    assert_eq!(review.pin_cursor, None);
+    assert!(!review.place_pin_at_keyboard("s1", None, None));
+}
+
+#[test]
+fn m105_s6_saved_deleted_and_export_events_queue_for_announcement() {
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    assert!(review.take_events().is_empty(), "nothing happened yet");
+    add_via_composer(&mut review, "a note", pin());
+    assert_eq!(review.take_events(), vec![ReviewEvent::CommentSaved]);
+    assert!(
+        review.take_events().is_empty(),
+        "drained events stay drained"
+    );
+
+    assert!(review.delete("own-1"));
+    review.note_export_result(true);
+    review.note_export_result(false);
+    assert_eq!(
+        review.take_events(),
+        vec![
+            ReviewEvent::CommentDeleted,
+            ReviewEvent::CommentsExported,
+            ReviewEvent::ExportFailed
+        ]
+    );
+
+    // A refused save announces nothing.
+    review.begin_new(pin());
+    review.composer.as_mut().expect("composer").text = "   ".to_owned();
+    assert!(
+        review
+            .commit_composer("own-2", "2026-12-21T10:00:00Z")
+            .is_err()
+    );
+    assert!(review.take_events().is_empty());
+
+    // The queue is bounded even if a host never drains it.
+    let mut review = state();
+    for _ in 0..(MAX_PENDING_EVENTS + 4) {
+        review.note_export_result(true);
+    }
+    assert_eq!(review.take_events().len(), MAX_PENDING_EVENTS);
+}
+
+#[test]
+fn m105_s6_pin_labels_name_the_comment_and_group_counts_cluster() {
+    let course = course_with_baseline();
+    let mut comment = baseline_comment();
+    comment.reviewer = "Dana".to_owned();
+    comment.text = "the dotted line is wrong".to_owned();
+    assert_eq!(
+        pin_label(&course, 3, &comment),
+        "Comment 3 by Dana: the dotted line is wrong"
+    );
+    assert_eq!(group_pin_label(&course, 4), "4 comments");
+
+    // Overridden player strings win, placeholders and all.
+    let mut custom = course_with_baseline();
+    custom.strings.insert(
+        "commentPinLabel".into(),
+        "Note {n} ({reviewer}): {text}".into(),
+    );
+    custom
+        .strings
+        .insert("commentGroupLabel".into(), "{n} notes here".into());
+    assert_eq!(
+        pin_label(&custom, 3, &comment),
+        "Note 3 (Dana): the dotted line is wrong"
+    );
+    assert_eq!(group_pin_label(&custom, 4), "4 notes here");
+
+    // No reviewer still labels the pin by its text alone.
+    comment.reviewer = String::new();
+    assert_eq!(pin_label(&course, 1, &comment), "the dotted line is wrong");
+}
+
+#[test]
+fn m105_s6_pin_label_text_is_capped_without_splitting_characters() {
+    let course = course_with_baseline();
+    let mut comment = baseline_comment();
+    comment.reviewer = "Dana".to_owned();
+    comment.text = "語".repeat(PIN_LABEL_MAX_CHARS + 50);
+    let label = pin_label(&course, 2, &comment);
+    assert!(label.ends_with('…'), "{label}");
+    assert!(
+        label.chars().count() <= PIN_LABEL_MAX_CHARS + "Comment 2 by Dana: ".chars().count() + 1,
+        "label stays bounded: {} chars",
+        label.chars().count()
+    );
+    assert_eq!(truncate_label_text("short", 10), "short");
+    assert_eq!(truncate_label_text("abcdef", 0), "…");
+    assert_eq!(truncate_label_text("", 0), "");
+}
+
+#[test]
+fn m105_s6_drawer_side_mirrors_and_narrow_screens_get_the_bottom_sheet() {
+    assert_eq!(drawer_side(false), DrawerSide::Left);
+    assert_eq!(drawer_side(true), DrawerSide::Right);
+    assert_eq!(drawer_placement(1280.0), DrawerPlacement::Side);
+    assert_eq!(
+        drawer_placement(DRAWER_BOTTOM_MAX_WIDTH + 1.0),
+        DrawerPlacement::Side
+    );
+    assert_eq!(
+        drawer_placement(DRAWER_BOTTOM_MAX_WIDTH),
+        DrawerPlacement::Bottom
+    );
+    assert_eq!(drawer_placement(390.0), DrawerPlacement::Bottom);
+    assert_eq!(drawer_placement(0.0), DrawerPlacement::Bottom);
+    assert_eq!(drawer_placement(f32::NAN), DrawerPlacement::Bottom);
+    const { assert!(PIN_TAP_SIZE >= 44.0, "pins stay tappable at any zoom") }
+}
+
+fn many_comments(count: usize) -> SavedReview {
+    let own = (0..count)
+        .map(|index| Comment {
+            id: format!("c{index}"),
+            reply_to: None,
+            slide_id: "s1".to_owned(),
+            layer_id: None,
+            x: Some(((index % 25) * 40) as f64),
+            y: Some(((index / 25) * 40) as f64),
+            time_ms: None,
+            reviewer: "Jo".to_owned(),
+            date: "2026-12-21T10:00:00Z".to_owned(),
+            text: format!("note {index}"),
+            status: CommentStatus::Open,
+            round: 1,
+            source_course_id: String::new(),
+            source_course_version: String::new(),
+        })
+        .collect();
+    SavedReview {
+        name: "Jo".to_owned(),
+        own,
+    }
+}
+
+#[test]
+fn m105_s6_five_hundred_pins_on_one_slide_cluster_without_loss() {
+    let mut review = ReviewState::new(
+        Vec::new(),
+        many_comments(500),
+        true,
+        Vec::new(),
+        storage_key("course-1", "v1"),
+    );
+    // The drawer lists every one of them for this slide.
+    assert_eq!(review.drawer_comments(Some("s1")).len(), 500);
+    assert_eq!(review.drawer_comments(Some("s2")).len(), 0);
+    review.all_slides = true;
+    assert_eq!(review.drawer_comments(Some("s2")).len(), 500);
+
+    // Screen points at tap-target spacing cluster into far fewer pins,
+    // with no pin dropped from its cluster.
+    let points: Vec<(f32, f32)> = (0..500_u32)
+        .map(|index| (((index % 25) * 40) as f32, ((index / 25) * 40) as f32))
+        .collect();
+    let groups = group_pins(&points, PIN_TAP_SIZE);
+    assert!(groups.len() < 500, "{} clusters for 500 pins", groups.len());
+    let mut covered: Vec<usize> = groups.into_iter().flatten().collect();
+    covered.sort_unstable();
+    assert_eq!(covered, (0..500).collect::<Vec<_>>());
+
+    // All 500 on the very same spot are one cluster with a count.
+    let same = vec![(100.0, 100.0); 500];
+    let groups = group_pins(&same, PIN_TAP_SIZE);
+    assert_eq!(groups, vec![(0..500).collect::<Vec<_>>()]);
+}
+
+#[test]
+fn m105_s6_five_thousand_comments_export_completely_and_fast() {
+    let course = course_with_baseline();
+    let review = ReviewState::new(
+        Vec::new(),
+        many_comments(5_000),
+        true,
+        Vec::new(),
+        storage_key("course-1", "v1"),
+    );
+    let started = std::time::Instant::now();
+    let bytes = review.export_csv(&course).expect("export 5000");
+    let elapsed = started.elapsed();
+    let parsed = parse_review_csv(&bytes).expect("parse exported csv");
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    assert_eq!(parsed.rows.len(), 5_000);
+    assert_eq!(parsed.rows[0].id, "c0");
+    assert_eq!(parsed.rows[4_999].id, "c4999");
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "export took {elapsed:?}"
+    );
+}
