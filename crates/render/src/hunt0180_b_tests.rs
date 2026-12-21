@@ -39,7 +39,6 @@ fn run(text: &str) -> ResolvedTextRun {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_b_word_range_at_word_ending_in_combining_mark() {
     // A decomposed (NFD) word ends in a combining mark that is not itself
     // alphanumeric. Word boundaries must still end the word after the cluster.
@@ -55,6 +54,50 @@ fn hunt0180_b_word_range_at_word_ending_in_combining_mark() {
         "cafe\u{301}".len(),
         "Option+Right must stop after the word ending in a combining mark"
     );
+}
+
+#[test]
+fn m106_s4_japanese_script_run_word_motion_takes_more_than_one_step() {
+    // No dictionary exists for Japanese: word boundaries fall where the
+    // script run changes (Hiragana -> Han -> punctuation). Crossing the
+    // sentence takes more than one word-motion step.
+    let text = "こんにちは世界。";
+    assert!(crate::text_layout::text_needs_dictionary_word_breaks(text));
+    let hiragana_end = "こんにちは".len();
+    assert_eq!(
+        crate::text_layout::next_word_boundary(text, Some("ja"), 0),
+        hiragana_end,
+        "first step ends the Hiragana run"
+    );
+    assert_eq!(
+        crate::text_layout::next_word_boundary(text, Some("ja"), hiragana_end),
+        text.len() - "。".len(),
+        "second step ends the Han run"
+    );
+    assert_eq!(
+        crate::text_layout::previous_word_boundary(text, Some("ja"), text.len()),
+        hiragana_end,
+        "stepping back from the end lands at the start of the Han run"
+    );
+    let (start, end) = crate::text_layout::word_range_at(text, Some("ja"), 0);
+    assert_eq!(&text[start..end], "こんにちは");
+    // The same script-run rule covers Chinese and Korean text.
+    assert_eq!(
+        crate::text_layout::next_word_boundary("你好world", Some("zh"), 0),
+        "你好".len(),
+        "Han -> Latin is a word boundary"
+    );
+    assert_eq!(
+        crate::text_layout::next_word_boundary("안녕世界", Some("ko"), 0),
+        "안녕".len(),
+        "Hangul -> Han is a word boundary"
+    );
+    assert!(crate::text_layout::text_needs_dictionary_word_breaks(
+        "你好世界"
+    ));
+    assert!(crate::text_layout::text_needs_dictionary_word_breaks(
+        "안녕하세요"
+    ));
 }
 
 #[test]

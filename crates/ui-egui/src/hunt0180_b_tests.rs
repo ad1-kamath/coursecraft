@@ -127,7 +127,6 @@ fn buffer(h: &TestHarness) -> String {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_b_thai_option_backspace_deletes_only_one_dictionary_word() {
     let mut h = TestHarness::new_with_size(single_text_course(THAI), SIZE);
     open_inline_edit(&mut h);
@@ -143,7 +142,21 @@ fn hunt0180_b_thai_option_backspace_deletes_only_one_dictionary_word() {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
+fn m106_s4_thai_alt_delete_deletes_only_one_dictionary_word() {
+    let mut h = TestHarness::new_with_size(single_text_course(THAI), SIZE);
+    open_inline_edit(&mut h);
+    set_caret(&mut h, 0);
+    h.press(Key::Delete, Modifiers::ALT);
+    h.idle_frame();
+    let expected = THAI.strip_prefix("สวัสดี").expect("first word");
+    assert_eq!(
+        buffer(&h),
+        expected,
+        "Alt+Delete in Thai must delete one dictionary word, not several"
+    );
+}
+
+#[test]
 fn hunt0180_b_japanese_option_backspace_keeps_the_rest_of_the_sentence() {
     let mut h = TestHarness::new_with_size(single_text_course(JAPANESE), SIZE);
     open_inline_edit(&mut h);
@@ -158,7 +171,6 @@ fn hunt0180_b_japanese_option_backspace_keeps_the_rest_of_the_sentence() {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_b_thai_word_motion_in_rtl_paragraph_moves_visually_right() {
     // A right-to-left paragraph (Arabic first strong char) containing a Thai
     // word. Inside the Thai (LTR) run, visual right is logical forward.
@@ -178,7 +190,6 @@ fn hunt0180_b_thai_word_motion_in_rtl_paragraph_moves_visually_right() {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_b_ime_escape_cancel_keeps_caret_for_the_next_typed_character() {
     let mut h = TestHarness::new_with_size(single_text_course(JAPANESE), SIZE);
     open_inline_edit(&mut h);
@@ -205,7 +216,6 @@ fn hunt0180_b_ime_escape_cancel_keeps_caret_for_the_next_typed_character() {
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_b_over_limit_inline_edit_does_not_stay_attached_to_the_old_slide() {
     let mut h = TestHarness::new_with_size(two_slide_text_course("Hello"), SIZE);
     open_inline_edit(&mut h);

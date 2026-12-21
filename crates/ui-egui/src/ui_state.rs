@@ -1038,6 +1038,9 @@ pub struct UiState {
     pub(crate) inline_edit_ime_active: bool,
     /// The inline-edit buffer from before the active IME composition started.
     pub(crate) inline_edit_ime_before: String,
+    /// The caret/selection from before the active IME composition started,
+    /// restored when Escape cancels the composition.
+    pub(crate) inline_edit_ime_cursor_before: Option<egui::text_selection::CCursorRange>,
     /// The `(slide, object)` the IME composition tracking above belongs to.
     pub(crate) inline_edit_ime_target: Option<(String, String)>,
     pub inspector_tab: InspectorTab,
@@ -1117,6 +1120,7 @@ impl Default for UiState {
             inline_edit_selection: None,
             inline_edit_ime_active: false,
             inline_edit_ime_before: String::new(),
+            inline_edit_ime_cursor_before: None,
             inline_edit_ime_target: None,
             inspector_tab: InspectorTab::Slide,
             master_view: false,
@@ -1154,6 +1158,7 @@ impl UiState {
         self.inline_edit_selection = None;
         self.inline_edit_ime_active = false;
         self.inline_edit_ime_before.clear();
+        self.inline_edit_ime_cursor_before = None;
         self.inline_edit_ime_target = None;
         self.inspector_tab = InspectorTab::Slide;
         self.master_view = false;

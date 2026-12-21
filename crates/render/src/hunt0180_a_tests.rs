@@ -384,7 +384,6 @@ fn m106_s3_line_breaks_are_sorted_unique_and_keep_uax_allowed_punctuation_breaks
 }
 
 #[test]
-#[ignore = "M106 s4: word editing and IME"]
 fn hunt0180_a_mixed_thai_word_motion_skips_spaces() {
     // With a Thai word anywhere in the text, the dictionary branch treats
     // every craft line break as both a word start and end. A space break then

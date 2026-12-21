@@ -616,6 +616,7 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
     commit_inline_edit_inner(editor);
     editor.ui.inline_edit_ime_active = false;
     editor.ui.inline_edit_ime_before.clear();
+    editor.ui.inline_edit_ime_cursor_before = None;
     editor.ui.inline_edit_ime_target = None;
     super::hit_test::settle_fresh_placeholder(editor);
 }
@@ -879,17 +880,22 @@ fn cancel_inline_edit(editor: &mut Editor) {
     editor.ui.inline_edit_live_rect = None;
     editor.ui.inline_edit_ime_active = false;
     editor.ui.inline_edit_ime_before.clear();
+    editor.ui.inline_edit_ime_cursor_before = None;
     editor.ui.inline_edit_ime_target = None;
 }
 
 /// Track IME composition from this frame's events so Escape can cancel the
 /// composition instead of committing its unfinished pre-edit text. The
-/// buffer before the composition started is remembered for that cancel.
+/// buffer and caret before the composition started are remembered for
+/// that cancel: restoring only the buffer would leave egui's selection
+/// covering the removed pre-edit text, and the next typed character
+/// would replace real text.
 fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) {
     let target = (edit.slide.clone(), edit.object.clone());
     if editor.ui.inline_edit_ime_target.as_ref() != Some(&target) {
         editor.ui.inline_edit_ime_active = false;
         editor.ui.inline_edit_ime_before.clear();
+        editor.ui.inline_edit_ime_cursor_before = None;
         editor.ui.inline_edit_ime_target = Some(target);
     }
     let events: Vec<egui::ImeEvent> = ui.input(|i| {
@@ -907,11 +913,17 @@ fn update_inline_edit_ime(editor: &mut Editor, ui: &Ui, edit: &InlineEdit) {
                 if !editor.ui.inline_edit_ime_active {
                     editor.ui.inline_edit_ime_active = true;
                     editor.ui.inline_edit_ime_before = edit.buffer.clone();
+                    // Remember where the caret was before this composition
+                    // started, so Escape can put it back there.
+                    editor.ui.inline_edit_ime_cursor_before =
+                        egui::TextEdit::load_state(ui.ctx(), inline_edit_id(edit))
+                            .and_then(|state| state.cursor.char_range());
                 }
             }
             egui::ImeEvent::Preedit { .. } | egui::ImeEvent::Commit(_) => {
                 editor.ui.inline_edit_ime_active = false;
                 editor.ui.inline_edit_ime_before.clear();
+                editor.ui.inline_edit_ime_cursor_before = None;
             }
             _ => {}
         }
@@ -2449,13 +2461,28 @@ fn char_index_of_byte(text: &str, byte_offset: usize) -> usize {
     slice.chars().count()
 }
 
-/// Whether the galley row holding char `char_index` is a right-to-left
-/// paragraph row (egui sets this from the bidi order of the row).
-fn row_is_rtl_at_char(galley: &egui::Galley, char_index: usize) -> bool {
+/// Whether the glyph run at char `char_index` is right-to-left. This is
+/// the bidi level of the run under the caret, not the row's paragraph
+/// direction: inside a Thai (LTR) run in an Arabic paragraph, visual
+/// right is logical forward.
+fn run_is_rtl_at_char(galley: &egui::Galley, char_index: usize) -> bool {
     let mut row_start = 0usize;
     for placed in &galley.rows {
         let row_end = row_start.saturating_add(placed.row.char_count_excluding_newline().0);
         if char_index <= row_end {
+            let local = char_index.saturating_sub(row_start).min(
+                placed
+                    .row
+                    .glyphs
+                    .len()
+                    .saturating_sub(usize::from(!placed.row.glyphs.is_empty())),
+            );
+            if let Some(glyph) = placed.row.glyphs.get(local) {
+                return glyph.is_rtl();
+            }
+            if let Some(glyph) = placed.row.glyphs.last() {
+                return glyph.is_rtl();
+            }
             return placed.row.rtl_paragraph;
         }
         row_start = row_end.saturating_add(usize::from(placed.ends_with_newline));
@@ -2466,15 +2493,53 @@ fn row_is_rtl_at_char(galley: &egui::Galley, char_index: usize) -> bool {
         .is_some_and(|placed| placed.row.rtl_paragraph)
 }
 
-fn dictionary_arrow(event: &egui::Event) -> Option<(bool, bool)> {
+/// A key press that word motion or word deletion handles with dictionary
+/// (or script-run) boundaries instead of egui's word rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DictionaryWordEdit {
+    /// Alt/Ctrl+Arrow: move the caret one word. `rightward` is the visual
+    /// direction, `extend` keeps the selection.
+    Move { rightward: bool, extend: bool },
+    /// Alt/Ctrl+Backspace: delete back to the previous word boundary.
+    DeletePreviousWord,
+    /// Alt/Ctrl+Delete: delete forward to the next word boundary.
+    DeleteNextWord,
+}
+
+fn dictionary_word_edit(
+    event: &egui::Event,
+    os: egui::os::OperatingSystem,
+) -> Option<DictionaryWordEdit> {
     match event {
         egui::Event::Key {
             key: key @ (egui::Key::ArrowLeft | egui::Key::ArrowRight),
             pressed: true,
             modifiers,
             ..
-        } if modifiers.alt || modifiers.ctrl => {
-            Some((*key == egui::Key::ArrowRight, modifiers.shift))
+        } if modifiers.alt || modifiers.ctrl => Some(DictionaryWordEdit::Move {
+            rightward: *key == egui::Key::ArrowRight,
+            extend: modifiers.shift,
+        }),
+        // The same bindings egui uses for word deletion: Alt (macOS) or
+        // Ctrl (Windows/Linux), never Cmd. Shift+Delete is cut on Windows.
+        egui::Event::Key {
+            key: egui::Key::Backspace,
+            pressed: true,
+            modifiers,
+            ..
+        } if (modifiers.alt || modifiers.ctrl) && !modifiers.mac_cmd => {
+            Some(DictionaryWordEdit::DeletePreviousWord)
+        }
+        egui::Event::Key {
+            key: egui::Key::Delete,
+            pressed: true,
+            modifiers,
+            ..
+        } if (modifiers.alt || modifiers.ctrl)
+            && !modifiers.mac_cmd
+            && (!modifiers.shift || os != egui::os::OperatingSystem::Windows) =>
+        {
+            Some(DictionaryWordEdit::DeleteNextWord)
         }
         _ => None,
     }
@@ -2492,8 +2557,9 @@ fn show_dictionary_edit(
     let language = coursecraft_render::text_language(ui.ctx());
     let language = language.as_deref();
     let mut start = 0;
+    let os = ui.ctx().os();
     for (index, event) in events.iter().enumerate() {
-        let Some((rightward, extend)) = dictionary_arrow(event) else {
+        let Some(edit) = dictionary_word_edit(event, os) else {
             continue;
         };
         if !ui.memory(|m| m.has_focus(edit_id)) {
@@ -2512,29 +2578,60 @@ fn show_dictionary_edit(
         {
             break;
         }
+        // Word deletion with a selection deletes the selection as-is (egui
+        // does that); leave the event for the final pass untouched.
+        if !matches!(edit, DictionaryWordEdit::Move { .. }) && pre.single().is_none() {
+            break;
+        }
         start += 1;
-        let galley = &output.galley;
         let from_char = pre.primary.index.0.min(buffer.chars().count());
         let from_byte = byte_offset_of_char(buffer, from_char);
-        // Visual right is logical forward in an LTR row, backward in an RTL row.
-        let logical_forward = rightward != row_is_rtl_at_char(galley, from_char);
-        let target_byte = if logical_forward {
-            coursecraft_render::next_word_boundary(buffer, language, from_byte)
-        } else {
-            coursecraft_render::previous_word_boundary(buffer, language, from_byte)
-        };
-        let target = egui::text::CCursor::new(char_index_of_byte(buffer, target_byte));
-        let range = if extend {
-            egui::text_selection::CCursorRange {
-                primary: target,
-                secondary: pre.secondary,
-                h_pos: None,
+        match edit {
+            DictionaryWordEdit::Move { rightward, extend } => {
+                let galley = &output.galley;
+                // Visual right is logical forward in an LTR run, backward
+                // in an RTL run (the run under the caret, not the row).
+                let logical_forward = rightward != run_is_rtl_at_char(galley, from_char);
+                let target_byte = if logical_forward {
+                    coursecraft_render::next_word_boundary(buffer, language, from_byte)
+                } else {
+                    coursecraft_render::previous_word_boundary(buffer, language, from_byte)
+                };
+                let target = egui::text::CCursor::new(char_index_of_byte(buffer, target_byte));
+                let range = if extend {
+                    egui::text_selection::CCursorRange {
+                        primary: target,
+                        secondary: pre.secondary,
+                        h_pos: None,
+                    }
+                } else {
+                    egui::text_selection::CCursorRange::one(target)
+                };
+                output.state.cursor.set_char_range(Some(range));
+                output.state.clone().store(ui.ctx(), edit_id);
             }
-        } else {
-            egui::text_selection::CCursorRange::one(target)
-        };
-        output.state.cursor.set_char_range(Some(range));
-        output.state.clone().store(ui.ctx(), edit_id);
+            DictionaryWordEdit::DeletePreviousWord | DictionaryWordEdit::DeleteNextWord => {
+                let target_byte = if matches!(edit, DictionaryWordEdit::DeletePreviousWord) {
+                    coursecraft_render::previous_word_boundary(buffer, language, from_byte)
+                } else {
+                    coursecraft_render::next_word_boundary(buffer, language, from_byte)
+                };
+                let lo = from_byte.min(target_byte);
+                let hi = from_byte.max(target_byte);
+                let caret = if matches!(edit, DictionaryWordEdit::DeletePreviousWord) {
+                    char_index_of_byte(buffer, target_byte)
+                } else {
+                    from_char
+                };
+                if buffer.is_char_boundary(lo) && buffer.is_char_boundary(hi) && lo < hi {
+                    buffer.replace_range(lo..hi, "");
+                }
+                let range =
+                    egui::text_selection::CCursorRange::one(egui::text::CCursor::new(caret));
+                output.state.cursor.set_char_range(Some(range));
+                output.state.clone().store(ui.ctx(), edit_id);
+            }
+        }
     }
     ui.input_mut(|i| i.events = events[start..].to_vec());
     let output = show(ui, buffer);
@@ -2584,6 +2681,19 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     };
     if edit.slide != editor.selection.slide {
         commit_inline_edit(editor);
+        // A refused commit (over the text limit, or a rejected command)
+        // puts the edit back so the author can fix it. On a slide that is
+        // no longer shown there is no editor to fix it in: close it (the
+        // refusal is already in `last_error`) instead of retrying the
+        // failed commit every frame behind an invisible edit.
+        if editor
+            .ui
+            .inline_edit
+            .as_ref()
+            .is_some_and(|edit| edit.slide != editor.selection.slide)
+        {
+            cancel_inline_edit(editor);
+        }
         return;
     }
     update_inline_edit_ime(editor, ui, &edit);
@@ -2839,9 +2949,14 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         edit_builder.show(child)
     };
     let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
+    let os = ui.ctx().os();
     let mut output = if had_focus_before
         && !editor.ui.inline_edit_yielded_to_panel
-        && ui.input(|i| i.events.iter().any(|e| dictionary_arrow(e).is_some()))
+        && ui.input(|i| {
+            i.events
+                .iter()
+                .any(|e| dictionary_word_edit(e, os).is_some())
+        })
         && coursecraft_render::text_needs_dictionary_word_breaks(&buffer)
     {
         show_dictionary_edit(&mut child, edit_id, &mut buffer, show)
@@ -3037,10 +3152,35 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     if escaped && editor.ui.inline_edit_ime_active {
         // Escape cancels the IME composition: restore the buffer from
         // before it started and keep editing, instead of saving the
-        // unfinished pre-edit text.
+        // unfinished pre-edit text. The caret and selection go back too:
+        // egui's stored range still covered the removed pre-edit text,
+        // so the next typed character would have replaced real text.
         let before = std::mem::take(&mut editor.ui.inline_edit_ime_before);
+        let saved_cursor = editor.ui.inline_edit_ime_cursor_before.take();
         editor.ui.inline_edit_ime_active = false;
         update_inline_edit_buffer(editor, &edit, &style, &before);
+        let max_char = before.chars().count();
+        let restored = saved_cursor.map(|range| {
+            let clamp = |cursor: egui::text::CCursor| {
+                egui::text::CCursor::new(cursor.index.0.min(max_char))
+            };
+            egui::text_selection::CCursorRange {
+                primary: clamp(range.primary),
+                secondary: clamp(range.secondary),
+                h_pos: range.h_pos,
+            }
+        });
+        let restored = restored.unwrap_or_else(|| {
+            let prefix = before
+                .chars()
+                .zip(buffer.chars())
+                .take_while(|(a, b)| a == b)
+                .count();
+            egui::text_selection::CCursorRange::one(egui::text::CCursor::new(prefix))
+        });
+        output.state.cursor.set_char_range(Some(restored));
+        output.state.clone().store(ui.ctx(), edit_id);
+        record_inline_edit_selection(editor, &edit, Some(restored), true);
     } else if escaped || cmd_enter || button_enter || clicked_outside {
         commit_inline_edit(editor);
     }

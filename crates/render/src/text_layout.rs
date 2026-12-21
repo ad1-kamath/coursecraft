@@ -317,16 +317,98 @@ fn is_dictionary_word_char(c: char) -> bool {
     )
 }
 
-/// Whether `text` contains dictionary-script characters (Thai, Lao, Khmer or
-/// Burmese), where word boundaries come from dictionary line breaking rather
-/// than spaces.
+/// Whether `c` is a Han ideograph.
+fn is_han_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3005 | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2EBEF
+            | 0x30000..=0x323AF
+    )
+}
+
+/// Whether `c` is Hiragana.
+fn is_hiragana_char(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x309F | 0x1B001..=0x1B11F)
+}
+
+/// Whether `c` is Katakana (including halfwidth forms).
+fn is_katakana_char(c: char) -> bool {
+    matches!(c as u32, 0x30A0..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D)
+}
+
+/// Whether `c` is a Hangul syllable or jamo.
+fn is_hangul_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7AF | 0xD7B0..=0xD7FF
+            | 0xFFA0..=0xFFDC
+    )
+}
+
+/// Whether `c` belongs to an unspaced script with no `craft-text` dictionary
+/// (Han, Hiragana, Katakana, Hangul) on top of the dictionary scripts. Word
+/// boundaries inside these scripts come from script runs instead.
+fn is_unspaced_word_char(c: char) -> bool {
+    is_dictionary_word_char(c)
+        || is_han_char(c)
+        || is_hiragana_char(c)
+        || is_katakana_char(c)
+        || is_hangul_char(c)
+}
+
+/// Whether `text` contains characters whose words are not separated by
+/// spaces: dictionary scripts (Thai, Lao, Khmer, Burmese) or unspaced
+/// Han/Hiragana/Katakana/Hangul runs. Word motion and deletion in such text
+/// use dictionary or script-run boundaries rather than egui's word rules.
 #[must_use]
 pub fn text_needs_dictionary_word_breaks(text: &str) -> bool {
-    text.chars().any(is_dictionary_word_char)
+    text.chars().any(is_unspaced_word_char)
 }
 
 fn is_word_char_for_boundaries(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || is_dictionary_word_char(c)
+    c.is_alphanumeric() || c == '_' || is_unspaced_word_char(c)
+}
+
+/// The script run a word character belongs to, for script-run word
+/// boundaries. Only the named scripts and digits split a word run; other
+/// word characters stay one run, as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WordScript {
+    Han,
+    Hiragana,
+    Katakana,
+    Hangul,
+    Complex,
+    Latin,
+    Digit,
+    Other,
+}
+
+fn word_script_of(c: char) -> WordScript {
+    if is_han_char(c) {
+        WordScript::Han
+    } else if is_hiragana_char(c) {
+        WordScript::Hiragana
+    } else if is_katakana_char(c) {
+        WordScript::Katakana
+    } else if is_hangul_char(c) {
+        WordScript::Hangul
+    } else if is_dictionary_word_char(c) {
+        WordScript::Complex
+    } else if c.is_ascii_digit() {
+        WordScript::Digit
+    } else if matches!(c as u32, 0x00C0..=0x024F | 0x1E00..=0x1EFF | 0xFF21..=0xFF3A | 0xFF41..=0xFF5A)
+        || c.is_ascii_uppercase()
+        || c.is_ascii_lowercase()
+    {
+        WordScript::Latin
+    } else {
+        WordScript::Other
+    }
+}
+
+fn is_segmented_script(script: WordScript) -> bool {
+    !matches!(script, WordScript::Other)
 }
 
 /// Every grapheme-cluster boundary of `text` as byte offsets, ascending,
@@ -367,8 +449,29 @@ struct WordBoundaryData {
     boundaries: Vec<usize>,
     word_starts: std::collections::HashSet<usize>,
     word_ends: std::collections::HashSet<usize>,
-    craft_breaks: std::collections::HashSet<usize>,
     graphemes: std::collections::HashSet<usize>,
+    grapheme_list: Vec<usize>,
+}
+
+/// The base character of the grapheme cluster starting at `offset` (the
+/// cluster's first character), if any. Word-ness is decided by the base, so
+/// a cluster ending in a combining mark (`e` + U+0301) counts through its
+/// base letter, not through the mark.
+fn cluster_base_at(text: &str, offset: usize) -> Option<char> {
+    text.get(offset..).and_then(|s| s.chars().next())
+}
+
+/// The base character of the grapheme cluster ending at `boundary`: the
+/// first character of the cluster that starts at the previous grapheme
+/// boundary.
+fn previous_cluster_base(text: &str, grapheme_list: &[usize], boundary: usize) -> Option<char> {
+    let index = grapheme_list.partition_point(|&b| b < boundary);
+    if index == 0 {
+        return None;
+    }
+    grapheme_list
+        .get(index - 1)
+        .and_then(|&start| cluster_base_at(text, start))
 }
 
 fn word_boundary_data(text: &str, language: Option<&str>) -> WordBoundaryData {
@@ -377,66 +480,100 @@ fn word_boundary_data(text: &str, language: Option<&str>) -> WordBoundaryData {
     let mut boundary_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
     boundary_set.insert(0);
     boundary_set.insert(text.len());
-    // Word-char run transitions (letters/digits/`_`, plus dictionary-script
-    // chars whose combining marks may not classify as alphanumeric).
+    // Transitions between grapheme clusters, decided by each cluster's base
+    // character: word/non-word changes, plus script-run changes inside a
+    // word run (Han/Hiragana/Katakana/Hangul/Latin/digits/dictionary
+    // scripts). Punctuation such as `。` is a non-word cluster, so the
+    // word/non-word transitions already bound it on both sides.
     let mut previous_word = false;
-    for (offset, c) in text.char_indices() {
-        let word = is_word_char_for_boundaries(c);
-        if word != previous_word {
-            boundary_set.insert(offset);
+    let mut previous_script = WordScript::Other;
+    let mut has_previous = false;
+    for pair in grapheme_list.windows(2) {
+        let start = pair[0];
+        let Some(base) = cluster_base_at(text, start) else {
+            continue;
+        };
+        let word = is_word_char_for_boundaries(base);
+        let script = if word {
+            word_script_of(base)
+        } else {
+            WordScript::Other
+        };
+        let script_change = has_previous
+            && previous_word
+            && word
+            && script != previous_script
+            && is_segmented_script(script)
+            && is_segmented_script(previous_script);
+        if has_previous && (word != previous_word || script_change) {
+            boundary_set.insert(start);
         }
         previous_word = word;
+        previous_script = script;
+        has_previous = true;
     }
-    // Dictionary scripts: line breaks are word breaks.
-    let mut craft_breaks: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    if text_needs_dictionary_word_breaks(text) {
+    // Dictionary scripts: line breaks are word breaks, but only where a
+    // dictionary-script cluster touches the break. Breaks elsewhere (after
+    // spaces in Latin text, between CJK characters) are not word breaks.
+    if text.chars().any(is_dictionary_word_char) {
         let options = craft_text::segment::Options::for_language(language);
         for brk in craft_text::segment::line_breaks(text, &options) {
-            if brk.offset > 0 && brk.offset < text.len() && graphemes.contains(&brk.offset) {
-                craft_breaks.insert(brk.offset);
+            if brk.offset == 0 || brk.offset >= text.len() || !graphemes.contains(&brk.offset) {
+                continue;
+            }
+            let touches_dictionary = cluster_base_at(text, brk.offset)
+                .is_some_and(is_dictionary_word_char)
+                || previous_cluster_base(text, &grapheme_list, brk.offset)
+                    .is_some_and(is_dictionary_word_char);
+            if touches_dictionary {
                 boundary_set.insert(brk.offset);
             }
         }
     }
     let mut boundaries: Vec<usize> = boundary_set
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|offset| graphemes.contains(offset))
         .collect();
     boundaries.sort_unstable();
     boundaries.dedup();
+    // A boundary is a word start when the cluster after it is a word
+    // cluster, and a word end when the cluster before it is one. The two
+    // are separate: a break after a space is a word start, not a word end.
     let mut word_starts: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let mut word_ends: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    for &boundary in &boundaries {
-        if let Some(c) = text.get(boundary..).and_then(|s| s.chars().next())
-            && is_word_char_for_boundaries(c)
-        {
-            word_starts.insert(boundary);
+    let mut previous_cluster_word = false;
+    for pair in grapheme_list.windows(2) {
+        let start = pair[0];
+        let word = cluster_base_at(text, start).is_some_and(is_word_char_for_boundaries);
+        if boundary_set.contains(&start) {
+            if previous_cluster_word {
+                word_ends.insert(start);
+            }
+            if word {
+                word_starts.insert(start);
+            }
         }
-        if boundary > 0
-            && let Some(c) = text.get(..boundary).and_then(|s| s.chars().last())
-            && is_word_char_for_boundaries(c)
-        {
-            word_ends.insert(boundary);
-        }
+        previous_cluster_word = word;
     }
-    for &boundary in &craft_breaks {
-        word_starts.insert(boundary);
-        word_ends.insert(boundary);
+    if boundary_set.contains(&text.len()) && previous_cluster_word {
+        word_ends.insert(text.len());
     }
     WordBoundaryData {
         boundaries,
         word_starts,
         word_ends,
-        craft_breaks,
         graphemes,
+        grapheme_list,
     }
 }
 
 /// Word boundaries of `text` as byte offsets, ascending, including `0` and
 /// `text.len()`. Boundaries fall where word characters start or end; for
 /// Thai, Lao, Khmer and Burmese text (which has no spaces between words) the
-/// dictionary word breaks from `craft-text` line breaking are included.
-/// Every offset is a grapheme-cluster boundary.
+/// dictionary word breaks from `craft-text` line breaking are included, and
+/// for Han, Hiragana, Katakana and Hangul text a boundary falls where the
+/// script run changes. Every offset is a grapheme-cluster boundary.
 #[must_use]
 pub fn word_boundaries(text: &str, language: Option<&str>) -> Vec<usize> {
     word_boundary_data(text, language).boundaries
@@ -467,7 +604,7 @@ pub fn next_word_boundary(text: &str, language: Option<&str>, offset: usize) -> 
     data.boundaries
         .iter()
         .copied()
-        .find(|&b| b > from && (data.word_ends.contains(&b) || data.craft_breaks.contains(&b)))
+        .find(|&b| b > from && data.word_ends.contains(&b))
         .unwrap_or(text.len())
 }
 
@@ -482,7 +619,7 @@ pub fn previous_word_boundary(text: &str, language: Option<&str>, offset: usize)
         .iter()
         .rev()
         .copied()
-        .find(|&b| b < from && (data.word_starts.contains(&b) || data.craft_breaks.contains(&b)))
+        .find(|&b| b < from && data.word_starts.contains(&b))
         .unwrap_or(0)
 }
 
@@ -496,8 +633,8 @@ pub fn word_range_at(text: &str, language: Option<&str>, offset: usize) -> (usiz
     }
     let data = word_boundary_data(text, language);
     let at = grapheme_floor(&data.graphemes, offset, text.len());
-    let char_at = text.get(at..).and_then(|s| s.chars().next());
-    let char_before = text.get(..at).and_then(|s| s.chars().last());
+    let char_at = cluster_base_at(text, at);
+    let char_before = previous_cluster_base(text, &data.grapheme_list, at);
     let at_word = char_at.is_some_and(is_word_char_for_boundaries);
     let after_word = char_before.is_some_and(is_word_char_for_boundaries);
     if at_word || (after_word && char_at.is_none_or(|c| !is_word_char_for_boundaries(c))) {
@@ -506,9 +643,7 @@ pub fn word_range_at(text: &str, language: Option<&str>, offset: usize) -> (usiz
                 .iter()
                 .rev()
                 .copied()
-                .find(|&b| {
-                    b <= at && (data.word_starts.contains(&b) || data.craft_breaks.contains(&b))
-                })
+                .find(|&b| b <= at && data.word_starts.contains(&b))
                 .unwrap_or(0)
         } else {
             previous_word_boundary(text, language, at)
@@ -517,9 +652,7 @@ pub fn word_range_at(text: &str, language: Option<&str>, offset: usize) -> (usiz
             data.boundaries
                 .iter()
                 .copied()
-                .find(|&b| {
-                    b > at && (data.word_ends.contains(&b) || data.craft_breaks.contains(&b))
-                })
+                .find(|&b| b > at && data.word_ends.contains(&b))
                 .unwrap_or(text.len())
         } else {
             at
