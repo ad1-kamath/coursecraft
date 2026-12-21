@@ -2,8 +2,19 @@
 //!
 //! Ported from kokoro/model.py
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use candle_core::{DType, Device, Error, Module, Result, Tensor};
 use candle_nn::{self as nn, VarBuilder};
+
+/// Fail fast when the caller cancelled, checked between model stages so
+/// one stage's work is the most a cancel can wait for.
+pub(crate) fn check_not_cancelled(cancel: Option<&AtomicBool>) -> Result<()> {
+    match cancel {
+        Some(flag) if flag.load(Ordering::Relaxed) => Err(Error::Msg("cancelled".to_string())),
+        _ => Ok(()),
+    }
+}
 
 use super::albert::CustomAlbert;
 use super::config::ModelConfig;
@@ -119,6 +130,23 @@ impl KModel {
         device: &Device,
         mode: SynthesisMode,
     ) -> Result<(Tensor, Vec<i64>)> {
+        self.forward_with_durations_cancelled(input_ids, ref_s, speed, device, mode, None)
+    }
+
+    /// Like [`Self::forward_with_durations`], returning a `cancelled`
+    /// error between model stages when `cancel` is set, so a caller can
+    /// stop a chunk that is already being spoken.
+    #[allow(clippy::too_many_arguments)]
+    pub fn forward_with_durations_cancelled(
+        &self,
+        input_ids: &[i64],
+        ref_s: &Tensor,
+        speed: f32,
+        device: &Device,
+        mode: SynthesisMode,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(Tensor, Vec<i64>)> {
+        check_not_cancelled(cancel)?;
         // Pad with BOS=0 and EOS=0
         let mut padded = Vec::with_capacity(input_ids.len() + 2);
         padded.push(0i64);
@@ -149,6 +177,7 @@ impl KModel {
         let bert_dur = self
             .bert
             .forward(&input_ids_t.to_dtype(DType::U32)?, &attention_mask)?; // [1, T, hidden_size]
+        check_not_cancelled(cancel)?;
 
         // bert_encoder: project hidden_size -> hidden_dim
         let d_en = self.bert_encoder.forward(&bert_dur)?; // [1, T, hidden_dim]
@@ -162,12 +191,14 @@ impl KModel {
             .predictor
             .text_encoder
             .forward(&d_en, &s, &input_lengths, &text_mask)?; // [1, T, hidden_dim]
+        check_not_cancelled(cancel)?;
 
         // Duration LSTM: needs [1, T, hidden_dim + style_dim]
         let (b, t_dur, _) = d.dims3()?;
         let s_exp = s.unsqueeze(1)?.expand(&[b, t_dur, 128])?;
         let d_cat = Tensor::cat(&[&d, &s_exp], 2)?; // [1, T, hidden_dim + 128]
         let x = self.predictor.lstm.forward(&d_cat)?; // [1, T, hidden_dim]
+        check_not_cancelled(cancel)?;
 
         // Duration projection
         let duration = self.predictor.duration_proj.forward(&x)?; // [1, T, max_dur]
@@ -212,8 +243,10 @@ impl KModel {
         let d_t = d.transpose(1, 2)?.contiguous()?;
         let en = d_t.index_select(&aln_idx, 2)?;
 
+        check_not_cancelled(cancel)?;
         // F0 and N prediction
         let (f0_pred, n_pred) = self.predictor.f0_n_train(&en, &s)?;
+        check_not_cancelled(cancel)?;
 
         // Text encoder
         let t_en = self.text_encoder.forward(
@@ -221,15 +254,21 @@ impl KModel {
             &input_lengths,
             &text_mask,
         )?; // [1, hidden_dim, T]
+        check_not_cancelled(cancel)?;
 
         // asr: [1, hidden_dim, total_frames]
         let asr = t_en.contiguous()?.index_select(&aln_idx, 2)?;
 
         // Decoder
         let s_acoustic = ref_s.narrow(1, 0, 128)?; // [1, 128]
-        let audio = self
-            .decoder
-            .forward_with_mode(&asr, &f0_pred, &n_pred, &s_acoustic, mode)?;
+        let audio = self.decoder.forward_with_mode_cancelled(
+            &asr,
+            &f0_pred,
+            &n_pred,
+            &s_acoustic,
+            mode,
+            cancel,
+        )?;
 
         // audio: [1, 1, samples] -> [samples]
         Ok((audio.squeeze(0)?.squeeze(0)?, pred_dur_vec))

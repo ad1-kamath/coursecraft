@@ -497,14 +497,20 @@ impl Kokoro {
         on_chunk: &mut dyn FnMut(&ChunkAudio),
     ) -> Result<SynthesisOutput, KokoroError> {
         let speed = check_speed(speed)?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(KokoroError::Cancelled);
+        }
         let cleaned = prepare_text(text)?;
-        let chunks = self.plan(&cleaned, voice)?;
+        let chunks = self.plan_inner(&cleaned, voice, Some(cancel))?;
         let pack = self.pack(voice)?;
         let total = chunks.len();
         progress(0, total);
         let pause = vec![0.0_f32; SAMPLE_RATE as usize * PAUSE_MS / 1000];
         let mut audio: Vec<f32> = Vec::new();
         let mut words: Vec<WordTiming> = Vec::new();
+        // Start of a word split across chunks, set by its first piece so
+        // its one timing (carried by the last piece) spans every piece.
+        let mut split_word_start: Option<u64> = None;
         for (index, chunk) in chunks.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Err(KokoroError::Cancelled);
@@ -517,18 +523,52 @@ impl Kokoro {
                     0
                 };
             let (samples, pred_dur) =
-                self.run_chunk_timed(&chunk.tokens, &pack, speed, deterministic)?;
+                self.run_chunk_timed_cancelled(&chunk.tokens, &pack, speed, deterministic, cancel)?;
             let mut chunk_samples: Vec<f32> = Vec::new();
             if index > 0 {
                 chunk_samples.extend_from_slice(&pause);
             }
-            let chunk_words = token_durations_to_word_timings(
+            let mut chunk_words = token_durations_to_word_timings(
                 &chunk.word_spans,
                 &pred_dur,
                 samples.len(),
                 SAMPLE_RATE,
                 chunk_offset_ms,
             );
+            if chunk.split_word_unfinished && split_word_start.is_none() {
+                let synth = vec![("x".to_string(), 0_usize, chunk.tokens.len())];
+                if let Some(first) = token_durations_to_word_timings(
+                    &synth,
+                    &pred_dur,
+                    samples.len(),
+                    SAMPLE_RATE,
+                    chunk_offset_ms,
+                )
+                .into_iter()
+                .next()
+                {
+                    split_word_start = Some(first.start_ms);
+                }
+            }
+            if chunk.continues_split_word {
+                if let (Some(start), Some(span_idx)) =
+                    (split_word_start, chunk.split_word_span_index)
+                {
+                    // Output index of that span (empty spans are skipped).
+                    let out_idx = chunk.word_spans[..span_idx.min(chunk.word_spans.len())]
+                        .iter()
+                        .filter(|(t, _, _)| !t.trim().is_empty())
+                        .count();
+                    if let Some(word) = chunk_words.get_mut(out_idx) {
+                        if start < word.start_ms {
+                            word.start_ms = start;
+                        }
+                    }
+                }
+            }
+            if !chunk.split_word_unfinished {
+                split_word_start = None;
+            }
             chunk_samples.extend_from_slice(&samples);
             if audio.len().saturating_add(chunk_samples.len()) > MAX_SAMPLES {
                 return Err(KokoroError::Text(
@@ -555,8 +595,20 @@ impl Kokoro {
         })
     }
 
-    /// Text to per-word token chunks for a voice.
+    /// Text to per-word token chunks for a voice (test helper; the
+    /// synthesis path uses `plan_inner` so it can be cancelled).
+    #[cfg(test)]
     fn plan(&self, cleaned: &str, voice: &str) -> Result<Vec<text::ChunkPlan>, KokoroError> {
+        self.plan_inner(cleaned, voice, None)
+    }
+
+    fn plan_inner(
+        &self,
+        cleaned: &str,
+        voice: &str,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Vec<text::ChunkPlan>, KokoroError> {
+        check_cancelled(cancel)?;
         let british = match Dialect::for_kokoro_voice(voice) {
             Some(Dialect::British) => true,
             Some(Dialect::American) => false,
@@ -569,12 +621,16 @@ impl Kokoro {
         let g2p = self.g2p_for(british)?;
         let mut sentences: Vec<Vec<(String, Vec<i64>)>> = Vec::new();
         for sentence in text::split_sentences(cleaned) {
-            let display: Vec<&str> = sentence.split_whitespace().collect();
+            check_cancelled(cancel)?;
+            // Display words keep inline pronunciation markup together as
+            // one word (see `text::display_words`).
+            let display_storage = text::display_words(&sentence);
+            let display: Vec<&str> = display_storage.iter().map(String::as_str).collect();
             // Phonemize the whole sentence at once, so context picks the
             // right reading of words like "read" (past tense after
             // "yesterday"); fall back to one word at a time only when
             // the sentence tokens do not line up with the display words.
-            let phonemes = sentence_phonemes(&g2p, &sentence, &display)?;
+            let phonemes = sentence_phonemes_inner(&g2p, &sentence, cancel)?;
             let mut words: Vec<(String, Vec<i64>)> = Vec::new();
             for (word, word_phonemes) in display.iter().zip(phonemes.iter()) {
                 let ids: Vec<i64> = word_phonemes
@@ -643,6 +699,7 @@ impl Kokoro {
         Ok(pack)
     }
 
+    #[cfg(test)]
     fn run_chunk_timed(
         &self,
         ids: &[i64],
@@ -650,6 +707,20 @@ impl Kokoro {
         speed: f32,
         deterministic: bool,
     ) -> Result<(Vec<f32>, Vec<i64>), KokoroError> {
+        self.run_chunk_timed_cancelled(ids, pack, speed, deterministic, &AtomicBool::new(false))
+    }
+
+    fn run_chunk_timed_cancelled(
+        &self,
+        ids: &[i64],
+        pack: &VoicePack,
+        speed: f32,
+        deterministic: bool,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<f32>, Vec<i64>), KokoroError> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(KokoroError::Cancelled);
+        }
         let run_error = || {
             KokoroError::Run(
                 "The Kokoro voice couldn't make this audio. Try other text.".to_string(),
@@ -665,8 +736,14 @@ impl Kokoro {
             catch_unwind(AssertUnwindSafe(
                 || -> candle_core::Result<(Vec<f32>, Vec<i64>)> {
                     let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), device)?;
-                    let (audio, pred_dur) =
-                        model.forward_with_durations(ids, &ref_s, speed, device, mode)?;
+                    let (audio, pred_dur) = model.forward_with_durations_cancelled(
+                        ids,
+                        &ref_s,
+                        speed,
+                        device,
+                        mode,
+                        Some(cancel),
+                    )?;
                     Ok((audio.to_dtype(DType::F32)?.to_vec1::<f32>()?, pred_dur))
                 },
             ))
@@ -696,6 +773,7 @@ impl Kokoro {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match attempt(&model, &device) {
             Ok(Ok(done)) => Ok(sanitize(done)),
+            _ if cancel.load(Ordering::Relaxed) => Err(KokoroError::Cancelled),
             _ if self.allow_fallback && self.is_metal() => {
                 // The first Metal run failed: remember it for the session,
                 // swap in a CPU copy of the same model and retry once.
@@ -707,6 +785,7 @@ impl Kokoro {
                         self.on_metal.store(false, Ordering::Relaxed);
                         match attempt(&model, &device) {
                             Ok(Ok(done)) => Ok(sanitize(done)),
+                            _ if cancel.load(Ordering::Relaxed) => Err(KokoroError::Cancelled),
                             _ => Err(run_error()),
                         }
                     }
@@ -718,35 +797,183 @@ impl Kokoro {
     }
 }
 
+/// Sentences up to this many characters go to the phonemizer in one
+/// call, exactly as before. Longer ones are fed in pieces (see
+/// [`sentence_phonemes_inner`]), which bounds the phonemizer's
+/// quadratic behaviour on long punctuation runs to a fixed piece size.
+const MAX_DIRECT_G2P_CHARS: usize = 512;
+
+/// Piece size for long sentences fed to the phonemizer a piece at a time.
+const G2P_PIECE_CHARS: usize = 128;
+
+fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), KokoroError> {
+    match cancel {
+        Some(flag) if flag.load(Ordering::Relaxed) => Err(KokoroError::Cancelled),
+        _ => Ok(()),
+    }
+}
+
+fn g2p_run_error() -> KokoroError {
+    KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string())
+}
+
 /// Phonemes for one display word per entry, from the whole sentence.
 ///
 /// The sentence tokens carry the context that picks readings like
-/// "read"/`ɹˈɛd` after "yesterday"; [`text::assign_sentence_tokens`]
-/// places each token's phonemes on its display word. When the tokens do
-/// not line up with the display words, each word is phonemized on its
-/// own, which is what the crate did before sentence-level G2P.
+/// "read"/`ɹˈɛd` after "yesterday"; [`text::assign_display_tokens`]
+/// places each token's phonemes on its display word, keeping inline
+/// pronunciation markup (`[hello world](/hɛloʊ wɜrld/)`) as one word
+/// spoken with its given phonemes. When the tokens do not line up with
+/// the display words, each word is phonemized on its own, which is what
+/// the crate did before sentence-level G2P.
+///
+/// The display words are derived from the sentence with
+/// [`text::display_words`]; the `display` argument is kept for callers
+/// that split on white space themselves (which parts markup words
+/// wrongly) and is used only when it already matches.
+#[cfg(test)]
 fn sentence_phonemes(
     g2p: &G2p,
     sentence: &str,
-    display: &[&str],
+    _display: &[&str],
 ) -> Result<Vec<String>, KokoroError> {
-    let run_error = || KokoroError::Run("CourseCraft couldn't read that text aloud.".to_string());
+    sentence_phonemes_inner(g2p, sentence, None)
+}
+
+fn sentence_phonemes_inner(
+    g2p: &G2p,
+    sentence: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<String>, KokoroError> {
+    check_cancelled(cancel)?;
+    let units = text::display_words(sentence);
+    if sentence.chars().count() <= MAX_DIRECT_G2P_CHARS {
+        let mut out = vec![String::new(); units.len()];
+        phonemize_piece(g2p, sentence, &units, &[], cancel, &mut out)?;
+        return Ok(out);
+    }
+    // Long sentence: feed the phonemizer bounded pieces so a run of
+    // brackets or other punctuation stays linear overall (each piece
+    // is at most `G2P_PIECE_CHARS`, so its quadratic cost is bounded),
+    // checking for cancel between pieces. Pieces break only between
+    // display words, except a single word longer than a piece, which
+    // is cut into pieces whose phonemes join back onto that word.
+    let mut out = vec![String::new(); units.len()];
+    let mut piece_text = String::new();
+    let mut piece_units: Vec<String> = Vec::new();
+    let mut piece_slots: Vec<usize> = Vec::new();
+    let mut piece_chars = 0_usize;
+    for (index, unit) in units.iter().enumerate() {
+        let unit_chars = unit.chars().count();
+        let has_markup = text::display_match_text(unit) != *unit;
+        if unit_chars > G2P_PIECE_CHARS && !has_markup {
+            if !piece_units.is_empty() {
+                phonemize_piece(
+                    g2p,
+                    &piece_text,
+                    &piece_units,
+                    &piece_slots,
+                    cancel,
+                    &mut out,
+                )?;
+                piece_text.clear();
+                piece_units.clear();
+                piece_slots.clear();
+                piece_chars = 0;
+            }
+            let chars: Vec<char> = unit.chars().collect();
+            for chunk in chars.chunks(G2P_PIECE_CHARS) {
+                let text: String = chunk.iter().collect();
+                phonemize_piece(
+                    g2p,
+                    &text,
+                    std::slice::from_ref(&text),
+                    &[index],
+                    cancel,
+                    &mut out,
+                )?;
+            }
+            continue;
+        }
+        let joined = if piece_units.is_empty() {
+            unit_chars
+        } else {
+            piece_chars + 1 + unit_chars
+        };
+        if !piece_units.is_empty() && joined > G2P_PIECE_CHARS {
+            phonemize_piece(
+                g2p,
+                &piece_text,
+                &piece_units,
+                &piece_slots,
+                cancel,
+                &mut out,
+            )?;
+            piece_text.clear();
+            piece_units.clear();
+            piece_slots.clear();
+            piece_chars = 0;
+        }
+        if !piece_units.is_empty() {
+            piece_text.push(' ');
+            piece_chars += 1;
+        }
+        piece_text.push_str(unit);
+        piece_chars += unit_chars;
+        piece_units.push(unit.clone());
+        piece_slots.push(index);
+    }
+    if !piece_units.is_empty() {
+        phonemize_piece(
+            g2p,
+            &piece_text,
+            &piece_units,
+            &piece_slots,
+            cancel,
+            &mut out,
+        )?;
+    }
+    Ok(out)
+}
+
+/// Phonemize one piece of a sentence and place the results into `out`:
+/// whole-sentence tokens when they line up with the piece's display
+/// words, otherwise one word at a time. `slots` maps each piece word to
+/// its index in `out`; empty means the piece words are `out` itself in
+/// order (the single-call path).
+fn phonemize_piece(
+    g2p: &G2p,
+    piece_text: &str,
+    piece_units: &[String],
+    slots: &[usize],
+    cancel: Option<&AtomicBool>,
+    out: &mut [String],
+) -> Result<(), KokoroError> {
+    check_cancelled(cancel)?;
     let tokens =
-        catch_unwind(AssertUnwindSafe(|| g2p.tokens(sentence))).map_err(|_| run_error())?;
+        catch_unwind(AssertUnwindSafe(|| g2p.tokens(piece_text))).map_err(|_| g2p_run_error())?;
     let owned: Vec<(String, String)> = tokens
         .iter()
         .map(|token| (token.text.clone(), token.phonemes.clone()))
         .collect();
-    if let Some(mapped) = text::assign_sentence_tokens(display, &owned) {
-        return Ok(mapped);
+    let slot_of = |i: usize| slots.get(i).copied().unwrap_or(i);
+    if let Some(mapped) = text::assign_display_tokens(piece_units, &owned) {
+        for (i, phonemes) in mapped.into_iter().enumerate() {
+            if let Some(slot) = out.get_mut(slot_of(i)) {
+                slot.push_str(&phonemes);
+            }
+        }
+        return Ok(());
     }
-    let mut out: Vec<String> = Vec::with_capacity(display.len());
-    for word in display {
+    for (i, word) in piece_units.iter().enumerate() {
+        check_cancelled(cancel)?;
         let phonemes =
-            catch_unwind(AssertUnwindSafe(|| g2p.phonemize(word))).map_err(|_| run_error())?;
-        out.push(phonemes);
+            catch_unwind(AssertUnwindSafe(|| g2p.phonemize(word))).map_err(|_| g2p_run_error())?;
+        if let Some(slot) = out.get_mut(slot_of(i)) {
+            slot.push_str(&phonemes);
+        }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Picks the compute device: Metal on macOS when asked, not already
@@ -1259,7 +1486,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b3: break-it hunt finding"]
     fn hunt0190s_b_inline_markup_keeps_sentence_pronunciation() {
         let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
         let sentence = "I read [read](/ɹɛd/) yesterday.";
@@ -1273,7 +1499,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b3: break-it hunt finding"]
     fn hunt0190s_b_multiword_inline_markup_keeps_words_spoken() {
         let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
         let sentence = "I read [hello world](/hɛloʊ wɜrld/) today.";
@@ -1287,7 +1512,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b3: break-it hunt finding"]
     fn hunt0190s_b_cancel_stops_synthesis_before_the_chunk_finishes() {
         use std::sync::mpsc;
         use std::time::Duration;
@@ -1322,7 +1546,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b3: break-it hunt finding"]
     fn hunt0190s_b_abbreviation_does_not_split_a_long_sentence() {
         let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
         let text = format!("Dr. {}end.", "word ".repeat(60));
@@ -1354,7 +1577,69 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn m107_b3_g2p_bracket_runs_are_fast_and_cancellable() {
+        let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
+        // A run of brackets used to take seconds in one phonemizer call;
+        // long sentences now go in bounded pieces.
+        for sentence in [
+            "(".repeat(4_000),
+            "[]()".repeat(1_000),
+            format!("{} read it yesterday.", "word ".repeat(300)),
+        ] {
+            let display: Vec<&str> = sentence.split_whitespace().collect();
+            let started = std::time::Instant::now();
+            let phonemes = sentence_phonemes(&g2p, &sentence, &display).expect("phonemes");
+            let elapsed = started.elapsed();
+            assert!(
+                phonemes.len() == text::display_words(&sentence).len(),
+                "one slot per display word for {} chars",
+                sentence.chars().count()
+            );
+            assert!(
+                elapsed < std::time::Duration::from_secs(2),
+                "G2P on {} chars took {elapsed:?}",
+                sentence.chars().count()
+            );
+        }
+        // Cancel is honoured before planning starts.
+        let cancelled = AtomicBool::new(true);
+        let sentence = "(".repeat(4_000);
+        assert_eq!(
+            sentence_phonemes_inner(&g2p, &sentence, Some(&cancelled)),
+            Err(KokoroError::Cancelled)
+        );
+    }
+
+    /// Runs the real model: a word longer than one chunk gets one
+    /// timing that starts with its first piece and ends with its last.
+    #[test]
+    #[ignore = "needs the downloaded Kokoro files"]
+    fn m107_b3_real_long_word_timing_spans_all_pieces() {
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .expect("Set COURSECRAFT_KOKORO_DIR to downloaded Kokoro weights");
+        let kokoro = Kokoro::load(Path::new(&dir)).expect("load");
+        let cancel = AtomicBool::new(false);
+        let long_word = "a".repeat(1_500);
+        let out = kokoro
+            .synthesize_timed_with_progress(&long_word, "af_heart", 1.0, &cancel, &mut |_, _| {})
+            .expect("speak long word");
+        assert_eq!(out.words.len(), 1, "one timing for the split word");
+        let total_ms =
+            (out.samples.len() as u64).saturating_mul(1000) / u64::from(SAMPLE_RATE.max(1));
+        assert!(
+            out.words[0].start_ms < 1_000,
+            "word starts at {} ms",
+            out.words[0].start_ms
+        );
+        assert!(
+            out.words[0].end_ms >= total_ms.saturating_sub(500),
+            "word ends at {} ms of {} ms",
+            out.words[0].end_ms,
+            total_ms
+        );
+    }
+
+    #[test]
     fn hunt0190s_b_long_word_split_across_chunks_keeps_end_timing() {
         let sentences = vec![vec![("longword".to_string(), vec![7_i64; 1_200])]];
         let chunks = text::pack_word_chunks(&sentences, text::TARGET_CHUNK_TOKENS);

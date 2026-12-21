@@ -940,6 +940,19 @@ impl Generator {
         f0: &Tensor,
         mode: SynthesisMode,
     ) -> Result<Tensor> {
+        self.forward_with_mode_cancelled(x, s, f0, mode, None)
+    }
+
+    /// Like [`Self::forward_with_mode`], failing with `cancelled`
+    /// between upsample stages when `cancel` is set.
+    pub fn forward_with_mode_cancelled(
+        &self,
+        x: &Tensor,
+        s: &Tensor,
+        f0: &Tensor,
+        mode: SynthesisMode,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<Tensor> {
         // Upsample F0 to full resolution
         let f0_up = upsample_nearest_1d_single(f0, self.upsample_scale)?; // [B, T_full]
         let f0_3d = f0_up.unsqueeze(2)?; // [B, T_full, 1]
@@ -958,6 +971,7 @@ impl Generator {
 
         let mut x = x.clone();
         for i in 0..self.num_upsamples {
+            super::model::check_not_cancelled(cancel)?;
             x = nn::Activation::LeakyRelu(0.1).forward(&x)?;
 
             // Noise conditioning
@@ -997,6 +1011,7 @@ impl Generator {
             // Sum residual blocks
             let mut xs: Option<Tensor> = None;
             for j in 0..self.num_kernels {
+                super::model::check_not_cancelled(cancel)?;
                 let rb_out = self.resblocks[i * self.num_kernels + j].forward(&x, s)?;
                 xs = Some(match xs {
                     Some(prev) => (prev + rb_out)?,
@@ -1138,6 +1153,21 @@ impl Decoder {
         s: &Tensor,
         mode: SynthesisMode,
     ) -> Result<Tensor> {
+        self.forward_with_mode_cancelled(asr, f0_curve, n, s, mode, None)
+    }
+
+    /// Like [`Self::forward_with_mode`], failing with `cancelled`
+    /// between decoder blocks when `cancel` is set.
+    pub fn forward_with_mode_cancelled(
+        &self,
+        asr: &Tensor,
+        f0_curve: &Tensor,
+        n: &Tensor,
+        s: &Tensor,
+        mode: SynthesisMode,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<Tensor> {
+        super::model::check_not_cancelled(cancel)?;
         // F0 and N convolutions: [B, T] -> [B, 1, T] -> conv -> [B, 1, T/2]
         let f0 = self.f0_conv.forward(&f0_curve.unsqueeze(1)?)?;
         let n_out = self.n_conv.forward(&n.unsqueeze(1)?)?;
@@ -1146,11 +1176,13 @@ impl Decoder {
         let x = Tensor::cat(&[asr, &f0, &n_out], 1)?;
 
         let mut x = self.encode.forward(&x, s)?;
+        super::model::check_not_cancelled(cancel)?;
 
         let asr_res = self.asr_res.forward(asr)?;
 
         let mut res = true;
         for block in &self.decode {
+            super::model::check_not_cancelled(cancel)?;
             if res {
                 x = Tensor::cat(&[&x, &asr_res, &f0, &n_out], 1)?;
             }
@@ -1160,7 +1192,8 @@ impl Decoder {
             }
         }
 
-        self.generator.forward_with_mode(&x, s, f0_curve, mode)
+        self.generator
+            .forward_with_mode_cancelled(&x, s, f0_curve, mode, cancel)
     }
 
     /// Test-only diagnostic (step s10): run this decoder (CPU) and another

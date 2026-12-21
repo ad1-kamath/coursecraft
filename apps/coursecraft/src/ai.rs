@@ -147,6 +147,11 @@ struct Pending {
 pub struct AiClient {
     transport: Box<dyn AiTransport>,
     pending: Option<Pending>,
+    /// A cancelled (or timed-out) local worker that has been asked to
+    /// stop but has not answered yet. While one is draining, no new
+    /// call may start beside it; its late answer is discarded.
+    #[cfg(not(target_arch = "wasm32"))]
+    draining: Option<Pending>,
     /// Chunks done and chunks in all of a running Kokoro narration.
     kokoro_progress: Arc<[std::sync::atomic::AtomicUsize; 2]>,
     /// Finished Kokoro chunks (WAV bytes) waiting for the preview player.
@@ -172,6 +177,8 @@ impl AiClient {
         Self {
             transport,
             pending: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            draining: None,
             kokoro_progress: Arc::new([
                 std::sync::atomic::AtomicUsize::new(0),
                 std::sync::atomic::AtomicUsize::new(0),
@@ -387,13 +394,41 @@ impl AiClient {
         Ok(())
     }
 
-    fn ensure_idle(&self) -> Result<(), String> {
+    fn ensure_idle(&mut self) -> Result<(), String> {
+        self.poll_draining();
         if self.pending.is_some() {
             return Err(
                 "An AI request is already running. Wait for it to finish or cancel it.".to_string(),
             );
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.draining.is_some() {
+            return Err("Wait for the voice to stop, then try again.".to_string());
+        }
         Ok(())
+    }
+
+    /// Forget a cancelled worker once it has answered (or gone away).
+    /// Its answer is discarded: the author already cancelled.
+    fn poll_draining(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(pending) = self.draining.as_ref() else {
+                return;
+            };
+            let finished = match &pending.reply {
+                PendingReply::Http(_) => true,
+                PendingReply::Agent(rx) => {
+                    matches!(rx.try_recv(), Ok(_) | Err(TryRecvError::Disconnected))
+                }
+                PendingReply::Local(rx) => {
+                    matches!(rx.try_recv(), Ok(_) | Err(TryRecvError::Disconnected))
+                }
+            };
+            if finished {
+                self.draining = None;
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -576,6 +611,25 @@ impl AiClient {
     }
 
     #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn install_cancellable_pending_for_test(
+        &mut self,
+        purpose: AiPurpose,
+        reply_rx: Receiver<Result<AiReply, String>>,
+    ) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.pending = Some(Pending {
+            purpose,
+            kind: CallKind::Speech,
+            api_key: String::new(),
+            started: 0.0,
+            timeout: 3600.0,
+            reply: PendingReply::Local(reply_rx),
+            cancel: Some(Arc::clone(&cancel)),
+        });
+        cancel
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) fn install_pending_local_speech_for_test(
         &mut self,
         purpose: AiPurpose,
@@ -662,12 +716,23 @@ impl AiClient {
     /// A call that ran longer than its own timeout is dropped, so a late answer
     /// is ignored. ElevenLabs speech gets a longer one.
     pub fn poll(&mut self, now: f64) -> Option<(AiPurpose, Result<AiReply, String>)> {
+        self.poll_draining();
         let pending = self.pending.take()?;
         if now - pending.started >= pending.timeout {
             self.kokoro_preview = None;
             #[cfg(not(target_arch = "wasm32"))]
-            if let Some(cancel) = &pending.cancel {
-                cancel.store(true, Ordering::Relaxed);
+            if pending.cancel.is_some() {
+                // Stop the worker, but keep it tracked as draining so a
+                // new call cannot start beside it while it winds down.
+                if let Some(cancel) = &pending.cancel {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                let purpose = pending.purpose.clone();
+                self.draining = Some(pending);
+                return Some((
+                    purpose,
+                    Err("The AI request took too long and was stopped. Try again.".to_string()),
+                ));
             }
             return Some((
                 pending.purpose,
@@ -705,15 +770,20 @@ impl AiClient {
     }
 
     /// Drop the in-flight call. Its late answer is ignored, and an agent
-    /// process is killed.
+    /// process is killed. A local worker is asked to stop and tracked
+    /// as draining until it answers, so the next call never runs
+    /// beside it; the client looks idle right away.
     pub fn cancel(&mut self) {
         self.kokoro_preview = None;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pending) = self.pending.take()
-            && let Some(cancel) = pending.cancel
+            && let Some(cancel) = &pending.cancel
         {
             cancel.store(true, Ordering::Relaxed);
+            self.draining = Some(pending);
         }
+        // No worker to stop (an HTTP call): dropping the pending call
+        // above is enough; its late answer goes nowhere.
         #[cfg(target_arch = "wasm32")]
         {
             self.pending = None;
@@ -964,6 +1034,43 @@ mod tests {
             body: reply_body("late"),
         });
         assert!(client.poll(TIMEOUT_SECONDS + 1.0).is_none());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn m107_b3_cancelled_worker_blocks_a_new_job_until_it_stops() {
+        let fake = FakeTransport::default();
+        let mut client = client(&fake);
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let cancel = client.install_cancellable_pending_for_test(
+            AiPurpose::Speech {
+                slide: "s-one".to_string(),
+            },
+            reply_rx,
+        );
+        client.cancel();
+        assert!(!client.is_pending(), "the client looks idle right away");
+        assert!(
+            cancel.load(Ordering::Relaxed),
+            "the worker was asked to stop"
+        );
+        // A new job must not start beside the winding-down worker.
+        assert!(
+            client
+                .begin(AiPurpose::TestConnection, &config(), &request(), 1.0, || {})
+                .is_err()
+        );
+        assert_eq!(fake.call_count(), 0, "nothing was sent beside it");
+        // Once the worker answers, its late answer is discarded and a
+        // new job may start.
+        reply_tx
+            .send(Err("Cancelled.".to_string()))
+            .expect("worker answers");
+        assert!(client.poll(1.0).is_none(), "the late answer is ignored");
+        client
+            .begin(AiPurpose::TestConnection, &config(), &request(), 1.0, || {})
+            .expect("begin after the worker stopped");
+        assert_eq!(fake.call_count(), 1);
     }
 
     #[test]
