@@ -77,6 +77,7 @@ fn network_error() -> String {
 }
 
 struct WarmEntry<T> {
+    use_metal: bool,
     dir: PathBuf,
     value: Arc<T>,
     last_used: Instant,
@@ -99,7 +100,14 @@ impl<T> WarmCache<T> {
         }
     }
 
-    fn get_or_evict(&mut self, dir: &Path, now: Instant) -> Option<Arc<T>> {
+    fn get_or_evict(&mut self, dir: &Path, use_metal: bool, now: Instant) -> Option<Arc<T>> {
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|entry| entry.use_metal != use_metal)
+        {
+            self.evict();
+        }
         let hit = self.get(dir, now);
         if hit.is_none() {
             self.0 = None;
@@ -107,8 +115,9 @@ impl<T> WarmCache<T> {
         hit
     }
 
-    fn put(&mut self, dir: PathBuf, value: Arc<T>, now: Instant) {
+    fn put(&mut self, dir: PathBuf, use_metal: bool, value: Arc<T>, now: Instant) {
         self.0 = Some(WarmEntry {
+            use_metal,
             dir,
             value,
             last_used: now,
@@ -835,7 +844,10 @@ fn load_cached_transcriber(
 ) -> Result<Arc<Box<dyn Transcriber>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.transcriber.get_or_evict(model_dir, Instant::now()) {
+        if let Some(hit) = cache
+            .transcriber
+            .get_or_evict(model_dir, use_metal, Instant::now())
+        {
             return Ok(hit);
         }
     }
@@ -843,9 +855,12 @@ fn load_cached_transcriber(
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    cache
-        .transcriber
-        .put(model_dir.to_path_buf(), Arc::clone(&value), Instant::now());
+    cache.transcriber.put(
+        model_dir.to_path_buf(),
+        use_metal,
+        Arc::clone(&value),
+        Instant::now(),
+    );
     Ok(value)
 }
 
@@ -856,7 +871,10 @@ fn load_cached_aligner(
 ) -> Result<Arc<Box<dyn ForcedAligner>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(hit) = cache.aligner.get_or_evict(model_dir, Instant::now()) {
+        if let Some(hit) = cache
+            .aligner
+            .get_or_evict(model_dir, use_metal, Instant::now())
+        {
             return Ok(hit);
         }
     }
@@ -864,9 +882,12 @@ fn load_cached_aligner(
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
-    cache
-        .aligner
-        .put(model_dir.to_path_buf(), Arc::clone(&value), Instant::now());
+    cache.aligner.put(
+        model_dir.to_path_buf(),
+        use_metal,
+        Arc::clone(&value),
+        Instant::now(),
+    );
     Ok(value)
 }
 
@@ -1111,6 +1132,53 @@ mod tests {
         }
     }
 
+    impl ForcedAligner for FakeTranscriber {
+        fn align(
+            &self,
+            _: &[f32],
+            _: &[String],
+            _: &AtomicBool,
+        ) -> Result<Vec<coursecraft_course::TranscriptWord>, coursecraft_transcribe::TranscribeError>
+        {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn late_load_cannot_supply_either_cpu_cache() {
+        let runtime = TranscribeRuntime::new(None);
+        let barrier = std::sync::Barrier::new(2);
+        let dir = Path::new("model");
+        let warm = &runtime.warm;
+        let policy = &runtime.force_cpu_speech;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let metal = !policy.load(Ordering::Relaxed);
+                barrier.wait();
+                barrier.wait();
+                let mut pair = warm.lock().unwrap();
+                pair.transcriber.put(
+                    dir.to_owned(),
+                    metal,
+                    Arc::new(Box::new(FakeTranscriber)),
+                    Instant::now(),
+                );
+                pair.aligner.put(
+                    dir.to_owned(),
+                    metal,
+                    Arc::new(Box::new(FakeTranscriber)),
+                    Instant::now(),
+                );
+            });
+            barrier.wait();
+            runtime.set_force_cpu_speech(true);
+            barrier.wait();
+        });
+        // Missing files force a load error. A stale cache hit would succeed.
+        assert!(load_cached_transcriber(warm, &MODELS[0], dir, false).is_err());
+        assert!(load_cached_aligner(warm, dir, false).is_err());
+    }
+
     #[test]
     fn m107_s4_force_cpu_speech_evicts_warm_models_on_change_only() {
         let dir = temp_root("force-cpu");
@@ -1122,8 +1190,12 @@ mod tests {
         let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
-            warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
         }
         // Re-setting the same value keeps the warm model.
         runtime.set_force_cpu_speech(false);
@@ -1214,12 +1286,13 @@ mod tests {
         let b = PathBuf::from("b");
         cache.put(
             a.clone(),
+            true,
             Arc::new(DropProbe(Arc::clone(&dropped))),
             Instant::now(),
         );
-        assert!(cache.get_or_evict(&a, Instant::now()).is_some());
+        assert!(cache.get_or_evict(&a, true, Instant::now()).is_some());
         assert!(!dropped.load(Ordering::Relaxed));
-        assert!(cache.get_or_evict(&b, Instant::now()).is_none());
+        assert!(cache.get_or_evict(&b, true, Instant::now()).is_none());
         assert!(
             dropped.load(Ordering::Relaxed),
             "old allocation dropped before new loader runs"
@@ -1235,7 +1308,7 @@ mod tests {
         let dir_a = PathBuf::from("/models/a");
         let dir_b = PathBuf::from("/models/b");
         let value_a = Arc::new(1_u32);
-        cache.put(dir_a.clone(), Arc::clone(&value_a), t0);
+        cache.put(dir_a.clone(), true, Arc::clone(&value_a), t0);
         let hit = cache
             .get(&dir_a, t0 + Duration::from_secs(100))
             .expect("hit");
@@ -1243,6 +1316,7 @@ mod tests {
         let value_b = Arc::new(2_u32);
         cache.put(
             dir_b.clone(),
+            true,
             Arc::clone(&value_b),
             t0 + Duration::from_secs(110),
         );
@@ -1254,7 +1328,7 @@ mod tests {
         );
         assert_eq!(cache.evict_if_idle(t1 + IDLE_TTL, IDLE_TTL), None);
         assert!(cache.get(&dir_b, t1 + IDLE_TTL).is_none());
-        cache.put(dir_a.clone(), value_a, t1);
+        cache.put(dir_a.clone(), true, value_a, t1);
         cache.evict_dir(&dir_a);
         assert!(cache.get(&dir_a, t1).is_none());
 
@@ -1269,8 +1343,12 @@ mod tests {
         let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
-            warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
         }
         assert!(
             runtime
@@ -1663,8 +1741,12 @@ mod tests {
         // Idle with a fresh warm entry: poll() returns the remaining TTL for repaint scheduling.
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
-            warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+            warm.transcriber.put(
+                paths.install.clone(),
+                true,
+                Arc::clone(&fake),
+                Instant::now(),
+            );
         }
         let remaining = runtime.poll(&mut editor);
         assert!(
@@ -1679,7 +1761,7 @@ mod tests {
         {
             let mut warm = runtime.warm.lock().expect("warm lock");
             warm.transcriber
-                .put(paths.install.clone(), Arc::clone(&fake), expired_at);
+                .put(paths.install.clone(), true, Arc::clone(&fake), expired_at);
         }
         let started = Arc::new(AtomicBool::new(false));
         let release = Arc::new(AtomicBool::new(false));

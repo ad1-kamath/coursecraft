@@ -25,7 +25,9 @@ cargo build --release -p coursecraft-cli
 - Peak memory is the process peak while the model was loaded and running:
   resident set sampled every 50 ms, plus the macOS physical footprint read
   once at the end (models are still loaded at that point). Numbers are
-  process-wide, so they include the CLI itself.
+  process-wide, so they include the CLI itself. New reports sample physical
+  footprint throughout loading and inference. Their sampled peaks are not
+  directly comparable with these historical snapshots.
 - Transcription models are measured on their own: Whisper without the
   word-timing helper (the helper is the `aligner` rows), so Whisper onset
   errors below are its rough built-in times, not the sharpened product
@@ -47,7 +49,7 @@ cargo build --release -p coursecraft-cli
 
 ## CPU baseline
 
-| Model | Load (ms) | Peak RSS (MiB) | Peak footprint (MiB) | A: run ms (rtf) | B: run ms (rtf) | C: run ms (rtf) |
+| Model | Load (ms) | Peak RSS (MiB) | End footprint snapshot (MiB) | A: run ms (rtf) | B: run ms (rtf) | C: run ms (rtf) |
 |---|---|---|---|---|---|---|
 | whisper-tiny-en | 103 | 457 | 426 | 800 (0.099) | 3,362 (0.092) | 1,678 (0.078) |
 | whisper-base-en | 133 | 633 | 474 | 1,531 (0.189) | 5,242 (0.144) | 3,333 (0.155) |
@@ -72,15 +74,14 @@ cargo build --release -p coursecraft-cli
 
 ## Metal today
 
-Run with `--device metal` (same commands). Whisper models and Kokoro run on
-Metal; the others fail today with a Metal matmul error, which the command
-reports per model (exit 1) while the rest still run:
+These historical results predate strict device selection. Recheck with
+`--device metal` before using them as evidence of Metal performance.
 
 | Model | Metal result |
 |---|---|
-| whisper-tiny-en | Works: load 945 ms; runs 279 / 1,005 / 498 ms; quality identical to CPU |
-| whisper-base-en | Works: load 161 ms; runs 462 / 1,440 / 895 ms; quality identical to CPU |
-| whisper-small-en | Works: load 431 ms; runs 1,272 / 4,252 / 2,322 ms; quality identical to CPU |
+| whisper-tiny-en | Works: load 945 ms; runs 279 / 1,005 / 498 ms; reported scores match CPU |
+| whisper-base-en | Works: load 161 ms; runs 462 / 1,440 / 895 ms; reported scores match CPU |
+| whisper-small-en | Works: load 431 ms; runs 1,272 / 4,252 / 2,322 ms; reported scores match CPU |
 | parakeet | Fails: "Metal error Invalid matmul arguments" in the encoder |
 | cohere-nano | Fails: "Metal error Invalid matmul arguments" in the audio encoder |
 | cohere-full | Fails: "Metal error Invalid matmul arguments" in the audio encoder |
@@ -92,9 +93,11 @@ reports per model (exit 1) while the rest still run:
 Compare a later run against this baseline, model by model and sample by
 sample:
 
-1. **Transcripts identical:** the word error rate must equal the table
-   above (equivalently, the same normalised words). A step that changes
-   what a model hears fails, even if it is faster.
+1. **Transcript identity** requires exact equality of each model and sample's
+   ordered `normalized_tokens` array, independently of word error rate.
+   The original s1 reports omitted tokens. Capture them on the s1 revision
+   with the reporting change before claiming identity. Equal error rates
+   alone cannot establish it.
 2. **Word onsets:** median onset error within **5 ms** of the table above
    (and p95 no worse than the table by more than 5 ms), for every model
    that measures onsets. Median-of-3 timing noise does not apply here:

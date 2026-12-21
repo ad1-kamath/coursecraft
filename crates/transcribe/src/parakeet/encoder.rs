@@ -28,7 +28,7 @@ use candle_nn::{
 };
 
 use crate::TranscribeError;
-use crate::device::select_device;
+use crate::device::{MetalLayout, strict_device};
 use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 use super::config::{MAX_CONFIG_BYTES, ParakeetConfig};
@@ -138,7 +138,7 @@ fn rel_shift(x: &Tensor) -> Result<Tensor, TranscribeError> {
         .map_err(run_err)?;
     let sliced = reshaped.narrow(2, 1, 2 * queries - 1).map_err(run_err)?;
     let restored = sliced
-        .contiguous()
+        .contiguous_on_metal()
         .map_err(run_err)?
         .reshape((batch, heads, queries, wide))
         .map_err(run_err)?;
@@ -192,7 +192,7 @@ impl RelAttention {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?
-                .contiguous()
+                .contiguous_on_metal()
                 .map_err(run_err)
         };
         let q = split_heads(&self.linear_q.forward(x).map_err(run_err)?)?;
@@ -205,7 +205,7 @@ impl RelAttention {
             .map_err(run_err)?
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let bias_shape = (1, self.heads, 1, self.head_dim);
         let bias_u = self.pos_bias_u.reshape(bias_shape).map_err(run_err)?;
@@ -215,12 +215,12 @@ impl RelAttention {
         let k_t = k
             .transpose(2, 3)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let pos_t = pos
             .transpose(2, 3)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let content = with_u.broadcast_matmul(&k_t).map_err(run_err)?;
         let positional = with_v.broadcast_matmul(&pos_t).map_err(run_err)?;
@@ -232,7 +232,7 @@ impl RelAttention {
         let merged = context
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?
             .reshape((batch, frames, self.heads * self.head_dim))
             .map_err(run_err)?;
@@ -499,7 +499,7 @@ impl DwStridingSubsampling {
         let x = mel
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?
             .unsqueeze(1)
             .map_err(run_err)?;
@@ -527,7 +527,7 @@ impl DwStridingSubsampling {
         let x = x
             .permute((0, 2, 1, 3))
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
@@ -801,7 +801,7 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder,
         String::from_utf8(read_model_json(model_dir, "config.json", MAX_CONFIG_BYTES)?)
             .map_err(weight_err)?;
     let config = ParakeetConfig::parse(&config_text)?;
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     let vb = load_registered_weights(crate::ModelId::ParakeetTdt06bV2, model_dir, &device)?;
     FastConformerEncoder::new(&vb, &config, device)
 }

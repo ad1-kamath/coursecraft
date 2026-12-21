@@ -11,7 +11,7 @@ use candle_core::{Device, Tensor};
 use candle_transformers::models::whisper::model::Whisper;
 use tokenizers::Tokenizer;
 
-use crate::device::select_device;
+use crate::device::strict_device;
 use crate::safetensors_safe::{load_registered_weights, read_model_json};
 use crate::{TranscribeError, Transcriber};
 
@@ -217,7 +217,7 @@ fn load_inner(
     suppress_tokens.extend(special_ids.iter().copied());
     suppress_tokens.sort_unstable();
     suppress_tokens.dedup();
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     let vb = load_registered_weights(id, dir, &device)?;
     let model = Whisper::load(&vb, config.to_candle_config())
         .map_err(|e| model_err(format!("The Whisper weights do not match the config: {e}")))?;

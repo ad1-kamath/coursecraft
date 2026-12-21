@@ -157,7 +157,7 @@ fn m107_s1_wer_counts_substitutions_insertions_and_deletions() {
 fn m107_s1_onset_errors_pair_aligned_words() {
     let reference = words(&["one", "two", "three"], &[100, 500, 900]);
     let hypothesis = words(&["one", "two", "three"], &[110, 450, 1000]);
-    let errors = onset_errors(&reference, &hypothesis);
+    let errors = onset_errors(&reference, &hypothesis).unwrap();
     assert_eq!(errors, [10.0, 50.0, 100.0]);
     assert_eq!(median_f64(&errors), Some(50.0));
     assert_eq!(percentile95(&errors), Some(100.0));
@@ -168,12 +168,18 @@ fn m107_s1_onset_errors_skip_inserted_and_deleted_words() {
     // "extra" is inserted; "three" is said 20 ms late.
     let reference = words(&["one", "two", "three"], &[0, 400, 800]);
     let hypothesis = words(&["one", "extra", "two", "three"], &[0, 200, 410, 820]);
-    assert_eq!(onset_errors(&reference, &hypothesis), [0.0, 10.0, 20.0]);
+    assert_eq!(
+        onset_errors(&reference, &hypothesis).unwrap(),
+        [0.0, 10.0, 20.0]
+    );
     // A substituted word still pairs with its reference word.
     let hypothesis = words(&["one", "too", "three"], &[5, 420, 800]);
-    assert_eq!(onset_errors(&reference, &hypothesis), [5.0, 20.0, 0.0]);
-    assert!(onset_errors(&reference, &[]).is_empty());
-    assert!(onset_errors(&[], &hypothesis).is_empty());
+    assert_eq!(
+        onset_errors(&reference, &hypothesis).unwrap(),
+        [5.0, 20.0, 0.0]
+    );
+    assert!(onset_errors(&reference, &[]).unwrap().is_empty());
+    assert!(onset_errors(&[], &hypothesis).unwrap().is_empty());
 }
 
 #[test]
@@ -301,6 +307,7 @@ fn m107_s1_bench_report_serialises_the_expected_json_shape() {
         p95_onset_error_ms: None,
         reference_words: None,
         hypothesis_words: None,
+        normalized_tokens: None,
     });
     let report = BenchReport {
         schema_version: 1,

@@ -13,7 +13,7 @@ use candle_core::{Device, Tensor};
 use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, LayerNorm, Linear, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
 
-use crate::device::select_device;
+use crate::device::{MetalLayout, strict_device};
 use crate::safetensors_safe::{load_registered_weights, read_model_json};
 use crate::{ForcedAligner, TranscribeError};
 
@@ -315,13 +315,13 @@ impl Wav2Vec2Net {
                         x = x
                             .transpose(1, 2)
                             .map_err(Self::run_err)?
-                            .contiguous()
+                            .contiguous_on_metal()
                             .map_err(Self::run_err)?;
                         x = ln.forward(&x).map_err(Self::run_err)?;
                         x = x
                             .transpose(1, 2)
                             .map_err(Self::run_err)?
-                            .contiguous()
+                            .contiguous_on_metal()
                             .map_err(Self::run_err)?;
                     }
                     None => {}
@@ -334,7 +334,7 @@ impl Wav2Vec2Net {
         x = x
             .transpose(1, 2)
             .map_err(Self::run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(Self::run_err)?;
         x = self.proj_norm.forward(&x).map_err(Self::run_err)?;
         x = self.projection.forward(&x).map_err(Self::run_err)?;
@@ -347,7 +347,7 @@ impl Wav2Vec2Net {
         let pos_in = x
             .transpose(1, 2)
             .map_err(Self::run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(Self::run_err)?;
         let mut pos = self.pos_conv.forward(&pos_in).map_err(Self::run_err)?;
         if pos.dims().get(2).copied().unwrap_or(0) > frames {
@@ -357,7 +357,7 @@ impl Wav2Vec2Net {
         pos = pos
             .transpose(1, 2)
             .map_err(Self::run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(Self::run_err)?;
         x = x.broadcast_add(&pos).map_err(Self::run_err)?;
 
@@ -446,7 +446,7 @@ impl Wav2Vec2Net {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?
-                .contiguous()
+                .contiguous_on_metal()
                 .map_err(run_err)
         };
         let q = split_heads(&layer.q_proj.forward(x).map_err(run_err)?)?;
@@ -455,7 +455,7 @@ impl Wav2Vec2Net {
         let k_t = k
             .transpose(2, 3)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let scores = q.matmul(&k_t).map_err(run_err)?;
         let scale = (head_dim as f64).sqrt();
@@ -465,7 +465,7 @@ impl Wav2Vec2Net {
         let merged = context
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?
             .reshape((batch, frames, heads * head_dim))
             .map_err(run_err)?;
@@ -527,7 +527,7 @@ fn fused_pos_weight(
         let transposed = v
             .permute((2, 0, 1))
             .map_err(err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(err)?;
         let flat = transposed
             .reshape((kernel, hidden * in_per_group))
@@ -614,7 +614,7 @@ fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, Transcribe
             "The word-timing vocabulary is missing English symbols.".to_owned(),
         ));
     }
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     let vb = load_registered_weights(crate::ModelId::Wav2vec2Base960h, dir, &device)?;
     let net = Wav2Vec2Net::load(&vb, &config, &device)?;
     Ok(Wav2Vec2Aligner { net, vocab })

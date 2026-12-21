@@ -13,6 +13,54 @@ use std::sync::{Mutex, OnceLock};
 
 use candle_core::Device;
 
+pub(crate) fn strict_device(use_metal: bool) -> Result<Device, crate::TranscribeError> {
+    let device = select_device(use_metal);
+    if device.is_metal() == use_metal {
+        Ok(device)
+    } else {
+        Err(crate::TranscribeError::Model(
+            "Metal unavailable".to_owned(),
+        ))
+    }
+}
+
+pub(crate) trait MetalLayout {
+    fn contiguous_on_metal(self) -> candle_core::Result<Self>
+    where
+        Self: Sized;
+}
+
+impl MetalLayout for candle_core::Tensor {
+    fn contiguous_on_metal(self) -> candle_core::Result<Self> {
+        if self.device().is_metal() {
+            self.contiguous()
+        } else {
+            Ok(self)
+        }
+    }
+}
+
+#[test]
+fn transpose_keeps_cpu_storage_and_packs_metal() {
+    use candle_core::Tensor;
+    for device in [Device::Cpu, select_device(true)] {
+        let base = Tensor::arange(0u32, 6, &device)
+            .unwrap()
+            .reshape((2, 3))
+            .unwrap();
+        let view = base.t().unwrap().contiguous_on_metal().unwrap();
+        if device.is_metal() {
+            assert!(view.is_contiguous());
+        } else {
+            assert_eq!(view.stride(), &[1, 3]);
+            assert!(std::ptr::eq(
+                &*base.storage_and_layout().0,
+                &*view.storage_and_layout().0
+            ));
+        }
+    }
+}
+
 /// Whether speech models may use Metal, or must stay on the CPU.
 ///
 /// `Automatic` (the default) uses Metal on macOS when it initialises and
@@ -73,7 +121,7 @@ pub fn remember_metal_failure(model: &str) {
 pub fn select_device(use_metal: bool) -> Device {
     #[cfg(target_os = "macos")]
     {
-        if use_metal && let Ok(device) = Device::new_metal(0) {
+        if use_metal && let Ok(Ok(device)) = std::panic::catch_unwind(|| Device::new_metal(0)) {
             return device;
         }
     }
@@ -97,7 +145,7 @@ pub fn metal_will_be_used(use_metal: bool, model: &str) -> bool {
 pub fn metal_available() -> bool {
     #[cfg(target_os = "macos")]
     {
-        Device::new_metal(0).is_ok()
+        select_device(true).is_metal()
     }
     #[cfg(not(target_os = "macos"))]
     {

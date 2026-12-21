@@ -228,6 +228,7 @@ pub struct Kokoro {
     dir: PathBuf,
     device: Mutex<Device>,
     on_metal: AtomicBool,
+    allow_fallback: bool,
     g2p: Mutex<HashMap<bool, Arc<G2p>>>,
     packs: Mutex<HashMap<String, Arc<VoicePack>>>,
 }
@@ -255,6 +256,22 @@ impl Kokoro {
     /// # Errors
     /// Returns [`KokoroError::Model`] when a file is missing or damaged.
     pub fn load_with_device(model_dir: &Path, use_metal: bool) -> Result<Self, KokoroError> {
+        Self::load_selected(model_dir, use_metal, true)
+    }
+
+    /// Load and run exclusively on the requested benchmark device.
+    ///
+    /// # Errors
+    /// Returns a model error if the device or weights are unavailable.
+    pub fn load_strict(model_dir: &Path, use_metal: bool) -> Result<Self, KokoroError> {
+        Self::load_selected(model_dir, use_metal, false)
+    }
+
+    fn load_selected(
+        model_dir: &Path,
+        use_metal: bool,
+        allow_fallback: bool,
+    ) -> Result<Self, KokoroError> {
         let bad = |what: &str| {
             KokoroError::Model(format!(
                 "The Kokoro voice files are {what}. Remove and download them again."
@@ -270,18 +287,19 @@ impl Kokoro {
         let config_text = std::fs::read_to_string(&config_path).map_err(|_| bad("damaged"))?;
         let config: vendor::ModelConfig =
             serde_json::from_str(&config_text).map_err(|_| bad("damaged"))?;
-        let wanted = use_metal && !metal_disabled();
+        let wanted = use_metal && (!allow_fallback || !metal_disabled());
         match Self::build_model(model_dir, &config, wanted) {
             Ok((model, device, on_metal)) => Ok(Self {
                 model: Mutex::new(model),
                 config,
                 dir: model_dir.to_path_buf(),
                 device: Mutex::new(device),
+                allow_fallback,
                 on_metal: AtomicBool::new(on_metal),
                 g2p: Mutex::new(HashMap::new()),
                 packs: Mutex::new(HashMap::new()),
             }),
-            Err(_) if wanted => {
+            Err(_) if wanted && allow_fallback => {
                 // Loading on Metal failed: remember it for the session and
                 // load the same files on the CPU instead.
                 remember_metal_failure();
@@ -291,6 +309,7 @@ impl Kokoro {
                     config,
                     dir: model_dir.to_path_buf(),
                     device: Mutex::new(device),
+                    allow_fallback,
                     on_metal: AtomicBool::new(on_metal),
                     g2p: Mutex::new(HashMap::new()),
                     packs: Mutex::new(HashMap::new()),
@@ -313,8 +332,11 @@ impl Kokoro {
                 "The Kokoro voice files are {what}. Remove and download them again."
             ))
         };
-        let weights = std::fs::read(model_dir.join(WEIGHTS_FILE)).map_err(|_| bad("missing"))?;
         let (device, on_metal) = select_kokoro_device(use_metal);
+        if use_metal && !on_metal {
+            return Err(KokoroError::Model("Metal unavailable".to_owned()));
+        }
+        let weights = std::fs::read(model_dir.join(WEIGHTS_FILE)).map_err(|_| bad("missing"))?;
         let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, &device)
             .map_err(|_| bad("damaged"))?;
         let model = catch_unwind(AssertUnwindSafe(|| vendor::KModel::load(config, vb)))
@@ -594,7 +616,7 @@ impl Kokoro {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match attempt(&model, &device) {
             Ok(Ok(done)) => Ok(sanitize(done)),
-            _ if self.is_metal() => {
+            _ if self.allow_fallback && self.is_metal() => {
                 // The first Metal run failed: remember it for the session,
                 // swap in a CPU copy of the same model and retry once.
                 remember_metal_failure();
@@ -622,7 +644,7 @@ fn select_kokoro_device(use_metal: bool) -> (Device, bool) {
     #[cfg(target_os = "macos")]
     {
         if use_metal && !metal_disabled() {
-            if let Ok(device) = Device::new_metal(0) {
+            if let Ok(Ok(device)) = std::panic::catch_unwind(|| Device::new_metal(0)) {
                 return (device, true);
             }
         }
@@ -971,6 +993,20 @@ mod tests {
             "final word ends at {last_end} ms, WAV is {wav_ms} ms"
         );
         assert_monotonic(&out.words);
+    }
+
+    #[test]
+    fn portable_dependencies_are_unconditional() {
+        let manifest = include_str!("../Cargo.toml");
+        let common = manifest.split("[target.").next().unwrap();
+        for name in [
+            "loqui-g2p",
+            "safetensors",
+            "serde.workspace",
+            "serde_json.workspace",
+        ] {
+            assert!(common.contains(name));
+        }
     }
 
     #[test]

@@ -64,10 +64,6 @@ pub const BENCH_MODELS: &[&str] = &[
     "kokoro",
 ];
 
-/// Fixed Kokoro paragraph used when no samples can be read.
-const FALLBACK_KOKORO_TEXT: &str =
-    "Welcome to CourseCraft. Let's sync this slide to your narration.";
-
 /// The canonical bench ids for `requested` (`all` expands to every model).
 /// Registry slugs are accepted as aliases.
 ///
@@ -259,8 +255,26 @@ pub fn word_error_rate(reference: &[String], hypothesis: &[String]) -> f64 {
 /// reference word paired with a hypothesis word — matched or substituted —
 /// contributes `|hypothesis start − reference start|`. Inserted and deleted
 /// words contribute nothing.
-#[must_use]
-pub fn onset_errors(reference: &[(String, u64)], hypothesis: &[(String, u64)]) -> Vec<f64> {
+pub fn onset_errors(
+    reference: &[(String, u64)],
+    hypothesis: &[(String, u64)],
+) -> Result<Vec<f64>, String> {
+    bounded_onsets(reference, hypothesis, 4_000_000)
+}
+
+fn bounded_onsets(
+    reference: &[(String, u64)],
+    hypothesis: &[(String, u64)],
+    budget: usize,
+) -> Result<Vec<f64>, String> {
+    if reference
+        .len()
+        .checked_add(1)
+        .and_then(|rows| rows.checked_mul(hypothesis.len().checked_add(1)?))
+        .is_none_or(|cells| cells > budget)
+    {
+        return Err("Too many words to score onset errors.".to_owned());
+    }
     let reference: Vec<(String, u64)> = reference
         .iter()
         .map(|(w, t)| (normalize_word(w), *t))
@@ -273,7 +287,7 @@ pub fn onset_errors(reference: &[(String, u64)], hypothesis: &[(String, u64)]) -
         .collect();
     let (n, m) = (reference.len(), hypothesis.len());
     if n == 0 || m == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     // DP table of edit costs.
     let mut cost = vec![vec![0usize; m + 1]; n + 1];
@@ -365,7 +379,7 @@ pub fn onset_errors(reference: &[(String, u64)], hypothesis: &[(String, u64)]) -
         break;
     }
     paired.reverse();
-    paired
+    Ok(paired)
 }
 
 /// Root-mean-square level of `samples` (non-finite samples count as silence).
@@ -655,6 +669,10 @@ struct MemorySampler {
 
 impl MemorySampler {
     fn start() -> Self {
+        Self::start_with(current_footprint_bytes)
+    }
+
+    fn start_with(mut sample: impl FnMut() -> Option<u64> + Send + 'static) -> Self {
         let peak = Arc::new(Mutex::new(PeakMemory {
             rss_bytes: current_rss_bytes(),
             footprint_bytes: None,
@@ -665,11 +683,13 @@ impl MemorySampler {
         let handle = std::thread::spawn(move || {
             while !thread_stop.load(Ordering::Relaxed) {
                 let rss = current_rss_bytes();
+                let footprint = sample();
                 let mut guard = match thread_peak.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
                 };
                 guard.observe_rss(rss);
+                guard.observe_footprint(footprint);
                 drop(guard);
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -953,6 +973,8 @@ pub struct SampleBenchResult {
     pub reference_words: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hypothesis_words: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub normalized_tokens: Option<Vec<String>>,
 }
 
 /// One model as plain text for the terminal.
@@ -1026,25 +1048,40 @@ fn decode_sample_audio(sample: &BenchSample) -> Result<Vec<f32>, String> {
         .map_err(|e| e.to_string())
 }
 
+struct Quality {
+    tokens: Option<Vec<String>>,
+    wer: Option<f64>,
+    median_onset: Option<f64>,
+    p95_onset: Option<f64>,
+}
+
 fn quality_for(
     ground: &GroundTruth,
     words: &[(String, u64)],
     with_text: bool,
-) -> (Option<f64>, Option<f64>, Option<f64>) {
+) -> Result<Quality, String> {
     let reference: Vec<(String, u64)> = ground
         .words
         .iter()
         .map(|w| (w.text.clone(), w.start_ms))
         .collect();
-    let errors = onset_errors(&reference, words);
-    let wer = if with_text {
+    let errors = onset_errors(&reference, words)?;
+    let (wer, tokens) = if with_text {
         let hyp: Vec<String> = words.iter().map(|(text, _)| text.clone()).collect();
         let reference_texts: Vec<String> = reference.iter().map(|(text, _)| text.clone()).collect();
-        Some(word_error_rate(&reference_texts, &hyp))
+        (
+            Some(word_error_rate(&reference_texts, &hyp)),
+            Some(normalized_words(&hyp)),
+        )
     } else {
-        None
+        (None, None)
     };
-    (wer, median_f64(&errors), percentile95(&errors))
+    Ok(Quality {
+        tokens,
+        wer,
+        median_onset: median_f64(&errors),
+        p95_onset: percentile95(&errors),
+    })
 }
 
 fn bench_transcriber(
@@ -1073,7 +1110,7 @@ fn bench_transcriber(
     let sampler = MemorySampler::start();
     let started = Instant::now();
     let transcriber =
-        match coursecraft_transcribe::load_transcriber(model_id, &model_dir, use_metal) {
+        match coursecraft_transcribe::load_transcriber_strict(model_id, &model_dir, use_metal) {
             Ok(transcriber) => transcriber,
             Err(e) => {
                 let peak = sampler.stop();
@@ -1134,7 +1171,13 @@ fn bench_transcriber(
         }
         let audio_secs = audio.len() as f64 / f64::from(coursecraft_transcribe::SAMPLE_RATE);
         let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
-        let (wer, median_onset, p95_onset) = quality_for(&sample.ground, &last_words, true);
+        let quality = match quality_for(&sample.ground, &last_words, true) {
+            Ok(quality) => quality,
+            Err(error) => {
+                failure = Some(error);
+                break;
+            }
+        };
         sample_results.push(SampleBenchResult {
             sample: sample.id.clone(),
             audio_secs,
@@ -1145,9 +1188,10 @@ fn bench_transcriber(
                 0.0
             },
             runs_ms,
-            word_error_rate: wer,
-            median_onset_error_ms: median_onset,
-            p95_onset_error_ms: p95_onset,
+            normalized_tokens: quality.tokens,
+            word_error_rate: quality.wer,
+            median_onset_error_ms: quality.median_onset,
+            p95_onset_error_ms: quality.p95_onset,
             reference_words: Some(sample.ground.words.len()),
             hypothesis_words: Some(last_words.len()),
         });
@@ -1190,7 +1234,7 @@ fn bench_aligner(
     }
     let sampler = MemorySampler::start();
     let started = Instant::now();
-    let aligner = match coursecraft_transcribe::load_aligner(&model_dir, use_metal) {
+    let aligner = match coursecraft_transcribe::load_aligner_strict(&model_dir, use_metal) {
         Ok(aligner) => aligner,
         Err(e) => {
             let peak = sampler.stop();
@@ -1234,7 +1278,13 @@ fn bench_aligner(
         }
         let audio_secs = audio.len() as f64 / f64::from(coursecraft_transcribe::SAMPLE_RATE);
         let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
-        let (_, median_onset, p95_onset) = quality_for(&sample.ground, &last_words, false);
+        let quality = match quality_for(&sample.ground, &last_words, false) {
+            Ok(quality) => quality,
+            Err(error) => {
+                failure = Some(error);
+                break;
+            }
+        };
         sample_results.push(SampleBenchResult {
             sample: sample.id.clone(),
             audio_secs,
@@ -1245,9 +1295,10 @@ fn bench_aligner(
                 0.0
             },
             runs_ms,
-            word_error_rate: None,
-            median_onset_error_ms: median_onset,
-            p95_onset_error_ms: p95_onset,
+            normalized_tokens: quality.tokens,
+            word_error_rate: quality.wer,
+            median_onset_error_ms: quality.median_onset,
+            p95_onset_error_ms: quality.p95_onset,
             reference_words: Some(sample.ground.words.len()),
             hypothesis_words: Some(last_words.len()),
         });
@@ -1269,10 +1320,23 @@ fn bench_aligner(
     result
 }
 
+fn kokoro_text(dir: &Path) -> Result<String, String> {
+    let mut texts = Vec::new();
+    for id in ["A", "B", "C"] {
+        let ground = read_ground_truth(&dir.join(id).join("ground_truth.json"))?;
+        let text = ground.text.trim();
+        if text.is_empty() {
+            return Err(format!("Sample {id} has no narration text."));
+        }
+        texts.push(text.to_owned());
+    }
+    Ok(texts.join(" "))
+}
+
 fn bench_kokoro(
     args: &BenchSpeechArgs,
     models_dir: &Path,
-    samples: Option<&[BenchSample]>,
+    samples_dir: &Path,
     use_metal: bool,
     device_label: &str,
 ) -> ModelBenchResult {
@@ -1281,31 +1345,10 @@ fn bench_kokoro(
     let Some(model_dir) = resolve_model_dir(models_dir, bench_id) else {
         return ModelBenchResult::failed(bench_id, kind, model_not_found(models_dir, bench_id));
     };
-    let text = samples
-        .filter(|samples| !samples.is_empty())
-        .map(|samples| {
-            samples
-                .iter()
-                .map(|sample| {
-                    let text = sample.ground.text.trim();
-                    if text.is_empty() {
-                        sample
-                            .ground
-                            .words
-                            .iter()
-                            .map(|w| w.text.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    } else {
-                        text.to_owned()
-                    }
-                })
-                .filter(|text| !text.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .filter(|text| !text.trim().is_empty())
-        .unwrap_or_else(|| FALLBACK_KOKORO_TEXT.to_owned());
+    let text = match kokoro_text(samples_dir) {
+        Ok(text) => text,
+        Err(error) => return ModelBenchResult::failed(bench_id, kind, error),
+    };
     let reference = match &args.reference {
         Some(path) => {
             let bytes = match std::fs::read(path) {
@@ -1327,7 +1370,7 @@ fn bench_kokoro(
     };
     let sampler = MemorySampler::start();
     let started = Instant::now();
-    let kokoro = match coursecraft_kokoro::Kokoro::load_with_device(&model_dir, use_metal) {
+    let kokoro = match coursecraft_kokoro::Kokoro::load_strict(&model_dir, use_metal) {
         Ok(kokoro) => kokoro,
         Err(e) => {
             let peak = sampler.stop();
@@ -1338,7 +1381,6 @@ fn bench_kokoro(
         }
     };
     let load_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let resolved = if kokoro.is_metal() { "metal" } else { "cpu" };
     let cancel = AtomicBool::new(false);
     let synthesize = |progress: &mut dyn FnMut(usize, usize)| {
         kokoro
@@ -1388,10 +1430,7 @@ fn bench_kokoro(
     }
     let audio_secs = last_samples.len() as f64 / f64::from(coursecraft_kokoro::SAMPLE_RATE);
     let median_ms = median_f64(&runs_ms).unwrap_or(0.0);
-    let mut result = ModelBenchResult::ok(bench_id, kind, resolved);
-    // The requested label is kept when it agrees; `resolved` from the model
-    // itself wins for the report.
-    let _ = device_label;
+    let mut result = ModelBenchResult::ok(bench_id, kind, device_label);
     result.load_ms = Some(load_ms);
     result.peak_rss_bytes = peak.rss_bytes;
     result.peak_footprint_bytes = peak.footprint_bytes;
@@ -1444,6 +1483,56 @@ fn model_not_found(models_dir: &Path, bench_id: &str) -> String {
     )
 }
 
+// Each attempt owns its model, sampler, warm-up and timings.
+fn measure_device(
+    requested: BenchDevice,
+    initial: (bool, &str),
+    mut attempt: impl FnMut(bool, &str) -> ModelBenchResult,
+) -> ModelBenchResult {
+    let result = attempt(initial.0, initial.1);
+    if requested == BenchDevice::Auto && initial.0 && result.status != "ok" {
+        attempt(false, "cpu")
+    } else {
+        result
+    }
+}
+
+fn run_batch(
+    ids: &[String],
+    device: BenchDevice,
+    initial: Result<(bool, &'static str), String>,
+    mut run: impl FnMut(&str, &str, bool, &str) -> ModelBenchResult,
+) -> (Vec<ModelBenchResult>, ExitCode) {
+    let mut results: Vec<ModelBenchResult> = Vec::new();
+    let mut any_failed = false;
+    for bench_id in ids {
+        let kind = if bench_id == "kokoro" {
+            "kokoro"
+        } else if bench_id == "aligner" {
+            "aligner"
+        } else {
+            "transcriber"
+        };
+        let result = match initial.clone() {
+            Err(e) => ModelBenchResult::failed(bench_id, kind, e),
+            Ok(initial) => measure_device(device, initial, |use_metal, device_label| {
+                run(bench_id, kind, use_metal, device_label)
+            }),
+        };
+        if result.status != "ok" {
+            any_failed = true;
+        }
+        println!("{}", format_result(&result));
+        results.push(result);
+    }
+    let status = if any_failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    };
+    (results, status)
+}
+
 /// Runs the benchmark for every requested model. A model that fails is
 /// reported and the rest still run; the exit code is 1 when any model failed.
 ///
@@ -1465,58 +1554,38 @@ pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
         Ok(list) => (list.clone(), None),
         Err(e) => (Vec::new(), Some(e.clone())),
     };
-    let mut results: Vec<ModelBenchResult> = Vec::new();
-    let mut any_failed = false;
-    for bench_id in &ids {
-        let kind = if bench_id == "kokoro" {
-            "kokoro"
-        } else if bench_id == "aligner" {
-            "aligner"
-        } else {
-            "transcriber"
-        };
-        let result = match resolve_device(args.device) {
-            Err(e) => ModelBenchResult::failed(bench_id, kind, e),
-            Ok((use_metal, device_label)) => {
-                if bench_id == "kokoro" {
-                    bench_kokoro(
-                        args,
-                        &models_dir,
-                        Some(&sample_list),
-                        use_metal,
-                        device_label,
-                    )
-                } else if resolve_model_dir(&models_dir, bench_id).is_none() {
-                    // A missing model is reported before missing samples.
-                    ModelBenchResult::failed(bench_id, kind, model_not_found(&models_dir, bench_id))
-                } else if let Some(error) = &samples_error {
-                    ModelBenchResult::failed(bench_id, kind, error.clone())
-                } else if bench_id == "aligner" {
-                    bench_aligner(
-                        &models_dir,
-                        &sample_list,
-                        use_metal,
-                        device_label,
-                        args.repeats,
-                    )
-                } else {
-                    bench_transcriber(
-                        bench_id,
-                        &models_dir,
-                        &sample_list,
-                        use_metal,
-                        device_label,
-                        args.repeats,
-                    )
-                }
+    let (results, status) = run_batch(
+        &ids,
+        args.device,
+        resolve_device(args.device),
+        |bench_id, kind, use_metal, device_label| {
+            if bench_id == "kokoro" {
+                bench_kokoro(args, &models_dir, &samples_dir, use_metal, device_label)
+            } else if resolve_model_dir(&models_dir, bench_id).is_none() {
+                // A missing model is reported before missing samples.
+                ModelBenchResult::failed(bench_id, kind, model_not_found(&models_dir, bench_id))
+            } else if let Some(error) = &samples_error {
+                ModelBenchResult::failed(bench_id, kind, error.clone())
+            } else if bench_id == "aligner" {
+                bench_aligner(
+                    &models_dir,
+                    &sample_list,
+                    use_metal,
+                    device_label,
+                    args.repeats,
+                )
+            } else {
+                bench_transcriber(
+                    bench_id,
+                    &models_dir,
+                    &sample_list,
+                    use_metal,
+                    device_label,
+                    args.repeats,
+                )
             }
-        };
-        if result.status != "ok" {
-            any_failed = true;
-        }
-        println!("{}", format_result(&result));
-        results.push(result);
-    }
+        },
+    );
     if let Some(json_path) = &args.json {
         let report = BenchReport {
             schema_version: 1,
@@ -1536,9 +1605,122 @@ pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
             .map_err(|e| format!("{}: {e}", json_path.display()))?;
         println!("Wrote bench-speech report to {}", json_path.display());
     }
-    Ok(if any_failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(status)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod regression {
+    use super::*;
+
+    #[test]
+    fn strict_failure_continues_and_auto_restarts_on_cpu() {
+        for id in ["whisper-tiny-en", "aligner", "kokoro"] {
+            for phase in ["load", "warm-up", "repeat"] {
+                for device in [BenchDevice::Metal, BenchDevice::Auto] {
+                    let ids = [id.to_owned(), "next".to_owned()];
+                    let mut attempts = Vec::new();
+                    let (results, status) = run_batch(
+                        &ids,
+                        device,
+                        Ok((true, "metal")),
+                        |model, kind, metal, label| {
+                            attempts.push(metal);
+                            let mut result = ModelBenchResult::ok(model, kind, label);
+                            for stage in ["load", "warm-up", "repeat"] {
+                                if model == id && metal && stage == phase {
+                                    return ModelBenchResult::failed(model, kind, stage.to_owned());
+                                }
+                            }
+                            result.load_ms = Some(if metal { 1.0 } else { 2.0 });
+                            result
+                        },
+                    );
+                    let json = serde_json::to_value(results).unwrap();
+                    assert_eq!(json[1]["status"], "ok");
+                    if device == BenchDevice::Metal {
+                        assert_eq!(status, ExitCode::FAILURE);
+                        assert_eq!(json[0]["error"], phase);
+                        assert_eq!(attempts, [true, true]);
+                    } else {
+                        assert_eq!(status, ExitCode::SUCCESS);
+                        assert_eq!(json[0]["device"], "cpu");
+                        assert_eq!(json[0]["load_ms"], 2.0);
+                        assert_eq!(attempts, [true, false, true]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn equal_scores_can_have_different_tokens() {
+        let ground: GroundTruth =
+            serde_json::from_str(r#"{"words":[{"text":"red"},{"text":"fox","start_ms":10}]}"#)
+                .unwrap();
+        let score = |word: &str| {
+            quality_for(&ground, &[("Red".into(), 0), (word.into(), 10)], true).unwrap()
+        };
+        let (cat, dog) = (score("cat"), score("dog"));
+        assert_eq!(cat.wer, Some(0.5));
+        assert_eq!(dog.wer, cat.wer);
+        assert_eq!(cat.median_onset, dog.median_onset);
+        assert_ne!(cat.tokens, dog.tokens);
+    }
+
+    #[test]
+    fn onset_budget_failure_is_local() {
+        let words = vec![("word".to_owned(), 0); 8];
+        let ids = ["aligner".into(), "next".into()];
+        let (results, status) = run_batch(
+            &ids,
+            BenchDevice::Cpu,
+            Ok((false, "cpu")),
+            |id, kind, _, label| {
+                let budget = if id == "aligner" { 80 } else { 81 };
+                match bounded_onsets(&words, &words, budget) {
+                    Err(e) => ModelBenchResult::failed(id, kind, e),
+                    Ok(_) => ModelBenchResult::ok(id, kind, label),
+                }
+            },
+        );
+        assert_eq!(status, ExitCode::FAILURE);
+        assert_eq!(results[0].status, "failed");
+        assert_eq!(results[1].status, "ok");
+    }
+
+    #[test]
+    fn footprint_peak_includes_intermediate_samples() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut readings = [10, u64::MAX, 12].into_iter();
+        let sampler = MemorySampler::start_with(move || {
+            let value = readings.next()?;
+            if value == 12 {
+                let _ = tx.send(());
+            }
+            Some(value)
+        });
+        let received = rx.recv_timeout(Duration::from_secs(5));
+        let peak = sampler.stop();
+        received.unwrap();
+        assert_eq!(peak.footprint_bytes, Some(u64::MAX));
+    }
+
+    #[test]
+    fn kokoro_requires_exactly_the_three_fixed_texts_in_order() {
+        let dir = std::env::temp_dir().join(format!("m107-abc-{}", std::process::id()));
+        let write = |id: &str, json: &str| {
+            std::fs::create_dir_all(dir.join(id)).unwrap();
+            std::fs::write(dir.join(id).join("ground_truth.json"), json).unwrap();
+        };
+        for id in ["D", "C", "A"] {
+            write(id, &format!(r#"{{"text":"{id}"}}"#));
+        }
+        assert!(kokoro_text(&dir).is_err());
+        write("B", "{");
+        assert!(kokoro_text(&dir).is_err());
+        write("B", r#"{"text":"B"}"#);
+        assert_eq!(kokoro_text(&dir).unwrap(), "A B C");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

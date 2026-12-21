@@ -502,7 +502,7 @@ impl StreamedWeights {
                     };
                     let qtensor = QTensor::quantize_onto(&cpu_f32, GgmlDType::Q8_0, device)
                         .map_err(model_error)?;
-                    QMatMul::from_qtensor(qtensor).map_err(model_error)?
+                    QMatMul::QTensor(std::sync::Arc::new(qtensor))
                 };
                 self.quantized.insert(name, quantized);
                 continue;
@@ -793,6 +793,12 @@ fn m107_s3_quantise_while_loading_drops_the_f32_copy() {
     assert!(weights.tensors.contains_key("small.weight"));
     assert_eq!(weights.tensors.len(), 3);
     assert_eq!(weights.quantized.len(), 2);
+    assert!(
+        weights
+            .quantized
+            .values()
+            .all(|q| matches!(q, QMatMul::QTensor(_)))
+    );
 
     // Resident bytes count Q8_0 blocks (34 bytes per 32 values) for the
     // quantized weights, not their 4-bytes-per-value F32 size:

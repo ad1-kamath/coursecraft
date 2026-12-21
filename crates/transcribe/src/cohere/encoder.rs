@@ -28,7 +28,7 @@ use candle_core::{DType, Device, Tensor};
 use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Linear, Module, VarBuilder};
 
 use crate::TranscribeError;
-use crate::device::select_device;
+use crate::device::{MetalLayout, strict_device};
 use crate::safetensors_safe::{load_registered_weights, read_model_json};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
@@ -177,7 +177,7 @@ impl RotaryAttention {
                 .map_err(run_err)?
                 .transpose(1, 2)
                 .map_err(run_err)?
-                .contiguous()
+                .contiguous_on_metal()
                 .map_err(run_err)
         };
         let q = split(&self.q_proj.forward(x).map_err(run_err)?)?;
@@ -189,7 +189,7 @@ impl RotaryAttention {
         let k_t = k
             .transpose(2, 3)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let scores = q.matmul(&k_t).map_err(run_err)?;
         let scale = (self.head_dim as f64).sqrt().max(1.0);
@@ -199,7 +199,7 @@ impl RotaryAttention {
         let merged = context
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?
             .reshape((batch, frames, self.heads * self.head_dim))
             .map_err(run_err)?;
@@ -502,7 +502,7 @@ impl PreEncode {
         let x = mel
             .transpose(1, 2)
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?
             .unsqueeze(1)
             .map_err(run_err)?;
@@ -530,7 +530,7 @@ impl PreEncode {
         let x = x
             .permute((0, 2, 1, 3))
             .map_err(run_err)?
-            .contiguous()
+            .contiguous_on_metal()
             .map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
@@ -824,7 +824,7 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
         String::from_utf8(read_model_json(model_dir, "config.json", MAX_CONFIG_BYTES)?)
             .map_err(weight_err)?;
     let config = CohereTranscribeConfig::parse(&config_text)?;
-    let device = select_device(use_metal);
+    let device = strict_device(use_metal)?;
     // This entry point has no selected model id, so the published Full
     // dimensions (hidden 1280 across 48 layers, against Nano's 768 across
     // 24) pick that checkpoint's registered resident bound; anything else

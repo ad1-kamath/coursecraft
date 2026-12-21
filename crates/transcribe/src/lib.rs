@@ -357,7 +357,11 @@ pub fn transcribe_audio_bytes(
     transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
 }
 
-fn load_transcriber_inner(
+/// Load without any device fallback, for benchmarking.
+///
+/// # Errors
+/// Returns an error if the requested device or model cannot be loaded.
+pub fn load_transcriber_strict(
     id: ModelId,
     model_dir: &Path,
     use_metal: bool,
@@ -401,17 +405,19 @@ pub fn load_transcriber(
     use_metal: bool,
 ) -> Result<Box<dyn Transcriber>, TranscribeError> {
     let key = id.as_str();
-    let wanted = use_metal && !device::metal_disabled_for(key);
-    match load_transcriber_inner(id, model_dir, wanted) {
+    let wanted = cfg!(target_os = "macos") && use_metal && !device::metal_disabled_for(key);
+    match load_transcriber_strict(id, model_dir, wanted) {
         Ok(model) => Ok(Box::new(MetalFallbackTranscriber {
-            inner: std::sync::Mutex::new(model),
+            inner: std::sync::Mutex::new(Loaded {
+                model,
+                on_metal: wanted,
+            }),
             id,
             dir: model_dir.to_path_buf(),
-            on_metal: device::metal_will_be_used(wanted, key),
         })),
-        Err(_) if device::metal_will_be_used(wanted, key) => {
+        Err(_) if wanted => {
             device::remember_metal_failure(key);
-            load_transcriber_inner(id, model_dir, false)
+            load_transcriber_strict(id, model_dir, false)
         }
         Err(error) => Err(error),
     }
@@ -439,15 +445,62 @@ fn run_chunk_guarded(
     }
 }
 
+struct Loaded<M> {
+    model: M,
+    on_metal: bool,
+}
+
+impl<M> Loaded<M> {
+    fn run<T>(
+        &mut self,
+        key: &str,
+        run: impl Fn(&M) -> Result<T, TranscribeError>,
+        cpu: impl FnOnce() -> Result<M, TranscribeError>,
+    ) -> Result<T, TranscribeError> {
+        match run(&self.model) {
+            Err(error) if self.on_metal && metal_retryable(&error) => {
+                device::remember_metal_failure(key);
+                self.model = cpu().map_err(|_| error)?;
+                self.on_metal = false;
+                run(&self.model)
+            }
+            result => result,
+        }
+    }
+}
+
+#[test]
+fn cpu_error_after_retry_does_not_reload() {
+    let mut loaded = Loaded {
+        model: true,
+        on_metal: true,
+    };
+    let mut loads = 0;
+    let mut cpu = || {
+        loads += 1;
+        Ok(false)
+    };
+    let fail = || TranscribeError::Run("failed".to_owned());
+    let key = "m107-retry-test";
+    loaded
+        .run(
+            key,
+            |metal| if *metal { Err(fail()) } else { Ok(()) },
+            &mut cpu,
+        )
+        .unwrap();
+    assert!(loaded.run::<()>(key, |_| Err(fail()), cpu).is_err());
+    assert_eq!(loads, 1);
+}
+
 /// A transcriber that, when its first Metal run fails, remembers the
 /// failure for the session, swaps in a CPU copy of the same model and
 /// retries that chunk once. CPU models and later chunks never pay for the
 /// check beyond the lock they already need.
 struct MetalFallbackTranscriber {
-    inner: std::sync::Mutex<Box<dyn Transcriber>>,
+    inner: std::sync::Mutex<Loaded<Box<dyn Transcriber>>>,
     id: ModelId,
     dir: std::path::PathBuf,
-    on_metal: bool,
 }
 
 impl Transcriber for MetalFallbackTranscriber {
@@ -464,21 +517,25 @@ impl Transcriber for MetalFallbackTranscriber {
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match run_chunk_guarded(&**guard, samples, cancel) {
-            Ok(words) => Ok(words),
-            Err(error) if self.on_metal && metal_retryable(&error) => {
-                device::remember_metal_failure(self.id.as_str());
-                match load_transcriber_inner(self.id, &self.dir, false) {
-                    Ok(cpu_model) => {
-                        *guard = cpu_model;
-                        run_chunk_guarded(&**guard, samples, cancel)
-                    }
-                    Err(_) => Err(error),
-                }
-            }
-            Err(error) => Err(error),
-        }
+        guard.run(
+            self.id.as_str(),
+            |model| run_chunk_guarded(model.as_ref(), samples, cancel),
+            || load_transcriber_strict(self.id, &self.dir, false),
+        )
     }
+}
+
+/// Load the aligner without device fallback.
+///
+/// # Errors
+/// Returns an error if the device or weights are unavailable.
+pub fn load_aligner_strict(
+    model_dir: &Path,
+    use_metal: bool,
+) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
+    Ok(Box::new(aligner::Wav2Vec2Aligner::load(
+        model_dir, use_metal,
+    )?))
 }
 
 /// Loads the wav2vec2 word-timing helper from its install folder.
@@ -493,14 +550,17 @@ pub fn load_aligner(
     model_dir: &Path,
     use_metal: bool,
 ) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
-    let wanted = use_metal && !device::metal_disabled_for(ALIGNER_SLUG);
+    let wanted =
+        cfg!(target_os = "macos") && use_metal && !device::metal_disabled_for(ALIGNER_SLUG);
     match aligner::Wav2Vec2Aligner::load(model_dir, wanted) {
         Ok(model) => Ok(Box::new(MetalFallbackAligner {
-            inner: std::sync::Mutex::new(model),
+            inner: std::sync::Mutex::new(Loaded {
+                model,
+                on_metal: wanted,
+            }),
             dir: model_dir.to_path_buf(),
-            on_metal: device::metal_will_be_used(wanted, ALIGNER_SLUG),
         })),
-        Err(_) if device::metal_will_be_used(wanted, ALIGNER_SLUG) => {
+        Err(_) if wanted => {
             device::remember_metal_failure(ALIGNER_SLUG);
             Ok(Box::new(aligner::Wav2Vec2Aligner::load(model_dir, false)?))
         }
@@ -510,9 +570,8 @@ pub fn load_aligner(
 
 /// The aligner twin of [`MetalFallbackTranscriber`].
 struct MetalFallbackAligner {
-    inner: std::sync::Mutex<aligner::Wav2Vec2Aligner>,
+    inner: std::sync::Mutex<Loaded<aligner::Wav2Vec2Aligner>>,
     dir: std::path::PathBuf,
-    on_metal: bool,
 }
 
 impl ForcedAligner for MetalFallbackAligner {
@@ -534,19 +593,8 @@ impl ForcedAligner for MetalFallbackAligner {
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match run(&guard) {
-            Ok(aligned) => Ok(aligned),
-            Err(error) if self.on_metal && metal_retryable(&error) => {
-                device::remember_metal_failure(ALIGNER_SLUG);
-                match aligner::Wav2Vec2Aligner::load(&self.dir, false) {
-                    Ok(cpu_model) => {
-                        *guard = cpu_model;
-                        run(&guard)
-                    }
-                    Err(_) => Err(error),
-                }
-            }
-            Err(error) => Err(error),
-        }
+        guard.run(ALIGNER_SLUG, run, || {
+            aligner::Wav2Vec2Aligner::load(&self.dir, false)
+        })
     }
 }
