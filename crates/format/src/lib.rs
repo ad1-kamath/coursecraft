@@ -19,6 +19,7 @@ use std::io::{Read as _, Write as _};
 
 use coursecraft_course::Course;
 
+pub mod review_csv;
 pub mod xliff;
 
 #[cfg(not(target_arch = "wasm32"))]
