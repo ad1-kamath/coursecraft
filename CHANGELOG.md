@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.18.0
+
+Initial support for course text in other languages and scripts: Arabic, Hebrew, Persian and Urdu (right to left), Hindi and other Indic scripts, Chinese, Japanese, Korean and Thai, in the editor, the published player, translation files and PowerPoint import. This is a first version: some text, fonts or editing in these scripts may still look or behave wrong, so check your course in Preview and in the published package, and please report anything that breaks. The shape gallery also had every shape checked and 73 drawing bugs fixed. Built in M104 and M106, with every bug from a deliberate attempt to break it fixed.
 
 ### New
 - Course text now lays out knowing the course language, so the editor, preview and published player handle Arabic, Hebrew, Hindi, Japanese, Chinese, Korean and Thai text with the right language rules, and a published course page declares its language and reading direction (right to left where it applies) from the first moment it loads.
