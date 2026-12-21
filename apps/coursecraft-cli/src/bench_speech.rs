@@ -425,11 +425,23 @@ pub fn signal_diff(a: &[f32], b: &[f32]) -> Option<(f64, f64)> {
 // ---------------------------------------------------------------------------
 // WAV reading (PCM16 / float32, mono or multi-channel downmixed)
 
+/// The most measured repeats `bench-speech` accepts: enough for a median,
+/// and a typo cannot start a practically endless run.
+pub const MAX_BENCH_REPEATS: u32 = 100;
+
 /// Decodes a WAV file to mono `f32` samples plus its sample rate.
 ///
 /// # Errors
 /// A plain sentence when the file is not a supported WAV.
+#[allow(dead_code)]
 pub fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+    let (samples, rate, _channels) = parse_wav_detailed(bytes)?;
+    Ok((samples, rate))
+}
+
+/// [`parse_wav`] plus the file's declared channel count, for callers that
+/// must tell a mono file from a downmixed one.
+fn parse_wav_detailed(bytes: &[u8]) -> Result<(Vec<f32>, u32, u16), String> {
     let chunk = |offset: usize, len: usize| -> Result<&[u8], String> {
         bytes
             .get(offset..offset.saturating_add(len))
@@ -478,6 +490,7 @@ pub fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
     let Some(data) = data else {
         return Err("The WAV file has no audio data.".to_owned());
     };
+    let declared_channels = channels;
     let channels = usize::from(channels.max(1));
     let mut samples = Vec::new();
     match (format, bits) {
@@ -521,7 +534,33 @@ pub fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
         }
         _ => return Err("The reference WAV must be 16-bit PCM or 32-bit float.".to_owned()),
     }
-    Ok((samples, sample_rate.max(1)))
+    Ok((samples, sample_rate.max(1), declared_channels))
+}
+
+/// The samples of a Kokoro reference WAV, checked against what it is
+/// compared with: mono, at Kokoro's own sample rate, and not empty. A file
+/// at any other rate would compare raw samples from different moments, so
+/// its differences would be meaningless however tidy they look.
+///
+/// # Errors
+/// A plain sentence naming the rate, channel count or emptiness problem.
+pub fn kokoro_reference_samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let (samples, rate, channels) = parse_wav_detailed(bytes)?;
+    if channels != 1 {
+        return Err(format!(
+            "The reference WAV must be mono (1 channel); this one has {channels} channel(s)."
+        ));
+    }
+    if rate != coursecraft_kokoro::SAMPLE_RATE {
+        return Err(format!(
+            "The reference WAV must be {} Hz; this one is {rate} Hz.",
+            coursecraft_kokoro::SAMPLE_RATE
+        ));
+    }
+    if samples.is_empty() {
+        return Err("The reference WAV has no audio samples.".to_owned());
+    }
+    Ok(samples)
 }
 
 // ---------------------------------------------------------------------------
@@ -553,7 +592,13 @@ impl PeakMemory {
 pub fn parse_vm_rss_kb(status: &str) -> Option<u64> {
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
-            return rest.split_whitespace().next()?.parse::<u64>().ok();
+            // A negative or decimal token cannot parse as u64; zero is not a
+            // reading either, so both fall through as "not measured".
+            return rest
+                .split_whitespace()
+                .next()
+                .and_then(|token| token.parse::<u64>().ok())
+                .filter(|kb| *kb > 0);
         }
     }
     None
@@ -568,7 +613,9 @@ pub fn parse_footprint_bytes(text: &str) -> Option<u64> {
         };
         let rest = &line[at + "Footprint:".len()..];
         let mut fields = rest.split_whitespace();
-        let number: f64 = fields.next()?.parse().ok()?;
+        let token = fields.next()?;
+        let cleaned: String = token.chars().filter(|c| *c != ',').collect();
+        let number: f64 = cleaned.parse().ok()?;
         let unit = fields.next().unwrap_or("B");
         let multiplier = match unit {
             "KB" => 1024.0,
@@ -577,15 +624,20 @@ pub fn parse_footprint_bytes(text: &str) -> Option<u64> {
             _ => 1.0,
         };
         let bytes = number * multiplier;
-        if bytes.is_finite() && bytes >= 0.0 {
-            return Some(bytes as u64);
+        if bytes.is_finite() && bytes > 0.0 {
+            let whole = bytes as u64;
+            return if whole > 0 { Some(whole) } else { None };
         }
         return None;
     }
     None
 }
 
-/// Parses tasklist CSV memory (`"1,234 K"`) from Windows.
+/// Parses tasklist CSV memory (`"1,234 K"`) from Windows, in KiB.
+///
+/// The figure may carry thousands separators and a decimal part (`12.5 K`
+/// reads as 12 KiB, the whole KiB it holds). A negative, zero or malformed
+/// figure is rejected: keeping only its digits would read `-1 K` as 1 KiB.
 #[must_use]
 #[allow(dead_code)]
 pub fn parse_tasklist_kb(csv: &str) -> Option<u64> {
@@ -594,13 +646,44 @@ pub fn parse_tasklist_kb(csv: &str) -> Option<u64> {
         // comma ("1,234 K"), so read the quoted fields, not comma fields.
         let quoted: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
         if let Some(field) = quoted.last() {
-            let cleaned: String = field.chars().filter(|c| c.is_ascii_digit()).collect();
-            if let Ok(kb) = cleaned.parse::<u64>() {
+            let Some(token) = field.split_whitespace().next() else {
+                continue;
+            };
+            if token.starts_with('-') {
+                return None;
+            }
+            if let Some(kb) = parse_tasklist_token(token) {
                 return Some(kb);
             }
         }
     }
     None
+}
+
+/// One tasklist figure token (`1,234`, `12.5`) as whole KiB, or none when it
+/// is signed, malformed or zero.
+fn parse_tasklist_token(token: &str) -> Option<u64> {
+    if token.starts_with(['-', '+']) || token.contains(['-', '+']) {
+        return None;
+    }
+    let cleaned: String = token.chars().filter(|c| *c != ',').collect();
+    let (whole, fraction) = match cleaned.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (cleaned.as_str(), ""),
+    };
+    if whole.is_empty()
+        || !whole.bytes().all(|b| b.is_ascii_digit())
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+        || cleaned.matches('.').count() > 1
+    {
+        return None;
+    }
+    let kb: u64 = whole.parse().ok()?;
+    // Zero, and a figure below one whole KiB, are not readings.
+    if kb == 0 {
+        return None;
+    }
+    Some(kb)
 }
 
 fn current_rss_bytes() -> Option<u64> {
@@ -753,12 +836,33 @@ fn read_ground_truth(path: &Path) -> Result<GroundTruth, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Why `dir` cannot be measured as-is, when it holds one sample file but
+/// not the other: a plain sentence naming the missing file.
+fn incomplete_sample_problem(dir: &Path) -> Option<String> {
+    let has_wav = dir.join("spliced.wav").is_file();
+    let has_truth = dir.join("ground_truth.json").is_file();
+    match (has_wav, has_truth) {
+        (true, false) => Some(format!(
+            "sample folder {} is incomplete: it has spliced.wav but no ground_truth.json",
+            dir.display()
+        )),
+        (false, true) => Some(format!(
+            "sample folder {} is incomplete: it has ground_truth.json but no spliced.wav",
+            dir.display()
+        )),
+        (true, true) | (false, false) => None,
+    }
+}
+
 /// Every sample under `samples_dir`: either the folder itself (it holds
 /// `spliced.wav` and `ground_truth.json`) or each subfolder that does,
-/// sorted by name.
+/// sorted by name. A folder holding only one of the two files is an error
+/// naming the missing file, never a silent skip: measuring the remaining
+/// samples would pass while the missing one hides a regression.
 ///
 /// # Errors
-/// A plain sentence when no usable sample is found.
+/// A plain sentence when no usable sample is found, or when a sample
+/// folder is incomplete.
 pub fn load_samples(samples_dir: &Path) -> Result<Vec<BenchSample>, String> {
     let mut found = Vec::new();
     let direct = (
@@ -777,18 +881,28 @@ pub fn load_samples(samples_dir: &Path) -> Result<Vec<BenchSample>, String> {
         });
         return Ok(found);
     }
+    if let Some(problem) = incomplete_sample_problem(samples_dir) {
+        return Err(problem);
+    }
     let entries =
         std::fs::read_dir(samples_dir).map_err(|e| format!("{}: {e}", samples_dir.display()))?;
     let mut paths: Vec<PathBuf> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("{}: {e}", samples_dir.display()))?;
         let path = entry.path();
-        if path.is_dir()
-            && path.join("spliced.wav").is_file()
-            && path.join("ground_truth.json").is_file()
-        {
-            paths.push(path);
+        if path.is_dir() {
+            if let Some(problem) = incomplete_sample_problem(&path) {
+                problems.push(problem);
+            } else if path.join("spliced.wav").is_file() && path.join("ground_truth.json").is_file()
+            {
+                paths.push(path);
+            }
         }
+    }
+    if !problems.is_empty() {
+        problems.sort();
+        return Err(problems.join("; "));
     }
     paths.sort();
     for path in paths {
@@ -1337,6 +1451,131 @@ fn kokoro_text(dir: &Path) -> Result<String, String> {
     Ok(texts.join(" "))
 }
 
+/// Whether `a` and `b` name the same file: the same resolved path (the
+/// parent folder resolved, so symlinks and `..` agree even for a file that
+/// does not exist yet), or the same existing file under another name.
+fn same_named_file(a: &Path, b: &Path) -> bool {
+    if crate::resolve_for_compare(a) == crate::resolve_for_compare(b) {
+        return true;
+    }
+    same_existing_file(a, b)
+}
+
+#[cfg(unix)]
+fn same_existing_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_existing_file(_a: &Path, _b: &Path) -> bool {
+    false
+}
+
+/// Every regular file under `dir`, without following linked folders.
+fn collect_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut pending: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
+    while let Some((current, depth)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_file() => out.push(path),
+                Ok(kind) if kind.is_dir() && depth < 16 => pending.push((path, depth + 1)),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The two files that make a sample folder a sample, for the folder itself
+/// and each folder inside it.
+fn sample_input_files(samples_dir: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![samples_dir.to_path_buf()];
+    if let Ok(entries) = std::fs::read_dir(samples_dir) {
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(entry.path());
+            }
+        }
+    }
+    folders
+        .iter()
+        .flat_map(|dir| [dir.join("spliced.wav"), dir.join("ground_truth.json")])
+        .collect()
+}
+
+/// Checks every output path before any model work: an output must not be a
+/// folder, must not be `--json` and `--wav-out` at once, and must not be
+/// any input the run reads — the reference WAV, a sample's WAV or ground
+/// truth, or a model file. Paths are compared resolved, so a linked or
+/// `..` spelling of an input is still refused.
+///
+/// # Errors
+/// A plain sentence naming the offending output path.
+pub fn validate_bench_outputs(
+    args: &BenchSpeechArgs,
+    models_dir: &Path,
+    samples_dir: &Path,
+) -> Result<(), String> {
+    let outputs: Vec<(&str, &Path)> = [
+        args.json.as_deref().map(|path| ("--json", path)),
+        args.wav_out.as_deref().map(|path| ("--wav-out", path)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    for (label, path) in &outputs {
+        if path.is_dir() {
+            return Err(format!(
+                "{label} {} is a folder; choose a file path",
+                path.display()
+            ));
+        }
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && parent.exists()
+            && !parent.is_dir()
+        {
+            return Err(format!(
+                "{label} {}: {} is not a folder",
+                path.display(),
+                parent.display()
+            ));
+        }
+    }
+    if let (Some(json), Some(wav_out)) = (&args.json, &args.wav_out)
+        && same_named_file(json, wav_out)
+    {
+        return Err(format!(
+            "--json and --wav-out are the same file ({}); choose two different paths",
+            json.display()
+        ));
+    }
+    let mut inputs: Vec<PathBuf> = Vec::new();
+    if let Some(reference) = &args.reference {
+        inputs.push(reference.clone());
+    }
+    inputs.extend(sample_input_files(samples_dir));
+    collect_files_under(models_dir, &mut inputs);
+    for (label, path) in &outputs {
+        for input in &inputs {
+            if same_named_file(path, input) {
+                return Err(format!(
+                    "{label} {} is the same file as the input {}; choose another path",
+                    path.display(),
+                    input.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn bench_kokoro(
     args: &BenchSpeechArgs,
     models_dir: &Path,
@@ -1365,8 +1604,8 @@ fn bench_kokoro(
                     );
                 }
             };
-            match parse_wav(&bytes) {
-                Ok((samples, _rate)) => Some(samples),
+            match kokoro_reference_samples(&bytes) {
+                Ok(samples) => Some(samples),
                 Err(e) => return ModelBenchResult::failed(bench_id, kind, e),
             }
         }
@@ -1554,12 +1793,20 @@ pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
     if args.repeats == 0 {
         return Err("--repeats must be at least 1".to_owned());
     }
+    if args.repeats > MAX_BENCH_REPEATS {
+        return Err(format!(
+            "--repeats must be at most {MAX_BENCH_REPEATS} ({} given)",
+            args.repeats
+        ));
+    }
     let ids = bench_model_ids(&args.model)?;
     let models_dir = args.models_dir.clone().unwrap_or_else(default_models_dir);
     let samples_dir = args
         .samples
         .clone()
         .unwrap_or_else(|| models_dir.join("samples"));
+    // Bad output paths are refused before any model work, not after it.
+    validate_bench_outputs(args, &models_dir, &samples_dir)?;
     let samples = load_samples(&samples_dir);
     let (sample_list, samples_error): (Vec<BenchSample>, Option<String>) = match &samples {
         Ok(list) => (list.clone(), None),

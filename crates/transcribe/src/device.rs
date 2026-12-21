@@ -177,6 +177,11 @@ pub(crate) fn parse_sysctl_memsize(text: &str) -> Option<u64> {
 }
 
 /// Parses `Total Physical Memory: 8,192 MB` out of Windows `systeminfo`.
+///
+/// The number may use thousands separators and a decimal part (`8.5 GB`).
+/// A negative, zero or malformed number is rejected (`None`), never read as a
+/// positive total: keeping only its digits would turn `-1 MB` into 1 MiB and
+/// `8.5 GB` into 85 GiB.
 #[allow(dead_code)]
 pub(crate) fn parse_systeminfo_total_bytes(text: &str) -> Option<u64> {
     for line in text.lines() {
@@ -184,21 +189,50 @@ pub(crate) fn parse_systeminfo_total_bytes(text: &str) -> Option<u64> {
             continue;
         };
         let rest = &line[at + "Total Physical Memory:".len()..];
-        let cleaned: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
-        let value: u64 = cleaned.parse().ok()?;
-        if value == 0 {
-            return None;
-        }
-        let multiplier = if rest.contains("GB") {
-            1024 * 1024 * 1024
-        } else if rest.contains("KB") {
-            1024
-        } else {
-            1024 * 1024
+        let mut fields = rest.split_whitespace();
+        let token = fields.next()?;
+        let multiplier = match fields.next().unwrap_or("MB") {
+            "TB" => 1024_u64.checked_pow(4)?,
+            "GB" => 1024 * 1024 * 1024,
+            "KB" => 1024,
+            _ => 1024 * 1024,
         };
-        return value.checked_mul(multiplier);
+        return parse_decimal_scaled(token, multiplier);
     }
     None
+}
+
+/// Parses a non-negative decimal such as `8,192` or `8.5`, scaled by
+/// `multiplier`, exactly in integer arithmetic. Commas are thousands
+/// separators. Signs, empty parts, a second point, too many fractional
+/// digits, zero and overflow are all rejected.
+#[allow(dead_code)]
+fn parse_decimal_scaled(token: &str, multiplier: u64) -> Option<u64> {
+    if token.starts_with(['-', '+']) || token.contains(['-', '+']) {
+        return None;
+    }
+    let cleaned: String = token.chars().filter(|c| *c != ',').collect();
+    let (whole, fraction) = match cleaned.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (cleaned.as_str(), ""),
+    };
+    if whole.is_empty()
+        || !whole.bytes().all(|b| b.is_ascii_digit())
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+        || fraction.len() > 18
+        || cleaned.matches('.').count() > 1
+    {
+        return None;
+    }
+    let whole_value: u64 = whole.parse().ok()?;
+    let mut bytes = whole_value.checked_mul(multiplier)?;
+    if !fraction.is_empty() {
+        let scale = 10_u64.checked_pow(fraction.len() as u32)?;
+        let fraction_value: u64 = fraction.parse().ok()?;
+        let extra = fraction_value.checked_mul(multiplier)? / scale;
+        bytes = bytes.checked_add(extra)?;
+    }
+    if bytes == 0 { None } else { Some(bytes) }
 }
 
 /// Reading total physical memory once per process: `sysctl` on macOS,
@@ -361,7 +395,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M107 Part B b4: break-it hunt finding"]
     fn hunt0190s_c_systeminfo_negative_total_is_rejected() {
         use super::parse_systeminfo_total_bytes;
         assert_eq!(
@@ -369,5 +402,30 @@ mod tests {
             None,
             "a hostile negative total must not be read as a positive low-memory value"
         );
+    }
+
+    #[test]
+    fn m107_b4_systeminfo_parser_reads_decimals_and_rejects_malformed_values() {
+        use super::parse_systeminfo_total_bytes;
+        // 8.5 GiB, not the 85 GiB a digit-only filter would read.
+        assert_eq!(
+            parse_systeminfo_total_bytes("Total Physical Memory: 8.5 GB\n"),
+            Some(9_126_805_504)
+        );
+        assert_eq!(
+            parse_systeminfo_total_bytes("Total Physical Memory: 1,024.5 MB\n"),
+            Some(1_074_266_112)
+        );
+        for bad in [
+            "Total Physical Memory: -0.5 GB\n",
+            "Total Physical Memory: 0.0 GB\n",
+            "Total Physical Memory: 8.5.1 GB\n",
+            "Total Physical Memory: abc MB\n",
+            "Total Physical Memory: .5 GB\n",
+            "Total Physical Memory: 999999999999999999999 GB\n",
+            "Total Physical Memory: +8 GB\n",
+        ] {
+            assert_eq!(parse_systeminfo_total_bytes(bad), None, "{bad:?}");
+        }
     }
 }

@@ -478,6 +478,11 @@ enum Cmd {
         /// Print JSON instead of plain text.
         #[arg(long)]
         json: bool,
+        /// Compute device: cpu, metal, or auto (default). Auto uses Metal on
+        /// macOS when it works, unless the saved "Use CPU for speech models"
+        /// preference says otherwise.
+        #[arg(long, value_enum, default_value = "auto")]
+        device: bench_speech::BenchDevice,
     },
     /// Measure the local speech models (load, run time, memory, accuracy).
     #[command(name = "bench-speech")]
@@ -577,7 +582,7 @@ fn is_ccraft_path(p: &Path) -> bool {
 
 /// Resolve `p` for a same-file check even when it does not exist yet: the
 /// parent is resolved and the file name added back.
-fn resolve_for_compare(p: &Path) -> PathBuf {
+pub(crate) fn resolve_for_compare(p: &Path) -> PathBuf {
     if let Ok(real) = std::fs::canonicalize(p) {
         return real;
     }
@@ -3041,6 +3046,46 @@ struct TranscribeArgs {
     out: Option<PathBuf>,
     vtt: Option<PathBuf>,
     json: bool,
+    device: bench_speech::BenchDevice,
+}
+
+/// Whether `transcribe` lets the speech models try Metal: an explicit
+/// `--device cpu` never does, `--device metal` asks to, and `auto` asks
+/// unless the saved "Use CPU for speech models" preference says no.
+pub(crate) fn transcribe_use_metal(
+    device: bench_speech::BenchDevice,
+    saved_force_cpu: bool,
+) -> bool {
+    match device {
+        bench_speech::BenchDevice::Cpu => false,
+        bench_speech::BenchDevice::Metal => true,
+        bench_speech::BenchDevice::Auto => !saved_force_cpu,
+    }
+}
+
+/// The saved "Use CPU for speech models" preference (`speech_force_cpu` in
+/// the app's `prefs.json` beside the other settings), read without loading
+/// the whole preferences file: a missing file or a missing or unreadable
+/// field reads as off, the default.
+pub(crate) fn saved_speech_force_cpu() -> bool {
+    match coursecraft_control::config_location().dir {
+        Some(dir) => saved_speech_force_cpu_in(&dir),
+        None => false,
+    }
+}
+
+fn saved_speech_force_cpu_in(config_dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(config_dir.join("prefs.json")) else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("speech_force_cpu")
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false)
 }
 
 fn default_transcribe_models_dir(given: Option<PathBuf>) -> PathBuf {
@@ -3430,10 +3475,11 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
             (media_bytes, ext, transcribe_sidecar_path(&input))
         };
 
+    let use_metal = transcribe_use_metal(args.device, saved_speech_force_cpu());
     let (transcriber, aligner) = if let Some((id, spec)) = chosen_transcriber {
         let model_dir =
             coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
-        let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, true)
+        let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, use_metal)
             .map_err(|e| e.to_string())?;
         let aligner = if id.is_whisper() {
             let helper = aligner_spec.ok_or_else(|| {
@@ -3441,7 +3487,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
             })?;
             let dir =
                 coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, helper).install;
-            Some(coursecraft_transcribe::load_aligner(&dir, true).map_err(|e| e.to_string())?)
+            Some(coursecraft_transcribe::load_aligner(&dir, use_metal).map_err(|e| e.to_string())?)
         } else {
             None
         };
@@ -3452,7 +3498,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         };
         let dir = coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
         let aligner =
-            coursecraft_transcribe::load_aligner(&dir, true).map_err(|e| e.to_string())?;
+            coursecraft_transcribe::load_aligner(&dir, use_metal).map_err(|e| e.to_string())?;
         (None, Some(aligner))
     };
     let options = coursecraft_transcribe::TranscribeOptions {
@@ -3461,7 +3507,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         chunk_secs: 30,
         // Zero: each model's measured registry overlap (step b2).
         overlap_secs: 0,
-        use_metal: true,
+        use_metal,
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let json = args.json;
@@ -3786,6 +3832,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
             out,
             vtt,
             json,
+            device,
         } => run_transcribe(
             TranscribeArgs {
                 input,
@@ -3797,6 +3844,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
                 out,
                 vtt,
                 json,
+                device,
             },
             transcribe_input,
         ),
