@@ -66,3 +66,33 @@ the reviewers to install: `review.html` opens from disk in a browser.
 
 Comments are stored in `course.json` only. They are never written into
 SCORM, xAPI, cmi5, LTI or Web packages — only a review copy includes them.
+
+## Checking `review.html` in each browser
+
+CI opens a published `review.html` from `file://` in headless Chrome and
+Firefox on Linux and in Edge on Windows (the **Review browser check**
+workflow, run manually or when the player, publishing or comment code
+changes). It checks that the course starts, that a comment can be added,
+and that Export comments (CSV) produces it. The script is
+`scripts/review_browser_check.py` and can be run locally against any
+review copy. One browser cannot run headless in CI: Safari on macOS.
+Check it by hand once per release:
+
+1. Publish a review copy (step 1 above) and unzip or copy the folder
+   somewhere plain, for example `~/review-copy`.
+2. In the Finder, control-click `review.html` and choose **Open with ›
+   Safari** (the first open asks you to confirm, because the file was
+   downloaded or unzipped).
+3. The course should start with no server and no network. Add your name,
+   press Play, use **Add comment**, click a spot on the slide, write a
+   comment and save it.
+4. Press **Export comments (CSV)**, open the downloaded CSV, and check
+   your comment is in it. Import it back with `import-feedback` (step 3).
+5. Quit and reopen the page: your comment should still be there (Safari
+   keeps it in its website data for the file). If Safari cleared website
+   data, the comment is gone from the page but the exported CSV is safe.
+
+A ready-made round to merge and compare against is in
+[`examples/review-round/`](../../examples/review-round/): a course with
+two earlier comments and two reviewers' CSV files whose merge summary is
+recorded in `expected-summary.txt`.

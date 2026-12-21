@@ -153,6 +153,61 @@ fn m105_s10_import_feedback_rejected_rows_exit_1_and_name_the_file() {
 }
 
 #[test]
+fn m105_s11_sample_review_round_merges() {
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/review-round");
+    let dir = scratch_dir("m105-s11-review-round");
+    let course_path = dir.join("course.json");
+    std::fs::copy(examples.join("course.json"), &course_path).expect("copy sample course");
+    let expected = std::fs::read_to_string(examples.join("expected-summary.txt"))
+        .expect("read expected summary");
+    let csvs = [examples.join("ana.csv"), examples.join("ben.csv")];
+
+    let (code, summary) =
+        run_import_feedback_inner(course_path.clone(), &csvs, None).expect("import feedback");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(summary, expected.trim_end(), "{summary}");
+
+    let course = load_course(&course_path);
+    assert_eq!(course.comments.len(), 6, "{:?}", course.comments);
+    let ana = course
+        .comments
+        .iter()
+        .find(|c| c.id == "c-ana-1")
+        .expect("Ana's edited comment");
+    assert!(
+        ana.text.contains("room name"),
+        "the newer edit replaced the stored text: {}",
+        ana.text
+    );
+    let reply = course
+        .comments
+        .iter()
+        .find(|c| c.id == "c-ben-2")
+        .expect("Ben's reply");
+    assert_eq!(reply.reply_to.as_deref(), Some("c-ana-1"));
+    let orphan = course
+        .comments
+        .iter()
+        .find(|c| c.id == "c-ben-3")
+        .expect("comment on the deleted slide");
+    assert!(course.slide(&orphan.slide_id).is_none());
+    let other = course
+        .comments
+        .iter()
+        .find(|c| c.id == "c-ben-4")
+        .expect("comment from another course");
+    assert_eq!(other.source_course_id, "other-course");
+
+    // Importing the same files again changes nothing.
+    let (code, summary) =
+        run_import_feedback_inner(course_path.clone(), &csvs, None).expect("re-import");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(summary.contains("New comments: 0"), "{summary}");
+    assert!(summary.contains("Duplicates skipped: 6"), "{summary}");
+    assert_eq!(load_course(&course_path).comments.len(), 6);
+}
+
+#[test]
 fn m105_s10_cli_parses_comments_subcommands_and_import_feedback() {
     for args in [
         vec![

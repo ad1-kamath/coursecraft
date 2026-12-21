@@ -443,6 +443,132 @@ fn m105_s5_review_page_serves_picked_folder_media_by_object_url() {
 }
 
 #[test]
+fn m105_s11_review_cap_boundaries_are_exact() {
+    // One 6-byte track: a cap of exactly its size still inlines it, one byte
+    // less leaves it beside the page.
+    let course = course_with_comment_and_audio("Exact cap", "a.mp3");
+    let player_files = review_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "a.mp3").then(|| Arc::from(b"AAAAAA".as_slice()))
+    };
+    let input = review_input(&course, &player_files, &course_json, &media);
+
+    let exact = build_review_files(
+        &input,
+        &|_| None,
+        &ReviewOptions {
+            inline_cap_bytes: 6,
+        },
+    )
+    .expect("review build at the cap");
+    assert_eq!(exact.inlined_media, ["a.mp3"]);
+    assert_eq!(exact.inlined_bytes, 6);
+    assert!(exact.external_media.is_empty());
+
+    let under = build_review_files(
+        &input,
+        &|_| None,
+        &ReviewOptions {
+            inline_cap_bytes: 5,
+        },
+    )
+    .expect("review build under the cap");
+    assert!(under.inlined_media.is_empty());
+    assert_eq!(under.inlined_bytes, 0);
+    assert_eq!(under.external_media, ["a.mp3"]);
+
+    // A zero-byte file fits even a zero cap.
+    let empty_media =
+        |src: &str| -> Option<Arc<[u8]>> { (src == "a.mp3").then(|| Arc::from(Vec::<u8>::new())) };
+    let input = review_input(&course, &player_files, &course_json, &empty_media);
+    let zero = build_review_files(
+        &input,
+        &|_| None,
+        &ReviewOptions {
+            inline_cap_bytes: 0,
+        },
+    )
+    .expect("review build with a zero cap");
+    assert_eq!(zero.inlined_media, ["a.mp3"]);
+    assert_eq!(zero.inlined_bytes, 0);
+    assert!(zero.external_media.is_empty());
+}
+
+#[test]
+fn m105_s11_review_cap_is_cumulative_in_path_order() {
+    // Two web-folder files of 4 and 6 bytes (sorted a, then b): the cap is
+    // spent in that order, and a file that fills it exactly still inlines.
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "web-cap",
+        "title": "Webby",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1", "title": "Scene 1",
+            "slides": [{
+                "id": "slide1", "title": "Slide 1", "duration_ms": 5000,
+                "objects": [{
+                    "id": "web1",
+                    "kind": { "type": "web", "source": { "type": "folder", "path": "web/site", "entry": "index.html" } },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 }
+                }]
+            }]
+        }]
+    }))
+    .expect("course");
+    let player_files = review_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let input = review_input(&course, &player_files, &course_json, &media);
+    let web_folder = |path: &str| -> Option<Vec<(String, Arc<[u8]>)>> {
+        (path == "web/site").then(|| {
+            vec![
+                ("web/site/a.txt".to_owned(), Arc::from(b"AAAA".as_slice())),
+                ("web/site/b.txt".to_owned(), Arc::from(b"BBBBBB".as_slice())),
+                // The entry page itself, zero bytes so the caps below only
+                // count a.txt and b.txt.
+                (
+                    "web/site/index.html".to_owned(),
+                    Arc::from(Vec::<u8>::new()),
+                ),
+            ]
+        })
+    };
+    let build = |cap: u64| {
+        build_review_files(
+            &input,
+            &web_folder,
+            &ReviewOptions {
+                inline_cap_bytes: cap,
+            },
+        )
+        .expect("review build")
+    };
+
+    let both = build(10);
+    assert_eq!(
+        both.inlined_media,
+        ["web/site/a.txt", "web/site/b.txt", "web/site/index.html"]
+    );
+    assert_eq!(both.inlined_bytes, 10);
+    assert!(both.external_media.is_empty());
+
+    let first_only = build(9);
+    assert_eq!(
+        first_only.inlined_media,
+        ["web/site/a.txt", "web/site/index.html"]
+    );
+    assert_eq!(first_only.inlined_bytes, 4);
+    assert_eq!(first_only.external_media, ["web/site/b.txt"]);
+
+    let neither = build(3);
+    assert_eq!(neither.inlined_media, ["web/site/index.html"]);
+    assert_eq!(neither.inlined_bytes, 0);
+    assert_eq!(neither.external_media, ["web/site/a.txt", "web/site/b.txt"]);
+}
+
+#[test]
 fn m105_s4_review_bundle_rejects_unbundlable_player_scripts() {
     let mut player = review_player();
     // A second main script makes the bundle ambiguous.

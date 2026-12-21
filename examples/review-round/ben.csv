@@ -1,0 +1,5 @@
+﻿comment_id,reply_to,slide_id,slide,layer,x,y,time_ms,reviewer,date,comment,status,course_id,course_version
+c-ben-2,c-ana-1,s-intro,Slide 1: Welcome,,120,90,1000,Ben,2026-12-21T11:00:00Z,Agreed — the room name would help,open,review-round-course,1
+c-ben-1,,s-tabs,Slide 2: Three hazards,,200,150,,Ben,2026-12-21T09:05:00Z,The fire tab text is too long,open,review-round-course,1
+c-ben-3,,s-old,Slide 4: Old slide,,,,,Ben,2026-12-21T11:05:00Z,This comment was pinned before the slide was removed,open,review-round-course,1
+c-ben-4,,s-tabs,Slide 2: Three hazards,,300,240,,Ben,2026-12-21T11:06:00Z,Sent from an older copy of the course,open,other-course,0
