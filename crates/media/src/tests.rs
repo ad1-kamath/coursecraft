@@ -1310,7 +1310,6 @@ fn hunt0170_c_font_index_handles_many_weights_and_duplicate_family_spellings() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-#[ignore = "M106 s6: publish and installed fonts"]
 fn hunt0180_system_fonts_duplicate_family_loses_second_face() {
     use crate::system_fonts::SystemFontIndex;
 

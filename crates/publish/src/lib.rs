@@ -1377,6 +1377,8 @@ pub trait PublishFontProvider {
                         || current.face_index != face.face_index
                         || current.style != face.style
                         || current.weight != face.weight
+                        || (!Arc::ptr_eq(&current.bytes, &face.bytes)
+                            && current.bytes != face.bytes)
                     {
                         return PublishCoveringLookup::Missing;
                     }
@@ -1397,6 +1399,12 @@ pub enum FontWarning {
     NoSubsetting(String),
     #[error("{0} is embedded whole because subsetting failed.")]
     SubsetFailed(String),
+    #[error("{0} is subset to save space; spacing may differ slightly from the editor.")]
+    SpacingMayDiffer(String),
+    #[error(
+        "no bundled font can draw U+{code:04X} ({ch}); it shows as an empty box unless the font is embedded"
+    )]
+    Uncovered { code: u32, ch: char },
     #[error("Font licences are your responsibility.")]
     Licences,
 }
@@ -1689,7 +1697,6 @@ impl EmbedState {
             chars: Vec<char>,
         }
         let mut groups: Vec<Group> = Vec::new();
-        let mut by_key: HashMap<(String, u32, String, Option<u16>), usize> = HashMap::new();
         // One face covering every uncovered character wins over a face per
         // character, so the run keeps one look (M104 s10).
         if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all(&chars, None) {
@@ -1701,22 +1708,32 @@ impl EmbedState {
             for ch in chars.iter().copied() {
                 match provider.lookup_covering(ch, None) {
                     PublishCoveringLookup::Found(face) => {
-                        let key = (
-                            face.family.trim().to_ascii_lowercase(),
-                            face.face_index,
-                            face.style.as_str().to_owned(),
-                            face.weight,
-                        );
-                        match by_key.get(&key) {
+                        // Two faces can share family, index, style and
+                        // weight yet be different files (M106 s6), so the
+                        // bytes are part of a group's identity too: same
+                        // allocation, or equal contents when a provider
+                        // hands out a fresh copy per call.
+                        let existing = groups.iter().position(|group| {
+                            group
+                                .face
+                                .family
+                                .trim()
+                                .eq_ignore_ascii_case(face.family.trim())
+                                && group.face.face_index == face.face_index
+                                && group.face.style == face.style
+                                && group.face.weight == face.weight
+                                && (Arc::ptr_eq(&group.face.bytes, &face.bytes)
+                                    || group.face.bytes == face.bytes)
+                        });
+                        match existing {
                             // `chars` holds each character once, so a group
                             // never needs a duplicate check here.
-                            Some(&index) => {
+                            Some(index) => {
                                 if let Some(group) = groups.get_mut(index) {
                                     group.chars.push(ch);
                                 }
                             }
                             None => {
-                                by_key.insert(key, groups.len());
                                 groups.push(Group {
                                     face,
                                     chars: vec![ch],
@@ -1728,7 +1745,15 @@ impl EmbedState {
                     | PublishCoveringLookup::Unreadable { family } => {
                         push_unique_ci(&mut self.unembedded_families, &family);
                     }
-                    PublishCoveringLookup::Missing => {}
+                    // No installed font draws this character: say so in
+                    // the same words validate uses, instead of dropping
+                    // the glyph silently (M106 s6, M13).
+                    PublishCoveringLookup::Missing => {
+                        self.fallback_warnings.push(FontWarning::Uncovered {
+                            code: u32::from(ch),
+                            ch,
+                        });
+                    }
                 }
             }
         }
@@ -1737,14 +1762,40 @@ impl EmbedState {
         }
     }
 
+    /// True when the faces embedded or added as fallbacks earlier in this
+    /// run already draw every character in `chars` (coverage, not names).
+    fn embedded_files_covers(&self, chars: &[char]) -> bool {
+        if chars.is_empty() {
+            return true;
+        }
+        let mut covered: HashSet<char> = HashSet::new();
+        for (face, bytes) in self.embedded_files.iter().chain(self.fallback_files.iter()) {
+            let index = matching_face_index(bytes, face).unwrap_or(0);
+            let flags = coursecraft_media::font_covers_chars(bytes, index, chars);
+            for (ch, ok) in chars.iter().zip(flags.iter()) {
+                if *ok {
+                    covered.insert(*ch);
+                }
+            }
+            if covered.len() == chars.len() {
+                return true;
+            }
+        }
+        false
+    }
+
     fn embed_fallback_group(&mut self, face: PublishCoveringFont, chars: &[char]) {
         let family = face.family.clone();
         let default_weight = if face.style.is_bold() { 700 } else { 400 };
         let face_weight = face.weight.filter(|w| *w != default_weight);
-        let drawn_weight = face_weight.unwrap_or(default_weight);
-        if self.course.fonts.iter().any(|existing| {
-            same_course_face(existing, &family, drawn_weight, face.style.is_italic())
-        }) {
+        // Whether a fallback is still needed is decided by glyph coverage,
+        // not by family name (M106 s6): the characters reaching here are
+        // the ones `fallback_chars_needed` found no bundled, course or
+        // already-embedded font draws, so an author face that merely
+        // shares this family name but lacks the glyphs must not block the
+        // embed. Faces embedded earlier in this same run are re-checked
+        // by coverage so a second group they already draw is not doubled.
+        if self.embedded_files_covers(chars) {
             return;
         }
         if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
@@ -1762,19 +1813,27 @@ impl EmbedState {
             push_unique_ci(&mut self.unembedded_families, &family);
             return;
         }
-        // Subsetting drops the shaping tables, which Arabic joining and
-        // Indic conjuncts need, so a face serving those scripts is embedded
-        // whole. Apple AAT faces (Geeza Pro) keep that shaping in morx/kerx
-        // instead of GSUB/GPOS, so those tags count too (M104 s10).
-        let needs_shaping = chars.iter().any(|ch| needs_shaping_tables(*ch))
-            && font_has_shaping_table(bytes, face.face_index);
+        // The subsetter crate cannot keep GPOS/GSUB (its scope is PDF CID
+        // fonts: it writes only glyf/CFF/head/hmtx/maxp/name/post), so
+        // subsetting would drop kerning, `palt` and ligatures and published
+        // text would space differently from the editor (M106 s6, M12).
+        // Subsetting drops the shaping tables Arabic joining and Indic
+        // conjuncts need outright, so a face serving those scripts is
+        // embedded whole at any size. Any other face that carries shaping
+        // tables (GPOS/GSUB, or Apple AAT morx/kerx as in Geeza Pro) is
+        // embedded whole while it is at most 8 MiB; a larger one is
+        // subset and the author is warned that spacing may differ.
+        const MAX_WHOLE_FALLBACK_BYTES: usize = 8 * 1024 * 1024;
+        let has_shaping_tables = font_has_shaping_table(bytes, face.face_index);
+        let needs_shaping = chars.iter().any(|ch| needs_shaping_tables(*ch)) && has_shaping_tables;
+        let keep_whole_for_spacing = has_shaping_tables && bytes.len() <= MAX_WHOLE_FALLBACK_BYTES;
         let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
             (
                 bytes.to_vec(),
                 face.extension,
                 Some(FontWarning::NoSubsetting(family.clone())),
             )
-        } else if needs_shaping {
+        } else if needs_shaping || keep_whole_for_spacing {
             (
                 bytes.to_vec(),
                 face.extension,
@@ -1788,7 +1847,9 @@ impl EmbedState {
                     } else {
                         "ttf"
                     };
-                    (subset, extension, None)
+                    let warning =
+                        has_shaping_tables.then(|| FontWarning::SpacingMayDiffer(family.clone()));
+                    (subset, extension, warning)
                 }
                 None => (
                     bytes.to_vec(),

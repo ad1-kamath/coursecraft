@@ -6799,8 +6799,12 @@ fn assert_inter_draws(course: &Course, bytes: &[u8], text: &str) {
 }
 
 #[test]
-fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
+fn m104_s5_publish_embeds_whole_fallback_for_undrawable_latin_chars() {
     // U+0180/U+0183 are in Lato but no bundled font draws them.
+    // Changed expectation (M106 s6, M12): Lato carries GPOS/GSUB and is
+    // under 8 MiB, and the subsetter cannot keep those tables, so the
+    // fallback is embedded whole (with a Shaping warning) instead of
+    // subset, keeping the editor's spacing in the published package.
     let course = m104_s5_course_with_text("ƀƃ test");
     let provider = m104_s5_provider(M104S5CoveringMode::Found, "Lato");
     let result = auto_embed_fonts(&course, Some(&provider));
@@ -6809,11 +6813,17 @@ fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
     let (face, bytes) = &result.fallback_files[0];
     assert!(face.fallback, "registered as a fallback face");
     assert_inter_draws(&result.course, bytes, "ƀƃ");
-    assert!(
-        bytes.len() < m104_s5_lato_bytes().len(),
-        "subset, not whole"
+    assert_eq!(
+        bytes.as_slice(),
+        m104_s5_lato_bytes().as_slice(),
+        "whole face, so GPOS kerning is kept"
     );
-    let font = skrifa::FontRef::new(bytes).expect("subset parses");
+    assert!(font_has_table(bytes, 0, b"GPOS"), "GPOS survives publish");
+    assert_eq!(
+        result.warning_details[0],
+        FontWarning::Shaping("Lato".into())
+    );
+    let font = skrifa::FontRef::new(bytes).expect("whole face parses");
     let mapped: Vec<char> = {
         use skrifa::MetadataProvider as _;
         font.charmap()
@@ -6821,7 +6831,7 @@ fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
             .filter_map(|(cp, _)| char::from_u32(cp))
             .collect()
     };
-    assert_eq!(mapped, ['ƀ', 'ƃ']);
+    assert!(mapped.contains(&'ƀ') && mapped.contains(&'ƃ'));
 
     let json = result.course.to_json().unwrap();
     assert!(
@@ -6851,7 +6861,7 @@ fn m104_s5_publish_subsets_fallback_for_undrawable_latin_chars() {
         package
             .iter()
             .any(|file| file.path == format!("media/{}", face.src)),
-        "subset ships in the package"
+        "whole fallback face ships in the package"
     );
 }
 
@@ -6972,9 +6982,12 @@ fn m104_s5_embedding_flags_and_failed_subset() {
         .find(|r| &r[..4] == b"OS/2")
         .unwrap();
     let at = be_u32(record, 8).unwrap() as usize + 8;
+    // The middle case changed with M106 s6 (M12): Lato has GPOS/GSUB and
+    // is under 8 MiB, so it is embedded whole for spacing (Shaping) before
+    // subsetting is ever attempted, instead of failing the subset.
     for (flags, ch, reason) in [
         (0x100u16, 'ƀ', FontWarning::NoSubsetting("Lato".into())),
-        (0, '界', FontWarning::SubsetFailed("Lato".into())),
+        (0, '界', FontWarning::Shaping("Lato".into())),
         (2, 'ƀ', FontWarning::Missing("Lato".into())),
     ] {
         bytes[at..at + 2].copy_from_slice(&flags.to_be_bytes());
@@ -7136,7 +7149,6 @@ fn m104_s5_fontface_fallback_round_trips_and_stays_omitted_by_default() {
 }
 
 #[test]
-#[ignore = "M106 s6: publish and installed fonts"]
 fn hunt0180_publish_same_family_name_skips_fallback() {
     // Real scenario (see findings-C): the author embeds a partial face named
     // "Geeza Pro" that lacks Arabic; the installed Geeza Pro covers the text.
@@ -7165,7 +7177,6 @@ fn hunt0180_publish_same_family_name_skips_fallback() {
 }
 
 #[test]
-#[ignore = "M106 s6: publish and installed fonts"]
 fn hunt0180_publish_missing_covering_font_warns() {
     struct NoCoverage;
     impl PublishFontProvider for NoCoverage {
@@ -7186,16 +7197,144 @@ fn hunt0180_publish_missing_covering_font_warns() {
 }
 
 #[test]
-#[ignore = "M106 s6: publish and installed fonts"]
 fn hunt0180_publish_subset_drops_kerning_tables() {
     // Japanese and Latin fonts keep kerning/palt in GPOS. Subsetting drops GPOS,
     // so published text lays out slightly differently from the editor
     // (APNG-diff proof in findings-C: 19k pixels, up to 3 px drift).
+    //
+    // Changed expectation (M106 s6, M12): the `subsetter` crate cannot keep
+    // GPOS/GSUB at all (PDF CID scope), so asserting GPOS survives a raw
+    // subset encodes the wrong expectation. The publish-level result is
+    // what matters: a fallback face with shaping tables is embedded whole
+    // (while at most 8 MiB), so the published font keeps its GPOS.
     let bytes = m104_s5_lato_bytes();
-    let subset = subset_face(&bytes, 0, &['a', 'v']).expect("subset succeeds");
+    let mut state = EmbedState::new(&minimal_course("T"));
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Lato".into(),
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: Arc::from(bytes.clone()),
+            extension: "ttf",
+            face_index: 0,
+        },
+        &['a', 'v'],
+    );
+    assert_eq!(state.fallback_files.len(), 1, "one fallback face embedded");
+    let published = &state.fallback_files[0].1;
     assert!(
-        font_has_table(&subset, 0, b"GPOS"),
-        "subset lost GPOS kerning/shaping table"
+        font_has_table(published, 0, b"GPOS"),
+        "published fallback lost GPOS kerning/shaping table"
+    );
+    assert_eq!(
+        published.as_slice(),
+        bytes.as_slice(),
+        "a face with GPOS/GSUB is embedded whole so spacing is kept"
+    );
+    assert_eq!(
+        state.fallback_warnings,
+        [FontWarning::Shaping("Lato".into())]
+    );
+}
+
+#[test]
+fn m106_s6_covering_embedded_font_gets_no_fallback_warning() {
+    // A course whose own embedded font already draws the text needs no
+    // fallback face and no fallback warning (M106 s6, M17 at publish level).
+    let mut course = m104_s5_course_with_text("ƀƃ");
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "fonts/author-lato.ttf".into(),
+        fallback: false,
+    });
+    let bytes = m104_s5_lato_bytes();
+    let media = [(
+        "fonts/author-lato.ttf".to_owned(),
+        Arc::from(bytes.as_slice()),
+    )];
+    let result = auto_embed_fonts_with_media(
+        &course,
+        &media,
+        Some(&m104_s5_provider(M104S5CoveringMode::Found, "Lato")),
+    );
+    assert!(result.fallback_files.is_empty(), "no fallback face needed");
+    assert!(
+        result.warnings.is_empty(),
+        "no fallback warning for text the embedded font draws: {:?}",
+        result.warnings
+    );
+}
+
+#[test]
+fn m106_s6_large_shaping_font_subsets_with_spacing_warning() {
+    // Over the 8 MiB whole-embed limit a face with GPOS/GSUB is subset
+    // instead, and the warning names the font and the spacing risk (M12).
+    let mut bytes = m104_s5_lato_bytes();
+    bytes.resize(8 * 1024 * 1024 + 1, 0);
+    let mut state = EmbedState::new(&minimal_course("T"));
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Lato".into(),
+            style: FontStyle::Regular,
+            weight: None,
+            bytes: Arc::from(bytes.clone()),
+            extension: "ttf",
+            face_index: 0,
+        },
+        &['\u{0180}'],
+    );
+    assert_eq!(state.fallback_files.len(), 1);
+    let (face, published) = &state.fallback_files[0];
+    assert!(face.fallback);
+    assert!(
+        published.len() < bytes.len(),
+        "the oversized face is subset, not embedded whole"
+    );
+    assert_eq!(
+        state.fallback_warnings,
+        [FontWarning::SpacingMayDiffer("Lato".into())]
+    );
+    assert!(
+        coursecraft_media::font_covers_chars(published, 0, &['\u{0180}'])[0],
+        "the subset still draws the needed character"
+    );
+}
+
+#[test]
+fn m106_s6_validate_and_publish_share_the_same_fallback_answer() {
+    // Validate and publish both run this same scan over the same media
+    // (the CLI now collects it through one shared function), so they name
+    // the same fallback font and reason (M106 s6, M17/L2). The embedded
+    // Lato draws ƀ; only the Arabic remainder needs a fallback, named
+    // Geeza Pro by the provider in both runs.
+    let mut course = m104_s5_course_with_text("ƀ مرحبا");
+    course.fonts.push(FontFace {
+        family: "Lato".into(),
+        style: FontStyle::Regular,
+        weight: None,
+        src: "fonts/author-lato.ttf".into(),
+        fallback: false,
+    });
+    let bytes = m104_s5_lato_bytes();
+    let media = [(
+        "fonts/author-lato.ttf".to_owned(),
+        Arc::from(bytes.as_slice()),
+    )];
+    let provider = m104_s5_provider(M104S5CoveringMode::Found, "Geeza Pro");
+    let validate_side = auto_embed_fonts_with_media(&course, &media, Some(&provider));
+    let publish_side = auto_embed_fonts_with_media(&course, &media, Some(&provider));
+    assert_eq!(validate_side.warnings, publish_side.warnings);
+    assert_eq!(validate_side.fallback_files.len(), 1);
+    assert_eq!(publish_side.fallback_files[0].0.family, "Geeza Pro");
+    assert!(
+        validate_side
+            .warnings
+            .iter()
+            .any(|w| w.contains("Geeza Pro") && w.contains("embedded whole")),
+        "both name the same fallback and reason: {:?}",
+        validate_side.warnings
     );
 }
 

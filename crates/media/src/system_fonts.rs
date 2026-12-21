@@ -273,10 +273,14 @@ impl SystemFontIndex {
                 let key = info.family.to_lowercase();
                 if let Some(&existing_idx) = lookup.get(&key) {
                     let family = &mut families[existing_idx];
+                    // Keep every distinct file: two copies of one face can
+                    // differ (one broken or partial, one good), and coverage
+                    // must be able to reach the second (M106 s6). Only the
+                    // exact same file and face index is a duplicate.
                     if !family
                         .faces
                         .iter()
-                        .any(|f| f.weight == info.weight && f.italic == info.italic)
+                        .any(|f| f.path == face.path && f.face_index == face.face_index)
                     {
                         family.faces.push(face);
                     }
@@ -402,14 +406,25 @@ impl SystemFontIndex {
         } else {
             same_slant
         };
-        let face = pool.into_iter().min_by_key(|f| {
+        let mut pool = pool;
+        pool.sort_by_key(|f| {
             let wrong_side = if target <= 500 {
                 f.weight > target
             } else {
                 f.weight < target
             };
             (f.weight.abs_diff(target), wrong_side)
-        })?;
+        });
+        // Two files can carry the same family, weight and style (M106 s6):
+        // when the best-ranked one does not load or draws nothing, try the
+        // next file instead of handing callers a dead face. A face whose
+        // cmap is empty for another reason still wins when nothing better
+        // exists, keeping the old answer.
+        let face = pool
+            .iter()
+            .copied()
+            .find(|f| !self.face_charset(f).is_empty())
+            .or_else(|| pool.first().copied())?;
         Some((fam, face))
     }
 
