@@ -12,7 +12,10 @@ use candle_core::{Device, Tensor};
 use tokenizers::Tokenizer;
 
 use crate::device::strict_device;
-use crate::safetensors_safe::{load_registered_weights_with_dtype, read_model_json};
+use crate::qlinear::QuantizedWeights;
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 use crate::{TranscribeError, Transcriber};
 
 use super::config::{MAX_CONFIG_BYTES, WhisperConfig, alignment_heads_from_generation};
@@ -219,10 +222,26 @@ fn load_inner(
     suppress_tokens.sort_unstable();
     suppress_tokens.dedup();
     let device = strict_device(use_metal)?;
-    let precision = WhisperPrecision::for_device(&device);
-    let vb = load_registered_weights_with_dtype(id, dir, precision.compute_dtype(), &device)?;
-    let model = FastWhisper::load(&vb, &config, precision)
-        .map_err(|e| model_err(format!("The Whisper weights do not match the config: {e}")))?;
+    // Step s6: the registry decides per model whether CPU runs stream
+    // Q8_0 linears (base.en/small.en); tiny.en and Metal stay dense.
+    let quantize = crate::registry::model_spec(id)
+        .is_some_and(|spec| spec.quantizes_on_cpu(device.is_metal()));
+    let precision = if quantize {
+        WhisperPrecision::Q8
+    } else {
+        WhisperPrecision::for_device(&device)
+    };
+    let options = options_for_model(id, precision.compute_dtype(), &device);
+    let loaded = load_registered_weights_with_options(id, dir, options, &device)?
+        .into_parts(precision.compute_dtype(), &device)?;
+    let (vb, quantized) = loaded;
+    let model = FastWhisper::load_with_quantized(
+        &vb,
+        &QuantizedWeights::new(quantized),
+        &config,
+        precision,
+    )
+    .map_err(|e| model_err(format!("The Whisper weights do not match the config: {e}")))?;
     Ok(WhisperTranscriber {
         id,
         config,

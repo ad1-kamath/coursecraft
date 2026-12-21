@@ -243,9 +243,9 @@ impl PredictionNet {
 /// duration logits.
 #[derive(Debug)]
 pub struct JointNet {
-    enc: Linear,
-    pred: Linear,
-    out: Linear,
+    enc: crate::qlinear::QLinear,
+    pred: crate::qlinear::QLinear,
+    out: crate::qlinear::QLinear,
     joint_hidden: usize,
 }
 
@@ -257,33 +257,48 @@ impl JointNet {
     /// [`TranscribeError::Model`] when the tensors are missing or do
     /// not match `config`.
     pub fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+        Self::load_with_quantized(vb, &crate::qlinear::QuantizedWeights::default(), config)
+    }
+
+    /// [`Self::load`] with Q8_0 linears from a streamed CPU load.
+    pub(crate) fn load_with_quantized(
+        vb: &VarBuilder,
+        quantized: &crate::qlinear::QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         let joint = vb.pp("joint");
+        let qjoint = quantized.pp("joint");
         let out_dim = config
             .vocab_size
             .checked_add(1)
             .and_then(|n| n.checked_add(config.durations.len()))
             .ok_or_else(|| weight_err("joint output size overflow"))?;
-        let enc = joint.pp("enc");
-        let pred = joint.pp("pred");
-        let output = joint.pp("joint_net").pp("2");
         Ok(Self {
-            enc: Linear::new(
-                enc.get((config.joint_hidden, config.d_model), "weight")
-                    .map_err(weight_err)?,
-                Some(enc.get(config.joint_hidden, "bias").map_err(weight_err)?),
-            ),
-            pred: Linear::new(
-                pred.get((config.joint_hidden, config.pred_hidden), "weight")
-                    .map_err(weight_err)?,
-                Some(pred.get(config.joint_hidden, "bias").map_err(weight_err)?),
-            ),
-            out: Linear::new(
-                output
-                    .get((out_dim, config.joint_hidden), "weight")
-                    .map_err(weight_err)?,
-                Some(output.get(out_dim, "bias").map_err(weight_err)?),
-            ),
+            enc: crate::qlinear::QLinear::load(
+                &joint.pp("enc"),
+                &qjoint.pp("enc"),
+                config.d_model,
+                config.joint_hidden,
+                true,
+            )
+            .map_err(weight_err)?,
+            pred: crate::qlinear::QLinear::load(
+                &joint.pp("pred"),
+                &qjoint.pp("pred"),
+                config.pred_hidden,
+                config.joint_hidden,
+                true,
+            )
+            .map_err(weight_err)?,
+            out: crate::qlinear::QLinear::load(
+                &joint.pp("joint_net").pp("2"),
+                &qjoint.pp("joint_net").pp("2"),
+                config.joint_hidden,
+                out_dim,
+                true,
+            )
+            .map_err(weight_err)?,
             joint_hidden: config.joint_hidden,
         })
     }

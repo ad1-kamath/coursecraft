@@ -26,6 +26,7 @@ pub mod device;
 pub mod download;
 pub mod mel;
 pub(crate) mod parakeet;
+pub(crate) mod qlinear;
 pub mod registry;
 pub mod safetensors_safe;
 pub mod whisper;

@@ -3,18 +3,21 @@
 //! the CTC `lm_head`, producing per-frame log-probabilities.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_registered_weights`] inside a
+//! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
 //! `catch_unwind`, and every failure becomes [`TranscribeError::Model`].
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use candle_core::{Device, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, LayerNorm, Linear, Module, VarBuilder};
+use candle_core::{DType, Device, Tensor};
+use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, LayerNorm, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
 
 use crate::device::{MetalLayout, strict_device};
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::qlinear::{QLinear, QuantizedWeights};
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 use crate::{ForcedAligner, TranscribeError};
 
 use super::config::{CtcVocab, MAX_CONFIG_BYTES, Wav2Vec2Config};
@@ -97,14 +100,14 @@ fn normalize_waveform(samples: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn linear_from(vb: &VarBuilder, in_dim: usize, out_dim: usize) -> Result<Linear, TranscribeError> {
-    let weight = vb
-        .get((out_dim, in_dim), "weight")
-        .map_err(|e| model_err(format!("The wav2vec2 weights do not match the config: {e}")))?;
-    let bias = vb
-        .get(out_dim, "bias")
-        .map_err(|e| model_err(format!("The wav2vec2 weights do not match the config: {e}")))?;
-    Ok(Linear::new(weight, Some(bias)))
+fn linear_from(
+    vb: &VarBuilder,
+    quantized: &QuantizedWeights,
+    in_dim: usize,
+    out_dim: usize,
+) -> Result<QLinear, TranscribeError> {
+    QLinear::load(vb, quantized, in_dim, out_dim, true)
+        .map_err(|e| model_err(format!("The wav2vec2 weights do not match the config: {e}")))
 }
 
 fn layer_norm_from(vb: &VarBuilder, dim: usize, eps: f64) -> Result<LayerNorm, TranscribeError> {
@@ -119,13 +122,13 @@ fn layer_norm_from(vb: &VarBuilder, dim: usize, eps: f64) -> Result<LayerNorm, T
 
 #[derive(Debug)]
 struct EncoderLayer {
-    q_proj: Linear,
-    k_proj: Linear,
-    v_proj: Linear,
-    out_proj: Linear,
+    q_proj: QLinear,
+    k_proj: QLinear,
+    v_proj: QLinear,
+    out_proj: QLinear,
     layer_norm: LayerNorm,
-    intermediate: Linear,
-    output_dense: Linear,
+    intermediate: QLinear,
+    output_dense: QLinear,
     final_layer_norm: LayerNorm,
 }
 
@@ -136,11 +139,11 @@ struct Wav2Vec2Net {
     convs: Vec<Conv1d>,
     first_norm: Option<FirstNorm>,
     proj_norm: LayerNorm,
-    projection: Linear,
+    projection: QLinear,
     pos_conv: Conv1d,
     encoder_norm: LayerNorm,
     layers: Vec<EncoderLayer>,
-    lm_head: Linear,
+    lm_head: QLinear,
     device: Device,
 }
 
@@ -153,6 +156,7 @@ enum FirstNorm {
 impl Wav2Vec2Net {
     fn load(
         vb: &VarBuilder,
+        quantized: &QuantizedWeights,
         config: &Wav2Vec2Config,
         device: &Device,
     ) -> Result<Self, TranscribeError> {
@@ -218,8 +222,14 @@ impl Wav2Vec2Net {
 
         // Feature projection.
         let proj = vb.pp("wav2vec2.feature_projection");
+        let qproj = quantized.pp("wav2vec2.feature_projection");
         let proj_norm = layer_norm_from(&proj.pp("layer_norm"), in_ch, eps)?;
-        let projection = linear_from(&proj.pp("projection"), in_ch, hidden)?;
+        let projection = linear_from(
+            &proj.pp("projection"),
+            &qproj.pp("projection"),
+            in_ch,
+            hidden,
+        )?;
 
         // Convolutional positional embedding (weight-normalized in the
         // published weights: `weight_g` / `weight_v`, possibly pre-fused).
@@ -248,21 +258,26 @@ impl Wav2Vec2Net {
         let mut layers: Vec<EncoderLayer> = Vec::with_capacity(config.num_hidden_layers);
         for i in 0..config.num_hidden_layers {
             let layer = vb.pp(format!("wav2vec2.encoder.layers.{i}"));
+            let qlayer = quantized.pp(format!("wav2vec2.encoder.layers.{i}"));
             let attn = layer.pp("attention");
+            let qattn = qlayer.pp("attention");
             let ff = layer.pp("feed_forward");
+            let qff = qlayer.pp("feed_forward");
             layers.push(EncoderLayer {
-                q_proj: linear_from(&attn.pp("q_proj"), hidden, hidden)?,
-                k_proj: linear_from(&attn.pp("k_proj"), hidden, hidden)?,
-                v_proj: linear_from(&attn.pp("v_proj"), hidden, hidden)?,
-                out_proj: linear_from(&attn.pp("out_proj"), hidden, hidden)?,
+                q_proj: linear_from(&attn.pp("q_proj"), &qattn.pp("q_proj"), hidden, hidden)?,
+                k_proj: linear_from(&attn.pp("k_proj"), &qattn.pp("k_proj"), hidden, hidden)?,
+                v_proj: linear_from(&attn.pp("v_proj"), &qattn.pp("v_proj"), hidden, hidden)?,
+                out_proj: linear_from(&attn.pp("out_proj"), &qattn.pp("out_proj"), hidden, hidden)?,
                 layer_norm: layer_norm_from(&layer.pp("layer_norm"), hidden, eps)?,
                 intermediate: linear_from(
                     &ff.pp("intermediate_dense"),
+                    &qff.pp("intermediate_dense"),
                     hidden,
                     config.intermediate_size,
                 )?,
                 output_dense: linear_from(
                     &ff.pp("output_dense"),
+                    &qff.pp("output_dense"),
                     config.intermediate_size,
                     hidden,
                 )?,
@@ -270,7 +285,12 @@ impl Wav2Vec2Net {
             });
         }
 
-        let lm_head = linear_from(&vb.pp("lm_head"), hidden, config.vocab_size)?;
+        let lm_head = linear_from(
+            &vb.pp("lm_head"),
+            &quantized.pp("lm_head"),
+            hidden,
+            config.vocab_size,
+        )?;
 
         Ok(Self {
             config: config.clone(),
@@ -615,8 +635,15 @@ fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, Transcribe
         ));
     }
     let device = strict_device(use_metal)?;
-    let vb = load_registered_weights(crate::ModelId::Wav2vec2Base960h, dir, &device)?;
-    let net = Wav2Vec2Net::load(&vb, &config, &device)?;
+    let options = options_for_model(crate::ModelId::Wav2vec2Base960h, DType::F32, &device);
+    let (vb, quantized_map) = load_registered_weights_with_options(
+        crate::ModelId::Wav2vec2Base960h,
+        dir,
+        options,
+        &device,
+    )?
+    .into_parts(DType::F32, &device)?;
+    let net = Wav2Vec2Net::load(&vb, &QuantizedWeights::new(quantized_map), &config, &device)?;
     Ok(Wav2Vec2Aligner { net, vocab })
 }
 

@@ -17,7 +17,7 @@
 //! RMSNorm names are probed under the spellings the checkpoints use.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_registered_weights`] inside a
+//! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
 //! `catch_unwind`, converted to F32 compute tensors, and every failure
 //! becomes [`TranscribeError::Model`].
 
@@ -25,11 +25,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::{DType, Device, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Linear, Module, VarBuilder};
+use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Module, VarBuilder};
 
 use crate::TranscribeError;
 use crate::device::{MetalLayout, strict_device};
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::qlinear::{QLinear, QuantizedWeights};
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 
@@ -78,17 +81,12 @@ pub(crate) fn rms_norm(
 
 pub(crate) fn linear_with_optional_bias(
     vb: &VarBuilder,
+    quantized: &QuantizedWeights,
     in_dim: usize,
     out_dim: usize,
     biased: bool,
-) -> Result<Linear, TranscribeError> {
-    let weight = vb.get((out_dim, in_dim), "weight").map_err(weight_err)?;
-    let bias = if biased {
-        Some(vb.get(out_dim, "bias").map_err(weight_err)?)
-    } else {
-        None
-    };
-    Ok(Linear::new(weight, bias))
+) -> Result<QLinear, TranscribeError> {
+    QLinear::load(vb, quantized, in_dim, out_dim, biased).map_err(weight_err)
 }
 
 /// Loads the RMSNorm weight `[dim]` stored under the first candidate `name`
@@ -112,17 +110,40 @@ fn rms_weight_from(
 /// A SwiGLU feed-forward block: `down(silu(gate(x)) * up(x))`.
 #[derive(Debug)]
 struct SwiGlu {
-    gate: Linear,
-    up: Linear,
-    down: Linear,
+    gate: QLinear,
+    up: QLinear,
+    down: QLinear,
 }
 
 impl SwiGlu {
-    fn load(vb: &VarBuilder, in_dim: usize, intermediate: usize) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        in_dim: usize,
+        intermediate: usize,
+    ) -> Result<Self, TranscribeError> {
         Ok(Self {
-            gate: linear_with_optional_bias(&vb.pp("gate_proj"), in_dim, intermediate, true)?,
-            up: linear_with_optional_bias(&vb.pp("up_proj"), in_dim, intermediate, true)?,
-            down: linear_with_optional_bias(&vb.pp("down_proj"), intermediate, in_dim, true)?,
+            gate: linear_with_optional_bias(
+                &vb.pp("gate_proj"),
+                &quantized.pp("gate_proj"),
+                in_dim,
+                intermediate,
+                true,
+            )?,
+            up: linear_with_optional_bias(
+                &vb.pp("up_proj"),
+                &quantized.pp("up_proj"),
+                in_dim,
+                intermediate,
+                true,
+            )?,
+            down: linear_with_optional_bias(
+                &vb.pp("down_proj"),
+                &quantized.pp("down_proj"),
+                intermediate,
+                in_dim,
+                true,
+            )?,
         })
     }
 
@@ -138,10 +159,10 @@ impl SwiGlu {
 /// Multi-head self-attention with q/k RMSNorm and rotary positions.
 #[derive(Debug)]
 struct RotaryAttention {
-    q_proj: Linear,
-    k_proj: Linear,
-    v_proj: Linear,
-    out_proj: Linear,
+    q_proj: QLinear,
+    k_proj: QLinear,
+    v_proj: QLinear,
+    out_proj: QLinear,
     q_norm: Tensor,
     k_norm: Tensor,
     heads: usize,
@@ -151,15 +172,44 @@ struct RotaryAttention {
 }
 
 impl RotaryAttention {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let hidden = config.encoder_hidden_size;
         let head_dim = config.encoder_head_dim();
         let attn = vb.pp("self_attn");
+        let qattn = quantized.pp("self_attn");
         Ok(Self {
-            q_proj: linear_with_optional_bias(&attn.pp("linear_q"), hidden, hidden, false)?,
-            k_proj: linear_with_optional_bias(&attn.pp("linear_k"), hidden, hidden, false)?,
-            v_proj: linear_with_optional_bias(&attn.pp("linear_v"), hidden, hidden, false)?,
-            out_proj: linear_with_optional_bias(&attn.pp("linear_out"), hidden, hidden, true)?,
+            q_proj: linear_with_optional_bias(
+                &attn.pp("linear_q"),
+                &qattn.pp("linear_q"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            k_proj: linear_with_optional_bias(
+                &attn.pp("linear_k"),
+                &qattn.pp("linear_k"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            v_proj: linear_with_optional_bias(
+                &attn.pp("linear_v"),
+                &qattn.pp("linear_v"),
+                hidden,
+                hidden,
+                false,
+            )?,
+            out_proj: linear_with_optional_bias(
+                &attn.pp("linear_out"),
+                &qattn.pp("linear_out"),
+                hidden,
+                hidden,
+                true,
+            )?,
             q_norm: rms_weight_from(&attn, &["q_norm"], head_dim)?,
             k_norm: rms_weight_from(&attn, &["k_norm"], head_dim)?,
             heads: config.encoder_attention_heads,
@@ -399,7 +449,11 @@ struct EncoderLayerNet {
 }
 
 impl EncoderLayerNet {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let hidden = config.encoder_hidden_size;
         let intermediate = config.encoder_intermediate_size;
         Ok(Self {
@@ -408,7 +462,12 @@ impl EncoderLayerNet {
                 &["norm_feed_forward1", "feed_forward1_norm", "norm_ff1"],
                 hidden,
             )?,
-            ff1: SwiGlu::load(&vb.pp("feed_forward1"), hidden, intermediate)?,
+            ff1: SwiGlu::load(
+                &vb.pp("feed_forward1"),
+                &quantized.pp("feed_forward1"),
+                hidden,
+                intermediate,
+            )?,
             norm_attn: rms_weight_from(
                 vb,
                 &[
@@ -419,7 +478,7 @@ impl EncoderLayerNet {
                 ],
                 hidden,
             )?,
-            attn: RotaryAttention::load(vb, config)?,
+            attn: RotaryAttention::load(vb, quantized, config)?,
             norm_conv: rms_weight_from(vb, &["norm_conv", "conv_layer_norm"], hidden)?,
             conv: ConvModule::load(vb, config)?,
             norm_ff2: rms_weight_from(
@@ -427,7 +486,12 @@ impl EncoderLayerNet {
                 &["norm_feed_forward2", "feed_forward2_norm", "norm_ff2"],
                 hidden,
             )?,
-            ff2: SwiGlu::load(&vb.pp("feed_forward2"), hidden, intermediate)?,
+            ff2: SwiGlu::load(
+                &vb.pp("feed_forward2"),
+                &quantized.pp("feed_forward2"),
+                hidden,
+                intermediate,
+            )?,
         })
     }
 
@@ -467,13 +531,17 @@ struct PreEncode {
     conv3: Conv2d,
     conv5: Conv2d,
     conv6: Conv2d,
-    out: Linear,
+    out: QLinear,
     subsampling_channels: usize,
     freq_out: usize,
 }
 
 impl PreEncode {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let sub = config.subsampling_channels;
         let pre = vb.pp("conv");
         let mut freq = config.n_mels;
@@ -488,6 +556,7 @@ impl PreEncode {
             conv6: conv2d_from(&pre.pp("6"), sub, sub, 1, 1)?,
             out: linear_with_optional_bias(
                 &vb.pp("out"),
+                &quantized.pp("out"),
                 config.pre_encode_in_features(),
                 config.encoder_hidden_size,
                 true,
@@ -555,7 +624,7 @@ pub struct CohereAudioEncoder {
     pre_encode: PreEncode,
     layers: Vec<EncoderLayerNet>,
     final_norm: Tensor,
-    projector: Linear,
+    projector: QLinear,
     device: Device,
 }
 
@@ -604,6 +673,16 @@ impl CohereAudioEncoder {
         config: &CohereTranscribeConfig,
         device: Device,
     ) -> Result<Self, TranscribeError> {
+        Self::new_with_quantized(vb, &QuantizedWeights::default(), config, device)
+    }
+
+    /// [`Self::new`] with Q8_0 linears from a streamed CPU load.
+    pub(crate) fn new_with_quantized(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+        device: Device,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         let frontend = vb.pp("preprocessor.featurizer");
         let window = frontend
@@ -629,19 +708,25 @@ impl CohereAudioEncoder {
             ));
         }
         let encoder = vb.pp("encoder");
+        let qencoder = quantized.pp("encoder");
         let mut layers: Vec<EncoderLayerNet> = Vec::with_capacity(config.encoder_layers);
         for i in 0..config.encoder_layers {
             layers.push(EncoderLayerNet::load(
                 &encoder.pp(format!("layers.{i}")),
+                &qencoder.pp(format!("layers.{i}")),
                 config,
             )?);
         }
-        let projector = projector_from(vb, config)?;
+        let projector = projector_from(vb, quantized, config)?;
         Ok(Self {
             config: config.clone(),
             window,
             filters,
-            pre_encode: PreEncode::load(&encoder.pp("pre_encode"), config)?,
+            pre_encode: PreEncode::load(
+                &encoder.pp("pre_encode"),
+                &qencoder.pp("pre_encode"),
+                config,
+            )?,
             layers,
             final_norm: encoder
                 .pp("final_norm")
@@ -796,8 +881,9 @@ fn sanitize_output(tensor: Tensor, frames: usize, width: usize) -> Result<Tensor
 /// decoder-hidden, bias-free in the published checkpoints.
 fn projector_from(
     vb: &VarBuilder,
+    quantized: &QuantizedWeights,
     config: &CohereTranscribeConfig,
-) -> Result<Linear, TranscribeError> {
+) -> Result<QLinear, TranscribeError> {
     for name in [
         "transf_decoder._decoder.encoder_bridge",
         "transf_decoder.encoder_bridge",
@@ -805,9 +891,11 @@ fn projector_from(
         "modality_projector",
         "projector",
     ] {
-        if vb.pp(name).contains_tensor("weight") {
+        // Under Q8 the weight may live only in the quantized map.
+        if vb.pp(name).contains_tensor("weight") || quantized.pp(name).get("weight").is_some() {
             return linear_with_optional_bias(
                 &vb.pp(name),
+                &quantized.pp(name),
                 config.encoder_hidden_size,
                 config.decoder_hidden_size,
                 false,
@@ -834,8 +922,10 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
     } else {
         crate::ModelId::CohereTranscribe2Nano
     };
-    let vb = load_registered_weights(id, model_dir, &device)?;
-    CohereAudioEncoder::new(&vb, &config, device)
+    let options = options_for_model(id, DType::F32, &device);
+    let (vb, quantized) = load_registered_weights_with_options(id, model_dir, options, &device)?
+        .into_parts(DType::F32, &device)?;
+    CohereAudioEncoder::new_with_quantized(&vb, &QuantizedWeights::new(quantized), &config, device)
 }
 
 #[cfg(test)]
@@ -848,7 +938,7 @@ fn m101_t5a_zero_sublayers_preserve_residual() {
         ..super::config::nano_config()
     };
     let vb = VarBuilder::zeros(DType::F32, &Device::Cpu);
-    let layer = EncoderLayerNet::load(&vb, &config).unwrap();
+    let layer = EncoderLayerNet::load(&vb, &QuantizedWeights::default(), &config).unwrap();
     let input = Tensor::new(&[[[1f32, -2., 3., 4.], [2., 0., -1., 6.]]], &Device::Cpu).unwrap();
     let residual = layer.forward(&input, &config, &Device::Cpu).unwrap();
     assert_eq!(
@@ -892,7 +982,7 @@ fn m101_t5a_subsampling_uses_time_first_and_channel_major_frequency() {
         conv3: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
         conv5: conv(&depthwise, (2, 1, 3, 3), 2, 1, 2),
         conv6: conv(&identity, (2, 2, 1, 1), 1, 0, 1),
-        out: Linear::new(Tensor::eye(4, DType::F32, device).unwrap(), None),
+        out: QLinear::dense(Tensor::eye(4, DType::F32, device).unwrap(), None),
         subsampling_channels: 2,
         freq_out: 2,
     };

@@ -24,16 +24,17 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(test)]
-use candle_core::DType;
-use candle_core::{Device, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, Linear, Module, VarBuilder};
+use candle_core::{DType, Device, Tensor};
+use candle_nn::{Conv1d, Conv1dConfig, GroupNorm, Module, VarBuilder};
 use coursecraft_course::TranscriptWord;
 use tokenizers::{NormalizedString, Tokenizer};
 
 use crate::TranscribeError;
 use crate::device::{MetalLayout, strict_device};
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::qlinear::{QLinear, QuantizedWeights};
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 
 use super::config::{CohereTranscribeConfig, MAX_CONFIG_BYTES};
 use super::encoder::{CohereAudioEncoder, linear_with_optional_bias, rms_norm};
@@ -144,10 +145,11 @@ fn required_rms(
 
 fn bias_free_linear(
     vb: &VarBuilder,
+    quantized: &QuantizedWeights,
     in_dim: usize,
     out_dim: usize,
-) -> Result<Linear, TranscribeError> {
-    linear_with_optional_bias(vb, in_dim, out_dim, false)
+) -> Result<QLinear, TranscribeError> {
+    linear_with_optional_bias(vb, quantized, in_dim, out_dim, false)
 }
 
 /// One decoded token: its id, its text piece, and the softmax probability
@@ -162,10 +164,10 @@ pub struct CohereDecodedToken {
 /// One attention block (self or cross) with per-head q/k RMSNorm.
 #[derive(Debug)]
 struct DecoderAttention {
-    q_proj: Linear,
-    k_proj: Linear,
-    v_proj: Linear,
-    o_proj: Linear,
+    q_proj: QLinear,
+    k_proj: QLinear,
+    v_proj: QLinear,
+    o_proj: QLinear,
     q_norm: Tensor,
     k_norm: Tensor,
     q_heads: usize,
@@ -176,6 +178,7 @@ struct DecoderAttention {
 impl DecoderAttention {
     fn load(
         vb: &VarBuilder,
+        quantized: &QuantizedWeights,
         config: &CohereTranscribeConfig,
         q_heads: usize,
         kv_heads: usize,
@@ -184,10 +187,10 @@ impl DecoderAttention {
         let head_dim = config.decoder_head_dim();
         let kv_dim = kv_heads.saturating_mul(head_dim);
         Ok(Self {
-            q_proj: bias_free_linear(&vb.pp("q_proj"), dec, dec)?,
-            k_proj: bias_free_linear(&vb.pp("k_proj"), dec, kv_dim)?,
-            v_proj: bias_free_linear(&vb.pp("v_proj"), dec, kv_dim)?,
-            o_proj: bias_free_linear(&vb.pp("o_proj"), dec, dec)?,
+            q_proj: bias_free_linear(&vb.pp("q_proj"), &quantized.pp("q_proj"), dec, dec)?,
+            k_proj: bias_free_linear(&vb.pp("k_proj"), &quantized.pp("k_proj"), dec, kv_dim)?,
+            v_proj: bias_free_linear(&vb.pp("v_proj"), &quantized.pp("v_proj"), dec, kv_dim)?,
+            o_proj: bias_free_linear(&vb.pp("o_proj"), &quantized.pp("o_proj"), dec, dec)?,
             q_norm: vb
                 .pp("q_norm")
                 .get(head_dim, "weight")
@@ -206,19 +209,23 @@ impl DecoderAttention {
 /// Bias-free SwiGLU feed-forward block: `down(silu(gate(x)) * up(x))`.
 #[derive(Debug)]
 struct DecoderFfn {
-    gate: Linear,
-    up: Linear,
-    down: Linear,
+    gate: QLinear,
+    up: QLinear,
+    down: QLinear,
 }
 
 impl DecoderFfn {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let dec = config.decoder_hidden_size;
         let inter = config.decoder_intermediate_size;
         Ok(Self {
-            gate: bias_free_linear(&vb.pp("gate_proj"), dec, inter)?,
-            up: bias_free_linear(&vb.pp("up_proj"), dec, inter)?,
-            down: bias_free_linear(&vb.pp("down_proj"), inter, dec)?,
+            gate: bias_free_linear(&vb.pp("gate_proj"), &quantized.pp("gate_proj"), dec, inter)?,
+            up: bias_free_linear(&vb.pp("up_proj"), &quantized.pp("up_proj"), dec, inter)?,
+            down: bias_free_linear(&vb.pp("down_proj"), &quantized.pp("down_proj"), inter, dec)?,
         })
     }
 
@@ -241,9 +248,16 @@ struct DecoderLayerNet {
     ffn: DecoderFfn,
 }
 
-fn first_prefix_with(vb: &VarBuilder, candidates: &[&str], leaf: &str) -> Option<String> {
+fn first_prefix_with(
+    vb: &VarBuilder,
+    quantized: &QuantizedWeights,
+    candidates: &[&str],
+    leaf: &str,
+) -> Option<String> {
     for candidate in candidates {
-        if vb.pp(candidate).contains_tensor(leaf) {
+        // A streamed Q8 weight has no dense tensor, so probe the
+        // quantized map as well as the VarBuilder.
+        if vb.pp(candidate).contains_tensor(leaf) || quantized.pp(candidate).get(leaf).is_some() {
             return Some((*candidate).to_owned());
         }
     }
@@ -251,10 +265,15 @@ fn first_prefix_with(vb: &VarBuilder, candidates: &[&str], leaf: &str) -> Option
 }
 
 impl DecoderLayerNet {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let dec = config.decoder_hidden_size;
         let self_prefix = first_prefix_with(
             vb,
+            quantized,
             &["self_attn", "self_attention", "attention"],
             "q_proj.weight",
         )
@@ -266,6 +285,7 @@ impl DecoderLayerNet {
         })?;
         let cross_prefix = first_prefix_with(
             vb,
+            quantized,
             &[
                 "cross_attn",
                 "encoder_attn",
@@ -280,13 +300,18 @@ impl DecoderLayerNet {
                     .to_owned(),
             )
         })?;
-        let ffn_prefix = first_prefix_with(vb, &["ffn", "feed_forward", "mlp"], "gate_proj.weight")
-            .ok_or_else(|| {
-                model_err(
-                    "The Cohere weights do not match the config: a decoder feed-forward block is missing."
-                        .to_owned(),
-                )
-            })?;
+        let ffn_prefix = first_prefix_with(
+            vb,
+            quantized,
+            &["ffn", "feed_forward", "mlp"],
+            "gate_proj.weight",
+        )
+        .ok_or_else(|| {
+            model_err(
+                "The Cohere weights do not match the config: a decoder feed-forward block is missing."
+                    .to_owned(),
+            )
+        })?;
         Ok(Self {
             self_norm: required_rms(
                 vb,
@@ -302,6 +327,7 @@ impl DecoderLayerNet {
             )?,
             self_attn: DecoderAttention::load(
                 &vb.pp(&self_prefix),
+                &quantized.pp(&self_prefix),
                 config,
                 config.decoder_attention_heads,
                 config.decoder_key_value_heads,
@@ -321,6 +347,7 @@ impl DecoderLayerNet {
             )?,
             cross_attn: DecoderAttention::load(
                 &vb.pp(&cross_prefix),
+                &quantized.pp(&cross_prefix),
                 config,
                 config.decoder_attention_heads,
                 config.decoder_attention_heads,
@@ -337,7 +364,7 @@ impl DecoderLayerNet {
                 dec,
                 "decoder feed-forward",
             )?,
-            ffn: DecoderFfn::load(&vb.pp(&ffn_prefix), config)?,
+            ffn: DecoderFfn::load(&vb.pp(&ffn_prefix), &quantized.pp(&ffn_prefix), config)?,
         })
     }
 }
@@ -455,7 +482,10 @@ struct CohereDecodeState {
 pub struct CohereDecoder {
     config: CohereTranscribeConfig,
     embed: Tensor,
-    embed_t: Tensor,
+    /// Q8_0 tied output head (a streamed CPU load); the dense
+    /// transposed table sits in `embed_t` instead. One is set.
+    lm_head: Option<QLinear>,
+    embed_t: Option<Tensor>,
     final_norm: Tensor,
     layers: Vec<DecoderLayerNet>,
     device: Device,
@@ -475,8 +505,11 @@ impl CohereDecoder {
     /// # Errors
     /// [`TranscribeError::Model`] when the config is invalid or the tensors
     /// are missing or do not match it.
-    pub fn new(
+    /// Builds the decoder, taking Q8_0 linears from a streamed CPU
+    /// load when the registry asked for them (empty map = dense).
+    pub(crate) fn new_with_quantized(
         vb: &VarBuilder,
+        quantized: &QuantizedWeights,
         config: &CohereTranscribeConfig,
         device: Device,
     ) -> Result<Self, TranscribeError> {
@@ -489,15 +522,27 @@ impl CohereDecoder {
             "",
         ];
         let suffixes = ["layers.{i}", "decoder.layers.{i}", "transformer.layers.{i}"];
+        // A streamed Q8 weight has no dense tensor, so each probe
+        // checks the quantized map under the same full prefix.
+        let has_q_proj = |layer0: &str| {
+            vb.pp(layer0).contains_tensor("self_attn.q_proj.weight")
+                || vb
+                    .pp(layer0)
+                    .contains_tensor("self_attention.q_proj.weight")
+                || quantized
+                    .pp(layer0)
+                    .get("self_attn.q_proj.weight")
+                    .is_some()
+                || quantized
+                    .pp(layer0)
+                    .get("self_attention.q_proj.weight")
+                    .is_some()
+        };
         let mut root_found: Option<String> = None;
         'outer: for root in roots {
             for suffix in suffixes {
                 let layer0 = join_prefix(root, &suffix.replace("{i}", "0"));
-                if vb.pp(&layer0).contains_tensor("self_attn.q_proj.weight")
-                    || vb
-                        .pp(&layer0)
-                        .contains_tensor("self_attention.q_proj.weight")
-                {
+                if has_q_proj(&layer0) {
                     root_found = Some(root.to_owned());
                     break 'outer;
                 }
@@ -554,11 +599,23 @@ impl CohereDecoder {
                 )
             })?
         };
-        let embed_t = embed
-            .transpose(0, 1)
-            .map_err(weight_err)?
-            .contiguous_on_metal()
-            .map_err(weight_err)?;
+        // A streamed Q8 load (non-empty map) quantizes the tied
+        // output head from the dense embedding table, which stays
+        // for row lookup; every other load keeps the dense
+        // transposed table exactly as before.
+        let (lm_head, embed_t) = if quantized.is_empty() {
+            let embed_t = embed
+                .transpose(0, 1)
+                .map_err(weight_err)?
+                .contiguous_on_metal()
+                .map_err(weight_err)?;
+            (None, Some(embed_t))
+        } else {
+            (
+                Some(QLinear::quantized_from_weight(&embed, None).map_err(weight_err)?),
+                None,
+            )
+        };
         let final_norm = required_rms(
             &root_vb,
             &["final_norm", "decoder_final_norm", "norm", "layer_norm"],
@@ -570,11 +627,7 @@ impl CohereDecoder {
             let mut chosen = "layers.{i}";
             for suffix in suffixes {
                 let layer0 = join_prefix(&root, &suffix.replace("{i}", "0"));
-                if vb.pp(&layer0).contains_tensor("self_attn.q_proj.weight")
-                    || vb
-                        .pp(&layer0)
-                        .contains_tensor("self_attention.q_proj.weight")
-                {
+                if has_q_proj(&layer0) {
                     chosen = suffix;
                     break;
                 }
@@ -584,11 +637,16 @@ impl CohereDecoder {
         let mut layers: Vec<DecoderLayerNet> = Vec::with_capacity(config.decoder_layers);
         for i in 0..config.decoder_layers {
             let prefix = join_prefix(&root, &layer_suffix.replace("{i}", &i.to_string()));
-            layers.push(DecoderLayerNet::load(&vb.pp(&prefix), config)?);
+            layers.push(DecoderLayerNet::load(
+                &vb.pp(&prefix),
+                &quantized.pp(&prefix),
+                config,
+            )?);
         }
         Ok(Self {
             config: config.clone(),
             embed,
+            lm_head,
             embed_t,
             final_norm,
             layers,
@@ -790,7 +848,11 @@ impl CohereDecoder {
         state.position = position.saturating_add(1);
         let normed = rms_norm(&h, &self.final_norm, eps, 2)?;
         let flat = normed.squeeze(1).map_err(run_err)?;
-        let logits = flat.matmul(&self.embed_t).map_err(run_err)?;
+        let logits = match (&self.lm_head, &self.embed_t) {
+            (Some(head), _) => head.forward(&flat).map_err(run_err)?,
+            (None, Some(embed_t)) => flat.matmul(embed_t).map_err(run_err)?,
+            (None, None) => return Err(run_err_msg("the vocabulary projection is missing")),
+        };
         logits
             .squeeze(0)
             .map_err(run_err)?
@@ -1119,7 +1181,7 @@ impl BoundaryBlock {
 
 #[derive(Debug)]
 struct BoundaryHead {
-    enc_proj: Linear,
+    enc_proj: QLinear,
     mel_proj: Conv1d,
     sub: Vec<Vec<f32>>,
     blocks: Vec<BoundaryBlock>,
@@ -1148,10 +1210,15 @@ fn alignment_conv(
 }
 
 impl BoundaryHead {
-    fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let head = vb.pp("aux_ctc.boundary_head");
         let enc_proj = linear_with_optional_bias(
             &head.pp("enc_proj"),
+            &quantized.pp("aux_ctc.boundary_head.enc_proj"),
             config.encoder_hidden_size,
             BOUNDARY_HIDDEN,
             true,
@@ -1296,7 +1363,14 @@ pub struct CohereAlignmentHead {
 
 impl CohereAlignmentHead {
     /// Loads the required native alignment heads.
-    pub fn load(vb: &VarBuilder, config: &CohereTranscribeConfig) -> Result<Self, TranscribeError> {
+    /// Loads the alignment heads, taking Q8_0 linears from a
+    /// streamed CPU load when present (only the boundary head's
+    /// projection is a linear weight; empty map = dense).
+    pub(crate) fn load_with_quantized(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &CohereTranscribeConfig,
+    ) -> Result<Self, TranscribeError> {
         let layer = config.word_timestamp_layer;
         Ok(Self {
             ctc: alignment_conv(
@@ -1305,7 +1379,7 @@ impl CohereAlignmentHead {
                 1,
                 1,
             )?,
-            boundary: BoundaryHead::load(vb, config)?,
+            boundary: BoundaryHead::load(vb, quantized, config)?,
         })
     }
 
@@ -1974,10 +2048,14 @@ fn load_inner(
     // One streamed load shared by encoder, decoder and alignment heads
     // (the 4 GB Full checkpoint is never read twice), bounded by the
     // selected model's own registered resident size.
-    let vb = load_registered_weights(id, model_dir, &device)?;
-    let encoder = CohereAudioEncoder::new(&vb, &config, device.clone())?;
-    let decoder = CohereDecoder::new(&vb, &config, device)?;
-    let alignment = CohereAlignmentHead::load(&vb, &config)?;
+    let options = options_for_model(id, DType::F32, &device);
+    let (vb, quantized_map) =
+        load_registered_weights_with_options(id, model_dir, options, &device)?
+            .into_parts(DType::F32, &device)?;
+    let quantized = QuantizedWeights::new(quantized_map);
+    let encoder = CohereAudioEncoder::new_with_quantized(&vb, &quantized, &config, device.clone())?;
+    let decoder = CohereDecoder::new_with_quantized(&vb, &quantized, &config, device)?;
+    let alignment = CohereAlignmentHead::load_with_quantized(&vb, &quantized, &config)?;
     Ok(CohereTranscriber {
         id,
         encoder,
@@ -2218,7 +2296,13 @@ fn m101_t5b_cohere_repetition_guard_and_cancel() {
     tensors.insert(format!("{layer}.ffn.up_proj.weight"), zero(vec![16, 8]));
     tensors.insert(format!("{layer}.ffn.down_proj.weight"), zero(vec![8, 16]));
     let vb = VarBuilder::from_tensors(tensors, DType::F32, &device);
-    let decoder = CohereDecoder::new(&vb, &config, device.clone()).expect("decoder loads");
+    let decoder = CohereDecoder::new_with_quantized(
+        &vb,
+        &QuantizedWeights::default(),
+        &config,
+        device.clone(),
+    )
+    .expect("decoder loads");
     let encoder_out = Tensor::zeros((1, 3, 8), DType::F32, &device).unwrap();
     let resolve = |id: u32| -> String {
         match id {
@@ -2540,7 +2624,7 @@ fn m101_t5b_boundary_equations_and_ordered_refinement() {
 fn m101_t5b_incremental_grouped_attention_logits() {
     let device = Device::Cpu;
     let linear = |values: &[f32], out: usize, input: usize| {
-        Linear::new(
+        QLinear::dense(
             Tensor::from_slice(values, (out, input), &device).unwrap(),
             None,
         )
@@ -2580,7 +2664,8 @@ fn m101_t5b_incremental_grouped_attention_logits() {
     config.vocab_size = 6;
     let decoder = CohereDecoder {
         config,
-        embed_t: embed.transpose(0, 1).unwrap(),
+        lm_head: None,
+        embed_t: Some(embed.transpose(0, 1).unwrap()),
         embed,
         final_norm: norm(4),
         device: device.clone(),
@@ -2681,7 +2766,7 @@ fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
     let device = Device::Cpu;
     let dim = 12;
     let zero = |out, input| {
-        Linear::new(
+        QLinear::dense(
             Tensor::zeros((out, input), DType::F32, &device).unwrap(),
             None,
         )
@@ -2712,7 +2797,8 @@ fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
     config.vocab_size = dim;
     let mut decoder = CohereDecoder {
         config,
-        embed_t: embed.clone(),
+        lm_head: None,
+        embed_t: Some(embed.clone()),
         embed: embed.clone(),
         final_norm: norm(dim),
         device: device.clone(),
@@ -2723,9 +2809,9 @@ fn m101_t5b_nonrepeating_generation_hits_hard_budget() {
             cross_attn: attention(),
             ffn_norm: norm(dim),
             ffn: DecoderFfn {
-                gate: Linear::new(embed.clone(), None),
-                up: Linear::new(embed, None),
-                down: Linear::new(Tensor::from_vec(next, (dim, dim), &device).unwrap(), None),
+                gate: QLinear::dense(embed.clone(), None),
+                up: QLinear::dense(embed, None),
+                down: QLinear::dense(Tensor::from_vec(next, (dim, dim), &device).unwrap(), None),
             },
         }],
     };

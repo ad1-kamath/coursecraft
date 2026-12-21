@@ -15,7 +15,7 @@
 //! norm) inside the convolution module.
 //!
 //! Loading is safe (no mmap): weights come from
-//! [`crate::safetensors_safe::load_registered_weights`] inside a
+//! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
 //! `catch_unwind`, converted to F32 compute tensors, and every failure
 //! becomes [`TranscribeError::Model`].
 
@@ -23,13 +23,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use candle_core::{DType, Device, Tensor};
-use candle_nn::{
-    Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, LayerNorm, Linear, Module, VarBuilder,
-};
+use candle_nn::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, LayerNorm, Module, VarBuilder};
 
 use crate::TranscribeError;
 use crate::device::{MetalLayout, strict_device};
-use crate::safetensors_safe::{load_registered_weights, read_model_json};
+use crate::qlinear::{QLinear, QuantizedWeights};
+use crate::safetensors_safe::{
+    load_registered_weights_with_options, options_for_model, read_model_json,
+};
 
 use super::config::{MAX_CONFIG_BYTES, ParakeetConfig};
 
@@ -63,24 +64,42 @@ fn layer_norm_from(vb: &VarBuilder, dim: usize) -> Result<LayerNorm, TranscribeE
     Ok(LayerNorm::new(weight, bias, LAYER_NORM_EPS))
 }
 
-/// A bias-free linear stored as `{vb}.weight`.
-fn linear_from(vb: &VarBuilder, in_dim: usize, out_dim: usize) -> Result<Linear, TranscribeError> {
-    let weight = vb.get((out_dim, in_dim), "weight").map_err(weight_err)?;
-    Ok(Linear::new(weight, None))
+/// A bias-free linear stored as `{vb}.weight`, dense or Q8_0.
+fn linear_from(
+    vb: &VarBuilder,
+    quantized: &QuantizedWeights,
+    in_dim: usize,
+    out_dim: usize,
+) -> Result<QLinear, TranscribeError> {
+    QLinear::load(vb, quantized, in_dim, out_dim, false).map_err(weight_err)
 }
 
 /// A macaron feed-forward block: `linear2(silu(linear1(x)))`, bias-free.
 #[derive(Debug)]
 struct FeedForward {
-    linear1: Linear,
-    linear2: Linear,
+    linear1: QLinear,
+    linear2: QLinear,
 }
 
 impl FeedForward {
-    fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         Ok(Self {
-            linear1: linear_from(&vb.pp("linear1"), config.d_model, config.ff_dim())?,
-            linear2: linear_from(&vb.pp("linear2"), config.ff_dim(), config.d_model)?,
+            linear1: linear_from(
+                &vb.pp("linear1"),
+                &quantized.pp("linear1"),
+                config.d_model,
+                config.ff_dim(),
+            )?,
+            linear2: linear_from(
+                &vb.pp("linear2"),
+                &quantized.pp("linear2"),
+                config.ff_dim(),
+                config.d_model,
+            )?,
         })
     }
 
@@ -150,11 +169,11 @@ fn rel_shift(x: &Tensor) -> Result<Tensor, TranscribeError> {
 /// `((q + u) . k^T + rel_shift((q + v) . p^T)) / sqrt(head_dim)`.
 #[derive(Debug)]
 struct RelAttention {
-    linear_q: Linear,
-    linear_k: Linear,
-    linear_v: Linear,
-    linear_pos: Linear,
-    linear_out: Linear,
+    linear_q: QLinear,
+    linear_k: QLinear,
+    linear_v: QLinear,
+    linear_pos: QLinear,
+    linear_out: QLinear,
     pos_bias_u: Tensor,
     pos_bias_v: Tensor,
     heads: usize,
@@ -163,15 +182,20 @@ struct RelAttention {
 }
 
 impl RelAttention {
-    fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         let d = config.d_model;
         let attn = vb.pp("self_attn");
+        let qattn = quantized.pp("self_attn");
         Ok(Self {
-            linear_q: linear_from(&attn.pp("linear_q"), d, d)?,
-            linear_k: linear_from(&attn.pp("linear_k"), d, d)?,
-            linear_v: linear_from(&attn.pp("linear_v"), d, d)?,
-            linear_pos: linear_from(&attn.pp("linear_pos"), d, d)?,
-            linear_out: linear_from(&attn.pp("linear_out"), d, d)?,
+            linear_q: linear_from(&attn.pp("linear_q"), &qattn.pp("linear_q"), d, d)?,
+            linear_k: linear_from(&attn.pp("linear_k"), &qattn.pp("linear_k"), d, d)?,
+            linear_v: linear_from(&attn.pp("linear_v"), &qattn.pp("linear_v"), d, d)?,
+            linear_pos: linear_from(&attn.pp("linear_pos"), &qattn.pp("linear_pos"), d, d)?,
+            linear_out: linear_from(&attn.pp("linear_out"), &qattn.pp("linear_out"), d, d)?,
             pos_bias_u: attn
                 .get((config.n_heads, config.head_dim()), "pos_bias_u")
                 .map_err(weight_err)?,
@@ -381,17 +405,29 @@ struct FastConformerBlock {
 }
 
 impl FastConformerBlock {
-    fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         let d = config.d_model;
         Ok(Self {
             norm_ff1: layer_norm_from(&vb.pp("norm_feed_forward1"), d)?,
-            ff1: FeedForward::load(&vb.pp("feed_forward1"), config)?,
+            ff1: FeedForward::load(
+                &vb.pp("feed_forward1"),
+                &quantized.pp("feed_forward1"),
+                config,
+            )?,
             norm_attn: layer_norm_from(&vb.pp("norm_self_att"), d)?,
-            attn: RelAttention::load(vb, config)?,
+            attn: RelAttention::load(vb, quantized, config)?,
             norm_conv: layer_norm_from(&vb.pp("norm_conv"), d)?,
             conv: ConvModule::load(vb, config)?,
             norm_ff2: layer_norm_from(&vb.pp("norm_feed_forward2"), d)?,
-            ff2: FeedForward::load(&vb.pp("feed_forward2"), config)?,
+            ff2: FeedForward::load(
+                &vb.pp("feed_forward2"),
+                &quantized.pp("feed_forward2"),
+                config,
+            )?,
             norm_out: layer_norm_from(&vb.pp("norm_out"), d)?,
         })
     }
@@ -461,13 +497,17 @@ struct DwStridingSubsampling {
     conv3: Conv2d,
     conv5: Conv2d,
     conv6: Conv2d,
-    out: Linear,
+    out: QLinear,
     subsampling_channels: usize,
     freq_out: usize,
 }
 
 impl DwStridingSubsampling {
-    fn load(vb: &VarBuilder, config: &ParakeetConfig) -> Result<Self, TranscribeError> {
+    fn load(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+    ) -> Result<Self, TranscribeError> {
         let sub = config.subsampling_conv_channels;
         let pre = vb.pp("conv");
         Ok(Self {
@@ -476,16 +516,14 @@ impl DwStridingSubsampling {
             conv3: subsampling_conv(&pre.pp("3"), sub, sub, 1, 1)?,
             conv5: subsampling_conv(&pre.pp("5"), sub, 1, 3, sub)?,
             conv6: subsampling_conv(&pre.pp("6"), sub, sub, 1, 1)?,
-            out: Linear::new(
-                vb.pp("out")
-                    .get((config.d_model, config.pre_encode_in_features()), "weight")
-                    .map_err(weight_err)?,
-                Some(
-                    vb.pp("out")
-                        .get(config.d_model, "bias")
-                        .map_err(weight_err)?,
-                ),
-            ),
+            out: QLinear::load(
+                &vb.pp("out"),
+                &quantized.pp("out"),
+                config.pre_encode_in_features(),
+                config.d_model,
+                true,
+            )
+            .map_err(weight_err)?,
             subsampling_channels: sub,
             freq_out: config.subsampled_freq(),
         })
@@ -585,18 +623,34 @@ impl FastConformerEncoder {
         config: &ParakeetConfig,
         device: Device,
     ) -> Result<Self, TranscribeError> {
+        Self::new_with_quantized(vb, &QuantizedWeights::default(), config, device)
+    }
+
+    /// [`Self::new`] with Q8_0 linears from a streamed CPU load.
+    pub(crate) fn new_with_quantized(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        config: &ParakeetConfig,
+        device: Device,
+    ) -> Result<Self, TranscribeError> {
         config.validate()?;
         let encoder = vb.pp("encoder");
+        let qencoder = quantized.pp("encoder");
         let mut layers: Vec<FastConformerBlock> = Vec::with_capacity(config.n_layers);
         for i in 0..config.n_layers {
             layers.push(FastConformerBlock::load(
                 &encoder.pp(format!("layers.{i}")),
+                &qencoder.pp(format!("layers.{i}")),
                 config,
             )?);
         }
         Ok(Self {
             config: config.clone(),
-            pre_encode: DwStridingSubsampling::load(&encoder.pp("pre_encode"), config)?,
+            pre_encode: DwStridingSubsampling::load(
+                &encoder.pp("pre_encode"),
+                &qencoder.pp("pre_encode"),
+                config,
+            )?,
             layers,
             device,
         })
@@ -802,8 +856,20 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<FastConformerEncoder,
             .map_err(weight_err)?;
     let config = ParakeetConfig::parse(&config_text)?;
     let device = strict_device(use_metal)?;
-    let vb = load_registered_weights(crate::ModelId::ParakeetTdt06bV2, model_dir, &device)?;
-    FastConformerEncoder::new(&vb, &config, device)
+    let options = options_for_model(crate::ModelId::ParakeetTdt06bV2, DType::F32, &device);
+    let (vb, quantized) = load_registered_weights_with_options(
+        crate::ModelId::ParakeetTdt06bV2,
+        model_dir,
+        options,
+        &device,
+    )?
+    .into_parts(DType::F32, &device)?;
+    FastConformerEncoder::new_with_quantized(
+        &vb,
+        &QuantizedWeights::new(quantized),
+        &config,
+        device,
+    )
 }
 
 #[cfg(test)]
@@ -812,7 +878,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use candle_core::{DType, Device, Tensor};
-    use candle_nn::{Conv2d, Conv2dConfig, Linear, VarBuilder};
+    use candle_nn::{Conv2d, Conv2dConfig, VarBuilder};
     use safetensors::tensor::{Dtype, TensorView};
 
     use super::{
@@ -1200,7 +1266,12 @@ mod tests {
             .map(|(name, tensor)| (name.to_owned(), tensor))
             .collect();
             let builder = VarBuilder::from_tensors(tensors, DType::F32, device);
-            let attention = RelAttention::load(&builder, &config).expect("attention");
+            let attention = RelAttention::load(
+                &builder,
+                &crate::qlinear::QuantizedWeights::default(),
+                &config,
+            )
+            .expect("attention");
             let actual = attention
                 .forward(&x, &pos)
                 .expect("context")
@@ -1296,7 +1367,7 @@ mod tests {
             conv3: conv(1, 1),
             conv5: conv(3, 2),
             conv6: conv(1, 1),
-            out: Linear::new(
+            out: crate::qlinear::QLinear::dense(
                 Tensor::from_vec(weights, (D, 2), device).expect("projection"),
                 Some(Tensor::ones(D, DType::F32, device).expect("projection bias")),
             ),

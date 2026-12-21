@@ -5,21 +5,28 @@
 //! keys and values projected and reshaped once per chunk, and the
 //! vocabulary head runs on the last hidden row only. Weights are F32 on
 //! the CPU and F16 on Metal; the compute dtype follows the weights.
+//! The registry may pick Q8_0 on the CPU instead (step s6: base.en
+//! and small.en only, never tiny.en), streamed in while loading;
+//! see [`WhisperPrecision::Q8`].
 
 use candle_core::{DType, Device, IndexOp, Result, Tensor};
-use candle_nn::{Conv1d, Conv1dConfig, Embedding, LayerNorm, Linear, Module, VarBuilder};
+use candle_nn::{Conv1d, Conv1dConfig, Embedding, LayerNorm, Module, VarBuilder};
 
 use crate::device::MetalLayout;
+use crate::qlinear::{QLinear, QuantizedWeights};
 
 use super::config::WhisperConfig;
 
-/// Which dense dtype the weights are stored and computed in.
+/// Which dtype the weights are stored and computed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WhisperPrecision {
     /// Full precision, used on the CPU.
     F32,
     /// Half precision, used on Metal where it is much faster.
     F16,
+    /// Q8_0 linear weights on the CPU (F32 compute), for the models
+    /// the registry allows; embeddings and convolutions stay dense.
+    Q8,
 }
 
 impl WhisperPrecision {
@@ -33,24 +40,24 @@ impl WhisperPrecision {
         }
     }
 
-    /// The candle dtype matching this precision.
+    /// The candle dtype the dense tensors (and the compute) use.
     #[must_use]
     pub const fn compute_dtype(self) -> DType {
         match self {
-            Self::F32 => DType::F32,
+            Self::F32 | Self::Q8 => DType::F32,
             Self::F16 => DType::F16,
         }
     }
 }
 
-fn linear(in_dim: usize, out_dim: usize, bias: bool, vb: VarBuilder) -> Result<Linear> {
-    let weight = vb.get((out_dim, in_dim), "weight")?;
-    let bias = if bias {
-        Some(vb.get(out_dim, "bias")?)
-    } else {
-        None
-    };
-    Ok(Linear::new(weight, bias))
+fn linear(
+    in_dim: usize,
+    out_dim: usize,
+    bias: bool,
+    vb: &VarBuilder,
+    quantized: &QuantizedWeights,
+) -> Result<QLinear> {
+    QLinear::load(vb, quantized, in_dim, out_dim, bias)
 }
 
 fn conv1d(
@@ -76,10 +83,10 @@ fn layer_norm(size: usize, vb: VarBuilder) -> Result<LayerNorm> {
 /// decoder self-attention grows its cache by the new tokens, and decoder
 /// cross-attention fills its cache from the encoder output once.
 struct MultiHeadAttention {
-    query: Linear,
-    key: Linear,
-    value: Linear,
-    out: Linear,
+    query: QLinear,
+    key: QLinear,
+    value: QLinear,
+    out: QLinear,
     n_head: usize,
     head_dim: usize,
     /// `head_dim^-0.25`, applied to both queries and keys like upstream.
@@ -90,13 +97,42 @@ struct MultiHeadAttention {
 }
 
 impl MultiHeadAttention {
-    fn load(n_state: usize, n_head: usize, vb: VarBuilder) -> Result<Self> {
+    fn load(
+        n_state: usize,
+        n_head: usize,
+        vb: VarBuilder,
+        quantized: &QuantizedWeights,
+    ) -> Result<Self> {
         let head_dim = n_state / n_head;
         Ok(Self {
-            query: linear(n_state, n_state, true, vb.pp("q_proj"))?,
-            value: linear(n_state, n_state, true, vb.pp("v_proj"))?,
-            key: linear(n_state, n_state, false, vb.pp("k_proj"))?,
-            out: linear(n_state, n_state, true, vb.pp("out_proj"))?,
+            query: linear(
+                n_state,
+                n_state,
+                true,
+                &vb.pp("q_proj"),
+                &quantized.pp("q_proj"),
+            )?,
+            value: linear(
+                n_state,
+                n_state,
+                true,
+                &vb.pp("v_proj"),
+                &quantized.pp("v_proj"),
+            )?,
+            key: linear(
+                n_state,
+                n_state,
+                false,
+                &vb.pp("k_proj"),
+                &quantized.pp("k_proj"),
+            )?,
+            out: linear(
+                n_state,
+                n_state,
+                true,
+                &vb.pp("out_proj"),
+                &quantized.pp("out_proj"),
+            )?,
             n_head,
             head_dim,
             scale: (head_dim as f64).powf(-0.25),
@@ -234,8 +270,8 @@ struct ResidualAttentionBlock {
     attn: MultiHeadAttention,
     attn_ln: LayerNorm,
     cross_attn: Option<(MultiHeadAttention, LayerNorm)>,
-    mlp_linear1: Linear,
-    mlp_linear2: Linear,
+    mlp_linear1: QLinear,
+    mlp_linear2: QLinear,
     mlp_ln: LayerNorm,
 }
 
@@ -246,21 +282,32 @@ impl ResidualAttentionBlock {
         ffn_dim: usize,
         cross: bool,
         vb: VarBuilder,
+        quantized: &QuantizedWeights,
     ) -> Result<Self> {
         let cross_attn = if cross {
             Some((
-                MultiHeadAttention::load(n_state, n_head, vb.pp("encoder_attn"))?,
+                MultiHeadAttention::load(
+                    n_state,
+                    n_head,
+                    vb.pp("encoder_attn"),
+                    &quantized.pp("encoder_attn"),
+                )?,
                 layer_norm(n_state, vb.pp("encoder_attn_layer_norm"))?,
             ))
         } else {
             None
         };
         Ok(Self {
-            attn: MultiHeadAttention::load(n_state, n_head, vb.pp("self_attn"))?,
+            attn: MultiHeadAttention::load(
+                n_state,
+                n_head,
+                vb.pp("self_attn"),
+                &quantized.pp("self_attn"),
+            )?,
             attn_ln: layer_norm(n_state, vb.pp("self_attn_layer_norm"))?,
             cross_attn,
-            mlp_linear1: linear(n_state, ffn_dim, true, vb.pp("fc1"))?,
-            mlp_linear2: linear(ffn_dim, n_state, true, vb.pp("fc2"))?,
+            mlp_linear1: linear(n_state, ffn_dim, true, &vb.pp("fc1"), &quantized.pp("fc1"))?,
+            mlp_linear2: linear(ffn_dim, n_state, true, &vb.pp("fc2"), &quantized.pp("fc2"))?,
             mlp_ln: layer_norm(n_state, vb.pp("final_layer_norm"))?,
         })
     }
@@ -337,7 +384,12 @@ pub struct AudioEncoder {
 }
 
 impl AudioEncoder {
-    fn load(vb: VarBuilder, cfg: &WhisperConfig, precision: WhisperPrecision) -> Result<Self> {
+    fn load(
+        vb: VarBuilder,
+        quantized: &QuantizedWeights,
+        cfg: &WhisperConfig,
+        precision: WhisperPrecision,
+    ) -> Result<Self> {
         let conv1_cfg = Conv1dConfig {
             padding: 1,
             stride: 1,
@@ -360,6 +412,7 @@ impl AudioEncoder {
                     cfg.encoder_ffn_dim,
                     false,
                     vb.pp(format!("layers.{i}")),
+                    &quantized.pp(format!("layers.{i}")),
                 )
             })
             .collect::<Result<Vec<_>>>()?;
@@ -399,6 +452,9 @@ pub struct TextDecoder {
     token_embedding: Embedding,
     /// Token embeddings transposed to `[d_model, vocab]` for the output
     /// projection (tied weights), packed on Metal where matmul needs it.
+    /// Stays dense even under Q8 (step s6): quantizing this head moved
+    /// small.en's sample C word onsets out of tolerance, while the
+    /// transformer linears alone kept its tokens and onsets exact.
     embed_t: Tensor,
     positional_embedding: Tensor,
     blocks: Vec<ResidualAttentionBlock>,
@@ -407,9 +463,16 @@ pub struct TextDecoder {
 }
 
 impl TextDecoder {
-    fn load(vb: VarBuilder, cfg: &WhisperConfig, precision: WhisperPrecision) -> Result<Self> {
+    fn load(
+        vb: VarBuilder,
+        quantized: &QuantizedWeights,
+        cfg: &WhisperConfig,
+        precision: WhisperPrecision,
+    ) -> Result<Self> {
         let token_embedding =
             candle_nn::embedding(cfg.vocab_size, cfg.d_model, vb.pp("embed_tokens"))?;
+        // The transposed table is packed on Metal, where matmul
+        // needs contiguous strides; on the CPU it stays a view.
         let embed_t = token_embedding
             .embeddings()
             .transpose(0, 1)?
@@ -422,6 +485,7 @@ impl TextDecoder {
                     cfg.decoder_ffn_dim,
                     true,
                     vb.pp(format!("layers.{i}")),
+                    &quantized.pp(format!("layers.{i}")),
                 )
             })
             .collect::<Result<Vec<_>>>()?;
@@ -493,12 +557,30 @@ pub struct FastWhisper {
 }
 
 impl FastWhisper {
-    /// Loads under the `model` prefix of `vb`.
+    /// Loads under the `model` prefix of `vb`, all dense.
     pub fn load(vb: &VarBuilder, cfg: &WhisperConfig, precision: WhisperPrecision) -> Result<Self> {
+        Self::load_with_quantized(vb, &QuantizedWeights::default(), cfg, precision)
+    }
+
+    /// Loads under the `model` prefix of `vb`, taking any Q8_0
+    /// linears the streaming loader produced in `quantized`
+    /// (keyed by full tensor name, so it is walked from the root).
+    pub(crate) fn load_with_quantized(
+        vb: &VarBuilder,
+        quantized: &QuantizedWeights,
+        cfg: &WhisperConfig,
+        precision: WhisperPrecision,
+    ) -> Result<Self> {
         let vb = vb.pp("model");
+        let quantized = quantized.pp("model");
         Ok(Self {
-            encoder: AudioEncoder::load(vb.pp("encoder"), cfg, precision)?,
-            decoder: TextDecoder::load(vb.pp("decoder"), cfg, precision)?,
+            encoder: AudioEncoder::load(
+                vb.pp("encoder"),
+                &quantized.pp("encoder"),
+                cfg,
+                precision,
+            )?,
+            decoder: TextDecoder::load(vb.pp("decoder"), &quantized.pp("decoder"), cfg, precision)?,
             max_target_positions: cfg.max_target_positions,
             precision,
         })

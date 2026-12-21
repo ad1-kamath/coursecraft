@@ -40,8 +40,10 @@ pub(crate) struct WeightLoadOptions {
     pub(crate) dtype: DType,
     /// Turn each eligible two-dimensional `weight` tensor into a Q8_0
     /// [`QMatMul`] as it is streamed, dropping its owning dense tensor
-    /// rather than keeping the full-size copy. No model uses this yet;
-    /// a later step decides per model.
+    /// rather than keeping the full-size copy. Set per model on the
+    /// CPU only (step s6, via [`options_for_model`]); loaders for
+    /// such models must consume every eligible weight from the
+    /// quantized map, because no dense copy of it exists.
     pub(crate) quantize_linear_q8: bool,
 }
 
@@ -78,6 +80,35 @@ impl LoadedWeights {
             ));
         }
         Ok(VarBuilder::from_tensors(self.tensors, dtype, device))
+    }
+
+    /// Splits the load into the dense [`VarBuilder`] plus the map of
+    /// weights that were streamed as Q8_0, for loaders that consume
+    /// quantized linears through [`crate::qlinear::QuantizedWeights`].
+    pub(crate) fn into_parts(
+        self,
+        dtype: DType,
+        device: &Device,
+    ) -> Result<(VarBuilder<'static>, HashMap<String, QMatMul>), TranscribeError> {
+        let vb = VarBuilder::from_tensors(self.tensors, dtype, device);
+        Ok((vb, self.quantized))
+    }
+}
+
+/// The [`WeightLoadOptions`] the registry policy picks for `id` on
+/// `device`: Q8_0 linears streamed while loading on the CPU for
+/// models whose registry entry says Q8, dense everywhere else
+/// (Metal always dense; see [`crate::registry::CpuWeights`]).
+pub(crate) fn options_for_model(
+    id: crate::ModelId,
+    dtype: DType,
+    device: &Device,
+) -> WeightLoadOptions {
+    let quantize = crate::registry::model_spec(id)
+        .is_some_and(|spec| spec.quantizes_on_cpu(device.is_metal()));
+    WeightLoadOptions {
+        dtype,
+        quantize_linear_q8: quantize,
     }
 }
 
@@ -239,27 +270,7 @@ pub(crate) fn load_sharded_or_single_with_options(
     })
 }
 
-pub(crate) fn load_registered_weights(
-    id: crate::ModelId,
-    dir: &Path,
-    device: &Device,
-) -> Result<VarBuilder<'static>, TranscribeError> {
-    load_registered_weights_with_dtype(id, dir, DType::F32, device)
-}
-
-/// [`load_registered_weights`] in a chosen dense `dtype`, loaded straight
-/// onto `device` and cast there only when the file dtype differs.
-pub(crate) fn load_registered_weights_with_dtype(
-    id: crate::ModelId,
-    dir: &Path,
-    dtype: DType,
-    device: &Device,
-) -> Result<VarBuilder<'static>, TranscribeError> {
-    load_registered_weights_with_options(id, dir, WeightLoadOptions::dense(dtype), device)?
-        .into_var_builder(dtype, device)
-}
-
-/// [`load_registered_weights`] with [`WeightLoadOptions`], returning dense
+/// Loads a registered model with [`WeightLoadOptions`], returning dense
 /// and quantized weights side by side instead of a `VarBuilder`.
 pub(crate) fn load_registered_weights_with_options(
     id: crate::ModelId,

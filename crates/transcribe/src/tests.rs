@@ -513,6 +513,7 @@ fn test_spec(body: &[u8]) -> (ModelSpec, &'static [ManifestFile]) {
         revision: "0123456789abcdef0123456789abcdef01234567",
         family: ModelFamily::Whisper,
         role: crate::registry::ModelRole::Transcriber,
+        cpu_weights: crate::registry::CpuWeights::Dense,
         licence: "MIT",
         credit: "test",
         speed_note: "test",
