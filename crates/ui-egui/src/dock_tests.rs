@@ -10,11 +10,11 @@ use coursecraft_course::Course;
 const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.json");
 
 /// The panels of the default layout: all but the tools and settings panels and
-/// Variables and Question, which open on demand.
+/// Variables, Question and Comments, which open on demand.
 fn laid_out() -> impl Iterator<Item = Panel> {
     Panel::ALL.into_iter().filter(|p| {
         !crate::panels::family(*p).floats_undocked()
-            && !matches!(p, Panel::Variables | Panel::Question)
+            && !matches!(p, Panel::Variables | Panel::Question | Panel::Comments)
     })
 }
 

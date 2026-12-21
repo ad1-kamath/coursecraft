@@ -3107,7 +3107,7 @@ fn show_drag_drop(
                 let current_target_name = d
                     .target
                     .as_deref()
-                    .map_or_else(|| no_target.to_string(), &obj_name);
+                    .map_or_else(|| no_target.to_string(), obj_name);
                 ui.label("→");
                 let combo_w = (ui.available_width() - 34.0).clamp(90.0, max_combo);
                 crate::widgets::styled_combo(ui, format!("target_combo_{}", d.item), combo_w)

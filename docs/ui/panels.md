@@ -180,7 +180,7 @@ heading per family (`panels.rs`, `family()`).
 | | Question | closed; opens as a tab beside Triggers (Slides › Questions ↘, Question Tools) |
 | | Timeline, States, Notes | bottom group, tabs in that order |
 | | Slide Layers | right of the bottom group |
-| | Comments (M105) | right column, a tab beside Properties; View › Comments; floats when docking is off |
+| | Comments (M105) | closed; opens in the right column (View › Comments); floats when docking is off |
 | **Properties** (`Family::Inspectors` in code until renamed) | Properties | right column, top |
 | **Tools** (new family) | Grid and Guides | closed; opens beside Properties (View › Show ↘) |
 | | AI | closed; opens beside Properties (AI › AI Panel) |

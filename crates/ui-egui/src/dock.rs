@@ -829,13 +829,22 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
 }
 
 /// Where a panel with no recorded place opens: Variables and Question join
-/// Triggers' group, a tools panel joins the Properties panel's
+/// Triggers' group, Comments and a tools panel join the Properties panel's
 /// group as a tab, any other panel goes beside the canvas.
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
     if matches!(panel, Panel::Variables | Panel::Question) {
         let beside = [Panel::Triggers, Panel::Variables, Panel::Question]
             .into_iter()
             .find(|p| *p != panel && is_open(editor, *p));
+        if beside.is_some() {
+            return beside;
+        }
+    }
+    if panel == Panel::Comments {
+        // Review comments open in the right column, beside Properties.
+        let beside = [Panel::Properties, Panel::Triggers]
+            .into_iter()
+            .find(|p| is_open(editor, *p));
         if beside.is_some() {
             return beside;
         }
@@ -886,7 +895,7 @@ pub fn default_layout() -> Layout<Panel> {
         active: 0,
     };
     let inspectors = Node::Tabs {
-        panels: vec![Panel::Properties, Panel::Comments],
+        panels: vec![Panel::Properties],
         active: 0,
     };
     let right = Node::Split {
