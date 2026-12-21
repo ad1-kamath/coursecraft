@@ -494,7 +494,6 @@ fn feedback_read_stops_at_sentinel_and_counts_decoded_bytes() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_delimiter_tie_between_tab_and_semicolon_is_comma() {
     // Spec: the more frequent delimiter wins and a tie is a comma.
     // The header has 14 commas, and one unknown column holding 15 tabs and
@@ -509,7 +508,6 @@ fn hunt0190_a_delimiter_tie_between_tab_and_semicolon_is_comma() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_writer_refuses_c1_control_character() {
     let mut row = sample_row();
     row.comment = "has\u{85}control".to_owned();
@@ -517,4 +515,20 @@ fn hunt0190_a_writer_refuses_c1_control_character() {
         write_review_csv(&[row]).is_err(),
         "spec: writer refuses a cell containing a control character"
     );
+}
+
+#[test]
+fn m105_b4_noncharacters_round_trip_and_reader_refuses_c1() {
+    // U+FFFE is not a control character: writer emits it, reader takes
+    // it back. C1 controls are refused the same way on both sides.
+    let mut row = sample_row();
+    row.comment = "pasted\u{fffe}text".to_owned();
+    let bytes = write_review_csv(&[row]).expect("writer emits noncharacter");
+    let parsed = parse_review_csv(&bytes).expect("reader takes noncharacter back");
+    assert_eq!(parsed.rows.len(), 1);
+    assert_eq!(parsed.rows[0].comment, "pasted\u{fffe}text");
+    let text = format!("{HEADER}\nc1,,s1,,,,,,Pat,,has\u{85}control,open,,\n");
+    let parsed = parse_review_csv(text.as_bytes()).expect("file still parses");
+    assert!(parsed.rows.is_empty(), "{parsed:?}");
+    assert_eq!(parsed.error_count, 1, "{parsed:?}");
 }

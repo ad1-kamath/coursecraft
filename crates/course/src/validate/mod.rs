@@ -1412,38 +1412,62 @@ fn check_comments(course: &Course, cx: &mut Ctx<'_>) {
         slides.entry(slide.id.as_str()).or_insert(slide);
     }
     let ids: BTreeSet<&str> = course.comments.iter().map(|c| c.id.as_str()).collect();
-    let parents: BTreeMap<&str, Option<&str>> = course
+    // Reply chains must not loop: walk each chain once, remembering the
+    // comments already shown to end. Parents are resolved to indexes once
+    // and each walk stamps its path in a side array, so checking a chain
+    // of any length stays linear instead of rescanning the path per link.
+    let mut index_by_id: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (i, comment) in course.comments.iter().enumerate() {
+        index_by_id.insert(comment.id.as_str(), i);
+    }
+    let parent_indexes: Vec<Option<usize>> = course
         .comments
         .iter()
-        .map(|c| (c.id.as_str(), c.reply_to.as_deref()))
+        .map(|c| {
+            c.reply_to
+                .as_deref()
+                .and_then(|parent| index_by_id.get(parent).copied())
+        })
         .collect();
-    // Reply chains must not loop: walk each chain once, remembering the ids
-    // already shown to end.
-    let mut chain_ok: BTreeMap<&str, bool> = BTreeMap::new();
+    // 0 = not checked yet, 1 = chain ends, 2 = in (or leading into) a cycle.
+    let mut chain_state: Vec<u8> = vec![0; course.comments.len()];
+    let mut walk_marks: Vec<u32> = vec![0; course.comments.len()];
+    let mut walk_token: u32 = 0;
     let mut cyclic: BTreeSet<&str> = BTreeSet::new();
-    for comment in &course.comments {
-        if chain_ok.contains_key(comment.id.as_str()) {
+    let mut path: Vec<usize> = Vec::new();
+    for start in 0..course.comments.len() {
+        if chain_state[start] != 0 {
             continue;
         }
-        let mut path: Vec<&str> = Vec::new();
-        let mut current: Option<&str> = Some(comment.id.as_str());
-        let mut ok = true;
-        while let Some(id) = current {
-            if path.contains(&id) {
-                ok = false;
-                break;
-            }
-            if let Some(&done) = chain_ok.get(id) {
-                ok = done;
-                break;
-            }
-            path.push(id);
-            current = parents.get(id).copied().flatten();
+        walk_token = walk_token.wrapping_add(1);
+        if walk_token == 0 {
+            walk_marks.iter_mut().for_each(|mark| *mark = 0);
+            walk_token = 1;
         }
-        for id in path {
-            chain_ok.insert(id, ok);
+        path.clear();
+        let mut current: Option<usize> = Some(start);
+        let mut ok = true;
+        while let Some(index) = current {
+            match chain_state[index] {
+                1 => break,
+                2 => {
+                    ok = false;
+                    break;
+                }
+                _ if walk_marks[index] == walk_token => {
+                    ok = false;
+                    break;
+                }
+                _ => {}
+            }
+            walk_marks[index] = walk_token;
+            path.push(index);
+            current = parent_indexes[index];
+        }
+        for &index in &path {
+            chain_state[index] = if ok { 1 } else { 2 };
             if !ok {
-                cyclic.insert(id);
+                cyclic.insert(course.comments[index].id.as_str());
             }
         }
     }

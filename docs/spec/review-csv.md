@@ -54,10 +54,14 @@ column wins and later ones are ignored, like unknown columns.
   or carriage return is written with a leading `'` (see "Formula cells").
 - A file with no comments is just the BOM and the header row.
 - The writer refuses a cell containing a NUL or another control character
-  (tab, CR and LF are allowed), a cell over the size cap below, a
-  non-finite `x` or `y`, an empty `comment_id`, `slide_id`, or `comment`,
-  or more rows than the row cap, so it never writes a file its own reader
-  would reject.
+  (C0 and C1 controls, DEL included; tab, CR and LF are allowed), a cell
+  over the size cap below, a non-finite `x` or `y`, an empty `comment_id`,
+  `slide_id`, or `comment`, or more rows than the row cap, so it never
+  writes a file its own reader would reject. The same control-character
+  rule is the one `comment.add`, `comment.reply` and import apply, so a
+  comment they accept always exports. Unicode noncharacters such as
+  U+FFFE and U+FFFF are not control characters: the writer emits them
+  and the reader takes them back.
 
 ## Reading
 

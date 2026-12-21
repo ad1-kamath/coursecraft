@@ -628,7 +628,7 @@ fn detect_delimiter(text: &str) -> char {
     }
     if tabs > commas.max(semicolons) {
         '\t'
-    } else if semicolons > commas {
+    } else if semicolons > commas.max(tabs) {
         ';'
     } else {
         ','
@@ -981,14 +981,12 @@ fn parse_time_ms(raw: &str) -> Result<Option<u64>, String> {
         .map_err(|_| "the time_ms cell is not a whole number of milliseconds".to_owned())
 }
 
-/// NUL and the C0 controls other than tab, CR and LF, plus DEL and the two
-/// noncharacters U+FFFE/U+FFFF, cannot appear in a cell the writer would
-/// emit, so the reader refuses them per row.
+/// NUL and the other control characters (C0 and C1, DEL included) other
+/// than tab, CR and LF cannot appear in a cell the writer would emit, so
+/// the reader refuses them per row. Unicode noncharacters such as
+/// U+FFFE/U+FFFF are not controls: the writer emits them and the reader
+/// takes them back, matching what `comment.add` and import accept.
 fn has_disallowed_control(text: &str) -> bool {
-    text.chars().any(|ch| {
-        matches!(
-            ch,
-            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{7f}' | '\u{fffe}' | '\u{ffff}'
-        )
-    })
+    text.chars()
+        .any(|ch| ch.is_control() && !matches!(ch, '\t' | '\r' | '\n'))
 }

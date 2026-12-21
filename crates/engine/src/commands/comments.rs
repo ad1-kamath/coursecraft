@@ -75,6 +75,14 @@ fn check_position(cmd: &str, key: &str, value: Option<f64>) -> Result<()> {
 }
 
 fn parse_status(cmd: &str, text: &str) -> Result<CommentStatus> {
+    // Commands are stricter than the CSV reader, where an empty status
+    // cell means open: an explicit empty status here is a mistake.
+    if text.trim().is_empty() {
+        return Err(bad(
+            cmd,
+            "status must not be empty; use open, fixed, or won't fix",
+        ));
+    }
     CommentStatus::parse(text).ok_or_else(|| {
         bad(
             cmd,
@@ -115,7 +123,8 @@ fn layer_param(cmd: &str, p: &Json) -> Result<Option<String>> {
     match opt::<String>(cmd, p, "layer_id")? {
         Some(text) => {
             check_capped(cmd, "layer_id", &text, 512, MAX_COMMENT_ID_CHARS)?;
-            Ok((!text.trim().is_empty()).then_some(text))
+            let text = text.trim().to_owned();
+            Ok((!text.is_empty()).then_some(text))
         }
         None => Ok(None),
     }
@@ -149,9 +158,18 @@ fn reviewer_param(cmd: &str, p: &Json) -> Result<String> {
 
 fn date_param(cmd: &str, p: &Json) -> Result<String> {
     let date: Option<String> = opt(cmd, p, "date")?;
-    let date = date.unwrap_or_default();
+    // The CSV reader trims the date column, so trim here too: a stored
+    // padded date would otherwise change (and outrank itself) on the
+    // export then re-import round trip.
+    let date = date.unwrap_or_default().trim().to_owned();
     check_capped(cmd, "date", &date, 512, MAX_COMMENT_DATE_CHARS)?;
     Ok(date)
+}
+
+/// A source course field (`course_id` / `course_version`): the CSV reader
+/// trims these columns, so stored values are trimmed on the way in too.
+fn source_field(value: String) -> String {
+    value.trim().to_owned()
 }
 
 fn position_params(cmd: &str, p: &Json) -> Result<(Option<f64>, Option<f64>, Option<u64>)> {
@@ -169,7 +187,8 @@ pub(super) fn comment_add(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     require_room(C, s)?;
     let slide_id: String = req(C, p, "slide_id")?;
-    if slide_id.trim().is_empty() {
+    let slide_id = slide_id.trim().to_owned();
+    if slide_id.is_empty() {
         return Err(bad(C, "`slide_id` must not be empty"));
     }
     if s.course.slide(&slide_id).is_none() {
@@ -207,9 +226,12 @@ pub(super) fn comment_add(s: &mut Session, p: &Json) -> Result<Json> {
         None => fresh_comment_id(s)?,
     };
     let source_course_id: String = opt::<String>(C, p, "course_id")?
-        .filter(|t| !t.trim().is_empty())
+        .map(source_field)
+        .filter(|t| !t.is_empty())
         .unwrap_or_else(|| s.course.id.clone());
-    let source_course_version: String = opt(C, p, "course_version")?.unwrap_or_default();
+    let source_course_version: String = opt::<String>(C, p, "course_version")?
+        .map(source_field)
+        .unwrap_or_default();
     let comment = Comment {
         id,
         reply_to: None,
@@ -239,13 +261,16 @@ pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     require_room(C, s)?;
     let parent_id: String = req(C, p, "reply_to")?;
+    let parent_id = parent_id.trim().to_owned();
     let parent =
         s.course.comment(&parent_id).cloned().ok_or_else(|| {
             EngineError::NotFound(format!("comment {parent_id:?} does not exist"))
         })?;
     let text: String = req(C, p, "text")?;
     check_text(C, "text", &text)?;
-    let slide_id: String = opt(C, p, "slide_id")?.unwrap_or_else(|| parent.slide_id.clone());
+    let slide_id: String = opt::<String>(C, p, "slide_id")?
+        .map(|t| t.trim().to_owned())
+        .unwrap_or_else(|| parent.slide_id.clone());
     if slide_id.trim().is_empty() {
         return Err(bad(C, "`slide_id` must not be empty"));
     }
@@ -303,7 +328,9 @@ pub(super) fn comment_reply(s: &mut Session, p: &Json) -> Result<Json> {
         status,
         round: round.unwrap_or(parent.round),
         source_course_id: s.course.id.clone(),
-        source_course_version: opt(C, p, "course_version")?.unwrap_or_default(),
+        source_course_version: opt::<String>(C, p, "course_version")?
+            .map(source_field)
+            .unwrap_or_default(),
     };
     let out = comment_json(&comment)?;
     s.course.comments.push(comment);
@@ -347,12 +374,20 @@ pub(super) fn comment_update(s: &mut Session, p: &Json) -> Result<Json> {
         let status: String = req(C, p, "status")?;
         parse_status(C, &status)?;
     }
+    let current = s
+        .course
+        .comment(&id)
+        .cloned()
+        .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
     let new_slide: Option<String> = if present(p, "slide_id") {
         let slide_id: String = req(C, p, "slide_id")?;
-        if slide_id.trim().is_empty() {
+        let slide_id = slide_id.trim().to_owned();
+        if slide_id.is_empty() {
             return Err(bad(C, "`slide_id` must not be empty"));
         }
-        if s.course.slide(&slide_id).is_none() {
+        // Naming the slide the comment already has is not a move, so a
+        // deleted slide does not block editing the comment.
+        if slide_id != current.slide_id && s.course.slide(&slide_id).is_none() {
             return Err(EngineError::NotFound(format!(
                 "slide {slide_id:?} does not exist"
             )));
@@ -367,12 +402,16 @@ pub(super) fn comment_update(s: &mut Session, p: &Json) -> Result<Json> {
         None
     };
     let (x, y, time_ms) = position_params(C, p)?;
-    {
-        let current = s
-            .course
-            .comment(&id)
-            .cloned()
-            .ok_or_else(|| EngineError::NotFound(format!("comment {id:?} does not exist")))?;
+    // Only changing the anchor validates it: editing text, status or any
+    // other field must still work when the layer (or slide) the comment
+    // sits on was deleted, which validation keeps as a warning.
+    let slide_changed = new_slide
+        .as_deref()
+        .is_some_and(|slide| slide != current.slide_id);
+    let layer_changed = new_layer
+        .as_ref()
+        .is_some_and(|layer| layer != &current.layer_id);
+    if slide_changed || layer_changed {
         let target_slide = new_slide.as_deref().unwrap_or(current.slide_id.as_str());
         let target_layer = new_layer.clone().unwrap_or(current.layer_id.clone());
         check_layer(C, s, target_slide, target_layer.as_deref())?;
@@ -496,28 +535,45 @@ fn slide_label(s: &Session, slide_id: &str) -> String {
 }
 
 fn comment_to_row(s: &Session, comment: &Comment) -> ReviewCommentRow {
+    // The reader trims the id-like fields, date and source fields, so
+    // export writes them trimmed too: re-importing an export then finds
+    // every field already as the reader returns it and changes nothing,
+    // even for a comment loaded from JSON with padded fields. Text
+    // fields (reviewer, comment) are kept exact on both sides.
+    let course_id = comment.source_course_id.trim();
+    let course_version = comment.source_course_version.trim();
     ReviewCommentRow {
-        id: comment.id.clone(),
-        reply_to: comment.reply_to.clone().unwrap_or_default(),
-        slide_id: comment.slide_id.clone(),
+        id: comment.id.trim().to_owned(),
+        reply_to: comment
+            .reply_to
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .to_owned(),
+        slide_id: comment.slide_id.trim().to_owned(),
         slide: slide_label(s, &comment.slide_id),
-        layer: comment.layer_id.clone().unwrap_or_default(),
+        layer: comment
+            .layer_id
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .to_owned(),
         x: comment.x,
         y: comment.y,
         time_ms: comment.time_ms,
         reviewer: comment.reviewer.clone(),
-        date: comment.date.clone(),
+        date: comment.date.trim().to_owned(),
         comment: comment.text.clone(),
         status: status_to_review(comment.status),
-        course_id: if comment.source_course_id.is_empty() {
+        course_id: if course_id.is_empty() {
             s.course.id.clone()
         } else {
-            comment.source_course_id.clone()
+            course_id.to_owned()
         },
-        course_version: if comment.source_course_version.is_empty() {
+        course_version: if course_version.is_empty() {
             course_version_of(&s.course)
         } else {
-            comment.source_course_version.clone()
+            course_version.to_owned()
         },
     }
 }
@@ -531,8 +587,21 @@ pub(super) fn comments_export_csv(s: &mut Session, _p: &Json) -> Result<Json> {
         .iter()
         .map(|comment| comment_to_row(s, comment))
         .collect();
-    let bytes = write_review_csv(&rows)
-        .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
+    let bytes = write_review_csv(&rows).map_err(|e| {
+        // Name the comment at fault when one row alone is refused, so a
+        // single bad stored comment points at itself instead of failing
+        // the whole export with no hint which comment it was.
+        let bad = rows
+            .iter()
+            .find(|row| write_review_csv(std::slice::from_ref(row)).is_err());
+        match bad {
+            Some(row) => EngineError::Invalid(format!(
+                "comments cannot be exported: comment {:?}: {e}",
+                row.id
+            )),
+            None => EngineError::Invalid(format!("comments cannot be exported: {e}")),
+        }
+    })?;
     let csv = String::from_utf8(bytes)
         .map_err(|e| EngineError::Invalid(format!("comments cannot be exported: {e}")))?;
     Ok(json!({ "csv": csv, "count": rows.len() }))
@@ -624,18 +693,21 @@ fn row_problem(row: &ReviewCommentRow) -> Option<String> {
 /// Whether a parsed row and the stored comment agree on every field the CSV
 /// carries (the round is not in a CSV and never counts as a change).
 fn same_as_row(comment: &Comment, row: &ReviewCommentRow) -> bool {
-    comment.reply_to.as_deref().unwrap_or("") == row.reply_to
-        && comment.slide_id == row.slide_id
-        && comment.layer_id.as_deref().unwrap_or("") == row.layer
+    // The reader trims the id-like fields, date and source fields, so a
+    // stored padded value counts as the same when its trimmed form is
+    // what the row carries (see `comment_to_row`).
+    comment.reply_to.as_deref().unwrap_or("").trim() == row.reply_to
+        && comment.slide_id.trim() == row.slide_id
+        && comment.layer_id.as_deref().unwrap_or("").trim() == row.layer
         && comment.x == row.x
         && comment.y == row.y
         && comment.time_ms == row.time_ms
         && comment.reviewer == row.reviewer
-        && comment.date == row.date
+        && comment.date.trim() == row.date
         && comment.text == row.comment
         && comment.status == status_from_review(row.status)
-        && comment.source_course_id == row.course_id
-        && comment.source_course_version == row.course_version
+        && comment.source_course_id.trim() == row.course_id
+        && comment.source_course_version.trim() == row.course_version
 }
 
 fn apply_row(comment: &mut Comment, row: &ReviewCommentRow) {

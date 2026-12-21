@@ -29,6 +29,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Web objects (pages and folders) now actually appear in a review copy: their content is set into the frame once it has been found in the course, instead of a placeholder that used to win and stay (found in the M105 break-it hunt).
 - Sound and video whose names carry a `?` or `#` after the extension, trailing spaces, or capitals (such as `tone.wav?draft`) now play in a review copy with the right type, and media with an unrecognised name extension plays when the browser can tell what it is from its bytes (found in the M105 break-it hunt).
 - A review comment saved with a browser clock set before 1970 now gets the right date instead of one a second out (found in the M105 break-it hunt).
+- Importing a long chain of replies no longer slows down quadratically: checking 100,000 linked comments for reply cycles now takes well under a second instead of hanging (found in the M105 break-it hunt).
+- Exporting comments to CSV and importing the file straight back now changes nothing, even when a date or course field had surrounding spaces; those fields are trimmed the same way in both directions (found in the M105 break-it hunt).
+- A comment on a slide or layer that was later deleted can still be edited, have its status set and be replied to; only moving it to a new slide or layer checks that the new home exists (found in the M105 break-it hunt).
+- Comment text now follows one character rule everywhere: characters such as U+FFFE that comments accept also export and re-import, C1 control characters are refused on input and export alike, a delimiter tie reads as a comma again, and an empty comment status is refused instead of quietly meaning "open" (found in the M105 break-it hunt).
 
 ## 0.18.0
 

@@ -507,7 +507,6 @@ fn orphan_and_comment_history_budget() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
     let n = 20_000usize;
     let mut csv = String::from(HEADER);
@@ -537,7 +536,6 @@ fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_export_reimport_preserves_comment_fields() {
     let mut s = session();
     s.execute(
@@ -564,7 +562,6 @@ fn hunt0190_a_export_reimport_preserves_comment_fields() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_noncharacter_comment_cannot_be_exported() {
     let mut s = session();
     s.execute(
@@ -577,7 +574,6 @@ fn hunt0190_a_noncharacter_comment_cannot_be_exported() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_update_comment_on_deleted_layer_still_edits_text() {
     let mut s = session();
     let layer = s
@@ -606,7 +602,6 @@ fn hunt0190_a_update_comment_on_deleted_layer_still_edits_text() {
 }
 
 #[test]
-#[ignore = "M105 Part B b4: break-it hunt finding"]
 fn hunt0190_a_set_status_rejects_empty_status() {
     let mut s = session();
     s.execute(
@@ -619,4 +614,181 @@ fn hunt0190_a_set_status_rejects_empty_status() {
         out.is_err(),
         "empty status is not one of open/fixed/won't fix: {out:?}"
     );
+}
+
+#[test]
+fn m105_b4_export_reimport_of_padded_stored_comment_is_noop() {
+    use coursecraft_course::{Comment, CommentStatus};
+    let mut s = session();
+    // A comment loaded from JSON (not through comment.add) may carry
+    // padded date and source fields; export trims what the reader trims
+    // and the import must still find nothing to change.
+    s.course.comments.push(Comment {
+        id: "c1".to_owned(),
+        reply_to: None,
+        slide_id: "slide1".to_owned(),
+        layer_id: None,
+        x: None,
+        y: None,
+        time_ms: None,
+        reviewer: "Sam".to_owned(),
+        date: " 2026-01-01T00:00:00Z ".to_owned(),
+        text: "hello".to_owned(),
+        status: CommentStatus::Open,
+        round: 1,
+        source_course_id: " course ".to_owned(),
+        source_course_version: " 1.2 ".to_owned(),
+    });
+    let before = s.course.comments.clone();
+    let csv = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export")["csv"]
+        .as_str()
+        .expect("csv")
+        .to_owned();
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import");
+    assert_eq!(summary["changed"], 0, "{summary}");
+    assert_eq!(summary["other_course"], 0, "{summary}");
+    assert_eq!(s.course.comments, before);
+}
+
+#[test]
+fn m105_b4_empty_status_refused_by_add_update_and_set_status() {
+    let mut s = session();
+    assert!(
+        s.execute(
+            "comment.add",
+            &json!({"id": "c1", "slide_id": "slide1", "text": "hi", "status": "  "})
+        )
+        .is_err()
+    );
+    s.execute(
+        "comment.add",
+        &json!({"id": "c1", "slide_id": "slide1", "text": "hi", "status": "fixed"}),
+    )
+    .expect("add");
+    assert!(
+        s.execute("comment.update", &json!({"id": "c1", "status": ""}))
+            .is_err()
+    );
+    assert!(
+        s.execute("comment.set_status", &json!({"id": "c1", "status": "done"}))
+            .is_err()
+    );
+    assert_eq!(
+        s.course.comment("c1").expect("comment").status.as_str(),
+        "fixed"
+    );
+}
+
+#[test]
+fn m105_b4_comment_on_deleted_layer_stays_editable_and_replyable() {
+    let mut s = session();
+    let layer = s
+        .execute("layer.add", &json!({ "slide": "slide1", "name": "Notes" }))
+        .expect("layer")["id"]
+        .as_str()
+        .expect("layer id")
+        .to_owned();
+    s.execute(
+        "comment.add",
+        &json!({ "id": "c1", "slide_id": "slide1", "layer_id": layer, "text": "first" }),
+    )
+    .expect("add");
+    s.execute(
+        "layer.delete",
+        &json!({ "slide": "slide1", "layer": layer }),
+    )
+    .expect("delete layer");
+    // Status and replies never re-validate the old anchor.
+    s.execute(
+        "comment.set_status",
+        &json!({"id": "c1", "status": "fixed"}),
+    )
+    .expect("set status on deleted layer");
+    let reply = s
+        .execute(
+            "comment.reply",
+            &json!({"id": "c2", "reply_to": "c1", "text": "reply"}),
+        )
+        .expect("reply on deleted layer");
+    assert_eq!(reply["comment"]["layer_id"], json!(layer));
+    // Moving the anchor to a layer that is not there still fails.
+    assert!(
+        s.execute(
+            "comment.update",
+            &json!({"id": "c1", "layer_id": "no-such-layer"})
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "comment.update",
+            &json!({"id": "c1", "slide_id": "no-such-slide"})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn m105_b4_noncharacter_round_trips_and_c1_is_refused() {
+    let mut s = session();
+    let fffe = csv_row(&[
+        "c1",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T00:00:00Z",
+        "pasted\u{fffe}text",
+        "open",
+        "",
+        "",
+    ]);
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": fffe }))
+        .expect("import noncharacter");
+    assert_eq!(summary["new"], 1, "{summary}");
+    let csv = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export")["csv"]
+        .as_str()
+        .expect("csv")
+        .to_owned();
+    assert!(csv.contains('\u{fffe}'), "{csv}");
+    assert!(
+        s.execute(
+            "comment.add",
+            &json!({ "id": "c3", "slide_id": "slide1", "text": "has\u{85}control" })
+        )
+        .is_err(),
+        "C1 control is refused on add"
+    );
+    let c1_row = csv_row(&[
+        "c2",
+        "",
+        "slide1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sam",
+        "2026-01-01T00:00:00Z",
+        "has\u{85}control",
+        "open",
+        "",
+        "",
+    ]);
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": c1_row }))
+        .expect("import c1 row");
+    assert_eq!(summary["new"], 0, "{summary}");
+    assert_eq!(summary["rejected_count"], 1, "{summary}");
 }
