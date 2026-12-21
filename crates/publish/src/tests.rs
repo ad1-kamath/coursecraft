@@ -7339,7 +7339,6 @@ fn m106_s6_validate_and_publish_share_the_same_fallback_answer() {
 }
 
 #[test]
-#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
 fn hunt0180_d_valid_long_language_tag_publishes_in_rtl() {
     // A 38-character BCP 47 tag is accepted by the validator (64 cap).
     let tag = "ar-abcdefgh-abcdefgh-abcdefgh-abcdefgh";
@@ -7369,7 +7368,6 @@ fn hunt0180_d_valid_long_language_tag_publishes_in_rtl() {
 }
 
 #[test]
-#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
 fn hunt0180_d_explicit_latin_script_publishes_ltr() {
     let template =
         b"<!doctype html><html lang=\"en\"><head><title>t</title></head><body>x</body></html>";

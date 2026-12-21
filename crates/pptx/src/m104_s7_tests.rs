@@ -89,7 +89,6 @@ fn m104_s7_no_rtl_attribute_keeps_auto_direction_and_right_alignment() {
 }
 
 #[test]
-#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
 fn hunt0180_d_explicit_rtl_zero_keeps_arabic_paragraph_ltr() {
     let slide_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">

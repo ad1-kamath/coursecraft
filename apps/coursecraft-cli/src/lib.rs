@@ -2855,6 +2855,7 @@ fn write_glyph_warnings(
         let place = match (&u.slide, &u.object) {
             (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
             (Some(s), None) => format!("/slides/{s}"),
+            (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
             _ => "/title".to_owned(),
         };
         let _ = writeln!(

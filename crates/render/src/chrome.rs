@@ -15,6 +15,8 @@ pub fn course_is_rtl(course: &coursecraft_course::Course) -> bool {
     course
         .language
         .as_deref()
+        .and_then(coursecraft_course::normalize_language_tag)
+        .as_deref()
         .is_some_and(coursecraft_course::language_is_right_to_left)
 }
 

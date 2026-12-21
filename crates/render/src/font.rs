@@ -434,7 +434,9 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
 pub struct UndrawableChar {
     /// The slide id, when the text belongs to a slide.
     pub slide: Option<String>,
-    /// The object id, when the text belongs to an object.
+    /// The object id, when the text belongs to an object. For a player
+    /// string override (`course.strings`) this is `strings/<key>` and
+    /// `slide` is `None`.
     pub object: Option<String>,
     /// The character that would draw as an empty box.
     pub ch: char,
@@ -492,6 +494,25 @@ fn undrawable_chars_filtered(
                 out.push(UndrawableChar {
                     slide: loc.slide.clone(),
                     object: loc.object.clone(),
+                    ch,
+                });
+            }
+        }
+    }
+    // Player chrome overrides (`course.strings`) are drawn in the player
+    // just like slide text, so they are checked the same way. They have no
+    // slide; the string key rides in `object` as `strings/<key>` so callers
+    // can name the place.
+    for (key, text) in &course.strings {
+        for ch in text.chars() {
+            if coursecraft_media::text_metrics::bundled_fonts_can_draw(ch) || installed_covers(ch) {
+                continue;
+            }
+            let object = format!("strings/{key}");
+            if seen.insert((None, Some(object.clone()), ch)) {
+                out.push(UndrawableChar {
+                    slide: None,
+                    object: Some(object),
                     ch,
                 });
             }
@@ -1906,6 +1927,24 @@ mod tests {
         assert!(found.iter().all(|u| u.object.as_deref() == Some("bad")));
         assert!(found.iter().any(|u| u.ch == '\u{0928}'));
         assert!(!found.iter().any(|u| u.ch == '\u{2715}'));
+    }
+
+    #[test]
+    fn m106_s7_undrawable_chars_include_player_string_overrides() {
+        let mut course = Course::from_json(
+            r#"{"schema_version":1,"id":"c","title":"T","slide_size":{"w":1280,"h":720},"scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"Slide","objects":[]}]}]}"#,
+        )
+        .expect("course parses");
+        course
+            .strings
+            .insert("startCourse".to_owned(), "\u{10ffff} Play".to_owned());
+        let found = undrawable_chars(&course);
+        assert!(
+            found.iter().any(|u| u.ch == '\u{10ffff}'
+                && u.slide.is_none()
+                && u.object.as_deref() == Some("strings/startCourse")),
+            "the chrome string override is checked like slide text: {found:?}"
+        );
     }
 
     /// A machine with Arial's regular face only, and Liberation Sans in two weights.

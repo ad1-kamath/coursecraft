@@ -1680,7 +1680,6 @@ fn m104_s7_rtl_target_is_metadata_even_for_empty_imports() {
 }
 
 #[test]
-#[ignore = "M106 s7: language tags, XLIFF and PowerPoint"]
 fn hunt0180_d_export_never_writes_xml_invalid_control_characters() {
     let mut course = run_course();
     course.title = "Hello\u{0}World".to_owned();
@@ -1696,5 +1695,22 @@ fn hunt0180_d_export_never_writes_xml_invalid_control_characters() {
         .iter()
         .find(|unit| unit.id == "course/title")
         .expect("title unit");
-    assert_eq!(title.source.text(), course.title);
+    // The NUL is dropped on export (XML cannot carry it), so the exported
+    // source is the title without it, not the title byte for byte.
+    assert_eq!(title.source.text(), "HelloWorld");
+}
+
+#[test]
+fn m106_s7_export_refuses_a_unit_over_the_import_limit_naming_it() {
+    let mut course = run_course();
+    course.title = "x".repeat(MAX_UNIT_BYTES + 1);
+    let err = export_xliff(&course, "ar").expect_err("oversized unit must be refused");
+    assert_eq!(
+        err,
+        XliffError::ExportUnitTooLarge("course/title".to_owned())
+    );
+    assert!(
+        err.to_string().contains("course/title"),
+        "the error names the unit: {err}"
+    );
 }

@@ -618,6 +618,19 @@ fn paragraph_is_rtl(p_pr_chain: &[&XmlNode]) -> bool {
         .is_some_and(|value| value == "1" || value == "true")
 }
 
+/// The paragraph direction an explicit `rtl` attribute in the chain sets:
+/// `rtl="1"`/`"true"` is right to left, `rtl="0"`/`"false"` is an explicit
+/// left-to-right paragraph, and no (or an unrecognised) attribute leaves
+/// the direction automatic.
+fn paragraph_direction(p_pr_chain: &[&XmlNode]) -> coursecraft_course::ParagraphDirection {
+    use coursecraft_course::ParagraphDirection;
+    match p_pr_chain.iter().find_map(|pr| pr.attr("rtl")) {
+        Some("1") | Some("true") => ParagraphDirection::Rtl,
+        Some("0") | Some("false") => ParagraphDirection::Ltr,
+        _ => ParagraphDirection::Auto,
+    }
+}
+
 /// Collect `lang` values from `a:rPr` and `a:endParaRPr` runs in a slide
 /// tree, counting each valid BCP 47 tag once per run property element.
 pub(crate) fn collect_run_languages(node: &XmlNode, counts: &mut HashMap<String, usize>) {
@@ -841,11 +854,7 @@ fn paragraph_from(
         indent,
         tab_stops,
         default_tab_stop,
-        direction: if paragraph_is_rtl(p_pr_chain) {
-            coursecraft_course::ParagraphDirection::Rtl
-        } else {
-            coursecraft_course::ParagraphDirection::Auto
-        },
+        direction: paragraph_direction(p_pr_chain),
     }
 }
 
